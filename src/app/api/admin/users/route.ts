@@ -1,0 +1,130 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { getAdminAuth, getAdminDb } from '@/lib/firebaseAdmin';
+
+export const runtime = 'nodejs';
+
+async function requireAdmin(req: NextRequest) {
+  const authHeader = req.headers.get('authorization') || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
+  if (!token) throw new Error('غير مصرح: يرجى تسجيل الدخول مرة ثانية.');
+
+  const adminAuth = getAdminAuth();
+  const adminDb = getAdminDb();
+
+  const decoded = await adminAuth.verifyIdToken(token);
+  const snap = await adminDb.collection('users_login').doc(decoded.uid).get();
+  const profile = snap.data();
+
+  if (!snap.exists || profile?.role !== 'admin' || profile?.isActive === false) {
+    throw new Error('هذه العملية تحتاج صلاحية مدير نظام.');
+  }
+
+  return decoded;
+}
+
+function normalizeUsername(username: string) {
+  return String(username || '').trim().toLowerCase().replace(/[^a-z0-9_.]/g, '');
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const adminUser = await requireAdmin(req);
+    const body = await req.json();
+    const action = body.action || 'create';
+
+    const adminAuth = getAdminAuth();
+    const adminDb = getAdminDb();
+
+    if (action === 'create') {
+      const username = normalizeUsername(body.username);
+      const password = String(body.password || '');
+      if (!username) throw new Error('اسم المستخدم مطلوب.');
+      if (password.length < 6) throw new Error('كلمة المرور يجب أن تكون 6 رموز على الأقل.');
+
+      const email = `${username}@opdc.local`;
+      const created = await adminAuth.createUser({
+        email,
+        password,
+        displayName: body.name || username,
+        disabled: false,
+      });
+
+      const payload = {
+        name: body.name || username,
+        username,
+        role: body.role || 'custom',
+        permissions: body.role === 'admin' ? null : (body.permissions || {}),
+        workplace: Array.isArray(body.workplace) ? body.workplace : [body.workplace].filter(Boolean),
+        allowedScope: body.role === 'admin' ? ['all'] : (Array.isArray(body.allowedScope) && body.allowedScope.length ? body.allowedScope : ['all']),
+        isActive: true,
+        email,
+        createdAt: new Date().toISOString(),
+        createdBy: adminUser.uid,
+      };
+
+      await adminDb.collection('users_login').doc(created.uid).set(payload);
+      return NextResponse.json({ ok: true, uid: created.uid });
+    }
+
+    if (action === 'update') {
+      const uid = String(body.uid || '');
+      if (!uid) throw new Error('معرف المستخدم مفقود.');
+
+      const username = normalizeUsername(body.username);
+      const email = username ? `${username}@opdc.local` : undefined;
+      if (email) {
+        await adminAuth.updateUser(uid, { email, displayName: body.name || username });
+      }
+
+      await adminDb.collection('users_login').doc(uid).set({
+        name: body.name,
+        username,
+        role: body.role || 'custom',
+        permissions: body.role === 'admin' ? null : (body.permissions || {}),
+        workplace: Array.isArray(body.workplace) ? body.workplace : [body.workplace].filter(Boolean),
+        allowedScope: body.role === 'admin' ? ['all'] : (Array.isArray(body.allowedScope) && body.allowedScope.length ? body.allowedScope : ['all']),
+        isActive: body.isActive !== false,
+        ...(email ? { email } : {}),
+        updatedAt: new Date().toISOString(),
+        updatedBy: adminUser.uid,
+      }, { merge: true });
+
+      return NextResponse.json({ ok: true });
+    }
+
+    if (action === 'resetPassword') {
+      const uid = String(body.uid || '');
+      const password = String(body.password || '');
+      if (!uid) throw new Error('معرف المستخدم مفقود.');
+      if (password.length < 6) throw new Error('كلمة المرور يجب أن تكون 6 رموز على الأقل.');
+
+      await adminAuth.updateUser(uid, { password });
+      await adminDb.collection('users_login').doc(uid).set({
+        requirePasswordReset: false,
+        passwordUpdatedAt: new Date().toISOString(),
+        passwordUpdatedBy: adminUser.uid,
+      }, { merge: true });
+      return NextResponse.json({ ok: true });
+    }
+
+    if (action === 'toggleActive' || action === 'setActive') {
+      const uid = String(body.uid || '');
+      const isActive = body.isActive !== false;
+      if (!uid) throw new Error('معرف المستخدم مفقود.');
+      if (uid === adminUser.uid && !isActive) throw new Error('لا يمكن تعطيل حساب المدير المستخدم حالياً.');
+
+      await adminAuth.updateUser(uid, { disabled: !isActive });
+      await adminDb.collection('users_login').doc(uid).set({
+        isActive,
+        updatedAt: new Date().toISOString(),
+        updatedBy: adminUser.uid,
+      }, { merge: true });
+      return NextResponse.json({ ok: true });
+    }
+
+    throw new Error('نوع العملية غير معروف.');
+  } catch (error: any) {
+    const message = error?.message || 'حدث خطأ غير معروف.';
+    return NextResponse.json({ ok: false, message }, { status: 400 });
+  }
+}

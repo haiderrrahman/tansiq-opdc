@@ -1,0 +1,173 @@
+"use client";
+
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import DashboardLayout from '@/components/DashboardLayout';
+import { db } from '@/lib/firebase';
+import { collection, onSnapshot, orderBy, query } from 'firebase/firestore';
+import { BarChart3, Download, FileDown, FileText, Home, Printer, Table2 } from 'lucide-react';
+import Link from 'next/link';
+import { BRANCH_REPORTS, CATEGORY_TITLES, DIVISION_LABELS, DIVISION_PREFIXES, DIVISION_PROVINCES, getCollectionName, type BranchReportConfig, type ReportField } from '@/lib/branchReports';
+import { exportReportXlsx, sanitizeXlsxFileName } from '@/lib/xlsxReports';
+
+const todayMonth = () => `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
+const toNumber = (v: any) => Number(String(v ?? 0).replace(/,/g, '').trim()) || 0;
+const getDaysInMonth = (monthValue: string) => {
+  const [year, month] = String(monthValue || todayMonth()).split('-').map(Number);
+  return new Date(year || new Date().getFullYear(), month || 1, 0).getDate();
+};
+const getWeekRange = (monthValue: string, weekNumber: number) => {
+  const days = getDaysInMonth(monthValue);
+  const week = Math.min(Math.max(Number(weekNumber) || 1, 1), 4);
+  const start = week === 1 ? 1 : week === 2 ? 8 : week === 3 ? 15 : 22;
+  const end = week === 1 ? 7 : week === 2 ? 14 : week === 3 ? 21 : days;
+  return { start, end, label: `الأسبوع ${week}: من يوم ${start} إلى ${end}` };
+};
+const makeWeekId = (monthValue: string, weekNumber: number) => `${monthValue}-W${weekNumber}`;
+const isWeeklyReport = (report?: BranchReportConfig | null) => report?.period === 'weekly';
+const printEscape = (value: any) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+function FuelReportsContent() {
+  const searchParams = useSearchParams();
+  const activeReportKey = searchParams.get('report') || '';
+  const activeReport = BRANCH_REPORTS.find((r) => r.key === activeReportKey) || null;
+  const [theme, setTheme] = useState('dark');
+  const [selectedMonth, setSelectedMonth] = useState(todayMonth());
+  const [selectedWeek, setSelectedWeek] = useState(1);
+  const [records, setRecords] = useState<Record<string, any[]>>({});
+
+  useEffect(() => {
+    const currentTheme = localStorage.getItem('opdc_theme') || 'dark';
+    setTheme(currentTheme);
+    const handleThemeChange = () => setTheme(localStorage.getItem('opdc_theme') || 'dark');
+    window.addEventListener('themeChange', handleThemeChange);
+    return () => window.removeEventListener('themeChange', handleThemeChange);
+  }, []);
+
+  useEffect(() => {
+    const unsubs = DIVISION_PREFIXES.flatMap((prefix) => BRANCH_REPORTS.map((report) => {
+      const collectionName = getCollectionName(prefix, report);
+      const q = query(collection(db, collectionName), orderBy('timestamp', 'asc'));
+      return onSnapshot(q, (snap) => {
+        setRecords((prev) => ({ ...prev, [collectionName]: snap.docs.map((d) => ({ id: d.id, ...d.data() })) }));
+      }, () => setRecords((prev) => ({ ...prev, [collectionName]: [] })));
+    }));
+    return () => unsubs.forEach((u) => u());
+  }, []);
+
+  const weekRange = useMemo(() => getWeekRange(selectedMonth, selectedWeek), [selectedMonth, selectedWeek]);
+  const groupedReports = useMemo(() => Object.entries(CATEGORY_TITLES).map(([category, title]) => ({ title, reports: BRANCH_REPORTS.filter((r: any) => r.category === category) })), []);
+
+  const buildTotal = (report: BranchReportConfig) => {
+    const dataFields = report.fields.filter((f) => f.name !== 'branch');
+    const numericKeys = report.totalFields || dataFields.filter((f) => f.type === 'number' || f.total).map((f) => f.name);
+    const divisionRows = DIVISION_PREFIXES.map((prefix) => {
+      const provinces = DIVISION_PROVINCES[prefix] || [];
+      const rows = records[getCollectionName(prefix, report)] || [];
+      const periodRows = rows.filter((row) => {
+        if (isWeeklyReport(report)) return row.weekId === makeWeekId(selectedMonth, selectedWeek) || (row.periodMonth === selectedMonth && Number(row.weekNumber) === Number(selectedWeek));
+        return row.month === selectedMonth || row.periodMonth === selectedMonth;
+      });
+      const branchRows = provinces.map((province) => {
+        const entries = periodRows.filter((row) => String(row.branch || '').trim() === province);
+        const values: Record<string, any> = {};
+        dataFields.forEach((field) => {
+          if (numericKeys.includes(field.name) || field.type === 'number') values[field.name] = entries.reduce((sum, row) => sum + toNumber(row[field.name]), 0);
+          else values[field.name] = Array.from(new Set(entries.map((row) => String(row[field.name] ?? '').trim()).filter(Boolean))).slice(0, 4).join(' / ');
+        });
+        return { division: DIVISION_LABELS[prefix], branch: province, count: entries.length, values, entries };
+      });
+      const totalValues: Record<string, any> = {};
+      dataFields.forEach((field) => {
+        if (numericKeys.includes(field.name) || field.type === 'number') totalValues[field.name] = branchRows.reduce((sum, row) => sum + toNumber(row.values[field.name]), 0);
+        else totalValues[field.name] = '';
+      });
+      return { prefix, division: DIVISION_LABELS[prefix], branchRows, count: branchRows.reduce((s, r) => s + r.count, 0), values: totalValues };
+    });
+    const grandValues: Record<string, any> = {};
+    dataFields.forEach((field) => {
+      if (numericKeys.includes(field.name) || field.type === 'number') grandValues[field.name] = divisionRows.reduce((sum, row) => sum + toNumber(row.values[field.name]), 0);
+      else grandValues[field.name] = '';
+    });
+    return { report, dataFields, divisionRows, grandCount: divisionRows.reduce((s, r) => s + r.count, 0), grandValues };
+  };
+
+  const activeTotal = useMemo(() => activeReport ? buildTotal(activeReport) : null, [activeReport, records, selectedMonth, selectedWeek]);
+  const periodText = activeReport ? (isWeeklyReport(activeReport) ? `${weekRange.label} / ${selectedMonth}` : `شهر ${selectedMonth}`) : `شهر ${selectedMonth}`;
+
+  const getExportRows = (total: any) => {
+    const rows: any[] = [];
+    total.divisionRows.forEach((division: any) => {
+      division.branchRows.forEach((branch: any) => rows.push({ division: division.division, branch: branch.branch, count: branch.count, ...branch.values }));
+      rows.push({ division: division.division, branch: `مجموع ${division.division}`, count: division.count, ...division.values });
+    });
+    rows.push({ division: 'المجموع الكلي', branch: 'المجموع الكلي للشعب', count: total.grandCount, ...total.grandValues });
+    return rows;
+  };
+
+  const exportTotalExcel = async () => {
+    if (!activeTotal) return;
+    const fields: ReportField[] = [{ name: 'division', label: 'الشعبة' }, { name: 'branch', label: 'الفرع / المحافظة' }, { name: 'count', label: 'عدد الإدخالات', type: 'number' }, ...activeTotal.dataFields];
+    await exportReportXlsx({
+      fileName: `الموقف_الكلي_${sanitizeXlsxFileName(activeTotal.report.title)}_${isWeeklyReport(activeTotal.report) ? makeWeekId(selectedMonth, selectedWeek) : selectedMonth}`,
+      sheetName: activeTotal.report.title,
+      title: 'شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي',
+      meta: `${activeTotal.report.title} / ${periodText}`,
+      fields,
+      rows: getExportRows(activeTotal),
+      totals: [],
+    });
+  };
+
+  const printTotalPdf = () => {
+    if (!activeTotal) return;
+    const fields: ReportField[] = [{ name: 'division', label: 'الشعبة' }, { name: 'branch', label: 'الفرع / المحافظة' }, { name: 'count', label: 'عدد الإدخالات', type: 'number' }, ...activeTotal.dataFields];
+    const rows = getExportRows(activeTotal);
+    const fontSize = fields.length > 18 ? 6.2 : fields.length > 14 ? 7 : fields.length > 10 ? 8 : 9;
+    const htmlRows = rows.map((row, index) => `<tr><td>${index + 1}</td>${fields.map((f) => `<td>${printEscape(row[f.name] ?? '')}</td>`).join('')}</tr>`).join('');
+    const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"/><title>${printEscape(activeTotal.report.title)}</title><style>@page{size:A4 landscape;margin:4mm}*{box-sizing:border-box}body{font-family:Arial,Tahoma,sans-serif;direction:rtl;margin:0;color:#111827;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}.title{background:#1e3a8a;color:#fff;text-align:center;font-weight:900;font-size:15px;line-height:1.7;padding:7px;border:1px solid #111}.meta{background:#dbeafe;color:#111;text-align:center;font-weight:900;font-size:12px;padding:6px;border:1px solid #111;border-top:0}table{width:100%;border-collapse:collapse;table-layout:fixed;direction:rtl;margin-top:6px}th,td{border:1px solid #111;text-align:center;vertical-align:middle;padding:3px 2px;font-size:${fontSize}px;font-weight:800;line-height:1.35;white-space:normal;word-break:break-word;overflow-wrap:anywhere}th{background:#e5e7eb;font-weight:900}</style></head><body><div class="title">شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي</div><div class="meta">${printEscape(activeTotal.report.title)} / ${printEscape(periodText)}</div><table><thead><tr><th style="width:28px">ت</th>${fields.map((f) => `<th>${printEscape(f.label)}</th>`).join('')}</tr></thead><tbody>${htmlRows}</tbody></table><script>window.onload=function(){setTimeout(function(){window.focus();window.print();},150)};</script></body></html>`;
+    const w = window.open('', '_blank', 'noopener,noreferrer,width=1200,height=800');
+    if (!w) return window.print();
+    w.document.open(); w.document.write(html); w.document.close();
+  };
+
+  return (
+    <DashboardLayout>
+      <div className={`min-h-screen p-4 sm:p-6 lg:p-8 transition-colors duration-300 ${theme === 'dark' ? 'bg-[#0f172a] text-white' : 'bg-slate-100 text-slate-900'}`} dir="rtl">
+        <div className="max-w-7xl mx-auto space-y-6">
+          <div className={`rounded-[2rem] border p-5 shadow-xl ${theme === 'dark' ? 'bg-slate-900/70 border-slate-700' : 'bg-white border-slate-200'}`}>
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div><h1 className="text-2xl sm:text-3xl font-black flex items-center gap-3 leading-10"><FileText className="w-7 h-7 text-cyan-400" /> شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي</h1><p className="text-sm font-bold text-slate-400 mt-2">كل المواقف شهرية ما عدا موقف تجهيز محطات تعبئة الوقود فهو أسبوعي.</p></div>
+              <div className="flex flex-wrap gap-2 no-print">
+                <input type="month" value={selectedMonth} onChange={(e)=>setSelectedMonth(e.target.value)} className={`border rounded-xl px-4 py-2.5 text-sm font-black outline-none ${theme === 'dark' ? 'bg-slate-800 border-slate-600 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'}`} />
+                {activeReport && isWeeklyReport(activeReport) && <select value={selectedWeek} onChange={(e)=>setSelectedWeek(Number(e.target.value))} className={`border rounded-xl px-4 py-2.5 text-sm font-black outline-none ${theme === 'dark' ? 'bg-slate-800 border-slate-600 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'}`}>{[1,2,3,4].map((week) => { const r = getWeekRange(selectedMonth, week); return <option key={week} value={week}>{r.label}</option>; })}</select>}
+                {activeTotal && <><button type="button" onClick={printTotalPdf} className="px-5 py-2.5 bg-rose-600 hover:bg-rose-500 text-white rounded-xl font-black flex items-center gap-2"><Printer className="w-4 h-4"/> حفظ PDF</button><button type="button" onClick={exportTotalExcel} className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-black flex items-center gap-2"><Download className="w-4 h-4"/> حفظ Excel</button></>}
+              </div>
+            </div>
+            <div className="flex gap-2 overflow-x-auto pt-4 no-print"><TabBtn href="/departments/fuel-reports" active={!activeReport} icon={<Home className="w-4 h-4"/>} text="الرئيسية" theme={theme} /></div>
+          </div>
+
+          {!activeReport && <ReportCards groupedReports={groupedReports} theme={theme} />}
+          {activeTotal && <ReportTotalView item={activeTotal} periodText={periodText} theme={theme} />}
+        </div>
+      </div>
+    </DashboardLayout>
+  );
+}
+
+function TabBtn({ href, active, icon, text, theme }: any) {
+  return <Link href={href} className={`px-4 py-2 rounded-xl border flex items-center gap-2 text-sm font-black whitespace-nowrap ${active ? 'bg-cyan-600 text-white border-cyan-500' : theme === 'dark' ? 'bg-slate-800 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-700 border-slate-200'}`}>{icon}{text}</Link>;
+}
+
+function ReportCards({ groupedReports, theme }: any) {
+  return <div className="space-y-8 no-print">{groupedReports.map((group:any) => <section key={group.title} className={`rounded-[2rem] border p-4 sm:p-5 shadow-xl ${theme === 'dark' ? 'bg-slate-900/55 border-slate-700' : 'bg-white border-slate-200'}`}><div className="mb-4 flex items-center justify-between gap-3"><h2 className={`text-xl font-black border-r-4 pr-3 ${theme === 'dark' ? 'border-cyan-400 text-cyan-300' : 'border-cyan-600 text-cyan-700'}`}>{group.title}</h2><span className={`rounded-full px-3 py-1 text-xs font-black ${theme === 'dark' ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'}`}>{group.reports.length} مواقف</span></div><div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">{group.reports.map((report:any) => <Link key={report.key} href={`/departments/fuel-reports?report=${report.key}`} className={`rounded-3xl border p-5 hover:-translate-y-1 transition-all shadow-lg ${theme === 'dark' ? 'bg-slate-950/50 border-slate-700 hover:border-cyan-500/60' : 'bg-slate-50 border-slate-200 hover:border-cyan-400'}`}><div className="flex items-center gap-3"><Table2 className="w-8 h-8 text-cyan-400"/><div><h3 className={`font-black leading-7 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>{report.title}</h3><p className="text-xs font-bold text-slate-500 mt-1">{isWeeklyReport(report) ? 'أسبوعي' : 'شهري'} — تفصيل كل فرع ومجموع كل شعبة</p></div></div></Link>)}</div></section>)}</div>;
+}
+
+function ReportTotalView({ item, periodText, theme }: any) {
+  const fields = item.dataFields || [];
+  return <div className={`rounded-[2rem] border shadow-2xl overflow-hidden ${theme === 'dark' ? 'bg-slate-900/70 border-slate-700' : 'bg-white border-slate-200'}`}><div className="p-5 text-center border-b border-slate-700"><h2 className="text-2xl font-black leading-10">{item.report.title}</h2><p className="font-bold text-cyan-400 mt-1">{periodText}</p></div><div className="overflow-x-auto"><table className="w-full min-w-[1200px] text-sm text-center"><thead><tr className={theme === 'dark' ? 'bg-slate-800 text-cyan-300' : 'bg-slate-100 text-cyan-800'}><th className="border border-slate-700 p-3">الشعبة</th><th className="border border-slate-700 p-3">الفرع / المحافظة</th><th className="border border-slate-700 p-3">عدد الإدخالات</th>{fields.map((f:any) => <th key={f.name} className="border border-slate-700 p-3">{f.label}</th>)}</tr></thead><tbody>{item.divisionRows.map((division:any) => <React.Fragment key={division.prefix}>{division.branchRows.map((row:any) => <tr key={`${division.prefix}-${row.branch}`} className="odd:bg-slate-950/20"><td className="border border-slate-700 p-2 font-bold">{division.division}</td><td className="border border-slate-700 p-2 font-bold text-cyan-300">{row.branch}</td><td className="border border-slate-700 p-2">{row.count}</td>{fields.map((f:any) => <td key={f.name} className="border border-slate-700 p-2 whitespace-pre-wrap">{String(row.values[f.name] ?? '-')}</td>)}</tr>)}<tr className="bg-cyan-900/30 font-black"><td className="border border-slate-700 p-2" colSpan={2}>مجموع {division.division}</td><td className="border border-slate-700 p-2">{division.count}</td>{fields.map((f:any) => <td key={f.name} className="border border-slate-700 p-2">{String(division.values[f.name] ?? '')}</td>)}</tr></React.Fragment>)}<tr className="bg-emerald-900/40 font-black"><td className="border border-slate-700 p-3" colSpan={2}>المجموع الكلي للشعب</td><td className="border border-slate-700 p-3">{item.grandCount}</td>{fields.map((f:any) => <td key={f.name} className="border border-slate-700 p-3">{String(item.grandValues[f.name] ?? '')}</td>)}</tr></tbody></table></div></div>;
+}
+
+export default function FuelReportsPage() {
+  return <Suspense fallback={null}><FuelReportsContent /></Suspense>;
+}

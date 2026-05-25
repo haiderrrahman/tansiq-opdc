@@ -1,0 +1,66 @@
+"use client";
+
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
+import { doc, getDoc } from 'firebase/firestore';
+import { auth, db } from '@/lib/firebase';
+
+const AuthContext = createContext<any>(null);
+
+export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
+  const [user, setUser] = useState<any>(null);
+  const [profile, setProfile] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (!active) return;
+      if (!firebaseUser) {
+        setUser(null); setProfile(null); setLoading(false); return;
+      }
+
+      const baseUser = { uid: firebaseUser.uid, email: firebaseUser.email, displayName: firebaseUser.displayName };
+      const cachedRaw = typeof window !== 'undefined' ? localStorage.getItem(`opdc_profile_${firebaseUser.uid}`) : null;
+      if (cachedRaw) {
+        try {
+          const cached = JSON.parse(cachedRaw);
+          const cachedUser = { ...baseUser, ...cached };
+          setUser(cachedUser); setProfile(cachedUser); setLoading(false);
+        } catch { setUser(baseUser); setProfile(baseUser); setLoading(false); }
+      } else {
+        setUser(baseUser); setProfile(baseUser); setLoading(false);
+      }
+
+      try {
+        const snap = await getDoc(doc(db, 'users_login', firebaseUser.uid));
+        if (!active) return;
+        if (!snap.exists()) {
+          localStorage.removeItem(`opdc_profile_${firebaseUser.uid}`);
+          setUser(null); setProfile(null); setLoading(false);
+          await signOut(auth);
+          return;
+        }
+        const data = snap.data();
+        if (data?.isActive === false || data?.disabled === true || data?.status === 'inactive') {
+          localStorage.removeItem(`opdc_profile_${firebaseUser.uid}`);
+          setUser(null); setProfile(null); setLoading(false);
+          await signOut(auth);
+          return;
+        }
+        const fullUser = { ...baseUser, ...data };
+        localStorage.setItem(`opdc_profile_${firebaseUser.uid}`, JSON.stringify(data));
+        if (data.name) localStorage.setItem('opdc_cached_name', data.name);
+        if (data.photoURL) localStorage.setItem('opdc_cached_photo', data.photoURL);
+        setUser(fullUser); setProfile(fullUser); setLoading(false);
+      } catch {
+        setLoading(false);
+      }
+    });
+    return () => { active = false; unsub(); };
+  }, []);
+
+  return <AuthContext.Provider value={{ user, profile, loading }}>{children}</AuthContext.Provider>;
+};
+
+export const useAuth = () => useContext(AuthContext);

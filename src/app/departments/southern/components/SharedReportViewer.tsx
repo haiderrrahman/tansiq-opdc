@@ -1,0 +1,253 @@
+"use client";
+
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { db } from '@/lib/firebase';
+import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc } from 'firebase/firestore';
+import { AlertCircle, ArrowRight, CheckCircle2, Download, FileDown, FileText, Plus, Printer, Save, Trash2, Upload, X } from 'lucide-react';
+import { DIVISION_LABELS, type BranchReportConfig, type ReportField } from '@/lib/branchReports';
+import { cellToFieldValue, exportReportXlsx, readReportWorkbook, sanitizeXlsxFileName } from '@/lib/xlsxReports';
+
+type Toast = { message: string; type: 'success' | 'error' } | null;
+
+const todayMonth = () => `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
+const toNumber = (v: any) => Number(String(v ?? 0).replace(/,/g, '').trim()) || 0;
+const getDaysInMonth = (monthValue: string) => {
+  const [year, month] = String(monthValue || todayMonth()).split('-').map(Number);
+  return new Date(year || new Date().getFullYear(), month || 1, 0).getDate();
+};
+const getWeekRange = (monthValue: string, weekNumber: number) => {
+  const days = getDaysInMonth(monthValue);
+  const week = Math.min(Math.max(Number(weekNumber) || 1, 1), 4);
+  const start = week === 1 ? 1 : week === 2 ? 8 : week === 3 ? 15 : 22;
+  const end = week === 1 ? 7 : week === 2 ? 14 : week === 3 ? 21 : days;
+  return { start, end, label: `الأسبوع ${week}: من يوم ${start} إلى ${end}` };
+};
+const makeWeekId = (monthValue: string, weekNumber: number) => `${monthValue}-W${weekNumber}`;
+
+const printEscape = (value: any) => String(value ?? '')
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;');
+
+const openPdfPrintWindow = (options: { title: string; meta: string; fields: ReportField[]; rows: any[] }) => {
+  const fields = Array.isArray(options.fields) ? options.fields : [];
+  const rows = Array.isArray(options.rows) ? options.rows : [];
+  const columnCount = fields.length + 1;
+  const fontSize = columnCount > 18 ? 6.2 : columnCount > 14 ? 7 : columnCount > 10 ? 8 : 9;
+  const dataRows = rows.length
+    ? rows.map((row: any, index: number) => `<tr><td>${index + 1}</td>${fields.map((field) => `<td>${printEscape(row[field.name] ?? '')}</td>`).join('')}</tr>`).join('')
+    : `<tr><td colspan="${columnCount}">لا توجد بيانات للفترة المختارة</td></tr>`;
+  const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"/><title>${printEscape(options.title)}</title><style>
+    @page{size:A4 landscape;margin:4mm}
+    *{box-sizing:border-box}
+    body{font-family:Arial,Tahoma,sans-serif;direction:rtl;margin:0;color:#111827;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .title{background:#1e3a8a;color:#fff;text-align:center;font-weight:900;font-size:15px;line-height:1.7;padding:7px;border:1px solid #111}
+    .meta{background:#dbeafe;color:#111;text-align:center;font-weight:900;font-size:12px;padding:6px;border:1px solid #111;border-top:0}
+    table{width:100%;border-collapse:collapse;table-layout:fixed;direction:rtl;margin-top:6px;page-break-inside:auto}
+    th,td{border:1px solid #111;text-align:center;vertical-align:middle;padding:3px 2px;font-size:${fontSize}px;font-weight:800;line-height:1.35;white-space:normal;word-break:break-word;overflow-wrap:anywhere}
+    th{background:#e5e7eb;font-weight:900}
+  </style></head><body><div class="title">${printEscape(options.title)}</div><div class="meta">${printEscape(options.meta)}</div><table><thead><tr><th style="width:28px">ت</th>${fields.map((field) => `<th>${printEscape(field.label)}</th>`).join('')}</tr></thead><tbody>${dataRows}</tbody></table><script>window.onload=function(){setTimeout(function(){window.focus();window.print();},150)};</script></body></html>`;
+  const printWindow = window.open('', '_blank', 'noopener,noreferrer,width=1200,height=800');
+  if (!printWindow) {
+    window.print();
+    return;
+  }
+  printWindow.document.open();
+  printWindow.document.write(html);
+  printWindow.document.close();
+};
+
+export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS, permissionKey = 'southern_follow_up', collectionPrefix = 'south' }: any) {
+  const report = config as BranchReportConfig;
+  const [rows, setRows] = useState<any[]>([]);
+  const [selectedMonth, setSelectedMonth] = useState(todayMonth());
+  const [selectedWeek, setSelectedWeek] = useState(1);
+  const [showForm, setShowForm] = useState(false);
+  const [editingItem, setEditingItem] = useState<any>(null);
+  const [toast, setToast] = useState<Toast>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const isWeekly = report.period === 'weekly';
+  const weekRange = useMemo(() => getWeekRange(selectedMonth, selectedWeek), [selectedMonth, selectedWeek]);
+  const periodLabel = isWeekly ? `${weekRange.label} / ${selectedMonth}` : `شهر ${selectedMonth}`;
+  const divisionLabel = DIVISION_LABELS[collectionPrefix] || `شعبة ${collectionPrefix}`;
+  const officialReportTitle = `شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي / ${divisionLabel} / ${report.title} / ${periodLabel}`;
+  const collectionName = `${collectionPrefix}_${report.dbCollection}`;
+  const canEdit = dbUser?.role === 'admin' || dbUser?.permissions?.[permissionKey] === 'edit';
+  const fields: ReportField[] = useMemo(() => (report.fields || []).map((field) => field.name === 'branch' ? { ...field, options: DEPARTMENTS || [] } : field), [report.fields, DEPARTMENTS]);
+
+  useEffect(() => {
+    const q = query(collection(db, collectionName), orderBy('timestamp', 'asc'));
+    const unsub = onSnapshot(q, (snap) => {
+      const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      const filtered = docs.filter((row: any) => {
+        if (isWeekly) {
+          return row.weekId === makeWeekId(selectedMonth, selectedWeek) || (row.periodMonth === selectedMonth && Number(row.weekNumber) === Number(selectedWeek));
+        }
+        return row.month === selectedMonth || row.periodMonth === selectedMonth;
+      });
+      setRows(filtered);
+    }, () => setRows([]));
+    return () => unsub();
+  }, [collectionName, isWeekly, selectedMonth, selectedWeek]);
+
+  const showToast = (message: string, type: 'success' | 'error' = 'success') => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 2800);
+  };
+
+  const emptyPayloadForPeriod = () => {
+    const payload: any = { timestamp: serverTimestamp(), updatedAt: serverTimestamp(), periodMonth: selectedMonth, month: selectedMonth };
+    if (isWeekly) {
+      payload.weekNumber = Number(selectedWeek);
+      payload.weekId = makeWeekId(selectedMonth, selectedWeek);
+      payload.weekStartDay = weekRange.start;
+      payload.weekEndDay = weekRange.end;
+      payload.weekLabel = weekRange.label;
+    }
+    return payload;
+  };
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!canEdit) return showToast('ليس لديك صلاحية تعديل هذا الموقف', 'error');
+    const form = e.currentTarget;
+    const formData = new FormData(form);
+    const payload = { ...emptyPayloadForPeriod() } as any;
+    fields.forEach((field) => {
+      const value = formData.get(field.name) ?? '';
+      payload[field.name] = field.type === 'number' ? toNumber(value) : String(value);
+    });
+    try {
+      if (editingItem?.id) await updateDoc(doc(db, collectionName, editingItem.id), payload);
+      else await addDoc(collection(db, collectionName), payload);
+      setShowForm(false);
+      setEditingItem(null);
+      showToast(editingItem ? 'تم تعديل الإدخال' : 'تمت إضافة الإدخال');
+    } catch (err) {
+      console.error(err);
+      showToast('تعذر حفظ البيانات', 'error');
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    if (!canEdit) return showToast('ليس لديك صلاحية الحذف', 'error');
+    if (!confirm('تأكيد حذف الإدخال؟')) return;
+    try {
+      await deleteDoc(doc(db, collectionName, id));
+      showToast('تم الحذف');
+    } catch (err) {
+      console.error(err);
+      showToast('تعذر الحذف', 'error');
+    }
+  };
+
+  const handleSavePdf = () => openPdfPrintWindow({ title: officialReportTitle, meta: `${divisionLabel} — ${periodLabel}`, fields, rows });
+
+  const totals = useMemo(() => {
+    const keys = report.totalFields || fields.filter((f) => f.total || f.type === 'number').map((f) => f.name);
+    return keys.map((key) => ({ key, label: fields.find((f) => f.name === key)?.label || key, value: rows.reduce((s, r) => s + toNumber(r[key]), 0) }));
+  }, [rows, fields, report.totalFields]);
+
+  const exportXls = async (onlyTemplate = false) => {
+    try {
+      await exportReportXlsx({
+        fileName: `${onlyTemplate ? 'نموذج_فارغ' : 'تصدير'}_${sanitizeXlsxFileName(report.title)}_${isWeekly ? makeWeekId(selectedMonth, selectedWeek) : selectedMonth}`,
+        sheetName: report.title,
+        title: officialReportTitle,
+        meta: `${divisionLabel} | ${periodLabel}`,
+        fields,
+        rows,
+        totals,
+        templateRows: onlyTemplate ? 30 : 0,
+      });
+      showToast(onlyTemplate ? 'تم تنزيل نموذج Excel فارغ' : 'تم حفظ ملف Excel');
+    } catch (error) {
+      console.error(error);
+      showToast('تعذر إنشاء ملف Excel', 'error');
+    }
+  };
+
+  const importExcelLikeFile = async (file: File) => {
+    if (!canEdit) return;
+    try {
+      const parsed = await readReportWorkbook(file, fields);
+      const header: string[] = Array.isArray(parsed.header) ? parsed.header.map((v: any) => String(v ?? '').trim()) : [];
+      let imported = 0;
+      for (const recordRow of parsed.rows || []) {
+        const payload = emptyPayloadForPeriod();
+        fields.forEach((field) => {
+          const idx = header.indexOf(String(field.label || '').trim());
+          const raw = idx >= 0 ? recordRow[idx] : '';
+          payload[field.name] = cellToFieldValue(raw, field.type);
+        });
+        const hasRealData = fields.some((field) => String(payload[field.name] ?? '').trim());
+        if (hasRealData) {
+          await addDoc(collection(db, collectionName), payload);
+          imported++;
+        }
+      }
+      showToast(`تم استيراد ${imported} إدخال من ملف Excel`);
+    } catch (error: any) {
+      console.error(error);
+      showToast(error?.message || 'تعذر استيراد ملف Excel', 'error');
+    } finally {
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  };
+
+  const inputClass = 'w-full bg-slate-950/70 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-400';
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-200" dir="rtl">
+      {toast && <div className={`fixed top-4 left-1/2 -translate-x-1/2 z-[300] px-6 py-3 rounded-xl shadow-2xl font-bold flex items-center gap-3 ${toast.type === 'success' ? 'bg-emerald-500 text-white' : 'bg-rose-500 text-white'}`}>{toast.type === 'success' ? <CheckCircle2 className="w-5 h-5"/> : <AlertCircle className="w-5 h-5"/>}{toast.message}</div>}
+
+      <div className="no-print bg-slate-900/60 border border-slate-700 rounded-[2rem] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <button type="button" onClick={onBack} className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white"><ArrowRight className="w-5 h-5"/></button>
+          <div>
+            <h3 className="text-lg lg:text-xl font-black text-white flex items-center gap-2 leading-8"><FileText className="w-5 h-5 text-cyan-400 shrink-0"/>{officialReportTitle}</h3>
+            <p className="text-xs font-bold text-cyan-300 mt-1">{divisionLabel} — {periodLabel}</p>
+            {report.subtitle && <p className="text-xs text-slate-400 mt-1 max-w-3xl">{report.subtitle}</p>}
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <input type="month" value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)} className="bg-slate-800 border border-slate-600 rounded-xl px-4 py-2.5 text-sm font-bold text-white" />
+          {isWeekly && <select value={selectedWeek} onChange={(e) => setSelectedWeek(Number(e.target.value))} className="bg-slate-800 border border-slate-600 rounded-xl px-4 py-2.5 text-sm font-bold text-white">{[1,2,3,4].map((w) => { const r = getWeekRange(selectedMonth, w); return <option key={w} value={w}>{r.label}</option>; })}</select>}
+          <button type="button" onClick={handleSavePdf} className="px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-black flex items-center gap-2"><Printer className="w-4 h-4"/>طباعة</button>
+          <button type="button" onClick={handleSavePdf} className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black flex items-center gap-2"><FileText className="w-4 h-4"/>حفظ PDF</button>
+          <button type="button" onClick={() => exportXls(false)} className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black flex items-center gap-2"><Download className="w-4 h-4"/>حفظ Excel</button>
+          <button type="button" onClick={() => exportXls(true)} className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black flex items-center gap-2"><FileDown className="w-4 h-4"/>Excel فارغ</button>
+          {canEdit && <><input ref={fileRef} type="file" accept=".xls,.html,.csv,.txt" className="hidden" onChange={(e) => e.target.files?.[0] && importExcelLikeFile(e.target.files[0])} /><button type="button" onClick={() => fileRef.current?.click()} className="px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-black flex items-center gap-2"><Upload className="w-4 h-4"/>استيراد Excel</button><button type="button" onClick={() => { setEditingItem(null); setShowForm(true); }} className="px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-black flex items-center gap-2"><Plus className="w-4 h-4"/>إدخال يدوي</button></>}
+        </div>
+      </div>
+
+      {!!totals.length && <div className="grid grid-cols-2 md:grid-cols-4 gap-3 no-print">{totals.slice(0,8).map((t) => <div key={t.key} className="rounded-2xl bg-slate-900/60 border border-slate-700 p-4"><p className="text-xs font-bold text-slate-400">{t.label}</p><p className="text-2xl font-black text-cyan-300 mt-1">{t.value.toLocaleString()}</p></div>)}</div>}
+
+      <div className="bg-slate-900/60 border border-slate-700 rounded-[2rem] overflow-hidden shadow-xl">
+        <div className="p-5 text-center border-b border-slate-700"><h2 className="text-2xl font-black text-white leading-10">{officialReportTitle}</h2><p className="font-bold text-cyan-300 mt-2">{divisionLabel} — {periodLabel}</p></div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[1100px] text-center text-sm">
+            <thead><tr className="bg-slate-800 text-cyan-300"><th className="border border-slate-700 p-3">ت</th>{fields.map((f) => <th key={f.name} className="border border-slate-700 p-3">{f.label}</th>)}{canEdit && <th className="border border-slate-700 p-3 no-print">إجراءات</th>}</tr></thead>
+            <tbody>{rows.length === 0 ? <tr><td colSpan={fields.length + (canEdit ? 2 : 1)} className="p-8 text-slate-400 font-bold">لا توجد بيانات للفترة المختارة</td></tr> : rows.map((row, index) => <tr key={row.id || index} className="odd:bg-slate-950/30"><td className="border border-slate-700 p-2 font-bold text-white">{index + 1}</td>{fields.map((f) => <td key={f.name} className="border border-slate-700 p-2 text-slate-200 whitespace-pre-wrap">{String(row[f.name] ?? '-')}</td>)}{canEdit && <td className="border border-slate-700 p-2 no-print"><div className="flex justify-center gap-2"><button type="button" onClick={() => { setEditingItem(row); setShowForm(true); }} className="p-2 rounded-lg bg-blue-600 text-white"><Save className="w-4 h-4"/></button><button type="button" onClick={() => handleDelete(row.id)} className="p-2 rounded-lg bg-rose-600 text-white"><Trash2 className="w-4 h-4"/></button></div></td>}</tr>)}</tbody>
+          </table>
+        </div>
+      </div>
+
+      {showForm && <div className="fixed inset-0 z-[250] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="w-full max-w-5xl max-h-[90vh] overflow-y-auto bg-slate-900 border border-slate-700 rounded-[2rem] shadow-2xl p-6">
+          <div className="flex items-center justify-between mb-5"><h3 className="text-xl font-black text-white">{editingItem ? 'تعديل الإدخال' : 'إدخال يدوي'}</h3><button type="button" onClick={() => { setShowForm(false); setEditingItem(null); }} className="p-2 rounded-xl bg-slate-800 text-white"><X className="w-5 h-5"/></button></div>
+          <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {fields.map((field) => <div key={field.name} className={field.type === 'textarea' ? 'md:col-span-2' : ''}>
+              <label className="block text-xs font-black text-slate-300 mb-2">{field.label}</label>
+              {field.type === 'select' ? <select name={field.name} defaultValue={editingItem?.[field.name] ?? ''} required={field.required} className={inputClass}><option value="">اختر</option>{(field.options || []).map((opt) => <option key={opt} value={opt}>{opt}</option>)}</select> : field.type === 'textarea' ? <textarea name={field.name} defaultValue={editingItem?.[field.name] ?? ''} rows={3} className={inputClass} /> : <input name={field.name} type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text'} step="any" defaultValue={editingItem?.[field.name] ?? ''} required={field.required} className={inputClass} />}
+            </div>)}
+            <div className="md:col-span-2 flex justify-end gap-3 pt-3"><button type="button" onClick={() => { setShowForm(false); setEditingItem(null); }} className="px-6 py-3 rounded-xl bg-slate-700 text-white font-black">إلغاء</button><button type="submit" className="px-8 py-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-black">حفظ</button></div>
+          </form>
+        </div>
+      </div>}
+    </div>
+  );
+}

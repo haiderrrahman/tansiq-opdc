@@ -1,0 +1,50 @@
+import type { Metadata } from "next";
+import { AuthProvider } from "@/modules/auth/AuthContext";
+import PwaInstaller from "@/components/PwaInstaller";
+import ClientRuntimeGuard from "@/components/ClientRuntimeGuard";
+import "./globals.css";
+
+export const metadata: Metadata = {
+  title: "نظام قسم التنسيق والمتابعة المركزي",
+  description: "وزارة النفط - شركة توزيع المنتجات النفطية",
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: [
+      { url: "/logo.svg", type: "image/svg+xml" },
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    shortcut: "/logo.svg",
+    apple: "/icons/apple-touch-icon.png",
+  },
+  appleWebApp: {
+    capable: true,
+    title: "قسم التنسيق والمتابعة",
+    statusBarStyle: "black-translucent",
+  },
+  other: {
+    "mobile-web-app-capable": "yes",
+    "application-name": "قسم التنسيق والمتابعة",
+    "apple-mobile-web-app-title": "قسم التنسيق والمتابعة",
+  },
+};
+
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <html lang="ar" dir="rtl">
+      <head />
+
+      <body className="antialiased bg-slate-50 text-slate-900">
+        <AuthProvider>
+          <ClientRuntimeGuard />
+          {children}
+          <PwaInstaller />
+        </AuthProvider>
+      </body>
+    </html>
+  );
+}

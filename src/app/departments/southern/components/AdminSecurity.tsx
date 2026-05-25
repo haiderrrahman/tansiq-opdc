@@ -1,0 +1,23 @@
+"use client";
+import React, { useState } from 'react';
+import { FileText, ShieldCheck } from 'lucide-react';
+import SharedReportViewer from './SharedReportViewer';
+import { getReportsByCategory } from '@/lib/branchReports';
+
+const REPORTS = getReportsByCategory('admin' as any);
+
+export default function AdminSecurity({ dbUser, DEPARTMENTS, theme, permissionKey = 'southern_follow_up', collectionPrefix = 'south' }: any) {
+  const [activeReport, setActiveReport] = useState<any>(null);
+  if (activeReport) return <SharedReportViewer config={activeReport} onBack={() => setActiveReport(null)} dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey={permissionKey} collectionPrefix={collectionPrefix} />;
+  return (
+    <div className="animate-in fade-in zoom-in-95 duration-200">
+      <h3 className={`text-xl font-black mb-6 flex items-center gap-2 ${theme === 'dark' ? 'text-cyan-400' : 'text-cyan-700'}`}><ShieldCheck className="w-6 h-6"/> الإدارة والأمن</h3>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {REPORTS.map((report) => <ReportCard key={report.key} theme={theme} title={report.title} desc={report.period === 'weekly' ? 'أسبوعي' : 'شهري'} onClick={() => setActiveReport(report)} />)}
+      </div>
+    </div>
+  );
+}
+function ReportCard({ title, desc, onClick, theme }: any) {
+  return <button type="button" onClick={onClick} className={`group p-6 rounded-[2rem] transition-all text-center flex flex-col items-center gap-4 shadow-lg border ${theme === 'dark' ? 'bg-[#0a0f1c]/60 border-slate-700/50 hover:bg-cyan-600/10 hover:border-cyan-500/50' : 'bg-white border-slate-200 hover:bg-cyan-50 hover:border-cyan-300'}`}><div className={`p-4 rounded-2xl ${theme === 'dark' ? 'bg-slate-800 text-cyan-400' : 'bg-slate-50 text-cyan-600'}`}><FileText /></div><span className={`font-black text-sm ${theme === 'dark' ? 'text-slate-300 group-hover:text-white' : 'text-slate-700'}`}>{title}</span><span className="text-xs font-bold text-slate-500">{desc}</span></button>;
+}

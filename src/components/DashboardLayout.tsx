@@ -1,0 +1,402 @@
+"use client";
+
+import React, { useState, Suspense, useRef, useEffect } from 'react';
+import { useAuth } from '@/modules/auth/AuthContext';
+import { useRouter, usePathname, useSearchParams } from 'next/navigation';
+import { Home, Users, Zap, Archive, LogOut, Menu, FileText, UserCircle, Key, UploadCloud, X, ShieldCheck, Layers, MapPin, Sun, Moon, Factory, Droplet, Target, Truck, Bus, Map, Droplets, Globe, Cpu, BarChart3, FileSignature, TrendingUp, ClipboardCheck, ClipboardList, Building2, MapPinned, Fuel, Flame, Wheat, Store, Ban, CreditCard, PackageCheck, Warehouse, Banknote } from 'lucide-react';
+import { auth, db } from '@/lib/firebase';
+import { signOut, updatePassword, updateProfile } from 'firebase/auth';
+import { doc, onSnapshot, updateDoc } from 'firebase/firestore';
+import Link from 'next/link';
+import { AnimatePresence } from 'motion/react';
+import { logActivity } from '@/lib/activityLog';
+import { BRANCH_REPORTS, CATEGORY_TITLES } from '@/lib/branchReports';
+
+const processFileUpload = (e: React.ChangeEvent<HTMLInputElement>, callback: (base64: string) => void) => { 
+  const file = e.target.files?.[0]; 
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onloadend = () => callback(reader.result as string);
+  reader.readAsDataURL(file);
+};
+
+const FUEL_REPORT_ICONS: Record<string, any> = {
+  committees_monthly: ClipboardList,
+  projects_monthly: Building2,
+  field_tours_monthly: MapPinned,
+  advanced_staff_monthly: Users,
+  weekly_quantities: Fuel,
+  factories_monthly: Factory,
+  government_transport_monthly: Truck,
+  lpg_sales_monthly: Flame,
+  bakeries_white_oil_monthly: Wheat,
+  mobile_agencies_monthly: Store,
+  stopped_quantities_monthly: Ban,
+  packaged_oils_monthly: Droplets,
+  pos_sales_monthly: CreditCard,
+  damaged_oils_monthly: PackageCheck,
+  depot_reinforcement_monthly: Warehouse,
+  oil_revenues_monthly: Banknote,
+};
+
+
+function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
+  const { user, profile, loading } = useAuth() as any;
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  const [dbUserData, setDbUserData] = useState<any>(null); 
+  
+  const [cachedName, setCachedName] = useState('');
+  const [cachedPhoto, setCachedPhoto] = useState('');
+  const [theme, setTheme] = useState('dark');
+
+  useEffect(() => {
+      const savedTheme = localStorage.getItem('opdc_theme');
+      if (savedTheme) setTheme(savedTheme);
+  }, []);
+
+  const toggleTheme = () => {
+      const newTheme = theme === 'dark' ? 'light' : 'dark';
+      setTheme(newTheme);
+      localStorage.setItem('opdc_theme', newTheme);
+      window.dispatchEvent(new Event('themeChange'));
+  };
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const sanitize = (arg: any) => {
+        if (arg instanceof Error) return arg.message;
+        if (typeof arg === 'object' && arg !== null) { try { JSON.stringify(arg); return arg; } catch (e) { return "[Silenced Object]"; } }
+        return arg;
+      };
+      const origError = console.error; console.error = (...args) => origError(...args.map(sanitize));
+      const origWarn = console.warn; console.warn = (...args) => origWarn(...args.map(sanitize));
+      
+    }
+  }, []);
+
+  useEffect(() => {
+      if (typeof window !== 'undefined') {
+          setCachedName(localStorage.getItem('opdc_cached_name') || '');
+          setCachedPhoto(localStorage.getItem('opdc_cached_photo') || '');
+      }
+  }, []);
+
+  const handleLogout = async () => { 
+      document.body.style.backgroundColor = '#0f172a';
+      try { await logActivity(user, 'تسجيل خروج', 'تم تسجيل الخروج من النظام', { type: 'logout' }); } catch {}
+      if (typeof window !== 'undefined') { localStorage.removeItem('opdc_cached_name'); localStorage.removeItem('opdc_cached_photo'); }
+      await signOut(auth); 
+      router.push('/auth/login'); 
+  };
+
+  const isLogistics = pathname.includes('/departments/logistics');
+  const isSouthern = pathname.includes('/departments/southern');
+  const isCentral = pathname.includes('/departments/central');
+  const isWestern = pathname.includes('/departments/western');
+  const isMiddleEuphrates = pathname.includes('/departments/middle-euphrates');
+  const isFuelReports = pathname.includes('/departments/fuel-reports');
+  const isUsers = pathname.includes('/users');
+  const isPerformance = pathname.includes('/departments/performance');
+  const isContracts = pathname.includes('/departments/contracts');
+  const isPrivateTransport = pathname.includes('/departments/private-transport');
+  const isHomePage = pathname === '/';
+  
+  const currentTab = searchParams.get('tab') || 'home';
+  const currentReport = searchParams.get('report') || '';
+
+  useEffect(() => {
+      if (user?.uid) {
+          const unsub = onSnapshot(doc(db, 'users_login', user.uid), (docSnap) => {
+              if (docSnap.exists()) {
+                  const data = docSnap.data(); setDbUserData(data);
+                  if (typeof window !== 'undefined') {
+                      if (data.name) localStorage.setItem('opdc_cached_name', data.name);
+                      if (data.photoURL) localStorage.setItem('opdc_cached_photo', data.photoURL);
+                  }
+              }
+          }, () => {});
+          return () => unsub();
+      }
+  }, [user]);
+
+  const displayFullName = dbUserData?.name || cachedName || user?.displayName || user?.name || 'مستخدم';
+  const displayPhoto = dbUserData?.photoURL || cachedPhoto || user?.photoURL || '';
+
+  // دالة فحص الصلاحيات المحدثة لضمان عرض الأقسام بشكل صحيح
+  const canView = (module: string) => {
+     const currentRole = dbUserData?.role || profile?.role || user?.role;
+     if (currentRole === 'admin' || profile?.uid === 'master') return true;
+     const perms = dbUserData?.permissions || profile?.permissions || {};
+     return perms[module] === 'view' || perms[module] === 'edit';
+  };
+
+  return (
+    <div className={`flex h-screen font-sans overflow-hidden relative antialiased transition-colors duration-300 print:h-auto print:overflow-visible print:bg-white ${theme === 'dark' ? 'bg-[#050810] text-slate-200' : 'bg-slate-50 text-slate-800'}`} dir="rtl">
+      
+      <style>{`
+        @keyframes fastFloat1 { 0%, 100% { transform: translate(0, 0); opacity: 0.6; } 50% { transform: translate(40px, 40px); opacity: 1; } }
+        @keyframes fastFloat2 { 0%, 100% { transform: translate(0, 0); opacity: 0.5; } 50% { transform: translate(-40px, -20px); opacity: 0.9; } }
+        @keyframes fastFloat3 { 0%, 100% { transform: translate(0, 0); opacity: 0.5; } 50% { transform: translate(30px, -40px); opacity: 0.9; } }
+        .blob-green-fast { animation: fastFloat1 6s ease-in-out infinite; background-color: rgba(16, 185, 129, 0.35); }
+        .blob-yellow-fast { animation: fastFloat2 7s ease-in-out infinite; background-color: rgba(234, 179, 8, 0.35); }
+        .blob-blue-fast { animation: fastFloat3 8s ease-in-out infinite; background-color: rgba(56, 189, 248, 0.35); }
+      `}</style>
+
+      <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden print:hidden">
+         <div className={`absolute inset-0 transition-opacity duration-500 ${theme === 'dark' ? 'opacity-[0.06]' : 'opacity-[0.04]'}`} style={{ backgroundImage: 'radial-gradient(#94a3b8 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
+         <div className={`absolute top-[-5%] left-[10%] w-[30rem] h-[30rem] rounded-full filter blur-[100px] blob-green-fast transition-all duration-500 ${theme === 'dark' ? 'mix-blend-screen' : 'mix-blend-multiply opacity-70'}`}></div>
+         <div className={`absolute bottom-[-5%] right-[10%] w-[35rem] h-[35rem] rounded-full filter blur-[120px] blob-yellow-fast transition-all duration-500 ${theme === 'dark' ? 'mix-blend-screen' : 'mix-blend-multiply opacity-70'}`}></div>
+         <div className={`absolute top-[25%] right-[20%] w-[25rem] h-[25rem] rounded-full filter blur-[100px] blob-blue-fast transition-all duration-500 ${theme === 'dark' ? 'mix-blend-screen' : 'mix-blend-multiply opacity-70'}`}></div>
+      </div>
+
+      {isMobileMenuOpen && !isHomePage && ( <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[45] lg:hidden print:hidden" onClick={() => setIsMobileMenuOpen(false)} /> )}
+
+      {!isHomePage && (
+        <aside className={`fixed lg:relative inset-y-0 right-0 flex-shrink-0 flex flex-col shadow-[10px_0_40px_rgba(0,0,0,0.05)] transition-all duration-300 z-50 h-full print:hidden
+            ${theme === 'dark' ? 'bg-slate-900/90 backdrop-blur-2xl border-l border-slate-800' : 'bg-white/80 backdrop-blur-xl border-l border-slate-200'}
+            ${isSidebarOpen ? "w-64 translate-x-0" : "w-0 -translate-x-full lg:translate-x-0 lg:w-0 overflow-hidden opacity-0"} 
+            ${isMobileMenuOpen ? "translate-x-0 w-64 opacity-100" : ""}
+        `}>
+           <div className={`flex h-24 items-center justify-center border-b p-4 min-w-[16rem] ${theme === 'dark' ? 'border-slate-800 bg-[#0a0f1c]/40' : 'border-slate-100 bg-white/50'}`}>
+              <Link href="/" prefetch={true} className={`flex flex-col items-center group cursor-pointer w-full text-center p-2 rounded-xl transition-colors ${theme === 'dark' ? 'hover:bg-slate-800' : 'hover:bg-slate-100'}`}>
+                 <Home className={`w-6 h-6 mb-1 transition-colors ${theme === 'dark' ? 'text-slate-500 group-hover:text-cyan-400' : 'text-slate-400 group-hover:text-cyan-600'}`} />
+                 <span className={`text-[11px] font-bold whitespace-nowrap ${theme === 'dark' ? 'text-slate-400' : 'text-slate-600'}`}>العودة للوحة الرئيسية</span>
+              </Link>
+           </div>
+           
+           <nav className="flex-1 py-6 overflow-y-auto custom-scrollbar flex flex-col px-3 space-y-1.5 z-10 min-w-[16rem]">
+              
+              {/* القائمة الجانبية المحدثة الخاصة باللوجستية */}
+              {isLogistics && (
+                 <>
+                    <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 ${theme === 'dark' ? 'text-cyan-400 border-slate-800' : 'text-cyan-700 border-slate-200'}`}><Layers className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">شعبة المتابعة اللوجستية</h3></div>
+                    <NavItem theme={theme} href="/departments/logistics?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية للشعبة" active={currentTab === 'home'} />
+                    {canView('committees') && <NavItem theme={theme} href="/departments/logistics?tab=committees" icon={<Users className="w-5 h-5"/>} label="إدارة اللجان" active={currentTab === 'committees'} />}
+                    {canView('generators') && <NavItem theme={theme} href="/departments/logistics?tab=generators" icon={<Zap className="w-5 h-5"/>} label="المولدات السكنية" active={currentTab === 'generators'} />}
+                    {canView('minister') && <NavItem theme={theme} href="/departments/logistics?tab=minister" icon={<FileText className="w-5 h-5"/>} label="تقارير السيد الوزير" active={currentTab === 'minister'} />}
+                    {canView('deputy') && <NavItem theme={theme} href="/departments/logistics?tab=deputy" icon={<FileText className="w-5 h-5"/>} label="تقارير السيد الوكيل" active={currentTab === 'deputy'} />}
+                    {canView('archive') && <NavItem theme={theme} href="/departments/logistics?tab=archive" icon={<Archive className="w-5 h-5"/>} label="الصادر والوارد" active={currentTab === 'archive'} />}
+                 </>
+              )}
+
+              {/* القوائم الجانبية للشعب الإقليمية */}
+              {(isSouthern || isMiddleEuphrates || isCentral || isWestern) && (() => {
+                 const divisionConfig = isSouthern
+                   ? { path: '/departments/southern', title: 'متابعة الجنوبية وواسط', permission: 'southern_follow_up', color: theme === 'dark' ? 'text-emerald-400 border-slate-800' : 'text-emerald-700 border-slate-200' }
+                   : isMiddleEuphrates
+                   ? { path: '/departments/middle-euphrates', title: 'متابعة الفرات الأوسط', permission: 'middle_euphrates_follow_up', color: theme === 'dark' ? 'text-teal-400 border-slate-800' : 'text-teal-700 border-slate-200' }
+                   : isCentral
+                   ? { path: '/departments/central', title: 'متابعة المنطقة المركزية', permission: 'central_follow_up', color: theme === 'dark' ? 'text-fuchsia-400 border-slate-800' : 'text-fuchsia-700 border-slate-200' }
+                   : { path: '/departments/western', title: 'متابعة المنطقة الغربية', permission: 'western_follow_up', color: theme === 'dark' ? 'text-orange-400 border-slate-800' : 'text-orange-700 border-slate-200' };
+                 return (
+                 <>
+                    <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 ${divisionConfig.color}`}><MapPin className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">{divisionConfig.title}</h3></div>
+                    <NavItem theme={theme} href={`${divisionConfig.path}?tab=home`} icon={<Home className="w-5 h-5"/>} label="الرئيسية للشعبة" active={currentTab === 'home'} />
+                    {canView(divisionConfig.permission) && (
+                       <>
+                           <NavItem theme={theme} href={`${divisionConfig.path}?tab=admin`} icon={<ShieldCheck className="w-5 h-5"/>} label="الإدارة والأمن" active={currentTab === 'admin'} />
+                           <NavItem theme={theme} href={`${divisionConfig.path}?tab=products`} icon={<Droplet className="w-5 h-5"/>} label="حركة المنتجات" active={currentTab === 'products'} />
+                           <NavItem theme={theme} href={`${divisionConfig.path}?tab=factories`} icon={<Factory className="w-5 h-5"/>} label="المعامل ودوائر الدولة" active={currentTab === 'factories'} />
+                           <NavItem theme={theme} href={`${divisionConfig.path}?tab=stations`} icon={<Zap className="w-5 h-5"/>} label="المحطات والمولدات" active={currentTab === 'stations'} />
+                       </>
+                    )}
+                 </>);
+              })()}
+
+              {/* القائمة الجانبية للموقف الكلي للشعب */}
+              {isFuelReports && (
+                 <>
+                    <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 ${theme === 'dark' ? 'text-blue-400 border-slate-800' : 'text-blue-700 border-slate-200'}`}><Globe className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">الموقف الكلي للشعب</h3></div>
+                    <NavItem theme={theme} href="/departments/fuel-reports?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية للتقارير" active={currentTab === 'home'} />
+                    <NavItem theme={theme} href="/departments/fuel-reports?tab=ai_insights" icon={<BarChart3 className="w-5 h-5"/>} label="الملخص التحليلي" active={currentTab === 'ai_insights'} />
+                    <div className={`mt-4 mb-3 px-2 text-[11px] font-black ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>المواقف المفصولة</div>
+                    <div className="space-y-3 pb-4">
+                      {Object.entries(CATEGORY_TITLES).map(([category, title]) => (
+                        <div key={category} className="space-y-1">
+                          <div className={`px-2 py-1 text-[11px] font-black rounded-lg ${theme === 'dark' ? 'bg-slate-800/60 text-cyan-300' : 'bg-slate-100 text-cyan-700'}`}>{title}</div>
+                          {BRANCH_REPORTS.filter((report: any) => report.category === category).map((report: any) => {
+                            const Icon = FUEL_REPORT_ICONS[report.key] || FileText;
+                            return (
+                              <NavItem
+                                key={report.key}
+                                theme={theme}
+                                href={`/departments/fuel-reports?tab=iraq_master&report=${report.key}`}
+                                icon={<Icon className="w-5 h-5"/>}
+                                label={report.title}
+                                active={currentTab === 'iraq_master' && currentReport === report.key}
+                              />
+                            );
+                          })}
+                        </div>
+                      ))}
+                    </div>
+                 </>
+              )}
+
+
+
+              {/* القائمة الجانبية لوحدة تقييم الأداء */}
+              {isPerformance && (
+                 <>
+                    <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 ${theme === 'dark' ? 'text-yellow-400 border-slate-800' : 'text-yellow-700 border-slate-200'}`}><TrendingUp className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">وحدة تقييم الأداء</h3></div>
+                    <NavItem theme={theme} href="/departments/performance?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home'} />
+                    <NavItem theme={theme} href="/departments/performance?tab=spss" icon={<BarChart3 className="w-5 h-5"/>} label="ملف SPSS" active={currentTab === 'spss'} />
+                    <NavItem theme={theme} href="/departments/performance?tab=quality" icon={<ClipboardCheck className="w-5 h-5"/>} label="تقييم الأداء والجودة" active={currentTab === 'quality'} />
+                 </>
+              )}
+
+              {/* القائمة الجانبية لشعبة عقود الشركات الناقلة */}
+              {(isContracts || isPrivateTransport) && (
+                 <>
+                    <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 ${theme === 'dark' ? 'text-purple-400 border-slate-800' : 'text-purple-700 border-slate-200'}`}><FileSignature className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">{isPrivateTransport ? 'شعبة متابعة النقل الأهلي' : 'عقود الشركات الناقلة الأهلية'}</h3></div>
+                    <NavItem theme={theme} href={isPrivateTransport ? '/departments/private-transport?tab=home' : '/departments/contracts?tab=home'} icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home'} />
+                    {!isPrivateTransport && <NavItem theme={theme} href='/departments/contracts?tab=contracts' icon={<FileSignature className="w-5 h-5"/>} label="ملفات العقود" active={currentTab === 'contracts'} />}
+                    {!isPrivateTransport && <NavItem theme={theme} href='/departments/contracts?tab=companies' icon={<Truck className="w-5 h-5"/>} label="الشركات الناقلة" active={currentTab === 'companies'} />}
+                    <NavItem theme={theme} href={isPrivateTransport ? '/departments/private-transport?tab=drivers' : '/departments/contracts?tab=drivers'} icon={<Users className="w-5 h-5"/>} label="موقف السواق الأهليين" active={currentTab === 'drivers'} />
+                    <NavItem theme={theme} href={isPrivateTransport ? '/departments/private-transport?tab=reliability' : '/departments/contracts?tab=reliability'} icon={<ClipboardCheck className="w-5 h-5"/>} label="موقف اعتمادية الحوضيات" active={currentTab === 'reliability'} />
+                 </>
+              )}
+
+              {/* إدارة المستخدمين */}
+              {isUsers && (
+                 <>
+                    <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 ${theme === 'dark' ? 'text-indigo-400 border-slate-800' : 'text-indigo-700 border-slate-200'}`}><ShieldCheck className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">إدارة النظام</h3></div>
+                    <NavItem theme={theme} href="/users" icon={<Users className="w-5 h-5"/>} label="المستخدمين والصلاحيات" active={true} />
+                 </>
+              )}
+           </nav>
+        </aside>
+      )}
+
+      <div className="flex-1 flex flex-col h-screen overflow-hidden w-full relative z-10 print:h-auto print:overflow-visible">
+        <header className={`sticky top-0 z-40 h-20 flex-shrink-0 flex items-center justify-between px-4 sm:px-6 shadow-sm w-full print:hidden transition-colors duration-500 ${theme === 'dark' ? 'bg-slate-900/60 backdrop-blur-xl border-b border-slate-700/60' : 'bg-white/90 backdrop-blur-xl border-b border-slate-200/80'}`}>
+           <div className="flex-1 flex items-center justify-start gap-3">
+              {!isHomePage && ( 
+                  <button onClick={() => { setIsSidebarOpen(!isSidebarOpen); setIsMobileMenuOpen(!isMobileMenuOpen); }} className={`p-2 rounded-xl transition-all flex items-center justify-center border ${theme === 'dark' ? 'bg-slate-800 border-slate-700 text-slate-300 hover:text-cyan-400' : 'bg-white border-slate-200 text-slate-600 hover:text-cyan-600 hover:bg-slate-50'}`}>
+                      <Menu className="h-6 w-6" />
+                  </button> 
+              )}
+              <button onClick={toggleTheme} className={`p-2.5 rounded-full transition-all flex items-center justify-center border shadow-sm ${theme === 'dark' ? 'bg-slate-800 border-slate-700 text-amber-400 hover:bg-slate-700' : 'bg-white border-slate-200 text-indigo-500 hover:bg-slate-50'}`}>
+                  {theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+              </button>
+              <div onClick={() => setShowProfileModal(true)} className={`flex items-center gap-2 p-1 pl-3 rounded-full border shadow-sm cursor-pointer transition-colors group ${theme === 'dark' ? 'bg-[#0a0f1c]/60 border-slate-600/60 hover:bg-slate-800' : 'bg-slate-50 border-slate-200 hover:bg-slate-100'}`}>
+                 <div className={`h-9 w-9 rounded-full border-2 shadow-sm flex items-center justify-center overflow-hidden ${theme === 'dark' ? 'border-cyan-500 bg-slate-800' : 'border-cyan-600 bg-white'}`}>
+                    {displayPhoto ? <img src={displayPhoto} className="w-full h-full object-cover" alt="Profile" /> : <UserCircle className={`w-full h-full ${theme === 'dark' ? 'text-cyan-500' : 'text-cyan-600'}`} />}
+                 </div>
+                 <div className="text-right hidden md:block">
+                     <p className={`text-[9px] font-bold ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>مرحباً بك</p>
+                     <p className={`text-[11px] font-black truncate max-w-[100px] ${theme === 'dark' ? 'text-cyan-400' : 'text-cyan-700'}`}>{displayFullName}</p>
+                 </div>
+              </div>
+           </div>
+           
+           <div className="flex-1 flex flex-col items-center justify-center gap-0.5">
+              <img src="/logo.svg" alt="شعار الشركة" className="h-10 w-auto object-contain drop-shadow-sm" />
+              <span className={`hidden sm:block text-[11px] font-black tracking-wide ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>
+                 وزارة النفط - شركة توزيع المنتجات النفطية
+              </span>
+           </div>
+           
+           <div className="flex-1 flex items-center justify-end">
+              <button onClick={handleLogout} className={`px-4 py-2.5 rounded-xl transition-all font-bold border flex items-center gap-2 text-sm shadow-sm ${theme === 'dark' ? 'bg-rose-500/10 text-rose-400 hover:bg-rose-600 hover:text-white border-rose-500/30' : 'bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white border-rose-200'}`}>
+                 <span className="hidden sm:block">تسجيل الخروج</span> <LogOut className="h-4 w-4" />
+              </button>
+           </div>
+        </header>
+
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 w-full relative custom-scrollbar bg-transparent print:p-0 print:overflow-visible print:block">
+           {children}
+        </main>
+      </div>
+
+      <AnimatePresence>
+        {showProfileModal && <AccountSettingsModal user={user} displayFullName={displayFullName} displayPhoto={displayPhoto} onClose={() => setShowProfileModal(false)} theme={theme} />}
+      </AnimatePresence>
+
+      <div className={`fixed bottom-3 left-1/2 -translate-x-1/2 text-[10px] font-black pointer-events-none z-[100] tracking-[0.2em] uppercase drop-shadow-md print:hidden ${theme === 'dark' ? 'text-slate-500/50' : 'text-slate-400/70'}`}>
+         Designed by Haider Rahman
+      </div>
+    </div>
+  );
+}
+
+// نافذة الروابط الذكية للقائمة الجانبية (تدعم الليلي/النهاري)
+function NavItem({ href, icon, label, active, theme }: any) {
+   return (
+      <Link href={href} className={`flex items-center gap-3 px-4 py-3.5 rounded-xl transition-all font-bold text-sm whitespace-nowrap ${
+         active 
+         ? 'bg-gradient-to-l from-cyan-600 to-blue-600 text-white shadow-md' 
+         : theme === 'dark' 
+             ? 'text-slate-400 hover:bg-slate-800 hover:text-slate-200 hover:-translate-x-1' 
+             : 'text-slate-600 hover:bg-slate-100 hover:text-cyan-700 hover:-translate-x-1'
+      }`}>
+         <span className={active ? 'drop-shadow-[0_0_8px_rgba(255,255,255,0.4)]' : ''}>{icon}</span>
+         <span>{label}</span>
+      </Link>
+   );
+}
+
+function AccountSettingsModal({ user, displayFullName, displayPhoto, onClose, theme }: any) {
+  const [newPassword, setNewPassword] = useState('');
+  const [photoUrl, setPhotoUrl] = useState(displayPhoto);
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState({ text: '', type: '' });
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault(); setLoading(true); let isSuccess = false;
+    try {
+      if (newPassword) {
+         await updatePassword(user, newPassword);
+         isSuccess = true;
+      }
+      if (photoUrl !== displayPhoto) {
+         await updateProfile(user, { photoURL: photoUrl });
+         await updateDoc(doc(db, 'users_login', user.uid), { photoURL: photoUrl });
+         isSuccess = true;
+      }
+      if (isSuccess) setMessage({ text: 'تم حفظ التعديلات بنجاح!', type: 'success' });
+    } catch (error: any) { setMessage({ text: 'تغيير كلمة المرور يتطلب تسجيل خروج ودخول جديد لأسباب أمنية.', type: 'error' }); }
+    setLoading(false);
+  };
+
+  return (
+    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in">
+      <div className={`w-full max-w-md rounded-[2.5rem] shadow-2xl overflow-hidden border flex flex-col ${theme === 'dark' ? 'bg-slate-900/95 backdrop-blur-2xl border-slate-700' : 'bg-white/95 backdrop-blur-2xl border-slate-200'}`}>
+        <div className={`px-6 py-4 border-b flex justify-between items-center ${theme === 'dark' ? 'border-slate-800' : 'border-slate-200'}`}>
+           <h3 className={`text-xl font-black flex items-center gap-2 ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}><UserCircle className={`w-5 h-5 ${theme === 'dark' ? 'text-cyan-500' : 'text-cyan-600'}`}/> إعدادات الحساب</h3>
+           <button onClick={onClose} className={`p-2 rounded-xl transition-colors ${theme === 'dark' ? 'hover:bg-slate-800 text-slate-400 hover:text-rose-400' : 'hover:bg-slate-200 text-slate-500 hover:text-rose-500'}`}><X className="h-5 w-5" /></button>
+        </div>
+        <div className="p-6 space-y-6">
+           <div className={`flex flex-col items-center gap-3 border-b pb-6 ${theme === 'dark' ? 'border-slate-800' : 'border-slate-200'}`}>
+              <div className={`h-24 w-24 rounded-full border-4 shadow-lg flex items-center justify-center overflow-hidden relative group ${theme === 'dark' ? 'border-cyan-500/30' : 'border-cyan-600/30'}`}>
+                 {photoUrl ? <img src={photoUrl} className="w-full h-full object-cover" alt="Profile" /> : <UserCircle className="w-full h-full text-slate-400" />}
+                 <div className="absolute inset-0 bg-slate-900/60 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer" onClick={() => fileInputRef.current?.click()}><UploadCloud className="w-8 h-8 text-white"/></div>
+              </div>
+              <input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={(e:any) => processFileUpload(e, setPhotoUrl)} />
+           </div>
+           <form onSubmit={handleSave} className="space-y-4">
+              <h4 className={`font-bold text-sm flex items-center gap-2 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}><Key className="w-4 h-4"/> تغيير كلمة المرور (اختياري)</h4>
+              <input type="password" placeholder="أدخل كلمة المرور الجديدة" value={newPassword} onChange={(e) => setNewPassword(e.target.value.replace(/[^a-zA-Z0-9.]/g, ''))} className={`w-full rounded-2xl px-4 py-3 text-sm font-bold focus:border-cyan-500 focus:outline-none text-center tracking-widest shadow-inner border ${theme === 'dark' ? 'bg-[#0a0f1c]/80 border-slate-700 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'}`} dir="ltr" lang="en" />
+              {message.text && ( <div className={`p-3 rounded-xl text-xs font-bold text-center border ${message.type === 'success' ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-500' : 'bg-rose-500/10 border-rose-500/30 text-rose-500'}`}>{message.text}</div> )}
+              <button type="submit" disabled={loading} className="w-full py-3 rounded-2xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-black transition-colors disabled:opacity-50 shadow-lg shadow-cyan-600/30">{loading ? 'جاري الحفظ...' : 'حفظ التعديلات'}</button>
+           </form>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <Suspense fallback={null}>
+      <DashboardLayoutContent>{children}</DashboardLayoutContent>
+    </Suspense>
+  );
+}

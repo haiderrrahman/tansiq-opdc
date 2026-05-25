@@ -1,0 +1,46 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function myProfile() {
+      return get(/databases/$(database)/documents/users_login/$(request.auth.uid));
+    }
+
+    function isActiveUser() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users_login/$(request.auth.uid))
+        && myProfile().data.isActive != false;
+    }
+
+    function isAdmin() {
+      return isActiveUser() && myProfile().data.role == 'admin';
+    }
+
+    // بيانات المستخدمين: لا تكون مفتوحة للجميع
+    match /users_login/{userId} {
+      allow read: if isAdmin() || (isActiveUser() && request.auth.uid == userId);
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin()
+        || (isActiveUser() && request.auth.uid == userId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photoURL']));
+    }
+
+    // سجل النشاطات: المستخدم يضيف نشاطه، والمدير يقرأ الكل
+    match /activity_logs/{logId} {
+      allow read: if isAdmin();
+      allow create: if isActiveUser()
+        && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // بقية بيانات النظام: أي مستخدم فعال يستطيع استخدامها
+    // ملاحظة: هذا يحافظ على عمل النظام الحالي. يمكن لاحقاً تضييقها حسب الصلاحيات التفصيلية.
+    match /{document=**} {
+      allow read, write: if isActiveUser();
+    }
+  }
+}

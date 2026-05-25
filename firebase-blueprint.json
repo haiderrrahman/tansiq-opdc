@@ -1,0 +1,144 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "System user with roles",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["admin", "employee"] }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "Committee": {
+      "title": "Committee",
+      "description": "Committee details and status",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "headName": { "type": "string", "description": "Name of the committee head" },
+        "type": { "type": "string" },
+        "adminOrderNumber": { "type": "string" },
+        "adminOrderDate": { "type": "string", "format": "date" },
+        "startDate": { "type": "string", "format": "date" },
+        "duration": { "type": "number", "description": "Duration in days" },
+        "endDate": { "type": "string", "format": "date" },
+        "status": { "type": "string", "enum": ["in-progress", "completed", "delayed"] },
+        "attachments": { "type": "array", "items": { "type": "string" } },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "type", "adminOrderNumber", "adminOrderDate", "startDate", "duration", "endDate", "status"]
+    },
+    "Action": {
+      "title": "Action",
+      "description": "Task or action associated with a committee",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "committeeId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "startDate": { "type": "string", "format": "date" },
+        "dueDate": { "type": "string", "format": "date" },
+        "status": { "type": "string", "enum": ["not-started", "in-progress", "completed"] },
+        "attachments": { "type": "array", "items": { "type": "string" } },
+        "completionDate": { "type": "string", "format": "date" },
+        "completionFile": { "type": "string" }
+      },
+      "required": ["committeeId", "title", "startDate", "dueDate", "status"]
+    },
+    "LoginUser": {
+      "title": "LoginUser",
+      "description": "User allowed to login with name and password",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "password": { "type": "string" }
+      },
+      "required": ["name", "password"]
+    },
+    "GeneratorReport": {
+      "title": "GeneratorReport",
+      "description": "Monthly report for residential generators",
+      "type": "object",
+      "properties": {
+        "month": { "type": "string", "format": "date" },
+        "province": { "type": "string" },
+        "registeredCount": { "type": "number" },
+        "suppliedCount": { "type": "number" },
+        "totalCapacityKV": { "type": "number" },
+        "allocatedQuantity": { "type": "number" },
+        "totalSuppliedActualLiters": { "type": "number" },
+        "registeredGasOilActual": { "type": "number" }
+      },
+      "required": ["month", "province"]
+    },
+    "MonthlyLock": {
+      "title": "MonthlyLock",
+      "description": "Lock status for a specific month",
+      "type": "object",
+      "properties": {
+        "isLocked": { "type": "boolean" }
+      },
+      "required": ["isLocked"]
+    },
+    "ArchiveRecord": {
+      "title": "ArchiveRecord",
+      "description": "Electronic archive record for incoming/outgoing books",
+      "type": "object",
+      "properties": {
+        "serialNumber": { "type": "string" },
+        "incomingSection": { "type": "string" },
+        "incomingDate": { "type": "string", "format": "date" },
+        "incomingSource": { "type": "string" },
+        "incomingBookNo": { "type": "string" },
+        "incomingBookDate": { "type": "string", "format": "date" },
+        "subject": { "type": "string" },
+        "notes": { "type": "string" },
+        "outgoingBookNo": { "type": "string" },
+        "outgoingBookDate": { "type": "string", "format": "date" },
+        "outgoingDestination": { "type": "string" },
+        "saveLocation": { "type": "string" },
+        "needsFollowUp": { "type": "boolean" },
+        "isMail": { "type": "boolean" },
+        "attachmentUrl": { "type": "string" },
+        "createdBy": { "type": "string" }
+      },
+      "required": ["serialNumber", "incomingSource", "incomingBookNo", "incomingBookDate", "subject"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profiles"
+    },
+    "/committees/{committeeId}": {
+      "schema": "Committee",
+      "description": "Committee records"
+    },
+    "/committees/{committeeId}/actions/{actionId}": {
+      "schema": "Action",
+      "description": "Actions for a specific committee"
+    },
+    "/users_login/{userId}": {
+      "schema": "LoginUser",
+      "description": "List of users allowed to login"
+    },
+    "/generator_reports/{reportId}": {
+      "schema": "GeneratorReport",
+      "description": "Monthly generator reports"
+    },
+    "/monthly_locks/{monthId}": {
+      "schema": "MonthlyLock",
+      "description": "Lock status for months"
+    },
+    "/archives/{archiveId}": {
+      "schema": "ArchiveRecord",
+      "description": "Electronic archives"
+    }
+  }
+}
