@@ -54,12 +54,19 @@ export async function exportReportXlsx(options: {
     : Array.isArray(options.rows) ? options.rows : [];
 
   const rowsHtml = sourceRows.map((row: any) => {
+    let rowClass = '';
+    if (row?.division === 'المجموع الكلي' || row?.branch === 'المجموع الكلي للشعب') {
+      rowClass = 'grand-total';
+    } else if (String(row?.branch || '').startsWith('مجموع ')) {
+      rowClass = 'sub-total';
+    }
+
     const cells = fields.map((field) => {
       const value = Array.isArray(row) ? row[fields.indexOf(field)] : row?.[field.name];
       const v = cellValue(value, field);
       return `<td class="cell ${field.type === 'number' ? 'num' : ''}">${htmlEscape(v)}</td>`;
     }).join('');
-    return `<tr>${cells}</tr>`;
+    return `<tr class="${rowClass}">${cells}</tr>`;
   }).join('');
 
   const totalsMap = new Map<string, any>();
@@ -114,7 +121,8 @@ th, td { border: 1px solid #111827; text-align: center; vertical-align: middle; 
 th { background: #dbeafe; color: #111827; font-size: 13.5pt; font-weight: 900; }
 .title { background: #1e3a8a; color: #ffffff; font-size: 18pt; font-weight: 900; text-align: center; padding: 10px; border: 1px solid #111827; }
 .meta { background: #e0f2fe; color: #111827; font-size: 14pt; font-weight: 900; text-align: center; padding: 8px; border: 1px solid #111827; }
-.total td { background: #fef3c7; font-weight: 900; }
+.total td, .grand-total td { background: #fef3c7; font-weight: 900; }
+.sub-total td { background: #e0f2fe; font-weight: 900; }
 .num { mso-number-format: "0"; }
 </style>
 </head>

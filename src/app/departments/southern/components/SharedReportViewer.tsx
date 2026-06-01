@@ -162,10 +162,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   const exportXls = async (onlyTemplate = false) => {
     try {
       const exportRows = onlyTemplate 
-        ? [
-            ...(DEPARTMENTS || []).map((dept: string) => ({ branch: dept })),
-            ...Array.from({ length: Math.max(0, 5 - (DEPARTMENTS || []).length) }, () => ({}))
-          ]
+        ? (DEPARTMENTS || []).map((dept: string) => ({ branch: dept }))
         : rows;
 
       await exportReportXlsx({
@@ -175,7 +172,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         meta: `${divisionLabel} | ${periodLabel}`,
         fields,
         rows: exportRows,
-        totals: onlyTemplate ? [] : totals,
+        totals: onlyTemplate ? [{ key: 'dummy', value: '' }] : totals,
         templateRows: 0,
       });
       showToast(onlyTemplate ? 'تم تنزيل نموذج Excel فارغ' : 'تم حفظ ملف Excel');
