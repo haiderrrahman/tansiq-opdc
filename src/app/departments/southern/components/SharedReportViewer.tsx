@@ -161,15 +161,19 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
 
   const exportXls = async (onlyTemplate = false) => {
     try {
+      const exportRows = onlyTemplate 
+        ? (DEPARTMENTS || []).map((dept: string) => ({ branch: dept }))
+        : rows;
+
       await exportReportXlsx({
         fileName: `${onlyTemplate ? 'نموذج_فارغ' : 'تصدير'}_${sanitizeXlsxFileName(report.title)}_${isWeekly ? makeWeekId(selectedMonth, selectedWeek) : selectedMonth}`,
         sheetName: report.title,
         title: officialReportTitle,
         meta: `${divisionLabel} | ${periodLabel}`,
         fields,
-        rows,
-        totals,
-        templateRows: onlyTemplate ? 5 : 0,
+        rows: exportRows,
+        totals: onlyTemplate ? [] : totals,
+        templateRows: 0,
       });
       showToast(onlyTemplate ? 'تم تنزيل نموذج Excel فارغ' : 'تم حفظ ملف Excel');
     } catch (error) {
