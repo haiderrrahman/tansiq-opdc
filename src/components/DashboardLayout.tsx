@@ -1,9 +1,10 @@
+/* eslint-disable @next/next/no-img-element */
 "use client";
 
 import React, { useState, Suspense, useRef, useEffect } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { Home, Users, Zap, Archive, LogOut, Menu, FileText, UserCircle, Key, UploadCloud, X, ShieldCheck, Layers, MapPin, Sun, Moon, Factory, Droplet, Target, Truck, Bus, Map, Droplets, Globe, Cpu, BarChart3, FileSignature, TrendingUp, ClipboardCheck, ClipboardList, Building2, MapPinned, Fuel, Flame, Wheat, Store, Ban, CreditCard, PackageCheck, Warehouse, Banknote } from 'lucide-react';
+import { Home, Users, Zap, Archive, LogOut, Menu, FileText, UserCircle, Key, UploadCloud, X, ShieldCheck, Layers, MapPin, Sun, Moon, Factory, Droplet, Target, Truck, Bus, Map, Droplets, Globe, Cpu, BarChart3, FileSignature, TrendingUp, ClipboardCheck, ClipboardList, Building2, MapPinned, Fuel, Flame, Wheat, Store, Ban, CreditCard, PackageCheck, Banknote, BookOpen, Megaphone, PenTool, Mail } from 'lucide-react';
 import { auth, db } from '@/lib/firebase';
 import { signOut, updatePassword, updateProfile } from 'firebase/auth';
 import { doc, onSnapshot, updateDoc } from 'firebase/firestore';
@@ -30,13 +31,12 @@ const FUEL_REPORT_ICONS: Record<string, any> = {
   government_transport_monthly: Truck,
   lpg_sales_monthly: Flame,
   bakeries_white_oil_monthly: Wheat,
-  mobile_agencies_monthly: Store,
+  white_oil_lpg_agencies_monthly: Store,
   stopped_quantities_monthly: Ban,
-  packaged_oils_monthly: Droplets,
+  packaged_oils_sales_monthly: Droplets,
   pos_sales_monthly: CreditCard,
-  damaged_oils_monthly: PackageCheck,
-  depot_reinforcement_monthly: Warehouse,
-  oil_revenues_monthly: Banknote,
+  damaged_oils_sales_monthly: PackageCheck,
+  oil_revenues_calibration_monthly: Banknote,
 };
 
 
@@ -105,6 +105,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const isPerformance = pathname.includes('/departments/performance');
   const isContracts = pathname.includes('/departments/contracts');
   const isPrivateTransport = pathname.includes('/departments/private-transport');
+  const isReports = pathname.includes('/departments/reports');
+  const isAdmin = pathname.includes('/departments/admin');
+  const isTankers = pathname.includes('/departments/tankers');
   const isHomePage = pathname === '/';
   
   const currentTab = searchParams.get('tab') || 'home';
@@ -260,6 +263,37 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     {!isPrivateTransport && <NavItem theme={theme} href='/departments/contracts?tab=companies' icon={<Truck className="w-5 h-5"/>} label="الشركات الناقلة" active={currentTab === 'companies'} />}
                     <NavItem theme={theme} href={isPrivateTransport ? '/departments/private-transport?tab=drivers' : '/departments/contracts?tab=drivers'} icon={<Users className="w-5 h-5"/>} label="موقف السواق الأهليين" active={currentTab === 'drivers'} />
                     <NavItem theme={theme} href={isPrivateTransport ? '/departments/private-transport?tab=reliability' : '/departments/contracts?tab=reliability'} icon={<ClipboardCheck className="w-5 h-5"/>} label="موقف اعتمادية الحوضيات" active={currentTab === 'reliability'} />
+                 </>
+              )}
+
+              {/* لوحة المخاطبات الرسمية */}
+              {isReports && (
+                 <>
+                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 ${theme === 'dark' ? 'text-indigo-400 border-slate-800' : 'text-indigo-700 border-slate-200'}`}><FileText className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">المخاطبات الرسمية</h3></div>
+                     <NavItem theme={theme} href="/departments/reports" icon={<FileText className="w-5 h-5"/>} label="لوحة المخاطبات التفاعلية" active={true} />
+                 </>
+              )}
+
+              {/* شعبة الإدارة والحاسبة */}
+              {isAdmin && (
+                 <>
+                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 ${theme === 'dark' ? 'text-slate-400 border-slate-800' : 'text-slate-600 border-slate-200'}`}><Cpu className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">شعبة الإدارة والحاسبة</h3></div>
+                     <NavItem theme={theme} href="/departments/admin?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home'} />
+                     <NavItem theme={theme} href="/departments/admin?tab=instructions" icon={<BookOpen className="w-5 h-5"/>} label="الاطلاع على التعليمات" active={currentTab === 'instructions'} />
+                     <NavItem theme={theme} href="/departments/admin?tab=circulars" icon={<Megaphone className="w-5 h-5"/>} label="الاطلاع على التعاميم" active={currentTab === 'circulars'} />
+                     <NavItem theme={theme} href="/departments/admin?tab=forms" icon={<ClipboardList className="w-5 h-5"/>} label="ملء المعلومات" active={currentTab === 'forms'} />
+                     <NavItem theme={theme} href="/departments/admin?tab=stationery" icon={<PenTool className="w-5 h-5"/>} label="احتياجات القرطاسية" active={currentTab === 'stationery'} />
+                     <NavItem theme={theme} href="/departments/admin?tab=mail" icon={<Mail className="w-5 h-5"/>} label="البريد الصادر والوارد" active={currentTab === 'mail'} />
+                 </>
+              )}
+
+              {/* شعبة متابعة الحوضيات */}
+              {isTankers && (
+                 <>
+                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 ${theme === 'dark' ? 'text-rose-400 border-slate-800' : 'text-rose-700 border-slate-200'}`}><Truck className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">شعبة متابعة الحوضيات</h3></div>
+                     <NavItem theme={theme} href="/departments/tankers?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home'} />
+                     <NavItem theme={theme} href="/departments/tankers?tab=chat" icon={<Zap className="w-5 h-5"/>} label="مجموعة المشرفين" active={currentTab === 'chat'} />
+                     <NavItem theme={theme} href="/departments/tankers?tab=corrections" icon={<Archive className="w-5 h-5"/>} label="طلبات التصحيح" active={currentTab === 'corrections'} />
                  </>
               )}
 

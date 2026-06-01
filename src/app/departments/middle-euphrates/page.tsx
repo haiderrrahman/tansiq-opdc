@@ -4,7 +4,7 @@ import React, { Suspense, useEffect, useState } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
-import { ShieldCheck, Droplet, Factory, Zap, Droplets } from 'lucide-react';
+import { ShieldCheck, Droplet, Factory, Zap, MapPin } from 'lucide-react';
 import Link from 'next/link';
 import AdminSecurity from '../southern/components/AdminSecurity';
 import ProductsMovement from '../southern/components/ProductsMovement';
@@ -39,8 +39,8 @@ function MiddleEuphratesContent() {
     <DashboardLayout>
       <div className="max-w-[1600px] mx-auto space-y-6 pb-20 animate-in fade-in duration-200">
         {activeTab === 'home' && <div className="flex items-center gap-4 mb-6 relative z-10 no-print">
-          <div className="h-14 w-14 rounded-2xl flex items-center justify-center border shadow-sm bg-cyan-500/20 border-cyan-500/50"><Droplets className="w-7 h-7 text-cyan-400" /></div>
-          <div><h2 className={`text-2xl font-black tracking-tight ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>شعبة متابعة الفرات الأوسط</h2><p className={`text-sm font-bold mt-1 ${theme === 'dark' ? 'text-cyan-400' : 'text-cyan-700'}`}>بابل، الديوانية، كربلاء المقدسة، النجف الأشرف، المثنى</p></div>
+          <div className="h-14 w-14 rounded-2xl flex items-center justify-center border shadow-sm bg-cyan-500/20 border-cyan-500/50"><MapPin className="w-7 h-7 text-cyan-400" /></div>
+          <div><h2 className={`text-2xl font-black tracking-tight ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>شعبة متابعة الفرات الأوسط</h2><p className={`text-sm font-bold mt-1 ${theme === 'dark' ? 'text-cyan-400' : 'text-cyan-700'}`}>بابل، الديوانية، كربلاء، النجف، المثنى</p></div>
         </div>}
 
         {activeTab === 'home' && <div className={`rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors ${theme === 'dark' ? 'bg-slate-800/60 backdrop-blur-2xl border-slate-600/60' : 'bg-white/80 border-slate-200'}`}>

@@ -1,16 +1,350 @@
 "use client";
-import React from 'react';
-import DashboardLayout from '@/components/DashboardLayout';
 
-export default function Page() {
+import React, { useState, useEffect, Suspense } from 'react';
+import { useAuth } from '@/modules/auth/AuthContext';
+import { useRouter } from 'next/navigation';
+import DashboardLayout from '@/components/DashboardLayout';
+import { db, auth } from '@/lib/firebase';
+import { collection, onSnapshot, doc, updateDoc, setDoc, deleteDoc, serverTimestamp, query, orderBy } from 'firebase/firestore';
+import { createUserWithEmailAndPassword } from 'firebase/auth';
+import { Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle } from 'lucide-react';
+
+const ALL_PERMISSIONS = [
+  { key: 'southern_follow_up', label: 'متابعة الجنوبية وواسط' },
+  { key: 'middle_euphrates_follow_up', label: 'متابعة الفرات الأوسط' },
+  { key: 'central_follow_up', label: 'متابعة المركزية' },
+  { key: 'western_follow_up', label: 'متابعة الغربية' },
+  { key: 'committees', label: 'إدارة اللجان (لوجستي)' },
+  { key: 'generators', label: 'المولدات السكنية (لوجستي)' },
+  { key: 'minister', label: 'تقارير السيد الوزير' },
+  { key: 'deputy', label: 'تقارير السيد الوكيل' },
+  { key: 'archive', label: 'الصادر والوارد' },
+  { key: 'performance_spss', label: 'وحدة تقييم الأداء SPSS' },
+  { key: 'transport_contracts', label: 'عقود الشركات الناقلة' },
+];
+
+const ROLES = [
+  { value: 'admin', label: 'مدير النظام (صلاحيات كاملة)' },
+  { value: 'manager', label: 'مدير (عرض + إضافة)' },
+  { value: 'viewer', label: 'مشاهد (عرض فقط)' },
+];
+
+function UsersContent() {
+  const { user, profile, loading } = useAuth() as any;
+  const router = useRouter();
+  const [users, setUsers] = useState<any[]>([]);
+  const [dbUserData, setDbUserData] = useState<any>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showModal, setShowModal] = useState(false);
+  const [editingUser, setEditingUser] = useState<any>(null);
+  const [showPassword, setShowPassword] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [toast, setToast] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+
+  // جلب بيانات المستخدم الحالي مباشرة من Firestore للتأكد من الـ role
+  const [dbLoading, setDbLoading] = useState(true);
+  useEffect(() => {
+    if (!user?.uid) { setDbLoading(false); return; }
+    const unsub = onSnapshot(doc(db, 'users_login', user.uid), (snap) => {
+      if (snap.exists()) setDbUserData(snap.data());
+      setDbLoading(false);
+    }, () => { setDbLoading(false); });
+    return () => unsub();
+  }, [user?.uid]);
+
+  const isAdmin = 
+    dbUserData?.role === 'admin' ||
+    profile?.role === 'admin' || 
+    user?.role === 'admin' ||
+    profile?.uid === 'master';
+
+
+  useEffect(() => { if (!loading && !user) router.push('/auth/login'); }, [user, loading, router]);
+  useEffect(() => {
+    if (!user) return;
+    const unsub = onSnapshot(
+      collection(db, 'users_login'),
+      (s) => {
+        const docs = s.docs.map(d => ({ id: d.id, ...d.data() as any }));
+        // ترتيب يدوي بالأحدث
+        docs.sort((a: any, b: any) => {
+          const aTime = a.createdAt?.seconds || 0;
+          const bTime = b.createdAt?.seconds || 0;
+          return bTime - aTime;
+        });
+        setUsers(docs);
+      },
+      (err) => {
+        console.error('Error fetching users:', err);
+        showToast('خطأ في جلب المستخدمين: ' + err.message, 'error');
+        setUsers([]);
+      }
+    );
+    return () => unsub();
+  }, [user]);
+
+  const showToast = (text: string, type: 'success' | 'error') => {
+    setToast({ text, type });
+    setTimeout(() => setToast(null), 3000);
+  };
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!isAdmin) return;
+    setSaving(true);
+    const form = e.currentTarget;
+    const fd = new FormData(form);
+    const name = fd.get('name') as string;
+    const username = (fd.get('username') as string).toLowerCase().trim();
+    const password = fd.get('password') as string;
+    const role = fd.get('role') as string;
+    const isActive = fd.get('isActive') === 'true';
+
+    // بناء الصلاحيات
+    const permissions: Record<string, string> = {};
+    ALL_PERMISSIONS.forEach(p => {
+      const val = fd.get(`perm_${p.key}`) as string;
+      if (val && val !== 'none') permissions[p.key] = val;
+    });
+
+    try {
+      if (editingUser) {
+        // تحديث مستخدم موجود
+        const updatePayload: any = { name, role, isActive, permissions, updatedAt: serverTimestamp() };
+        await updateDoc(doc(db, 'users_login', editingUser.id), updatePayload);
+        showToast('تم تحديث بيانات المستخدم بنجاح', 'success');
+      } else {
+        // إنشاء مستخدم جديد
+        if (!password || password.length < 6) { showToast('كلمة المرور يجب أن تكون 6 أحرف على الأقل', 'error'); setSaving(false); return; }
+        const email = `${username}@opdc.local`;
+        const cred = await createUserWithEmailAndPassword(auth, email, password);
+        await setDoc(doc(db, 'users_login', cred.user.uid), {
+          name, email, username, role, isActive, permissions, createdAt: serverTimestamp(), uid: cred.user.uid
+        });
+        showToast('تم إنشاء المستخدم بنجاح', 'success');
+      }
+      setShowModal(false);
+      setEditingUser(null);
+    } catch (err: any) {
+      const msg = err?.code === 'auth/email-already-in-use' ? 'اسم المستخدم مستخدم مسبقاً' : 'خطأ في الحفظ: ' + (err?.message || '');
+      showToast(msg, 'error');
+    }
+    setSaving(false);
+  };
+
+  const handleDelete = async (uid: string) => {
+    if (!isAdmin || !confirm('هل أنت متأكد من حذف هذا المستخدم؟')) return;
+    try { await deleteDoc(doc(db, 'users_login', uid)); showToast('تم حذف المستخدم', 'success'); }
+    catch { showToast('خطأ في الحذف', 'error'); }
+  };
+
+  const toggleActive = async (u: any) => {
+    if (!isAdmin) return;
+    await updateDoc(doc(db, 'users_login', u.id), { isActive: !u.isActive });
+  };
+
+  const filtered = users.filter(u =>
+    !searchQuery || u.name?.includes(searchQuery) || u.email?.includes(searchQuery) || u.username?.includes(searchQuery)
+  );
+
+  if (loading || !user || dbLoading) return (
+    <div className="flex h-screen items-center justify-center bg-[#050810]">
+      <div className="w-10 h-10 rounded-full border-4 border-indigo-500 border-t-transparent animate-spin" />
+    </div>
+  );
+
   return (
     <DashboardLayout>
-      <div className="max-w-6xl mx-auto p-6 space-y-4" dir="rtl">
-        <div className="rounded-[2rem] border border-slate-700 bg-slate-900/60 p-8 shadow-xl">
-          <h1 className="text-2xl font-black text-white">إدارة المستخدمين والصلاحيات</h1>
-          <p className="text-slate-300 font-bold mt-3">تم تبسيط الصفحة مؤقتاً لضمان استقرار البناء. إدارة المستخدمين الأصلية يمكن تطويرها لاحقاً.</p>
+      <div className="max-w-screen-2xl mx-auto space-y-6 pb-20">
+        {/* الرأس */}
+        <div className="flex items-center gap-4 relative z-10">
+          <div className="h-14 w-14 rounded-2xl bg-indigo-500/20 border border-indigo-500/50 flex items-center justify-center">
+            <ShieldCheck className="w-7 h-7 text-indigo-400" />
+          </div>
+          <div>
+            <h2 className="text-3xl font-black text-white">إدارة المستخدمين والصلاحيات</h2>
+            <p className="text-sm font-bold text-slate-400 mt-1">إدارة حسابات المستخدمين وتحديد صلاحيات الوصول</p>
+          </div>
+          {isAdmin && (
+            <button onClick={() => { setEditingUser(null); setShowModal(true); }} className="mr-auto px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black flex items-center gap-2 shadow-lg shadow-indigo-500/30">
+              <Plus className="w-4 h-4" /> إضافة مستخدم
+            </button>
+          )}
         </div>
+
+        {/* بحث وإحصاء */}
+        <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center">
+          <div className="relative flex-1">
+            <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+            <input
+              type="text"
+              placeholder="بحث بالاسم أو اسم المستخدم..."
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              className="w-full bg-slate-800/60 border border-slate-700 rounded-xl pr-9 pl-4 py-2.5 text-sm font-bold text-white focus:outline-none focus:border-indigo-500"
+            />
+          </div>
+          <div className="flex gap-3 text-sm font-bold">
+            <span className="px-3 py-2 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">نشط: {users.filter(u => u.isActive !== false).length}</span>
+            <span className="px-3 py-2 rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/30">موقوف: {users.filter(u => u.isActive === false).length}</span>
+            <span className="px-3 py-2 rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/30">المجموع: {users.length}</span>
+          </div>
+        </div>
+
+        {/* جدول المستخدمين */}
+        {!isAdmin ? (
+          <div className="bg-rose-500/10 border border-rose-500/30 rounded-2xl p-8 text-center">
+            <AlertTriangle className="w-10 h-10 text-rose-400 mx-auto mb-3" />
+            <p className="text-rose-400 font-black">هذه الصفحة متاحة لمدير النظام فقط.</p>
+            <p className="text-slate-500 text-sm mt-2 font-bold">دورك الحالي: {dbUserData?.role || profile?.role || 'غير محدد'}</p>
+          </div>
+        ) : (
+          <div className="bg-slate-800/60 backdrop-blur-2xl rounded-[2rem] border border-slate-600/60 overflow-hidden shadow-xl">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-right">
+                <thead className="bg-slate-900/80 text-indigo-300">
+                  <tr>
+                    <th className="p-4 font-black">الاسم</th>
+                    <th className="p-4 font-black">اسم المستخدم</th>
+                    <th className="p-4 font-black">الدور</th>
+                    <th className="p-4 font-black text-center">الحالة</th>
+                    <th className="p-4 font-black">الصلاحيات</th>
+                    <th className="p-4 font-black text-center">إدارة</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-700/50 font-bold text-slate-200">
+                  {filtered.length === 0 ? (
+                    <tr><td colSpan={6} className="p-10 text-center text-slate-500">لا يوجد مستخدمون.</td></tr>
+                  ) : filtered.map(u => (
+                    <tr key={u.id} className="hover:bg-slate-700/30 transition-colors">
+                      <td className="p-4 text-white">{u.name || '-'}</td>
+                      <td className="p-4 text-slate-400 font-mono text-xs">{u.username || u.email?.split('@')[0] || '-'}</td>
+                      <td className="p-4">
+                        <span className={`px-2.5 py-1 rounded-lg text-xs font-black border ${u.role === 'admin' ? 'bg-amber-500/20 text-amber-400 border-amber-500/40' : u.role === 'manager' ? 'bg-blue-500/20 text-blue-400 border-blue-500/40' : 'bg-slate-600/40 text-slate-300 border-slate-600/60'}`}>
+                          {ROLES.find(r => r.value === u.role)?.label || u.role || 'مشاهد'}
+                        </span>
+                      </td>
+                      <td className="p-4 text-center">
+                        <button onClick={() => toggleActive(u)} className={`px-3 py-1 rounded-lg text-xs font-black border transition-all ${u.isActive !== false ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40 hover:bg-rose-500/20 hover:text-rose-400 hover:border-rose-500/40' : 'bg-rose-500/20 text-rose-400 border-rose-500/40 hover:bg-emerald-500/20 hover:text-emerald-400 hover:border-emerald-500/40'}`}>
+                          {u.isActive !== false ? 'نشط' : 'موقوف'}
+                        </button>
+                      </td>
+                      <td className="p-4">
+                        {u.role === 'admin' ? (
+                          <span className="text-amber-400 text-xs font-black">صلاحيات كاملة</span>
+                        ) : (
+                          <div className="flex flex-wrap gap-1 max-w-xs">
+                            {ALL_PERMISSIONS.filter(p => u.permissions?.[p.key]).map(p => (
+                              <span key={p.key} className="px-2 py-0.5 bg-indigo-500/15 text-indigo-300 rounded text-[10px] font-bold border border-indigo-500/20">
+                                {p.label}
+                              </span>
+                            ))}
+                            {!Object.keys(u.permissions || {}).length && <span className="text-slate-600 text-xs">لا صلاحيات</span>}
+                          </div>
+                        )}
+                      </td>
+                      <td className="p-4">
+                        <div className="flex justify-center gap-2">
+                          <button onClick={() => { setEditingUser(u); setShowModal(true); }} className="p-2 rounded-lg bg-blue-500/20 text-blue-400 hover:bg-blue-600 hover:text-white"><Edit className="w-4 h-4" /></button>
+                          <button onClick={() => handleDelete(u.id)} className="p-2 rounded-lg bg-rose-500/20 text-rose-400 hover:bg-rose-600 hover:text-white"><Trash2 className="w-4 h-4" /></button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </div>
+
+      {/* Toast */}
+      {toast && (
+        <div className={`fixed bottom-6 left-1/2 -translate-x-1/2 px-6 py-3 rounded-2xl shadow-2xl border font-black text-sm z-[300] flex items-center gap-2 transition-all ${toast.type === 'success' ? 'bg-emerald-900/90 text-emerald-300 border-emerald-500/50' : 'bg-rose-900/90 text-rose-300 border-rose-500/50'}`}>
+          {toast.type === 'success' ? <CheckCircle2 className="w-5 h-5" /> : <AlertTriangle className="w-5 h-5" />}
+          {toast.text}
+        </div>
+      )}
+
+      {/* Modal إضافة/تعديل مستخدم */}
+      {showModal && (
+        <div className="fixed inset-0 z-[250] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-slate-900 border border-slate-700 rounded-[2rem] shadow-2xl">
+            <div className="flex items-center justify-between p-6 border-b border-slate-800">
+              <h3 className="text-xl font-black text-white flex items-center gap-2">
+                <Users className="w-5 h-5 text-indigo-400" />
+                {editingUser ? 'تعديل بيانات مستخدم' : 'إضافة مستخدم جديد'}
+              </h3>
+              <button onClick={() => { setShowModal(false); setEditingUser(null); }} className="p-2 rounded-xl hover:bg-slate-800 text-slate-400"><X className="w-5 h-5" /></button>
+            </div>
+            <form onSubmit={handleSubmit} className="p-6 space-y-5">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-black text-slate-400 mb-1">الاسم الكامل</label>
+                  <input name="name" required defaultValue={editingUser?.name || ''} className="w-full bg-slate-950/70 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500" />
+                </div>
+                {!editingUser && (
+                  <div>
+                    <label className="block text-xs font-black text-slate-400 mb-1">اسم المستخدم (لاتيني)</label>
+                    <input name="username" required defaultValue="" pattern="[a-z0-9_.]+" title="أحرف لاتينية صغيرة وأرقام وشرطة سفلية فقط" className="w-full bg-slate-950/70 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500 font-mono" dir="ltr" />
+                  </div>
+                )}
+                {!editingUser && (
+                  <div className="md:col-span-2">
+                    <label className="block text-xs font-black text-slate-400 mb-1">كلمة المرور (6 أحرف على الأقل)</label>
+                    <div className="relative">
+                      <input name="password" type={showPassword ? 'text' : 'password'} required minLength={6} className="w-full bg-slate-950/70 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500 font-mono" dir="ltr" />
+                      <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">
+                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+                )}
+                <div>
+                  <label className="block text-xs font-black text-slate-400 mb-1">الدور</label>
+                  <select name="role" defaultValue={editingUser?.role || 'viewer'} className="w-full bg-slate-950/70 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500">
+                    {ROLES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-black text-slate-400 mb-1">حالة الحساب</label>
+                  <select name="isActive" defaultValue={editingUser?.isActive !== false ? 'true' : 'false'} className="w-full bg-slate-950/70 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500">
+                    <option value="true">نشط</option>
+                    <option value="false">موقوف</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="border-t border-slate-800 pt-4">
+                <p className="text-sm font-black text-slate-300 mb-3">الصلاحيات التفصيلية</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {ALL_PERMISSIONS.map(p => (
+                    <div key={p.key} className="flex items-center gap-2 bg-slate-800/50 rounded-xl p-3">
+                      <span className="flex-1 text-xs font-bold text-slate-300">{p.label}</span>
+                      <select name={`perm_${p.key}`} defaultValue={editingUser?.permissions?.[p.key] || 'none'} className="bg-slate-950/70 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white focus:outline-none">
+                        <option value="none">لا يوجد</option>
+                        <option value="view">عرض</option>
+                        <option value="edit">عرض + إضافة</option>
+                      </select>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-3 pt-3">
+                <button type="button" onClick={() => { setShowModal(false); setEditingUser(null); }} className="px-6 py-3 rounded-xl bg-slate-700 text-white font-black">إلغاء</button>
+                <button type="submit" disabled={saving} className="px-8 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black disabled:opacity-50">
+                  {saving ? 'جاري الحفظ...' : 'حفظ'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </DashboardLayout>
   );
+}
+
+export default function UsersPage() {
+  return <Suspense fallback={null}><UsersContent /></Suspense>;
 }

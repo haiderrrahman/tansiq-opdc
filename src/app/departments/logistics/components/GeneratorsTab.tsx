@@ -1,3 +1,185 @@
 "use client";
-import React from 'react';
-export default function PlaceholderTab() { return <div className="rounded-2xl border border-slate-700 p-6 text-white">الصفحة جاهزة للتطوير.</div>; }
+
+import React, { useState, useEffect, useMemo } from 'react';
+import { db } from '@/lib/firebase';
+import { collection, onSnapshot, addDoc, updateDoc, serverTimestamp, deleteDoc, doc } from 'firebase/firestore';
+import { Zap, Plus, Trash2, Edit, Printer, X } from 'lucide-react';
+import { AnimatePresence } from 'motion/react';
+
+const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
+const getThisMonthSafe = () => { try { return new Date().toISOString().slice(0, 7); } catch(e) { return '2026-01'; } };
+
+const DEPARTMENTS = [
+  'قسم التنسيق والمتابعة المركزي - شعبة الادارة والحاسبة', 'قسم التنسيق والمتابعة المركزي - شعبة المتابعة اللوجستية', 'قسم التنسيق والمتابعة المركزي - شعبة المتابعة المركزية', 'قسم التنسيق والمتابعة المركزي - شعبة متابعة عقود الشركات الناقلة', 'قسم التنسيق والمتابعة المركزي - شعبة متابعة النقل الاهلي', 'قسم التنسيق والمتابعة المركزي - شعبة متابعة الغربية وفرعي كركوك وديالى', 'قسم التنسيق والمتابعة المركزي - شعبة متابعة الجنوبية', 'قسم التنسيق والمتابعة المركزي - شعبة متابعة الفرات الاوسط', 'قسم التنسيق والمتابعة المركزي - شعبة متابعة الحوضيات', 'قسم التنسيق والمتابعة المركزي - وحدة تقييم الاداء',
+  'الهيأة المالية', 'هيأة التفتيش', 'الهيأة الهندسية', 'هيأة إدارة وتنمية الموارد البشرية', 'هيأة التجهيز', 'الهيأة الشؤون القانونية', 'هيأة النقل', 'هيأة المواد', 'هيأة الدراسات والتخطيط والمتابعة', 'قسم القياس والمعايرة المركزي', 'قسم التنسيق والمتابعة المركزي', 'قسم السلامة والاطفاء المركزي', 'قسم البيئة المركزي', 'قسم البحوث المركزى', 'قسم الفحص الهندسي المركزي', 'قسم العلاقات والاعلام المركزي', 'هيأة توزيع بغداد', 'فرع كركوك', 'فرع النجف الاشرف', 'فرع واسط', 'فرع ديالى', 'فرع كربلاء المقدسة', 'فرع الديوانية', 'فرع نينوى', 'فرع المثنى', 'فرع صلاح الدين', 'فرع ميسان', 'فرع ذي قار', 'فرع بابل', 'فرع البصرة'
+];
+
+export default function GeneratorsTab({ dbUser }: any) {
+  const [generatorReports, setGeneratorReports] = useState<any[]>([]);
+  const [genMonthFilter, setGenMonthFilter] = useState(getThisMonthSafe());
+  const [showGenForm, setShowGenForm] = useState(false);
+  const [editingItem, setEditingItem] = useState<any>(null);
+
+  const canEditGens = dbUser?.role === 'admin' || dbUser?.permissions?.generators === 'edit';
+  const isAllScopes = dbUser?.role === 'admin' || safeArray(dbUser?.allowedScope).includes('all');
+  const userScopes = safeArray(dbUser?.allowedScope);
+
+  useEffect(() => {
+    const unsub = onSnapshot(collection(db, 'generator_reports'), (s) => setGeneratorReports(s.docs.map(d => ({ id: d.id, ...d.data() }))));
+    return () => unsub();
+  }, []);
+
+  const handleDelete = async (id: string) => { if(window.confirm('هل أنت متأكد من الحذف بشكل نهائي؟')) await deleteDoc(doc(db, 'generator_reports', id)); };
+  
+  const printEscape = (value: any) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+  const handlePrint = () => {
+    const reportTitle = `الموقف الشهري للمولدات السكنية - ${genMonthFilter}`;
+    const htmlRows = currentMonthGens.map((g) => `
+      <tr>
+         <td>${printEscape(g.province)}</td>
+         <td>${printEscape(g.registeredCount)}</td>
+         <td class="font-bold">${printEscape(g.suppliedCount)}</td>
+         <td>${printEscape(g.totalCapacityKV)}</td>
+         <td>${printEscape(g.allocatedQuantity)}</td>
+         <td class="font-bold">${printEscape(g.totalSuppliedActualLiters)}</td>
+      </tr>
+    `).join('');
+
+    const html = `<!doctype html>
+<html dir="rtl" lang="ar">
+<head>
+  <meta charset="utf-8"/>
+  <title>${reportTitle}</title>
+  <style>
+    @page { size: landscape; margin: 10mm; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; direction: rtl; font-family: Arial, Tahoma, sans-serif; color: #000; background: #fff; }
+    .header { text-align: center; margin-bottom: 20px; }
+    .header h2 { font-size: 24px; font-weight: 900; margin-bottom: 8px; }
+    .header h3 { font-size: 20px; font-weight: bold; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { border: 1px solid black !important; padding: 10px; text-align: center; vertical-align: middle; word-wrap: break-word; }
+    th { background-color: #e5e7eb !important; font-weight: bold; }
+    .font-bold { font-weight: bold; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h2>قسم التنسيق والمتابعة المركزي - شعبة المتابعة اللوجستية</h2>
+    <h3>${reportTitle}</h3>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:25%">المحافظة / الفرع</th>
+        <th style="width:15%">المسجلة</th>
+        <th style="width:15%">المجهزة</th>
+        <th style="width:15%">القدرة الكلية KV</th>
+        <th style="width:15%">المخصصة (لتر)</th>
+        <th style="width:15%">المجهزة فعلياً (لتر)</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${htmlRows.length ? htmlRows : '<tr><td colspan="6">لا توجد إحصائيات لهذا الشهر</td></tr>'}
+    </tbody>
+  </table>
+  <script>
+    (function(){
+      var done = false;
+      function doPrint() { if(done) return; done = true; window.print(); }
+      if(document.readyState === 'complete') { doPrint(); } else { window.onload = doPrint; }
+      window.onafterprint = function() { window.close(); };
+    })();
+  </script>
+</body>
+</html>`;
+
+    const w = window.open('', '_blank', 'noopener,noreferrer,width=1280,height=900');
+    if (!w) return window.print();
+    w.document.open();
+    w.document.write(html);
+    w.document.close();
+  };
+
+  const currentMonthGens = useMemo(() => safeArray(generatorReports).filter(g => g.month === genMonthFilter), [generatorReports, genMonthFilter]);
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-300">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4 no-print bg-[#0a0f1c]/60 p-4 rounded-3xl border border-slate-700/50">
+         <h3 className="text-xl font-black text-white flex items-center gap-3"><Zap className="w-5 h-5 text-emerald-400"/> المولدات السكنية</h3>
+         <div className="flex gap-2">
+            <input type="month" value={genMonthFilter} onChange={(e)=>setGenMonthFilter(e.target.value)} className="bg-slate-800 border border-slate-600 rounded-xl px-3 py-2 text-sm font-bold text-white focus:outline-none focus:border-emerald-500" />
+            <button onClick={handlePrint} className="px-5 py-2.5 bg-slate-700 text-white rounded-xl font-black text-sm flex items-center gap-2 hover:bg-slate-600"><Printer className="w-4 h-4"/> طباعة التقرير</button>
+            {canEditGens && <button onClick={() => { setEditingItem(null); setShowGenForm(true); }} className="px-5 py-2.5 bg-emerald-600 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg hover:bg-emerald-500"><Plus className="w-4 h-4"/> إدخال إحصائية</button>}
+         </div>
+      </div>
+
+      <div className="overflow-x-auto custom-scrollbar bg-[#0a0f1c]/80 rounded-[2rem] border border-slate-600/60 shadow-2xl">
+         <table className="w-full text-center text-sm min-w-[1000px]">
+            <thead><tr className="bg-slate-900 text-emerald-400">
+               <th className="p-3 border border-slate-700">المحافظة / الفرع</th>
+               <th className="p-3 border border-slate-700">المسجلة</th>
+               <th className="p-3 border border-slate-700">المجهزة</th>
+               <th className="p-3 border border-slate-700">القدرة الكلية KV</th>
+               <th className="p-3 border border-slate-700">المخصصة (لتر)</th>
+               <th className="p-3 border border-slate-700">المجهزة فعلياً (لتر)</th>
+               <th className="p-3 border border-slate-700">إدارة</th>
+            </tr></thead>
+            <tbody className="font-bold text-slate-300 divide-y divide-slate-700/50">
+               {currentMonthGens.length === 0 ? <tr><td colSpan={7} className="p-10 text-center text-slate-500">لا توجد إحصائيات لهذا الشهر.</td></tr> : currentMonthGens.map((g, i) => (
+                  <tr key={g.id} className="hover:bg-slate-900/50">
+                     <td className="p-3 border border-slate-700/50 text-white">{g.province}</td>
+                     <td className="p-3 border border-slate-700/50">{g.registeredCount}</td>
+                     <td className="p-3 border border-slate-700/50 text-cyan-300">{g.suppliedCount}</td>
+                     <td className="p-3 border border-slate-700/50">{g.totalCapacityKV}</td>
+                     <td className="p-3 border border-slate-700/50">{g.allocatedQuantity}</td>
+                     <td className="p-3 border border-slate-700/50 text-amber-300">{g.totalSuppliedActualLiters}</td>
+                     <td className="p-3 border border-slate-700/50 flex justify-center gap-2">
+                         {canEditGens && <button onClick={() => { setEditingItem(g); setShowGenForm(true); }} className="p-1.5 bg-sky-500/20 text-sky-400 rounded hover:bg-sky-500 hover:text-white"><Edit className="w-4 h-4"/></button>}
+                         {canEditGens && <button onClick={() => handleDelete(g.id)} className="p-1.5 bg-rose-500/20 text-rose-400 rounded hover:bg-rose-500 hover:text-white"><Trash2 className="w-4 h-4"/></button>}
+                     </td>
+                  </tr>
+               ))}
+            </tbody>
+         </table>
+      </div>
+
+      <AnimatePresence>
+         {showGenForm && (
+            <BasicModal title="إحصائية المولدات السكنية" icon={<Zap/>} color="emerald" onClose={() => setShowGenForm(false)} onSubmit={async (e:any) => {
+               e.preventDefault(); const form = e.target;
+               const payload = { province: form.province.value, month: genMonthFilter, registeredCount: form.registeredCount.value, suppliedCount: form.suppliedCount.value, totalCapacityKV: form.totalCapacityKV.value, allocatedQuantity: form.allocatedQuantity.value, totalSuppliedActualLiters: form.totalSuppliedActualLiters.value, registeredGasOilActual: form.registeredGasOilActual.value, timestamp: serverTimestamp() };
+               if(editingItem) await updateDoc(doc(db, 'generator_reports', editingItem.id), payload); else await addDoc(collection(db, 'generator_reports'), payload);
+               setShowGenForm(false);
+            }}>
+               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="sm:col-span-2 bg-[#0a0f1c]/50 p-4 rounded-xl border border-emerald-500/30 text-emerald-400 font-bold text-center">إدخال إحصائية المولدات لشهر: <span className="text-white">{genMonthFilter}</span></div>
+                  <div className="sm:col-span-2"><label className="text-xs text-slate-400 mb-1 block">مقر العمل / الفرع</label><select name="province" required defaultValue={editingItem?.province||""} className="w-full h-12 bg-slate-900 border border-slate-700 rounded-xl px-4 text-white font-bold outline-none focus:border-emerald-500"><option value="" disabled>-- اختر --</option>{DEPARTMENTS.map((d, i) => <option key={i} value={d} disabled={!isAllScopes && !userScopes.includes(d)}>{d}</option>)}</select></div>
+                  <div><label className="text-xs text-slate-400 mb-1 block">المولدات المسجلة</label><input type="number" name="registeredCount" required defaultValue={editingItem?.registeredCount||''} className="w-full h-12 bg-slate-900 border border-slate-700 rounded-xl px-4 text-white font-bold outline-none focus:border-emerald-500" /></div>
+                  <div><label className="text-xs text-slate-400 mb-1 block">المولدات المجهزة</label><input type="number" name="suppliedCount" required defaultValue={editingItem?.suppliedCount||''} className="w-full h-12 bg-slate-900 border border-slate-700 rounded-xl px-4 text-white font-bold outline-none focus:border-emerald-500" /></div>
+                  <div><label className="text-xs text-slate-400 mb-1 block">القدرة الكلية KV</label><input type="number" name="totalCapacityKV" required defaultValue={editingItem?.totalCapacityKV||''} className="w-full h-12 bg-slate-900 border border-slate-700 rounded-xl px-4 text-white font-bold outline-none focus:border-emerald-500" /></div>
+                  <div><label className="text-xs text-slate-400 mb-1 block">المخصصة (لتر)</label><input type="number" name="allocatedQuantity" required defaultValue={editingItem?.allocatedQuantity||'20'} className="w-full h-12 bg-slate-900 border border-slate-700 rounded-xl px-4 text-white font-bold outline-none focus:border-emerald-500" /></div>
+                  <div className="sm:col-span-2"><label className="text-xs text-slate-400 mb-1 block">المجهزة الفعلي (لتر)</label><input type="number" name="totalSuppliedActualLiters" required defaultValue={editingItem?.totalSuppliedActualLiters||''} className="w-full h-12 bg-slate-900 border border-slate-700 rounded-xl px-4 text-white font-bold outline-none focus:border-emerald-500" /></div>
+                  <div className="sm:col-span-2"><label className="text-xs text-slate-400 mb-1 block">المسجل الفعلي</label><input type="number" name="registeredGasOilActual" required defaultValue={editingItem?.registeredGasOilActual||''} className="w-full h-12 bg-slate-900 border border-slate-700 rounded-xl px-4 text-white font-bold outline-none focus:border-emerald-500" /></div>
+               </div>
+            </BasicModal>
+         )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function BasicModal({ title, icon, color='cyan', onClose, onSubmit, children }: any) {
+   return (
+      <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95 no-print">
+         <div className="bg-slate-800/90 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-4xl overflow-hidden border border-slate-600/60 flex flex-col max-h-[90vh]">
+            <div className="px-6 py-4 border-b border-slate-700/50 bg-[#0a0f1c]/40 flex justify-between items-center flex-shrink-0"><h3 className="text-xl font-black text-white flex items-center gap-2">{icon} {title}</h3><button type="button" onClick={onClose} className="text-slate-400 hover:text-rose-400 p-2 hover:bg-slate-700 rounded-xl transition-all"><X className="w-5 h-5" /></button></div>
+            <form onSubmit={onSubmit} className="p-6 overflow-y-auto custom-scrollbar flex-1">
+               {children}
+               <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-slate-700/50"><button type="button" onClick={onClose} className="px-6 py-3 text-slate-300 font-bold border border-slate-600 rounded-xl hover:bg-slate-700 transition-all">إلغاء</button><button type="submit" className={`px-8 py-3 bg-${color}-600 text-white font-black rounded-xl shadow-lg hover:bg-${color}-500 transition-all`}>حفظ البيانات</button></div>
+            </form>
+         </div>
+      </div>
+   )
+}

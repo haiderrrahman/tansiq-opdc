@@ -39,8 +39,6 @@ export default function CommitteesManager({ user, profile, canEdit }: any) {
   const [isEditing, setIsEditing] = useState(false);
   
   const [showActionForm, setShowActionForm] = useState(false);
-  const [printMode, setPrintMode] = useState(false);
-
   // جلب اللجان
   useEffect(() => {
     const unsub = onSnapshot(collection(db, 'committees'), (s) => {
@@ -75,66 +73,86 @@ export default function CommitteesManager({ user, profile, canEdit }: any) {
       }
   };
 
+  const printEscape = (value: any) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
   const handlePrint = () => {
-      setPrintMode(true);
-      setTimeout(() => { window.print(); setPrintMode(false); }, 200);
+    const htmlRows = filteredCommittees.map((c, i) => `
+      <tr>
+          <td>${i+1}</td>
+          <td><span class="font-bold">${printEscape(c.adminOrderNumber)}</span><br/><span class="text-xs">في ${printEscape(formatDateSafe(c.adminOrderDate))}</span></td>
+          <td>${printEscape(c.headName)}</td>
+          <td>${printEscape(c.type || '-')}</td>
+          <td style="white-space: pre-wrap; text-align: right;">${printEscape(c.latestAction?.issues || '-')}</td>
+          <td>${printEscape(c.latestAction?.issueAdminOrder || '-')}</td>
+          <td style="white-space: pre-wrap; text-align: right;">${printEscape(c.latestAction?.latestActions || '-')}</td>
+          <td class="font-bold">${printEscape(c.latestAction?.investigationStatus || '-')}</td>
+          <td style="white-space: pre-wrap;">${printEscape(c.latestAction?.notes || '-')}</td>
+      </tr>
+    `).join('');
+
+    const html = `<!doctype html>
+<html dir="rtl" lang="ar">
+<head>
+  <meta charset="utf-8"/>
+  <title>الموقف الشهري للجان</title>
+  <style>
+    @page { size: landscape; margin: 10mm; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; direction: rtl; font-family: Arial, Tahoma, sans-serif; color: #000; background: #fff; }
+    .header { text-align: center; margin-bottom: 20px; }
+    .header h2 { font-size: 24px; font-weight: 900; margin-bottom: 8px; }
+    .header h3 { font-size: 20px; font-weight: bold; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { border: 1px solid black !important; padding: 6px; text-align: center; vertical-align: middle; word-wrap: break-word; }
+    th { background-color: #e5e7eb !important; font-weight: bold; }
+    .font-bold { font-weight: bold; }
+    .text-xs { font-size: 10px; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h2>وزارة النفط - شركة توزيع المنتجات النفطية</h2>
+    <h3>الموقف الشهري للجان (التحقيقية والدائمية)</h3>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:3%">ت</th>
+        <th style="width:12%">رقم الامر وتاريخه</th>
+        <th style="width:15%">رئيس اللجنة ومقر عمله</th>
+        <th style="width:8%">النوع</th>
+        <th style="width:20%">القضايا</th>
+        <th style="width:12%">امر القضايا</th>
+        <th style="width:15%">اخر الاجراءات</th>
+        <th style="width:7%">الحالة</th>
+        <th style="width:8%">الملاحظات</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${htmlRows}
+    </tbody>
+  </table>
+  <script>
+    (function(){
+      var done = false;
+      function doPrint() { if(done) return; done = true; window.print(); }
+      if(document.readyState === 'complete') { doPrint(); } else { window.onload = doPrint; }
+      window.onafterprint = function() { window.close(); };
+    })();
+  </script>
+</body>
+</html>`;
+
+    const w = window.open('', '_blank', 'noopener,noreferrer,width=1280,height=900');
+    if (!w) return window.print(); // fallback
+    w.document.open();
+    w.document.write(html);
+    w.document.close();
   };
 
   return (
     <div className="space-y-6 w-full relative">
       
-      {/* --- ستايل الطباعة الشهري (مطابق للملف القديم تماماً) --- */}
-      <style dangerouslySetInnerHTML={{__html: `
-        @media print {
-          body * { visibility: hidden; }
-          .print-only-area, .print-only-area * { visibility: visible; }
-          .print-only-area { position: absolute; left: 0; top: 0; width: 100%; direction: rtl; background: white; }
-          @page { size: landscape; margin: 10mm; }
-          .print-monthly-table { width: 100%; border-collapse: collapse; font-size: 12px; font-family: Arial, sans-ser
-          .print-monthly-table th, .print-monthly-table td { border: 1px solid black !important; padding: 6px; text-align: center; vertical-align: middle; word-wrap: break-word; }
-          .print-monthly-table th { background-color: #e5e7eb !important; font-weight: bold; }
-        }
-      `}} />
-
-      {/* --- تقرير الطباعة الشهري المخفي --- */}
-      {printMode && (
-          <div className="print-only-area bg-white text-black p-4 z-[9999]">
-              <div className="text-center mb-6">
-                <h2 className="text-2xl font-black mb-2">وزارة النفط - شركة توزيع المنتجات النفطية</h2>
-                <h3 className="text-xl font-bold">الموقف الشهري للجان (التحقيقية والدائمية)</h3>
-              </div>
-              <table className="print-monthly-table w-full">
-                <thead>
-                    <tr>
-                        <th style={{width:'3%'}}>ت</th>
-                        <th style={{width:'12%'}}>رقم الامر وتاريخه</th>
-                        <th style={{width:'15%'}}>رئيس اللجنة ومقر عمله</th>
-                        <th style={{width:'8%'}}>النوع</th>
-                        <th style={{width:'20%'}}>القضايا</th>
-                        <th style={{width:'12%'}}>امر القضايا</th>
-                        <th style={{width:'15%'}}>اخر الاجراءات</th>
-                        <th style={{width:'7%'}}>الحالة</th>
-                        <th style={{width:'8%'}}>الملاحظات</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {filteredCommittees.map((c, i) => (
-                    <tr key={`print-${c.id}`}>
-                        <td>{i+1}</td>
-                        <td><span className="font-bold">{c.adminOrderNumber}</span><br/><span className="text-xs">في {formatDateSafe(c.adminOrderDate)}</span></td>
-                        <td>{c.headName}</td>
-                        <td>{c.type || '-'}</td>
-                        <td style={{whiteSpace: 'pre-wrap', textAlign: 'right'}}>{c.latestAction?.issues || '-'}</td>
-                        <td>{c.latestAction?.issueAdminOrder || '-'}</td>
-                        <td style={{whiteSpace: 'pre-wrap', textAlign: 'right'}}>{c.latestAction?.latestActions || '-'}</td>
-                        <td className="font-bold">{c.latestAction?.investigationStatus || '-'}</td>
-                        <td style={{whiteSpace: 'pre-wrap'}}>{c.latestAction?.notes || '-'}</td>
-                    </tr>
-                    ))}
-                </tbody>
-              </table>
-          </div>
-      )}
 
       {/* --- عرض تفاصيل اللجنة المحددة (Details View) --- */}
       {selectedCommittee ? (

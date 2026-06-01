@@ -35,25 +35,33 @@ const openPdfPrintWindow = (options: { title: string; meta: string; fields: Repo
   const fields = Array.isArray(options.fields) ? options.fields : [];
   const rows = Array.isArray(options.rows) ? options.rows : [];
   const columnCount = fields.length + 1;
-  const fontSize = columnCount > 18 ? 6.2 : columnCount > 14 ? 7 : columnCount > 10 ? 8 : 9;
+  const fontSize = columnCount > 18 ? 5.8 : columnCount > 14 ? 6.5 : columnCount > 10 ? 7.5 : 9;
+  const colWidthPct = (100 / columnCount).toFixed(2);
   const dataRows = rows.length
     ? rows.map((row: any, index: number) => `<tr><td>${index + 1}</td>${fields.map((field) => `<td>${printEscape(row[field.name] ?? '')}</td>`).join('')}</tr>`).join('')
     : `<tr><td colspan="${columnCount}">لا توجد بيانات للفترة المختارة</td></tr>`;
+  const colGroup = `<col style="width:28px"/>` + fields.map(() => `<col style="width:${colWidthPct}%"/>`).join('');
   const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"/><title>${printEscape(options.title)}</title><style>
-    @page{size:A4 landscape;margin:4mm}
-    *{box-sizing:border-box}
-    body{font-family:Arial,Tahoma,sans-serif;direction:rtl;margin:0;color:#111827;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-    .title{background:#1e3a8a;color:#fff;text-align:center;font-weight:900;font-size:15px;line-height:1.7;padding:7px;border:1px solid #111}
-    .meta{background:#dbeafe;color:#111;text-align:center;font-weight:900;font-size:12px;padding:6px;border:1px solid #111;border-top:0}
-    table{width:100%;border-collapse:collapse;table-layout:fixed;direction:rtl;margin-top:6px;page-break-inside:auto}
-    th,td{border:1px solid #111;text-align:center;vertical-align:middle;padding:3px 2px;font-size:${fontSize}px;font-weight:800;line-height:1.35;white-space:normal;word-break:break-word;overflow-wrap:anywhere}
-    th{background:#e5e7eb;font-weight:900}
-  </style></head><body><div class="title">${printEscape(options.title)}</div><div class="meta">${printEscape(options.meta)}</div><table><thead><tr><th style="width:28px">ت</th>${fields.map((field) => `<th>${printEscape(field.label)}</th>`).join('')}</tr></thead><tbody>${dataRows}</tbody></table><script>window.onload=function(){setTimeout(function(){window.focus();window.print();},150)};</script></body></html>`;
-  const printWindow = window.open('', '_blank', 'noopener,noreferrer,width=1200,height=800');
-  if (!printWindow) {
-    window.print();
-    return;
-  }
+    @page{size:landscape;margin:5mm 4mm}
+    *{box-sizing:border-box;margin:0;padding:0}
+    html,body{width:100%;direction:rtl;font-family:Arial,Tahoma,sans-serif;color:#111827;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .title{background:#1e3a8a;color:#fff;text-align:center;font-weight:900;font-size:13px;line-height:1.6;padding:6px 4px;border:1px solid #111}
+    .meta{background:#dbeafe;color:#111;text-align:center;font-weight:900;font-size:10px;padding:5px 4px;border:1px solid #111;border-top:0;margin-bottom:4px}
+    table{width:100%;border-collapse:collapse;table-layout:fixed;direction:rtl}
+    th,td{border:1px solid #111;text-align:center;vertical-align:middle;padding:2px 1px;font-size:${fontSize}px;font-weight:800;line-height:1.3;white-space:normal;word-break:break-all;overflow-wrap:anywhere}
+    th{background:#e5e7eb;font-weight:900;font-size:${Math.max(fontSize - 0.5, 5)}px}
+    tr:nth-child(even) td{background:#f8fafc}
+  </style></head><body><div class="title">${printEscape(options.title)}</div><div class="meta">${printEscape(options.meta)}</div><table><colgroup>${colGroup}</colgroup><thead><tr><th>ت</th>${fields.map((field) => `<th>${printEscape(field.label)}</th>`).join('')}</tr></thead><tbody>${dataRows}</tbody></table><script>
+    (function(){
+      var done=false;
+      function doPrint(){if(done)return;done=true;window.print();}
+      if(document.readyState==='complete'){doPrint();}
+      else{window.onload=doPrint;}
+      window.onafterprint=function(){window.close();};
+    })();
+  <\/script></body></html>`;
+  const printWindow = window.open('', '_blank', 'noopener,noreferrer,width=1280,height=900');
+  if (!printWindow) { window.print(); return; }
   printWindow.document.open();
   printWindow.document.write(html);
   printWindow.document.close();
@@ -161,7 +169,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         fields,
         rows,
         totals,
-        templateRows: onlyTemplate ? 30 : 0,
+        templateRows: onlyTemplate ? 5 : 0,
       });
       showToast(onlyTemplate ? 'تم تنزيل نموذج Excel فارغ' : 'تم حفظ ملف Excel');
     } catch (error) {

@@ -17,7 +17,7 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isActiveUser() && myProfile().data.role == 'admin';
+      return isActiveUser() && (myProfile().data.role == 'admin' || request.auth.uid == 'master');
     }
 
     // بيانات المستخدمين: لا تكون مفتوحة للجميع

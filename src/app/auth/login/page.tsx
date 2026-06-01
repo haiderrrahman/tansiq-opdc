@@ -5,6 +5,7 @@ import { auth, db } from '@/lib/firebase';
 import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { useRouter } from 'next/navigation';
+import Image from 'next/image';
 import { Lock, LogIn, User } from 'lucide-react';
 import { logActivity } from '@/lib/activityLog';
 
@@ -55,8 +56,8 @@ export default function LoginPage() {
       <div className="absolute inset-0 opacity-[0.05]" style={{ backgroundImage: 'radial-gradient(#94a3b8 1px, transparent 1px)', backgroundSize: '32px 32px' }} />
       <div className="w-[90%] max-w-[420px] m-4 rounded-[2.5rem] bg-[#1e293b]/90 backdrop-blur-2xl p-8 shadow-[0_15px_40px_rgb(0,0,0,0.5)] border border-slate-700 relative z-10 space-y-8">
         <div className="text-center space-y-4">
-          <div className="mx-auto h-24 w-24 bg-[#0a0f1c]/80 rounded-2xl flex items-center justify-center border border-slate-700/50 p-2 shadow-2xl">
-            <img src="/logo.png" alt="OPDC" className="w-full h-full object-contain" onError={(e) => { (e.currentTarget as HTMLImageElement).src = '/logo.svg'; }} />
+          <div className="mx-auto h-24 w-24 bg-[#0a0f1c]/80 rounded-2xl flex items-center justify-center border border-slate-700/50 p-2 shadow-2xl relative overflow-hidden">
+            <Image src="/logo.png" alt="OPDC" fill className="object-contain p-2" onError={(e) => { (e.currentTarget as HTMLImageElement).src = '/logo.svg'; }} />
           </div>
           <h1 className="text-2xl font-black text-white tracking-tighter">نظام قسم <br/><span className="bg-gradient-to-l from-cyan-400 to-blue-400 bg-clip-text text-transparent">التنسيق والمتابعة</span> المركزي</h1>
           <p className="text-xs font-bold text-slate-400">الرجاء إدخال بيانات الدخول للمتابعة</p>

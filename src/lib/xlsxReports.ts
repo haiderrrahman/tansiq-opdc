@@ -14,9 +14,10 @@ const htmlEscape = (value: any) => safeText(value)
   .replace(/'/g, '&#39;');
 
 const cellValue = (value: any, field?: XlsxField) => {
-  if (field?.type === 'number') return toNumber(value);
+  if (field?.type === 'number') return value == null || value === '' ? '' : toNumber(value);
   return safeText(value);
 };
+
 
 const columnWidthCss = (field: XlsxField) => {
   const len = safeText(field.label || field.name).length;
