@@ -162,7 +162,10 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   const exportXls = async (onlyTemplate = false) => {
     try {
       const exportRows = onlyTemplate 
-        ? (DEPARTMENTS || []).map((dept: string) => ({ branch: dept }))
+        ? [
+            ...(DEPARTMENTS || []).map((dept: string) => ({ branch: dept })),
+            ...Array.from({ length: Math.max(0, 5 - (DEPARTMENTS || []).length) }, () => ({}))
+          ]
         : rows;
 
       await exportReportXlsx({
