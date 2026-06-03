@@ -32,15 +32,16 @@ function applyStylesToSheet(worksheet: ExcelJS.Worksheet, fields: XlsxField[], t
   titleCell.value = title || 'شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي';
   titleCell.font = { name: 'Arial', size: 18, bold: true, color: { argb: 'FFFFFFFF' } };
   titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } };
-  titleCell.alignment = { vertical: 'middle', horizontal: 'center' };
+  titleCell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
   titleCell.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
+  worksheet.getRow(1).height = 45;
 
   worksheet.mergeCells(2, 1, 2, fields.length);
   const metaCell = worksheet.getCell(2, 1);
   metaCell.value = meta || '';
   metaCell.font = { name: 'Arial', size: 14, bold: true, color: { argb: 'FF111827' } };
   metaCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE0F2FE' } };
-  metaCell.alignment = { vertical: 'middle', horizontal: 'center' };
+  metaCell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
   metaCell.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
 
   const headerRow = worksheet.getRow(3);
