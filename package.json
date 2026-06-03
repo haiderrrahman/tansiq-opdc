@@ -20,7 +20,8 @@
     "react-dom": "^18.2.0",
     "react-is": "^19.2.6",
     "recharts": "^3.8.1",
-    "tailwind-merge": "^2.2.1"
+    "tailwind-merge": "^2.2.1",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@types/node": "^20",
