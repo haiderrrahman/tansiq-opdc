@@ -187,7 +187,7 @@ export const BRANCH_REPORTS: BranchReportConfig[] = [
     key: 'lpg_sales_monthly',
     category: 'products',
     period: 'monthly',
-    title: 'الموقف الشهري لمبيعات الغاز السائل',
+    title: 'الموقف الشهري لمبيعات الغاز السائل ( LPG ) للسيارات',
     dbCollection: 'rep_lpg_sales_monthly',
     fields: [
       branchField,
