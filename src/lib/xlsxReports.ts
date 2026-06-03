@@ -162,7 +162,10 @@ export async function exportAllEmptyReportsXlsx(divisionTitle: string, reports: 
       ? branches.map(branch => ({ branch })) 
       : Array.from({ length: 5 }, () => ({}));
       
-    addDataRowsToSheet(worksheet, report.fields, rows);
+    const dummyTotals = new Map<string, any>();
+    dummyTotals.set('dummy', '');
+      
+    addDataRowsToSheet(worksheet, report.fields, rows, dummyTotals);
     
     const buffer = await workbook.xlsx.writeBuffer();
     const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
