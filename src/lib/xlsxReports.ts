@@ -30,7 +30,7 @@ function applyStylesToSheet(worksheet: ExcelJS.Worksheet, fields: XlsxField[], t
   worksheet.mergeCells(1, 1, 1, fields.length);
   const titleCell = worksheet.getCell(1, 1);
   titleCell.value = title || 'شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي';
-  titleCell.font = { name: 'Arial', size: 16, bold: true, color: { argb: 'FFFFFFFF' } };
+  titleCell.font = { name: 'Arial', size: 18, bold: true, color: { argb: 'FFFFFFFF' } };
   titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } };
   titleCell.alignment = { vertical: 'middle', horizontal: 'center' };
   titleCell.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
@@ -47,7 +47,7 @@ function applyStylesToSheet(worksheet: ExcelJS.Worksheet, fields: XlsxField[], t
   fields.forEach((field, idx) => {
     const cell = headerRow.getCell(idx + 1);
     cell.value = field.label;
-    cell.font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF111827' } };
+    cell.font = { name: 'Arial', size: 14, bold: true, color: { argb: 'FF111827' } };
     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDBEAFE' } };
     cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
     cell.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
@@ -79,7 +79,7 @@ function addDataRowsToSheet(worksheet: ExcelJS.Worksheet, fields: XlsxField[], r
         if (isGrandTotal) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } };
         else if (isSubTotal) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE0F2FE' } };
         
-        cell.font = { name: 'Arial', size: 12, bold: isGrandTotal || isSubTotal, color: { argb: 'FF111827' } };
+        cell.font = { name: 'Arial', size: 13, bold: isGrandTotal || isSubTotal, color: { argb: 'FF111827' } };
         cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
         cell.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
         if (field.type === 'number') cell.numFmt = '#,##0';
@@ -94,7 +94,7 @@ function addDataRowsToSheet(worksheet: ExcelJS.Worksheet, fields: XlsxField[], r
       const cell = r.getCell(idx + 1);
       cell.value = idx === 0 ? 'المجموع' : (totalsMap.get(field.name) ?? totalsMap.get(field.label) ?? '');
       cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } };
-      cell.font = { name: 'Arial', size: 14, bold: true, color: { argb: 'FF111827' } };
+      cell.font = { name: 'Arial', size: 13, bold: true, color: { argb: 'FF111827' } };
       cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
       cell.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
       if (field.type === 'number' && typeof cell.value === 'number') cell.numFmt = '#,##0';
@@ -145,15 +145,18 @@ export async function exportAllEmptyReportsXlsx(divisionTitle: string, reports: 
   const currentMonth = currentDate.getMonth() + 1;
   const currentYear = currentDate.getFullYear();
   
+  const currentMonthStr = String(currentMonth).padStart(2, '0');
+  
   for (const report of reports) {
     const workbook = new ExcelJS.Workbook();
     const sheetName = sanitizeXlsxFileName(report.title).slice(0, 31);
     const worksheet = workbook.addWorksheet(sheetName);
     
     // Add realistic meta like the individual reports
-    const meta = `شعبة متابعة ${divisionTitle.replace('شعبة متابعة', '').trim()} | شهر ${currentMonth} | ${currentYear}`;
+    const meta = `شعبة متابعة ${divisionTitle.replace('شعبة متابعة', '').trim()} | شهر ${currentYear}-${currentMonthStr}`;
+    const title = `شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي / ${divisionTitle} / ${report.title} / شهر ${currentYear}-${currentMonthStr}`;
     
-    applyStylesToSheet(worksheet, report.fields, report.title, meta);
+    applyStylesToSheet(worksheet, report.fields, title, meta);
     
     const rows = branches.length > 0 
       ? branches.map(branch => ({ branch })) 
@@ -163,7 +166,7 @@ export async function exportAllEmptyReportsXlsx(divisionTitle: string, reports: 
     
     const buffer = await workbook.xlsx.writeBuffer();
     const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-    const fileName = `موقف فارغ_${sanitizeXlsxFileName(report.title)}_${currentMonth}_${currentYear}.xlsx`;
+    const fileName = `نموذج_فارغ_${sanitizeXlsxFileName(report.title)}_${currentYear}-${currentMonthStr}.xlsx`;
     saveAs(blob, fileName);
     
     // Delay to prevent browser from blocking multiple rapid downloads

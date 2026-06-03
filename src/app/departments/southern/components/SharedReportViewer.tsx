@@ -180,11 +180,17 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         ? (DEPARTMENTS || []).map((dept: string) => ({ branch: dept }))
         : rows;
 
+      const divName = divisionLabel;
+      const periodStr = isWeekly ? `${makeWeekId(selectedMonth, selectedWeek)}` : selectedMonth;
+      
+      const fullTitle = officialReportTitle;
+      const fullMeta = `${divName} | ${periodLabel}`;
+
       await exportReportXlsx({
-        fileName: `${onlyTemplate ? 'نموذج_فارغ' : 'تصدير'}_${sanitizeXlsxFileName(report.title)}_${isWeekly ? makeWeekId(selectedMonth, selectedWeek) : selectedMonth}`,
-        sheetName: report.title,
-        title: officialReportTitle,
-        meta: `${divisionLabel} | ${periodLabel}`,
+        fileName: `${onlyTemplate ? 'نموذج_فارغ' : 'تصدير'}_${sanitizeXlsxFileName(report.title)}_${periodStr}`,
+        sheetName: sanitizeXlsxFileName(report.title),
+        title: fullTitle,
+        meta: fullMeta,
         fields,
         rows: exportRows,
         totals: onlyTemplate ? [{ key: 'dummy', value: '' }] : totals,
