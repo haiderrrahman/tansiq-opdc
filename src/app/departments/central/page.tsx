@@ -15,6 +15,10 @@ const DEPARTMENTS = ['بغداد'];
 const PERMISSION_KEY = 'central_follow_up';
 const COLLECTION_PREFIX = 'central';
 
+import { exportAllEmptyReportsXlsx } from '@/lib/xlsxReports';
+import { BRANCH_REPORTS } from '@/lib/branchReports';
+import { FileDown } from 'lucide-react';
+
 function CentralContent() {
   const { user, profile, loading } = useAuth() as any;
   const router = useRouter();
@@ -35,12 +39,27 @@ function CentralContent() {
   const dbUser = profile || user || {};
   const canView = dbUser?.role === 'admin' || dbUser?.permissions?.[PERMISSION_KEY] === 'view' || dbUser?.permissions?.[PERMISSION_KEY] === 'edit';
 
+  const handleDownloadAllEmpty = () => {
+    exportAllEmptyReportsXlsx('الشعبة المركزية', BRANCH_REPORTS, DEPARTMENTS).catch(e => {
+      console.error(e);
+      alert('حدث خطأ أثناء تنزيل المواقف الفارغة.');
+    });
+  };
+
   return (
     <DashboardLayout>
       <div className="max-w-[1600px] mx-auto space-y-6 pb-20 animate-in fade-in duration-200">
-        {activeTab === 'home' && <div className="flex items-center gap-4 mb-6 relative z-10 no-print">
-          <div className="h-14 w-14 rounded-2xl flex items-center justify-center border shadow-sm bg-cyan-500/20 border-cyan-500/50"><MapPin className="w-7 h-7 text-cyan-400" /></div>
-          <div><h2 className={`text-2xl font-black tracking-tight ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>شعبة المتابعة المركزية</h2><p className={`text-sm font-bold mt-1 ${theme === 'dark' ? 'text-cyan-400' : 'text-cyan-700'}`}>بغداد</p></div>
+        {activeTab === 'home' && <div className="flex items-center justify-between mb-6 relative z-10 no-print">
+          <div className="flex items-center gap-4">
+            <div className="h-14 w-14 rounded-2xl flex items-center justify-center border shadow-sm bg-cyan-500/20 border-cyan-500/50"><MapPin className="w-7 h-7 text-cyan-400" /></div>
+            <div><h2 className={`text-2xl font-black tracking-tight ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>شعبة المتابعة المركزية</h2><p className={`text-sm font-bold mt-1 ${theme === 'dark' ? 'text-cyan-400' : 'text-cyan-700'}`}>بغداد</p></div>
+          </div>
+          {canView && (
+            <button onClick={handleDownloadAllEmpty} className="px-5 py-2.5 rounded-xl bg-green-600 hover:bg-green-500 text-white font-black flex items-center gap-2 shadow-lg transition-colors">
+              <FileDown className="w-5 h-5" />
+              تحميل المواقف الفارغة
+            </button>
+          )}
         </div>}
 
         {activeTab === 'home' && <div className={`rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors ${theme === 'dark' ? 'bg-slate-800/60 backdrop-blur-2xl border-slate-600/60' : 'bg-white/80 border-slate-200'}`}>

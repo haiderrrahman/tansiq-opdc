@@ -1,4 +1,6 @@
-import * as XLSX from 'xlsx';
+import * as ExcelJS from 'exceljs';
+import { saveAs } from 'file-saver';
+import { BranchReportConfig } from './branchReports';
 
 export type XlsxField = { name: string; label: string; type?: string; total?: boolean };
 
@@ -7,6 +9,98 @@ const toNumber = (value: any) => Number(safeText(value).replace(/,/g, '').trim()
 
 export const sanitizeXlsxFileName = (name: string) =>
   safeText(name || 'report').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim();
+
+const cellValue = (value: any, field?: XlsxField) => {
+  if (field?.type === 'number') return value == null || value === '' ? '' : toNumber(value);
+  return safeText(value);
+};
+
+const columnWidth = (field: XlsxField) => {
+  const len = safeText(field.label || field.name).length;
+  if (field.type === 'textarea') return Math.max(25, Math.min(50, len * 2));
+  if (field.type === 'number') return Math.max(15, Math.min(25, len * 1.5));
+  return Math.max(18, Math.min(40, len * 1.8));
+};
+
+function applyStylesToSheet(worksheet: ExcelJS.Worksheet, fields: XlsxField[], title: string, meta: string) {
+  worksheet.views = [{ rightToLeft: true }];
+  
+  worksheet.columns = fields.map(f => ({ width: columnWidth(f) }));
+
+  worksheet.mergeCells(1, 1, 1, fields.length);
+  const titleCell = worksheet.getCell(1, 1);
+  titleCell.value = title || 'شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي';
+  titleCell.font = { name: 'Arial', size: 16, bold: true, color: { argb: 'FFFFFFFF' } };
+  titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } };
+  titleCell.alignment = { vertical: 'middle', horizontal: 'center' };
+  titleCell.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
+
+  worksheet.mergeCells(2, 1, 2, fields.length);
+  const metaCell = worksheet.getCell(2, 1);
+  metaCell.value = meta || '';
+  metaCell.font = { name: 'Arial', size: 14, bold: true, color: { argb: 'FF111827' } };
+  metaCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE0F2FE' } };
+  metaCell.alignment = { vertical: 'middle', horizontal: 'center' };
+  metaCell.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
+
+  const headerRow = worksheet.getRow(3);
+  fields.forEach((field, idx) => {
+    const cell = headerRow.getCell(idx + 1);
+    cell.value = field.label;
+    cell.font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF111827' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDBEAFE' } };
+    cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+    cell.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
+  });
+  headerRow.height = 30;
+}
+
+function addDataRowsToSheet(worksheet: ExcelJS.Worksheet, fields: XlsxField[], rows: any[], totalsMap?: Map<string, any>) {
+  let startRow = 4;
+  
+  if (rows.length === 0 && !totalsMap) {
+    const emptyRow = worksheet.getRow(startRow);
+    const cell = emptyRow.getCell(1);
+    cell.value = 'لا توجد بيانات';
+    cell.alignment = { vertical: 'middle', horizontal: 'center' };
+    worksheet.mergeCells(startRow, 1, startRow, fields.length);
+    startRow++;
+  } else {
+    rows.forEach(row => {
+      const isGrandTotal = row?.division === 'المجموع الكلي' || row?.branch === 'المجموع الكلي للشعب';
+      const isSubTotal = String(row?.branch || '').startsWith('مجموع ');
+      
+      const r = worksheet.getRow(startRow);
+      fields.forEach((field, idx) => {
+        const value = Array.isArray(row) ? row[fields.indexOf(field)] : row?.[field.name];
+        const cell = r.getCell(idx + 1);
+        cell.value = cellValue(value, field);
+        
+        if (isGrandTotal) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } };
+        else if (isSubTotal) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE0F2FE' } };
+        
+        cell.font = { name: 'Arial', size: 11, bold: isGrandTotal || isSubTotal, color: { argb: 'FF111827' } };
+        cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+        cell.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
+        if (field.type === 'number') cell.numFmt = '#,##0';
+      });
+      startRow++;
+    });
+  }
+
+  if (totalsMap && totalsMap.size > 0) {
+    const r = worksheet.getRow(startRow);
+    fields.forEach((field, idx) => {
+      const cell = r.getCell(idx + 1);
+      cell.value = idx === 0 ? 'المجموع' : (totalsMap.get(field.name) ?? totalsMap.get(field.label) ?? '');
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } };
+      cell.font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF111827' } };
+      cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+      cell.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
+      if (field.type === 'number' && typeof cell.value === 'number') cell.numFmt = '#,##0';
+    });
+  }
+}
 
 export async function exportReportXlsx(options: {
   fileName: string;
@@ -18,26 +112,15 @@ export async function exportReportXlsx(options: {
   totals?: { label: string; value: any }[] | any[];
   templateRows?: number;
 }) {
-  const fields = Array.isArray(options.fields) && options.fields.length ? options.fields : [{ name: 'empty', label: 'البيان' }];
-  const templateRows = Number(options.templateRows || 0);
-  const sourceRows = templateRows > 0
-    ? Array.from({ length: templateRows }, () => ({}))
-    : Array.isArray(options.rows) ? options.rows : [];
+  const workbook = new ExcelJS.Workbook();
+  const sheetName = sanitizeXlsxFileName(options.sheetName || 'Report').slice(0, 31);
+  const worksheet = workbook.addWorksheet(sheetName);
 
-  const headers = fields.map((field) => field.label);
-  
-  const dataRows = sourceRows.map((row: any) => {
-    return fields.map((field) => {
-      const value = Array.isArray(row) ? row[fields.indexOf(field)] : row?.[field.name];
-      if (field.type === 'number') {
-        const valStr = String(value ?? '');
-        if (valStr.trim() === '') return '';
-        const num = Number(valStr.replace(/,/g, '').trim());
-        return isNaN(num) ? valStr : num;
-      }
-      return String(value ?? '');
-    });
-  });
+  const fields = Array.isArray(options.fields) && options.fields.length ? options.fields : [{ name: 'empty', label: 'البيان' }];
+  const templateRowsCount = Number(options.templateRows || 0);
+  const sourceRows = templateRowsCount > 0
+    ? Array.from({ length: templateRowsCount }, () => ({}))
+    : Array.isArray(options.rows) ? options.rows : [];
 
   const totalsMap = new Map<string, any>();
   if (Array.isArray(options.totals)) {
@@ -46,90 +129,110 @@ export async function exportReportXlsx(options: {
       else if (t && typeof t === 'object' && 'label' in t) totalsMap.set(t.label, t.value);
     });
   }
-  
-  const hasTotals = totalsMap.size > 0;
-  let totalRow: any[] | null = null;
-  if (hasTotals) {
-    totalRow = fields.map((field, idx) => {
-      if (idx === 0) return 'المجموع';
-      const val = totalsMap.get(field.name) ?? totalsMap.get(field.label) ?? '';
-      if (field.type === 'number') {
-        const valStr = String(val ?? '');
-        if (valStr.trim() === '') return '';
-        const num = Number(valStr.replace(/,/g, '').trim());
-        return isNaN(num) ? valStr : num;
-      }
-      return String(val ?? '');
-    });
-  }
 
-  const aoa: any[][] = [];
-  
-  const title = options.title || 'شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي';
-  const meta = options.meta || '';
-  
-  aoa.push([title]);
-  if (meta) {
-    aoa.push([meta]);
-  }
-  
-  aoa.push(headers);
-  
-  if (dataRows.length > 0) {
-    aoa.push(...dataRows);
-  } else if (templateRows === 0) {
-    aoa.push(['لا توجد بيانات']);
-  }
-  
-  if (totalRow) {
-    aoa.push(totalRow);
-  }
+  applyStylesToSheet(worksheet, fields, options.title, options.meta || '');
+  addDataRowsToSheet(worksheet, fields, sourceRows, totalsMap.size > 0 ? totalsMap : undefined);
 
-  const wb = XLSX.utils.book_new();
-  const ws = XLSX.utils.aoa_to_sheet(aoa);
-
-  if (!ws['!views']) ws['!views'] = [];
-  ws['!views'].push({ rightToLeft: true });
-  
-  // Set column widths based on label lengths
-  const wscols = fields.map(f => ({ wch: Math.max(15, f.label.length + 5) }));
-  ws['!cols'] = wscols;
-
-  XLSX.utils.book_append_sheet(wb, ws, (options.sheetName || 'Report').slice(0, 31));
-  
-  const excelBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-  const blob = new Blob([excelBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-  
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${sanitizeXlsxFileName(options.fileName)}.xlsx`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const buffer = await workbook.xlsx.writeBuffer();
+  const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  saveAs(blob, `${sanitizeXlsxFileName(options.fileName)}.xlsx`);
 }
 
-export async function readReportWorkbook(file: File, fields: XlsxField[]) {
+export async function exportAllEmptyReportsXlsx(divisionTitle: string, reports: BranchReportConfig[], branches: string[] = []) {
+  const workbook = new ExcelJS.Workbook();
+  
+  reports.forEach((report) => {
+    const sheetName = sanitizeXlsxFileName(report.title).slice(0, 31);
+    const worksheet = workbook.addWorksheet(sheetName);
+    const meta = `موقف فارغ / ${divisionTitle}`;
+    applyStylesToSheet(worksheet, report.fields, report.title, meta);
+    
+    const rows = branches.length > 0 
+      ? branches.map(branch => ({ branch })) 
+      : Array.from({ length: 5 }, () => ({}));
+      
+    addDataRowsToSheet(worksheet, report.fields, rows);
+  });
+
+  const buffer = await workbook.xlsx.writeBuffer();
+  const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  saveAs(blob, `المواقف_الفارغة_${sanitizeXlsxFileName(divisionTitle)}.xlsx`);
+}
+
+const parseCsvLine = (line: string) => {
+  const out: string[] = [];
+  let cur = '';
+  let inside = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inside && line[i + 1] === '"') { cur += '"'; i++; }
+      else inside = !inside;
+    } else if ((ch === ',' || ch === '\t' || ch === ';') && !inside) {
+      out.push(cur.trim()); cur = '';
+    } else cur += ch;
+  }
+  out.push(cur.trim());
+  return out;
+};
+
+const readText = async (file: File) => {
   const buffer = await file.arrayBuffer();
-  
-  // Read using SheetJS
-  const workbook = XLSX.read(buffer, { type: 'array' });
-  const firstSheetName = workbook.SheetNames[0];
-  const worksheet = workbook.Sheets[firstSheetName];
-  
-  const table = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' }) as any[][];
+  const decoder = new TextDecoder('utf-8');
+  let text = decoder.decode(buffer);
+  if (text.includes('')) {
+    try { text = new TextDecoder('windows-1256').decode(buffer); } catch {}
+  }
+  return text.replace(/^\ufeff/, '');
+};
+
+export async function readReportWorkbook(file: File, fields: XlsxField[]) {
+  const lower = file.name.toLowerCase();
   const labels = fields.map((f) => f.label.trim());
+
+  if (lower.endsWith('.xlsx')) {
+    const arrayBuffer = await file.arrayBuffer();
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(arrayBuffer);
+    const worksheet = workbook.worksheets[0];
+    if (!worksheet) throw new Error('الملف فارغ');
+
+    const tableRows: string[][] = [];
+    worksheet.eachRow((row) => {
+      const rowData: string[] = [];
+      row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+        rowData[colNumber - 1] = safeText(cell.value?.toString());
+      });
+      tableRows.push(rowData);
+    });
+
+    let headerIndex = tableRows.findIndex((row) => labels.filter((label) => row.includes(label)).length >= Math.max(1, Math.min(3, labels.length)));
+    if (headerIndex < 0) headerIndex = 0;
+    const header = tableRows[headerIndex] || [];
+    const rows = tableRows.slice(headerIndex + 1).filter((row) => row.some((cell) => cell && cell !== 'لا توجد بيانات'));
+    return { header, rows };
+  }
+
+  const text = await readText(file);
   
-  let headerIndex = table.findIndex((row) => 
-    labels.filter((label) => row.some((cell) => String(cell).includes(label))).length >= Math.max(1, Math.min(3, labels.length))
-  );
+  if (/<table|<tr|<td|<th/i.test(text)) {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(text, 'text/html');
+    const tableRows = Array.from(doc.querySelectorAll('tr')).map((tr) =>
+      Array.from(tr.querySelectorAll('th,td')).map((td) => (td.textContent || '').replace(/\s+/g, ' ').trim())
+    ).filter((row) => row.some(Boolean));
+    let headerIndex = tableRows.findIndex((row) => labels.filter((label) => row.includes(label)).length >= Math.max(1, Math.min(3, labels.length)));
+    if (headerIndex < 0) headerIndex = 0;
+    const header = tableRows[headerIndex] || [];
+    const rows = tableRows.slice(headerIndex + 1).filter((row) => row.some((cell) => cell && cell !== 'لا توجد بيانات'));
+    return { header, rows };
+  }
+
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const table = lines.map(parseCsvLine).filter((row) => row.some(Boolean));
+  let headerIndex = table.findIndex((row) => labels.filter((label) => row.includes(label)).length >= Math.max(1, Math.min(3, labels.length)));
   if (headerIndex < 0) headerIndex = 0;
-  
-  const header = table[headerIndex] || [];
-  const rows = table.slice(headerIndex + 1).filter((row) => row.some((cell) => cell && String(cell).trim() !== 'لا توجد بيانات' && String(cell).trim() !== ''));
-  
-  return { header, rows };
+  return { header: table[headerIndex] || [], rows: table.slice(headerIndex + 1) };
 }
 
 export function cellToFieldValue(value: any, type?: string) {
