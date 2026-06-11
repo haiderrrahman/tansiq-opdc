@@ -67,6 +67,7 @@ function addDataRowsToSheet(worksheet: ExcelJS.Worksheet, fields: XlsxField[], r
     worksheet.mergeCells(startRow, 1, startRow, fields.length);
     startRow++;
   } else {
+    const firstRowIndex = startRow;
     rows.forEach(row => {
       const isGrandTotal = row?.division === 'المجموع الكلي' || row?.branch === 'المجموع الكلي للشعب';
       const isSubTotal = String(row?.branch || '').startsWith('مجموع ');
@@ -87,6 +88,36 @@ function addDataRowsToSheet(worksheet: ExcelJS.Worksheet, fields: XlsxField[], r
       });
       startRow++;
     });
+
+    const mergeableKeys = ['branch', 'gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
+    const branchFieldIdx = fields.findIndex(f => f.name === 'branch');
+    
+    if (branchFieldIdx >= 0 && rows.length > 0) {
+      let mergeStart = 0;
+      let currentBranch = String(Array.isArray(rows[0]) ? rows[0][branchFieldIdx] : rows[0]?.branch ?? '').trim();
+      
+      const doMerge = (start: number, end: number) => {
+        if (end - start > 0 && currentBranch && !currentBranch.includes('المجموع') && !currentBranch.startsWith('مجموع')) {
+          mergeableKeys.forEach(key => {
+            const fieldIdx = fields.findIndex(f => f.name === key);
+            if (fieldIdx >= 0) {
+              worksheet.mergeCells(firstRowIndex + start, fieldIdx + 1, firstRowIndex + end, fieldIdx + 1);
+            }
+          });
+        }
+      };
+
+      for (let i = 1; i < rows.length; i++) {
+        const row = rows[i];
+        const branchVal = String(Array.isArray(row) ? row[branchFieldIdx] : row?.branch ?? '').trim();
+        if (branchVal !== currentBranch) {
+          doMerge(mergeStart, i - 1);
+          currentBranch = branchVal;
+          mergeStart = i;
+        }
+      }
+      doMerge(mergeStart, rows.length - 1);
+    }
   }
 
   if (totalsMap && totalsMap.size > 0) {
@@ -220,7 +251,11 @@ export async function readReportWorkbook(file: File, fields: XlsxField[]) {
     worksheet.eachRow((row) => {
       const rowData: string[] = [];
       row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-        rowData[colNumber - 1] = safeText(cell.value?.toString());
+        let val = cell.value;
+        if (cell.isMerged && cell.master) {
+          val = cell.master.value;
+        }
+        rowData[colNumber - 1] = safeText(val?.toString());
       });
       tableRows.push(rowData);
     });

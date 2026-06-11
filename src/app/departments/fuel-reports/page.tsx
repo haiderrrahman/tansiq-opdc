@@ -170,10 +170,209 @@ function FuelReportsContent() {
           </div>
 
           {!activeReport && <ReportCards groupedReports={groupedReports} theme={theme} />}
-          {activeTotal && <ReportTotalView item={activeTotal} periodText={periodText} theme={theme} />}
+          {activeTotal && !isWeeklyReport(activeTotal.report) && <ReportTotalView item={activeTotal} periodText={periodText} theme={theme} />}
+          {activeTotal && isWeeklyReport(activeTotal.report) && <WeeklyQuantitiesViews records={records} selectedMonth={selectedMonth} selectedWeek={selectedWeek} theme={theme} report={activeTotal.report} periodText={periodText} />}
         </div>
       </div>
     </DashboardLayout>
+  );
+}
+
+function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, report, periodText }: any) {
+  const weekId = makeWeekId(selectedMonth, selectedWeek);
+  
+  // 1. Gather all relevant records
+  let allRows: any[] = [];
+  DIVISION_PREFIXES.forEach(prefix => {
+    const colName = getCollectionName(prefix, report);
+    const rows = records[colName] || [];
+    const periodRows = rows.filter((r: any) => r.weekId === weekId || (r.periodMonth === selectedMonth && Number(r.weekNumber) === Number(selectedWeek)));
+    allRows = allRows.concat(periodRows.map((r: any) => ({ ...r, division: DIVISION_LABELS[prefix] })));
+  });
+
+  const productsOrder = ['بنزين سوبر', 'بنزين محسن', 'بنزين عادي', 'بنزين ممتاز', 'المجموع', 'نفط أبيض', 'نفط ابيض', 'زيت الغاز', 'الغاز السائل', '(LPG) غاز سائل'];
+  
+  const getProductOrder = (p: string) => {
+    const idx = productsOrder.findIndex(x => x === String(p).trim());
+    return idx === -1 ? 99 : idx;
+  };
+
+  allRows.sort((a, b) => {
+    if (a.division !== b.division) return String(a.division).localeCompare(String(b.division));
+    if (a.branch !== b.branch) return String(a.branch).localeCompare(String(b.branch));
+    return getProductOrder(a.product) - getProductOrder(b.product);
+  });
+
+  // Derived Analytical Data
+  const branchMap = new Map<string, any>();
+  const productMap = new Map<string, any>();
+  
+  allRows.forEach(row => {
+    const branch = String(row.branch || '').trim();
+    const prod = String(row.product || '').trim();
+    const isBenzeneSum = prod === 'المجموع';
+    
+    // Stations per branch (only count once per branch)
+    if (!branchMap.has(branch)) {
+      branchMap.set(branch, {
+        division: row.division,
+        govStations: Number(row.govStations) || 0,
+        privateStations: Number(row.privateStations) || 0,
+        totalStations: (Number(row.govStations) || 0) + (Number(row.privateStations) || 0),
+        totalWeeklyQty: 0,
+        totalPrevQty: 0
+      });
+    }
+    
+    // Accumulate total qty per branch (excluding 'المجموع' to avoid double counting if individual benzenes are present)
+    if (!isBenzeneSum) {
+      const b = branchMap.get(branch);
+      b.totalWeeklyQty += Number(row.weeklyQty) || 0;
+      b.totalPrevQty += Number(row.previousWeekQty) || 0;
+    }
+    
+    // Accumulate per product
+    if (!isBenzeneSum && !['بنزين سوبر', 'بنزين محسن', 'بنزين عادي'].includes(prod) || (isBenzeneSum && prod === 'المجموع')) {
+      const pKey = isBenzeneSum ? 'مجموع البنزين' : prod;
+      if (!productMap.has(pKey)) {
+        productMap.set(pKey, { weeklyQty: 0, dailyAvg: 0, prevQty: 0 });
+      }
+      const p = productMap.get(pKey);
+      p.weeklyQty += Number(row.weeklyQty) || 0;
+      p.dailyAvg += Number(row.dailyAverage) || 0;
+      p.prevQty += Number(row.previousWeekQty) || 0;
+    }
+  });
+
+  const branchStats = Array.from(branchMap.entries()).map(([name, data]) => ({ name, ...data }));
+  branchStats.sort((a, b) => b.totalWeeklyQty - a.totalWeeklyQty);
+  
+  const highestBranch = branchStats[0];
+  const lowestBranch = branchStats[branchStats.length - 1];
+  
+  const highestGov = [...branchStats].sort((a, b) => b.govStations - a.govStations)[0];
+  const lowestGov = [...branchStats].sort((a, b) => a.govStations - b.govStations)[0];
+  const highestPriv = [...branchStats].sort((a, b) => b.privateStations - a.privateStations)[0];
+  const lowestPriv = [...branchStats].sort((a, b) => a.privateStations - b.privateStations)[0];
+
+  const totalGovStations = branchStats.reduce((s, b) => s + b.govStations, 0);
+  const totalPrivStations = branchStats.reduce((s, b) => s + b.privateStations, 0);
+  const grandTotalStations = totalGovStations + totalPrivStations;
+
+  return (
+    <div className="space-y-8 animate-in fade-in zoom-in-95 duration-500">
+      <div className={`rounded-[2rem] border shadow-2xl overflow-hidden ${theme === 'dark' ? 'bg-slate-900/70 border-slate-700' : 'bg-white border-slate-200'}`}>
+        <div className="p-5 text-center border-b border-slate-700 bg-gradient-to-r from-transparent via-cyan-950/30 to-transparent">
+          <h2 className="text-2xl font-black leading-10">{report.title} (التفصيلي)</h2>
+          <p className="font-bold text-cyan-400 mt-1">{periodText}</p>
+        </div>
+        <div className="overflow-x-auto max-h-[600px]">
+          <table className="w-full min-w-[1200px] text-sm text-center relative">
+            <thead className="sticky top-0 z-10 shadow-md">
+              <tr className={theme === 'dark' ? 'bg-slate-800 text-cyan-300' : 'bg-slate-100 text-cyan-800'}>
+                <th className="border border-slate-700 p-3">الشعبة</th>
+                <th className="border border-slate-700 p-3">الفرع / المحافظة</th>
+                <th className="border border-slate-700 p-3">المنتوج</th>
+                <th className="border border-slate-700 p-3">عدد منافذ الغاز</th>
+                <th className="border border-slate-700 p-3">زيت الغاز</th>
+                <th className="border border-slate-700 p-3">النفط الأبيض</th>
+                <th className="border border-slate-700 p-3">محطات حكومي</th>
+                <th className="border border-slate-700 p-3">محطات أهلي</th>
+                <th className="border border-slate-700 p-3">مجهزة أسبوعياً</th>
+                <th className="border border-slate-700 p-3">تجهيز أسبوع سابق</th>
+                <th className="border border-slate-700 p-3">المعدل اليومي</th>
+              </tr>
+            </thead>
+            <tbody>
+              {allRows.map((row, i) => (
+                <tr key={i} className={`odd:bg-slate-950/20 ${String(row.product).includes('المجموع') ? 'bg-amber-900/20 font-black' : ''}`}>
+                  <td className="border border-slate-700 p-2 font-bold">{row.division}</td>
+                  <td className="border border-slate-700 p-2 font-bold text-cyan-300">{row.branch}</td>
+                  <td className="border border-slate-700 p-2 font-bold text-emerald-300">{row.product}</td>
+                  <td className="border border-slate-700 p-2">{row.gasOutlets}</td>
+                  <td className="border border-slate-700 p-2">{row.gasOilOutlets}</td>
+                  <td className="border border-slate-700 p-2">{row.whiteOilOutlets}</td>
+                  <td className="border border-slate-700 p-2">{row.govStations}</td>
+                  <td className="border border-slate-700 p-2">{row.privateStations}</td>
+                  <td className="border border-slate-700 p-2 text-rose-300">{(Number(row.weeklyQty) || 0).toLocaleString()}</td>
+                  <td className="border border-slate-700 p-2">{(Number(row.previousWeekQty) || 0).toLocaleString()}</td>
+                  <td className="border border-slate-700 p-2 font-black text-cyan-200">{(Number(row.dailyAverage) || 0).toLocaleString()}</td>
+                </tr>
+              ))}
+              {allRows.length === 0 && <tr><td colSpan={11} className="p-8 text-slate-400">لا توجد بيانات مسجلة لهذا الأسبوع</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className={`rounded-[2rem] border shadow-2xl overflow-hidden ${theme === 'dark' ? 'bg-slate-900/80 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+        <div className="p-5 text-center border-b border-slate-700 bg-gradient-to-r from-transparent via-purple-900/30 to-transparent">
+          <h2 className="text-2xl font-black leading-10">الموقف التحليلي (الملخص الأسبوعي)</h2>
+          <p className="font-bold text-purple-400 mt-1">مقارنات وتحليلات إحصائية</p>
+        </div>
+        
+        <div className="p-6 grid grid-cols-1 xl:grid-cols-2 gap-6">
+          <div className="space-y-4">
+            <h3 className="text-lg font-black text-emerald-400 border-b border-slate-700 pb-2">الكميات المجهزة لكل منتوج</h3>
+            <table className="w-full text-sm text-center">
+              <thead>
+                <tr className="bg-slate-800 text-emerald-200">
+                  <th className="p-3 border border-slate-700">المنتوج</th>
+                  <th className="p-3 border border-slate-700">مجهزة هذا الأسبوع</th>
+                  <th className="p-3 border border-slate-700">مجهزة أسبوع سابق</th>
+                  <th className="p-3 border border-slate-700">الفرق</th>
+                </tr>
+              </thead>
+              <tbody>
+                {Array.from(productMap.entries()).map(([name, p], i) => {
+                  const diff = p.weeklyQty - p.prevQty;
+                  return (
+                    <tr key={i} className="bg-slate-900/40">
+                      <td className="p-3 border border-slate-700 font-bold text-emerald-300">{name}</td>
+                      <td className="p-3 border border-slate-700">{p.weeklyQty.toLocaleString()}</td>
+                      <td className="p-3 border border-slate-700">{p.prevQty.toLocaleString()}</td>
+                      <td className={`p-3 border border-slate-700 font-black ${diff > 0 ? 'text-emerald-400' : diff < 0 ? 'text-rose-400' : ''}`} dir="ltr">{diff > 0 ? '+' : ''}{diff.toLocaleString()}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          
+          <div className="space-y-4">
+            <h3 className="text-lg font-black text-amber-400 border-b border-slate-700 pb-2">مقارنة الفروع (الأعلى والأقل)</h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="bg-emerald-950/30 border border-emerald-900/50 p-4 rounded-xl">
+                <p className="text-sm text-emerald-300 font-bold mb-1">أكثر الفروع تجهيزاً</p>
+                <p className="text-xl font-black text-white">{highestBranch?.name || '-'}</p>
+                <p className="text-xs text-slate-400 mt-2">كمية الأسبوع: <span className="text-emerald-200 font-bold">{highestBranch?.totalWeeklyQty?.toLocaleString() || 0}</span></p>
+              </div>
+              <div className="bg-rose-950/30 border border-rose-900/50 p-4 rounded-xl">
+                <p className="text-sm text-rose-300 font-bold mb-1">أقل الفروع تجهيزاً</p>
+                <p className="text-xl font-black text-white">{lowestBranch?.name || '-'}</p>
+                <p className="text-xs text-slate-400 mt-2">كمية الأسبوع: <span className="text-rose-200 font-bold">{lowestBranch?.totalWeeklyQty?.toLocaleString() || 0}</span></p>
+              </div>
+            </div>
+
+            <h3 className="text-lg font-black text-cyan-400 border-b border-slate-700 pb-2 mt-6">إحصائيات المحطات</h3>
+            <div className="grid grid-cols-3 gap-3 text-center">
+              <div className="bg-slate-800/80 p-3 rounded-xl border border-slate-700">
+                <p className="text-xs text-slate-400 mb-1">حكومية</p>
+                <p className="text-xl font-black text-white">{totalGovStations.toLocaleString()}</p>
+              </div>
+              <div className="bg-slate-800/80 p-3 rounded-xl border border-slate-700">
+                <p className="text-xs text-slate-400 mb-1">أهلية</p>
+                <p className="text-xl font-black text-white">{totalPrivStations.toLocaleString()}</p>
+              </div>
+              <div className="bg-cyan-900/30 p-3 rounded-xl border border-cyan-800">
+                <p className="text-xs text-cyan-300 mb-1">العدد الكلي</p>
+                <p className="text-xl font-black text-white">{grandTotalStations.toLocaleString()}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 

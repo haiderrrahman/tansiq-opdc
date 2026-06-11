@@ -208,7 +208,9 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     try {
       const parsed = await readReportWorkbook(file, fields);
       const header: string[] = Array.isArray(parsed.header) ? parsed.header.map((v: any) => String(v ?? '').trim()) : [];
-      let imported = 0;
+      
+      const allPayloads: any[] = [];
+      
       for (const recordRow of parsed.rows || []) {
         const payload = emptyPayloadForPeriod();
         fields.forEach((field) => {
@@ -218,10 +220,48 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         });
         const hasRealData = fields.some((field) => String(payload[field.name] ?? '').trim());
         if (hasRealData) {
-          await addDoc(collection(db, collectionName), payload);
-          imported++;
+          allPayloads.push(payload);
         }
       }
+
+      if (report.key === 'weekly_quantities') {
+        const branches = Array.from(new Set(allPayloads.map(p => String(p.branch || '').trim()).filter(Boolean)));
+        branches.forEach(branchName => {
+          const branchPayloads = allPayloads.filter(p => String(p.branch || '').trim() === branchName);
+          const hasTotal = branchPayloads.some(p => String(p.product || '').trim() === 'المجموع');
+          if (!hasTotal) {
+            const benzeneProducts = ['بنزين سوبر', 'سوبر', 'بنزين محسن', 'محسن', 'بنزين عادي', 'عادي', 'بنزين ممتاز', 'ممتاز'];
+            const benzenePayloads = branchPayloads.filter(p => benzeneProducts.includes(String(p.product || '').trim()));
+            
+            if (benzenePayloads.length > 0) {
+              const totalPayload = emptyPayloadForPeriod();
+              totalPayload.branch = branchName;
+              totalPayload.product = 'المجموع';
+              
+              const anyP = benzenePayloads[0];
+              totalPayload.gasOutlets = anyP.gasOutlets;
+              totalPayload.gasOilOutlets = anyP.gasOilOutlets;
+              totalPayload.whiteOilOutlets = anyP.whiteOilOutlets;
+              totalPayload.govStations = anyP.govStations;
+              totalPayload.privateStations = anyP.privateStations;
+              
+              const sumFields = ['weeklyQty', 'previousWeekQty', 'dailyAverage', 'govWeeklyQty', 'privateWeeklyQty'];
+              sumFields.forEach(f => {
+                totalPayload[f] = benzenePayloads.reduce((sum, p) => sum + (Number(p[f]) || 0), 0);
+              });
+              
+              allPayloads.push(totalPayload);
+            }
+          }
+        });
+      }
+
+      let imported = 0;
+      for (const payload of allPayloads) {
+        await addDoc(collection(db, collectionName), payload);
+        imported++;
+      }
+      
       showToast(`تم استيراد ${imported} إدخال من ملف Excel`);
     } catch (error: any) {
       console.error(error);
