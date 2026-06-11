@@ -197,6 +197,46 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
     return idx === -1 ? 99 : idx;
   };
 
+  // Dynamically calculate 'المجموع' for Benzene products if missing for any branch
+  const benzeneProducts = ['بنزين سوبر', 'سوبر', 'بنزين محسن', 'محسن', 'بنزين عادي', 'عادي', 'بنزين ممتاز', 'ممتاز'];
+  const processedRows: any[] = [];
+  const branchRowsMap = new Map<string, any[]>();
+  
+  allRows.forEach(r => {
+    const b = `${r.division}-${r.branch}`;
+    if (!branchRowsMap.has(b)) branchRowsMap.set(b, []);
+    branchRowsMap.get(b)!.push(r);
+  });
+
+  branchRowsMap.forEach((branchRows, branchKey) => {
+    let hasTotal = false;
+    const benzeneRows: any[] = [];
+    
+    branchRows.forEach(r => {
+      processedRows.push(r);
+      const prod = String(r.product || '').trim();
+      if (prod === 'المجموع') hasTotal = true;
+      if (benzeneProducts.includes(prod)) benzeneRows.push(r);
+    });
+    
+    if (!hasTotal && benzeneRows.length > 0) {
+      const anyR = benzeneRows[0];
+      const totalRow = {
+        ...anyR,
+        product: 'المجموع',
+        weeklyQty: benzeneRows.reduce((sum, r) => sum + (Number(r.weeklyQty) || 0), 0),
+        previousWeekQty: benzeneRows.reduce((sum, r) => sum + (Number(r.previousWeekQty) || 0), 0),
+        dailyAverage: benzeneRows.reduce((sum, r) => sum + (Number(r.dailyAverage) || 0), 0),
+        govWeeklyQty: benzeneRows.reduce((sum, r) => sum + (Number(r.govWeeklyQty) || 0), 0),
+        privateWeeklyQty: benzeneRows.reduce((sum, r) => sum + (Number(r.privateWeeklyQty) || 0), 0),
+        id: `virtual-total-${branchKey}`
+      };
+      processedRows.push(totalRow);
+    }
+  });
+  
+  allRows = processedRows;
+
   allRows.sort((a, b) => {
     if (a.division !== b.division) return String(a.division).localeCompare(String(b.division));
     if (a.branch !== b.branch) return String(a.branch).localeCompare(String(b.branch));

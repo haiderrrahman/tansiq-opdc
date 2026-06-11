@@ -335,15 +335,45 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                   return getProductOrder(String(a.product || '')) - getProductOrder(String(b.product || ''));
                 });
 
-                const groupedRows: { branch: string, rows: any[] }[] = [];
-                let currentGroup: { branch: string, rows: any[] } | null = null;
+                const branchRowsMap = new Map<string, any[]>();
                 sortedRows.forEach(row => {
                   const branchKey = String(row.branch || '').trim();
-                  if (!currentGroup || currentGroup.branch !== branchKey) {
-                    currentGroup = { branch: branchKey, rows: [] };
-                    groupedRows.push(currentGroup);
+                  if (!branchRowsMap.has(branchKey)) branchRowsMap.set(branchKey, []);
+                  branchRowsMap.get(branchKey)!.push(row);
+                });
+
+                const benzeneProducts = ['بنزين سوبر', 'سوبر', 'بنزين محسن', 'محسن', 'بنزين عادي', 'عادي', 'بنزين ممتاز', 'ممتاز'];
+                const groupedRows: { branch: string, rows: any[] }[] = [];
+
+                branchRowsMap.forEach((branchRows, branchKey) => {
+                  let hasTotal = false;
+                  const benzeneRows: any[] = [];
+                  const groupRows: any[] = [];
+                  
+                  branchRows.forEach(r => {
+                    groupRows.push(r);
+                    const prod = String(r.product || '').trim();
+                    if (prod === 'المجموع') hasTotal = true;
+                    if (benzeneProducts.includes(prod)) benzeneRows.push(r);
+                  });
+                  
+                  if (!hasTotal && benzeneRows.length > 0) {
+                    const anyR = benzeneRows[0];
+                    const totalRow = {
+                      ...anyR,
+                      product: 'المجموع',
+                      weeklyQty: benzeneRows.reduce((sum, r) => sum + (Number(r.weeklyQty) || 0), 0),
+                      previousWeekQty: benzeneRows.reduce((sum, r) => sum + (Number(r.previousWeekQty) || 0), 0),
+                      dailyAverage: benzeneRows.reduce((sum, r) => sum + (Number(r.dailyAverage) || 0), 0),
+                      govWeeklyQty: benzeneRows.reduce((sum, r) => sum + (Number(r.govWeeklyQty) || 0), 0),
+                      privateWeeklyQty: benzeneRows.reduce((sum, r) => sum + (Number(r.privateWeeklyQty) || 0), 0),
+                      id: `virtual-total-${branchKey}`
+                    };
+                    groupRows.push(totalRow);
+                    groupRows.sort((a, b) => getProductOrder(String(a.product || '')) - getProductOrder(String(b.product || '')));
                   }
-                  currentGroup.rows.push(row);
+
+                  groupedRows.push({ branch: branchKey, rows: groupRows });
                 });
 
                 let globalIndex = 1;
