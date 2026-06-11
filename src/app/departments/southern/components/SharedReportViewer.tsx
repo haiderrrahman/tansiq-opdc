@@ -304,7 +304,83 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1100px] text-center text-sm">
             <thead><tr className="bg-slate-800 text-cyan-300"><th className="border border-slate-700 p-3">ت</th>{fields.map((f) => <th key={f.name} className="border border-slate-700 p-3">{f.label}</th>)}{canEdit && <th className="border border-slate-700 p-3 no-print">إجراءات</th>}</tr></thead>
-            <tbody>{rows.length === 0 ? <tr><td colSpan={fields.length + (canEdit ? 2 : 1)} className="p-8 text-slate-400 font-bold">لا توجد بيانات للفترة المختارة</td></tr> : rows.map((row, index) => <tr key={row.id || index} className="odd:bg-slate-950/30"><td className="border border-slate-700 p-2 font-bold text-white">{index + 1}</td>{fields.map((f) => <td key={f.name} className="border border-slate-700 p-2 text-slate-200 whitespace-pre-wrap">{String(row[f.name] ?? '-')}</td>)}{canEdit && <td className="border border-slate-700 p-2 no-print"><div className="flex justify-center gap-2"><button type="button" onClick={() => { setEditingItem(row); setShowForm(true); }} className="p-2 rounded-lg bg-blue-600 text-white"><Save className="w-4 h-4"/></button><button type="button" onClick={() => handleDelete(row.id)} className="p-2 rounded-lg bg-rose-600 text-white"><Trash2 className="w-4 h-4"/></button></div></td>}</tr>)}</tbody>
+            <tbody>
+              {(() => {
+                if (rows.length === 0) {
+                  return <tr><td colSpan={fields.length + (canEdit ? 2 : 1)} className="p-8 text-slate-400 font-bold">لا توجد بيانات للفترة المختارة</td></tr>;
+                }
+
+                // If not weekly quantities, just render normally
+                if (report.key !== 'weekly_quantities') {
+                  return rows.map((row, index) => (
+                    <tr key={row.id || index} className="odd:bg-slate-950/30">
+                      <td className="border border-slate-700 p-2 font-bold text-white">{index + 1}</td>
+                      {fields.map((f) => <td key={f.name} className="border border-slate-700 p-2 text-slate-200 whitespace-pre-wrap">{String(row[f.name] ?? '-')}</td>)}
+                      {canEdit && <td className="border border-slate-700 p-2 no-print"><div className="flex justify-center gap-2"><button type="button" onClick={() => { setEditingItem(row); setShowForm(true); }} className="p-2 rounded-lg bg-blue-600 text-white"><Save className="w-4 h-4"/></button><button type="button" onClick={() => handleDelete(row.id)} className="p-2 rounded-lg bg-rose-600 text-white"><Trash2 className="w-4 h-4"/></button></div></td>}
+                    </tr>
+                  ));
+                }
+
+                // For weekly_quantities, sort and group
+                const productsOrder = ['بنزين سوبر', 'بنزين محسن', 'بنزين عادي', 'بنزين ممتاز', 'المجموع', 'نفط أبيض', 'نفط ابيض', 'زيت الغاز', 'الغاز السائل', '(LPG) غاز سائل', 'غاز سائل'];
+                const getProductOrder = (p: string) => {
+                  const idx = productsOrder.findIndex(x => x === String(p).trim());
+                  return idx === -1 ? 99 : idx;
+                };
+
+                const sortedRows = [...rows].sort((a, b) => {
+                  const branchA = String(a.branch || '').trim();
+                  const branchB = String(b.branch || '').trim();
+                  if (branchA !== branchB) return branchA.localeCompare(branchB);
+                  return getProductOrder(String(a.product || '')) - getProductOrder(String(b.product || ''));
+                });
+
+                const groupedRows: { branch: string, rows: any[] }[] = [];
+                let currentGroup: { branch: string, rows: any[] } | null = null;
+                sortedRows.forEach(row => {
+                  const branchKey = String(row.branch || '').trim();
+                  if (!currentGroup || currentGroup.branch !== branchKey) {
+                    currentGroup = { branch: branchKey, rows: [] };
+                    groupedRows.push(currentGroup);
+                  }
+                  currentGroup.rows.push(row);
+                });
+
+                let globalIndex = 1;
+                const branchLevelFields = ['branch', 'gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
+
+                return groupedRows.map((group, groupIndex) => 
+                  group.rows.map((row, rowIndex) => {
+                    const isFirst = rowIndex === 0;
+                    const rowSpan = group.rows.length;
+                    const isSumRow = String(row.product).includes('المجموع');
+                    const idx = globalIndex++;
+
+                    return (
+                      <tr key={row.id || `${groupIndex}-${rowIndex}`} className={`odd:bg-slate-950/30 hover:bg-slate-800/50 ${isSumRow ? 'bg-amber-900/20 font-black' : ''}`}>
+                        <td className="border border-slate-700 p-2 font-bold text-white align-middle">{idx}</td>
+                        {fields.map((f) => {
+                          const isBranchLevel = branchLevelFields.includes(f.name);
+                          if (isBranchLevel) {
+                            if (!isFirst) return null; // Skip rendering cell for spanned row
+                            return <td key={f.name} rowSpan={rowSpan} className="border border-slate-700 p-2 text-slate-200 whitespace-pre-wrap align-middle">{String(row[f.name] ?? '-')}</td>;
+                          }
+                          return <td key={f.name} className="border border-slate-700 p-2 text-slate-200 whitespace-pre-wrap">{String(row[f.name] ?? '-')}</td>;
+                        })}
+                        {canEdit && (
+                          <td className="border border-slate-700 p-2 no-print">
+                            <div className="flex justify-center gap-2">
+                              <button type="button" onClick={() => { setEditingItem(row); setShowForm(true); }} className="p-2 rounded-lg bg-blue-600 text-white"><Save className="w-4 h-4"/></button>
+                              <button type="button" onClick={() => handleDelete(row.id)} className="p-2 rounded-lg bg-rose-600 text-white"><Trash2 className="w-4 h-4"/></button>
+                            </div>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })
+                );
+              })()}
+            </tbody>
           </table>
         </div>
       </div>

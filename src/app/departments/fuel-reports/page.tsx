@@ -284,22 +284,45 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
               </tr>
             </thead>
             <tbody>
-              {allRows.map((row, i) => (
-                <tr key={i} className={`odd:bg-slate-950/20 ${String(row.product).includes('المجموع') ? 'bg-amber-900/20 font-black' : ''}`}>
-                  <td className="border border-slate-700 p-2 font-bold">{row.division}</td>
-                  <td className="border border-slate-700 p-2 font-bold text-cyan-300">{row.branch}</td>
-                  <td className="border border-slate-700 p-2 font-bold text-emerald-300">{row.product}</td>
-                  <td className="border border-slate-700 p-2">{row.gasOutlets}</td>
-                  <td className="border border-slate-700 p-2">{row.gasOilOutlets}</td>
-                  <td className="border border-slate-700 p-2">{row.whiteOilOutlets}</td>
-                  <td className="border border-slate-700 p-2">{row.govStations}</td>
-                  <td className="border border-slate-700 p-2">{row.privateStations}</td>
-                  <td className="border border-slate-700 p-2 text-rose-300">{(Number(row.weeklyQty) || 0).toLocaleString()}</td>
-                  <td className="border border-slate-700 p-2">{(Number(row.previousWeekQty) || 0).toLocaleString()}</td>
-                  <td className="border border-slate-700 p-2 font-black text-cyan-200">{(Number(row.dailyAverage) || 0).toLocaleString()}</td>
-                </tr>
-              ))}
-              {allRows.length === 0 && <tr><td colSpan={11} className="p-8 text-slate-400">لا توجد بيانات مسجلة لهذا الأسبوع</td></tr>}
+              {(() => {
+                const groupedRows: { branch: string, rows: any[] }[] = [];
+                let currentGroup: { branch: string, rows: any[] } | null = null;
+                allRows.forEach(row => {
+                  const branchKey = `${row.division}-${row.branch}`;
+                  if (!currentGroup || currentGroup.branch !== branchKey) {
+                    currentGroup = { branch: branchKey, rows: [] };
+                    groupedRows.push(currentGroup);
+                  }
+                  currentGroup.rows.push(row);
+                });
+
+                if (groupedRows.length === 0) {
+                  return <tr><td colSpan={11} className="p-8 text-slate-400">لا توجد بيانات مسجلة لهذا الأسبوع</td></tr>;
+                }
+
+                return groupedRows.map((group, groupIndex) => 
+                  group.rows.map((row, rowIndex) => {
+                    const isFirst = rowIndex === 0;
+                    const rowSpan = group.rows.length;
+                    const isSumRow = String(row.product).includes('المجموع');
+                    return (
+                      <tr key={`${groupIndex}-${rowIndex}`} className={`odd:bg-slate-950/20 hover:bg-slate-800/50 ${isSumRow ? 'bg-amber-900/20 font-black' : ''}`}>
+                        {isFirst && <td rowSpan={rowSpan} className="border border-slate-700 p-2 font-bold align-middle">{row.division}</td>}
+                        {isFirst && <td rowSpan={rowSpan} className="border border-slate-700 p-2 font-bold text-cyan-300 align-middle">{row.branch}</td>}
+                        <td className="border border-slate-700 p-2 font-bold text-emerald-300">{row.product}</td>
+                        {isFirst && <td rowSpan={rowSpan} className="border border-slate-700 p-2 align-middle">{row.gasOutlets}</td>}
+                        {isFirst && <td rowSpan={rowSpan} className="border border-slate-700 p-2 align-middle">{row.gasOilOutlets}</td>}
+                        {isFirst && <td rowSpan={rowSpan} className="border border-slate-700 p-2 align-middle">{row.whiteOilOutlets}</td>}
+                        {isFirst && <td rowSpan={rowSpan} className="border border-slate-700 p-2 align-middle">{row.govStations}</td>}
+                        {isFirst && <td rowSpan={rowSpan} className="border border-slate-700 p-2 align-middle">{row.privateStations}</td>}
+                        <td className="border border-slate-700 p-2 text-rose-300">{(Number(row.weeklyQty) || 0).toLocaleString()}</td>
+                        <td className="border border-slate-700 p-2">{(Number(row.previousWeekQty) || 0).toLocaleString()}</td>
+                        <td className="border border-slate-700 p-2 font-black text-cyan-200">{(Number(row.dailyAverage) || 0).toLocaleString()}</td>
+                      </tr>
+                    );
+                  })
+                );
+              })()}
             </tbody>
           </table>
         </div>
