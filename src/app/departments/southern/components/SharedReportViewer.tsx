@@ -310,15 +310,50 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                   return <tr><td colSpan={fields.length + (canEdit ? 2 : 1)} className="p-8 text-slate-400 font-bold">لا توجد بيانات للفترة المختارة</td></tr>;
                 }
 
-                // If not weekly quantities, just render normally
+                // If not weekly quantities, group by branch using rowSpan for the 'branch' column
                 if (report.key !== 'weekly_quantities') {
-                  return rows.map((row, index) => (
-                    <tr key={row.id || index} className="odd:bg-slate-950/30">
-                      <td className="border border-slate-700 p-2 font-bold text-white">{index + 1}</td>
-                      {fields.map((f) => <td key={f.name} className="border border-slate-700 p-2 text-slate-200 whitespace-pre-wrap">{String(row[f.name] ?? '-')}</td>)}
-                      {canEdit && <td className="border border-slate-700 p-2 no-print"><div className="flex justify-center gap-2"><button type="button" onClick={() => { setEditingItem(row); setShowForm(true); }} className="p-2 rounded-lg bg-blue-600 text-white"><Save className="w-4 h-4"/></button><button type="button" onClick={() => handleDelete(row.id)} className="p-2 rounded-lg bg-rose-600 text-white"><Trash2 className="w-4 h-4"/></button></div></td>}
-                    </tr>
-                  ));
+                  const sortedRows = [...rows].sort((a, b) => String(a.branch || '').trim().localeCompare(String(b.branch || '').trim()));
+                  
+                  const groupedRows: { branch: string, rows: any[] }[] = [];
+                  let currentGroup: { branch: string, rows: any[] } | null = null;
+                  sortedRows.forEach(row => {
+                    const branchKey = String(row.branch || '').trim();
+                    if (!currentGroup || currentGroup.branch !== branchKey) {
+                      currentGroup = { branch: branchKey, rows: [] };
+                      groupedRows.push(currentGroup);
+                    }
+                    currentGroup.rows.push(row);
+                  });
+
+                  let globalIndex = 1;
+                  return groupedRows.map((group, groupIndex) => 
+                    group.rows.map((row, rowIndex) => {
+                      const isFirst = rowIndex === 0;
+                      const rowSpan = group.rows.length;
+                      const idx = globalIndex++;
+
+                      return (
+                        <tr key={row.id || `${groupIndex}-${rowIndex}`} className="odd:bg-slate-950/30 hover:bg-slate-800/50">
+                          <td className="border border-slate-700 p-2 font-bold text-white align-middle">{idx}</td>
+                          {fields.map((f) => {
+                            if (f.name === 'branch') {
+                              if (!isFirst) return null;
+                              return <td key={f.name} rowSpan={rowSpan} className="border border-slate-700 p-2 text-cyan-300 font-bold whitespace-pre-wrap align-middle">{String(row[f.name] ?? '-')}</td>;
+                            }
+                            return <td key={f.name} className="border border-slate-700 p-2 text-slate-200 whitespace-pre-wrap">{String(row[f.name] ?? '-')}</td>;
+                          })}
+                          {canEdit && (
+                            <td className="border border-slate-700 p-2 no-print">
+                              <div className="flex justify-center gap-2">
+                                <button type="button" onClick={() => { setEditingItem(row); setShowForm(true); }} className="p-2 rounded-lg bg-blue-600 text-white"><Save className="w-4 h-4"/></button>
+                                <button type="button" onClick={() => handleDelete(row.id)} className="p-2 rounded-lg bg-rose-600 text-white"><Trash2 className="w-4 h-4"/></button>
+                              </div>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })
+                  );
                 }
 
                 // For weekly_quantities, sort and group
