@@ -96,6 +96,12 @@ function FuelReportsContent() {
   const periodText = activeReport ? (isWeeklyReport(activeReport) ? `${weekRange.label} / ${selectedMonth}` : `شهر ${selectedMonth}`) : `شهر ${selectedMonth}`;
 
   const getExportRows = (total: any) => {
+    if (!total) return [];
+    if (total.report.key === 'weekly_quantities') {
+      const wRows = getWeeklyRows(records, total.report, selectedMonth, selectedWeek);
+      return wRows.map(r => ({ ...r, count: 1 }));
+    }
+
     const rows: any[] = [];
     total.divisionRows.forEach((division: any) => {
       division.branchRows.forEach((branch: any) => {
@@ -106,13 +112,8 @@ function FuelReportsContent() {
         } else {
           rows.push({ division: division.division, branch: branch.branch, count: 0 });
         }
-        if (branch.entries && branch.entries.length > 1) {
-          rows.push({ division: division.division, branch: `مجموع ${branch.branch}`, count: branch.count, ...branch.values });
-        }
       });
-      rows.push({ division: division.division, branch: `مجموع ${division.division}`, count: division.count, ...division.values });
     });
-    rows.push({ division: 'المجموع الكلي', branch: 'المجموع الكلي للشعب', count: total.grandCount, ...total.grandValues });
     return rows;
   };
 
@@ -160,6 +161,10 @@ function FuelReportsContent() {
       doc.write(html);
       doc.close();
       setTimeout(() => {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+        setTimeout(() => document.body.removeChild(iframe), 1000);
+      }, 500);
     } else {
       const w = window.open('', '_blank', 'noopener,noreferrer,width=1280,height=900');
       if (!w) return window.print();
@@ -192,10 +197,9 @@ function FuelReportsContent() {
   );
 }
 
-function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, report, periodText }: any) {
+const getWeeklyRows = (records: any, report: any, selectedMonth: string, selectedWeek: number) => {
+  if (!report || report.key !== 'weekly_quantities') return [];
   const weekId = makeWeekId(selectedMonth, selectedWeek);
-  
-  // 1. Gather all relevant records
   let allRows: any[] = [];
   DIVISION_PREFIXES.forEach(prefix => {
     const colName = getCollectionName(prefix, report);
@@ -205,13 +209,11 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
   });
 
   const productsOrder = ['بنزين سوبر', 'بنزين محسن', 'بنزين عادي', 'بنزين ممتاز', 'المجموع', 'نفط أبيض', 'نفط ابيض', 'زيت الغاز', 'الغاز السائل', '(LPG) غاز سائل'];
-  
   const getProductOrder = (p: string) => {
     const idx = productsOrder.findIndex(x => x === String(p).trim());
     return idx === -1 ? 99 : idx;
   };
 
-  // Dynamically calculate 'المجموع' for Benzene products if missing for any branch
   const benzeneProducts = ['بنزين سوبر', 'سوبر', 'بنزين محسن', 'محسن', 'بنزين عادي', 'عادي', 'بنزين ممتاز', 'ممتاز'];
   const processedRows: any[] = [];
   const branchRowsMap = new Map<string, any[]>();
@@ -256,6 +258,12 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
     if (a.branch !== b.branch) return String(a.branch).localeCompare(String(b.branch));
     return getProductOrder(a.product) - getProductOrder(b.product);
   });
+
+  return allRows;
+};
+
+function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, report, periodText }: any) {
+  const allRows = useMemo(() => getWeeklyRows(records, report, selectedMonth, selectedWeek), [records, report, selectedMonth, selectedWeek]);
 
   // Derived Analytical Data
   const branchMap = new Map<string, any>();
@@ -448,6 +456,68 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
             </div>
           </div>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function ReportTotalView({ item, periodText, theme }: any) {
+  const fields = item.dataFields || [];
+  return (
+    <div className={`rounded-[2rem] border shadow-2xl overflow-hidden ${theme === 'dark' ? 'bg-slate-900/70 border-slate-700' : 'bg-white border-slate-200'}`}>
+      <div className="p-5 text-center border-b border-slate-700 bg-gradient-to-r from-transparent via-cyan-950/30 to-transparent">
+        <h2 className="text-2xl font-black leading-10">{item.report.title} (التفصيلي الموحد)</h2>
+        <p className="font-bold text-cyan-400 mt-1">{periodText}</p>
+      </div>
+      <div className="overflow-x-auto max-h-[600px]">
+        <table className="w-full min-w-[1200px] text-sm text-center relative">
+          <thead className="sticky top-0 z-10 shadow-md">
+            <tr className={theme === 'dark' ? 'bg-slate-800 text-cyan-300' : 'bg-slate-100 text-cyan-800'}>
+              <th className="border border-slate-700 p-3">الشعبة</th>
+              <th className="border border-slate-700 p-3">الفرع / المحافظة</th>
+              <th className="border border-slate-700 p-3">عدد الإدخالات</th>
+              {fields.map((f: any) => (
+                <th key={f.name} className="border border-slate-700 p-3">{f.label}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {item.divisionRows.map((division: any) => {
+              let isDivisionFirst = true;
+              const divisionRowSpan = division.branchRows.reduce((acc: number, b: any) => acc + (b.entries?.length || 1), 0);
+
+              return (
+                <React.Fragment key={division.prefix}>
+                  {division.branchRows.map((branch: any) => {
+                    const branchRowSpan = branch.entries?.length || 1;
+                    const entriesList = branch.entries && branch.entries.length > 0 ? branch.entries : [{ isEmpty: true }];
+
+                    return (
+                      <React.Fragment key={`${division.prefix}-${branch.branch}`}>
+                        {entriesList.map((entry: any, index: number) => {
+                          const isBranchFirst = index === 0;
+                          const renderDivisionCell = isDivisionFirst && isBranchFirst;
+                          if (renderDivisionCell) isDivisionFirst = false;
+
+                          return (
+                            <tr key={`${branch.branch}-entry-${index}`} className="odd:bg-slate-950/20 hover:bg-slate-800/50">
+                              {renderDivisionCell && <td rowSpan={divisionRowSpan} className="border border-slate-700 p-2 font-black align-middle bg-slate-900/40 text-cyan-100">{division.division}</td>}
+                              {isBranchFirst && <td rowSpan={branchRowSpan} className="border border-slate-700 p-2 font-bold text-cyan-300 align-middle bg-slate-900/20">{branch.branch}</td>}
+                              <td className="border border-slate-700 p-2">{entry.isEmpty ? 0 : 1}</td>
+                              {fields.map((f: any) => (
+                                <td key={f.name} className="border border-slate-700 p-2 whitespace-pre-wrap">{entry.isEmpty ? '-' : String(entry[f.name] ?? '-')}</td>
+                              ))}
+                            </tr>
+                          );
+                        })}
+                      </React.Fragment>
+                    );
+                  })}
+                </React.Fragment>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     </div>
   );
