@@ -82,11 +82,13 @@ const openPdfPrintWindow = (options: { title: string; meta: string; fields: Repo
   }
 };
 
+const getCurrentWeek = () => { const d = new Date().getDate(); return d <= 7 ? 1 : d <= 14 ? 2 : d <= 21 ? 3 : 4; };
+
 export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS, permissionKey = 'southern_follow_up', collectionPrefix = 'south' }: any) {
   const report = config as BranchReportConfig;
   const [rows, setRows] = useState<any[]>([]);
   const [selectedMonth, setSelectedMonth] = useState(todayMonth());
-  const [selectedWeek, setSelectedWeek] = useState(1);
+  const [selectedWeek, setSelectedWeek] = useState(getCurrentWeek());
   const [showForm, setShowForm] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
   const [toast, setToast] = useState<Toast>(null);
