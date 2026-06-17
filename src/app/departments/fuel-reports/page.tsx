@@ -407,9 +407,97 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
       </div>
 
       <div className={`rounded-[2rem] border shadow-2xl overflow-hidden ${theme === 'dark' ? 'bg-slate-900/80 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
-        <div className="p-5 text-center border-b border-slate-700 bg-gradient-to-r from-transparent via-purple-900/30 to-transparent">
-          <h2 className="text-2xl font-black leading-10">الموقف التحليلي التفصيلي (حسب المنتوج)</h2>
-          <p className="font-bold text-purple-400 mt-1">مقارنات وتحليلات إحصائية تفصيلية لكل منتوج على حدة</p>
+        <div className="p-5 flex flex-wrap gap-4 items-center justify-between border-b border-slate-700 bg-gradient-to-r from-transparent via-purple-900/30 to-transparent">
+          <div className="text-right">
+            <h2 className="text-2xl font-black leading-10">الموقف التحليلي التفصيلي (حسب المنتوج)</h2>
+            <p className="font-bold text-purple-400 mt-1">مقارنات وتحليلات إحصائية تفصيلية لكل منتوج على حدة</p>
+          </div>
+          <div className="flex items-center gap-3 no-print">
+            <button
+              onClick={() => {
+                const htmlParts: string[] = [];
+                productsList.forEach(prod => {
+                  htmlParts.push(`<h3 style="background:#064e3b;color:#fff;padding:8px;margin-top:20px;font-size:14px;">منتوج: ${prod.name} (المجموع المجهز: ${prod.totalWeeklyQty.toLocaleString()})</h3>`);
+                  htmlParts.push(`<table><thead><tr><th>الشعبة</th><th>الفرع</th><th>الكمية الأسبوعية</th><th>المعدل اليومي</th><th>أسبوع سابق</th><th>الفرق</th></tr></thead><tbody>`);
+                  prod.branches.forEach((b: any) => {
+                    const diff = b.weeklyQty - b.previousWeekQty;
+                    htmlParts.push(`<tr><td>${b.division}</td><td>${b.branch}</td><td>${b.weeklyQty.toLocaleString()}</td><td>${b.dailyAverage.toLocaleString()}</td><td>${b.previousWeekQty.toLocaleString()}</td><td dir="ltr">${diff > 0 ? '+' : ''}${diff.toLocaleString()}</td></tr>`);
+                  });
+                  const diffT = prod.totalWeeklyQty - prod.totalPreviousWeekQty;
+                  htmlParts.push(`<tr style="background:#e2e8f0;font-weight:900;"><td colspan="2">المجموع الكلي</td><td>${prod.totalWeeklyQty.toLocaleString()}</td><td>${prod.totalDailyAverage.toLocaleString()}</td><td>${prod.totalPreviousWeekQty.toLocaleString()}</td><td dir="ltr">${diffT > 0 ? '+' : ''}${diffT.toLocaleString()}</td></tr>`);
+                  htmlParts.push(`</tbody></table>`);
+                });
+                const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"/><title>الموقف التحليلي</title><style>@page{size:portrait;margin:10mm}*{box-sizing:border-box}html,body{width:100%;direction:rtl;font-family:Arial,sans-serif;color:#111;background:#fff}.title{background:#1e3a8a;color:#fff;text-align:center;font-weight:900;font-size:16px;padding:10px}table{width:100%;border-collapse:collapse;margin-top:10px}th,td{border:1px solid #111;text-align:center;padding:5px;font-size:12px;font-weight:800}th{background:#e5e7eb}</style></head><body><div class="title">الموقف التحليلي التفصيلي (حسب المنتوج) / ${periodText}</div>${htmlParts.join('')}</body></html>`;
+                const iframe = document.createElement('iframe');
+                iframe.style.position = 'fixed'; iframe.style.right = '0'; iframe.style.bottom = '0'; iframe.style.width = '0'; iframe.style.height = '0'; iframe.style.border = '0';
+                document.body.appendChild(iframe);
+                const doc = iframe.contentWindow?.document;
+                if (doc) {
+                  doc.open(); doc.write(html); doc.close();
+                  setTimeout(() => { iframe.contentWindow?.focus(); iframe.contentWindow?.print(); setTimeout(() => document.body.removeChild(iframe), 1000); }, 500);
+                } else {
+                  const w = window.open('', '_blank');
+                  if (w) { w.document.open(); w.document.write(html); w.document.write('<script>window.print(); window.onafterprint=function(){window.close();};<\\/script>'); w.document.close(); }
+                }
+              }}
+              className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-black text-sm flex items-center gap-2 shadow-lg transition-colors"
+            >
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" /></svg>
+              طباعة التحليلي
+            </button>
+            <button
+              onClick={async () => {
+                const ExcelJS = await import('exceljs');
+                const { saveAs } = await import('file-saver');
+                const wb = new ExcelJS.Workbook();
+                wb.creator = 'نظام التنسيق والمتابعة المركزي';
+                
+                productsList.forEach(prod => {
+                  const ws = wb.addWorksheet(prod.name.replace(/[\\/*?:\[\]]/g, '_').substring(0, 31), { views: [{ rightToLeft: true }] });
+                  ws.columns = [
+                    { header: 'الشعبة', key: 'div', width: 20 },
+                    { header: 'الفرع / المحافظة', key: 'branch', width: 25 },
+                    { header: 'الكمية الأسبوعية', key: 'qty', width: 20 },
+                    { header: 'المعدل اليومي', key: 'avg', width: 20 },
+                    { header: 'أسبوع سابق', key: 'prev', width: 20 },
+                    { header: 'الفرق', key: 'diff', width: 20 },
+                  ];
+                  
+                  ws.getRow(1).font = { bold: true, size: 12 };
+                  ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD3D3D3' } };
+                  
+                  prod.branches.forEach((b: any) => {
+                    ws.addRow({
+                      div: b.division,
+                      branch: b.branch,
+                      qty: b.weeklyQty,
+                      avg: b.dailyAverage,
+                      prev: b.previousWeekQty,
+                      diff: b.weeklyQty - b.previousWeekQty
+                    });
+                  });
+                  
+                  const totalRow = ws.addRow({
+                    div: 'المجموع الكلي',
+                    branch: '',
+                    qty: prod.totalWeeklyQty,
+                    avg: prod.totalDailyAverage,
+                    prev: prod.totalPreviousWeekQty,
+                    diff: prod.totalWeeklyQty - prod.totalPreviousWeekQty
+                  });
+                  totalRow.font = { bold: true };
+                  totalRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' } };
+                });
+                
+                const buffer = await wb.xlsx.writeBuffer();
+                saveAs(new Blob([buffer]), `الموقف_التحليلي_${selectedMonth}_W${selectedWeek}.xlsx`);
+              }}
+              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm flex items-center gap-2 shadow-lg transition-colors"
+            >
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+              تصدير إكسل
+            </button>
+          </div>
         </div>
         
         <div className="p-6 space-y-12">
