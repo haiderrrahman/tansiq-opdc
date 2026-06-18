@@ -10,7 +10,11 @@ import Link from 'next/link';
 import { BRANCH_REPORTS, CATEGORY_TITLES, DIVISION_LABELS, DIVISION_PREFIXES, DIVISION_PROVINCES, getCollectionName, type BranchReportConfig, type ReportField } from '@/lib/branchReports';
 import { exportReportXlsx, sanitizeXlsxFileName } from '@/lib/xlsxReports';
 
-const todayMonth = () => `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
+const todayMonth = () => {
+  const d = new Date();
+  if (d.getDate() <= 7) d.setMonth(d.getMonth() - 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+};
 const toNumber = (v: any) => Number(String(v ?? 0).replace(/,/g, '').trim()) || 0;
 const getDaysInMonth = (monthValue: string) => {
   const [year, month] = String(monthValue || todayMonth()).split('-').map(Number);
@@ -24,7 +28,7 @@ const getWeekRange = (monthValue: string, weekNumber: number) => {
   if (week === 4) endDay = days;
   return { start: startDay, end: endDay, label: `الأسبوع ${week} (${startDay} - ${endDay})` };
 };
-const getCurrentWeek = () => { const d = new Date().getDate(); return d <= 7 ? 1 : d <= 14 ? 2 : d <= 21 ? 3 : 4; };
+const getCurrentWeek = () => { const d = new Date().getDate(); return d <= 7 ? 4 : d <= 14 ? 1 : d <= 21 ? 2 : 3; };
 const makeWeekId = (monthValue: string, weekNumber: number) => `${monthValue}-W${weekNumber}`;
 const isWeeklyReport = (report?: BranchReportConfig | null) => report?.period === 'weekly';
 const printEscape = (value: any) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');

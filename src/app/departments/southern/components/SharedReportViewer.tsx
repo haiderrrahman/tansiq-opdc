@@ -9,7 +9,11 @@ import { cellToFieldValue, exportReportXlsx, readReportWorkbook, sanitizeXlsxFil
 
 type Toast = { message: string; type: 'success' | 'error' } | null;
 
-const todayMonth = () => `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
+const todayMonth = () => {
+  const d = new Date();
+  if (d.getDate() <= 7) d.setMonth(d.getMonth() - 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+};
 const toNumber = (v: any) => Number(String(v ?? 0).replace(/,/g, '').trim()) || 0;
 const getDaysInMonth = (monthValue: string) => {
   const [year, month] = String(monthValue || todayMonth()).split('-').map(Number);
@@ -82,7 +86,7 @@ const openPdfPrintWindow = (options: { title: string; meta: string; fields: Repo
   }
 };
 
-const getCurrentWeek = () => { const d = new Date().getDate(); return d <= 7 ? 1 : d <= 14 ? 2 : d <= 21 ? 3 : 4; };
+const getCurrentWeek = () => { const d = new Date().getDate(); return d <= 7 ? 4 : d <= 14 ? 1 : d <= 21 ? 2 : 3; };
 
 export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS, permissionKey = 'southern_follow_up', collectionPrefix = 'south' }: any) {
   const report = config as BranchReportConfig;
