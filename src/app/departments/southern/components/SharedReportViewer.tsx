@@ -41,9 +41,51 @@ const openPdfPrintWindow = (options: { title: string; meta: string; fields: Repo
   const columnCount = fields.length + 1;
   const fontSize = columnCount > 18 ? 5.8 : columnCount > 14 ? 6.5 : columnCount > 10 ? 7.5 : 9;
   const colWidthPct = (100 / columnCount).toFixed(2);
-  const dataRows = rows.length
-    ? rows.map((row: any, index: number) => `<tr><td>${index + 1}</td>${fields.map((field) => `<td>${printEscape(row[field.name] ?? '')}</td>`).join('')}</tr>`).join('')
-    : `<tr><td colspan="${columnCount}">لا توجد بيانات للفترة المختارة</td></tr>`;
+  
+  let htmlRows = '';
+  let globalIndex = 1;
+
+  if (rows.length === 0) {
+    htmlRows = `<tr><td colspan="${columnCount}">لا توجد بيانات للفترة المختارة</td></tr>`;
+  } else {
+    const branchGroups: { branch: string, rows: any[] }[] = [];
+    rows.forEach(r => {
+      const b = String(r.branch || '').trim();
+      let bGroup = branchGroups.find(g => g.branch === b);
+      if (!bGroup) {
+        bGroup = { branch: b, rows: [] };
+        branchGroups.push(bGroup);
+      }
+      bGroup.rows.push(r);
+    });
+
+    branchGroups.forEach(bGroup => {
+      const branchRowSpan = bGroup.rows.length;
+      bGroup.rows.forEach((row, rIndex) => {
+        const isTotal = String(row.branch).includes('مجموع');
+        const style = isTotal ? 'background:#e2e8f0;font-weight:900;' : '';
+        const isGrandTotal = row.isGrandTotal || row.branch === 'المجموع الكلي للشعب';
+        const rowStyle = isGrandTotal ? 'background:#fef3c7;font-weight:900;' : style;
+        
+        let rowHtml = `<tr style="${rowStyle}"><td>${globalIndex++}</td>`;
+        
+        const branchFieldIdx = fields.findIndex(f => f.name === 'branch');
+        fields.forEach((f, fIdx) => {
+          if (fIdx === branchFieldIdx) {
+            if (rIndex === 0) {
+              rowHtml += `<td rowspan="${branchRowSpan}">${printEscape(row.branch ?? '')}</td>`;
+            }
+          } else {
+            rowHtml += `<td>${printEscape(row[f.name] ?? '')}</td>`;
+          }
+        });
+        
+        rowHtml += '</tr>';
+        htmlRows += rowHtml;
+      });
+    });
+  }
+
   const colGroup = `<col style="width:28px"/>` + fields.map(() => `<col style="width:${colWidthPct}%"/>`).join('');
   const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"/><title>${printEscape(options.title)}</title><style>
     @page{size:landscape;margin:5mm 4mm}
@@ -55,7 +97,7 @@ const openPdfPrintWindow = (options: { title: string; meta: string; fields: Repo
     th,td{border:1px solid #111;text-align:center;vertical-align:middle;padding:2px 1px;font-size:${fontSize}px;font-weight:800;line-height:1.3;white-space:normal;word-break:break-all;overflow-wrap:anywhere}
     th{background:#e5e7eb;font-weight:900;font-size:${Math.max(fontSize - 0.5, 5)}px}
     tr:nth-child(even) td{background:#f8fafc}
-  </style></head><body><div class="title">${printEscape(options.title)}</div><div class="meta">${printEscape(options.meta)}</div><table><colgroup>${colGroup}</colgroup><thead><tr><th>ت</th>${fields.map((field) => `<th>${printEscape(field.label)}</th>`).join('')}</tr></thead><tbody>${dataRows}</tbody></table></body></html>`;
+  </style></head><body><div class="title">${printEscape(options.title)}</div><div class="meta">${printEscape(options.meta)}</div><table><colgroup>${colGroup}</colgroup><thead><tr><th>ت</th>${fields.map((field) => `<th>${printEscape(field.label)}</th>`).join('')}</tr></thead><tbody>${htmlRows}</tbody></table></body></html>`;
 
   const iframe = document.createElement('iframe');
   iframe.style.position = 'fixed';
@@ -232,34 +274,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
 
       if (report.key === 'weekly_quantities') {
         const branches = Array.from(new Set(allPayloads.map(p => String(p.branch || '').trim()).filter(Boolean)));
-        branches.forEach(branchName => {
-          const branchPayloads = allPayloads.filter(p => String(p.branch || '').trim() === branchName);
-          const hasTotal = branchPayloads.some(p => String(p.product || '').trim() === 'المجموع');
-          if (!hasTotal) {
-            const benzeneProducts = ['بنزين سوبر', 'سوبر', 'بنزين محسن', 'محسن', 'بنزين عادي', 'عادي', 'بنزين ممتاز', 'ممتاز'];
-            const benzenePayloads = branchPayloads.filter(p => benzeneProducts.includes(String(p.product || '').trim()));
-            
-            if (benzenePayloads.length > 0) {
-              const totalPayload = emptyPayloadForPeriod();
-              totalPayload.branch = branchName;
-              totalPayload.product = 'المجموع';
-              
-              const anyP = benzenePayloads[0];
-              totalPayload.gasOutlets = anyP.gasOutlets;
-              totalPayload.gasOilOutlets = anyP.gasOilOutlets;
-              totalPayload.whiteOilOutlets = anyP.whiteOilOutlets;
-              totalPayload.govStations = anyP.govStations;
-              totalPayload.privateStations = anyP.privateStations;
-              
-              const sumFields = ['weeklyQty', 'previousWeekQty', 'dailyAverage', 'govWeeklyQty', 'privateWeeklyQty'];
-              sumFields.forEach(f => {
-                totalPayload[f] = benzenePayloads.reduce((sum, p) => sum + (Number(p[f]) || 0), 0);
-              });
-              
-              allPayloads.push(totalPayload);
-            }
-          }
-        });
+        // We no longer inject a total row into the DB during import. It is dynamically computed during render.
       }
 
       let imported = 0;
@@ -369,7 +384,9 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                   return idx === -1 ? 99 : idx;
                 };
 
-                const sortedRows = [...rows].sort((a, b) => {
+                const filteredRows = rows.filter((r: any) => !String(r.product || '').trim().includes('مجموع'));
+
+                const sortedRows = [...filteredRows].sort((a, b) => {
                   const branchA = String(a.branch || '').trim();
                   const branchB = String(b.branch || '').trim();
                   if (branchA !== branchB) return branchA.localeCompare(branchB);
@@ -387,22 +404,20 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                 const groupedRows: { branch: string, rows: any[] }[] = [];
 
                 branchRowsMap.forEach((branchRows, branchKey) => {
-                  let hasTotal = false;
                   const benzeneRows: any[] = [];
                   const groupRows: any[] = [];
                   
                   branchRows.forEach(r => {
                     groupRows.push(r);
                     const prod = String(r.product || '').trim();
-                    if (prod === 'المجموع') hasTotal = true;
                     if (benzeneProducts.includes(prod)) benzeneRows.push(r);
                   });
                   
-                  if (!hasTotal && benzeneRows.length > 0) {
+                  if (benzeneRows.length > 0) {
                     const anyR = benzeneRows[0];
                     const totalRow = {
                       ...anyR,
-                      product: 'المجموع',
+                      product: 'مجموع البنزين',
                       weeklyQty: benzeneRows.reduce((sum, r) => sum + (Number(r.weeklyQty) || 0), 0),
                       previousWeekQty: benzeneRows.reduce((sum, r) => sum + (Number(r.previousWeekQty) || 0), 0),
                       dailyAverage: benzeneRows.reduce((sum, r) => sum + (Number(r.dailyAverage) || 0), 0),
@@ -416,6 +431,35 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
 
                   groupedRows.push({ branch: branchKey, rows: groupRows });
                 });
+
+                const grandTotals = new Map<string, any>();
+                groupedRows.forEach(g => {
+                  g.rows.forEach(r => {
+                    const prod = String(r.product || '').trim();
+                    if (!grandTotals.has(prod)) {
+                      grandTotals.set(prod, {
+                        branch: 'المجموع الكلي للشعب',
+                        product: prod,
+                        weeklyQty: 0,
+                        previousWeekQty: 0,
+                        dailyAverage: 0,
+                        govWeeklyQty: 0,
+                        privateWeeklyQty: 0,
+                        id: `grand-total-${prod}`,
+                        isGrandTotal: true
+                      });
+                    }
+                    const t = grandTotals.get(prod);
+                    t.weeklyQty += Number(r.weeklyQty) || 0;
+                    t.previousWeekQty += Number(r.previousWeekQty) || 0;
+                    t.dailyAverage += Number(r.dailyAverage) || 0;
+                    t.govWeeklyQty += Number(r.govWeeklyQty) || 0;
+                    t.privateWeeklyQty += Number(r.privateWeeklyQty) || 0;
+                  });
+                });
+
+                const grandRows = Array.from(grandTotals.values()).sort((a, b) => getProductOrder(a.product) - getProductOrder(b.product));
+                groupedRows.push({ branch: 'المجموع الكلي للشعب', rows: grandRows });
 
                 let globalIndex = 1;
                 const branchLevelFields = ['branch', 'gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];

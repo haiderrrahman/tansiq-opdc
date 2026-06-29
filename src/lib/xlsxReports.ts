@@ -89,34 +89,50 @@ function addDataRowsToSheet(worksheet: ExcelJS.Worksheet, fields: XlsxField[], r
       startRow++;
     });
 
-    const mergeableKeys = ['branch', 'gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
-    const branchFieldIdx = fields.findIndex(f => f.name === 'branch');
+    const mergeableKeys = ['division', 'branch', 'gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
     
-    if (branchFieldIdx >= 0 && rows.length > 0) {
-      let mergeStart = 0;
-      let currentBranch = String(Array.isArray(rows[0]) ? rows[0][branchFieldIdx] : rows[0]?.branch ?? '').trim();
+    if (rows.length > 0) {
+      // Create a grouping key for each row to ensure we only merge if parent grouping also matches
+      // For division, the key is division. For branch, it is division + branch.
+      // For others, it's division + branch + value.
       
-      const doMerge = (start: number, end: number) => {
-        if (end - start > 0 && currentBranch && !currentBranch.includes('المجموع') && !currentBranch.startsWith('مجموع')) {
-          mergeableKeys.forEach(key => {
-            const fieldIdx = fields.findIndex(f => f.name === key);
-            if (fieldIdx >= 0) {
-              worksheet.mergeCells(firstRowIndex + start, fieldIdx + 1, firstRowIndex + end, fieldIdx + 1);
-            }
-          });
-        }
-      };
+      mergeableKeys.forEach(key => {
+        const fieldIdx = fields.findIndex(f => f.name === key);
+        if (fieldIdx < 0) return;
 
-      for (let i = 1; i < rows.length; i++) {
-        const row = rows[i];
-        const branchVal = String(Array.isArray(row) ? row[branchFieldIdx] : row?.branch ?? '').trim();
-        if (branchVal !== currentBranch) {
-          doMerge(mergeStart, i - 1);
-          currentBranch = branchVal;
-          mergeStart = i;
+        let mergeStart = 0;
+        const getGroupKey = (row: any) => {
+          const div = String(Array.isArray(row) ? row[fields.findIndex(f => f.name === 'division')] : row?.division ?? '').trim();
+          const brn = String(Array.isArray(row) ? row[fields.findIndex(f => f.name === 'branch')] : row?.branch ?? '').trim();
+          const val = String(Array.isArray(row) ? row[fieldIdx] : row?.[key] ?? '').trim();
+          if (key === 'division') return div;
+          if (key === 'branch') return `${div}-${brn}`;
+          return `${div}-${brn}-${val}`;
+        };
+
+        let currentGroupKey = getGroupKey(rows[0]);
+        let currentVal = String(Array.isArray(rows[0]) ? rows[0][fieldIdx] : rows[0]?.[key] ?? '').trim();
+        
+        const doMerge = (start: number, end: number) => {
+          if (end - start > 0 && currentVal && !currentVal.includes('المجموع') && !currentVal.startsWith('مجموع')) {
+            worksheet.mergeCells(firstRowIndex + start, fieldIdx + 1, firstRowIndex + end, fieldIdx + 1);
+          }
+        };
+
+        for (let i = 1; i < rows.length; i++) {
+          const row = rows[i];
+          const groupKey = getGroupKey(row);
+          const val = String(Array.isArray(row) ? row[fieldIdx] : row?.[key] ?? '').trim();
+          
+          if (groupKey !== currentGroupKey || val !== currentVal) {
+            doMerge(mergeStart, i - 1);
+            currentGroupKey = groupKey;
+            currentVal = val;
+            mergeStart = i;
+          }
         }
-      }
-      doMerge(mergeStart, rows.length - 1);
+        doMerge(mergeStart, rows.length - 1);
+      });
     }
   }
 

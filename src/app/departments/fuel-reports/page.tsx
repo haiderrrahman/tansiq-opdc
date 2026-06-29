@@ -125,7 +125,7 @@ function FuelReportsContent() {
 
   const exportTotalExcel = async () => {
     if (!activeTotal) return;
-    const fields: ReportField[] = [{ name: 'division', label: 'الشعبة' }, { name: 'branch', label: 'الفرع / المحافظة' }, { name: 'count', label: 'عدد الإدخالات', type: 'number' }, ...activeTotal.dataFields];
+    const fields: ReportField[] = [{ name: 'division', label: 'الشعبة' }, { name: 'branch', label: 'الفرع / المحافظة' }, ...activeTotal.dataFields];
     await exportReportXlsx({
       fileName: `الموقف_الكلي_${sanitizeXlsxFileName(activeTotal.report.title)}_${isWeeklyReport(activeTotal.report) ? makeWeekId(selectedMonth, selectedWeek) : selectedMonth}`,
       sheetName: activeTotal.report.title,
@@ -139,17 +139,60 @@ function FuelReportsContent() {
 
   const printTotalPdf = () => {
     if (!activeTotal) return;
-    const fields: ReportField[] = [{ name: 'division', label: 'الشعبة' }, { name: 'branch', label: 'الفرع / المحافظة' }, { name: 'count', label: 'عدد الإدخالات', type: 'number' }, ...activeTotal.dataFields];
+    const fields: ReportField[] = [{ name: 'division', label: 'الشعبة' }, { name: 'branch', label: 'الفرع / المحافظة' }, ...activeTotal.dataFields];
     const rows = getExportRows(activeTotal);
     const columnCount = fields.length + 1;
     const fontSize = columnCount > 18 ? 5.8 : columnCount > 14 ? 6.5 : columnCount > 10 ? 7.5 : 9;
     const colWidthPct = (100 / columnCount).toFixed(2);
     const colGroup = `<col style="width:28px"/>` + fields.map(() => `<col style="width:${colWidthPct}%"/>`).join('');
-    const htmlRows = rows.map((row, index) => {
-      const isTotal = String(row.branch).includes('مجموع');
-      const style = isTotal ? 'background:#e2e8f0;font-weight:900;' : '';
-      return `<tr style="${style}"><td>${index + 1}</td>${fields.map((f) => `<td>${printEscape(row[f.name] ?? '')}</td>`).join('')}</tr>`;
-    }).join('');
+
+    let htmlRows = '';
+    let globalIndex = 1;
+    
+    const divGroups: { div: string, branches: { branch: string, rows: any[] }[] }[] = [];
+    rows.forEach(r => {
+      const d = String(r.division || '').trim();
+      const b = String(r.branch || '').trim();
+      let dGroup = divGroups.find(g => g.div === d);
+      if (!dGroup) {
+        dGroup = { div: d, branches: [] };
+        divGroups.push(dGroup);
+      }
+      let bGroup = dGroup.branches.find(g => g.branch === b);
+      if (!bGroup) {
+        bGroup = { branch: b, rows: [] };
+        dGroup.branches.push(bGroup);
+      }
+      bGroup.rows.push(r);
+    });
+
+    divGroups.forEach(dGroup => {
+      const divRowSpan = dGroup.branches.reduce((sum, bg) => sum + bg.rows.length, 0);
+      dGroup.branches.forEach((bGroup, bIndex) => {
+        const branchRowSpan = bGroup.rows.length;
+        bGroup.rows.forEach((row, rIndex) => {
+          const isTotal = String(row.branch).includes('مجموع');
+          const style = isTotal ? 'background:#e2e8f0;font-weight:900;' : '';
+          const isGrandTotal = row.isGrandTotal || row.division === 'المجموع الكلي';
+          const rowStyle = isGrandTotal ? 'background:#fef3c7;font-weight:900;' : style;
+          
+          let rowHtml = `<tr style="${rowStyle}"><td>${globalIndex++}</td>`;
+          if (bIndex === 0 && rIndex === 0) {
+            rowHtml += `<td rowspan="${divRowSpan}">${printEscape(row.division ?? '')}</td>`;
+          }
+          if (rIndex === 0) {
+            rowHtml += `<td rowspan="${branchRowSpan}">${printEscape(row.branch ?? '')}</td>`;
+          }
+          
+          fields.slice(2).forEach(f => {
+            rowHtml += `<td>${printEscape(row[f.name] ?? '')}</td>`;
+          });
+          
+          rowHtml += '</tr>';
+          htmlRows += rowHtml;
+        });
+      });
+    });
     const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"/><title>${printEscape(activeTotal.report.title)}</title><style>@page{size:landscape;margin:5mm 4mm}*{box-sizing:border-box;margin:0;padding:0}html,body{width:100%;direction:rtl;font-family:Arial,Tahoma,sans-serif;color:#111827;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}.title{background:#1e3a8a;color:#fff;text-align:center;font-weight:900;font-size:13px;line-height:1.6;padding:6px 4px;border:1px solid #111}.meta{background:#dbeafe;color:#111;text-align:center;font-weight:900;font-size:10px;padding:5px 4px;border:1px solid #111;border-top:0;margin-bottom:4px}table{width:100%;border-collapse:collapse;table-layout:fixed;direction:rtl}th,td{border:1px solid #111;text-align:center;vertical-align:middle;padding:2px 1px;font-size:${fontSize}px;font-weight:800;line-height:1.3;white-space:normal;word-break:break-all;overflow-wrap:anywhere}th{background:#e5e7eb;font-weight:900;font-size:${Math.max(fontSize - 0.5, 5)}px}tr:nth-child(even) td{background:#f8fafc}</style></head><body><div class="title">شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي</div><div class="meta">${printEscape(activeTotal.report.title)} / ${printEscape(periodText)}</div><table><colgroup>${colGroup}</colgroup><thead><tr><th>ت</th>${fields.map((f) => `<th>${printEscape(f.label)}</th>`).join('')}</tr></thead><tbody>${htmlRows}</tbody></table></body></html>`;
     
     const iframe = document.createElement('iframe');
@@ -194,7 +237,7 @@ function FuelReportsContent() {
             <div className="flex gap-2 overflow-x-auto pt-4 no-print"><TabBtn href="/departments/fuel-reports" active={!activeReport} icon={<Home className="w-4 h-4"/>} text="الرئيسية" theme={theme} /></div>
           </div>
 
-          {!activeReport && <ReportCards groupedReports={groupedReports} theme={theme} />}
+          {!activeReport && <ReportCards groupedReports={groupedReports} theme={theme} records={records} selectedMonth={selectedMonth} selectedWeek={selectedWeek} />}
           {activeTotal && !isWeeklyReport(activeTotal.report) && <ReportTotalView item={activeTotal} periodText={periodText} theme={theme} />}
           {activeTotal && isWeeklyReport(activeTotal.report) && <WeeklyQuantitiesViews records={records} selectedMonth={selectedMonth} selectedWeek={selectedWeek} theme={theme} report={activeTotal.report} periodText={periodText} />}
         </div>
@@ -214,7 +257,7 @@ const getWeeklyRows = (records: any, report: any, selectedMonth: string, selecte
     allRows = allRows.concat(periodRows.map((r: any) => ({ ...r, division: DIVISION_LABELS[prefix] })));
   });
 
-  const productsOrder = ['بنزين سوبر', 'بنزين محسن', 'بنزين عادي', 'بنزين ممتاز', 'المجموع', 'نفط أبيض', 'نفط ابيض', 'زيت الغاز', 'الغاز السائل', '(LPG) غاز سائل'];
+  const productsOrder = ['بنزين سوبر', 'بنزين محسن', 'بنزين عادي', 'بنزين ممتاز', 'مجموع البنزين', 'نفط أبيض', 'نفط ابيض', 'زيت الغاز', 'الغاز السائل', '(LPG) غاز سائل'];
   const getProductOrder = (p: string) => {
     const idx = productsOrder.findIndex(x => x === String(p).trim());
     return idx === -1 ? 99 : idx;
@@ -224,28 +267,28 @@ const getWeeklyRows = (records: any, report: any, selectedMonth: string, selecte
   const processedRows: any[] = [];
   const branchRowsMap = new Map<string, any[]>();
   
-  allRows.forEach(r => {
+  const filteredRows = allRows.filter(r => !String(r.product || '').trim().includes('مجموع'));
+
+  filteredRows.forEach(r => {
     const b = `${r.division}-${r.branch}`;
     if (!branchRowsMap.has(b)) branchRowsMap.set(b, []);
     branchRowsMap.get(b)!.push(r);
   });
 
   branchRowsMap.forEach((branchRows, branchKey) => {
-    let hasTotal = false;
     const benzeneRows: any[] = [];
     
     branchRows.forEach(r => {
       processedRows.push(r);
       const prod = String(r.product || '').trim();
-      if (prod === 'المجموع') hasTotal = true;
       if (benzeneProducts.includes(prod)) benzeneRows.push(r);
     });
     
-    if (!hasTotal && benzeneRows.length > 0) {
+    if (benzeneRows.length > 0) {
       const anyR = benzeneRows[0];
       const totalRow = {
         ...anyR,
-        product: 'المجموع',
+        product: 'مجموع البنزين',
         weeklyQty: benzeneRows.reduce((sum, r) => sum + (Number(r.weeklyQty) || 0), 0),
         previousWeekQty: benzeneRows.reduce((sum, r) => sum + (Number(r.previousWeekQty) || 0), 0),
         dailyAverage: benzeneRows.reduce((sum, r) => sum + (Number(r.dailyAverage) || 0), 0),
@@ -265,7 +308,34 @@ const getWeeklyRows = (records: any, report: any, selectedMonth: string, selecte
     return getProductOrder(a.product) - getProductOrder(b.product);
   });
 
-  return allRows;
+  const grandTotals = new Map<string, any>();
+  allRows.forEach(r => {
+    const prod = String(r.product || '').trim();
+    if (!grandTotals.has(prod)) {
+      grandTotals.set(prod, {
+        division: 'المجموع الكلي',
+        branch: 'المجموع الكلي للشعب',
+        product: prod,
+        weeklyQty: 0,
+        previousWeekQty: 0,
+        dailyAverage: 0,
+        govWeeklyQty: 0,
+        privateWeeklyQty: 0,
+        id: `grand-total-${prod}`,
+        isGrandTotal: true
+      });
+    }
+    const t = grandTotals.get(prod);
+    t.weeklyQty += Number(r.weeklyQty) || 0;
+    t.previousWeekQty += Number(r.previousWeekQty) || 0;
+    t.dailyAverage += Number(r.dailyAverage) || 0;
+    t.govWeeklyQty += Number(r.govWeeklyQty) || 0;
+    t.privateWeeklyQty += Number(r.privateWeeklyQty) || 0;
+  });
+
+  const grandRows = Array.from(grandTotals.values()).sort((a, b) => getProductOrder(a.product) - getProductOrder(b.product));
+
+  return [...allRows, ...grandRows];
 };
 
 function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, report, periodText }: any) {
@@ -667,8 +737,26 @@ function TabBtn({ href, active, icon, text, theme }: any) {
   return <Link href={href} className={`px-4 py-2 rounded-xl border flex items-center gap-2 text-sm font-black whitespace-nowrap ${active ? 'bg-cyan-600 text-white border-cyan-500' : theme === 'dark' ? 'bg-slate-800 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-700 border-slate-200'}`}>{icon}{text}</Link>;
 }
 
-function ReportCards({ groupedReports, theme }: any) {
-  return <div className="space-y-8 no-print">{groupedReports.map((group:any) => <section key={group.title} className={`rounded-[2rem] border p-4 sm:p-5 shadow-xl ${theme === 'dark' ? 'bg-slate-900/55 border-slate-700' : 'bg-white border-slate-200'}`}><div className="mb-4 flex items-center justify-between gap-3"><h2 className={`text-xl font-black border-r-4 pr-3 ${theme === 'dark' ? 'border-cyan-400 text-cyan-300' : 'border-cyan-600 text-cyan-700'}`}>{group.title}</h2><span className={`rounded-full px-3 py-1 text-xs font-black ${theme === 'dark' ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'}`}>{group.reports.length} مواقف</span></div><div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">{group.reports.map((report:any) => <Link key={report.key} href={`/departments/fuel-reports?report=${report.key}`} className={`rounded-3xl border p-5 hover:-translate-y-1 transition-all shadow-lg ${theme === 'dark' ? 'bg-slate-950/50 border-slate-700 hover:border-cyan-500/60' : 'bg-slate-50 border-slate-200 hover:border-cyan-400'}`}><div className="flex items-center gap-3"><Table2 className="w-8 h-8 text-cyan-400"/><div><h3 className={`font-black leading-7 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>{report.title}</h3><p className="text-xs font-bold text-slate-500 mt-1">{isWeeklyReport(report) ? 'أسبوعي' : 'شهري'} — تفصيل كل فرع ومجموع كل شعبة</p></div></div></Link>)}</div></section>)}</div>;
+function ReportCards({ groupedReports, theme, records, selectedMonth, selectedWeek }: any) {
+  const isWeeklyReport = (report: any) => report?.period === 'weekly';
+  const makeWeekId = (monthValue: string, weekNumber: number) => `${monthValue}-W${weekNumber}`;
+  
+  return <div className="space-y-8 no-print">{groupedReports.map((group:any) => <section key={group.title} className={`rounded-[2rem] border p-4 sm:p-5 shadow-xl ${theme === 'dark' ? 'bg-slate-900/55 border-slate-700' : 'bg-white border-slate-200'}`}><div className="mb-4 flex items-center justify-between gap-3"><h2 className={`text-xl font-black border-r-4 pr-3 ${theme === 'dark' ? 'border-cyan-400 text-cyan-300' : 'border-cyan-600 text-cyan-700'}`}>{group.title}</h2><span className={`rounded-full px-3 py-1 text-xs font-black ${theme === 'dark' ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'}`}>{group.reports.length} مواقف</span></div><div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">{group.reports.map((report:any) => {
+    // Calculate actual entries count for the selected period
+    let entryCount = 0;
+    const prefixes = ['central', 'western', 'southern', 'middle']; // DIVISION_PREFIXES equivalents
+    prefixes.forEach(prefix => {
+      const colName = `${prefix}_${report.key}`;
+      const rows = records?.[colName] || [];
+      const periodRows = rows.filter((row: any) => {
+        if (isWeeklyReport(report)) return row.weekId === makeWeekId(selectedMonth, selectedWeek) || (row.periodMonth === selectedMonth && Number(row.weekNumber) === Number(selectedWeek));
+        return row.month === selectedMonth || row.periodMonth === selectedMonth;
+      });
+      entryCount += periodRows.length;
+    });
+
+    return <Link key={report.key} href={`/departments/fuel-reports?report=${report.key}`} className={`rounded-3xl border p-5 hover:-translate-y-1 transition-all shadow-lg ${theme === 'dark' ? 'bg-slate-950/50 border-slate-700 hover:border-cyan-500/60' : 'bg-slate-50 border-slate-200 hover:border-cyan-400'}`}><div className="flex items-center gap-3"><Table2 className="w-8 h-8 text-cyan-400"/><div><h3 className={`font-black leading-7 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>{report.title}</h3><p className={`text-xs font-bold mt-1 ${entryCount > 0 ? 'text-emerald-500' : 'text-slate-500'}`}>{isWeeklyReport(report) ? 'أسبوعي' : 'شهري'} — {entryCount > 0 ? `تم تسجيل ${entryCount} إدخال` : 'لا توجد إدخالات مسجلة'}</p></div></div></Link>
+  })}</div></section>)}</div>;
 }
 
 
