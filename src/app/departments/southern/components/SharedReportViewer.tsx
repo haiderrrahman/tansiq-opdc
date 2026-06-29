@@ -154,8 +154,11 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     const unsub = onSnapshot(q, (snap) => {
       const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
       const filtered = docs.filter((row: any) => {
+        const p = String(row.product || '').trim();
+        const isValid = p && p !== 'undefined' && p !== 'null' && !p.includes('[object');
+        if (!isValid) return false;
         if (isWeekly) {
-          return row.weekId === makeWeekId(selectedMonth, selectedWeek) || (row.periodMonth === selectedMonth && Number(row.weekNumber) === Number(selectedWeek));
+          return (row.weekId === makeWeekId(selectedMonth, selectedWeek) || (row.periodMonth === selectedMonth && Number(row.weekNumber) === Number(selectedWeek)));
         }
         return row.month === selectedMonth || row.periodMonth === selectedMonth;
       });
@@ -263,11 +266,20 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         const payload = emptyPayloadForPeriod();
         fields.forEach((field) => {
           const idx = header.indexOf(String(field.label || '').trim());
-          const raw = idx >= 0 ? recordRow[idx] : '';
+          let raw = idx >= 0 ? recordRow[idx] : '';
+          // Handle ExcelJS rich text objects
+          if (raw && typeof raw === 'object' && 'richText' in raw) {
+            raw = (raw as any).richText.map((t: any) => t.text).join('');
+          }
           payload[field.name] = cellToFieldValue(raw, field.type);
         });
+
+        const isWeekly = report.key === 'weekly_quantities';
+        const p = String(payload.product || '').trim();
+        const isValidProduct = !isWeekly || (p && p !== 'undefined' && p !== 'null' && !p.includes('[object') && !p.includes('مجموع'));
+
         const hasRealData = fields.some((field) => String(payload[field.name] ?? '').trim());
-        if (hasRealData) {
+        if (hasRealData && isValidProduct) {
           allPayloads.push(payload);
         }
       }

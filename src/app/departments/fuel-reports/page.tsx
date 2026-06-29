@@ -254,7 +254,11 @@ const getWeeklyRows = (records: any, report: any, selectedMonth: string, selecte
     const colName = getCollectionName(prefix, report);
     const rows = records[colName] || [];
     const periodRows = rows.filter((r: any) => r.weekId === weekId || (r.periodMonth === selectedMonth && Number(r.weekNumber) === Number(selectedWeek)));
-    allRows = allRows.concat(periodRows.map((r: any) => ({ ...r, division: DIVISION_LABELS[prefix] })));
+    const filteredPeriodRows = periodRows.filter((r: any) => {
+      const p = String(r.product || '').trim();
+      return p && !p.includes('[object') && p !== 'undefined' && p !== 'null';
+    });
+    allRows = allRows.concat(filteredPeriodRows.map((r: any) => ({ ...r, division: DIVISION_LABELS[prefix] })));
   });
 
   const productsOrder = ['بنزين سوبر', 'بنزين محسن', 'بنزين عادي', 'بنزين ممتاز', 'مجموع البنزين', 'نفط أبيض', 'نفط ابيض', 'زيت الغاز', 'الغاز السائل', '(LPG) غاز سائل'];
