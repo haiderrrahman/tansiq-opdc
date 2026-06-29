@@ -222,33 +222,28 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
 
   const totals = useMemo(() => {
     const keys = report.totalFields || fields.filter((f) => f.total || f.type === 'number').map((f) => f.name);
+    const branchLevelFields = ['gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
     
-    if (report.key === 'weekly_quantities') {
-      const branchProps = ['gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
-      const branchMap = new Map<string, any>();
-      rows.forEach(r => {
-        const branch = String(r.branch || '').trim();
-        if (!branchMap.has(branch)) branchMap.set(branch, {});
-        const b = branchMap.get(branch);
-        branchProps.forEach(prop => {
-          if (!b[prop] && toNumber(r[prop]) > 0) b[prop] = toNumber(r[prop]);
+    return keys.map((key) => {
+      let sum = 0;
+      if (branchLevelFields.includes(key)) {
+        const branchMaxValues = new Map<string, number>();
+        rows.forEach(r => {
+          const b = String(r.branch || '').trim();
+          if (b) {
+            const val = toNumber(r[key]);
+            if (val > (branchMaxValues.get(b) || 0)) {
+              branchMaxValues.set(b, val);
+            }
+          }
         });
-      });
-
-      return keys.map((key) => {
-        const isBranchProp = branchProps.includes(key);
-        let val = 0;
-        if (isBranchProp) {
-          val = Array.from(branchMap.values()).reduce((s, b) => s + (b[key] || 0), 0);
-        } else {
-          val = rows.reduce((s, r) => s + toNumber(r[key]), 0);
-        }
-        return { key, label: fields.find((f) => f.name === key)?.label || key, value: val };
-      });
-    }
-
-    return keys.map((key) => ({ key, label: fields.find((f) => f.name === key)?.label || key, value: rows.reduce((s, r) => s + toNumber(r[key]), 0) }));
-  }, [rows, fields, report.key, report.totalFields]);
+        branchMaxValues.forEach(val => sum += val);
+      } else {
+        sum = rows.reduce((s, r) => s + toNumber(r[key]), 0);
+      }
+      return { key, label: fields.find((f) => f.name === key)?.label || key, value: sum };
+    });
+  }, [rows, fields, report.totalFields]);
 
   const exportXls = async (onlyTemplate = false) => {
     try {
@@ -355,7 +350,32 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         </div>
       </div>
 
-      {!!totals.length && <div className="grid grid-cols-2 md:grid-cols-4 gap-3 no-print">{totals.slice(0,8).map((t) => <div key={t.key} className="rounded-2xl bg-slate-900/60 border border-slate-700 p-4"><p className="text-xs font-bold text-slate-400">{t.label}</p><p className="text-2xl font-black text-cyan-300 mt-1">{t.value.toLocaleString()}</p></div>)}</div>}
+      {!!totals.length && report.key !== 'weekly_quantities' && <div className="grid grid-cols-2 md:grid-cols-4 gap-3 no-print">{totals.slice(0,8).map((t) => <div key={t.key} className="rounded-2xl bg-slate-900/60 border border-slate-700 p-4"><p className="text-xs font-bold text-slate-400">{t.label}</p><p className="text-2xl font-black text-cyan-300 mt-1">{t.value.toLocaleString()}</p></div>)}</div>}
+
+      {!!totals.length && report.key === 'weekly_quantities' && (() => {
+        const gov = totals.find(t => t.key === 'govStations')?.value || 0;
+        const priv = totals.find(t => t.key === 'privateStations')?.value || 0;
+        const total = gov + priv;
+        return (
+          <div className="space-y-4 no-print">
+            <h3 className="text-lg font-black text-cyan-400 border-b border-slate-700 pb-2 mt-2">إحصائيات عدد المحطات</h3>
+            <div className="grid grid-cols-3 gap-3 text-center">
+              <div className="bg-slate-800/80 p-3 rounded-xl border border-slate-700">
+                <p className="text-xs text-slate-400 mb-1">محطات حكومية</p>
+                <p className="text-xl font-black text-white">{gov.toLocaleString()}</p>
+              </div>
+              <div className="bg-slate-800/80 p-3 rounded-xl border border-slate-700">
+                <p className="text-xs text-slate-400 mb-1">محطات أهلية</p>
+                <p className="text-xl font-black text-white">{priv.toLocaleString()}</p>
+              </div>
+              <div className="bg-slate-800 p-3 rounded-xl border border-slate-700">
+                <p className="text-xs text-slate-400 mb-1">المجموع الكلي للمحطات</p>
+                <p className="text-xl font-black text-cyan-300">{total.toLocaleString()}</p>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       <div className="bg-slate-900/60 border border-slate-700 rounded-[2rem] overflow-hidden shadow-xl">
         <div className="p-5 text-center border-b border-slate-700"><h2 className="text-2xl font-black text-white leading-10">{officialReportTitle}</h2><p className="font-bold text-cyan-300 mt-2">{divisionLabel} — {periodLabel}</p></div>
@@ -390,9 +410,8 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                       const rowSpan = group.rows.length;
                       const idx = globalIndex++;
 
-                      const branchBgClass = groupIndex % 2 === 0 ? 'bg-slate-900/40' : 'bg-slate-950/80';
                       return (
-                        <tr key={row.id || `${groupIndex}-${rowIndex}`} className={`${branchBgClass} hover:bg-slate-800/50`}>
+                        <tr key={row.id || `${groupIndex}-${rowIndex}`} className="odd:bg-slate-950/30 hover:bg-slate-800/50">
                           <td className="border border-slate-700 p-2 font-bold text-white align-middle">{idx}</td>
                           {fields.map((f) => {
                             if (f.name === 'branch') {
@@ -509,9 +528,8 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                     const isSumRow = String(row.product).includes('المجموع');
                     const idx = globalIndex++;
 
-                    const branchBgClass = groupIndex % 2 === 0 ? 'bg-slate-900/40' : 'bg-slate-950/80';
                     return (
-                      <tr key={row.id || `${groupIndex}-${rowIndex}`} className={`${branchBgClass} hover:bg-slate-800/50 ${isSumRow ? 'bg-amber-900/20 font-black' : ''}`}>
+                      <tr key={row.id || `${groupIndex}-${rowIndex}`} className={`odd:bg-slate-950/30 hover:bg-slate-800/50 ${isSumRow ? 'bg-amber-900/20 font-black' : ''}`}>
                         <td className="border border-slate-700 p-2 font-bold text-white align-middle">{idx}</td>
                         {fields.map((f) => {
                           const isBranchLevel = branchLevelFields.includes(f.name);

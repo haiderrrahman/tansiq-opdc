@@ -371,19 +371,14 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
     const prod = String(row.product || '').trim();
     const isVirtualTotal = row.id?.startsWith('virtual-total');
     
-    // Stations per branch (only count once per branch, take first non-zero value)
-    if (!isVirtualTotal) {
-      if (!branchStationsMap.has(branch)) {
-        branchStationsMap.set(branch, {
-          division: row.division,
-          govStations: Number(row.govStations) || 0,
-          privateStations: Number(row.privateStations) || 0,
-        });
-      } else {
-        const b = branchStationsMap.get(branch);
-        if (b.govStations === 0 && Number(row.govStations) > 0) b.govStations = Number(row.govStations);
-        if (b.privateStations === 0 && Number(row.privateStations) > 0) b.privateStations = Number(row.privateStations);
-      }
+    // Stations per branch (only count once per branch)
+    if (!branchStationsMap.has(branch) && !isVirtualTotal) {
+      branchStationsMap.set(branch, {
+        division: row.division,
+        govStations: Number(row.govStations) || 0,
+        privateStations: Number(row.privateStations) || 0,
+        totalStations: (Number(row.govStations) || 0) + (Number(row.privateStations) || 0),
+      });
     }
 
     if (!prod || isVirtualTotal) return; // We will use raw products, and we'll ignore the virtual total if we want to show raw products
@@ -497,9 +492,8 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
                     const divisionRowSpan = divisionRowCounts[div];
 
                     const isSumRow = String(row.product).includes('المجموع');
-                    const branchBgClass = groupIndex % 2 === 0 ? 'bg-slate-900/40' : 'bg-slate-950/80';
                     return (
-                      <tr key={`${groupIndex}-${rowIndex}`} className={`${branchBgClass} hover:bg-slate-800/50 ${isSumRow ? 'bg-amber-900/20 font-black' : ''}`}>
+                      <tr key={`${groupIndex}-${rowIndex}`} className={`odd:bg-slate-950/20 hover:bg-slate-800/50 ${isSumRow ? 'bg-amber-900/20 font-black' : ''}`}>
                         {isFirstInDivision && <td rowSpan={divisionRowSpan} className="border border-slate-700 p-2 font-bold align-middle">{row.division}</td>}
                         {isFirstInBranch && <td rowSpan={branchRowSpan} className="border border-slate-700 p-2 font-bold text-cyan-300 align-middle">{row.branch}</td>}
                         <td className="border border-slate-700 p-2 font-bold text-emerald-300">{row.product}</td>
