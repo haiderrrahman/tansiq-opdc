@@ -461,7 +461,12 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
               {(() => {
                 const groupedRows: { branch: string, rows: any[] }[] = [];
                 let currentGroup: { branch: string, rows: any[] } | null = null;
+                const divisionRowCounts: Record<string, number> = {};
+
                 allRows.forEach(row => {
+                  const div = String(row.division || '').trim();
+                  divisionRowCounts[div] = (divisionRowCounts[div] || 0) + 1;
+
                   const branchKey = `${row.division}-${row.branch}`;
                   if (!currentGroup || currentGroup.branch !== branchKey) {
                     currentGroup = { branch: branchKey, rows: [] };
@@ -474,21 +479,29 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
                   return <tr><td colSpan={11} className="p-8 text-slate-400">لا توجد بيانات مسجلة لهذا الأسبوع</td></tr>;
                 }
 
+                const divisionSeen = new Set<string>();
+
                 return groupedRows.map((group, groupIndex) => 
                   group.rows.map((row, rowIndex) => {
-                    const isFirst = rowIndex === 0;
-                    const rowSpan = group.rows.length;
+                    const isFirstInBranch = rowIndex === 0;
+                    const branchRowSpan = group.rows.length;
+                    
+                    const div = String(row.division || '').trim();
+                    const isFirstInDivision = !divisionSeen.has(div);
+                    if (isFirstInDivision) divisionSeen.add(div);
+                    const divisionRowSpan = divisionRowCounts[div];
+
                     const isSumRow = String(row.product).includes('المجموع');
                     return (
                       <tr key={`${groupIndex}-${rowIndex}`} className={`odd:bg-slate-950/20 hover:bg-slate-800/50 ${isSumRow ? 'bg-amber-900/20 font-black' : ''}`}>
-                        {isFirst && <td rowSpan={rowSpan} className="border border-slate-700 p-2 font-bold align-middle">{row.division}</td>}
-                        {isFirst && <td rowSpan={rowSpan} className="border border-slate-700 p-2 font-bold text-cyan-300 align-middle">{row.branch}</td>}
+                        {isFirstInDivision && <td rowSpan={divisionRowSpan} className="border border-slate-700 p-2 font-bold align-middle">{row.division}</td>}
+                        {isFirstInBranch && <td rowSpan={branchRowSpan} className="border border-slate-700 p-2 font-bold text-cyan-300 align-middle">{row.branch}</td>}
                         <td className="border border-slate-700 p-2 font-bold text-emerald-300">{row.product}</td>
-                        {isFirst && <td rowSpan={rowSpan} className="border border-slate-700 p-2 align-middle">{row.gasOutlets}</td>}
-                        {isFirst && <td rowSpan={rowSpan} className="border border-slate-700 p-2 align-middle">{row.gasOilOutlets}</td>}
-                        {isFirst && <td rowSpan={rowSpan} className="border border-slate-700 p-2 align-middle">{row.whiteOilOutlets}</td>}
-                        {isFirst && <td rowSpan={rowSpan} className="border border-slate-700 p-2 align-middle">{row.govStations}</td>}
-                        {isFirst && <td rowSpan={rowSpan} className="border border-slate-700 p-2 align-middle">{row.privateStations}</td>}
+                        {isFirstInBranch && <td rowSpan={branchRowSpan} className="border border-slate-700 p-2 align-middle">{row.gasOutlets}</td>}
+                        {isFirstInBranch && <td rowSpan={branchRowSpan} className="border border-slate-700 p-2 align-middle">{row.gasOilOutlets}</td>}
+                        {isFirstInBranch && <td rowSpan={branchRowSpan} className="border border-slate-700 p-2 align-middle">{row.whiteOilOutlets}</td>}
+                        {isFirstInBranch && <td rowSpan={branchRowSpan} className="border border-slate-700 p-2 align-middle">{row.govStations}</td>}
+                        {isFirstInBranch && <td rowSpan={branchRowSpan} className="border border-slate-700 p-2 align-middle">{row.privateStations}</td>}
                         <td className="border border-slate-700 p-2 text-rose-300">{(Number(row.weeklyQty) || 0).toLocaleString()}</td>
                         <td className="border border-slate-700 p-2">{(Number(row.previousWeekQty) || 0).toLocaleString()}</td>
                         <td className="border border-slate-700 p-2 font-black text-cyan-200">{(Number(row.dailyAverage) || 0).toLocaleString()}</td>
