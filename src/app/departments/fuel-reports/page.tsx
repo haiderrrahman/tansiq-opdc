@@ -30,13 +30,22 @@ const getWeekRange = (monthValue: string, weekNumber: number) => {
 };
 const getCurrentWeek = () => { const d = new Date().getDate(); return d <= 7 ? 4 : d <= 14 ? 1 : d <= 21 ? 2 : 3; };
 const makeWeekId = (monthValue: string, weekNumber: number) => `${monthValue}-W${weekNumber}`;
-const isWeeklyReport = (report?: BranchReportConfig | null) => report?.period === 'weekly';
+const isWeeklyReport = (report?: BranchReportConfig | null) => report?.period === 'weekly' || report?.key === 'weekly_analytical';
 const printEscape = (value: any) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+const analyticalReportItem: BranchReportConfig = {
+  key: 'weekly_analytical',
+  category: 'products',
+  period: 'weekly',
+  title: 'الموقف التحليلي التفصيلي (حسب المنتوج)',
+  dbCollection: 'rep_weekly_quantities',
+  fields: []
+};
 
 function FuelReportsContent() {
   const searchParams = useSearchParams();
   const activeReportKey = searchParams.get('report') || '';
-  const activeReport = BRANCH_REPORTS.find((r) => r.key === activeReportKey) || null;
+  const activeReport = activeReportKey === 'weekly_analytical' ? analyticalReportItem : (BRANCH_REPORTS.find((r) => r.key === activeReportKey) || null);
   const [theme, setTheme] = useState('dark');
   const [selectedMonth, setSelectedMonth] = useState(todayMonth());
   const [selectedWeek, setSelectedWeek] = useState(getCurrentWeek());
@@ -62,7 +71,15 @@ function FuelReportsContent() {
   }, []);
 
   const weekRange = useMemo(() => getWeekRange(selectedMonth, selectedWeek), [selectedMonth, selectedWeek]);
-  const groupedReports = useMemo(() => Object.entries(CATEGORY_TITLES).map(([category, title]) => ({ title, reports: BRANCH_REPORTS.filter((r: any) => r.category === category) })), []);
+  const groupedReports = useMemo(() => {
+    const groups = Object.entries(CATEGORY_TITLES).map(([category, title]) => ({ 
+      title, 
+      reports: BRANCH_REPORTS.filter((r: any) => r.category === category) 
+    }));
+    const productsGroup = groups.find(g => g.title === CATEGORY_TITLES['products']);
+    if (productsGroup) productsGroup.reports.push(analyticalReportItem as any);
+    return groups;
+  }, []);
 
   const buildTotal = useCallback((report: BranchReportConfig) => {
     const dataFields = report.fields.filter((f) => f.name !== 'branch');
@@ -247,7 +264,7 @@ function FuelReportsContent() {
 }
 
 const getWeeklyRows = (records: any, report: any, selectedMonth: string, selectedWeek: number) => {
-  if (!report || report.key !== 'weekly_quantities') return [];
+  if (!report || (report.key !== 'weekly_quantities' && report.key !== 'weekly_analytical')) return [];
   const weekId = makeWeekId(selectedMonth, selectedWeek);
   let allRows: any[] = [];
   DIVISION_PREFIXES.forEach(prefix => {
@@ -417,6 +434,7 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
 
   return (
     <div className="space-y-8 animate-in fade-in zoom-in-95 duration-500">
+      {report.key === 'weekly_quantities' && (
       <div className={`rounded-[2rem] border shadow-2xl overflow-hidden ${theme === 'dark' ? 'bg-slate-900/70 border-slate-700' : 'bg-white border-slate-200'}`}>
         <div className="p-5 text-center border-b border-slate-700 bg-gradient-to-r from-transparent via-cyan-950/30 to-transparent">
           <h2 className="text-2xl font-black leading-10">{report.title} (التفصيلي)</h2>
@@ -483,7 +501,29 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
           </table>
         </div>
       </div>
+      )}
 
+      {report.key === 'weekly_quantities' && (
+        <div className="space-y-4">
+          <h3 className="text-lg font-black text-cyan-400 border-b border-slate-700 pb-2 mt-6">إحصائيات عدد المحطات (لجميع الفروع)</h3>
+          <div className="grid grid-cols-3 gap-3 text-center">
+            <div className="bg-slate-800/80 p-3 rounded-xl border border-slate-700">
+              <p className="text-xs text-slate-400 mb-1">محطات حكومية</p>
+              <p className="text-xl font-black text-white">{totalGovStations.toLocaleString()}</p>
+            </div>
+            <div className="bg-slate-800/80 p-3 rounded-xl border border-slate-700">
+              <p className="text-xs text-slate-400 mb-1">محطات أهلية</p>
+              <p className="text-xl font-black text-white">{totalPrivStations.toLocaleString()}</p>
+            </div>
+            <div className="bg-slate-800 p-3 rounded-xl border border-slate-700">
+              <p className="text-xs text-slate-400 mb-1">المجموع الكلي للمحطات</p>
+              <p className="text-xl font-black text-cyan-300">{grandTotalStations.toLocaleString()}</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {report.key === 'weekly_analytical' && (
       <div className={`rounded-[2rem] border shadow-2xl overflow-hidden ${theme === 'dark' ? 'bg-slate-900/80 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
         <div className="p-5 flex flex-wrap gap-4 items-center justify-between border-b border-slate-700 bg-gradient-to-r from-transparent via-purple-900/30 to-transparent">
           <div className="text-right">
@@ -671,9 +711,10 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
           </div>
         </div>
       </div>
+      )}
     </div>
   );
-}
+};
 
 function ReportTotalView({ item, periodText, theme }: any) {
   const fields = item.dataFields || [];
@@ -750,7 +791,7 @@ function ReportCards({ groupedReports, theme, records, selectedMonth, selectedWe
     let entryCount = 0;
     const prefixes = ['central', 'western', 'southern', 'middle']; // DIVISION_PREFIXES equivalents
     prefixes.forEach(prefix => {
-      const colName = `${prefix}_${report.key}`;
+      const colName = getCollectionName(prefix, report);
       const rows = records?.[colName] || [];
       const periodRows = rows.filter((row: any) => {
         if (isWeeklyReport(report)) return row.weekId === makeWeekId(selectedMonth, selectedWeek) || (row.periodMonth === selectedMonth && Number(row.weekNumber) === Number(selectedWeek));

@@ -390,7 +390,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                 }
 
                 // For weekly_quantities, sort and group
-                const productsOrder = ['بنزين سوبر', 'بنزين محسن', 'بنزين عادي', 'بنزين ممتاز', 'المجموع', 'نفط أبيض', 'نفط ابيض', 'زيت الغاز', 'الغاز السائل', '(LPG) غاز سائل', 'غاز سائل'];
+                const productsOrder = ['بنزين سوبر', 'بنزين محسن', 'بنزين عادي', 'بنزين ممتاز', 'مجموع البنزين', 'نفط أبيض', 'نفط ابيض', 'زيت الغاز', 'الغاز السائل', '(LPG) غاز سائل', 'غاز سائل'];
                 const getProductOrder = (p: string) => {
                   const idx = productsOrder.findIndex(x => x === String(p).trim());
                   return idx === -1 ? 99 : idx;
