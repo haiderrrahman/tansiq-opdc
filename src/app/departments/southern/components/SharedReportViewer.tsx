@@ -222,23 +222,33 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
 
   const totals = useMemo(() => {
     const keys = report.totalFields || fields.filter((f) => f.total || f.type === 'number').map((f) => f.name);
-    return keys.map((key) => {
-      let value = 0;
-      if (report.key === 'weekly_quantities' && ['gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'].includes(key)) {
-        const branchMax = new Map<string, number>();
-        rows.forEach(r => {
-          const b = String(r.branch || '').trim();
-          if (!b) return;
-          const val = toNumber(r[key]);
-          if (val > (branchMax.get(b) || 0)) branchMax.set(b, val);
+    
+    if (report.key === 'weekly_quantities') {
+      const branchProps = ['gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
+      const branchMap = new Map<string, any>();
+      rows.forEach(r => {
+        const branch = String(r.branch || '').trim();
+        if (!branchMap.has(branch)) branchMap.set(branch, {});
+        const b = branchMap.get(branch);
+        branchProps.forEach(prop => {
+          if (!b[prop] && toNumber(r[prop]) > 0) b[prop] = toNumber(r[prop]);
         });
-        value = Array.from(branchMax.values()).reduce((a, b) => a + b, 0);
-      } else {
-        value = rows.reduce((s, r) => s + toNumber(r[key]), 0);
-      }
-      return { key, label: fields.find((f) => f.name === key)?.label || key, value };
-    });
-  }, [rows, fields, report.totalFields, report.key]);
+      });
+
+      return keys.map((key) => {
+        const isBranchProp = branchProps.includes(key);
+        let val = 0;
+        if (isBranchProp) {
+          val = Array.from(branchMap.values()).reduce((s, b) => s + (b[key] || 0), 0);
+        } else {
+          val = rows.reduce((s, r) => s + toNumber(r[key]), 0);
+        }
+        return { key, label: fields.find((f) => f.name === key)?.label || key, value: val };
+      });
+    }
+
+    return keys.map((key) => ({ key, label: fields.find((f) => f.name === key)?.label || key, value: rows.reduce((s, r) => s + toNumber(r[key]), 0) }));
+  }, [rows, fields, report.key, report.totalFields]);
 
   const exportXls = async (onlyTemplate = false) => {
     try {
@@ -380,8 +390,9 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                       const rowSpan = group.rows.length;
                       const idx = globalIndex++;
 
+                      const branchBgClass = groupIndex % 2 === 0 ? 'bg-slate-900/40' : 'bg-slate-950/80';
                       return (
-                        <tr key={row.id || `${groupIndex}-${rowIndex}`} className="odd:bg-slate-950/30 hover:bg-slate-800/50">
+                        <tr key={row.id || `${groupIndex}-${rowIndex}`} className={`${branchBgClass} hover:bg-slate-800/50`}>
                           <td className="border border-slate-700 p-2 font-bold text-white align-middle">{idx}</td>
                           {fields.map((f) => {
                             if (f.name === 'branch') {
@@ -498,8 +509,9 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                     const isSumRow = String(row.product).includes('المجموع');
                     const idx = globalIndex++;
 
+                    const branchBgClass = groupIndex % 2 === 0 ? 'bg-slate-900/40' : 'bg-slate-950/80';
                     return (
-                      <tr key={row.id || `${groupIndex}-${rowIndex}`} className={`odd:bg-slate-950/30 hover:bg-slate-800/50 ${isSumRow ? 'bg-amber-900/20 font-black' : ''}`}>
+                      <tr key={row.id || `${groupIndex}-${rowIndex}`} className={`${branchBgClass} hover:bg-slate-800/50 ${isSumRow ? 'bg-amber-900/20 font-black' : ''}`}>
                         <td className="border border-slate-700 p-2 font-bold text-white align-middle">{idx}</td>
                         {fields.map((f) => {
                           const isBranchLevel = branchLevelFields.includes(f.name);
