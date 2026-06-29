@@ -278,6 +278,45 @@ const getWeeklyRows = (records: any, report: any, selectedMonth: string, selecte
     allRows = allRows.concat(filteredPeriodRows.map((r: any) => ({ ...r, division: DIVISION_LABELS[prefix] })));
   });
 
+  // Patch all rows with the maximum stations count for their branch
+  const branchMaxStations = new Map<string, any>();
+  allRows.forEach(row => {
+    const branch = String(row.branch || '').trim();
+    if (!branch) return;
+    if (!branchMaxStations.has(branch)) {
+      branchMaxStations.set(branch, {
+        govStations: Number(row.govStations) || 0,
+        privateStations: Number(row.privateStations) || 0,
+        gasOutlets: Number(row.gasOutlets) || 0,
+        gasOilOutlets: Number(row.gasOilOutlets) || 0,
+        whiteOilOutlets: Number(row.whiteOilOutlets) || 0,
+      });
+    } else {
+      const existing = branchMaxStations.get(branch);
+      existing.govStations = Math.max(existing.govStations, Number(row.govStations) || 0);
+      existing.privateStations = Math.max(existing.privateStations, Number(row.privateStations) || 0);
+      existing.gasOutlets = Math.max(existing.gasOutlets, Number(row.gasOutlets) || 0);
+      existing.gasOilOutlets = Math.max(existing.gasOilOutlets, Number(row.gasOilOutlets) || 0);
+      existing.whiteOilOutlets = Math.max(existing.whiteOilOutlets, Number(row.whiteOilOutlets) || 0);
+    }
+  });
+
+  allRows = allRows.map(row => {
+    const branch = String(row.branch || '').trim();
+    const maxData = branchMaxStations.get(branch);
+    if (maxData) {
+      return {
+        ...row,
+        govStations: maxData.govStations,
+        privateStations: maxData.privateStations,
+        gasOutlets: maxData.gasOutlets,
+        gasOilOutlets: maxData.gasOilOutlets,
+        whiteOilOutlets: maxData.whiteOilOutlets,
+      };
+    }
+    return row;
+  });
+
   const productsOrder = ['بنزين سوبر', 'بنزين محسن', 'بنزين عادي', 'بنزين ممتاز', 'مجموع البنزين', 'نفط أبيض', 'نفط ابيض', 'زيت الغاز', 'الغاز السائل', '(LPG) غاز سائل'];
   const getProductOrder = (p: string) => {
     const idx = productsOrder.findIndex(x => x === String(p).trim());
@@ -371,14 +410,25 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
     const prod = String(row.product || '').trim();
     const isVirtualTotal = row.id?.startsWith('virtual-total');
     
-    // Stations per branch (only count once per branch)
-    if (!branchStationsMap.has(branch) && !isVirtualTotal) {
-      branchStationsMap.set(branch, {
-        division: row.division,
-        govStations: Number(row.govStations) || 0,
-        privateStations: Number(row.privateStations) || 0,
-        totalStations: (Number(row.govStations) || 0) + (Number(row.privateStations) || 0),
-      });
+    // Stations per branch (take max across all rows in case data is entered on a specific product row)
+    if (!isVirtualTotal && branch) {
+      if (!branchStationsMap.has(branch)) {
+        branchStationsMap.set(branch, {
+          division: row.division,
+          govStations: Number(row.govStations) || 0,
+          privateStations: Number(row.privateStations) || 0,
+          gasOutlets: Number(row.gasOutlets) || 0,
+          gasOilOutlets: Number(row.gasOilOutlets) || 0,
+          whiteOilOutlets: Number(row.whiteOilOutlets) || 0,
+        });
+      } else {
+        const existing = branchStationsMap.get(branch);
+        existing.govStations = Math.max(existing.govStations, Number(row.govStations) || 0);
+        existing.privateStations = Math.max(existing.privateStations, Number(row.privateStations) || 0);
+        existing.gasOutlets = Math.max(existing.gasOutlets, Number(row.gasOutlets) || 0);
+        existing.gasOilOutlets = Math.max(existing.gasOilOutlets, Number(row.gasOilOutlets) || 0);
+        existing.whiteOilOutlets = Math.max(existing.whiteOilOutlets, Number(row.whiteOilOutlets) || 0);
+      }
     }
 
     if (!prod || isVirtualTotal) return; // We will use raw products, and we'll ignore the virtual total if we want to show raw products
@@ -491,17 +541,19 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
                     if (isFirstInDivision) divisionSeen.add(div);
                     const divisionRowSpan = divisionRowCounts[div];
 
+                    const branchData = branchStationsMap.get(String(row.branch || '').trim()) || { gasOutlets: 0, gasOilOutlets: 0, whiteOilOutlets: 0, govStations: 0, privateStations: 0 };
+                    
                     const isSumRow = String(row.product).includes('المجموع');
                     return (
                       <tr key={`${groupIndex}-${rowIndex}`} className={`odd:bg-slate-950/20 hover:bg-slate-800/50 ${isSumRow ? 'bg-amber-900/20 font-black' : ''}`}>
                         {isFirstInDivision && <td rowSpan={divisionRowSpan} className="border border-slate-700 p-2 font-bold align-middle">{row.division}</td>}
                         {isFirstInBranch && <td rowSpan={branchRowSpan} className="border border-slate-700 p-2 font-bold text-cyan-300 align-middle">{row.branch}</td>}
                         <td className="border border-slate-700 p-2 font-bold text-emerald-300">{row.product}</td>
-                        {isFirstInBranch && <td rowSpan={branchRowSpan} className="border border-slate-700 p-2 align-middle">{row.gasOutlets}</td>}
-                        {isFirstInBranch && <td rowSpan={branchRowSpan} className="border border-slate-700 p-2 align-middle">{row.gasOilOutlets}</td>}
-                        {isFirstInBranch && <td rowSpan={branchRowSpan} className="border border-slate-700 p-2 align-middle">{row.whiteOilOutlets}</td>}
-                        {isFirstInBranch && <td rowSpan={branchRowSpan} className="border border-slate-700 p-2 align-middle">{row.govStations}</td>}
-                        {isFirstInBranch && <td rowSpan={branchRowSpan} className="border border-slate-700 p-2 align-middle">{row.privateStations}</td>}
+                        {isFirstInBranch && <td rowSpan={branchRowSpan} className="border border-slate-700 p-2 align-middle">{branchData.gasOutlets}</td>}
+                        {isFirstInBranch && <td rowSpan={branchRowSpan} className="border border-slate-700 p-2 align-middle">{branchData.gasOilOutlets}</td>}
+                        {isFirstInBranch && <td rowSpan={branchRowSpan} className="border border-slate-700 p-2 align-middle">{branchData.whiteOilOutlets}</td>}
+                        {isFirstInBranch && <td rowSpan={branchRowSpan} className="border border-slate-700 p-2 align-middle">{branchData.govStations}</td>}
+                        {isFirstInBranch && <td rowSpan={branchRowSpan} className="border border-slate-700 p-2 align-middle">{branchData.privateStations}</td>}
                         <td className="border border-slate-700 p-2 text-rose-300">{(Number(row.weeklyQty) || 0).toLocaleString()}</td>
                         <td className="border border-slate-700 p-2">{(Number(row.previousWeekQty) || 0).toLocaleString()}</td>
                         <td className="border border-slate-700 p-2 font-black text-cyan-200">{(Number(row.dailyAverage) || 0).toLocaleString()}</td>
@@ -518,8 +570,20 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
 
       {report.key === 'weekly_quantities' && (
         <div className="space-y-4">
-          <h3 className="text-lg font-black text-cyan-400 border-b border-slate-700 pb-2 mt-6">إحصائيات عدد المحطات (لجميع الفروع)</h3>
-          <div className="grid grid-cols-3 gap-3 text-center">
+          <h3 className="text-lg font-black text-cyan-400 border-b border-slate-700 pb-2 mt-6">إحصائيات عدد المحطات والمنافذ (لجميع الفروع)</h3>
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 text-center">
+            <div className="bg-slate-800/80 p-3 rounded-xl border border-slate-700">
+              <p className="text-xs text-slate-400 mb-1">منافذ غاز</p>
+              <p className="text-xl font-black text-white">{Array.from(branchStationsMap.values()).reduce((s, b) => s + b.gasOutlets, 0).toLocaleString()}</p>
+            </div>
+            <div className="bg-slate-800/80 p-3 rounded-xl border border-slate-700">
+              <p className="text-xs text-slate-400 mb-1">زيت الغاز</p>
+              <p className="text-xl font-black text-white">{Array.from(branchStationsMap.values()).reduce((s, b) => s + b.gasOilOutlets, 0).toLocaleString()}</p>
+            </div>
+            <div className="bg-slate-800/80 p-3 rounded-xl border border-slate-700">
+              <p className="text-xs text-slate-400 mb-1">النفط الأبيض</p>
+              <p className="text-xl font-black text-white">{Array.from(branchStationsMap.values()).reduce((s, b) => s + b.whiteOilOutlets, 0).toLocaleString()}</p>
+            </div>
             <div className="bg-slate-800/80 p-3 rounded-xl border border-slate-700">
               <p className="text-xs text-slate-400 mb-1">محطات حكومية</p>
               <p className="text-xl font-black text-white">{totalGovStations.toLocaleString()}</p>
