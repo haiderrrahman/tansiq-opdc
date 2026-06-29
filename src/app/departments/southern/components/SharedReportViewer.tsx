@@ -59,8 +59,8 @@ const openPdfPrintWindow = (options: { title: string; meta: string; fields: Repo
       bGroup.rows.push(r);
     });
 
-
     branchGroups.forEach(bGroup => {
+      const branchRowSpan = bGroup.rows.length;
       bGroup.rows.forEach((row, rIndex) => {
         const isTotal = String(row.branch).includes('مجموع');
         const style = isTotal ? 'background:#e2e8f0;font-weight:900;' : '';
@@ -69,8 +69,15 @@ const openPdfPrintWindow = (options: { title: string; meta: string; fields: Repo
         
         let rowHtml = `<tr style="${rowStyle}"><td>${globalIndex++}</td>`;
         
-        fields.forEach((f) => {
-          rowHtml += `<td>${printEscape(row[f.name] ?? '')}</td>`;
+        const branchFieldIdx = fields.findIndex(f => f.name === 'branch');
+        fields.forEach((f, fIdx) => {
+          if (fIdx === branchFieldIdx) {
+            if (rIndex === 0) {
+              rowHtml += `<td rowspan="${branchRowSpan}">${printEscape(row.branch ?? '')}</td>`;
+            }
+          } else {
+            rowHtml += `<td>${printEscape(row[f.name] ?? '')}</td>`;
+          }
         });
         
         rowHtml += '</tr>';
@@ -155,7 +162,6 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         }
         return row.month === selectedMonth || row.periodMonth === selectedMonth;
       });
-
       setRows(filtered);
     }, () => setRows([]));
     return () => unsub();
@@ -216,31 +222,23 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
 
   const totals = useMemo(() => {
     const keys = report.totalFields || fields.filter((f) => f.total || f.type === 'number').map((f) => f.name);
-    const branchLevelFields = ['gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
-    
-    // Group rows by branch to get the max value for branch-level fields
-    const branchMaxMap = new Map<string, Record<string, number>>();
-    rows.forEach(r => {
-      const branch = String(r.branch || '').trim();
-      if (!branchMaxMap.has(branch)) branchMaxMap.set(branch, {});
-      const maxData = branchMaxMap.get(branch)!;
-      branchLevelFields.forEach(bf => {
-        maxData[bf] = Math.max(maxData[bf] || 0, toNumber(r[bf]));
-      });
-    });
-
     return keys.map((key) => {
       let value = 0;
-      if (branchLevelFields.includes(key)) {
-        // Sum max values across all unique branches
-        value = Array.from(branchMaxMap.values()).reduce((s, bData) => s + (bData[key] || 0), 0);
+      if (report.key === 'weekly_quantities' && ['gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'].includes(key)) {
+        const branchMax = new Map<string, number>();
+        rows.forEach(r => {
+          const b = String(r.branch || '').trim();
+          if (!b) return;
+          const val = toNumber(r[key]);
+          if (val > (branchMax.get(b) || 0)) branchMax.set(b, val);
+        });
+        value = Array.from(branchMax.values()).reduce((a, b) => a + b, 0);
       } else {
-        // Sum across all rows normally
         value = rows.reduce((s, r) => s + toNumber(r[key]), 0);
       }
       return { key, label: fields.find((f) => f.name === key)?.label || key, value };
     });
-  }, [rows, fields, report.totalFields]);
+  }, [rows, fields, report.totalFields, report.key]);
 
   const exportXls = async (onlyTemplate = false) => {
     try {
@@ -491,10 +489,12 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                 groupedRows.push({ branch: 'المجموع الكلي للشعب', rows: grandRows });
 
                 let globalIndex = 1;
+                const branchLevelFields = ['branch', 'gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
 
                 return groupedRows.map((group, groupIndex) => 
                   group.rows.map((row, rowIndex) => {
-
+                    const isFirst = rowIndex === 0;
+                    const rowSpan = group.rows.length;
                     const isSumRow = String(row.product).includes('المجموع');
                     const idx = globalIndex++;
 
@@ -502,6 +502,11 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                       <tr key={row.id || `${groupIndex}-${rowIndex}`} className={`odd:bg-slate-950/30 hover:bg-slate-800/50 ${isSumRow ? 'bg-amber-900/20 font-black' : ''}`}>
                         <td className="border border-slate-700 p-2 font-bold text-white align-middle">{idx}</td>
                         {fields.map((f) => {
+                          const isBranchLevel = branchLevelFields.includes(f.name);
+                          if (isBranchLevel) {
+                            if (!isFirst) return null; // Skip rendering cell for spanned row
+                            return <td key={f.name} rowSpan={rowSpan} className="border border-slate-700 p-2 text-slate-200 whitespace-pre-wrap align-middle">{String(row[f.name] ?? '-')}</td>;
+                          }
                           return <td key={f.name} className="border border-slate-700 p-2 text-slate-200 whitespace-pre-wrap">{String(row[f.name] ?? '-')}</td>;
                         })}
                         {canEdit && (

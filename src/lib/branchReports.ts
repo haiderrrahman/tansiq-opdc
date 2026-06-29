@@ -130,7 +130,7 @@ export const BRANCH_REPORTS: BranchReportConfig[] = [
       { name: 'supplySource', label: 'جهة التجهيز', type: 'text' },
       notesField,
     ],
-    totalFields: ['weeklyQty', 'previousWeekQty', 'dailyAverage', 'govWeeklyQty', 'privateWeeklyQty'],
+    totalFields: ['gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations', 'weeklyQty', 'previousWeekQty', 'dailyAverage', 'govWeeklyQty', 'privateWeeklyQty'],
   },
   {
     key: 'factories_monthly',
