@@ -164,7 +164,28 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         }
         return row.month === selectedMonth || row.periodMonth === selectedMonth;
       });
-      setRows(filtered);
+
+      const branchLevelFields = ['gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
+      const branchMaxMap = new Map<string, Record<string, number>>();
+      filtered.forEach((r: any) => {
+        const branch = String(r.branch || '').trim();
+        if (!branchMaxMap.has(branch)) branchMaxMap.set(branch, {});
+        const maxData = branchMaxMap.get(branch)!;
+        branchLevelFields.forEach(bf => {
+          maxData[bf] = Math.max(maxData[bf] || 0, Number(r[bf]) || 0);
+        });
+      });
+
+      const processedRows = filtered.map((r: any) => {
+        const branch = String(r.branch || '').trim();
+        const maxData = branchMaxMap.get(branch);
+        if (maxData) {
+          return { ...r, ...maxData };
+        }
+        return r;
+      });
+
+      setRows(processedRows);
     }, () => setRows([]));
     return () => unsub();
   }, [collectionName, isWeekly, selectedMonth, selectedWeek]);
