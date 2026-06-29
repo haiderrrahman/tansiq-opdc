@@ -59,6 +59,8 @@ const openPdfPrintWindow = (options: { title: string; meta: string; fields: Repo
       bGroup.rows.push(r);
     });
 
+    const branchLevelFields = ['branch', 'gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
+
     branchGroups.forEach(bGroup => {
       const branchRowSpan = bGroup.rows.length;
       bGroup.rows.forEach((row, rIndex) => {
@@ -69,11 +71,11 @@ const openPdfPrintWindow = (options: { title: string; meta: string; fields: Repo
         
         let rowHtml = `<tr style="${rowStyle}"><td>${globalIndex++}</td>`;
         
-        const branchFieldIdx = fields.findIndex(f => f.name === 'branch');
-        fields.forEach((f, fIdx) => {
-          if (fIdx === branchFieldIdx) {
+        fields.forEach((f) => {
+          const isBranchLevel = branchLevelFields.includes(f.name);
+          if (isBranchLevel) {
             if (rIndex === 0) {
-              rowHtml += `<td rowspan="${branchRowSpan}">${printEscape(row.branch ?? '')}</td>`;
+              rowHtml += `<td rowspan="${branchRowSpan}">${printEscape(row[f.name] ?? '')}</td>`;
             }
           } else {
             rowHtml += `<td>${printEscape(row[f.name] ?? '')}</td>`;
@@ -222,7 +224,30 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
 
   const totals = useMemo(() => {
     const keys = report.totalFields || fields.filter((f) => f.total || f.type === 'number').map((f) => f.name);
-    return keys.map((key) => ({ key, label: fields.find((f) => f.name === key)?.label || key, value: rows.reduce((s, r) => s + toNumber(r[key]), 0) }));
+    const branchLevelFields = ['gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
+    
+    // Group rows by branch to get the max value for branch-level fields
+    const branchMaxMap = new Map<string, Record<string, number>>();
+    rows.forEach(r => {
+      const branch = String(r.branch || '').trim();
+      if (!branchMaxMap.has(branch)) branchMaxMap.set(branch, {});
+      const maxData = branchMaxMap.get(branch)!;
+      branchLevelFields.forEach(bf => {
+        maxData[bf] = Math.max(maxData[bf] || 0, toNumber(r[bf]));
+      });
+    });
+
+    return keys.map((key) => {
+      let value = 0;
+      if (branchLevelFields.includes(key)) {
+        // Sum max values across all unique branches
+        value = Array.from(branchMaxMap.values()).reduce((s, bData) => s + (bData[key] || 0), 0);
+      } else {
+        // Sum across all rows normally
+        value = rows.reduce((s, r) => s + toNumber(r[key]), 0);
+      }
+      return { key, label: fields.find((f) => f.name === key)?.label || key, value };
+    });
   }, [rows, fields, report.totalFields]);
 
   const exportXls = async (onlyTemplate = false) => {

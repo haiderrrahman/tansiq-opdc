@@ -201,8 +201,16 @@ function FuelReportsContent() {
             rowHtml += `<td rowspan="${branchRowSpan}">${printEscape(row.branch ?? '')}</td>`;
           }
           
+          const branchLevelFields = ['gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
+          
           fields.slice(2).forEach(f => {
-            rowHtml += `<td>${printEscape(row[f.name] ?? '')}</td>`;
+            if (branchLevelFields.includes(f.name)) {
+              if (rIndex === 0) {
+                rowHtml += `<td rowspan="${branchRowSpan}">${printEscape(row[f.name] ?? '')}</td>`;
+              }
+            } else {
+              rowHtml += `<td>${printEscape(row[f.name] ?? '')}</td>`;
+            }
           });
           
           rowHtml += '</tr>';
