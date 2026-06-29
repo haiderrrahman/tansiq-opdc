@@ -576,37 +576,7 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
       </div>
       )}
 
-      {report.key === 'weekly_quantities' && (
-        <div className="space-y-4">
-          <h3 className="text-lg font-black text-cyan-400 border-b border-slate-700 pb-2 mt-6">إحصائيات عدد المحطات والمنافذ (لجميع الفروع)</h3>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 text-center">
-            <div className="bg-slate-800/80 p-3 rounded-xl border border-slate-700">
-              <p className="text-xs text-slate-400 mb-1">منافذ غاز</p>
-              <p className="text-xl font-black text-white">{Array.from(branchStationsMap.values()).reduce((s, b) => s + b.gasOutlets, 0).toLocaleString()}</p>
-            </div>
-            <div className="bg-slate-800/80 p-3 rounded-xl border border-slate-700">
-              <p className="text-xs text-slate-400 mb-1">زيت الغاز</p>
-              <p className="text-xl font-black text-white">{Array.from(branchStationsMap.values()).reduce((s, b) => s + b.gasOilOutlets, 0).toLocaleString()}</p>
-            </div>
-            <div className="bg-slate-800/80 p-3 rounded-xl border border-slate-700">
-              <p className="text-xs text-slate-400 mb-1">النفط الأبيض</p>
-              <p className="text-xl font-black text-white">{Array.from(branchStationsMap.values()).reduce((s, b) => s + b.whiteOilOutlets, 0).toLocaleString()}</p>
-            </div>
-            <div className="bg-slate-800/80 p-3 rounded-xl border border-slate-700">
-              <p className="text-xs text-slate-400 mb-1">محطات حكومية</p>
-              <p className="text-xl font-black text-white">{totalGovStations.toLocaleString()}</p>
-            </div>
-            <div className="bg-slate-800/80 p-3 rounded-xl border border-slate-700">
-              <p className="text-xs text-slate-400 mb-1">محطات أهلية</p>
-              <p className="text-xl font-black text-white">{totalPrivStations.toLocaleString()}</p>
-            </div>
-            <div className="bg-slate-800 p-3 rounded-xl border border-slate-700">
-              <p className="text-xs text-slate-400 mb-1">المجموع الكلي للمحطات</p>
-              <p className="text-xl font-black text-cyan-300">{grandTotalStations.toLocaleString()}</p>
-            </div>
-          </div>
-        </div>
-      )}
+
 
       {report.key === 'weekly_analytical' && (
       <div className={`rounded-[2rem] border shadow-2xl overflow-hidden ${theme === 'dark' ? 'bg-slate-900/80 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>

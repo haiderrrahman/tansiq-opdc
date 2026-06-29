@@ -59,10 +59,8 @@ const openPdfPrintWindow = (options: { title: string; meta: string; fields: Repo
       bGroup.rows.push(r);
     });
 
-    const branchLevelFields = ['branch', 'gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
 
     branchGroups.forEach(bGroup => {
-      const branchRowSpan = bGroup.rows.length;
       bGroup.rows.forEach((row, rIndex) => {
         const isTotal = String(row.branch).includes('مجموع');
         const style = isTotal ? 'background:#e2e8f0;font-weight:900;' : '';
@@ -72,14 +70,7 @@ const openPdfPrintWindow = (options: { title: string; meta: string; fields: Repo
         let rowHtml = `<tr style="${rowStyle}"><td>${globalIndex++}</td>`;
         
         fields.forEach((f) => {
-          const isBranchLevel = branchLevelFields.includes(f.name);
-          if (isBranchLevel) {
-            if (rIndex === 0) {
-              rowHtml += `<td rowspan="${branchRowSpan}">${printEscape(row[f.name] ?? '')}</td>`;
-            }
-          } else {
-            rowHtml += `<td>${printEscape(row[f.name] ?? '')}</td>`;
-          }
+          rowHtml += `<td>${printEscape(row[f.name] ?? '')}</td>`;
         });
         
         rowHtml += '</tr>';
@@ -165,27 +156,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         return row.month === selectedMonth || row.periodMonth === selectedMonth;
       });
 
-      const branchLevelFields = ['gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
-      const branchMaxMap = new Map<string, Record<string, number>>();
-      filtered.forEach((r: any) => {
-        const branch = String(r.branch || '').trim();
-        if (!branchMaxMap.has(branch)) branchMaxMap.set(branch, {});
-        const maxData = branchMaxMap.get(branch)!;
-        branchLevelFields.forEach(bf => {
-          maxData[bf] = Math.max(maxData[bf] || 0, Number(r[bf]) || 0);
-        });
-      });
-
-      const processedRows = filtered.map((r: any) => {
-        const branch = String(r.branch || '').trim();
-        const maxData = branchMaxMap.get(branch);
-        if (maxData) {
-          return { ...r, ...maxData };
-        }
-        return r;
-      });
-
-      setRows(processedRows);
+      setRows(filtered);
     }, () => setRows([]));
     return () => unsub();
   }, [collectionName, isWeekly, selectedMonth, selectedWeek]);
@@ -520,12 +491,10 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                 groupedRows.push({ branch: 'المجموع الكلي للشعب', rows: grandRows });
 
                 let globalIndex = 1;
-                const branchLevelFields = ['branch', 'gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
 
                 return groupedRows.map((group, groupIndex) => 
                   group.rows.map((row, rowIndex) => {
-                    const isFirst = rowIndex === 0;
-                    const rowSpan = group.rows.length;
+
                     const isSumRow = String(row.product).includes('المجموع');
                     const idx = globalIndex++;
 
@@ -533,11 +502,6 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                       <tr key={row.id || `${groupIndex}-${rowIndex}`} className={`odd:bg-slate-950/30 hover:bg-slate-800/50 ${isSumRow ? 'bg-amber-900/20 font-black' : ''}`}>
                         <td className="border border-slate-700 p-2 font-bold text-white align-middle">{idx}</td>
                         {fields.map((f) => {
-                          const isBranchLevel = branchLevelFields.includes(f.name);
-                          if (isBranchLevel) {
-                            if (!isFirst) return null; // Skip rendering cell for spanned row
-                            return <td key={f.name} rowSpan={rowSpan} className="border border-slate-700 p-2 text-slate-200 whitespace-pre-wrap align-middle">{String(row[f.name] ?? '-')}</td>;
-                          }
                           return <td key={f.name} className="border border-slate-700 p-2 text-slate-200 whitespace-pre-wrap">{String(row[f.name] ?? '-')}</td>;
                         })}
                         {canEdit && (
