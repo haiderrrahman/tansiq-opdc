@@ -221,29 +221,52 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   const handleSavePdf = () => openPdfPrintWindow({ title: officialReportTitle, meta: `${divisionLabel} — ${periodLabel}`, fields, rows });
 
   const totals = useMemo(() => {
+    if (report.key === 'weekly_quantities') {
+      const branchStationsMap = new Map<string, any>();
+      const productsData = new Map<string, number>();
+      
+      rows.forEach(row => {
+        const branch = String(row.branch || '').trim();
+        const prod = String(row.product || '').trim();
+        
+        if (branch && !branchStationsMap.has(branch)) {
+           branchStationsMap.set(branch, {
+             gasOutlets: toNumber(row.gasOutlets),
+             gasOilOutlets: toNumber(row.gasOilOutlets),
+             whiteOilOutlets: toNumber(row.whiteOilOutlets),
+             govStations: toNumber(row.govStations),
+             privateStations: toNumber(row.privateStations),
+           });
+        }
+        
+        if (prod && !prod.includes('المجموع') && !prod.includes('[object')) {
+           productsData.set(prod, (productsData.get(prod) || 0) + toNumber(row.weeklyQty));
+        }
+      });
+      
+      const totalGov = Array.from(branchStationsMap.values()).reduce((sum, b) => sum + b.govStations, 0);
+      const totalPriv = Array.from(branchStationsMap.values()).reduce((sum, b) => sum + b.privateStations, 0);
+      const totalStations = totalGov + totalPriv;
+      const totalGas = Array.from(branchStationsMap.values()).reduce((sum, b) => sum + b.gasOutlets, 0);
+      const totalGasOil = Array.from(branchStationsMap.values()).reduce((sum, b) => sum + b.gasOilOutlets, 0);
+      const totalWhiteOil = Array.from(branchStationsMap.values()).reduce((sum, b) => sum + b.whiteOilOutlets, 0);
+      
+      return [
+        { key: 'total_stations', label: 'إجمالي المحطات', value: totalStations },
+        { key: 'total_gas', label: 'إجمالي منافذ الغاز', value: totalGas },
+        { key: 'total_gasoil', label: 'إجمالي منافذ زيت الغاز', value: totalGasOil },
+        { key: 'total_whiteoil', label: 'إجمالي منافذ النفط الأبيض', value: totalWhiteOil },
+        ...Array.from(productsData.entries())
+          .sort((a, b) => b[1] - a[1])
+          .map(([prod, qty]) => ({
+             key: `prod_${prod}`, label: `مجموع ${prod}`, value: qty
+        }))
+      ];
+    }
+
     const keys = report.totalFields || fields.filter((f) => f.total || f.type === 'number').map((f) => f.name);
-    const branchLevelFields = ['gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
-    
-    return keys.map((key) => {
-      let sum = 0;
-      if (branchLevelFields.includes(key)) {
-        const branchMaxValues = new Map<string, number>();
-        rows.forEach(r => {
-          const b = String(r.branch || '').trim();
-          if (b) {
-            const val = toNumber(r[key]);
-            if (val > (branchMaxValues.get(b) || 0)) {
-              branchMaxValues.set(b, val);
-            }
-          }
-        });
-        branchMaxValues.forEach(val => sum += val);
-      } else {
-        sum = rows.reduce((s, r) => s + toNumber(r[key]), 0);
-      }
-      return { key, label: fields.find((f) => f.name === key)?.label || key, value: sum };
-    });
-  }, [rows, fields, report.totalFields]);
+    return keys.map((key) => ({ key, label: fields.find((f) => f.name === key)?.label || key, value: rows.reduce((s, r) => s + toNumber(r[key]), 0) }));
+  }, [rows, fields, report]);
 
   const exportXls = async (onlyTemplate = false) => {
     try {
@@ -350,32 +373,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         </div>
       </div>
 
-      {!!totals.length && report.key !== 'weekly_quantities' && <div className="grid grid-cols-2 md:grid-cols-4 gap-3 no-print">{totals.slice(0,8).map((t) => <div key={t.key} className="rounded-2xl bg-slate-900/60 border border-slate-700 p-4"><p className="text-xs font-bold text-slate-400">{t.label}</p><p className="text-2xl font-black text-cyan-300 mt-1">{t.value.toLocaleString()}</p></div>)}</div>}
-
-      {!!totals.length && report.key === 'weekly_quantities' && (() => {
-        const gov = totals.find(t => t.key === 'govStations')?.value || 0;
-        const priv = totals.find(t => t.key === 'privateStations')?.value || 0;
-        const total = gov + priv;
-        return (
-          <div className="space-y-4 no-print">
-            <h3 className="text-lg font-black text-cyan-400 border-b border-slate-700 pb-2 mt-2">إحصائيات عدد المحطات</h3>
-            <div className="grid grid-cols-3 gap-3 text-center">
-              <div className="bg-slate-800/80 p-3 rounded-xl border border-slate-700">
-                <p className="text-xs text-slate-400 mb-1">محطات حكومية</p>
-                <p className="text-xl font-black text-white">{gov.toLocaleString()}</p>
-              </div>
-              <div className="bg-slate-800/80 p-3 rounded-xl border border-slate-700">
-                <p className="text-xs text-slate-400 mb-1">محطات أهلية</p>
-                <p className="text-xl font-black text-white">{priv.toLocaleString()}</p>
-              </div>
-              <div className="bg-slate-800 p-3 rounded-xl border border-slate-700">
-                <p className="text-xs text-slate-400 mb-1">المجموع الكلي للمحطات</p>
-                <p className="text-xl font-black text-cyan-300">{total.toLocaleString()}</p>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
+      {!!totals.length && <div className="grid grid-cols-2 md:grid-cols-4 gap-3 no-print">{totals.slice(0,8).map((t) => <div key={t.key} className="rounded-2xl bg-slate-900/60 border border-slate-700 p-4"><p className="text-xs font-bold text-slate-400">{t.label}</p><p className="text-2xl font-black text-cyan-300 mt-1">{t.value.toLocaleString()}</p></div>)}</div>}
 
       <div className="bg-slate-900/60 border border-slate-700 rounded-[2rem] overflow-hidden shadow-xl">
         <div className="p-5 text-center border-b border-slate-700"><h2 className="text-2xl font-black text-white leading-10">{officialReportTitle}</h2><p className="font-bold text-cyan-300 mt-2">{divisionLabel} — {periodLabel}</p></div>
@@ -435,7 +433,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                 }
 
                 // For weekly_quantities, sort and group
-                const productsOrder = ['بنزين سوبر', 'بنزين محسن', 'بنزين عادي', 'بنزين ممتاز', 'مجموع البنزين', 'نفط أبيض', 'نفط ابيض', 'زيت الغاز', 'الغاز السائل', '(LPG) غاز سائل', 'غاز سائل'];
+                const productsOrder = ['بنزين سوبر', 'بنزين محسن', 'بنزين عادي', 'بنزين ممتاز', 'المجموع', 'نفط أبيض', 'نفط ابيض', 'زيت الغاز', 'الغاز السائل', '(LPG) غاز سائل', 'غاز سائل'];
                 const getProductOrder = (p: string) => {
                   const idx = productsOrder.findIndex(x => x === String(p).trim());
                   return idx === -1 ? 99 : idx;
