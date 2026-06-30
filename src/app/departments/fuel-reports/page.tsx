@@ -38,7 +38,11 @@ function FuelReportsContent() {
   const activeReportKey = searchParams.get('report') || '';
   const activeReport = BRANCH_REPORTS.find((r) => r.key === activeReportKey) || null;
   const [theme, setTheme] = useState('dark');
-  const [selectedMonth, setSelectedMonth] = useState(todayMonth());
+  const [selectedMonth, setSelectedMonth] = useState(() => {
+    const d = new Date();
+    if (d.getDate() <= 7) d.setMonth(d.getMonth() - 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  });
   const [selectedWeek, setSelectedWeek] = useState(getCurrentWeek());
   const [records, setRecords] = useState<Record<string, any[]>>({});
 
@@ -261,7 +265,7 @@ const getWeeklyRows = (records: any, report: any, selectedMonth: string, selecte
     allRows = allRows.concat(filteredPeriodRows.map((r: any) => ({ ...r, division: DIVISION_LABELS[prefix] })));
   });
 
-  const productsOrder = ['بنزين سوبر', 'بنزين محسن', 'بنزين عادي', 'بنزين ممتاز', 'مجموع البنزين', 'نفط أبيض', 'نفط ابيض', 'زيت الغاز', 'الغاز السائل', '(LPG) غاز سائل'];
+  const productsOrder = ['بنزين سوبر', 'بنزين محسن', 'بنزين عادي', 'بنزين ممتاز', 'المجموع', 'نفط أبيض', 'نفط ابيض', 'زيت الغاز', 'الغاز السائل', '(LPG) غاز سائل'];
   const getProductOrder = (p: string) => {
     const idx = productsOrder.findIndex(x => x === String(p).trim());
     return idx === -1 ? 99 : idx;
@@ -292,7 +296,7 @@ const getWeeklyRows = (records: any, report: any, selectedMonth: string, selecte
       const anyR = benzeneRows[0];
       const totalRow = {
         ...anyR,
-        product: 'مجموع البنزين',
+        product: 'المجموع',
         weeklyQty: benzeneRows.reduce((sum, r) => sum + (Number(r.weeklyQty) || 0), 0),
         previousWeekQty: benzeneRows.reduce((sum, r) => sum + (Number(r.previousWeekQty) || 0), 0),
         dailyAverage: benzeneRows.reduce((sum, r) => sum + (Number(r.dailyAverage) || 0), 0),
@@ -713,7 +717,6 @@ function ReportTotalView({ item, periodText, theme }: any) {
             <tr className={theme === 'dark' ? 'bg-slate-800 text-cyan-300' : 'bg-slate-100 text-cyan-800'}>
               <th className="border border-slate-700 p-3">الشعبة</th>
               <th className="border border-slate-700 p-3">الفرع / المحافظة</th>
-              <th className="border border-slate-700 p-3">عدد الإدخالات</th>
               {fields.map((f: any) => (
                 <th key={f.name} className="border border-slate-700 p-3">{f.label}</th>
               ))}
@@ -741,7 +744,6 @@ function ReportTotalView({ item, periodText, theme }: any) {
                             <tr key={`${branch.branch}-entry-${index}`} className="odd:bg-slate-950/20 hover:bg-slate-800/50">
                               {renderDivisionCell && <td rowSpan={divisionRowSpan} className="border border-slate-700 p-2 font-black align-middle bg-slate-900/40 text-cyan-100">{division.division}</td>}
                               {isBranchFirst && <td rowSpan={branchRowSpan} className="border border-slate-700 p-2 font-bold text-cyan-300 align-middle bg-slate-900/20">{branch.branch}</td>}
-                              <td className="border border-slate-700 p-2">{entry.isEmpty ? 0 : 1}</td>
                               {fields.map((f: any) => (
                                 <td key={f.name} className="border border-slate-700 p-2 whitespace-pre-wrap">{entry.isEmpty ? '-' : String(entry[f.name] ?? '-')}</td>
                               ))}
@@ -754,6 +756,17 @@ function ReportTotalView({ item, periodText, theme }: any) {
                 </React.Fragment>
               );
             })}
+            
+            {item.grandValues && Object.keys(item.grandValues).some(k => item.grandValues[k] !== '') && (
+              <tr className="bg-slate-900 font-black">
+                <td colSpan={2} className="border border-slate-700 p-3 text-cyan-300">المجموع الكلي للشعب</td>
+                {fields.map((f: any) => (
+                  <td key={f.name} className="border border-slate-700 p-3 text-emerald-300">
+                    {item.grandValues[f.name] ? item.grandValues[f.name].toLocaleString() : '-'}
+                  </td>
+                ))}
+              </tr>
+            )}
           </tbody>
         </table>
       </div>

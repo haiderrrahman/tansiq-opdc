@@ -133,8 +133,15 @@ const getCurrentWeek = () => { const d = new Date().getDate(); return d <= 7 ? 4
 export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS, permissionKey = 'southern_follow_up', collectionPrefix = 'south' }: any) {
   const report = config as BranchReportConfig;
   const [rows, setRows] = useState<any[]>([]);
-  const [selectedMonth, setSelectedMonth] = useState(todayMonth());
-  const [selectedWeek, setSelectedWeek] = useState(getCurrentWeek());
+  const [selectedMonth, setSelectedMonth] = useState(() => {
+    const d = new Date();
+    if (Math.ceil(d.getDate() / 7) === 1) d.setMonth(d.getMonth() - 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  });
+  const [selectedWeek, setSelectedWeek] = useState<number>(() => {
+    const cw = Math.ceil(new Date().getDate() / 7);
+    return cw > 1 ? cw - 1 : 4;
+  });
   const [showForm, setShowForm] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
   const [toast, setToast] = useState<Toast>(null);
@@ -221,52 +228,22 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   const handleSavePdf = () => openPdfPrintWindow({ title: officialReportTitle, meta: `${divisionLabel} — ${periodLabel}`, fields, rows });
 
   const totals = useMemo(() => {
-    if (report.key === 'weekly_quantities') {
-      const branchStationsMap = new Map<string, any>();
-      const productsData = new Map<string, number>();
-      
-      rows.forEach(row => {
-        const branch = String(row.branch || '').trim();
-        const prod = String(row.product || '').trim();
-        
-        if (branch && !branchStationsMap.has(branch)) {
-           branchStationsMap.set(branch, {
-             gasOutlets: toNumber(row.gasOutlets),
-             gasOilOutlets: toNumber(row.gasOilOutlets),
-             whiteOilOutlets: toNumber(row.whiteOilOutlets),
-             govStations: toNumber(row.govStations),
-             privateStations: toNumber(row.privateStations),
-           });
-        }
-        
-        if (prod && !prod.includes('المجموع') && !prod.includes('[object')) {
-           productsData.set(prod, (productsData.get(prod) || 0) + toNumber(row.weeklyQty));
-        }
-      });
-      
-      const totalGov = Array.from(branchStationsMap.values()).reduce((sum, b) => sum + b.govStations, 0);
-      const totalPriv = Array.from(branchStationsMap.values()).reduce((sum, b) => sum + b.privateStations, 0);
-      const totalStations = totalGov + totalPriv;
-      const totalGas = Array.from(branchStationsMap.values()).reduce((sum, b) => sum + b.gasOutlets, 0);
-      const totalGasOil = Array.from(branchStationsMap.values()).reduce((sum, b) => sum + b.gasOilOutlets, 0);
-      const totalWhiteOil = Array.from(branchStationsMap.values()).reduce((sum, b) => sum + b.whiteOilOutlets, 0);
-      
-      return [
-        { key: 'total_stations', label: 'إجمالي المحطات', value: totalStations },
-        { key: 'total_gas', label: 'إجمالي منافذ الغاز', value: totalGas },
-        { key: 'total_gasoil', label: 'إجمالي منافذ زيت الغاز', value: totalGasOil },
-        { key: 'total_whiteoil', label: 'إجمالي منافذ النفط الأبيض', value: totalWhiteOil },
-        ...Array.from(productsData.entries())
-          .sort((a, b) => b[1] - a[1])
-          .map(([prod, qty]) => ({
-             key: `prod_${prod}`, label: `مجموع ${prod}`, value: qty
-        }))
-      ];
-    }
-
     const keys = report.totalFields || fields.filter((f) => f.total || f.type === 'number').map((f) => f.name);
-    return keys.map((key) => ({ key, label: fields.find((f) => f.name === key)?.label || key, value: rows.reduce((s, r) => s + toNumber(r[key]), 0) }));
-  }, [rows, fields, report]);
+    return keys.map((key) => {
+      let value = 0;
+      if (['gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'].includes(key)) {
+        const branchMap = new Map<string, number>();
+        rows.forEach(r => {
+          const b = String(r.branch || '').trim();
+          if (b && !branchMap.has(b)) branchMap.set(b, toNumber(r[key]));
+        });
+        value = Array.from(branchMap.values()).reduce((a, b) => a + b, 0);
+      } else {
+        value = rows.reduce((s, r) => s + toNumber(r[key]), 0);
+      }
+      return { key, label: fields.find((f) => f.name === key)?.label || key, value };
+    });
+  }, [rows, fields, report.totalFields]);
 
   const exportXls = async (onlyTemplate = false) => {
     try {
@@ -301,14 +278,15 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     if (!canEdit) return;
     try {
       const parsed = await readReportWorkbook(file, fields);
-      const header: string[] = Array.isArray(parsed.header) ? parsed.header.map((v: any) => String(v ?? '').trim()) : [];
+      const normalizeText = (t: any) => String(t ?? '').trim().replace(/\s+/g, ' ');
+      const header: string[] = Array.isArray(parsed.header) ? parsed.header.map(normalizeText) : [];
       
       const allPayloads: any[] = [];
       
       for (const recordRow of parsed.rows || []) {
         const payload = emptyPayloadForPeriod();
         fields.forEach((field) => {
-          const idx = header.indexOf(String(field.label || '').trim());
+          const idx = header.indexOf(normalizeText(field.label));
           let raw = idx >= 0 ? recordRow[idx] : '';
           // Handle ExcelJS rich text objects
           if (raw && typeof raw === 'object' && 'richText' in raw) {
@@ -402,7 +380,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                   });
 
                   let globalIndex = 1;
-                  return groupedRows.map((group, groupIndex) => 
+                  const renderedRows = groupedRows.map((group, groupIndex) => 
                     group.rows.map((row, rowIndex) => {
                       const isFirst = rowIndex === 0;
                       const rowSpan = group.rows.length;
@@ -429,6 +407,22 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                         </tr>
                       );
                     })
+                  );
+                  
+                  return (
+                    <React.Fragment>
+                      {renderedRows}
+                      {totals.length > 0 && (
+                        <tr className="bg-amber-900/20 font-black">
+                          <td colSpan={2} className="border border-slate-700 p-2 text-white">المجموع الكلي</td>
+                          {fields.slice(1).map(f => {
+                            const t = totals.find(x => x.key === f.name);
+                            return <td key={f.name} className="border border-slate-700 p-2 text-cyan-300">{t ? t.value.toLocaleString() : '-'}</td>;
+                          })}
+                          {canEdit && <td className="border border-slate-700 p-2"></td>}
+                        </tr>
+                      )}
+                    </React.Fragment>
                   );
                 }
 
@@ -472,7 +466,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                     const anyR = benzeneRows[0];
                     const totalRow = {
                       ...anyR,
-                      product: 'مجموع البنزين',
+                      product: 'المجموع',
                       weeklyQty: benzeneRows.reduce((sum, r) => sum + (Number(r.weeklyQty) || 0), 0),
                       previousWeekQty: benzeneRows.reduce((sum, r) => sum + (Number(r.previousWeekQty) || 0), 0),
                       dailyAverage: benzeneRows.reduce((sum, r) => sum + (Number(r.dailyAverage) || 0), 0),
