@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { db } from '@/lib/firebase';
-import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc, writeBatch, getDocs, where } from 'firebase/firestore';
 import { AlertCircle, ArrowRight, CheckCircle2, Download, FileDown, FileText, Plus, Printer, Save, Trash2, Upload, X } from 'lucide-react';
 import { DIVISION_LABELS, type BranchReportConfig, type ReportField } from '@/lib/branchReports';
 import { cellToFieldValue, exportReportXlsx, readReportWorkbook, sanitizeXlsxFileName } from '@/lib/xlsxReports';
@@ -69,11 +69,11 @@ const openPdfPrintWindow = (options: { title: string; meta: string; fields: Repo
         
         let rowHtml = `<tr style="${rowStyle}"><td>${globalIndex++}</td>`;
         
-        const branchFieldIdx = fields.findIndex(f => f.name === 'branch');
+        const mergeableKeys = ['branch', 'gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
         fields.forEach((f, fIdx) => {
-          if (fIdx === branchFieldIdx) {
+          if (mergeableKeys.includes(f.name)) {
             if (rIndex === 0) {
-              rowHtml += `<td rowspan="${branchRowSpan}">${printEscape(row.branch ?? '')}</td>`;
+              rowHtml += `<td rowspan="${branchRowSpan}">${printEscape(row[f.name] ?? '')}</td>`;
             }
           } else {
             rowHtml += `<td>${printEscape(row[f.name] ?? '')}</td>`;
@@ -133,15 +133,8 @@ const getCurrentWeek = () => { const d = new Date().getDate(); return d <= 7 ? 4
 export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS, permissionKey = 'southern_follow_up', collectionPrefix = 'south' }: any) {
   const report = config as BranchReportConfig;
   const [rows, setRows] = useState<any[]>([]);
-  const [selectedMonth, setSelectedMonth] = useState(() => {
-    const d = new Date();
-    if (Math.ceil(d.getDate() / 7) === 1) d.setMonth(d.getMonth() - 1);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-  });
-  const [selectedWeek, setSelectedWeek] = useState<number>(() => {
-    const cw = Math.ceil(new Date().getDate() / 7);
-    return cw > 1 ? cw - 1 : 4;
-  });
+  const [selectedMonth, setSelectedMonth] = useState(todayMonth());
+  const [selectedWeek, setSelectedWeek] = useState(getCurrentWeek());
   const [showForm, setShowForm] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
   const [toast, setToast] = useState<Toast>(null);
@@ -229,21 +222,11 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
 
   const totals = useMemo(() => {
     const keys = report.totalFields || fields.filter((f) => f.total || f.type === 'number').map((f) => f.name);
-    return keys.map((key) => {
-      let value = 0;
-      if (['gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'].includes(key)) {
-        const branchMap = new Map<string, number>();
-        rows.forEach(r => {
-          const b = String(r.branch || '').trim();
-          if (b && !branchMap.has(b)) branchMap.set(b, toNumber(r[key]));
-        });
-        value = Array.from(branchMap.values()).reduce((a, b) => a + b, 0);
-      } else {
-        value = rows.reduce((s, r) => s + toNumber(r[key]), 0);
-      }
-      return { key, label: fields.find((f) => f.name === key)?.label || key, value };
-    });
-  }, [rows, fields, report.totalFields]);
+    const validRowsForSum = report.key === 'weekly_quantities' 
+      ? rows.filter(r => !String(r.product || '').includes('مجموع')) 
+      : rows;
+    return keys.map((key) => ({ key, label: fields.find((f) => f.name === key)?.label || key, value: validRowsForSum.reduce((s, r) => s + toNumber(r[key]), 0) }));
+  }, [rows, fields, report.totalFields, report.key]);
 
   const exportXls = async (onlyTemplate = false) => {
     try {
@@ -278,24 +261,23 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     if (!canEdit) return;
     try {
       const parsed = await readReportWorkbook(file, fields);
-      const normalizeText = (t: any) => String(t ?? '').trim().replace(/\s+/g, ' ');
-      const header: string[] = Array.isArray(parsed.header) ? parsed.header.map(normalizeText) : [];
+      const normalizeHeader = (s: any) => String(s || '').replace(/\s+/g, ' ').trim();
+      const header: string[] = Array.isArray(parsed.header) ? parsed.header.map(normalizeHeader) : [];
       
       const allPayloads: any[] = [];
+      const isWeekly = report.key === 'weekly_quantities';
       
       for (const recordRow of parsed.rows || []) {
         const payload = emptyPayloadForPeriod();
         fields.forEach((field) => {
-          const idx = header.indexOf(normalizeText(field.label));
+          const idx = header.indexOf(normalizeHeader(field.label));
           let raw = idx >= 0 ? recordRow[idx] : '';
-          // Handle ExcelJS rich text objects
           if (raw && typeof raw === 'object' && 'richText' in raw) {
             raw = (raw as any).richText.map((t: any) => t.text).join('');
           }
           payload[field.name] = cellToFieldValue(raw, field.type);
         });
 
-        const isWeekly = report.key === 'weekly_quantities';
         const p = String(payload.product || '').trim();
         const isValidProduct = !isWeekly || (p && p !== 'undefined' && p !== 'null' && !p.includes('[object') && !p.includes('مجموع'));
 
@@ -305,10 +287,18 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         }
       }
 
-      if (report.key === 'weekly_quantities') {
-        const branches = Array.from(new Set(allPayloads.map(p => String(p.branch || '').trim()).filter(Boolean)));
-        // We no longer inject a total row into the DB during import. It is dynamically computed during render.
-      }
+      // Delete existing records for the current period and division before inserting new ones
+      const q = query(
+        collection(db, collectionName),
+        where('division', '==', divisionName),
+        isWeekly 
+          ? where('weekId', '==', makeWeekId(selectedMonth, selectedWeek))
+          : where('periodMonth', '==', selectedMonth)
+      );
+      const snap = await getDocs(q);
+      const batch = writeBatch(db);
+      snap.docs.forEach(d => batch.delete(d.ref));
+      await batch.commit();
 
       let imported = 0;
       for (const payload of allPayloads) {
@@ -380,7 +370,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                   });
 
                   let globalIndex = 1;
-                  const renderedRows = groupedRows.map((group, groupIndex) => 
+                  return groupedRows.map((group, groupIndex) => 
                     group.rows.map((row, rowIndex) => {
                       const isFirst = rowIndex === 0;
                       const rowSpan = group.rows.length;
@@ -390,7 +380,8 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                         <tr key={row.id || `${groupIndex}-${rowIndex}`} className="odd:bg-slate-950/30 hover:bg-slate-800/50">
                           <td className="border border-slate-700 p-2 font-bold text-white align-middle">{idx}</td>
                           {fields.map((f) => {
-                            if (f.name === 'branch') {
+                            const mergeableKeys = ['branch', 'gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
+                            if (mergeableKeys.includes(f.name)) {
                               if (!isFirst) return null;
                               return <td key={f.name} rowSpan={rowSpan} className="border border-slate-700 p-2 text-cyan-300 font-bold whitespace-pre-wrap align-middle">{String(row[f.name] ?? '-')}</td>;
                             }
@@ -407,22 +398,6 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                         </tr>
                       );
                     })
-                  );
-                  
-                  return (
-                    <React.Fragment>
-                      {renderedRows}
-                      {totals.length > 0 && (
-                        <tr className="bg-amber-900/20 font-black">
-                          <td colSpan={2} className="border border-slate-700 p-2 text-white">المجموع الكلي</td>
-                          {fields.slice(1).map(f => {
-                            const t = totals.find(x => x.key === f.name);
-                            return <td key={f.name} className="border border-slate-700 p-2 text-cyan-300">{t ? t.value.toLocaleString() : '-'}</td>;
-                          })}
-                          {canEdit && <td className="border border-slate-700 p-2"></td>}
-                        </tr>
-                      )}
-                    </React.Fragment>
                   );
                 }
 
@@ -466,7 +441,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                     const anyR = benzeneRows[0];
                     const totalRow = {
                       ...anyR,
-                      product: 'المجموع',
+                      product: 'مجموع البنزين',
                       weeklyQty: benzeneRows.reduce((sum, r) => sum + (Number(r.weeklyQty) || 0), 0),
                       previousWeekQty: benzeneRows.reduce((sum, r) => sum + (Number(r.previousWeekQty) || 0), 0),
                       dailyAverage: benzeneRows.reduce((sum, r) => sum + (Number(r.dailyAverage) || 0), 0),
