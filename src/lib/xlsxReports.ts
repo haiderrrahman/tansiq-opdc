@@ -271,7 +271,15 @@ export async function readReportWorkbook(file: File, fields: XlsxField[]) {
         if (cell.isMerged && cell.master) {
           val = cell.master.value;
         }
-        rowData[colNumber - 1] = safeText(val?.toString());
+        if (val && typeof val === 'object') {
+          if ('result' in val) val = (val as any).result;
+          else if ('richText' in val) val = (val as any).richText.map((t: any) => t.text).join('');
+        }
+        // ExcelJS sometimes returns dates for calculated numbers, just toString them
+        if (val instanceof Date) {
+          val = val.toISOString(); // just in case it's actually a date
+        }
+        rowData[colNumber - 1] = safeText(val?.toString() ?? '');
       });
       tableRows.push(rowData);
     });
