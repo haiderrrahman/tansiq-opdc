@@ -287,10 +287,9 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         }
       }
 
-      // Delete existing records for the current period and division before inserting new ones
+      // Delete existing records for the current period before inserting new ones
       const q = query(
         collection(db, collectionName),
-        where('division', '==', divisionLabel),
         isWeekly 
           ? where('weekId', '==', makeWeekId(selectedMonth, selectedWeek))
           : where('periodMonth', '==', selectedMonth)
