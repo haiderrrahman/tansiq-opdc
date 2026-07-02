@@ -270,7 +270,10 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       for (const recordRow of parsed.rows || []) {
         const payload = emptyPayloadForPeriod();
         fields.forEach((field) => {
-          const idx = header.indexOf(normalizeHeader(field.label));
+          let idx = header.indexOf(normalizeHeader(field.label));
+          if (idx === -1 && field.aliases) {
+            idx = header.findIndex(h => field.aliases!.some(a => normalizeHeader(a) === h));
+          }
           let raw = idx >= 0 ? recordRow[idx] : '';
           if (raw && typeof raw === 'object' && 'richText' in raw) {
             raw = (raw as any).richText.map((t: any) => t.text).join('');
@@ -322,7 +325,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
 
       <div className="no-print bg-slate-900/60 border border-slate-700 rounded-[2rem] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <button type="button" onClick={onBack} className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white"><ArrowRight className="w-5 h-5"/></button>
+          <button type="button" onClick={onBack} className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-black flex items-center gap-2"><ArrowRight className="w-5 h-5"/>رجوع</button>
           <div>
             <h3 className="text-lg lg:text-xl font-black text-white flex items-center gap-2 leading-8"><FileText className="w-5 h-5 text-cyan-400 shrink-0"/>{officialReportTitle}</h3>
             <p className="text-xs font-bold text-cyan-300 mt-1">{divisionLabel} — {periodLabel}</p>

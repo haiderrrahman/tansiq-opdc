@@ -5,6 +5,7 @@ export type ReportField = {
   options?: string[];
   total?: boolean;
   required?: boolean;
+  aliases?: string[];
 };
 
 export type BranchReportConfig = {
@@ -119,8 +120,8 @@ export const BRANCH_REPORTS: BranchReportConfig[] = [
       { name: 'gasOutlets', label: 'عدد منافذ الغاز', type: 'number', total: true },
       { name: 'gasOilOutlets', label: 'عدد منافذ زيت الغاز', type: 'number', total: true },
       { name: 'whiteOilOutlets', label: 'عدد منافذ النفط الأبيض', type: 'number', total: true },
-      { name: 'govStations', label: 'عدد المحطات الحكومي', type: 'number', total: true },
-      { name: 'privateStations', label: 'عدد المحطات الأهلية', type: 'number', total: true },
+      { name: 'govStations', label: 'عدد المحطات الحكومي', type: 'number', total: true, aliases: ['عدد المحطات الحكومية', 'عدد محطات الحكومي', 'عدد محطات الحكومية'] },
+      { name: 'privateStations', label: 'عدد المحطات الأهلية', type: 'number', total: true, aliases: ['عدد محطات الأهلية', 'عدد المحطات الاهلي', 'عدد المحطات الاهلية'] },
       { name: 'product', label: 'المنتوج', type: 'select', options: ['سوبر', 'محسن', 'عادي', 'المجموع', 'نفط أبيض', 'زيت الغاز', 'الغاز السائل'] },
       { name: 'weeklyQty', label: 'الكمية المجهزة أسبوعياً', type: 'number', total: true },
       { name: 'previousWeekQty', label: 'تجهيز الأسبوع السابق', type: 'number', total: true },
