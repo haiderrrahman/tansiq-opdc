@@ -185,22 +185,11 @@ function FuelReportsContent() {
           const rowStyle = isGrandTotal ? 'background:#fef3c7;font-weight:900;' : style;
           
           let rowHtml = `<tr style="${rowStyle}">`;
-          if (bIndex === 0 && rIndex === 0) {
-            rowHtml += `<td rowspan="${divRowSpan}">${printEscape(row.division ?? '')}</td>`;
-          }
-          if (rIndex === 0) {
-            rowHtml += `<td rowspan="${branchRowSpan}">${printEscape(row.branch ?? '')}</td>`;
-          }
+          rowHtml += `<td>${printEscape(row.division ?? '')}</td>`;
+          rowHtml += `<td>${printEscape(row.branch ?? '')}</td>`;
           
-          const mergeableKeys = ['gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
           fields.slice(2).forEach(f => {
-            if (mergeableKeys.includes(f.name)) {
-              if (rIndex === 0) {
-                rowHtml += `<td rowspan="${branchRowSpan}">${printEscape(row[f.name] ?? '')}</td>`;
-              }
-            } else {
-              rowHtml += `<td>${printEscape(row[f.name] ?? '')}</td>`;
-            }
+            rowHtml += `<td>${printEscape(row[f.name] ?? '')}</td>`;
           });
           
           rowHtml += '</tr>';
