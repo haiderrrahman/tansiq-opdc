@@ -76,10 +76,18 @@ function FuelReportsContent() {
       });
       const branchRows = provinces.map((province) => {
         const entries = periodRows.filter((row) => String(row.branch || '').trim() === province);
+        const branchLevelFields = ['gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
         const values: Record<string, any> = {};
         dataFields.forEach((field) => {
-          if (numericKeys.includes(field.name) || field.type === 'number') values[field.name] = entries.reduce((sum, row) => sum + toNumber(row[field.name]), 0);
-          else values[field.name] = Array.from(new Set(entries.map((row) => String(row[field.name] ?? '').trim()).filter(Boolean))).slice(0, 4).join(' / ');
+          if (numericKeys.includes(field.name) || field.type === 'number') {
+            if (report.key === 'weekly_quantities' && branchLevelFields.includes(field.name)) {
+              values[field.name] = entries.length > 0 ? toNumber(entries[0][field.name]) : 0;
+            } else {
+              values[field.name] = entries.reduce((sum, row) => sum + toNumber(row[field.name]), 0);
+            }
+          } else {
+            values[field.name] = Array.from(new Set(entries.map((row) => String(row[field.name] ?? '').trim()).filter(Boolean))).slice(0, 4).join(' / ');
+          }
         });
         return { division: DIVISION_LABELS[prefix], branch: province, count: entries.length, values, entries };
       });

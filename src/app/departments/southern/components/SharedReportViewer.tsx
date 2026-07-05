@@ -225,7 +225,23 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     const validRowsForSum = report.key === 'weekly_quantities' 
       ? rows.filter(r => !String(r.product || '').includes('مجموع')) 
       : rows;
-    return keys.map((key) => ({ key, label: fields.find((f) => f.name === key)?.label || key, value: validRowsForSum.reduce((s, r) => s + toNumber(r[key]), 0) }));
+      
+    const uniqueBranchRowsMap = new Map<string, any>();
+    validRowsForSum.forEach(r => {
+      const b = String(r.branch || '').trim();
+      if (!uniqueBranchRowsMap.has(b)) uniqueBranchRowsMap.set(b, r);
+    });
+    const uniqueBranchRows = Array.from(uniqueBranchRowsMap.values());
+    const branchLevelFields = ['gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
+
+    return keys.map((key) => {
+      const sumRows = (report.key === 'weekly_quantities' && branchLevelFields.includes(key)) ? uniqueBranchRows : validRowsForSum;
+      return { 
+        key, 
+        label: fields.find((f) => f.name === key)?.label || key, 
+        value: sumRows.reduce((s, r) => s + toNumber(r[key]), 0) 
+      };
+    });
   }, [rows, fields, report.totalFields, report.key]);
 
   const exportXls = async (onlyTemplate = false) => {
@@ -484,11 +500,30 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                   });
                 });
 
-                const grandRows = Array.from(grandTotals.values()).sort((a, b) => getProductOrder(a.product) - getProductOrder(b.product));
-                groupedRows.push({ branch: 'المجموع الكلي للشعب', rows: grandRows });
-
                 let globalIndex = 1;
                 const branchLevelFields = ['branch', 'gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
+
+                const branchLevelSums: Record<string, number> = {};
+                branchLevelFields.forEach(f => branchLevelSums[f] = 0);
+                
+                groupedRows.forEach(g => {
+                  if (g.rows.length > 0) {
+                    const firstRow = g.rows[0];
+                    branchLevelFields.forEach(f => {
+                      if (f !== 'branch') {
+                        branchLevelSums[f] += Number(firstRow[f]) || 0;
+                      }
+                    });
+                  }
+                });
+
+                const grandRows = Array.from(grandTotals.values()).sort((a, b) => getProductOrder(a.product) - getProductOrder(b.product));
+                if (grandRows.length > 0) {
+                  branchLevelFields.forEach(f => {
+                    if (f !== 'branch') grandRows[0][f] = branchLevelSums[f];
+                  });
+                }
+                groupedRows.push({ branch: 'المجموع الكلي للشعب', rows: grandRows });
 
                 return groupedRows.map((group, groupIndex) => 
                   group.rows.map((row, rowIndex) => {
