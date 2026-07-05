@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, orderBy, query } from 'firebase/firestore';
-import { BarChart3, Download, FileDown, FileText, Home, Printer, Table2 } from 'lucide-react';
+import { BarChart3, Download, FileDown, FileText, Home, Printer, Table2, ShieldCheck, Droplet, Factory, Zap } from 'lucide-react';
 import Link from 'next/link';
 import { BRANCH_REPORTS, CATEGORY_TITLES, DIVISION_LABELS, DIVISION_PREFIXES, DIVISION_PROVINCES, getCollectionName, type BranchReportConfig, type ReportField } from '@/lib/branchReports';
 import { exportReportXlsx, sanitizeXlsxFileName } from '@/lib/xlsxReports';
@@ -40,6 +40,7 @@ function FuelReportsContent() {
   const [theme, setTheme] = useState('dark');
   const [selectedMonth, setSelectedMonth] = useState(todayMonth());
   const [selectedWeek, setSelectedWeek] = useState(getCurrentWeek());
+  const [weeklyViewMode, setWeeklyViewMode] = useState<'tables' | 'dashboard'>('tables');
   const [records, setRecords] = useState<Record<string, any[]>>({});
 
   useEffect(() => {
@@ -254,7 +255,19 @@ function FuelReportsContent() {
 
           {!activeReport && <ReportCards groupedReports={groupedReports} theme={theme} records={records} selectedMonth={selectedMonth} selectedWeek={selectedWeek} />}
           {activeTotal && !isWeeklyReport(activeTotal.report) && <ReportTotalView item={activeTotal} periodText={periodText} theme={theme} />}
-          {activeTotal && isWeeklyReport(activeTotal.report) && <WeeklyQuantitiesViews records={records} selectedMonth={selectedMonth} selectedWeek={selectedWeek} theme={theme} report={activeTotal.report} periodText={periodText} />}
+          {activeTotal && isWeeklyReport(activeTotal.report) && (
+            <div className="space-y-6">
+              <div className="flex justify-center gap-2 no-print">
+                <button type="button" onClick={() => setWeeklyViewMode('tables')} className={`px-6 py-3 rounded-xl font-black transition-colors ${weeklyViewMode === 'tables' ? 'bg-cyan-600 text-white shadow-lg' : theme === 'dark' ? 'bg-slate-800 text-slate-400 hover:bg-slate-700' : 'bg-white text-slate-500 hover:bg-slate-100'}`}>الموقف التحليلي (جداول)</button>
+                <button type="button" onClick={() => setWeeklyViewMode('dashboard')} className={`px-6 py-3 rounded-xl font-black transition-colors ${weeklyViewMode === 'dashboard' ? 'bg-indigo-600 text-white shadow-lg' : theme === 'dark' ? 'bg-slate-800 text-slate-400 hover:bg-slate-700' : 'bg-white text-slate-500 hover:bg-slate-100'}`}>المؤشرات والنمو (Dashboard)</button>
+              </div>
+              {weeklyViewMode === 'tables' ? (
+                <WeeklyQuantitiesViews records={records} selectedMonth={selectedMonth} selectedWeek={selectedWeek} theme={theme} report={activeTotal.report} periodText={periodText} />
+              ) : (
+                <WeeklyInfographicDashboard records={records} selectedMonth={selectedMonth} selectedWeek={selectedWeek} theme={theme} report={activeTotal.report} periodText={periodText} />
+              )}
+            </div>
+          )}
         </div>
       </div>
     </DashboardLayout>
@@ -744,6 +757,16 @@ function ReportTotalView({ item, periodText, theme }: any) {
                 </React.Fragment>
               );
             })}
+            <tr className={`font-black text-lg ${theme === 'dark' ? 'bg-amber-900/40 text-amber-300' : 'bg-amber-100 text-amber-800'}`}>
+              <td colSpan={2} className="border border-slate-700 p-3">المجموع الكلي للشعب الأربعة</td>
+              <td className="border border-slate-700 p-3">{item.grandCount}</td>
+              {fields.map((f: any) => {
+                const val = item.grandValues[f.name] !== undefined && item.grandValues[f.name] !== '' ? item.grandValues[f.name].toLocaleString() : '-';
+                return (
+                  <td key={f.name} className="border border-slate-700 p-3">{val}</td>
+                );
+              })}
+            </tr>
           </tbody>
         </table>
       </div>
@@ -773,11 +796,303 @@ function ReportCards({ groupedReports, theme, records, selectedMonth, selectedWe
       entryCount += periodRows.length;
     });
 
-    return <Link key={report.key} href={`/departments/fuel-reports?report=${report.key}`} className={`rounded-3xl border p-5 hover:-translate-y-1 transition-all shadow-lg ${theme === 'dark' ? 'bg-slate-950/50 border-slate-700 hover:border-cyan-500/60' : 'bg-slate-50 border-slate-200 hover:border-cyan-400'}`}><div className="flex items-center gap-3"><Table2 className="w-8 h-8 text-cyan-400"/><div><h3 className={`font-black leading-7 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>{report.title}</h3><p className={`text-xs font-bold mt-1 ${entryCount > 0 ? 'text-emerald-500' : 'text-slate-500'}`}>{isWeeklyReport(report) ? 'أسبوعي' : 'شهري'} — {entryCount > 0 ? `تم تسجيل ${entryCount} إدخال` : 'لا توجد إدخالات مسجلة'}</p></div></div></Link>
+    return <Link key={report.key} href={`/departments/fuel-reports?report=${report.key}`} prefetch={true} className={`group p-6 rounded-[2rem] transition-all text-center flex flex-col items-center gap-4 shadow-lg border hover:-translate-y-1 ${theme === 'dark' ? 'bg-[#0a0f1c]/60 border-slate-700/50 hover:bg-cyan-600/10 hover:border-cyan-500/50' : 'bg-white border-slate-200 hover:bg-cyan-50 hover:border-cyan-300'}`}>
+      <div className={`p-4 rounded-2xl border shadow-xl transition-transform duration-200 group-hover:scale-110 ${theme === 'dark' ? 'bg-slate-800 text-cyan-400 border-slate-700' : 'bg-slate-50 text-cyan-600 border-slate-100'}`}>
+        {report.category === 'admin' ? <ShieldCheck className="w-10 h-10" /> : report.category === 'products' ? <Droplet className="w-10 h-10" /> : report.category === 'factories' ? <Factory className="w-10 h-10" /> : <Zap className="w-10 h-10" />}
+      </div>
+      <div>
+        <h3 className={`text-lg font-black leading-snug mt-2 transition-colors ${theme === 'dark' ? 'text-slate-200 group-hover:text-white' : 'text-slate-800 group-hover:text-cyan-900'}`}>{report.title}</h3>
+        <p className={`text-xs font-bold mt-2 px-3 py-1 rounded-full inline-block ${entryCount > 0 ? (theme === 'dark' ? 'bg-emerald-900/30 text-emerald-400' : 'bg-emerald-100 text-emerald-700') : (theme === 'dark' ? 'bg-slate-800 text-slate-400' : 'bg-slate-100 text-slate-500')}`}>
+          {isWeeklyReport(report) ? 'أسبوعي' : 'شهري'} — {entryCount > 0 ? `تم تسجيل ${entryCount} إدخال` : 'لا توجد إدخالات مسجلة'}
+        </p>
+      </div>
+    </Link>;
   })}</div></section>)}</div>;
 }
 
 
 export default function FuelReportsPage() {
   return <Suspense fallback={null}><FuelReportsContent /></Suspense>;
+}
+
+
+
+import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Legend } from 'recharts';
+
+function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, theme, report, periodText }: any) {
+  const allRows = useMemo(() => getWeeklyRows(records, report, selectedMonth, selectedWeek), [records, report, selectedMonth, selectedWeek]);
+
+  // Derived Analytical Data
+  let grandTotalWeekly = 0;
+  let grandTotalPrevious = 0;
+  let grandTotalDaily = 0;
+
+  const branchMap = new Map<string, any>();
+  const branchStationsMap = new Map<string, any>();
+  let totalGovStations = 0;
+  let totalPrivStations = 0;
+
+  allRows.forEach((row: any) => {
+    const branch = String(row.branch || '').trim();
+    const prod = String(row.product || '').trim();
+    const isVirtualTotal = row.id?.startsWith('virtual-total');
+    
+    // Process unique stations per branch
+    if (!branchStationsMap.has(branch) && !isVirtualTotal && branch !== 'المجموع الكلي للشعب') {
+      const gov = Number(row.govStations) || 0;
+      const priv = Number(row.privateStations) || 0;
+      branchStationsMap.set(branch, { gov, priv });
+      totalGovStations += gov;
+      totalPrivStations += priv;
+    }
+
+    if (!prod || isVirtualTotal || row.isGrandTotal) return;
+
+    if (!branchMap.has(branch)) {
+      branchMap.set(branch, { name: branch, division: row.division, weeklyQty: 0, previousQty: 0, dailyAverage: 0 });
+    }
+
+    const bData = branchMap.get(branch);
+    const wQ = Number(row.weeklyQty) || 0;
+    const pQ = Number(row.previousWeekQty) || 0;
+    const dQ = Number(row.dailyAverage) || 0;
+
+    bData.weeklyQty += wQ;
+    bData.previousQty += pQ;
+    bData.dailyAverage += dQ;
+
+    grandTotalWeekly += wQ;
+    grandTotalPrevious += pQ;
+    grandTotalDaily += dQ;
+  });
+
+  const branchList = Array.from(branchMap.values()).filter(b => b.name !== 'المجموع الكلي للشعب');
+  branchList.sort((a, b) => b.weeklyQty - a.weeklyQty);
+
+  const highestBranch = branchList.length > 0 ? branchList[0] : null;
+  const lowestBranch = branchList.length > 0 ? branchList[branchList.length - 1] : null;
+
+  const grandTotalStations = totalGovStations + totalPrivStations;
+
+  const diff = grandTotalWeekly - grandTotalPrevious;
+  const diffPercent = grandTotalPrevious ? ((diff / grandTotalPrevious) * 100).toFixed(1) : 0;
+  const govPct = grandTotalStations > 0 ? (totalGovStations / grandTotalStations * 100) : 0;
+
+  const pieData = [
+    { name: 'حكومية', value: totalGovStations, color: '#3b82f6' },
+    { name: 'أهلية', value: totalPrivStations, color: '#10b981' }
+  ];
+
+  const barData = branchList.slice(0, 10); // Top 10 branches
+
+  const printDashboard = () => {
+    const html = `
+      <!doctype html>
+      <html dir="rtl" lang="ar">
+      <head>
+        <meta charset="utf-8"/>
+        <title>مؤشرات توزيع المنتجات النفطية</title>
+        <style>
+          @page { size: A4 portrait; margin: 0; }
+          body { font-family: 'Arial', sans-serif; margin: 0; padding: 20px; background: #f8fafc; color: #0f172a; }
+          .header { text-align: center; background: #1e3a8a; color: white; padding: 20px; border-radius: 15px; margin-bottom: 20px; }
+          .header h1 { margin: 0; font-size: 24px; }
+          .header p { margin: 5px 0 0; font-size: 16px; color: #bfdbfe; }
+          .grid-3 { display: flex; gap: 20px; margin-bottom: 20px; }
+          .card { flex: 1; background: white; padding: 20px; border-radius: 15px; text-align: center; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); border: 2px solid #e2e8f0; }
+          .card h3 { margin: 0 0 10px; color: #64748b; font-size: 14px; }
+          .card .value { font-size: 28px; font-weight: bold; color: #1e293b; }
+          .card .sub-value { font-size: 14px; color: #10b981; margin-top: 5px; font-weight: bold; }
+          .card .sub-value.negative { color: #ef4444; }
+          .flex-row { display: flex; gap: 20px; margin-bottom: 20px; }
+          .flex-col { flex: 1; display: flex; flex-direction: column; gap: 20px; }
+          .stat-box { background: white; padding: 20px; border-radius: 15px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); border: 2px solid #e2e8f0; }
+          .stat-box .label { font-size: 16px; color: #475569; font-weight: bold; }
+          .stat-box .val { font-size: 24px; font-weight: bold; }
+          .highest { color: #059669; }
+          .lowest { color: #e11d48; }
+          
+          .bar-chart { background: white; padding: 20px; border-radius: 15px; border: 2px solid #e2e8f0; flex: 2; }
+          .bar-title { font-size: 16px; font-weight: bold; text-align: center; margin-bottom: 15px; color: #1e3a8a; }
+          .bar-row { display: flex; align-items: center; margin-bottom: 10px; }
+          .bar-label { width: 120px; font-size: 12px; font-weight: bold; }
+          .bar-wrap { flex: 1; background: #e2e8f0; height: 20px; border-radius: 10px; overflow: hidden; position: relative; }
+          .bar-fill { background: #3b82f6; height: 100%; border-radius: 10px; }
+          .bar-val { font-size: 12px; margin-right: 10px; font-weight: bold; }
+          
+          .pie-chart { background: white; padding: 20px; border-radius: 15px; border: 2px solid #e2e8f0; display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; }
+          .donut { width: 150px; height: 150px; border-radius: 50%; background: conic-gradient(#3b82f6 ${govPct}%, #10b981 0); position: relative; display: flex; align-items: center; justify-content: center; margin-bottom: 15px; }
+          .donut::after { content: ""; width: 90px; height: 90px; border-radius: 50%; background: white; position: absolute; }
+          .donut-text { position: relative; z-index: 10; font-size: 24px; font-weight: bold; color: #1e293b; }
+          .legend { display: flex; gap: 15px; font-size: 14px; font-weight: bold; }
+          .legend span { display: flex; align-items: center; gap: 5px; }
+          .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <h1>مؤشرات توزيع المنتجات النفطية</h1>
+          <p>${periodText} (لجميع المنتجات)</p>
+        </div>
+        
+        <div class="grid-3">
+          <div class="card" style="border-bottom: 5px solid #3b82f6;">
+            <h3>الكمية المجهزة للأسبوع</h3>
+            <div class="value">${grandTotalWeekly.toLocaleString()} لتر</div>
+            <div class="sub-value ${diff < 0 ? 'negative' : ''}" dir="ltr">${diff > 0 ? '+' : ''}${diffPercent}% (${diff.toLocaleString()})</div>
+          </div>
+          <div class="card" style="border-bottom: 5px solid #8b5cf6;">
+            <h3>المعدل اليومي الكلي</h3>
+            <div class="value">${grandTotalDaily.toLocaleString()} لتر</div>
+          </div>
+          <div class="card" style="border-bottom: 5px solid #10b981;">
+            <h3>الكمية للأسبوع السابق</h3>
+            <div class="value">${grandTotalPrevious.toLocaleString()} لتر</div>
+          </div>
+        </div>
+
+        <div class="flex-row">
+          <div class="flex-col">
+            <div class="stat-box" style="border-right: 5px solid #10b981;">
+              <div>
+                <div class="label">أكثر الفروع تجهيزاً</div>
+                <div class="val highest">${highestBranch?.name || '-'}</div>
+              </div>
+              <div style="text-align: left;">
+                <div style="font-size:12px; color:#64748b;">الكمية</div>
+                <div style="font-size:18px; font-weight:bold;">${highestBranch?.weeklyQty?.toLocaleString() || 0}</div>
+              </div>
+            </div>
+            <div class="stat-box" style="border-right: 5px solid #ef4444;">
+              <div>
+                <div class="label">أقل الفروع تجهيزاً</div>
+                <div class="val lowest">${lowestBranch?.name || '-'}</div>
+              </div>
+              <div style="text-align: left;">
+                <div style="font-size:12px; color:#64748b;">الكمية</div>
+                <div style="font-size:18px; font-weight:bold;">${lowestBranch?.weeklyQty?.toLocaleString() || 0}</div>
+              </div>
+            </div>
+          </div>
+          
+          <div class="pie-chart">
+            <div class="bar-title">إجمالي محطات الوقود (${grandTotalStations})</div>
+            <div class="donut">
+              <span class="donut-text">${grandTotalStations}</span>
+            </div>
+            <div class="legend">
+              <span><span class="dot" style="background:#3b82f6;"></span> حكومي (${totalGovStations})</span>
+              <span><span class="dot" style="background:#10b981;"></span> أهلي (${totalPrivStations})</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="bar-chart">
+          <div class="bar-title">أعلى 10 فروع تجهيزاً</div>
+          ${barData.map(b => `
+            <div class="bar-row">
+              <div class="bar-label">${b.name}</div>
+              <div class="bar-wrap">
+                <div class="bar-fill" style="width: ${(b.weeklyQty / (highestBranch?.weeklyQty || 1)) * 100}%;"></div>
+              </div>
+              <div class="bar-val">${b.weeklyQty.toLocaleString()}</div>
+            </div>
+          `).join('')}
+        </div>
+      </body>
+      </html>
+    `;
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed'; iframe.style.right = '0'; iframe.style.bottom = '0'; iframe.style.width = '0'; iframe.style.height = '0'; iframe.style.border = '0';
+    document.body.appendChild(iframe);
+    const doc = iframe.contentWindow?.document;
+    if (doc) {
+      doc.open(); doc.write(html); doc.close();
+      setTimeout(() => { iframe.contentWindow?.focus(); iframe.contentWindow?.print(); setTimeout(() => document.body.removeChild(iframe), 1000); }, 500);
+    }
+  };
+
+  return (
+    <div className="space-y-6 animate-in fade-in zoom-in-95 duration-500">
+      <div className="flex justify-end no-print">
+        <button onClick={printDashboard} className="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-black flex items-center gap-2 shadow-lg transition-colors">
+          <Printer className="w-5 h-5" />
+          طباعة الانفوجرافيك (A4)
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className={`p-6 rounded-[2rem] border shadow-xl ${theme === 'dark' ? 'bg-slate-900/80 border-blue-900/50' : 'bg-white border-blue-200'}`}>
+          <h3 className="text-sm font-bold text-slate-400 mb-2">الكمية المجهزة للأسبوع</h3>
+          <div className={`text-3xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>{grandTotalWeekly.toLocaleString()}</div>
+          <div className={`text-sm font-bold mt-2 flex items-center gap-2 ${diff > 0 ? 'text-emerald-500' : 'text-rose-500'}`} dir="ltr">
+            {diff > 0 ? '+' : ''}{diffPercent}% ({diff.toLocaleString()})
+          </div>
+        </div>
+        <div className={`p-6 rounded-[2rem] border shadow-xl ${theme === 'dark' ? 'bg-slate-900/80 border-purple-900/50' : 'bg-white border-purple-200'}`}>
+          <h3 className="text-sm font-bold text-slate-400 mb-2">المعدل اليومي الكلي</h3>
+          <div className={`text-3xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>{grandTotalDaily.toLocaleString()}</div>
+        </div>
+        <div className={`p-6 rounded-[2rem] border shadow-xl ${theme === 'dark' ? 'bg-slate-900/80 border-emerald-900/50' : 'bg-white border-emerald-200'}`}>
+          <h3 className="text-sm font-bold text-slate-400 mb-2">الكمية للأسبوع السابق</h3>
+          <div className={`text-3xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>{grandTotalPrevious.toLocaleString()}</div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="lg:col-span-1 space-y-6">
+          <div className={`p-6 rounded-[2rem] border shadow-xl flex items-center justify-between ${theme === 'dark' ? 'bg-slate-900/80 border-emerald-900/50' : 'bg-white border-emerald-200'}`}>
+            <div>
+              <p className="text-sm font-bold text-slate-400 mb-1">أكثر الفروع تجهيزاً</p>
+              <p className={`text-2xl font-black ${theme === 'dark' ? 'text-emerald-400' : 'text-emerald-600'}`}>{highestBranch?.name || '-'}</p>
+            </div>
+            <div className="text-left">
+              <p className="text-xs text-slate-500">الكمية</p>
+              <p className="text-xl font-black">{highestBranch?.weeklyQty?.toLocaleString() || 0}</p>
+            </div>
+          </div>
+          <div className={`p-6 rounded-[2rem] border shadow-xl flex items-center justify-between ${theme === 'dark' ? 'bg-slate-900/80 border-rose-900/50' : 'bg-white border-rose-200'}`}>
+            <div>
+              <p className="text-sm font-bold text-slate-400 mb-1">أقل الفروع تجهيزاً</p>
+              <p className={`text-2xl font-black ${theme === 'dark' ? 'text-rose-400' : 'text-rose-600'}`}>{lowestBranch?.name || '-'}</p>
+            </div>
+            <div className="text-left">
+              <p className="text-xs text-slate-500">الكمية</p>
+              <p className="text-xl font-black">{lowestBranch?.weeklyQty?.toLocaleString() || 0}</p>
+            </div>
+          </div>
+          
+          <div className={`p-6 rounded-[2rem] border shadow-xl text-center ${theme === 'dark' ? 'bg-slate-900/80 border-slate-700' : 'bg-white border-slate-200'}`}>
+            <h3 className="text-lg font-black mb-4">إحصائيات المحطات ({grandTotalStations})</h3>
+            <div className="h-48 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie data={pieData} cx="50%" cy="50%" innerRadius={60} outerRadius={80} paddingAngle={5} dataKey="value">
+                    {pieData.map((entry, index) => <Cell key={`cell-${index}`} fill={entry.color} />)}
+                  </Pie>
+                  <Tooltip formatter={(value: any) => value?.toLocaleString() || ''} />
+                  <Legend />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        </div>
+
+        <div className={`lg:col-span-2 p-6 rounded-[2rem] border shadow-xl ${theme === 'dark' ? 'bg-slate-900/80 border-slate-700' : 'bg-white border-slate-200'}`}>
+          <h3 className="text-lg font-black mb-6">أعلى 10 فروع تجهيزاً (لتر)</h3>
+          <div className="h-80 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={barData} layout="vertical" margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke={theme === 'dark' ? '#334155' : '#e2e8f0'} horizontal={false} />
+                <XAxis type="number" tickFormatter={(v) => v.toLocaleString()} stroke={theme === 'dark' ? '#94a3b8' : '#64748b'} />
+                <YAxis dataKey="name" type="category" width={120} stroke={theme === 'dark' ? '#94a3b8' : '#64748b'} tick={{ fill: theme === 'dark' ? '#e2e8f0' : '#1e293b', fontWeight: 'bold' }} />
+                <Tooltip cursor={{ fill: theme === 'dark' ? '#1e293b' : '#f1f5f9' }} formatter={(value: any) => value?.toLocaleString() || ''} />
+                <Bar dataKey="weeklyQty" fill="#3b82f6" radius={[0, 4, 4, 0]} barSize={20} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 }
