@@ -960,6 +960,7 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
       return `
         <div style="page-break-after: always; padding: 20px;">
           <div class="header">
+            <h2 style="margin: 0 0 5px; font-size: 16px; color: #93c5fd;">شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي</h2>
             <h1>مؤشرات توزيع المنتجات النفطية - ${s.groupName}</h1>
             <p>${periodText}</p>
           </div>
