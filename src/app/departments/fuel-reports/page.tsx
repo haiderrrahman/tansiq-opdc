@@ -947,7 +947,15 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
     const govPct = grandTotalStations > 0 ? (totalGovStations / grandTotalStations * 100).toFixed(1) : 0;
 
     // Process branch aggregates
-    const branchList = Array.from(branchMap.values()).filter(b => b.name !== 'المجموع الكلي للشعب');
+    const branchList = Array.from(branchMap.values()).filter(b => b.name !== 'المجموع الكلي للشعب').map(b => {
+      const st = branchStationsMap.get(b.name) || { gov: 0, priv: 0 };
+      return {
+        ...b,
+        branch: b.name,
+        govStations: st.gov,
+        privateStations: st.priv
+      };
+    });
     branchList.sort((a, b) => b.weeklyQty - a.weeklyQty);
     const highestBranch = branchList.length > 0 ? branchList[0] : null;
     const lowestBranch = branchList.length > 0 ? branchList[branchList.length - 1] : null;
@@ -981,6 +989,7 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
         { name: 'أهلية', value: totalPrivStations, color: '#10b981' }
       ],
       barData: branchList.slice(0, 10),
+      branchList,
       activeProducts
     };
   }, [allRows]);
@@ -988,125 +997,47 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
   const activeGroup = PRODUCT_GROUPS[activeGroupIndex];
   const stats = React.useMemo(() => getGroupStats(activeGroup.keys, activeGroup.name), [getGroupStats, activeGroup]);
 
-  const printDashboard = () => {
-    const htmlParts = PRODUCT_GROUPS.map(g => {
+  const printDashboard = async () => {
+    const { buildInfographicPdfHtml } = await import('@/lib/pdfInfographicBuilder');
+    const mockProductsList = PRODUCT_GROUPS.map(g => {
       const s = getGroupStats(g.keys, g.name);
-      if (s.grandTotalWeekly === 0) return ''; // Skip empty pages
+      return {
+        name: s.groupName,
+        totalWeeklyQty: s.grandTotalWeekly,
+        totalDailyAverage: s.grandTotalDaily,
+        totalPreviousWeekQty: s.grandTotalPrevious,
+        branches: s.branchList
+      };
+    });
 
-      return `
-        <div style="page-break-after: always; padding: 20px;">
-          <div class="header">
-            <h2 style="margin: 0 0 5px; font-size: 16px; color: #93c5fd;">شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي</h2>
-            <h1>مؤشرات التوزيع - ${s.groupName}</h1>
-            <p>${periodText}</p>
-          </div>
-          
-          <div class="grid-3">
-            <div class="card" style="border-bottom: 5px solid #3b82f6;">
-              <h3>الكمية المجهزة الكلية</h3>
-              <div class="value">${s.grandTotalWeekly.toLocaleString()} لتر</div>
-              <div class="sub-value ${s.diff < 0 ? 'negative' : ''}" dir="ltr">${s.diff > 0 ? '+' : ''}${s.diffPercent}% (${s.diff.toLocaleString()})</div>
-            </div>
-            <div class="card" style="border-bottom: 5px solid #8b5cf6;">
-              <h3>المعدل اليومي الكلي</h3>
-              <div class="value">${s.grandTotalDaily.toLocaleString()} لتر</div>
-            </div>
-            <div class="card" style="border-bottom: 5px solid #10b981;">
-              <h3>الكمية للأسبوع السابق</h3>
-              <div class="value">${s.grandTotalPrevious.toLocaleString()} لتر</div>
-            </div>
-          </div>
-
-          <div style="display: flex; gap: 20px; margin-bottom: 20px;">
-            <div style="flex: 1; background: white; padding: 15px; border-radius: 15px; border: 2px solid #e2e8f0; display: flex; align-items: center; justify-content: space-around;">
-              <div style="text-align: center;">
-                <div style="font-size: 14px; color: #64748b; font-weight: bold;">أكثر الفروع تجهيزاً</div>
-                <div style="font-size: 20px; font-weight: bold; color: #059669;">${s.highestBranch?.name || '-'} (${s.highestBranch?.weeklyQty?.toLocaleString() || 0})</div>
-              </div>
-              <div style="text-align: center; border-right: 2px solid #e2e8f0; padding-right: 20px;">
-                <div style="font-size: 14px; color: #64748b; font-weight: bold;">أقل الفروع تجهيزاً</div>
-                <div style="font-size: 20px; font-weight: bold; color: #e11d48;">${s.lowestBranch?.name || '-'} (${s.lowestBranch?.weeklyQty?.toLocaleString() || 0})</div>
-              </div>
-            </div>
-            
-            <div style="flex: 1; background: white; padding: 15px; border-radius: 15px; border: 2px solid #e2e8f0; display: flex; align-items: center; justify-content: center; gap: 20px;">
-               <div style="text-align: right;">
-                <div style="font-size: 14px; font-weight: bold; color: #64748b; margin-bottom: 10px;">إحصائيات المحطات (لجميع الفروع)</div>
-                <div style="font-size: 14px; font-weight: bold; color: #3b82f6;">حكومي: ${s.totalGovStations} محطة</div>
-                <div style="font-size: 14px; font-weight: bold; color: #10b981;">أهلي: ${s.totalPrivStations} محطة</div>
-               </div>
-            </div>
-          </div>
-
-          <h2 style="font-size: 18px; color: #1e293b; margin-bottom: 10px; border-bottom: 2px solid #e2e8f0; padding-bottom: 5px;">تفاصيل المنتجات ضمن هذه المجموعة</h2>
-          <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; margin-bottom: 20px;">
-            ${s.activeProducts.map((p: any) => `
-              <div style="background: white; padding: 15px; border-radius: 15px; border: 2px solid #cbd5e1; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px;">
-                  <h4 style="margin: 0; font-size: 16px; color: #0f172a;">${p.name}</h4>
-                  <div style="font-size: 18px; font-weight: bold; color: #1e3a8a;">${p.weeklyQty.toLocaleString()} لتر</div>
-                </div>
-                <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 5px;">
-                  <span style="color: #64748b;">المعدل اليومي: <strong style="color: #0f172a;">${p.dailyAverage.toLocaleString()}</strong></span>
-                  <span style="color: #64748b;">السابق: <strong style="color: #0f172a;">${p.previousQty.toLocaleString()}</strong></span>
-                </div>
-                <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 10px;">
-                  <span style="color: #64748b;">تجهيز حكومي: <strong style="color: #3b82f6;">${p.govQty.toLocaleString()}</strong></span>
-                  <span style="color: #64748b;">تجهيز أهلي: <strong style="color: #10b981;">${p.privQty.toLocaleString()}</strong></span>
-                </div>
-                <div style="background: #f8fafc; padding: 8px; border-radius: 8px; font-size: 11px;">
-                  <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-                    <span style="color: #059669; font-weight: bold;">أعلى: ${p.highestBranch?.name || '-'}</span>
-                    <span>${p.highestBranch?.weeklyQty?.toLocaleString() || 0}</span>
-                  </div>
-                  <div style="display: flex; justify-content: space-between;">
-                    <span style="color: #e11d48; font-weight: bold;">أقل: ${p.lowestBranch?.name || '-'}</span>
-                    <span>${p.lowestBranch?.weeklyQty?.toLocaleString() || 0}</span>
-                  </div>
-                </div>
-              </div>
-            `).join('')}
-          </div>
-
-        </div>
-      `;
-    }).join('');
-
-    const html = `
-      <!doctype html>
-      <html dir="rtl" lang="ar">
-      <head>
-        <meta charset="utf-8"/>
-        <title>مؤشرات التوزيع</title>
-        <style>
-          @page { size: A4 portrait; margin: 0; }
-          body { font-family: 'Arial', sans-serif; margin: 0; background: #f8fafc; color: #0f172a; }
-          .header { text-align: center; background: #1e3a8a; color: white; padding: 20px; border-radius: 15px; margin-bottom: 20px; }
-          .header h1 { margin: 0; font-size: 24px; }
-          .header p { margin: 5px 0 0; font-size: 16px; color: #bfdbfe; }
-          .grid-3 { display: flex; gap: 20px; margin-bottom: 20px; }
-          .card { flex: 1; background: white; padding: 15px; border-radius: 15px; text-align: center; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); border: 2px solid #e2e8f0; }
-          .card h3 { margin: 0 0 5px; color: #64748b; font-size: 12px; }
-          .card .value { font-size: 20px; font-weight: bold; color: #1e293b; }
-          .card .sub-value { font-size: 12px; color: #10b981; margin-top: 2px; font-weight: bold; }
-          .card .sub-value.negative { color: #ef4444; }
-          .donut { border-radius: 50%; position: relative; display: flex; align-items: center; justify-content: center; }
-          .donut::after { content: ""; width: 60%; height: 60%; border-radius: 50%; background: white; position: absolute; }
-          .donut-text { position: relative; z-index: 10; font-weight: bold; color: #1e293b; }
-        </style>
-      </head>
-      <body>
-        ${htmlParts}
-      </body>
-      </html>
-    `;
+    const html = buildInfographicPdfHtml(mockProductsList, periodText);
     const iframe = document.createElement('iframe');
-    iframe.style.position = 'fixed'; iframe.style.right = '0'; iframe.style.bottom = '0'; iframe.style.width = '0'; iframe.style.height = '0'; iframe.style.border = '0';
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
     document.body.appendChild(iframe);
+    
     const doc = iframe.contentWindow?.document;
     if (doc) {
-      doc.open(); doc.write(html); doc.close();
-      setTimeout(() => { iframe.contentWindow?.focus(); iframe.contentWindow?.print(); setTimeout(() => document.body.removeChild(iframe), 1000); }, 500);
+      doc.open();
+      doc.write(html);
+      doc.close();
+      setTimeout(() => {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+        setTimeout(() => document.body.removeChild(iframe), 1000);
+      }, 500);
+    } else {
+      const w = window.open('', '_blank');
+      if (w) {
+        w.document.open();
+        w.document.write(html);
+        w.document.write('<script>window.print(); window.onafterprint=function(){window.close();};<\\/script>');
+        w.document.close();
+      }
     }
   };
 
