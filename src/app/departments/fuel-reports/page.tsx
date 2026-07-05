@@ -435,6 +435,8 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
       whiteOilOutlets: Number(row.whiteOilOutlets) || 0,
       govStations: Number(row.govStations) || 0,
       privateStations: Number(row.privateStations) || 0,
+      govWeeklyQty: Number(row.govWeeklyQty) || 0,
+      privateWeeklyQty: Number(row.privateWeeklyQty) || 0,
       weeklyQty,
       dailyAverage,
       previousWeekQty,
@@ -542,199 +544,20 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
           </div>
           <div className="flex items-center gap-3 no-print">
             <button
-              onClick={() => {
-                const productGroups: { title: string, products: any[] }[] = [];
-                const benzeneProducts = productsList.filter(p => p.name.includes('بنزين'));
-                const otherProducts = productsList.filter(p => !p.name.includes('بنزين'));
-
-                if (benzeneProducts.length > 0) {
-                  productGroups.push({
-                    title: 'البنزين بأنواعه (محسن، سوبر، عادي، ممتاز)',
-                    products: benzeneProducts
-                  });
-                }
-                otherProducts.forEach(p => {
-                  productGroups.push({
-                    title: p.name,
-                    products: [p]
-                  });
-                });
-
-                const htmlParts: string[] = [];
-
-                productGroups.forEach(group => {
-                  htmlParts.push(`<div class="page">
-                    <div class="header">
-                      <h2 style="font-size: 16px; margin: 0 0 5px; color: #93c5fd;">شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي</h2>
-                      <h1>الموقف التحليلي التفصيلي - ${group.title}</h1>
-                      <p>${periodText}</p>
-                    </div>
-                  `);
-
-                  group.products.forEach(prod => {
-                    let totalGov = 0, totalPriv = 0, totalStations = 0;
-                    prod.branches.forEach((b: any) => {
-                      totalGov += b.govStations;
-                      totalPriv += b.privateStations;
-                      totalStations += b.govStations + b.privateStations;
-                    });
-
-                    const sortedByStations = [...prod.branches].sort((a: any, b: any) => (b.govStations + b.privateStations) - (a.govStations + a.privateStations));
-                    const highestStations = sortedByStations.length > 0 ? sortedByStations[0] : null;
-                    const lowestStations = sortedByStations.length > 0 ? sortedByStations[sortedByStations.length - 1] : null;
-
-                    const diffT = prod.totalWeeklyQty - prod.totalPreviousWeekQty;
-                    const diffPct = prod.totalPreviousWeekQty ? ((diffT / prod.totalPreviousWeekQty) * 100).toFixed(1) : 0;
-                    const diffColor = diffT > 0 ? 'positive' : (diffT < 0 ? 'negative' : '');
-                    const diffSign = diffT > 0 ? '+' : '';
-
-                    htmlParts.push(`
-                      <div class="product-section">
-                        <div class="product-title">${prod.name}</div>
-                        
-                        <div class="cards-grid">
-                          <div class="card">
-                            <div class="card-icon">📊</div>
-                            <div class="card-title">إجمالي التجهيز الأسبوعي</div>
-                            <div class="card-value" style="color: #1d4ed8;">${prod.totalWeeklyQty.toLocaleString()} لتر</div>
-                            <div class="card-sub ${diffColor}">${diffSign}${diffT.toLocaleString()} (${diffSign}${diffPct}%) عن السابق</div>
-                          </div>
-                          <div class="card">
-                            <div class="card-icon">📈</div>
-                            <div class="card-title">المعدل اليومي الكلي</div>
-                            <div class="card-value" style="color: #059669;">${prod.totalDailyAverage.toLocaleString()} لتر</div>
-                            <div class="card-sub" style="color: #64748b;">السابق: ${prod.totalPreviousWeekQty.toLocaleString()}</div>
-                          </div>
-                          <div class="card">
-                            <div class="card-icon">🏆</div>
-                            <div class="card-title">أعلى الفروع وأقلها تجهيزاً</div>
-                            <div class="data-row" style="margin-top: 5px;">
-                              <span class="data-label" style="color: #059669; font-weight: bold;">أعلى: ${prod.highestBranch?.name || '-'}</span>
-                              <span class="data-value">${prod.highestBranch?.weeklyQty?.toLocaleString() || 0}</span>
-                            </div>
-                            <div class="data-row">
-                              <span class="data-label" style="color: #e11d48; font-weight: bold;">أقل: ${prod.lowestBranch?.name || '-'}</span>
-                              <span class="data-value">${prod.lowestBranch?.weeklyQty?.toLocaleString() || 0}</span>
-                            </div>
-                          </div>
-                          <div class="card">
-                            <div class="card-icon">⛽</div>
-                            <div class="card-title">إحصائيات المحطات (كلي: ${totalStations})</div>
-                            <div class="data-row" style="margin-top: 5px;">
-                              <span class="data-label" style="color: #3b82f6; font-weight: bold;">حكومي: ${totalGov}</span>
-                              <span class="data-label" style="color: #10b981; font-weight: bold;">أهلي: ${totalPriv}</span>
-                            </div>
-                            <div class="data-row" style="font-size: 10px; margin-top: 5px;">
-                              <span class="data-label">أعلى محطات: ${highestStations?.branch || '-'} (${highestStations ? highestStations.govStations + highestStations.privateStations : 0})</span>
-                            </div>
-                            <div class="data-row" style="font-size: 10px;">
-                              <span class="data-label">أقل محطات: ${lowestStations?.branch || '-'} (${lowestStations ? lowestStations.govStations + lowestStations.privateStations : 0})</span>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div class="branches-grid">
-                    `);
-
-                    prod.branches.forEach((b: any) => {
-                      const bDiff = b.weeklyQty - b.previousWeekQty;
-                      const bDiffColor = bDiff > 0 ? '#059669' : (bDiff < 0 ? '#e11d48' : '#64748b');
-                      const bDiffSign = bDiff > 0 ? '+' : '';
-                      const bTotalStations = b.govStations + b.privateStations;
-                      const govPct = bTotalStations ? (b.govStations / bTotalStations) * 100 : 0;
-
-                      htmlParts.push(`
-                          <div class="branch-card">
-                            <div class="branch-header">
-                              <div class="branch-name">${b.branch}</div>
-                              <div class="branch-div">${b.division}</div>
-                            </div>
-                            <div class="data-row">
-                              <span class="data-label">المجهزة:</span>
-                              <span class="data-value" style="color: #1d4ed8;">${b.weeklyQty.toLocaleString()}</span>
-                            </div>
-                            <div class="data-row">
-                              <span class="data-label">السابق:</span>
-                              <span class="data-value">${b.previousWeekQty.toLocaleString()}</span>
-                            </div>
-                            <div class="data-row">
-                              <span class="data-label">المعدل:</span>
-                              <span class="data-value">${b.dailyAverage.toLocaleString()}</span>
-                            </div>
-                            <div class="data-row" style="margin-top: 4px; padding-top: 4px; border-top: 1px dashed #e2e8f0;">
-                              <span class="data-label font-bold" style="font-weight:bold;">الفرق:</span>
-                              <span class="data-diff" style="color: ${bDiffColor}; font-weight:900;">${bDiffSign}${bDiff.toLocaleString()}</span>
-                            </div>
-                            <div style="margin-top: 6px; padding-top: 6px; border-top: 1px solid #e2e8f0;">
-                              <div class="data-row" style="font-size: 10px;">
-                                <span class="data-label">محطات (${bTotalStations}):</span>
-                                <span class="data-value"><span style="color: #3b82f6;">${b.govStations}ح</span> | <span style="color: #10b981;">${b.privateStations}أ</span></span>
-                              </div>
-                              <div class="stations-bar">
-                                <div class="stations-gov" style="width: ${govPct}%"></div>
-                                <div class="stations-priv" style="flex: 1"></div>
-                              </div>
-                            </div>
-                          </div>
-                      `);
-                    });
-
-                    htmlParts.push(`
-                        </div>
-                      </div>
-                    `);
-                  });
-
-                  htmlParts.push(`</div>`);
-                });
-
-                const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"/><title>الموقف التحليلي الإنفوجرافيك</title><style>
-                  @page { size: A4 landscape; margin: 10mm; }
-                  @media print {
-                    .page { page-break-after: always; }
-                    .branch-card { break-inside: avoid; }
-                    .product-title { break-after: avoid; }
-                    .cards-grid { break-inside: avoid; }
-                    .header { break-inside: avoid; }
-                  }
-                  body { font-family: 'Arial', sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-                  .page { width: 100%; box-sizing: border-box; }
-                  .header { text-align: center; background: linear-gradient(135deg, #1e3a8a, #312e81); color: white; padding: 20px; border-radius: 16px; margin-bottom: 20px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
-                  .header h1 { margin: 0; font-size: 24px; font-weight: 900; text-shadow: 0 2px 4px rgba(0,0,0,0.3); }
-                  .header p { margin: 5px 0 0; font-size: 14px; color: #bfdbfe; }
-                  .product-section { margin-bottom: 30px; }
-                  .product-title { font-size: 20px; color: #1e293b; border-bottom: 3px solid #3b82f6; padding-bottom: 5px; margin-bottom: 15px; font-weight: 900; }
-                  .cards-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; margin-bottom: 20px; }
-                  .card { background: white; border-radius: 12px; padding: 15px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); border: 1px solid #e2e8f0; text-align: center; position: relative; overflow: hidden; }
-                  .card-icon { position: absolute; top: -5px; right: -5px; opacity: 0.1; font-size: 60px; }
-                  .card-title { font-size: 12px; color: #64748b; font-weight: bold; margin-bottom: 5px; }
-                  .card-value { font-size: 20px; font-weight: 900; color: #0f172a; }
-                  .card-sub { font-size: 11px; font-weight: bold; margin-top: 5px; }
-                  .card-sub.positive { color: #059669; }
-                  .card-sub.negative { color: #e11d48; }
-                  .branches-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
-                  .branch-card { background: white; border-radius: 10px; padding: 10px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); border: 1px solid #e2e8f0; font-size: 11px; }
-                  .branch-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #f1f5f9; padding-bottom: 5px; margin-bottom: 5px; }
-                  .branch-name { font-size: 14px; font-weight: 900; color: #1d4ed8; }
-                  .branch-div { background: #e0e7ff; color: #3730a3; padding: 2px 6px; border-radius: 10px; font-size: 9px; font-weight: bold; }
-                  .data-row { display: flex; justify-content: space-between; margin-bottom: 3px; align-items: center; }
-                  .data-label { color: #64748b; }
-                  .data-value { font-weight: bold; color: #0f172a; }
-                  .data-diff { font-weight: 900; }
-                  .stations-bar { display: flex; height: 6px; border-radius: 3px; overflow: hidden; margin-top: 5px; background: #e2e8f0; }
-                  .stations-gov { background: #3b82f6; }
-                  .stations-priv { background: #10b981; }
-                </style></head><body>${htmlParts.join('')}</body></html>`;
+              onClick={async () => {
+                const { generateInfographicPdf } = await import('@/lib/generateInfographicPdf');
+                const html = generateInfographicPdf(productsList, periodText);
                 const iframe = document.createElement('iframe');
                 iframe.style.position = 'fixed'; iframe.style.right = '0'; iframe.style.bottom = '0'; iframe.style.width = '0'; iframe.style.height = '0'; iframe.style.border = '0';
                 document.body.appendChild(iframe);
                 const doc = iframe.contentWindow?.document;
                 if (doc) {
                   doc.open(); doc.write(html); doc.close();
-                  setTimeout(() => { iframe.contentWindow?.focus(); iframe.contentWindow?.print(); setTimeout(() => document.body.removeChild(iframe), 1000); }, 500);
+                  // The print script is injected into the HTML directly in generateInfographicPdf
+                  setTimeout(() => document.body.removeChild(iframe), 3000);
                 } else {
                   const w = window.open('', '_blank');
-                  if (w) { w.document.open(); w.document.write(html); w.document.write('<script>window.print(); window.onafterprint=function(){window.close();};<\\/script>'); w.document.close(); }
+                  if (w) { w.document.open(); w.document.write(html); w.document.close(); }
                 }
               }}
               className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-black text-sm flex items-center gap-2 shadow-lg transition-colors"
