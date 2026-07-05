@@ -340,6 +340,20 @@ const getWeeklyRows = (records: any, report: any, selectedMonth: string, selecte
     return getProductOrder(a.product) - getProductOrder(b.product);
   });
 
+  let totalGasOutlets = 0;
+  let totalGasOilOutlets = 0;
+  let totalWhiteOilOutlets = 0;
+  let totalGovStations = 0;
+  let totalPrivStations = 0;
+
+  branchRowsMap.forEach((rows) => {
+    totalGasOutlets += Math.max(0, ...rows.map(r => Number(r.gasOutlets) || 0));
+    totalGasOilOutlets += Math.max(0, ...rows.map(r => Number(r.gasOilOutlets) || 0));
+    totalWhiteOilOutlets += Math.max(0, ...rows.map(r => Number(r.whiteOilOutlets) || 0));
+    totalGovStations += Math.max(0, ...rows.map(r => Number(r.govStations) || 0));
+    totalPrivStations += Math.max(0, ...rows.map(r => Number(r.privateStations) || 0));
+  });
+
   const grandTotals = new Map<string, any>();
   allRows.forEach(r => {
     const prod = String(r.product || '').trim();
@@ -348,6 +362,11 @@ const getWeeklyRows = (records: any, report: any, selectedMonth: string, selecte
         division: 'المجموع الكلي',
         branch: 'المجموع الكلي للشعب',
         product: prod,
+        gasOutlets: totalGasOutlets,
+        gasOilOutlets: totalGasOilOutlets,
+        whiteOilOutlets: totalWhiteOilOutlets,
+        govStations: totalGovStations,
+        privateStations: totalPrivStations,
         weeklyQty: 0,
         previousWeekQty: 0,
         dailyAverage: 0,
