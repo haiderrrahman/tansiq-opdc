@@ -819,82 +819,187 @@ export default function FuelReportsPage() {
 
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Legend } from 'recharts';
 
+const PRODUCT_GROUPS = [
+  { name: 'البنزين بأنواعه (محسن، سوبر، عادي، ممتاز)', keys: ['بنزين سوبر', 'بنزين محسن', 'بنزين عادي', 'بنزين ممتاز'] },
+  { name: 'النفط الأبيض', keys: ['نفط أبيض', 'نفط ابيض'] },
+  { name: 'زيت الغاز', keys: ['زيت الغاز'] },
+  { name: 'الغاز السائل', keys: ['الغاز السائل', '(LPG) غاز سائل'] }
+];
+
 function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, theme, report, periodText }: any) {
-  const allRows = useMemo(() => getWeeklyRows(records, report, selectedMonth, selectedWeek), [records, report, selectedMonth, selectedWeek]);
+  const allRows = React.useMemo(() => getWeeklyRows(records, report, selectedMonth, selectedWeek), [records, report, selectedMonth, selectedWeek]);
+  const [activeGroupIndex, setActiveGroupIndex] = React.useState(0);
 
-  // Derived Analytical Data
-  let grandTotalWeekly = 0;
-  let grandTotalPrevious = 0;
-  let grandTotalDaily = 0;
+  const getGroupStats = React.useCallback((groupKeys: string[], groupName: string) => {
+    let grandTotalWeekly = 0;
+    let grandTotalPrevious = 0;
+    let grandTotalDaily = 0;
 
-  const branchMap = new Map<string, any>();
-  const branchStationsMap = new Map<string, any>();
-  let totalGovStations = 0;
-  let totalPrivStations = 0;
+    const branchMap = new Map<string, any>();
+    const branchStationsMap = new Map<string, any>();
+    let totalGovStations = 0;
+    let totalPrivStations = 0;
 
-  allRows.forEach((row: any) => {
-    const branch = String(row.branch || '').trim();
-    const prod = String(row.product || '').trim();
-    const isVirtualTotal = row.id?.startsWith('virtual-total');
-    
-    // Process unique stations per branch
-    if (!branchStationsMap.has(branch) && !isVirtualTotal && branch !== 'المجموع الكلي للشعب') {
-      const gov = Number(row.govStations) || 0;
-      const priv = Number(row.privateStations) || 0;
-      branchStationsMap.set(branch, { gov, priv });
-      totalGovStations += gov;
-      totalPrivStations += priv;
-    }
+    allRows.forEach((row: any) => {
+      const branch = String(row.branch || '').trim();
+      const prod = String(row.product || '').trim();
+      const isVirtualTotal = row.id?.startsWith('virtual-total');
+      
+      if (!branchStationsMap.has(branch) && !isVirtualTotal && branch !== 'المجموع الكلي للشعب') {
+        const gov = Number(row.govStations) || 0;
+        const priv = Number(row.privateStations) || 0;
+        branchStationsMap.set(branch, { gov, priv });
+        totalGovStations += gov;
+        totalPrivStations += priv;
+      }
 
-    if (!prod || isVirtualTotal || row.isGrandTotal) return;
+      if (!prod || isVirtualTotal || row.isGrandTotal) return;
+      if (!groupKeys.includes(prod)) return; // Filter by product group
 
-    if (!branchMap.has(branch)) {
-      branchMap.set(branch, { name: branch, division: row.division, weeklyQty: 0, previousQty: 0, dailyAverage: 0 });
-    }
+      if (!branchMap.has(branch)) {
+        branchMap.set(branch, { name: branch, division: row.division, weeklyQty: 0, previousQty: 0, dailyAverage: 0 });
+      }
 
-    const bData = branchMap.get(branch);
-    const wQ = Number(row.weeklyQty) || 0;
-    const pQ = Number(row.previousWeekQty) || 0;
-    const dQ = Number(row.dailyAverage) || 0;
+      const bData = branchMap.get(branch);
+      const wQ = Number(row.weeklyQty) || 0;
+      const pQ = Number(row.previousWeekQty) || 0;
+      const dQ = Number(row.dailyAverage) || 0;
 
-    bData.weeklyQty += wQ;
-    bData.previousQty += pQ;
-    bData.dailyAverage += dQ;
+      bData.weeklyQty += wQ;
+      bData.previousQty += pQ;
+      bData.dailyAverage += dQ;
 
-    grandTotalWeekly += wQ;
-    grandTotalPrevious += pQ;
-    grandTotalDaily += dQ;
-  });
+      grandTotalWeekly += wQ;
+      grandTotalPrevious += pQ;
+      grandTotalDaily += dQ;
+    });
 
-  const branchList = Array.from(branchMap.values()).filter(b => b.name !== 'المجموع الكلي للشعب');
-  branchList.sort((a, b) => b.weeklyQty - a.weeklyQty);
+    const branchList = Array.from(branchMap.values()).filter(b => b.name !== 'المجموع الكلي للشعب');
+    branchList.sort((a, b) => b.weeklyQty - a.weeklyQty);
 
-  const highestBranch = branchList.length > 0 ? branchList[0] : null;
-  const lowestBranch = branchList.length > 0 ? branchList[branchList.length - 1] : null;
+    const highestBranch = branchList.length > 0 ? branchList[0] : null;
+    const lowestBranch = branchList.length > 0 ? branchList[branchList.length - 1] : null;
 
-  const grandTotalStations = totalGovStations + totalPrivStations;
+    const grandTotalStations = totalGovStations + totalPrivStations;
+    const diff = grandTotalWeekly - grandTotalPrevious;
+    const diffPercent = grandTotalPrevious ? ((diff / grandTotalPrevious) * 100).toFixed(1) : 0;
+    const govPct = grandTotalStations > 0 ? (totalGovStations / grandTotalStations * 100) : 0;
 
-  const diff = grandTotalWeekly - grandTotalPrevious;
-  const diffPercent = grandTotalPrevious ? ((diff / grandTotalPrevious) * 100).toFixed(1) : 0;
-  const govPct = grandTotalStations > 0 ? (totalGovStations / grandTotalStations * 100) : 0;
+    const pieData = [
+      { name: 'حكومية', value: totalGovStations, color: '#3b82f6' },
+      { name: 'أهلية', value: totalPrivStations, color: '#10b981' }
+    ];
 
-  const pieData = [
-    { name: 'حكومية', value: totalGovStations, color: '#3b82f6' },
-    { name: 'أهلية', value: totalPrivStations, color: '#10b981' }
-  ];
+    const barData = branchList.slice(0, 10);
 
-  const barData = branchList.slice(0, 10); // Top 10 branches
+    return {
+      groupName,
+      grandTotalWeekly,
+      grandTotalPrevious,
+      grandTotalDaily,
+      highestBranch,
+      lowestBranch,
+      grandTotalStations,
+      totalGovStations,
+      totalPrivStations,
+      diff,
+      diffPercent,
+      govPct,
+      pieData,
+      barData
+    };
+  }, [allRows]);
+
+  const activeGroup = PRODUCT_GROUPS[activeGroupIndex];
+  const stats = React.useMemo(() => getGroupStats(activeGroup.keys, activeGroup.name), [getGroupStats, activeGroup]);
 
   const printDashboard = () => {
+    const htmlParts = PRODUCT_GROUPS.map(g => {
+      const s = getGroupStats(g.keys, g.name);
+      return `
+        <div style="page-break-after: always; padding: 20px;">
+          <div class="header">
+            <h1>مؤشرات توزيع المنتجات النفطية - ${s.groupName}</h1>
+            <p>${periodText}</p>
+          </div>
+          
+          <div class="grid-3">
+            <div class="card" style="border-bottom: 5px solid #3b82f6;">
+              <h3>الكمية المجهزة للأسبوع</h3>
+              <div class="value">${s.grandTotalWeekly.toLocaleString()} لتر</div>
+              <div class="sub-value ${s.diff < 0 ? 'negative' : ''}" dir="ltr">${s.diff > 0 ? '+' : ''}${s.diffPercent}% (${s.diff.toLocaleString()})</div>
+            </div>
+            <div class="card" style="border-bottom: 5px solid #8b5cf6;">
+              <h3>المعدل اليومي الكلي</h3>
+              <div class="value">${s.grandTotalDaily.toLocaleString()} لتر</div>
+            </div>
+            <div class="card" style="border-bottom: 5px solid #10b981;">
+              <h3>الكمية للأسبوع السابق</h3>
+              <div class="value">${s.grandTotalPrevious.toLocaleString()} لتر</div>
+            </div>
+          </div>
+
+          <div class="flex-row">
+            <div class="flex-col">
+              <div class="stat-box" style="border-right: 5px solid #10b981;">
+                <div>
+                  <div class="label">أكثر الفروع تجهيزاً</div>
+                  <div class="val highest">${s.highestBranch?.name || '-'}</div>
+                </div>
+                <div style="text-align: left;">
+                  <div style="font-size:12px; color:#64748b;">الكمية</div>
+                  <div style="font-size:18px; font-weight:bold;">${s.highestBranch?.weeklyQty?.toLocaleString() || 0}</div>
+                </div>
+              </div>
+              <div class="stat-box" style="border-right: 5px solid #ef4444;">
+                <div>
+                  <div class="label">أقل الفروع تجهيزاً</div>
+                  <div class="val lowest">${s.lowestBranch?.name || '-'}</div>
+                </div>
+                <div style="text-align: left;">
+                  <div style="font-size:12px; color:#64748b;">الكمية</div>
+                  <div style="font-size:18px; font-weight:bold;">${s.lowestBranch?.weeklyQty?.toLocaleString() || 0}</div>
+                </div>
+              </div>
+            </div>
+            
+            <div class="pie-chart">
+              <div class="bar-title">إجمالي محطات الوقود (${s.grandTotalStations})</div>
+              <div class="donut" style="background: conic-gradient(#3b82f6 ${s.govPct}%, #10b981 0);">
+                <span class="donut-text">${s.grandTotalStations}</span>
+              </div>
+              <div class="legend">
+                <span><span class="dot" style="background:#3b82f6;"></span> حكومي (${s.totalGovStations})</span>
+                <span><span class="dot" style="background:#10b981;"></span> أهلي (${s.totalPrivStations})</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="bar-chart">
+            <div class="bar-title">أعلى 10 فروع تجهيزاً</div>
+            ${s.barData.map(b => `
+              <div class="bar-row">
+                <div class="bar-label">${b.name}</div>
+                <div class="bar-wrap">
+                  <div class="bar-fill" style="width: ${(b.weeklyQty / (s.highestBranch?.weeklyQty || 1)) * 100}%;"></div>
+                </div>
+                <div class="bar-val">${b.weeklyQty.toLocaleString()}</div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }).join('');
+
     const html = `
       <!doctype html>
       <html dir="rtl" lang="ar">
       <head>
         <meta charset="utf-8"/>
-        <title>مؤشرات توزيع المنتجات النفطية</title>
+        <title>مؤشرات التوزيع</title>
         <style>
           @page { size: A4 portrait; margin: 0; }
-          body { font-family: 'Arial', sans-serif; margin: 0; padding: 20px; background: #f8fafc; color: #0f172a; }
+          body { font-family: 'Arial', sans-serif; margin: 0; background: #f8fafc; color: #0f172a; }
           .header { text-align: center; background: #1e3a8a; color: white; padding: 20px; border-radius: 15px; margin-bottom: 20px; }
           .header h1 { margin: 0; font-size: 24px; }
           .header p { margin: 5px 0 0; font-size: 16px; color: #bfdbfe; }
@@ -921,7 +1026,7 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
           .bar-val { font-size: 12px; margin-right: 10px; font-weight: bold; }
           
           .pie-chart { background: white; padding: 20px; border-radius: 15px; border: 2px solid #e2e8f0; display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; }
-          .donut { width: 150px; height: 150px; border-radius: 50%; background: conic-gradient(#3b82f6 ${govPct}%, #10b981 0); position: relative; display: flex; align-items: center; justify-content: center; margin-bottom: 15px; }
+          .donut { width: 150px; height: 150px; border-radius: 50%; position: relative; display: flex; align-items: center; justify-content: center; margin-bottom: 15px; }
           .donut::after { content: ""; width: 90px; height: 90px; border-radius: 50%; background: white; position: absolute; }
           .donut-text { position: relative; z-index: 10; font-size: 24px; font-weight: bold; color: #1e293b; }
           .legend { display: flex; gap: 15px; font-size: 14px; font-weight: bold; }
@@ -930,75 +1035,7 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
         </style>
       </head>
       <body>
-        <div class="header">
-          <h1>مؤشرات توزيع المنتجات النفطية</h1>
-          <p>${periodText} (لجميع المنتجات)</p>
-        </div>
-        
-        <div class="grid-3">
-          <div class="card" style="border-bottom: 5px solid #3b82f6;">
-            <h3>الكمية المجهزة للأسبوع</h3>
-            <div class="value">${grandTotalWeekly.toLocaleString()} لتر</div>
-            <div class="sub-value ${diff < 0 ? 'negative' : ''}" dir="ltr">${diff > 0 ? '+' : ''}${diffPercent}% (${diff.toLocaleString()})</div>
-          </div>
-          <div class="card" style="border-bottom: 5px solid #8b5cf6;">
-            <h3>المعدل اليومي الكلي</h3>
-            <div class="value">${grandTotalDaily.toLocaleString()} لتر</div>
-          </div>
-          <div class="card" style="border-bottom: 5px solid #10b981;">
-            <h3>الكمية للأسبوع السابق</h3>
-            <div class="value">${grandTotalPrevious.toLocaleString()} لتر</div>
-          </div>
-        </div>
-
-        <div class="flex-row">
-          <div class="flex-col">
-            <div class="stat-box" style="border-right: 5px solid #10b981;">
-              <div>
-                <div class="label">أكثر الفروع تجهيزاً</div>
-                <div class="val highest">${highestBranch?.name || '-'}</div>
-              </div>
-              <div style="text-align: left;">
-                <div style="font-size:12px; color:#64748b;">الكمية</div>
-                <div style="font-size:18px; font-weight:bold;">${highestBranch?.weeklyQty?.toLocaleString() || 0}</div>
-              </div>
-            </div>
-            <div class="stat-box" style="border-right: 5px solid #ef4444;">
-              <div>
-                <div class="label">أقل الفروع تجهيزاً</div>
-                <div class="val lowest">${lowestBranch?.name || '-'}</div>
-              </div>
-              <div style="text-align: left;">
-                <div style="font-size:12px; color:#64748b;">الكمية</div>
-                <div style="font-size:18px; font-weight:bold;">${lowestBranch?.weeklyQty?.toLocaleString() || 0}</div>
-              </div>
-            </div>
-          </div>
-          
-          <div class="pie-chart">
-            <div class="bar-title">إجمالي محطات الوقود (${grandTotalStations})</div>
-            <div class="donut">
-              <span class="donut-text">${grandTotalStations}</span>
-            </div>
-            <div class="legend">
-              <span><span class="dot" style="background:#3b82f6;"></span> حكومي (${totalGovStations})</span>
-              <span><span class="dot" style="background:#10b981;"></span> أهلي (${totalPrivStations})</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="bar-chart">
-          <div class="bar-title">أعلى 10 فروع تجهيزاً</div>
-          ${barData.map(b => `
-            <div class="bar-row">
-              <div class="bar-label">${b.name}</div>
-              <div class="bar-wrap">
-                <div class="bar-fill" style="width: ${(b.weeklyQty / (highestBranch?.weeklyQty || 1)) * 100}%;"></div>
-              </div>
-              <div class="bar-val">${b.weeklyQty.toLocaleString()}</div>
-            </div>
-          `).join('')}
-        </div>
+        ${htmlParts}
       </body>
       </html>
     `;
@@ -1014,28 +1051,39 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
 
   return (
     <div className="space-y-6 animate-in fade-in zoom-in-95 duration-500">
-      <div className="flex justify-end no-print">
+      <div className="flex flex-wrap items-center justify-between gap-4 no-print bg-slate-800/40 p-4 rounded-3xl border border-slate-700/50">
+        <div className="flex flex-wrap gap-2">
+          {PRODUCT_GROUPS.map((g, i) => (
+            <button
+              key={i}
+              onClick={() => setActiveGroupIndex(i)}
+              className={`px-4 py-2 rounded-xl text-sm font-black transition-all ${activeGroupIndex === i ? 'bg-cyan-600 text-white shadow-lg' : theme === 'dark' ? 'bg-slate-900/50 text-slate-400 hover:text-cyan-300' : 'bg-white text-slate-500 hover:text-cyan-600'}`}
+            >
+              {g.name}
+            </button>
+          ))}
+        </div>
         <button onClick={printDashboard} className="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-black flex items-center gap-2 shadow-lg transition-colors">
           <Printer className="w-5 h-5" />
-          طباعة الانفوجرافيك (A4)
+          طباعة الانفوجرافيك
         </button>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className={`p-6 rounded-[2rem] border shadow-xl ${theme === 'dark' ? 'bg-slate-900/80 border-blue-900/50' : 'bg-white border-blue-200'}`}>
           <h3 className="text-sm font-bold text-slate-400 mb-2">الكمية المجهزة للأسبوع</h3>
-          <div className={`text-3xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>{grandTotalWeekly.toLocaleString()}</div>
-          <div className={`text-sm font-bold mt-2 flex items-center gap-2 ${diff > 0 ? 'text-emerald-500' : 'text-rose-500'}`} dir="ltr">
-            {diff > 0 ? '+' : ''}{diffPercent}% ({diff.toLocaleString()})
+          <div className={`text-3xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>{stats.grandTotalWeekly.toLocaleString()}</div>
+          <div className={`text-sm font-bold mt-2 flex items-center gap-2 ${stats.diff > 0 ? 'text-emerald-500' : 'text-rose-500'}`} dir="ltr">
+            {stats.diff > 0 ? '+' : ''}{stats.diffPercent}% ({stats.diff.toLocaleString()})
           </div>
         </div>
         <div className={`p-6 rounded-[2rem] border shadow-xl ${theme === 'dark' ? 'bg-slate-900/80 border-purple-900/50' : 'bg-white border-purple-200'}`}>
           <h3 className="text-sm font-bold text-slate-400 mb-2">المعدل اليومي الكلي</h3>
-          <div className={`text-3xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>{grandTotalDaily.toLocaleString()}</div>
+          <div className={`text-3xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>{stats.grandTotalDaily.toLocaleString()}</div>
         </div>
         <div className={`p-6 rounded-[2rem] border shadow-xl ${theme === 'dark' ? 'bg-slate-900/80 border-emerald-900/50' : 'bg-white border-emerald-200'}`}>
           <h3 className="text-sm font-bold text-slate-400 mb-2">الكمية للأسبوع السابق</h3>
-          <div className={`text-3xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>{grandTotalPrevious.toLocaleString()}</div>
+          <div className={`text-3xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>{stats.grandTotalPrevious.toLocaleString()}</div>
         </div>
       </div>
 
@@ -1044,31 +1092,31 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
           <div className={`p-6 rounded-[2rem] border shadow-xl flex items-center justify-between ${theme === 'dark' ? 'bg-slate-900/80 border-emerald-900/50' : 'bg-white border-emerald-200'}`}>
             <div>
               <p className="text-sm font-bold text-slate-400 mb-1">أكثر الفروع تجهيزاً</p>
-              <p className={`text-2xl font-black ${theme === 'dark' ? 'text-emerald-400' : 'text-emerald-600'}`}>{highestBranch?.name || '-'}</p>
+              <p className={`text-2xl font-black ${theme === 'dark' ? 'text-emerald-400' : 'text-emerald-600'}`}>{stats.highestBranch?.name || '-'}</p>
             </div>
             <div className="text-left">
               <p className="text-xs text-slate-500">الكمية</p>
-              <p className="text-xl font-black">{highestBranch?.weeklyQty?.toLocaleString() || 0}</p>
+              <p className="text-xl font-black">{stats.highestBranch?.weeklyQty?.toLocaleString() || 0}</p>
             </div>
           </div>
           <div className={`p-6 rounded-[2rem] border shadow-xl flex items-center justify-between ${theme === 'dark' ? 'bg-slate-900/80 border-rose-900/50' : 'bg-white border-rose-200'}`}>
             <div>
               <p className="text-sm font-bold text-slate-400 mb-1">أقل الفروع تجهيزاً</p>
-              <p className={`text-2xl font-black ${theme === 'dark' ? 'text-rose-400' : 'text-rose-600'}`}>{lowestBranch?.name || '-'}</p>
+              <p className={`text-2xl font-black ${theme === 'dark' ? 'text-rose-400' : 'text-rose-600'}`}>{stats.lowestBranch?.name || '-'}</p>
             </div>
             <div className="text-left">
               <p className="text-xs text-slate-500">الكمية</p>
-              <p className="text-xl font-black">{lowestBranch?.weeklyQty?.toLocaleString() || 0}</p>
+              <p className="text-xl font-black">{stats.lowestBranch?.weeklyQty?.toLocaleString() || 0}</p>
             </div>
           </div>
           
           <div className={`p-6 rounded-[2rem] border shadow-xl text-center ${theme === 'dark' ? 'bg-slate-900/80 border-slate-700' : 'bg-white border-slate-200'}`}>
-            <h3 className="text-lg font-black mb-4">إحصائيات المحطات ({grandTotalStations})</h3>
+            <h3 className="text-lg font-black mb-4">إحصائيات المحطات ({stats.grandTotalStations})</h3>
             <div className="h-48 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
-                  <Pie data={pieData} cx="50%" cy="50%" innerRadius={60} outerRadius={80} paddingAngle={5} dataKey="value">
-                    {pieData.map((entry, index) => <Cell key={`cell-${index}`} fill={entry.color} />)}
+                  <Pie data={stats.pieData} cx="50%" cy="50%" innerRadius={60} outerRadius={80} paddingAngle={5} dataKey="value">
+                    {stats.pieData.map((entry: any, index: number) => <Cell key={`cell-${index}`} fill={entry.color} />)}
                   </Pie>
                   <Tooltip formatter={(value: any) => value?.toLocaleString() || ''} />
                   <Legend />
@@ -1082,7 +1130,7 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
           <h3 className="text-lg font-black mb-6">أعلى 10 فروع تجهيزاً (لتر)</h3>
           <div className="h-80 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={barData} layout="vertical" margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
+              <BarChart data={stats.barData} layout="vertical" margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke={theme === 'dark' ? '#334155' : '#e2e8f0'} horizontal={false} />
                 <XAxis type="number" tickFormatter={(v) => v.toLocaleString()} stroke={theme === 'dark' ? '#94a3b8' : '#64748b'} />
                 <YAxis dataKey="name" type="category" width={120} stroke={theme === 'dark' ? '#94a3b8' : '#64748b'} tick={{ fill: theme === 'dark' ? '#e2e8f0' : '#1e293b', fontWeight: 'bold' }} />
