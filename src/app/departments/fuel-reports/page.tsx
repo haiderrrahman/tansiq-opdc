@@ -185,11 +185,22 @@ function FuelReportsContent() {
           const rowStyle = isGrandTotal ? 'background:#fef3c7;font-weight:900;' : style;
           
           let rowHtml = `<tr style="${rowStyle}">`;
-          rowHtml += `<td>${printEscape(row.division ?? '')}</td>`;
-          rowHtml += `<td>${printEscape(row.branch ?? '')}</td>`;
+          if (bIndex === 0 && rIndex === 0) {
+            rowHtml += `<td rowspan="${divRowSpan}">${printEscape(row.division ?? '')}</td>`;
+          }
+          if (rIndex === 0) {
+            rowHtml += `<td rowspan="${branchRowSpan}">${printEscape(row.branch ?? '')}</td>`;
+          }
           
+          const mergeableKeys = ['gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
           fields.slice(2).forEach(f => {
-            rowHtml += `<td>${printEscape(row[f.name] ?? '')}</td>`;
+            if (mergeableKeys.includes(f.name)) {
+              if (rIndex === 0) {
+                rowHtml += `<td rowspan="${branchRowSpan}">${printEscape(row[f.name] ?? '')}</td>`;
+              }
+            } else {
+              rowHtml += `<td>${printEscape(row[f.name] ?? '')}</td>`;
+            }
           });
           
           rowHtml += '</tr>';
@@ -387,7 +398,7 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
   allRows.forEach(row => {
     const branch = String(row.branch || '').trim();
     const prod = String(row.product || '').trim();
-    const isVirtualTotal = row.id?.startsWith('virtual-total');
+    const isVirtualTotal = row.id?.startsWith('virtual-total') || row.isGrandTotal;
     
     // Stations per branch (only count once per branch)
     if (!branchStationsMap.has(branch) && !isVirtualTotal) {
@@ -419,6 +430,11 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
     pData.branches.push({
       division: row.division,
       branch: branch,
+      gasOutlets: Number(row.gasOutlets) || 0,
+      gasOilOutlets: Number(row.gasOilOutlets) || 0,
+      whiteOilOutlets: Number(row.whiteOilOutlets) || 0,
+      govStations: Number(row.govStations) || 0,
+      privateStations: Number(row.privateStations) || 0,
       weeklyQty,
       dailyAverage,
       previousWeekQty,
@@ -530,16 +546,29 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
                 const htmlParts: string[] = [];
                 productsList.forEach(prod => {
                   htmlParts.push(`<h3 style="background:#064e3b;color:#fff;padding:8px;margin-top:20px;font-size:14px;">منتوج: ${prod.name} (المجموع المجهز: ${prod.totalWeeklyQty.toLocaleString()})</h3>`);
-                  htmlParts.push(`<table><colgroup><col style="width:20%"/><col style="width:16%"/><col style="width:16%"/><col style="width:16%"/><col style="width:16%"/><col style="width:16%"/></colgroup><thead><tr><th>الشعبة</th><th>الفرع</th><th>الكمية الأسبوعية</th><th>المعدل اليومي</th><th>أسبوع سابق</th><th>الفرق عن السابق</th></tr></thead><tbody>`);
+                  
+                  let totalGasOutlets = 0;
+                  let totalGasOilOutlets = 0;
+                  let totalWhiteOilOutlets = 0;
+                  let totalGovStations = 0;
+                  let totalPrivStations = 0;
+
+                  htmlParts.push(`<table><thead><tr><th>الشعبة</th><th>الفرع / المحافظة</th><th>عدد منافذ الغاز</th><th>زيت الغاز</th><th>النفط الأبيض</th><th>محطات حكومي</th><th>محطات أهلي</th><th>مجهزة أسبوعياً</th><th>تجهيز أسبوع سابق</th><th>المعدل اليومي</th><th>الفرق عن السابق</th></tr></thead><tbody>`);
                   prod.branches.forEach((b: any) => {
+                    totalGasOutlets += b.gasOutlets;
+                    totalGasOilOutlets += b.gasOilOutlets;
+                    totalWhiteOilOutlets += b.whiteOilOutlets;
+                    totalGovStations += b.govStations;
+                    totalPrivStations += b.privateStations;
+
                     const diff = b.weeklyQty - b.previousWeekQty;
-                    htmlParts.push(`<tr><td>${b.division}</td><td>${b.branch}</td><td>${b.weeklyQty.toLocaleString()}</td><td>${b.dailyAverage.toLocaleString()}</td><td>${b.previousWeekQty.toLocaleString()}</td><td dir="ltr">${diff > 0 ? '+' : ''}${diff.toLocaleString()}</td></tr>`);
+                    htmlParts.push(`<tr><td>${b.division}</td><td>${b.branch}</td><td>${b.gasOutlets}</td><td>${b.gasOilOutlets}</td><td>${b.whiteOilOutlets}</td><td>${b.govStations}</td><td>${b.privateStations}</td><td>${b.weeklyQty.toLocaleString()}</td><td>${b.previousWeekQty.toLocaleString()}</td><td>${b.dailyAverage.toLocaleString()}</td><td dir="ltr">${diff > 0 ? '+' : ''}${diff.toLocaleString()}</td></tr>`);
                   });
                   const diffT = prod.totalWeeklyQty - prod.totalPreviousWeekQty;
-                  htmlParts.push(`<tr style="background:#e2e8f0;font-weight:900;"><td colspan="2">المجموع الكلي</td><td>${prod.totalWeeklyQty.toLocaleString()}</td><td>${prod.totalDailyAverage.toLocaleString()}</td><td>${prod.totalPreviousWeekQty.toLocaleString()}</td><td dir="ltr">${diffT > 0 ? '+' : ''}${diffT.toLocaleString()}</td></tr>`);
+                  htmlParts.push(`<tr style="background:#e2e8f0;font-weight:900;"><td colspan="2">المجموع الكلي</td><td>${totalGasOutlets}</td><td>${totalGasOilOutlets}</td><td>${totalWhiteOilOutlets}</td><td>${totalGovStations}</td><td>${totalPrivStations}</td><td>${prod.totalWeeklyQty.toLocaleString()}</td><td>${prod.totalPreviousWeekQty.toLocaleString()}</td><td>${prod.totalDailyAverage.toLocaleString()}</td><td dir="ltr">${diffT > 0 ? '+' : ''}${diffT.toLocaleString()}</td></tr>`);
                   htmlParts.push(`</tbody></table>`);
                 });
-                const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"/><title>الموقف التحليلي</title><style>@page{size:portrait;margin:10mm}*{box-sizing:border-box}html,body{width:100%;direction:rtl;font-family:Arial,sans-serif;color:#111;background:#fff}.title{background:#1e3a8a;color:#fff;text-align:center;font-weight:900;font-size:16px;padding:10px}table{width:100%;border-collapse:collapse;margin-top:10px;table-layout:fixed}th,td{border:1px solid #111;text-align:center;padding:5px 2px;font-size:11px;font-weight:800;word-break:break-word;overflow-wrap:anywhere}th{background:#e5e7eb;font-size:12px;font-weight:900}</style></head><body><div class="title">الموقف التحليلي التفصيلي (حسب المنتوج) / ${periodText}</div>${htmlParts.join('')}</body></html>`;
+                const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"/><title>الموقف التحليلي</title><style>@page{size:landscape;margin:5mm 4mm}*{box-sizing:border-box}html,body{width:100%;direction:rtl;font-family:Arial,sans-serif;color:#111;background:#fff}.title{background:#1e3a8a;color:#fff;text-align:center;font-weight:900;font-size:16px;padding:10px}table{width:100%;border-collapse:collapse;margin-top:10px}th,td{border:1px solid #111;text-align:center;padding:5px 2px;font-size:10px;font-weight:800;word-break:break-word}th{background:#e5e7eb;font-size:11px}</style></head><body><div class="title">الموقف التحليلي التفصيلي (حسب المنتوج) / ${periodText}</div>${htmlParts.join('')}</body></html>`;
                 const iframe = document.createElement('iframe');
                 iframe.style.position = 'fixed'; iframe.style.right = '0'; iframe.style.bottom = '0'; iframe.style.width = '0'; iframe.style.height = '0'; iframe.style.border = '0';
                 document.body.appendChild(iframe);
@@ -968,7 +997,7 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
         <div style="page-break-after: always; padding: 20px;">
           <div class="header">
             <h2 style="margin: 0 0 5px; font-size: 16px; color: #93c5fd;">شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي</h2>
-            <h1>مؤشرات توزيع المنتجات النفطية - ${s.groupName}</h1>
+            <h1>مؤشرات التوزيع - ${s.groupName}</h1>
             <p>${periodText}</p>
           </div>
           
@@ -1000,11 +1029,9 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
               </div>
             </div>
             
-            <div style="flex: 1; background: white; padding: 15px; border-radius: 15px; border: 2px solid #e2e8f0; display: flex; align-items: center; justify-content: space-around;">
-               <div class="donut" style="background: conic-gradient(#3b82f6 ${s.govPct}%, #10b981 0); width: 80px; height: 80px; margin: 0;">
-                <span class="donut-text" style="font-size: 16px;">${s.grandTotalStations}</span>
-               </div>
-               <div>
+            <div style="flex: 1; background: white; padding: 15px; border-radius: 15px; border: 2px solid #e2e8f0; display: flex; align-items: center; justify-content: center; gap: 20px;">
+               <div style="text-align: right;">
+                <div style="font-size: 14px; font-weight: bold; color: #64748b; margin-bottom: 10px;">إحصائيات المحطات (لجميع الفروع)</div>
                 <div style="font-size: 14px; font-weight: bold; color: #3b82f6;">حكومي: ${s.totalGovStations} محطة</div>
                 <div style="font-size: 14px; font-weight: bold; color: #10b981;">أهلي: ${s.totalPrivStations} محطة</div>
                </div>
