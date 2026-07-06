@@ -298,10 +298,12 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         });
 
         const p = String(payload.product || '').trim();
+        const b = String(payload.branch || '').trim();
         const isValidProduct = !isWeekly || (p && p !== 'undefined' && p !== 'null' && !p.includes('[object') && !p.includes('مجموع'));
+        const isValidBranch = b && !b.includes('المجموع') && b !== 'الفرع' && !b.includes('الفروع');
 
         const hasRealData = fields.some((field) => String(payload[field.name] ?? '').trim());
-        if (hasRealData && isValidProduct) {
+        if (hasRealData && isValidProduct && isValidBranch) {
           allPayloads.push(payload);
         }
       }
