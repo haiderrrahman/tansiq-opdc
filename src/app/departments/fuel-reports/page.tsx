@@ -435,8 +435,6 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
       whiteOilOutlets: Number(row.whiteOilOutlets) || 0,
       govStations: Number(row.govStations) || 0,
       privateStations: Number(row.privateStations) || 0,
-      govWeeklyQty: Number(row.govWeeklyQty) || 0,
-      privateWeeklyQty: Number(row.privateWeeklyQty) || 0,
       weeklyQty,
       dailyAverage,
       previousWeekQty,
@@ -545,19 +543,19 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
           <div className="flex items-center gap-3 no-print">
             <button
               onClick={async () => {
-                const { generateInfographicPdf } = await import('@/lib/generateInfographicPdf');
-                const html = generateInfographicPdf(productsList, periodText);
+                const { generateInfographicHtml } = await import('@/lib/generateInfographicPdf');
+                const html = generateInfographicHtml(productsList, branchStationsMap, periodText);
+                
                 const iframe = document.createElement('iframe');
                 iframe.style.position = 'fixed'; iframe.style.right = '0'; iframe.style.bottom = '0'; iframe.style.width = '0'; iframe.style.height = '0'; iframe.style.border = '0';
                 document.body.appendChild(iframe);
                 const doc = iframe.contentWindow?.document;
                 if (doc) {
                   doc.open(); doc.write(html); doc.close();
-                  // The print script is injected into the HTML directly in generateInfographicPdf
-                  setTimeout(() => document.body.removeChild(iframe), 3000);
+                  setTimeout(() => { iframe.contentWindow?.focus(); iframe.contentWindow?.print(); setTimeout(() => document.body.removeChild(iframe), 1000); }, 500);
                 } else {
                   const w = window.open('', '_blank');
-                  if (w) { w.document.open(); w.document.write(html); w.document.close(); }
+                  if (w) { w.document.open(); w.document.write(html); w.document.write('<script>window.print(); window.onafterprint=function(){window.close();};<\\/script>'); w.document.close(); }
                 }
               }}
               className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-black text-sm flex items-center gap-2 shadow-lg transition-colors"

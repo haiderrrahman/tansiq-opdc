@@ -1,421 +1,398 @@
-export function generateInfographicPdf(productsList: any[], periodText: string) {
-  // We want to combine Benzene types (محسن, عادي, سوبر, ممتاز) into one page.
-  const benzeneNames = ['بنزين محسن', 'بنزين عادي', 'بنزين سوبر', 'بنزين ممتاز', 'محسن', 'عادي', 'سوبر', 'ممتاز'];
+export function generateInfographicHtml(productsList: any[], branchStationsMap: Map<string, any>, periodText: string) {
+  const isBenzene = (name: string) => name.includes('بنزين');
   
-  const benzeneProducts = productsList.filter(p => benzeneNames.some(bn => p.name.includes(bn)));
-  const otherProducts = productsList.filter(p => !benzeneNames.some(bn => p.name.includes(bn)));
+  const benzeneProducts = productsList.filter(p => isBenzene(p.name));
+  const otherProducts = productsList.filter(p => !isBenzene(p.name));
 
   let htmlParts: string[] = [];
 
-  const CSS = `
-    @page { size: landscape; margin: 10mm; }
-    * { box-sizing: border-box; }
-    html, body { 
-      width: 100%; 
-      height: 100%;
-      margin: 0; 
-      padding: 0;
-      direction: rtl; 
-      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
-      color: #1e293b; 
-      background: #f8fafc; 
-      -webkit-print-color-adjust: exact;
-      print-color-adjust: exact;
-    }
-    .page { 
-      page-break-after: always; 
-      position: relative; 
-      padding: 15px; 
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-    }
-    .page:last-child { page-break-after: auto; }
-    
-    .header-box {
-      background: linear-gradient(135deg, #1e3a8a, #0f172a);
-      color: white;
-      border-radius: 12px;
-      padding: 15px 25px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 20px;
-      box-shadow: 0 4px 6px rgba(0,0,0,0.1);
-    }
-    .header-box h1 { margin: 0; font-size: 20px; font-weight: 900; color: #f8fafc; }
-    .header-box h2 { margin: 5px 0 0 0; font-size: 16px; font-weight: 700; color: #bae6fd; }
-    
-    .summary-grid {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 15px;
-      margin-bottom: 20px;
-    }
-    .summary-card {
-      background: white;
-      border-radius: 12px;
-      padding: 15px;
-      box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-      border: 1px solid #e2e8f0;
-      text-align: center;
-      position: relative;
-      overflow: hidden;
-    }
-    .summary-card::before {
-      content: '';
-      position: absolute;
-      top: 0; left: 0; right: 0; height: 4px;
-      background: #3b82f6;
-    }
-    .summary-card .label { font-size: 12px; color: #64748b; font-weight: bold; margin-bottom: 5px; }
-    .summary-card .value { font-size: 22px; font-weight: 900; color: #0f172a; }
-    .summary-card .diff { font-size: 12px; font-weight: bold; margin-top: 5px; }
-    .diff.positive { color: #10b981; }
-    .diff.negative { color: #ef4444; }
-    
-    .regions-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      grid-template-rows: auto auto;
-      gap: 15px;
-      flex-grow: 1;
-    }
-    
-    .region-card {
-      background: white;
-      border-radius: 12px;
-      border: 1px solid #cbd5e1;
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-    }
-    .region-header {
-      background: #f1f5f9;
-      padding: 10px 15px;
-      font-size: 16px;
-      font-weight: 900;
-      color: #0f172a;
-      border-bottom: 2px solid #38bdf8;
-      display: flex;
-      align-items: center;
-    }
-    .region-header .icon { margin-left: 10px; font-size: 18px; }
-    
-    .region-content {
-      padding: 15px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      flex-grow: 1;
-    }
-    
-    .branch-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 8px;
-      background: #f8fafc;
-      border-radius: 8px;
-      border: 1px solid #e2e8f0;
-    }
-    .branch-name { font-weight: 900; font-size: 14px; width: 100px; color: #1e293b; }
-    .branch-stat { display: flex; flex-direction: column; align-items: center; flex: 1; text-align: center; }
-    .branch-stat .lbl { font-size: 9px; color: #64748b; font-weight: bold; }
-    .branch-stat .val { font-size: 13px; font-weight: 900; color: #0369a1; }
-    
-    .stations-badge {
-      display: flex; gap: 5px; font-size: 11px; font-weight: bold; width: 90px; justify-content: flex-end;
-    }
-    .stations-badge div {
-      padding: 3px 6px; border-radius: 4px; display: inline-block;
-    }
-    .gov-badge { background: #dbeafe; color: #1d4ed8; }
-    .priv-badge { background: #fef3c7; color: #b45309; }
+  // Generate Benzene Page
+  if (benzeneProducts.length > 0) {
+    htmlParts.push(generateBenzenePage(benzeneProducts, periodText, branchStationsMap));
+  }
 
-    .chart-bar {
-      height: 6px;
-      background: #e2e8f0;
-      border-radius: 3px;
-      width: 100%;
-      max-width: 80px;
-      overflow: hidden;
-      margin-top: 4px;
-    }
-    .chart-fill {
-      height: 100%;
-      background: #38bdf8;
-    }
-    
-    .footer {
-      text-align: center;
-      padding-top: 10px;
-      font-size: 10px;
-      color: #94a3b8;
-      font-weight: bold;
-    }
+  // Generate Other Products Pages
+  otherProducts.forEach(prod => {
+    htmlParts.push(generateSingleProductPage(prod, periodText, branchStationsMap));
+  });
 
-    .mini-products-grid {
-      display: flex; gap: 5px; flex-wrap: wrap; margin-top: 5px;
-    }
-    .mini-product { background: #e0f2fe; color: #0284c7; padding: 2px 5px; font-size: 9px; border-radius: 4px; font-weight: bold; }
+  return `
+    <!doctype html>
+    <html dir="rtl" lang="ar">
+    <head>
+      <meta charset="utf-8"/>
+      <title>الانفوجرافيك الاحترافي</title>
+      <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+      <style>
+        @page { size: A4 portrait; margin: 0; }
+        * { box-sizing: border-box; }
+        body { 
+          width: 100%; 
+          direction: rtl; 
+          font-family: 'Tajawal', sans-serif; 
+          color: #1e293b; 
+          background: #f1f5f9; 
+          margin: 0; 
+          padding: 0;
+          -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
+        }
+        .page {
+          width: 210mm;
+          min-height: 297mm;
+          padding: 10mm;
+          margin: 0 auto;
+          background: white;
+          page-break-after: always;
+          position: relative;
+        }
+        .header {
+          text-align: center;
+          margin-bottom: 20px;
+          border-bottom: 3px solid #1e40af;
+          padding-bottom: 15px;
+        }
+        .header h4 { margin: 0; color: #64748b; font-size: 14px; }
+        .header h1 { margin: 5px 0; color: #1e3a8a; font-size: 22px; font-weight: 900; }
+        .header h3 { margin: 0; color: #3b82f6; font-size: 16px; }
+
+        .cards-row {
+          display: flex;
+          gap: 15px;
+          margin-bottom: 15px;
+        }
+        .card {
+          flex: 1;
+          background: #ffffff;
+          border: 1px solid #e2e8f0;
+          border-radius: 12px;
+          padding: 15px;
+          box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+          text-align: center;
+          position: relative;
+          overflow: hidden;
+        }
+        .card::before {
+          content: "";
+          position: absolute;
+          top: 0; right: 0; left: 0;
+          height: 4px;
+        }
+        .card.blue::before { background: #3b82f6; }
+        .card.green::before { background: #10b981; }
+        .card.orange::before { background: #f59e0b; }
+        .card.purple::before { background: #8b5cf6; }
+        .card.red::before { background: #ef4444; }
+
+        .card-title { font-size: 12px; color: #64748b; font-weight: 700; margin-bottom: 8px; }
+        .card-value { font-size: 20px; font-weight: 900; color: #0f172a; margin-bottom: 5px; }
+        .card-sub { font-size: 11px; font-weight: 700; }
+        .text-green { color: #10b981; }
+        .text-red { color: #ef4444; }
+
+        .section-title {
+          font-size: 16px;
+          font-weight: 900;
+          color: #1e3a8a;
+          margin: 20px 0 10px;
+          border-right: 4px solid #1e40af;
+          padding-right: 10px;
+        }
+
+        .products-grid {
+          display: grid;
+          grid-template-columns: repeat(2, 1fr);
+          gap: 15px;
+        }
+        .product-card {
+          background: #f8fafc;
+          border: 1px solid #cbd5e1;
+          border-radius: 12px;
+          padding: 15px;
+        }
+        .product-card h3 { margin: 0 0 10px; color: #0f172a; font-size: 16px; border-bottom: 1px solid #e2e8f0; padding-bottom: 5px; }
+        .stat-row { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px; border-bottom: 1px dashed #e2e8f0; padding-bottom: 4px;}
+        .stat-row:last-child { border: none; }
+        .stat-label { color: #475569; font-weight: 700; }
+        .stat-val { color: #0f172a; font-weight: 900; }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 10px; }
+        th, td { border: 1px solid #cbd5e1; padding: 6px; text-align: center; }
+        th { background: #f1f5f9; color: #1e3a8a; font-weight: 800; }
+        tbody tr:nth-child(even) { background: #f8fafc; }
+        .diff-pos { color: #10b981; direction: ltr; font-weight: bold; }
+        .diff-neg { color: #ef4444; direction: ltr; font-weight: bold; }
+
+      </style>
+    </head>
+    <body>
+      ${htmlParts.join('')}
+    </body>
+    </html>
   `;
+}
 
-  // Helper to get grouped branches
-  const getRegions = (branches: any[]) => {
-    const r1 = branches.filter(b => ['الأنبار', 'صلاح الدين', 'نينوى', 'كركوك', 'ديالى'].includes(b.branch));
-    const r2 = branches.filter(b => ['البصرة', 'ميسان', 'ذي قار', 'واسط'].includes(b.branch));
-    const r3 = branches.filter(b => ['بابل', 'كربلاء المقدسة', 'كربلاء', 'النجف الأشرف', 'النجف', 'الديوانية', 'المثنى'].includes(b.branch));
-    const r4 = branches.filter(b => ['بغداد'].includes(b.branch));
+function generateBenzenePage(benzeneProducts: any[], periodText: string, branchStationsMap: Map<string, any>) {
+  // Aggregate Benzene Totals
+  let grandTotalQty = 0;
+  let grandTotalPrev = 0;
+  let grandTotalDaily = 0;
+  
+  // To find highest/lowest branch across all benzene, we aggregate by branch first
+  const branchAgg = new Map<string, any>();
 
-    // Fallback for branches that don't match exact names
-    const mapped = [...r1, ...r2, ...r3, ...r4].map(b => b.branch);
-    const others = branches.filter(b => !mapped.includes(b.branch) && b.branch !== 'المجموع الكلي للشعب');
+  benzeneProducts.forEach(prod => {
+    grandTotalQty += prod.totalWeeklyQty;
+    grandTotalPrev += prod.totalPreviousWeekQty;
+    grandTotalDaily += prod.totalDailyAverage;
 
-    if (others.length > 0) {
-      others.forEach(o => {
-        if (o.division === 'المنطقة الغربية') r1.push(o);
-        else if (o.division === 'المنطقة الجنوبية') r2.push(o);
-        else if (o.division === 'الفرات الأوسط') r3.push(o);
-        else r4.push(o);
-      });
-    }
+    prod.branches.forEach((b: any) => {
+      if (!branchAgg.has(b.branch)) {
+        branchAgg.set(b.branch, { name: b.branch, qty: 0, prev: 0 });
+      }
+      const agg = branchAgg.get(b.branch);
+      agg.qty += b.weeklyQty;
+      agg.prev += b.previousWeekQty;
+    });
+  });
 
-    return [
-      { id: 'r1', title: 'أولاً: المنطقة الغربية وفروع ديالى وكركوك', icon: '📍', branches: r1 },
-      { id: 'r2', title: 'ثانياً: المنطقة الجنوبية وفرع واسط', icon: '🚢', branches: r2 },
-      { id: 'r3', title: 'ثالثاً: منطقة الفرات الأوسط', icon: '🚛', branches: r3 },
-      { id: 'r4', title: 'رابعاً: مركز العاصمة بغداد', icon: '🏢', branches: r4 },
-    ];
-  };
+  const branchAggList = Array.from(branchAgg.values()).sort((a, b) => b.qty - a.qty);
+  const highestBranch = branchAggList.length > 0 ? branchAggList[0] : null;
+  const lowestBranch = branchAggList.length > 0 ? branchAggList[branchAggList.length - 1] : null;
 
-  const renderPage = (title: string, products: any[]) => {
-    // Aggregate data for this page
-    let totalQty = 0;
-    let prevQty = 0;
-    let dailyAvg = 0;
-    let govStations = 0;
-    let privStations = 0;
-    let maxBranch = { name: '-', qty: 0 };
-    let minBranch = { name: '-', qty: Infinity };
+  const diffTotal = grandTotalQty - grandTotalPrev;
+  const diffPercent = grandTotalPrev > 0 ? ((diffTotal / grandTotalPrev) * 100).toFixed(1) : '0';
+  const isPos = diffTotal > 0;
 
-    let govQty = 0;
-    let privQty = 0;
+  // Aggregate Stations
+  let totalGov = 0;
+  let totalPriv = 0;
+  branchStationsMap.forEach(v => {
+    totalGov += v.govStations;
+    totalPriv += v.privateStations;
+  });
+  const totalStations = totalGov + totalPriv;
+
+  const benzeneCards = benzeneProducts.map(prod => {
+    const pDiff = prod.totalWeeklyQty - prod.totalPreviousWeekQty;
+    const pIsPos = pDiff > 0;
     
-    // Combine branches from all products on this page
-    const branchMap = new Map<string, any>();
-
-    products.forEach(p => {
-      totalQty += p.totalWeeklyQty || 0;
-      prevQty += p.totalPreviousWeekQty || 0;
-      dailyAvg += p.totalDailyAverage || 0;
-
-      p.branches.forEach((b: any) => {
-        if (b.branch === 'المجموع الكلي للشعب') return;
-        
-        if (!branchMap.has(b.branch)) {
-          branchMap.set(b.branch, {
-            branch: b.branch,
-            division: b.division,
-            weeklyQty: 0,
-            previousWeekQty: 0,
-            dailyAverage: 0,
-            govStations: b.govStations || 0,
-            privateStations: b.privateStations || 0,
-            govWeeklyQty: 0,
-            privateWeeklyQty: 0,
-            productsDetail: [],
-          });
-        }
-        const bm = branchMap.get(b.branch);
-        bm.weeklyQty += b.weeklyQty || 0;
-        bm.previousWeekQty += b.previousWeekQty || 0;
-        bm.dailyAverage += b.dailyAverage || 0;
-        bm.govWeeklyQty += b.govWeeklyQty || 0;
-        bm.privateWeeklyQty += b.privateWeeklyQty || 0;
-        if (b.weeklyQty > 0) {
-          bm.productsDetail.push({ name: p.name, qty: b.weeklyQty });
-        }
-      });
+    let prodGovQty = 0;
+    let prodPrivQty = 0;
+    prod.branches.forEach((b:any) => {
+      prodGovQty += (Number(b.govWeeklyQty) || 0);
+      prodPrivQty += (Number(b.privateWeeklyQty) || 0);
     });
 
-    let maxGovBranch = { name: '-', qty: 0 };
-    let maxPrivBranch = { name: '-', qty: 0 };
-
-    const allBranches = Array.from(branchMap.values());
-    allBranches.forEach(b => {
-      govStations += b.govStations;
-      privStations += b.privateStations;
-      govQty += b.govWeeklyQty;
-      privQty += b.privateWeeklyQty;
-      if (b.weeklyQty > maxBranch.qty) { maxBranch = { name: b.branch, qty: b.weeklyQty }; }
-      if (b.weeklyQty < minBranch.qty) { minBranch = { name: b.branch, qty: b.weeklyQty }; }
-      
-      if (b.govWeeklyQty > maxGovBranch.qty) { maxGovBranch = { name: b.branch, qty: b.govWeeklyQty }; }
-      if (b.privateWeeklyQty > maxPrivBranch.qty) { maxPrivBranch = { name: b.branch, qty: b.privateWeeklyQty }; }
-    });
-
-    if (minBranch.qty === Infinity) minBranch.qty = 0;
-
-    const diff = totalQty - prevQty;
-    const diffText = diff > 0 ? `+${diff.toLocaleString()}` : diff.toLocaleString();
-    const diffClass = diff >= 0 ? 'positive' : 'negative';
-
-    const regions = getRegions(allBranches);
-
-    // Find the max branch weekly qty overall to scale the mini bar charts
-    const maxOverallQty = Math.max(...allBranches.map(b => b.weeklyQty), 1);
-
-    const regionsHtml = regions.map(r => {
-      const branchesHtml = r.branches.sort((a,b) => b.weeklyQty - a.weeklyQty).map(b => {
-        const bDiff = b.weeklyQty - b.previousWeekQty;
-        const fillPercent = Math.min(100, (b.weeklyQty / maxOverallQty) * 100);
-        
-        // Show mini product tags if there's more than 1 product (i.e. Benzene)
-        const productsTags = products.length > 1 
-          ? `<div class="mini-products-grid">${b.productsDetail.map((pd:any) => `<span class="mini-product">${pd.name.replace('بنزين', '')}: ${(pd.qty/1000000).toFixed(1)}M</span>`).join('')}</div>`
-          : '';
-
-        return `
-          <div class="branch-row">
-            <div style="display:flex; flex-direction:column; width: 130px;">
-              <div class="branch-name">${b.branch}</div>
-              ${productsTags}
-            </div>
-            <div class="branch-stat">
-              <span class="lbl">مجهزة أسبوعياً</span>
-              <span class="val">${b.weeklyQty.toLocaleString()}</span>
-              <div class="chart-bar"><div class="chart-fill" style="width: ${fillPercent}%"></div></div>
-            </div>
-            <div class="branch-stat">
-              <span class="lbl">المعدل اليومي</span>
-              <span class="val">${b.dailyAverage.toLocaleString()}</span>
-            </div>
-            <div class="branch-stat">
-              <span class="lbl">الفرق عن السابق</span>
-              <span class="val ${bDiff >= 0 ? 'positive' : 'negative'}">${bDiff > 0 ? '+' : ''}${bDiff.toLocaleString()}</span>
-            </div>
-            <div class="stations-badge">
-              <div class="gov-badge">${b.govStations} ح</div>
-              <div class="priv-badge">${b.privateStations} أ</div>
-            </div>
+    return `
+      <div class="product-card">
+        <h3>${prod.name}</h3>
+        <div class="stat-row">
+          <span class="stat-label">الكمية الكلية:</span>
+          <span class="stat-val text-blue-800">${prod.totalWeeklyQty.toLocaleString()} لتر</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">الأسبوع السابق:</span>
+          <span class="stat-val">${prod.totalPreviousWeekQty.toLocaleString()}</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">المعدل اليومي:</span>
+          <span class="stat-val">${prod.totalDailyAverage.toLocaleString()}</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">تجهيز حكومي:</span>
+          <span class="stat-val">${prodGovQty > 0 ? prodGovQty.toLocaleString() : 'غير متوفر'}</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">تجهيز أهلي:</span>
+          <span class="stat-val">${prodPrivQty > 0 ? prodPrivQty.toLocaleString() : 'غير متوفر'}</span>
+        </div>
+        <div class="stat-row" style="margin-top:10px; border:none;">
+          <div style="flex:1; text-align:center;">
+            <div style="color:#10b981; font-size:10px;">أعلى فرع</div>
+            <div style="font-weight:900; font-size:11px;">${prod.highestBranch ? prod.highestBranch.branch : '-'}</div>
           </div>
-        `;
-      }).join('');
+          <div style="flex:1; text-align:center;">
+            <div style="color:#ef4444; font-size:10px;">أقل فرع</div>
+            <div style="font-weight:900; font-size:11px;">${prod.lowestBranch ? prod.lowestBranch.branch : '-'}</div>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
 
+  return `
+    <div class="page">
+      <div class="header">
+        <h4>شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي</h4>
+        <h1>مؤشرات توزيع المنتجات النفطية - البنزين بأنواعه</h1>
+        <h3>${periodText}</h3>
+      </div>
+
+      <div class="cards-row">
+        <div class="card blue">
+          <div class="card-title">الكمية المجهزة الكلية</div>
+          <div class="card-value">${grandTotalQty.toLocaleString()} <span style="font-size:12px;">لتر</span></div>
+          <div class="card-sub ${isPos ? 'text-green' : 'text-red'}">${isPos ? '+' : ''}${diffPercent}% (${diffTotal.toLocaleString()})</div>
+        </div>
+        <div class="card purple">
+          <div class="card-title">المعدل اليومي الكلي</div>
+          <div class="card-value">${grandTotalDaily.toLocaleString()} <span style="font-size:12px;">لتر</span></div>
+        </div>
+        <div class="card orange">
+          <div class="card-title">الكمية للأسبوع السابق</div>
+          <div class="card-value">${grandTotalPrev.toLocaleString()} <span style="font-size:12px;">لتر</span></div>
+        </div>
+      </div>
+
+      <div class="cards-row">
+        <div class="card green" style="display:flex; align-items:center; justify-content:space-around;">
+          <div style="text-align:right;">
+            <div class="card-title" style="margin:0;">إحصائيات المحطات</div>
+            <div style="font-size:12px; font-weight:800; color:#1e40af;">حكومي: ${totalGov} محطة</div>
+            <div style="font-size:12px; font-weight:800; color:#10b981;">أهلي: ${totalPriv} محطة</div>
+          </div>
+          <div style="font-size:24px; font-weight:900; color:#0f172a;">${totalStations}</div>
+        </div>
+        <div class="card red" style="display:flex; align-items:center; justify-content:space-around;">
+          <div style="text-align:center;">
+             <div class="card-title">أعلى الفروع تجهيزاً</div>
+             <div style="color:#10b981; font-weight:900; font-size:16px;">${highestBranch ? highestBranch.name : '-'} (${highestBranch ? highestBranch.qty.toLocaleString() : '-'})</div>
+          </div>
+          <div style="text-align:center;">
+             <div class="card-title">أقل الفروع تجهيزاً</div>
+             <div style="color:#ef4444; font-weight:900; font-size:16px;">${lowestBranch ? lowestBranch.name : '-'} (${lowestBranch ? lowestBranch.qty.toLocaleString() : '-'})</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-title">تفاصيل المنتجات ضمن هذه المجموعة</div>
+      <div class="products-grid">
+        ${benzeneCards}
+      </div>
+    </div>
+  `;
+}
+
+function generateSingleProductPage(prod: any, periodText: string, branchStationsMap: Map<string, any>) {
+  const diffTotal = prod.totalWeeklyQty - prod.totalPreviousWeekQty;
+  const diffPercent = prod.totalPreviousWeekQty > 0 ? ((diffTotal / prod.totalPreviousWeekQty) * 100).toFixed(1) : '0';
+  const isPos = diffTotal > 0;
+
+  // Aggregate Stations
+  let totalGov = 0;
+  let totalPriv = 0;
+  branchStationsMap.forEach(v => {
+    totalGov += v.govStations;
+    totalPriv += v.privateStations;
+  });
+  const totalStations = totalGov + totalPriv;
+
+  const highestBranch = prod.highestBranch;
+  const lowestBranch = prod.lowestBranch;
+
+  // Group branches by division for the regional layout
+  const divisionsMap = new Map<string, any[]>();
+  prod.branches.forEach((b: any) => {
+    const div = b.division || 'أخرى';
+    if (!divisionsMap.has(div)) divisionsMap.set(div, []);
+    divisionsMap.get(div)!.push(b);
+  });
+
+  const regionsHtml = Array.from(divisionsMap.entries()).map(([divName, branches]) => {
+    // Determine a color based on division name
+    let colorClass = 'blue';
+    if (divName.includes('شمال')) colorClass = 'orange';
+    else if (divName.includes('جنوب')) colorClass = 'green';
+    else if (divName.includes('وسط')) colorClass = 'purple';
+    else if (divName.includes('مركز')) colorClass = 'red';
+
+    const branchCards = branches.map(b => {
+      const diff = b.weeklyQty - b.previousWeekQty;
+      const isP = diff > 0;
       return `
-        <div class="region-card">
-          <div class="region-header">
-            <span class="icon">${r.icon}</span>
-            ${r.title}
+        <div style="background:#fff; border:1px solid #e2e8f0; border-radius:8px; padding:10px; margin-bottom:10px; box-shadow:0 1px 3px rgba(0,0,0,0.05);">
+          <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid #f1f5f9; padding-bottom:5px; margin-bottom:5px;">
+            <div style="font-weight:900; color:#0f172a; font-size:14px;">${b.branch}</div>
+            <div style="font-size:10px; background:#f8fafc; padding:2px 6px; border-radius:4px; border:1px solid #cbd5e1;">محطات: ${b.govStations} حكومي / ${b.privateStations} أهلي</div>
           </div>
-          <div class="region-content">
-            ${branchesHtml}
+          <div style="display:flex; justify-content:space-between; font-size:12px;">
+            <div style="text-align:center;">
+              <div style="color:#64748b; font-size:10px; font-weight:bold;">المجهزة أسبوعياً</div>
+              <div style="font-weight:900; color:#1e3a8a;">${b.weeklyQty.toLocaleString()}</div>
+            </div>
+            <div style="text-align:center;">
+              <div style="color:#64748b; font-size:10px; font-weight:bold;">الأسبوع السابق</div>
+              <div style="font-weight:900; color:#475569;">${b.previousWeekQty.toLocaleString()}</div>
+            </div>
+            <div style="text-align:center;">
+              <div style="color:#64748b; font-size:10px; font-weight:bold;">الفرق</div>
+              <div class="${isP ? 'diff-pos' : 'diff-neg'}">${isP ? '+' : ''}${diff.toLocaleString()}</div>
+            </div>
           </div>
         </div>
       `;
     }).join('');
 
     return `
-      <div class="page">
-        <div class="header-box">
-          <div>
-            <h1>شركة توزيع المنتجات النفطية - قسم التنسيق والمتابعة المركزي</h1>
-            <h2>الموقف التحليلي التفصيلي / ${periodText} - ${title}</h2>
-          </div>
-          <div style="text-align: left;">
-            <div style="font-size: 12px; opacity: 0.8;">الكمية المجهزة الكلية</div>
-            <div style="font-size: 26px; font-weight: 900; color: #bae6fd;">${totalQty.toLocaleString()} <span style="font-size:14px">لتر</span></div>
-          </div>
-        </div>
-
-        <div class="summary-grid">
-          <div class="summary-card">
-            <div class="label">تجهيز الأسبوع السابق</div>
-            <div class="value">${prevQty.toLocaleString()}</div>
-            <div class="diff ${diffClass}">الفرق: <span dir="ltr">${diffText}</span></div>
-          </div>
-          <div class="summary-card">
-            <div class="label">المعدل اليومي الكلي</div>
-            <div class="value">${dailyAvg.toLocaleString()}</div>
-            <div style="font-size: 12px; margin-top:5px; color:#64748b;">لجميع الفروع المذكورة</div>
-          </div>
-          <div class="summary-card">
-            <div style="display:flex; justify-content:space-between; text-align:center;">
-              <div style="flex:1;">
-                <div class="label">أكثر الفروع تجهيزاً</div>
-                <div class="value" style="color:#10b981; font-size:16px;">${maxBranch.name}</div>
-                <div style="font-size:12px; font-weight:bold;">${maxBranch.qty.toLocaleString()}</div>
-              </div>
-              <div style="border-left: 1px solid #e2e8f0; margin: 0 10px;"></div>
-              <div style="flex:1;">
-                <div class="label">أقل الفروع تجهيزاً</div>
-                <div class="value" style="color:#ef4444; font-size:16px;">${minBranch.name}</div>
-                <div style="font-size:12px; font-weight:bold;">${minBranch.qty.toLocaleString()}</div>
-              </div>
-            </div>
-          </div>
-          <div class="summary-card" style="display:flex; align-items:center; justify-content:space-around; padding: 10px;">
-            <div style="text-align:right; width: 100%;">
-               <div class="label" style="margin-bottom:8px; text-align:center;">إحصائيات تجهيز المحطات</div>
-               <div style="display:flex; justify-content:space-between; margin-bottom:5px; border-bottom: 1px dashed #cbd5e1; padding-bottom:5px;">
-                 <div>
-                   <div style="font-size:11px; font-weight:bold; color:#1d4ed8;">🔵 حكومي: ${govStations} محطة</div>
-                   <div style="font-size:12px; font-weight:900;">${govQty.toLocaleString()}</div>
-                 </div>
-                 <div style="text-align:left;">
-                   <div style="font-size:9px; color:#64748b;">الأعلى تجهيزاً</div>
-                   <div style="font-size:11px; font-weight:bold; color:#10b981;">${maxGovBranch.name}</div>
-                 </div>
-               </div>
-               <div style="display:flex; justify-content:space-between;">
-                 <div>
-                   <div style="font-size:11px; font-weight:bold; color:#b45309;">🟠 أهلي: ${privStations} محطة</div>
-                   <div style="font-size:12px; font-weight:900;">${privQty.toLocaleString()}</div>
-                 </div>
-                 <div style="text-align:left;">
-                   <div style="font-size:9px; color:#64748b;">الأعلى تجهيزاً</div>
-                   <div style="font-size:11px; font-weight:bold; color:#10b981;">${maxPrivBranch.name}</div>
-                 </div>
-               </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="regions-grid">
-          ${regionsHtml}
-        </div>
-
-        <div class="footer">
-          تم توليد هذا الإنفوجرافيك تلقائياً عبر نظام التنسيق والمتابعة المركزي - مصمم للعرض والطباعة
-        </div>
+      <div class="card ${colorClass}" style="flex:1; min-width:300px; margin-bottom:15px;">
+        <div style="font-weight:900; font-size:16px; margin-bottom:15px; color:#1e3a8a; border-bottom:2px dashed #cbd5e1; padding-bottom:8px;">${divName}</div>
+        ${branchCards}
       </div>
     `;
-  };
+  }).join('');
 
-  if (benzeneProducts.length > 0) {
-    htmlParts.push(renderPage('البنزين بأنواعه (محسن، سوبر، عادي، ممتاز)', benzeneProducts));
-  }
+  return `
+    <div class="page">
+      <div class="header">
+        <h4>شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي</h4>
+        <h1>مؤشرات التوزيع - ${prod.name}</h1>
+        <h3>${periodText}</h3>
+      </div>
 
-  otherProducts.forEach(p => {
-    htmlParts.push(renderPage(p.name, [p]));
-  });
+      <div class="cards-row">
+        <div class="card blue">
+          <div class="card-title">الكمية المجهزة الكلية</div>
+          <div class="card-value">${prod.totalWeeklyQty.toLocaleString()} <span style="font-size:12px;">لتر</span></div>
+          <div class="card-sub ${isPos ? 'text-green' : 'text-red'}">${isPos ? '+' : ''}${diffPercent}% (${diffTotal.toLocaleString()})</div>
+        </div>
+        <div class="card purple">
+          <div class="card-title">المعدل اليومي الكلي</div>
+          <div class="card-value">${prod.totalDailyAverage.toLocaleString()} <span style="font-size:12px;">لتر</span></div>
+        </div>
+        <div class="card orange">
+          <div class="card-title">الكمية للأسبوع السابق</div>
+          <div class="card-value">${prod.totalPreviousWeekQty.toLocaleString()} <span style="font-size:12px;">لتر</span></div>
+        </div>
+      </div>
 
-  return `<!doctype html>
-<html dir="rtl" lang="ar">
-<head>
-  <meta charset="utf-8"/>
-  <title>الموقف التحليلي التفصيلي - إنفوجرافيك</title>
-  <style>${CSS}</style>
-</head>
-<body>
-  ${htmlParts.join('')}
-  <script>
-    window.onload = () => {
-      window.print();
-      window.onafterprint = () => window.close();
-    };
-  </script>
-</body>
-</html>`;
+      <div class="cards-row">
+        <div class="card green" style="display:flex; align-items:center; justify-content:space-around;">
+          <div style="text-align:right;">
+            <div class="card-title" style="margin:0;">إحصائيات المحطات</div>
+            <div style="font-size:12px; font-weight:800; color:#1e40af;">حكومي: ${totalGov} محطة</div>
+            <div style="font-size:12px; font-weight:800; color:#10b981;">أهلي: ${totalPriv} محطة</div>
+          </div>
+          <div style="font-size:24px; font-weight:900; color:#0f172a;">${totalStations}</div>
+        </div>
+        <div class="card red" style="display:flex; align-items:center; justify-content:space-around;">
+          <div style="text-align:center;">
+             <div class="card-title">أعلى الفروع تجهيزاً</div>
+             <div style="color:#10b981; font-weight:900; font-size:16px;">${highestBranch ? highestBranch.branch : '-'}</div>
+             <div style="font-size:12px;">${highestBranch ? highestBranch.weeklyQty.toLocaleString() : '-'}</div>
+          </div>
+          <div style="text-align:center;">
+             <div class="card-title">أقل الفروع تجهيزاً</div>
+             <div style="color:#ef4444; font-weight:900; font-size:16px;">${lowestBranch ? lowestBranch.branch : '-'}</div>
+             <div style="font-size:12px;">${lowestBranch ? lowestBranch.weeklyQty.toLocaleString() : '-'}</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-title">التفاصيل حسب المناطق والفروع (الانتشار الجغرافي)</div>
+      <div style="display:flex; flex-wrap:wrap; gap:15px;">
+        ${regionsHtml}
+      </div>
+    </div>
+  `;
 }
