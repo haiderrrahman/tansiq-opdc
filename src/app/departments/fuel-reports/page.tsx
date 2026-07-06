@@ -397,7 +397,14 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
 
   allRows.forEach(row => {
     const branch = String(row.branch || '').trim();
-    const prod = String(row.product || '').trim();
+    let prod = String(row.product || '').trim();
+    
+    // Normalize product names to merge LPG variants
+    if (prod.includes('LPG') || prod.includes('الغاز السائل') || prod.includes('غاز سائل')) {
+      prod = 'الغاز السائل';
+    }
+    if (prod === 'نفط ابيض') prod = 'نفط أبيض';
+
     const isVirtualTotal = row.id?.startsWith('virtual-total') || row.isGrandTotal;
     
     // Stations per branch (only count once per branch)
@@ -427,18 +434,30 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
     const dailyAverage = Number(row.dailyAverage) || 0;
     const previousWeekQty = Number(row.previousWeekQty) || 0;
 
-    pData.branches.push({
-      division: row.division,
-      branch: branch,
-      gasOutlets: Number(row.gasOutlets) || 0,
-      gasOilOutlets: Number(row.gasOilOutlets) || 0,
-      whiteOilOutlets: Number(row.whiteOilOutlets) || 0,
-      govStations: Number(row.govStations) || 0,
-      privateStations: Number(row.privateStations) || 0,
-      weeklyQty,
-      dailyAverage,
-      previousWeekQty,
-    });
+    let existingBranch = pData.branches.find((b: any) => b.branch === branch);
+    if (existingBranch) {
+      existingBranch.weeklyQty += weeklyQty;
+      existingBranch.dailyAverage += dailyAverage;
+      existingBranch.previousWeekQty += previousWeekQty;
+      existingBranch.gasOutlets += Number(row.gasOutlets) || 0;
+      existingBranch.gasOilOutlets += Number(row.gasOilOutlets) || 0;
+      existingBranch.whiteOilOutlets += Number(row.whiteOilOutlets) || 0;
+      existingBranch.govStations = Math.max(existingBranch.govStations, Number(row.govStations) || 0);
+      existingBranch.privateStations = Math.max(existingBranch.privateStations, Number(row.privateStations) || 0);
+    } else {
+      pData.branches.push({
+        division: row.division,
+        branch: branch,
+        gasOutlets: Number(row.gasOutlets) || 0,
+        gasOilOutlets: Number(row.gasOilOutlets) || 0,
+        whiteOilOutlets: Number(row.whiteOilOutlets) || 0,
+        govStations: Number(row.govStations) || 0,
+        privateStations: Number(row.privateStations) || 0,
+        weeklyQty,
+        dailyAverage,
+        previousWeekQty,
+      });
+    }
 
     pData.totalWeeklyQty += weeklyQty;
     pData.totalDailyAverage += dailyAverage;
@@ -834,9 +853,9 @@ import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis
 
 const PRODUCT_GROUPS = [
   { name: 'البنزين بأنواعه (محسن، سوبر، عادي، ممتاز)', keys: ['بنزين سوبر', 'بنزين محسن', 'بنزين عادي', 'بنزين ممتاز'] },
-  { name: 'النفط الأبيض', keys: ['نفط أبيض', 'نفط ابيض'] },
+  { name: 'النفط الأبيض', keys: ['نفط أبيض'] },
   { name: 'زيت الغاز', keys: ['زيت الغاز'] },
-  { name: 'الغاز السائل', keys: ['الغاز السائل', '(LPG) غاز سائل'] }
+  { name: 'الغاز السائل', keys: ['الغاز السائل'] }
 ];
 
 
@@ -864,7 +883,14 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
 
     allRows.forEach((row: any) => {
       const branch = String(row.branch || '').trim();
-      const prod = String(row.product || '').trim();
+      let prod = String(row.product || '').trim();
+      
+      // Normalize LPG and White Oil
+      if (prod.includes('LPG') || prod.includes('الغاز السائل') || prod.includes('غاز سائل')) {
+        prod = 'الغاز السائل';
+      }
+      if (prod === 'نفط ابيض') prod = 'نفط أبيض';
+
       const isVirtualTotal = row.id?.startsWith('virtual-total');
       
       if (!branchStationsMap.has(branch) && !isVirtualTotal && branch !== 'المجموع الكلي للشعب') {
@@ -877,9 +903,8 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
 
       if (!prod || isVirtualTotal || row.isGrandTotal) return;
       
-      // We handle exact match for the group keys, except for white oil / LPG which might have slight variations
       const matchedKey = groupKeys.find(k => prod === k);
-      if (!matchedKey) return; 
+      if (!matchedKey) return;
 
       const wQ = Number(row.weeklyQty) || 0;
       const pQ = Number(row.previousWeekQty) || 0;
@@ -981,7 +1006,14 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
 
     allRows.forEach((row: any) => {
       const branch = String(row.branch || '').trim();
-      const prod = String(row.product || '').trim();
+      let prod = String(row.product || '').trim();
+      
+      // Normalize product names to merge LPG variants
+      if (prod.includes('LPG') || prod.includes('الغاز السائل') || prod.includes('غاز سائل')) {
+        prod = 'الغاز السائل';
+      }
+      if (prod === 'نفط ابيض') prod = 'نفط أبيض';
+
       const isVirtualTotal = row.id?.startsWith('virtual-total') || row.isGrandTotal;
       
       if (!branchStationsMap.has(branch) && !isVirtualTotal) {
@@ -1010,18 +1042,30 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
       const dailyAverage = Number(row.dailyAverage) || 0;
       const previousWeekQty = Number(row.previousWeekQty) || 0;
 
-      pData.branches.push({
-        division: row.division,
-        branch: branch,
-        gasOutlets: Number(row.gasOutlets) || 0,
-        gasOilOutlets: Number(row.gasOilOutlets) || 0,
-        whiteOilOutlets: Number(row.whiteOilOutlets) || 0,
-        govStations: Number(row.govStations) || 0,
-        privateStations: Number(row.privateStations) || 0,
-        weeklyQty,
-        dailyAverage,
-        previousWeekQty,
-      });
+      let existingBranch = pData.branches.find((b: any) => b.branch === branch);
+      if (existingBranch) {
+        existingBranch.weeklyQty += weeklyQty;
+        existingBranch.dailyAverage += dailyAverage;
+        existingBranch.previousWeekQty += previousWeekQty;
+        existingBranch.gasOutlets += Number(row.gasOutlets) || 0;
+        existingBranch.gasOilOutlets += Number(row.gasOilOutlets) || 0;
+        existingBranch.whiteOilOutlets += Number(row.whiteOilOutlets) || 0;
+        existingBranch.govStations = Math.max(existingBranch.govStations, Number(row.govStations) || 0);
+        existingBranch.privateStations = Math.max(existingBranch.privateStations, Number(row.privateStations) || 0);
+      } else {
+        pData.branches.push({
+          division: row.division,
+          branch: branch,
+          gasOutlets: Number(row.gasOutlets) || 0,
+          gasOilOutlets: Number(row.gasOilOutlets) || 0,
+          whiteOilOutlets: Number(row.whiteOilOutlets) || 0,
+          govStations: Number(row.govStations) || 0,
+          privateStations: Number(row.privateStations) || 0,
+          weeklyQty,
+          dailyAverage,
+          previousWeekQty,
+        });
+      }
 
       pData.totalWeeklyQty += weeklyQty;
       pData.totalDailyAverage += dailyAverage;
