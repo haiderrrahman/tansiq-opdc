@@ -407,14 +407,23 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
 
     const isVirtualTotal = row.id?.startsWith('virtual-total') || row.isGrandTotal;
     
-    // Stations per branch (only count once per branch)
-    if (!branchStationsMap.has(branch) && !isVirtualTotal && branch !== 'المجموع الكلي للشعب') {
-      branchStationsMap.set(branch, {
-        division: row.division,
-        govStations: Number(row.govStations) || 0,
-        privateStations: Number(row.privateStations) || 0,
-        totalStations: (Number(row.govStations) || 0) + (Number(row.privateStations) || 0),
-      });
+    // Stations per branch (only count once per branch, keeping the max to handle 0s in some rows)
+    if (!isVirtualTotal && branch !== 'المجموع الكلي للشعب') {
+      const gov = Number(row.govStations) || 0;
+      const priv = Number(row.privateStations) || 0;
+      if (!branchStationsMap.has(branch)) {
+        branchStationsMap.set(branch, {
+          division: row.division,
+          govStations: gov,
+          privateStations: priv,
+          totalStations: gov + priv,
+        });
+      } else {
+        const current = branchStationsMap.get(branch);
+        current.govStations = Math.max(current.govStations, gov);
+        current.privateStations = Math.max(current.privateStations, priv);
+        current.totalStations = current.govStations + current.privateStations;
+      }
     }
 
     if (!prod || isVirtualTotal) return; // We will use raw products, and we'll ignore the virtual total if we want to show raw products
@@ -893,12 +902,16 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
 
       const isVirtualTotal = row.id?.startsWith('virtual-total');
       
-      if (!branchStationsMap.has(branch) && !isVirtualTotal && branch !== 'المجموع الكلي للشعب') {
+      if (!isVirtualTotal && branch !== 'المجموع الكلي للشعب') {
         const gov = Number(row.govStations) || 0;
         const priv = Number(row.privateStations) || 0;
-        branchStationsMap.set(branch, { gov, priv });
-        totalGovStations += gov;
-        totalPrivStations += priv;
+        if (!branchStationsMap.has(branch)) {
+          branchStationsMap.set(branch, { gov, priv });
+        } else {
+          const current = branchStationsMap.get(branch);
+          current.gov = Math.max(current.gov, gov);
+          current.priv = Math.max(current.priv, priv);
+        }
       }
 
       if (!prod || isVirtualTotal || row.isGrandTotal) return;
@@ -950,6 +963,11 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
       pbData.weeklyQty += wQ;
       pbData.previousQty += pQ;
       pbData.dailyAverage += dQ;
+    });
+
+    branchStationsMap.forEach(v => {
+      totalGovStations += v.gov;
+      totalPrivStations += v.priv;
     });
 
     const grandTotalStations = totalGovStations + totalPrivStations;
@@ -1016,13 +1034,22 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
 
       const isVirtualTotal = row.id?.startsWith('virtual-total') || row.isGrandTotal;
       
-      if (!branchStationsMap.has(branch) && !isVirtualTotal && branch !== 'المجموع الكلي للشعب') {
-        branchStationsMap.set(branch, {
-          division: row.division,
-          govStations: Number(row.govStations) || 0,
-          privateStations: Number(row.privateStations) || 0,
-          totalStations: (Number(row.govStations) || 0) + (Number(row.privateStations) || 0),
-        });
+      if (!isVirtualTotal && branch !== 'المجموع الكلي للشعب') {
+        const gov = Number(row.govStations) || 0;
+        const priv = Number(row.privateStations) || 0;
+        if (!branchStationsMap.has(branch)) {
+          branchStationsMap.set(branch, {
+            division: row.division,
+            govStations: gov,
+            privateStations: priv,
+            totalStations: gov + priv,
+          });
+        } else {
+          const current = branchStationsMap.get(branch);
+          current.govStations = Math.max(current.govStations, gov);
+          current.privateStations = Math.max(current.privateStations, priv);
+          current.totalStations = current.govStations + current.privateStations;
+        }
       }
 
       if (!prod || isVirtualTotal) return;
