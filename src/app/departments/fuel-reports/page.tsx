@@ -979,176 +979,178 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
       const s = getGroupStats(g.keys, g.name);
       if (s.grandTotalWeekly === 0) return ''; // Skip empty pages
 
-      let regionalGridHtml = '';
-      if (s.activeProducts.length === 1) {
-        const p = s.activeProducts[0];
-        const divMap = new Map<string, any[]>();
-        Array.from(p.branches.values()).forEach((b: any) => {
-          if (b.name === 'المجموع الكلي للشعب') return;
-          const div = b.division || 'أخرى';
-          if (!divMap.has(div)) divMap.set(div, []);
-          divMap.get(div)!.push(b);
-        });
-
-        const gridItems = Array.from(divMap.entries()).map(([divName, branches]) => {
-          let colorClass = 'color: #60a5fa; border-color: rgba(37, 99, 235, 0.5);';
-          if (divName.includes('شمال')) colorClass = 'color: #fb923c; border-color: rgba(234, 88, 12, 0.5);';
-          else if (divName.includes('جنوب')) colorClass = 'color: #34d399; border-color: rgba(5, 150, 105, 0.5);';
-          else if (divName.includes('وسط')) colorClass = 'color: #c084fc; border-color: rgba(147, 51, 234, 0.5);';
-          else if (divName.includes('مركز')) colorClass = 'color: #fb7185; border-color: rgba(225, 29, 72, 0.5);';
-
-          const branchItems = branches.map((b: any) => {
-            const diff = b.weeklyQty - b.previousQty;
-            const isP = diff > 0;
-            return `
-              <div style="padding: 12px; border-radius: 12px; background: rgba(15, 23, 42, 0.6); border: 1px solid #334155; margin-bottom: 10px;">
-                <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(51, 65, 85, 0.5); padding-bottom: 8px; margin-bottom: 8px;">
-                  <span style="font-size: 16px; font-weight: bold; color: white;">${b.name}</span>
-                  <span style="font-size: 11px; padding: 4px 8px; border-radius: 6px; background: #1e293b; color: #cbd5e1; font-weight: bold;">محطات: ${b.govStations} حكومي / ${b.privateStations} أهلي</span>
-                </div>
-                <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; font-size: 12px;">
-                  <div>
-                    <div style="color: #94a3b8; font-size: 10px; margin-bottom: 4px;">المجهزة أسبوعياً</div>
-                    <div style="font-weight: bold; color: #60a5fa;">${b.weeklyQty.toLocaleString()}</div>
-                  </div>
-                  <div>
-                    <div style="color: #94a3b8; font-size: 10px; margin-bottom: 4px;">الأسبوع السابق</div>
-                    <div style="font-weight: bold; color: #e2e8f0;">${b.previousQty.toLocaleString()}</div>
-                  </div>
-                  <div>
-                    <div style="color: #94a3b8; font-size: 10px; margin-bottom: 4px;">المعدل اليومي</div>
-                    <div style="font-weight: bold; color: #94a3b8;">${b.dailyAverage.toLocaleString()}</div>
-                  </div>
-                  <div>
-                    <div style="color: #94a3b8; font-size: 10px; margin-bottom: 4px;">الفرق</div>
-                    <div style="font-weight: bold; color: ${isP ? '#34d399' : '#fb7185'};" dir="ltr">${isP ? '+' : ''}${diff.toLocaleString()}</div>
-                  </div>
-                </div>
-              </div>
-            `;
-          }).join('');
-
-          return `
-            <div style="padding: 20px; border-radius: 24px; background: rgba(30, 41, 59, 0.4); border: 1px solid rgba(51, 65, 85, 0.5); margin-bottom: 15px;">
-              <h4 style="font-size: 18px; font-weight: bold; margin: 0 0 15px 0; padding-bottom: 8px; border-bottom: 1px solid; display: inline-block; ${colorClass}">${divName}</h4>
-              <div>${branchItems}</div>
-            </div>
-          `;
-        }).join('');
-
-        regionalGridHtml = `
-          <div style="margin-top: 30px;">
-            <h3 style="font-size: 20px; font-weight: bold; color: #22d3ee; border-bottom: 2px solid rgba(51, 65, 85, 0.5); padding-bottom: 10px; margin-bottom: 20px;">التفاصيل حسب المناطق والفروع (الانتشار الجغرافي)</h3>
-            <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px;">
-              ${gridItems}
-            </div>
-          </div>
-        `;
-      }
-
       return `
-        <div style="page-break-after: always; padding: 20px; background: #0f172a; color: white; min-height: 100vh;">
-          <div class="header" style="text-align: center; margin-bottom: 30px;">
-            <h2 style="margin: 0 0 5px; font-size: 14px; color: #94a3b8;">شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي</h2>
-            <h1 style="margin: 0; font-size: 24px; color: #22d3ee;">مؤشرات توزيع المنتجات النفطية - ${s.groupName}</h1>
-            <p style="margin: 5px 0 0; font-size: 14px; color: #cbd5e1; font-weight: bold;">${periodText}</p>
+        <div style="page-break-after: always; padding: 40px; background: white; font-family: 'Tajawal', 'Arial', sans-serif;" dir="rtl">
+          <div style="text-align: center; margin-bottom: 40px;">
+            <h2 style="font-size: 16px; color: #93c5fd; margin: 0 0 10px;">شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي</h2>
+            <h1 style="font-size: 28px; font-weight: 900; color: #06b6d4; margin: 0 0 5px;">مؤشرات توزيع المنتجات النفطية - ${s.groupName}</h1>
+            <p style="color: #64748b; font-weight: bold; margin: 0;">${periodText}</p>
           </div>
           
-          <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-bottom: 25px;">
-            <div style="padding: 20px; border-radius: 24px; border: 1px solid rgba(30, 58, 138, 0.5); background: linear-gradient(to bottom right, #1e293b, #0f172a); text-align: center;">
-              <h3 style="margin: 0 0 10px; color: #94a3b8; font-size: 13px; font-weight: bold;">الكمية المجهزة الكلية (لتر)</h3>
-              <div style="font-size: 28px; font-weight: bold; color: white;">${s.grandTotalWeekly.toLocaleString()}</div>
-              <div style="font-size: 13px; font-weight: bold; margin-top: 8px; color: ${s.diff > 0 ? '#34d399' : '#f43f5e'};" dir="ltr">${s.diff > 0 ? '+' : ''}${s.diffPercent}% (${s.diff.toLocaleString()})</div>
+          <div style="display: flex; gap: 20px; margin-bottom: 30px;">
+            <div style="flex: 1; padding: 25px; border-radius: 25px; border: 1px solid #bfdbfe; background: linear-gradient(to bottom right, #eff6ff, #ffffff); box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1);">
+              <h3 style="font-size: 14px; font-weight: bold; color: #64748b; margin: 0 0 10px;">الكمية المجهزة الكلية (لتر)</h3>
+              <div style="font-size: 30px; font-weight: 900; color: #0f172a;">${s.grandTotalWeekly.toLocaleString()}</div>
+              <div style="font-size: 14px; font-weight: bold; margin-top: 10px; color: ${s.diff > 0 ? '#10b981' : '#f43f5e'};" dir="ltr">
+                ${s.diff > 0 ? '+' : ''}${s.diffPercent}% (${s.diff.toLocaleString()})
+              </div>
             </div>
-            <div style="padding: 20px; border-radius: 24px; border: 1px solid rgba(88, 28, 135, 0.5); background: linear-gradient(to bottom right, #1e293b, #0f172a); text-align: center;">
-              <h3 style="margin: 0 0 10px; color: #94a3b8; font-size: 13px; font-weight: bold;">المعدل اليومي الكلي</h3>
-              <div style="font-size: 28px; font-weight: bold; color: white;">${s.grandTotalDaily.toLocaleString()}</div>
+            <div style="flex: 1; padding: 25px; border-radius: 25px; border: 1px solid #e9d5ff; background: linear-gradient(to bottom right, #faf5ff, #ffffff); box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1);">
+              <h3 style="font-size: 14px; font-weight: bold; color: #64748b; margin: 0 0 10px;">المعدل اليومي الكلي</h3>
+              <div style="font-size: 30px; font-weight: 900; color: #0f172a;">${s.grandTotalDaily.toLocaleString()}</div>
             </div>
-            <div style="padding: 20px; border-radius: 24px; border: 1px solid rgba(6, 78, 59, 0.5); background: linear-gradient(to bottom right, #1e293b, #0f172a); text-align: center;">
-              <h3 style="margin: 0 0 10px; color: #94a3b8; font-size: 13px; font-weight: bold;">الكمية للأسبوع السابق</h3>
-              <div style="font-size: 28px; font-weight: bold; color: white;">${s.grandTotalPrevious.toLocaleString()}</div>
+            <div style="flex: 1; padding: 25px; border-radius: 25px; border: 1px solid #a7f3d0; background: linear-gradient(to bottom right, #ecfdf5, #ffffff); box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1);">
+              <h3 style="font-size: 14px; font-weight: bold; color: #64748b; margin: 0 0 10px;">الكمية للأسبوع السابق</h3>
+              <div style="font-size: 30px; font-weight: 900; color: #0f172a;">${s.grandTotalPrevious.toLocaleString()}</div>
             </div>
           </div>
 
-          <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; margin-bottom: 30px;">
-            <div style="background: rgba(30, 41, 59, 0.5); padding: 20px; border-radius: 24px; border: 1px solid #334155; display: flex; align-items: center; justify-content: space-around;">
-              <div style="text-align: center; border-left: 1px solid rgba(71, 85, 105, 0.5); padding-left: 20px;">
-                <div style="font-size: 13px; color: #94a3b8; font-weight: bold; margin-bottom: 8px;">أكثر الفروع تجهيزاً</div>
-                <div style="font-size: 20px; font-weight: bold; color: #34d399;">${s.highestBranch?.name || '-'}</div>
-                <div style="font-size: 18px; font-weight: bold; margin-top: 4px;">${s.highestBranch?.weeklyQty?.toLocaleString() || 0}</div>
+          <div style="display: flex; gap: 20px; margin-bottom: 40px;">
+            <div style="flex: 1; padding: 25px; border-radius: 25px; border: 1px solid #e2e8f0; background: #f8fafc; box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1); display: flex; align-items: center; justify-content: space-around;">
+              <div style="text-align: center; border-left: 1px solid #cbd5e1; padding-left: 20px; flex: 1;">
+                <p style="font-size: 14px; font-weight: bold; color: #64748b; margin: 0 0 10px;">أكثر الفروع تجهيزاً</p>
+                <p style="font-size: 24px; font-weight: 900; color: #059669; margin: 0;">${s.highestBranch?.name || '-'}</p>
+                <p style="font-size: 20px; font-weight: 900; margin: 5px 0 0;">${s.highestBranch?.weeklyQty?.toLocaleString() || 0}</p>
               </div>
-              <div style="text-align: center;">
-                <div style="font-size: 13px; color: #94a3b8; font-weight: bold; margin-bottom: 8px;">أقل الفروع تجهيزاً</div>
-                <div style="font-size: 20px; font-weight: bold; color: #fb7185;">${s.lowestBranch?.name || '-'}</div>
-                <div style="font-size: 18px; font-weight: bold; margin-top: 4px;">${s.lowestBranch?.weeklyQty?.toLocaleString() || 0}</div>
+              <div style="text-align: center; padding-right: 20px; flex: 1;">
+                <p style="font-size: 14px; font-weight: bold; color: #64748b; margin: 0 0 10px;">أقل الفروع تجهيزاً</p>
+                <p style="font-size: 24px; font-weight: 900; color: #e11d48; margin: 0;">${s.lowestBranch?.name || '-'}</p>
+                <p style="font-size: 20px; font-weight: 900; margin: 5px 0 0;">${s.lowestBranch?.weeklyQty?.toLocaleString() || 0}</p>
               </div>
             </div>
             
-            <div style="background: rgba(30, 41, 59, 0.5); padding: 20px; border-radius: 24px; border: 1px solid #334155; display: flex; align-items: center; justify-content: space-around;">
-               <div style="border-radius: 50%; position: relative; display: flex; align-items: center; justify-content: center; background: conic-gradient(#3b82f6 ${s.govPct}%, #10b981 0); width: 80px; height: 80px; margin: 0;">
-                <div style="content: ''; width: 60%; height: 60%; border-radius: 50%; background: #0f172a; position: absolute;"></div>
-                <span style="position: relative; z-index: 10; font-weight: bold; color: white; font-size: 16px;">${s.grandTotalStations}</span>
+            <div style="flex: 1; padding: 25px; border-radius: 25px; border: 1px solid #e2e8f0; background: #f8fafc; box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1); display: flex; align-items: center; justify-content: space-around;">
+               <div style="position: relative; width: 80px; height: 80px; border-radius: 50%; background: conic-gradient(#3b82f6 ${s.govPct}%, #10b981 0); display: flex; align-items: center; justify-content: center;">
+                <div style="width: 60px; height: 60px; background: #f8fafc; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 18px; color: #0f172a; position: absolute;">${s.grandTotalStations}</div>
                </div>
                <div>
-                <div style="font-size: 13px; font-weight: bold; color: #94a3b8; margin-bottom: 12px;">إحصائيات المحطات (لجميع الفروع)</div>
-                <div style="font-size: 14px; font-weight: bold; color: white; display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
-                  <div style="width: 10px; height: 10px; border-radius: 50%; background: #3b82f6;"></div>
-                  حكومي: ${s.totalGovStations} محطة
+                <p style="font-size: 14px; font-weight: bold; color: #64748b; margin: 0 0 10px;">إحصائيات المحطات (لجميع الفروع)</p>
+                <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 5px;">
+                  <div style="width: 12px; height: 12px; border-radius: 50%; background: #3b82f6;"></div>
+                  <span style="font-weight: bold; font-size: 14px; color: #0f172a;">حكومي: ${s.totalGovStations} محطة</span>
                 </div>
-                <div style="font-size: 14px; font-weight: bold; color: white; display: flex; align-items: center; gap: 8px;">
-                  <div style="width: 10px; height: 10px; border-radius: 50%; background: #10b981;"></div>
-                  أهلي: ${s.totalPrivStations} محطة
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <div style="width: 12px; height: 12px; border-radius: 50%; background: #10b981;"></div>
+                  <span style="font-weight: bold; font-size: 14px; color: #0f172a;">أهلي: ${s.totalPrivStations} محطة</span>
                 </div>
                </div>
             </div>
           </div>
 
-          <h3 style="font-size: 18px; color: #22d3ee; margin-bottom: 20px; border-bottom: 1px solid rgba(51, 65, 85, 0.5); padding-bottom: 8px;">تفاصيل المنتجات ضمن (${s.groupName})</h3>
-          <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px;">
+          <h3 style="font-size: 20px; font-weight: 900; color: #06b6d4; border-bottom: 1px solid #cbd5e1; padding-bottom: 10px; margin-bottom: 25px;">تفاصيل المنتجات ضمن (${s.groupName})</h3>
+          <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 25px;">
             ${s.activeProducts.map((p: any) => `
-              <div style="background: rgba(2, 6, 23, 0.4); padding: 20px; border-radius: 24px; border: 1px solid rgba(51, 65, 85, 0.7);">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; border-bottom: 1px solid rgba(51, 65, 85, 0.3); padding-bottom: 15px;">
-                  <h4 style="margin: 0; font-size: 18px; color: #67e8f9; font-weight: bold;">${p.name}</h4>
-                  <div style="font-size: 22px; font-weight: bold; color: white;">${p.weeklyQty.toLocaleString()} <span style="font-size: 12px; color: #64748b;">لتر</span></div>
+              <div style="padding: 25px; border-radius: 30px; border: 1px solid #e2e8f0; background: white; box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1);">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; border-bottom: 1px solid #cbd5e1; padding-bottom: 15px;">
+                  <h4 style="font-size: 18px; font-weight: 900; color: #06b6d4; margin: 0;">${p.name}</h4>
+                  <div style="font-size: 24px; font-weight: 900; color: #0f172a;">${p.weeklyQty.toLocaleString()} <span style="font-size: 12px; color: #64748b;">لتر</span></div>
                 </div>
                 
-                <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; margin-bottom: 15px;">
-                  <div style="background: rgba(30, 41, 59, 0.3); padding: 12px; border-radius: 12px;">
-                    <div style="font-size: 11px; color: #94a3b8; margin-bottom: 4px;">المعدل اليومي</div>
-                    <div style="font-weight: bold; font-size: 15px;">${p.dailyAverage.toLocaleString()}</div>
+                <div style="display: flex; gap: 15px; margin-bottom: 15px;">
+                  <div style="flex: 1; background: #f1f5f9; padding: 12px; border-radius: 12px;">
+                    <p style="font-size: 12px; color: #64748b; margin: 0 0 5px;">المعدل اليومي</p>
+                    <p style="font-size: 16px; font-weight: 900; margin: 0;">${p.dailyAverage.toLocaleString()}</p>
                   </div>
-                  <div style="background: rgba(30, 41, 59, 0.3); padding: 12px; border-radius: 12px;">
-                    <div style="font-size: 11px; color: #94a3b8; margin-bottom: 4px;">الأسبوع السابق</div>
-                    <div style="font-weight: bold; font-size: 15px;">${p.previousQty.toLocaleString()}</div>
-                  </div>
-                </div>
-
-                <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; margin-bottom: 15px;">
-                  <div style="background: rgba(23, 37, 84, 0.2); border: 1px solid rgba(30, 58, 138, 0.3); padding: 12px; border-radius: 12px;">
-                    <div style="font-size: 11px; color: #60a5fa; margin-bottom: 4px;">تجهيز الحكومي</div>
-                    <div style="font-weight: bold; font-size: 15px;">${p.govQty.toLocaleString()}</div>
-                  </div>
-                  <div style="background: rgba(2, 44, 34, 0.2); border: 1px solid rgba(6, 78, 59, 0.3); padding: 12px; border-radius: 12px;">
-                    <div style="font-size: 11px; color: #34d399; margin-bottom: 4px;">تجهيز الأهلي</div>
-                    <div style="font-weight: bold; font-size: 15px;">${p.privQty.toLocaleString()}</div>
+                  <div style="flex: 1; background: #f1f5f9; padding: 12px; border-radius: 12px;">
+                    <p style="font-size: 12px; color: #64748b; margin: 0 0 5px;">الأسبوع السابق</p>
+                    <p style="font-size: 16px; font-weight: 900; margin: 0;">${p.previousQty.toLocaleString()}</p>
                   </div>
                 </div>
 
-                <div style="background: rgba(15, 23, 42, 0.5); padding: 15px; border-radius: 12px; border: 1px solid #1e293b;">
+                <div style="display: flex; gap: 15px; margin-bottom: 20px;">
+                  <div style="flex: 1; border: 1px solid #bfdbfe; background: #eff6ff; padding: 12px; border-radius: 12px;">
+                    <p style="font-size: 12px; color: #60a5fa; margin: 0 0 5px;">تجهيز الحكومي</p>
+                    <p style="font-size: 16px; font-weight: 900; margin: 0;">${p.govQty.toLocaleString()}</p>
+                  </div>
+                  <div style="flex: 1; border: 1px solid #a7f3d0; background: #ecfdf5; padding: 12px; border-radius: 12px;">
+                    <p style="font-size: 12px; color: #34d399; margin: 0 0 5px;">تجهيز الأهلي</p>
+                    <p style="font-size: 16px; font-weight: 900; margin: 0;">${p.privQty.toLocaleString()}</p>
+                  </div>
+                </div>
+
+                <div style="background: #f8fafc; border-radius: 12px; padding: 15px; border: 1px solid #e2e8f0;">
                   <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                    <span style="font-size: 13px; font-weight: bold; color: #34d399;">الفرع الأعلى تجهيزاً</span>
-                    <span style="font-weight: bold; font-size: 14px;">${p.highestBranch?.name || '-'} <span style="color: #94a3b8; font-size: 11px;">(${p.highestBranch?.weeklyQty?.toLocaleString() || 0})</span></span>
+                    <span style="font-size: 14px; font-weight: bold; color: #10b981;">الفرع الأعلى تجهيزاً</span>
+                    <span style="font-weight: bold; font-size: 14px; color: #0f172a;">${p.highestBranch?.name || '-'} <span style="color: #64748b; font-size: 12px;">(${p.highestBranch?.weeklyQty?.toLocaleString() || 0})</span></span>
                   </div>
                   <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 13px; font-weight: bold; color: #fb7185;">الفرع الأقل تجهيزاً</span>
-                    <span style="font-weight: bold; font-size: 14px;">${p.lowestBranch?.name || '-'} <span style="color: #94a3b8; font-size: 11px;">(${p.lowestBranch?.weeklyQty?.toLocaleString() || 0})</span></span>
+                    <span style="font-size: 14px; font-weight: bold; color: #f43f5e;">الفرع الأقل تجهيزاً</span>
+                    <span style="font-weight: bold; font-size: 14px; color: #0f172a;">${p.lowestBranch?.name || '-'} <span style="color: #64748b; font-size: 12px;">(${p.lowestBranch?.weeklyQty?.toLocaleString() || 0})</span></span>
                   </div>
                 </div>
               </div>
             `).join('')}
           </div>
-          
-          ${regionalGridHtml}
+
+          ${s.activeProducts.length === 1 ? (() => {
+            const p = s.activeProducts[0];
+            const divMap = new Map<string, any[]>();
+            Array.from(p.branches.values()).forEach((b: any) => {
+              if (b.name === 'المجموع الكلي للشعب') return;
+              const div = b.division || 'أخرى';
+              if (!divMap.has(div)) divMap.set(div, []);
+              divMap.get(div)!.push(b);
+            });
+            
+            const regionsHtml = Array.from(divMap.entries()).map(([divName, branches]) => {
+              let colorClass = '#60a5fa'; // blue
+              if (divName.includes('شمال')) colorClass = '#fb923c'; // orange
+              else if (divName.includes('جنوب')) colorClass = '#34d399'; // emerald
+              else if (divName.includes('وسط')) colorClass = '#c084fc'; // purple
+              else if (divName.includes('مركز')) colorClass = '#fb7185'; // rose
+
+              return `
+                <div style="padding: 25px; border-radius: 30px; border: 1px solid #e2e8f0; background: #f8fafc; box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1);">
+                  <h4 style="font-size: 20px; font-weight: 900; color: ${colorClass}; border-bottom: 1px solid #cbd5e1; padding-bottom: 10px; margin-top: 0; margin-bottom: 25px; display: inline-block;">${divName}</h4>
+                  <div style="display: flex; flex-direction: column; gap: 15px;">
+                    ${branches.map((b: any) => {
+                      const diff = b.weeklyQty - b.previousQty;
+                      const isP = diff > 0;
+                      return \`
+                        <div style="padding: 15px; border-radius: 15px; border: 1px solid #cbd5e1; background: white; display: flex; flex-direction: column; gap: 12px;">
+                          <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px;">
+                            <span style="font-size: 18px; font-weight: 900; color: #0f172a;">\${b.name}</span>
+                            <span style="font-size: 12px; padding: 4px 8px; border-radius: 6px; font-weight: bold; background: #f1f5f9; color: #475569;">
+                              محطات: \${b.govStations} حكومي / \${b.privateStations} أهلي
+                            </span>
+                          </div>
+                          <div style="display: flex; text-align: center; font-size: 14px;">
+                            <div style="flex: 1;">
+                              <div style="color: #64748b; font-size: 12px; margin-bottom: 4px;">المجهزة أسبوعياً</div>
+                              <div style="font-weight: 900; color: #60a5fa;">\${b.weeklyQty.toLocaleString()}</div>
+                            </div>
+                            <div style="flex: 1;">
+                              <div style="color: #64748b; font-size: 12px; margin-bottom: 4px;">الأسبوع السابق</div>
+                              <div style="font-weight: bold;">\${b.previousQty.toLocaleString()}</div>
+                            </div>
+                            <div style="flex: 1;">
+                              <div style="color: #64748b; font-size: 12px; margin-bottom: 4px;">المعدل اليومي</div>
+                              <div style="font-weight: bold; color: #64748b;">\${b.dailyAverage.toLocaleString()}</div>
+                            </div>
+                            <div style="flex: 1;">
+                              <div style="color: #64748b; font-size: 12px; margin-bottom: 4px;">الفرق</div>
+                              <div style="font-weight: 900; color: \${isP ? '#34d399' : '#fb7185'};" dir="ltr">
+                                \${isP ? '+' : ''}\${diff.toLocaleString()}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      \`;
+                    }).join('')}
+                  </div>
+                </div>
+              \`;
+            }).join('');
+
+            return \`
+              <div style="margin-top: 50px;">
+                <h3 style="font-size: 24px; font-weight: 900; color: #06b6d4; border-bottom: 2px solid #cbd5e1; padding-bottom: 15px; margin-bottom: 30px;">التفاصيل حسب المناطق والفروع (الانتشار الجغرافي)</h3>
+                <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 25px;">
+                  \${regionsHtml}
+                </div>
+              </div>
+            \`;
+          })() : ''}
 
         </div>
       `;
@@ -1161,8 +1163,9 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
         <meta charset="utf-8"/>
         <title>مؤشرات التوزيع</title>
         <style>
+          @import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;900&display=swap');
           @page { size: A4 landscape; margin: 0; }
-          body { font-family: 'Arial', sans-serif; margin: 0; background: #0f172a; color: white; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          body { font-family: 'Tajawal', 'Arial', sans-serif; margin: 0; background: white; color: #0f172a; }
           * { box-sizing: border-box; }
         </style>
       </head>
