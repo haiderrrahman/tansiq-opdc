@@ -911,11 +911,20 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
       pData.privQty += privQ;
       
       if (!pData.branches.has(branch)) {
-        pData.branches.set(branch, { name: branch, weeklyQty: 0, previousQty: 0 });
+        pData.branches.set(branch, { 
+          name: branch, 
+          division: row.division,
+          weeklyQty: 0, 
+          previousQty: 0,
+          dailyAverage: 0,
+          govStations: Number(row.govStations) || 0,
+          privateStations: Number(row.privateStations) || 0
+        });
       }
       const pbData = pData.branches.get(branch);
       pbData.weeklyQty += wQ;
       pbData.previousQty += pQ;
+      pbData.dailyAverage += dQ;
     });
 
     const grandTotalStations = totalGovStations + totalPrivStations;
@@ -1213,6 +1222,74 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
             </div>
           ))}
         </div>
+
+        {stats.activeProducts.length === 1 && (
+          <div className="mt-12">
+            <h3 className="text-2xl font-black mb-8 text-cyan-400 border-b-2 border-slate-700/50 pb-4">التفاصيل حسب المناطق والفروع (الانتشار الجغرافي)</h3>
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+              {(() => {
+                const p = stats.activeProducts[0];
+                const divMap = new Map<string, any[]>();
+                Array.from(p.branches.values()).forEach((b: any) => {
+                  if (b.name === 'المجموع الكلي للشعب') return;
+                  const div = b.division || 'أخرى';
+                  if (!divMap.has(div)) divMap.set(div, []);
+                  divMap.get(div)!.push(b);
+                });
+                return Array.from(divMap.entries()).map(([divName, branches], divIdx) => {
+                  // Determine a theme color based on division name
+                  let colorClass = 'text-blue-400 border-blue-600/50';
+                  if (divName.includes('شمال')) colorClass = 'text-orange-400 border-orange-600/50';
+                  else if (divName.includes('جنوب')) colorClass = 'text-emerald-400 border-emerald-600/50';
+                  else if (divName.includes('وسط')) colorClass = 'text-purple-400 border-purple-600/50';
+                  else if (divName.includes('مركز')) colorClass = 'text-rose-400 border-rose-600/50';
+
+                  return (
+                    <div key={divIdx} className={`p-6 rounded-[2rem] border shadow-xl ${theme === 'dark' ? 'bg-slate-800/40 border-slate-700/50' : 'bg-slate-50 border-slate-200'}`}>
+                      <h4 className={`text-xl font-black mb-6 border-b pb-2 inline-block ${colorClass}`}>{divName}</h4>
+                      <div className="flex flex-col gap-4">
+                        {branches.map((b: any, bIdx: number) => {
+                          const diff = b.weeklyQty - b.previousQty;
+                          const isP = diff > 0;
+                          return (
+                            <div key={bIdx} className={`p-4 rounded-xl border flex flex-col gap-3 transition-colors hover:border-cyan-500/50 ${theme === 'dark' ? 'bg-slate-900/60 border-slate-700' : 'bg-white border-slate-300'}`}>
+                              <div className="flex justify-between items-center border-b border-slate-700/50 pb-2">
+                                <span className={`text-lg font-black ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>{b.name}</span>
+                                <span className={`text-xs px-2 py-1 rounded-md font-bold ${theme === 'dark' ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'}`}>
+                                  محطات: {b.govStations} حكومي / {b.privateStations} أهلي
+                                </span>
+                              </div>
+                              <div className="grid grid-cols-4 gap-2 text-center text-sm">
+                                <div>
+                                  <div className="text-slate-400 text-xs mb-1">المجهزة أسبوعياً</div>
+                                  <div className="font-black text-blue-400">{b.weeklyQty.toLocaleString()}</div>
+                                </div>
+                                <div>
+                                  <div className="text-slate-400 text-xs mb-1">الأسبوع السابق</div>
+                                  <div className="font-bold">{b.previousQty.toLocaleString()}</div>
+                                </div>
+                                <div>
+                                  <div className="text-slate-400 text-xs mb-1">المعدل اليومي</div>
+                                  <div className="font-bold text-slate-500">{b.dailyAverage.toLocaleString()}</div>
+                                </div>
+                                <div>
+                                  <div className="text-slate-400 text-xs mb-1">الفرق</div>
+                                  <div className={`font-black ${isP ? 'text-emerald-400' : 'text-rose-400'}`} dir="ltr">
+                                    {isP ? '+' : ''}{diff.toLocaleString()}
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                });
+              })()}
+            </div>
+          </div>
+        )}
 
       </div>
     </div>
