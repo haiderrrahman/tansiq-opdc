@@ -1106,50 +1106,50 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
                     ${branches.map((b: any) => {
                       const diff = b.weeklyQty - b.previousQty;
                       const isP = diff > 0;
-                      return \`
+                      return `
                         <div style="padding: 15px; border-radius: 15px; border: 1px solid #cbd5e1; background: white; display: flex; flex-direction: column; gap: 12px;">
                           <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px;">
-                            <span style="font-size: 18px; font-weight: 900; color: #0f172a;">\${b.name}</span>
+                            <span style="font-size: 18px; font-weight: 900; color: #0f172a;">${b.name}</span>
                             <span style="font-size: 12px; padding: 4px 8px; border-radius: 6px; font-weight: bold; background: #f1f5f9; color: #475569;">
-                              محطات: \${b.govStations} حكومي / \${b.privateStations} أهلي
+                              محطات: ${b.govStations} حكومي / ${b.privateStations} أهلي
                             </span>
                           </div>
                           <div style="display: flex; text-align: center; font-size: 14px;">
                             <div style="flex: 1;">
                               <div style="color: #64748b; font-size: 12px; margin-bottom: 4px;">المجهزة أسبوعياً</div>
-                              <div style="font-weight: 900; color: #60a5fa;">\${b.weeklyQty.toLocaleString()}</div>
+                              <div style="font-weight: 900; color: #60a5fa;">${b.weeklyQty.toLocaleString()}</div>
                             </div>
                             <div style="flex: 1;">
                               <div style="color: #64748b; font-size: 12px; margin-bottom: 4px;">الأسبوع السابق</div>
-                              <div style="font-weight: bold;">\${b.previousQty.toLocaleString()}</div>
+                              <div style="font-weight: bold;">${b.previousQty.toLocaleString()}</div>
                             </div>
                             <div style="flex: 1;">
                               <div style="color: #64748b; font-size: 12px; margin-bottom: 4px;">المعدل اليومي</div>
-                              <div style="font-weight: bold; color: #64748b;">\${b.dailyAverage.toLocaleString()}</div>
+                              <div style="font-weight: bold; color: #64748b;">${b.dailyAverage.toLocaleString()}</div>
                             </div>
                             <div style="flex: 1;">
                               <div style="color: #64748b; font-size: 12px; margin-bottom: 4px;">الفرق</div>
-                              <div style="font-weight: 900; color: \${isP ? '#34d399' : '#fb7185'};" dir="ltr">
-                                \${isP ? '+' : ''}\${diff.toLocaleString()}
+                              <div style="font-weight: 900; color: ${isP ? '#34d399' : '#fb7185'};" dir="ltr">
+                                ${isP ? '+' : ''}${diff.toLocaleString()}
                               </div>
                             </div>
                           </div>
                         </div>
-                      \`;
+                      `;
                     }).join('')}
                   </div>
                 </div>
-              \`;
+              `;
             }).join('');
 
-            return \`
+            return `
               <div style="margin-top: 50px;">
                 <h3 style="font-size: 24px; font-weight: 900; color: #06b6d4; border-bottom: 2px solid #cbd5e1; padding-bottom: 15px; margin-bottom: 30px;">التفاصيل حسب المناطق والفروع (الانتشار الجغرافي)</h3>
                 <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 25px;">
-                  \${regionsHtml}
+                  ${regionsHtml}
                 </div>
               </div>
-            \`;
+            `;
           })() : ''}
 
         </div>
