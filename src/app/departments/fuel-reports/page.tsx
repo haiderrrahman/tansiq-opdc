@@ -407,19 +407,20 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
 
     const isVirtualTotal = row.id?.startsWith('virtual-total') || row.isGrandTotal;
     
+    // Stations per branch (only count max to avoid 0 from empty cells in other products)
     if (!isVirtualTotal && branch !== 'المجموع الكلي للشعب') {
-      if (!branchStationsMap.has(branch)) {
-        branchStationsMap.set(branch, {
-          division: row.division,
-          govStations: 0,
-          privateStations: 0,
-          totalStations: 0,
-        });
-      }
-      const bMap = branchStationsMap.get(branch);
-      bMap.govStations += Number(row.govStations) || 0;
-      bMap.privateStations += Number(row.privateStations) || 0;
-      bMap.totalStations += (Number(row.govStations) || 0) + (Number(row.privateStations) || 0);
+      const current = branchStationsMap.get(branch) || {
+        division: row.division,
+        govStations: 0,
+        privateStations: 0,
+        totalStations: 0,
+      };
+      
+      current.govStations = Math.max(current.govStations, Number(row.govStations) || 0);
+      current.privateStations = Math.max(current.privateStations, Number(row.privateStations) || 0);
+      current.totalStations = current.govStations + current.privateStations;
+      
+      branchStationsMap.set(branch, current);
     }
 
     if (!prod || isVirtualTotal) return; // We will use raw products, and we'll ignore the virtual total if we want to show raw products
@@ -447,8 +448,8 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
       existingBranch.gasOutlets += Number(row.gasOutlets) || 0;
       existingBranch.gasOilOutlets += Number(row.gasOilOutlets) || 0;
       existingBranch.whiteOilOutlets += Number(row.whiteOilOutlets) || 0;
-      existingBranch.govStations += Number(row.govStations) || 0;
-      existingBranch.privateStations += Number(row.privateStations) || 0;
+      existingBranch.govStations = Math.max(existingBranch.govStations, Number(row.govStations) || 0);
+      existingBranch.privateStations = Math.max(existingBranch.privateStations, Number(row.privateStations) || 0);
     } else {
       pData.branches.push({
         division: row.division,
@@ -875,8 +876,6 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
     let grandTotalDaily = 0;
 
     const branchStationsMap = new Map<string, any>();
-    let totalGovStations = 0;
-    let totalPrivStations = 0;
 
     // Per-product stats
     const productStats = new Map<string, any>();
@@ -901,17 +900,10 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
       if (!isVirtualTotal && branch !== 'المجموع الكلي للشعب') {
         const gov = Number(row.govStations) || 0;
         const priv = Number(row.privateStations) || 0;
-        
-        if (!branchStationsMap.has(branch)) {
-          branchStationsMap.set(branch, { gov: 0, priv: 0 });
-        }
-        
-        const bMap = branchStationsMap.get(branch);
-        bMap.gov += gov;
-        bMap.priv += priv;
-        
-        totalGovStations += gov;
-        totalPrivStations += priv;
+        const current = branchStationsMap.get(branch) || { gov: 0, priv: 0 };
+        current.gov = Math.max(current.gov, gov);
+        current.priv = Math.max(current.priv, priv);
+        branchStationsMap.set(branch, current);
       }
 
       if (!prod || isVirtualTotal || row.isGrandTotal) return;
@@ -963,6 +955,13 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
       pbData.weeklyQty += wQ;
       pbData.previousQty += pQ;
       pbData.dailyAverage += dQ;
+    });
+
+    let totalGovStations = 0;
+    let totalPrivStations = 0;
+    branchStationsMap.forEach(v => {
+      totalGovStations += v.gov;
+      totalPrivStations += v.priv;
     });
 
     const grandTotalStations = totalGovStations + totalPrivStations;
@@ -1030,18 +1029,18 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
       const isVirtualTotal = row.id?.startsWith('virtual-total') || row.isGrandTotal;
       
       if (!isVirtualTotal && branch !== 'المجموع الكلي للشعب') {
-        if (!branchStationsMap.has(branch)) {
-          branchStationsMap.set(branch, {
-            division: row.division,
-            govStations: 0,
-            privateStations: 0,
-            totalStations: 0,
-          });
-        }
-        const bMap = branchStationsMap.get(branch);
-        bMap.govStations += Number(row.govStations) || 0;
-        bMap.privateStations += Number(row.privateStations) || 0;
-        bMap.totalStations += (Number(row.govStations) || 0) + (Number(row.privateStations) || 0);
+        const current = branchStationsMap.get(branch) || {
+          division: row.division,
+          govStations: 0,
+          privateStations: 0,
+          totalStations: 0,
+        };
+        
+        current.govStations = Math.max(current.govStations, Number(row.govStations) || 0);
+        current.privateStations = Math.max(current.privateStations, Number(row.privateStations) || 0);
+        current.totalStations = current.govStations + current.privateStations;
+        
+        branchStationsMap.set(branch, current);
       }
 
       if (!prod || isVirtualTotal) return;
@@ -1069,8 +1068,8 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
         existingBranch.gasOutlets += Number(row.gasOutlets) || 0;
         existingBranch.gasOilOutlets += Number(row.gasOilOutlets) || 0;
         existingBranch.whiteOilOutlets += Number(row.whiteOilOutlets) || 0;
-        existingBranch.govStations += Number(row.govStations) || 0;
-        existingBranch.privateStations += Number(row.privateStations) || 0;
+        existingBranch.govStations = Math.max(existingBranch.govStations, Number(row.govStations) || 0);
+        existingBranch.privateStations = Math.max(existingBranch.privateStations, Number(row.privateStations) || 0);
       } else {
         pData.branches.push({
           division: row.division,
