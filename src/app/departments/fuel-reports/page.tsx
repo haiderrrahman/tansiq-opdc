@@ -408,7 +408,7 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
     const isVirtualTotal = row.id?.startsWith('virtual-total') || row.isGrandTotal;
     
     // Stations per branch (only count once per branch)
-    if (!branchStationsMap.has(branch) && !isVirtualTotal) {
+    if (!branchStationsMap.has(branch) && !isVirtualTotal && branch !== 'المجموع الكلي للشعب') {
       branchStationsMap.set(branch, {
         division: row.division,
         govStations: Number(row.govStations) || 0,
@@ -1016,7 +1016,7 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
 
       const isVirtualTotal = row.id?.startsWith('virtual-total') || row.isGrandTotal;
       
-      if (!branchStationsMap.has(branch) && !isVirtualTotal) {
+      if (!branchStationsMap.has(branch) && !isVirtualTotal && branch !== 'المجموع الكلي للشعب') {
         branchStationsMap.set(branch, {
           division: row.division,
           govStations: Number(row.govStations) || 0,
