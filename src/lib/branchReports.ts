@@ -363,10 +363,10 @@ export const BRANCH_REPORTS: BranchReportConfig[] = [
 ];
 
 export const CATEGORY_TITLES: Record<string, string> = {
+  stations: 'محطات التعبئة والكهرباء والمولدات',
   admin: 'الإدارة والأمن',
   products: 'حركة المنتجات',
   factories: 'المعامل ودوائر الدولة',
-  stations: 'محطات التعبئة والكهرباء والمولدات',
 };
 
 export const REPORTS_BY_KEY = Object.fromEntries(BRANCH_REPORTS.map((r) => [r.key, r]));
