@@ -525,7 +525,7 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
            <h2 className="text-xl font-black">البيانات التفصيلية (الجدول الذكي)</h2>
         </div>
         <div className="overflow-x-auto max-h-[700px] print:max-h-none print:overflow-visible">
-          <table className="w-full min-w-[1200px] print:min-w-0 print:w-full text-sm print:text-[10px] text-center print:table-fixed">
+          <table className="w-full text-sm print:text-[10px] text-center print:table-fixed">
             <thead className="sticky top-0 z-20 shadow-md print:static print:shadow-none">
               <tr className={`${theme === 'dark' ? 'text-slate-400 bg-[#0f172a] print:bg-slate-100 print:text-slate-800' : 'text-slate-500 bg-slate-100'}`}>
                 <th className="p-4 print:p-2 print:border font-black text-right pr-6">الشعبة</th>
@@ -740,14 +740,15 @@ function UnifiedGlassDashboard({ item, periodText, theme, exportTotalExcel, prin
       )}
 
       {/* The Glass Table */}
-      <div className={`rounded-[2.5rem] border backdrop-blur-2xl shadow-2xl overflow-hidden print:break-before-page ${theme === 'dark' ? 'bg-[#0a0f1c]/60 border-white/10' : 'bg-white/80 border-slate-200'}`}>
-        <div className={`p-6 border-b flex items-center gap-3 ${theme === 'dark' ? 'border-white/10 bg-white/5' : 'border-slate-100 bg-slate-50'}`}>
+      <style dangerouslySetInnerHTML={{ __html: `@media print { @page { size: landscape; margin: 5mm; } }` }} />
+      <div className={`rounded-[2.5rem] border backdrop-blur-2xl shadow-2xl overflow-hidden print:break-before-page print:border-none print:shadow-none print:bg-transparent ${theme === 'dark' ? 'bg-[#0a0f1c]/60 border-white/10' : 'bg-white/80 border-slate-200'}`}>
+        <div className={`p-6 border-b flex items-center gap-3 print:hidden ${theme === 'dark' ? 'border-white/10 bg-white/5' : 'border-slate-100 bg-slate-50'}`}>
            <Table2 className="w-6 h-6 text-cyan-500" />
            <h2 className="text-xl font-black">البيانات التفصيلية (الجدول الذكي)</h2>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[1200px] text-sm text-center">
-            <thead>
+        <div className="overflow-x-auto print:max-h-none print:overflow-visible">
+          <table className="w-full text-sm text-center print:text-[10px] print:table-fixed">
+            <thead className="print:static print:shadow-none">
               <tr className={`${theme === 'dark' ? 'text-slate-400 bg-white/5' : 'text-slate-500 bg-slate-100'}`}>
                 <th className="p-4 font-black text-right pr-6">الشعبة</th>
                 <th className="p-4 font-black">الفرع / المحافظة</th>
