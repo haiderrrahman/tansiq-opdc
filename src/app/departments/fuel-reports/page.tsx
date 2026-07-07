@@ -567,20 +567,26 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
           </div>
           <div className="flex items-center gap-3 no-print">
             <button
+              type="button"
               onClick={async () => {
-                const { generateInfographicHtml } = await import('@/lib/generateInfographicPdf');
-                const html = generateInfographicHtml(productsList, branchStationsMap, periodText);
-                
-                const iframe = document.createElement('iframe');
-                iframe.style.position = 'fixed'; iframe.style.right = '0'; iframe.style.bottom = '0'; iframe.style.width = '0'; iframe.style.height = '0'; iframe.style.border = '0';
-                document.body.appendChild(iframe);
-                const doc = iframe.contentWindow?.document;
-                if (doc) {
-                  doc.open(); doc.write(html); doc.close();
-                  setTimeout(() => { iframe.contentWindow?.focus(); iframe.contentWindow?.print(); setTimeout(() => document.body.removeChild(iframe), 1000); }, 500);
-                } else {
-                  const w = window.open('', '_blank');
-                  if (w) { w.document.open(); w.document.write(html); w.document.write('<script>window.print(); window.onafterprint=function(){window.close();};<\\/script>'); w.document.close(); }
+                try {
+                  const { generateInfographicHtml } = await import('@/lib/generateInfographicPdf');
+                  const html = generateInfographicHtml(productsList, branchStationsMap, periodText);
+                  
+                  const iframe = document.createElement('iframe');
+                  iframe.style.position = 'fixed'; iframe.style.right = '0'; iframe.style.bottom = '0'; iframe.style.width = '0'; iframe.style.height = '0'; iframe.style.border = '0';
+                  document.body.appendChild(iframe);
+                  const doc = iframe.contentWindow?.document;
+                  if (doc) {
+                    doc.open(); doc.write(html); doc.close();
+                    setTimeout(() => { iframe.contentWindow?.focus(); iframe.contentWindow?.print(); setTimeout(() => document.body.removeChild(iframe), 1000); }, 500);
+                  } else {
+                    const w = window.open('', '_blank');
+                    if (w) { w.document.open(); w.document.write(html); w.document.write('<script>window.print(); window.onafterprint=function(){window.close();};<\\/script>'); w.document.close(); }
+                  }
+                } catch (error) {
+                  console.error('Print Error:', error);
+                  alert('حدث خطأ أثناء إعداد الطباعة: ' + (error as Error).message);
                 }
               }}
               className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-black text-sm flex items-center gap-2 shadow-lg transition-colors"
@@ -590,50 +596,56 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
             </button>
             <button
               onClick={async () => {
-                const ExcelJS = await import('exceljs');
-                const { saveAs } = await import('file-saver');
-                const wb = new ExcelJS.Workbook();
-                wb.creator = 'نظام التنسيق والمتابعة المركزي';
-                
-                productsList.forEach(prod => {
-                  const ws = wb.addWorksheet(prod.name.replace(/[\\/*?:\[\]]/g, '_').substring(0, 31), { views: [{ rightToLeft: true }] });
-                  ws.columns = [
-                    { header: 'الشعبة', key: 'div', width: 20 },
-                    { header: 'الفرع / المحافظة', key: 'branch', width: 25 },
-                    { header: 'الكمية الأسبوعية', key: 'qty', width: 20 },
-                    { header: 'المعدل اليومي', key: 'avg', width: 20 },
-                    { header: 'أسبوع سابق', key: 'prev', width: 20 },
-                    { header: 'الفرق', key: 'diff', width: 20 },
-                  ];
+                try {
+                  const ExcelJS = await import('exceljs');
+                  const { saveAs } = await import('file-saver');
+                  const Workbook = ExcelJS.default ? ExcelJS.default.Workbook : (ExcelJS as any).Workbook;
+                  const wb = new Workbook();
+                  wb.creator = 'نظام التنسيق والمتابعة المركزي';
                   
-                  ws.getRow(1).font = { bold: true, size: 12 };
-                  ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD3D3D3' } };
-                  
-                  prod.branches.forEach((b: any) => {
-                    ws.addRow({
-                      div: b.division,
-                      branch: b.branch,
-                      qty: b.weeklyQty,
-                      avg: b.dailyAverage,
-                      prev: b.previousWeekQty,
-                      diff: b.weeklyQty - b.previousWeekQty
+                  productsList.forEach(prod => {
+                    const ws = wb.addWorksheet(prod.name.replace(/[\\/*?:\[\]]/g, '_').substring(0, 31), { views: [{ rightToLeft: true }] });
+                    ws.columns = [
+                      { header: 'الشعبة', key: 'div', width: 20 },
+                      { header: 'الفرع / المحافظة', key: 'branch', width: 25 },
+                      { header: 'الكمية الأسبوعية', key: 'qty', width: 20 },
+                      { header: 'المعدل اليومي', key: 'avg', width: 20 },
+                      { header: 'أسبوع سابق', key: 'prev', width: 20 },
+                      { header: 'الفرق', key: 'diff', width: 20 },
+                    ];
+                    
+                    ws.getRow(1).font = { bold: true, size: 12 };
+                    ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD3D3D3' } };
+                    
+                    prod.branches.forEach((b: any) => {
+                      ws.addRow({
+                        div: b.division,
+                        branch: b.branch,
+                        qty: b.weeklyQty,
+                        avg: b.dailyAverage,
+                        prev: b.previousWeekQty,
+                        diff: b.weeklyQty - b.previousWeekQty
+                      });
                     });
+                    
+                    const totalRow = ws.addRow({
+                      div: 'المجموع الكلي',
+                      branch: '',
+                      qty: prod.totalWeeklyQty,
+                      avg: prod.totalDailyAverage,
+                      prev: prod.totalPreviousWeekQty,
+                      diff: prod.totalWeeklyQty - prod.totalPreviousWeekQty
+                    });
+                    totalRow.font = { bold: true };
+                    totalRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' } };
                   });
                   
-                  const totalRow = ws.addRow({
-                    div: 'المجموع الكلي',
-                    branch: '',
-                    qty: prod.totalWeeklyQty,
-                    avg: prod.totalDailyAverage,
-                    prev: prod.totalPreviousWeekQty,
-                    diff: prod.totalWeeklyQty - prod.totalPreviousWeekQty
-                  });
-                  totalRow.font = { bold: true };
-                  totalRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' } };
-                });
-                
-                const buffer = await wb.xlsx.writeBuffer();
-                saveAs(new Blob([buffer]), `الموقف_التحليلي_${selectedMonth}_W${selectedWeek}.xlsx`);
+                  const buffer = await wb.xlsx.writeBuffer();
+                  saveAs(new Blob([buffer]), `الموقف_التحليلي_${selectedMonth}_W${selectedWeek}.xlsx`);
+                } catch (error) {
+                  console.error('Export Excel Error:', error);
+                  alert('حدث خطأ أثناء التصدير للإكسل: ' + (error as Error).message);
+                }
               }}
               className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm flex items-center gap-2 shadow-lg transition-colors"
             >
