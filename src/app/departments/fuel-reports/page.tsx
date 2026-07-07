@@ -249,23 +249,23 @@ function FuelReportsContent() {
     <DashboardLayout>
       <div className={`min-h-screen p-4 sm:p-6 lg:p-8 transition-colors duration-300 ${theme === 'dark' ? 'bg-[#0f172a] text-white' : 'bg-slate-100 text-slate-900'}`} dir="rtl">
         <div className="max-w-7xl mx-auto space-y-6">
-          <div className={`rounded-[2rem] border p-5 shadow-xl ${theme === 'dark' ? 'bg-slate-900/70 border-slate-700' : 'bg-white border-slate-200'}`}>
+          <div className={`rounded-[2rem] border p-5 shadow-xl ${theme === 'dark' ? 'bg-slate-900/70 border-slate-700' : 'bg-white border-slate-200'} print:hidden`}>
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div><h1 className="text-2xl sm:text-3xl font-black flex items-center gap-3 leading-10"><FileText className="w-7 h-7 text-cyan-400" /> شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي</h1><p className="text-sm font-bold text-slate-400 mt-2">كل المواقف شهرية ما عدا موقف تجهيز محطات تعبئة الوقود فهو أسبوعي.</p></div>
-              <div className="flex flex-wrap gap-2 no-print">
+              <div className="flex flex-wrap gap-2 print:hidden">
                 <input type="month" value={selectedMonth} onChange={(e)=>setSelectedMonth(e.target.value)} className={`border rounded-xl px-4 py-2.5 text-sm font-black outline-none ${theme === 'dark' ? 'bg-slate-800 border-slate-600 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'}`} />
                 {activeReport && isWeeklyReport(activeReport) && <select value={selectedWeek} onChange={(e)=>setSelectedWeek(Number(e.target.value))} className={`border rounded-xl px-4 py-2.5 text-sm font-black outline-none ${theme === 'dark' ? 'bg-slate-800 border-slate-600 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'}`}>{[1,2,3,4].map((week) => { const r = getWeekRange(selectedMonth, week); return <option key={week} value={week}>{r.label}</option>; })}</select>}
                 {activeTotal && <><button type="button" onClick={printTotalPdf} className="px-5 py-2.5 bg-rose-600 hover:bg-rose-500 text-white rounded-xl font-black flex items-center gap-2"><Printer className="w-4 h-4"/> حفظ PDF</button><button type="button" onClick={exportTotalExcel} className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-black flex items-center gap-2"><Download className="w-4 h-4"/> حفظ Excel</button></>}
               </div>
             </div>
-            <div className="flex gap-2 overflow-x-auto pt-4 no-print"><TabBtn href="/departments/fuel-reports" active={!activeReport} icon={<Home className="w-4 h-4"/>} text="الرئيسية" theme={theme} /></div>
+            <div className="flex gap-2 overflow-x-auto pt-4 print:hidden"><TabBtn href="/departments/fuel-reports" active={!activeReport} icon={<Home className="w-4 h-4"/>} text="الرئيسية" theme={theme} /></div>
           </div>
 
           {!activeReport && <ReportCards groupedReports={groupedReports} theme={theme} records={records} selectedMonth={selectedMonth} selectedWeek={selectedWeek} />}
           {activeTotal && !isWeeklyReport(activeTotal.report) && <UnifiedGlassDashboard item={activeTotal} periodText={periodText} theme={theme} exportTotalExcel={exportTotalExcel} printTotalPdf={printTotalPdf} />}
           {activeTotal && isWeeklyReport(activeTotal.report) && (
             <div className="space-y-6">
-              <div className="flex justify-center gap-2 no-print">
+              <div className="flex justify-center gap-2 print:hidden">
                 <button type="button" onClick={() => setWeeklyViewMode('tables')} className={`px-6 py-3 rounded-xl font-black transition-colors ${weeklyViewMode === 'tables' ? 'bg-cyan-600 text-white shadow-lg' : theme === 'dark' ? 'bg-slate-800 text-slate-400 hover:bg-slate-700' : 'bg-white text-slate-500 hover:bg-slate-100'}`}>الموقف التحليلي (جداول)</button>
                 <button type="button" onClick={() => setWeeklyViewMode('dashboard')} className={`px-6 py-3 rounded-xl font-black transition-colors ${weeklyViewMode === 'dashboard' ? 'bg-indigo-600 text-white shadow-lg' : theme === 'dark' ? 'bg-slate-800 text-slate-400 hover:bg-slate-700' : 'bg-white text-slate-500 hover:bg-slate-100'}`}>المؤشرات والنمو (Dashboard)</button>
               </div>
@@ -505,7 +505,7 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
           </div>
           
           <div className="flex items-center gap-6">
-             <div className="flex flex-col gap-3 no-print">
+             <div className="flex flex-col gap-3 print:hidden">
                <button onClick={() => window.print()} className={`px-5 py-3 rounded-2xl font-black flex items-center justify-center gap-2 transition-all shadow-lg hover:scale-105 ${theme === 'dark' ? 'bg-white/10 hover:bg-white/20 border border-white/10 text-white' : 'bg-slate-900 text-white hover:bg-slate-800 shadow-slate-900/20'}`}>
                  <Printer className="w-5 h-5"/> طباعة التقرير (Smart UI)
                </button>
@@ -518,7 +518,13 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
         </div>
       </div>
 
-      <style dangerouslySetInnerHTML={{ __html: `@media print { @page { size: landscape; margin: 5mm; } }` }} />
+      <style dangerouslySetInnerHTML={{ __html: `
+        @media print { 
+          @page { size: landscape; margin: 5mm; }
+          table { min-width: 0 !important; width: 100% !important; table-layout: fixed !important; }
+          th, td { font-size: 8px !important; padding: 2px !important; white-space: normal !important; overflow-wrap: break-word !important; }
+        }
+      ` }} />
       <div className={`rounded-[2.5rem] border backdrop-blur-2xl shadow-2xl overflow-hidden print:break-before-page print:border-none print:shadow-none print:bg-transparent ${theme === 'dark' ? 'bg-[#0a0f1c]/60 border-white/10' : 'bg-white/80 border-slate-200'}`}>
         <div className={`p-6 border-b flex items-center gap-3 print:hidden ${theme === 'dark' ? 'border-white/10 bg-white/5' : 'border-slate-100 bg-slate-50'}`}>
            <Table2 className="w-6 h-6 text-cyan-500" />
@@ -640,7 +646,7 @@ function UnifiedGlassDashboard({ item, periodText, theme, exportTotalExcel, prin
           </div>
           
           <div className="flex items-center gap-6">
-             <div className="flex flex-col gap-3 no-print">
+             <div className="flex flex-col gap-3 print:hidden">
                <button onClick={() => window.print()} className={`px-5 py-3 rounded-2xl font-black flex items-center justify-center gap-2 transition-all shadow-lg hover:scale-105 ${theme === 'dark' ? 'bg-white/10 hover:bg-white/20 border border-white/10 text-white' : 'bg-slate-900 text-white hover:bg-slate-800 shadow-slate-900/20'}`}>
                  <Printer className="w-5 h-5"/> طباعة التقرير (Smart UI)
                </button>
@@ -748,7 +754,13 @@ function UnifiedGlassDashboard({ item, periodText, theme, exportTotalExcel, prin
       )}
 
       {/* The Glass Table */}
-      <style dangerouslySetInnerHTML={{ __html: `@media print { @page { size: landscape; margin: 5mm; } }` }} />
+      <style dangerouslySetInnerHTML={{ __html: `
+        @media print { 
+          @page { size: landscape; margin: 5mm; }
+          table { min-width: 0 !important; width: 100% !important; table-layout: fixed !important; }
+          th, td { font-size: 8px !important; padding: 2px !important; white-space: normal !important; overflow-wrap: break-word !important; }
+        }
+      ` }} />
       <div className={`rounded-[2.5rem] border backdrop-blur-2xl shadow-2xl overflow-hidden print:break-before-page print:border-none print:shadow-none print:bg-transparent ${theme === 'dark' ? 'bg-[#0a0f1c]/60 border-white/10' : 'bg-white/80 border-slate-200'}`}>
         <div className={`p-6 border-b flex items-center gap-3 print:hidden ${theme === 'dark' ? 'border-white/10 bg-white/5' : 'border-slate-100 bg-slate-50'}`}>
            <Table2 className="w-6 h-6 text-cyan-500" />
@@ -846,7 +858,7 @@ function ReportCards({ groupedReports, theme, records, selectedMonth, selectedWe
   const isWeeklyReport = (report: any) => report?.period === 'weekly';
   const makeWeekId = (monthValue: string, weekNumber: number) => `${monthValue}-W${weekNumber}`;
   
-  return <div className="space-y-8 no-print">{groupedReports.map((group:any) => <section key={group.title} className={`rounded-[2rem] border p-4 sm:p-5 shadow-xl ${theme === 'dark' ? 'bg-slate-900/55 border-slate-700' : 'bg-white border-slate-200'}`}><div className="mb-4 flex items-center justify-between gap-3"><h2 className={`text-xl font-black border-r-4 pr-3 ${theme === 'dark' ? 'border-cyan-400 text-cyan-300' : 'border-cyan-600 text-cyan-700'}`}>{group.title}</h2><span className={`rounded-full px-3 py-1 text-xs font-black ${theme === 'dark' ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'}`}>{group.reports.length} مواقف</span></div><div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">{group.reports.map((report:any) => {
+  return <div className="space-y-8 print:hidden">{groupedReports.map((group:any) => <section key={group.title} className={`rounded-[2rem] border p-4 sm:p-5 shadow-xl ${theme === 'dark' ? 'bg-slate-900/55 border-slate-700' : 'bg-white border-slate-200'}`}><div className="mb-4 flex items-center justify-between gap-3"><h2 className={`text-xl font-black border-r-4 pr-3 ${theme === 'dark' ? 'border-cyan-400 text-cyan-300' : 'border-cyan-600 text-cyan-700'}`}>{group.title}</h2><span className={`rounded-full px-3 py-1 text-xs font-black ${theme === 'dark' ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'}`}>{group.reports.length} مواقف</span></div><div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">{group.reports.map((report:any) => {
     // Calculate actual entries count for the selected period
     let entryCount = 0;
     const prefixes = ['central', 'western', 'southern', 'middle']; // DIVISION_PREFIXES equivalents
@@ -1149,7 +1161,7 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
 
   return (
     <div className="space-y-8 animate-in fade-in zoom-in-95 duration-500">
-      <div className="flex flex-wrap items-center justify-between gap-4 no-print bg-slate-800/40 p-4 rounded-3xl border border-slate-700/50 shadow-lg">
+      <div className="flex flex-wrap items-center justify-between gap-4 print:hidden bg-slate-800/40 p-4 rounded-3xl border border-slate-700/50 shadow-lg">
         <div className="flex flex-wrap gap-2">
           {PRODUCT_GROUPS.map((g, i) => (
             <button
