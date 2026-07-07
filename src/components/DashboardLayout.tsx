@@ -371,7 +371,7 @@ function NavItem({ href, icon, label, active, theme }: any) {
              : 'text-slate-600 hover:bg-slate-100 hover:text-cyan-700 hover:-translate-x-1'
       }`}>
          <span className={active ? 'drop-shadow-[0_0_8px_rgba(255,255,255,0.4)]' : ''}>{icon}</span>
-         <span>{label}</span>
+         <span className="whitespace-normal">{label}</span>
       </Link>
    );
 }

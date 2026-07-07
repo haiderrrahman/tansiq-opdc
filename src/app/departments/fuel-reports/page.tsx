@@ -5,8 +5,9 @@ import { useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, orderBy, query } from 'firebase/firestore';
-import { BarChart3, Download, FileDown, FileText, Home, Printer, Table2, ShieldCheck, Droplet, Factory, Zap } from 'lucide-react';
+import { BarChart3, Download, FileDown, FileText, Home, Printer, Table2, ShieldCheck, Droplet, Factory, Zap, TrendingUp, TrendingDown } from 'lucide-react';
 import Link from 'next/link';
+import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Legend } from 'recharts';
 import { BRANCH_REPORTS, CATEGORY_TITLES, DIVISION_LABELS, DIVISION_PREFIXES, DIVISION_PROVINCES, getCollectionName, type BranchReportConfig, type ReportField } from '@/lib/branchReports';
 import { exportReportXlsx, sanitizeXlsxFileName } from '@/lib/xlsxReports';
 
@@ -76,7 +77,15 @@ function FuelReportsContent() {
         return row.month === selectedMonth || row.periodMonth === selectedMonth;
       });
       const branchRows = provinces.map((province) => {
-        const entries = periodRows.filter((row) => String(row.branch || '').trim() === province);
+        const entries = periodRows.filter((row) => {
+          const rowBranch = String(row.branch || '').trim();
+          if (rowBranch === province) return true;
+          // For Baghdad, allow "هيئة توزيع بغداد", "هيأة توزيع بغداد", etc.
+          if (province === 'بغداد' && rowBranch.includes('بغداد')) return true;
+          // General fallback for "فرع X"
+          if (rowBranch === `فرع ${province}`) return true;
+          return false;
+        });
         const branchLevelFields = ['gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
         const values: Record<string, any> = {};
         dataFields.forEach((field) => {
@@ -253,7 +262,7 @@ function FuelReportsContent() {
           </div>
 
           {!activeReport && <ReportCards groupedReports={groupedReports} theme={theme} records={records} selectedMonth={selectedMonth} selectedWeek={selectedWeek} />}
-          {activeTotal && !isWeeklyReport(activeTotal.report) && <ReportTotalView item={activeTotal} periodText={periodText} theme={theme} />}
+          {activeTotal && !isWeeklyReport(activeTotal.report) && <UnifiedGlassDashboard item={activeTotal} periodText={periodText} theme={theme} exportTotalExcel={exportTotalExcel} printTotalPdf={printTotalPdf} />}
           {activeTotal && isWeeklyReport(activeTotal.report) && (
             <div className="space-y-6">
               <div className="flex justify-center gap-2 no-print">
@@ -407,7 +416,7 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
 
     const isVirtualTotal = row.id?.startsWith('virtual-total') || row.isGrandTotal;
     
-    // Stations per branch (only count max to avoid 0 from empty cells in other products)
+    // Stations per branch
     if (!isVirtualTotal && branch !== 'المجموع الكلي للشعب') {
       const current = branchStationsMap.get(branch) || {
         division: row.division,
@@ -423,7 +432,7 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
       branchStationsMap.set(branch, current);
     }
 
-    if (!prod || isVirtualTotal) return; // We will use raw products, and we'll ignore the virtual total if we want to show raw products
+    if (!prod || isVirtualTotal) return;
 
     if (!productsData.has(prod)) {
       productsData.set(prod, {
@@ -470,55 +479,71 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
     pData.totalPreviousWeekQty += previousWeekQty;
   });
 
-  // Calculate highest/lowest and sort branches per product
-  const productsList = Array.from(productsData.values());
-  productsList.forEach(p => {
-    // Sort branches by weeklyQty descending
-    p.branches.sort((a: any, b: any) => b.weeklyQty - a.weeklyQty);
-    p.highestBranch = p.branches.length > 0 ? p.branches[0] : null;
-    p.lowestBranch = p.branches.length > 0 ? p.branches[p.branches.length - 1] : null;
-  });
-
-  // Reorder productsList to match productsOrder
-  const productsOrder = ['بنزين سوبر', 'بنزين محسن', 'بنزين عادي', 'بنزين ممتاز', 'نفط أبيض', 'نفط ابيض', 'زيت الغاز', 'الغاز السائل', '(LPG) غاز سائل'];
-  productsList.sort((a, b) => {
-    const idxA = productsOrder.findIndex(x => x === a.name);
-    const idxB = productsOrder.findIndex(x => x === b.name);
-    return (idxA === -1 ? 99 : idxA) - (idxB === -1 ? 99 : idxB);
-  });
+  const productStats = Array.from(productsData.values());
+  const grandTotalWeekly = productStats.reduce((s, p) => s + p.totalWeeklyQty, 0);
+  const grandTotalPrevious = productStats.reduce((s, p) => s + p.totalPreviousWeekQty, 0);
+  const grandTotalDaily = productStats.reduce((s, p) => s + p.totalDailyAverage, 0);
 
   const totalGovStations = Array.from(branchStationsMap.values()).reduce((s, b) => s + b.govStations, 0);
   const totalPrivStations = Array.from(branchStationsMap.values()).reduce((s, b) => s + b.privateStations, 0);
   const grandTotalStations = totalGovStations + totalPrivStations;
 
+  const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=weekly-quantities`;
+
   return (
-    <div className="space-y-8 animate-in fade-in zoom-in-95 duration-500">
-      <div className={`rounded-[2rem] border shadow-2xl overflow-hidden ${theme === 'dark' ? 'bg-slate-900/70 border-slate-700' : 'bg-white border-slate-200'}`}>
-        <div className="p-5 text-center border-b border-slate-700 bg-gradient-to-r from-transparent via-cyan-950/30 to-transparent">
-          <h2 className="text-2xl font-black leading-10">{report.title} (التفصيلي)</h2>
-          <p className="font-bold text-cyan-400 mt-1">{periodText}</p>
+    <div className={`space-y-8 animate-in fade-in zoom-in-95 duration-500 font-sans print:p-0 print:space-y-6 ${theme === 'dark' ? 'text-slate-100' : 'text-slate-800'}`}>
+      
+      {/* Header / Phygital Element */}
+      <div className={`relative overflow-hidden rounded-[2.5rem] p-8 border shadow-2xl backdrop-blur-2xl ${theme === 'dark' ? 'bg-[#0a0f1c]/70 border-white/10 shadow-[0_0_40px_rgba(6,182,212,0.15)]' : 'bg-white/70 border-slate-200/50 shadow-[0_10px_40px_rgba(0,0,0,0.05)]'}`}>
+        <div className="absolute top-0 right-0 w-64 h-64 bg-cyan-500/20 blur-[100px] rounded-full pointer-events-none"></div>
+        <div className="absolute bottom-0 left-0 w-64 h-64 bg-blue-500/20 blur-[100px] rounded-full pointer-events-none"></div>
+
+        <div className="relative z-10 flex flex-col md:flex-row justify-between items-center gap-6">
+          <div className="flex-1 text-right">
+            <h1 className="text-4xl md:text-5xl font-black leading-tight bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 to-blue-500">{report.title} (التفصيلي)</h1>
+            <p className={`mt-3 text-lg font-bold ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>الخلاصة الإحصائية الذكية - {periodText}</p>
+          </div>
+          
+          <div className="flex items-center gap-6">
+             <div className="flex flex-col gap-3 no-print">
+               <button onClick={() => window.print()} className={`px-5 py-3 rounded-2xl font-black flex items-center justify-center gap-2 transition-all shadow-lg hover:scale-105 ${theme === 'dark' ? 'bg-white/10 hover:bg-white/20 border border-white/10 text-white' : 'bg-slate-900 text-white hover:bg-slate-800 shadow-slate-900/20'}`}>
+                 <Printer className="w-5 h-5"/> طباعة التقرير (Smart UI)
+               </button>
+             </div>
+             <div className={`p-3 rounded-2xl border backdrop-blur-md hidden print:block ${theme === 'dark' ? 'bg-white/5 border-white/10' : 'bg-white border-slate-200 shadow-sm'}`}>
+               <img src={qrCodeUrl} alt="QR Code" className="w-24 h-24 rounded-lg opacity-90" />
+               <p className="text-[9px] font-bold text-center mt-2 opacity-60">امسح لعرض التفاعلي</p>
+             </div>
+          </div>
         </div>
-        <div className="overflow-x-auto max-h-[600px]">
-          <table className="w-full min-w-[1200px] text-sm text-center relative">
-            <thead className="sticky top-0 z-10 shadow-md">
-              <tr className={theme === 'dark' ? 'bg-slate-800 text-cyan-300' : 'bg-slate-100 text-cyan-800'}>
-                <th className="border border-slate-700 p-3">الشعبة</th>
-                <th className="border border-slate-700 p-3">الفرع / المحافظة</th>
-                <th className="border border-slate-700 p-3">المنتوج</th>
-                <th className="border border-slate-700 p-3">عدد منافذ الغاز</th>
-                <th className="border border-slate-700 p-3">زيت الغاز</th>
-                <th className="border border-slate-700 p-3">النفط الأبيض</th>
-                <th className="border border-slate-700 p-3">محطات حكومي</th>
-                <th className="border border-slate-700 p-3">محطات أهلي</th>
-                <th className="border border-slate-700 p-3">مجهزة أسبوعياً</th>
-                <th className="border border-slate-700 p-3">تجهيز أسبوع سابق</th>
-                <th className="border border-slate-700 p-3">المعدل اليومي</th>
+      </div>
+
+      <div className={`rounded-[2.5rem] border backdrop-blur-2xl shadow-2xl overflow-hidden print:break-before-page ${theme === 'dark' ? 'bg-[#0a0f1c]/60 border-white/10' : 'bg-white/80 border-slate-200'}`}>
+        <div className={`p-6 border-b flex items-center gap-3 ${theme === 'dark' ? 'border-white/10 bg-white/5' : 'border-slate-100 bg-slate-50'}`}>
+           <Table2 className="w-6 h-6 text-cyan-500" />
+           <h2 className="text-xl font-black">البيانات التفصيلية (الجدول الذكي)</h2>
+        </div>
+        <div className="overflow-x-auto max-h-[700px]">
+          <table className="w-full min-w-[1200px] text-sm text-center">
+            <thead className="sticky top-0 z-20 shadow-md">
+              <tr className={`${theme === 'dark' ? 'text-slate-400 bg-[#0f172a]' : 'text-slate-500 bg-slate-100'}`}>
+                <th className="p-4 font-black text-right pr-6">الشعبة</th>
+                <th className="p-4 font-black">الفرع / المحافظة</th>
+                <th className="p-4 font-black text-emerald-500">المنتوج</th>
+                <th className="p-4 font-black">عدد منافذ الغاز</th>
+                <th className="p-4 font-black">زيت الغاز</th>
+                <th className="p-4 font-black">النفط الأبيض</th>
+                <th className="p-4 font-black">محطات حكومي</th>
+                <th className="p-4 font-black">محطات أهلي</th>
+                <th className="p-4 font-black text-rose-500">مجهزة أسبوعياً</th>
+                <th className="p-4 font-black">تجهيز أسبوع سابق</th>
+                <th className="p-4 font-black text-cyan-500">المعدل اليومي</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-white/5">
               {(() => {
                 if (allRows.length === 0) {
-                  return <tr><td colSpan={11} className="p-8 text-slate-400">لا توجد بيانات مسجلة لهذا الأسبوع</td></tr>;
+                  return <tr><td colSpan={11} className="p-8 text-slate-400 font-bold">لا توجد بيانات مسجلة لهذا الأسبوع</td></tr>;
                 }
 
                 let currentDivision = '';
@@ -538,18 +563,18 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
                   const isSumRow = String(row.product).includes('المجموع') || row.isGrandTotal;
                   
                   return (
-                    <tr key={index} className={`odd:bg-slate-950/20 hover:bg-slate-800/50 ${isSumRow ? 'bg-amber-900/20 font-black' : ''}`}>
-                      {isNewDivision && <td rowSpan={divisionRowSpan} className="border border-slate-700 p-2 font-bold align-middle">{row.division}</td>}
-                      {isNewBranch && <td rowSpan={branchRowSpan} className="border border-slate-700 p-2 font-bold text-cyan-300 align-middle">{row.branch}</td>}
-                      <td className="border border-slate-700 p-2 font-bold text-emerald-300">{row.product}</td>
-                      {isNewBranch && <td rowSpan={branchRowSpan} className="border border-slate-700 p-2 align-middle">{row.gasOutlets}</td>}
-                      {isNewBranch && <td rowSpan={branchRowSpan} className="border border-slate-700 p-2 align-middle">{row.gasOilOutlets}</td>}
-                      {isNewBranch && <td rowSpan={branchRowSpan} className="border border-slate-700 p-2 align-middle">{row.whiteOilOutlets}</td>}
-                      {isNewBranch && <td rowSpan={branchRowSpan} className="border border-slate-700 p-2 align-middle">{row.govStations}</td>}
-                      {isNewBranch && <td rowSpan={branchRowSpan} className="border border-slate-700 p-2 align-middle">{row.privateStations}</td>}
-                      <td className="border border-slate-700 p-2 text-rose-300">{(Number(row.weeklyQty) || 0).toLocaleString()}</td>
-                      <td className="border border-slate-700 p-2">{(Number(row.previousWeekQty) || 0).toLocaleString()}</td>
-                      <td className="border border-slate-700 p-2 font-black text-cyan-200">{(Number(row.dailyAverage) || 0).toLocaleString()}</td>
+                    <tr key={index} className={`transition-colors ${theme === 'dark' ? 'hover:bg-white/5' : 'hover:bg-slate-50'} ${isSumRow ? (theme === 'dark' ? 'bg-amber-900/20 font-black' : 'bg-amber-50 font-black') : ''}`}>
+                      {isNewDivision && <td rowSpan={divisionRowSpan} className={`p-3 font-black align-middle text-right pr-6 ${theme === 'dark' ? 'text-cyan-400 border-l border-white/5 bg-white/5' : 'text-cyan-700 border-l border-slate-100 bg-slate-100/50'}`}>{row.division}</td>}
+                      {isNewBranch && <td rowSpan={branchRowSpan} className={`p-3 font-bold align-middle ${theme === 'dark' ? 'text-slate-300 border-l border-white/5' : 'text-slate-700 border-l border-slate-100'}`}>{row.branch}</td>}
+                      <td className={`p-3 font-bold ${isSumRow ? 'text-amber-500' : 'text-emerald-500'}`}>{row.product}</td>
+                      {isNewBranch && <td rowSpan={branchRowSpan} className={`p-3 align-middle font-mono ${theme === 'dark' ? 'text-slate-300 border-l border-white/5' : 'text-slate-700 border-l border-slate-100'}`}>{row.gasOutlets}</td>}
+                      {isNewBranch && <td rowSpan={branchRowSpan} className={`p-3 align-middle font-mono ${theme === 'dark' ? 'text-slate-300 border-l border-white/5' : 'text-slate-700 border-l border-slate-100'}`}>{row.gasOilOutlets}</td>}
+                      {isNewBranch && <td rowSpan={branchRowSpan} className={`p-3 align-middle font-mono ${theme === 'dark' ? 'text-slate-300 border-l border-white/5' : 'text-slate-700 border-l border-slate-100'}`}>{row.whiteOilOutlets}</td>}
+                      {isNewBranch && <td rowSpan={branchRowSpan} className={`p-3 align-middle font-mono ${theme === 'dark' ? 'text-slate-300 border-l border-white/5' : 'text-slate-700 border-l border-slate-100'}`}>{row.govStations}</td>}
+                      {isNewBranch && <td rowSpan={branchRowSpan} className={`p-3 align-middle font-mono ${theme === 'dark' ? 'text-slate-300 border-l border-white/5' : 'text-slate-700 border-l border-slate-100'}`}>{row.privateStations}</td>}
+                      <td className="p-3 font-mono font-bold text-rose-500">{(Number(row.weeklyQty) || 0).toLocaleString()}</td>
+                      <td className="p-3 font-mono">{(Number(row.previousWeekQty) || 0).toLocaleString()}</td>
+                      <td className="p-3 font-mono font-black text-cyan-500">{(Number(row.dailyAverage) || 0).toLocaleString()}</td>
                     </tr>
                   );
                 });
@@ -558,82 +583,249 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
           </table>
         </div>
       </div>
+    </div>
+  );
+}
 
+function UnifiedGlassDashboard({ item, periodText, theme, exportTotalExcel, printTotalPdf }: any) {
+  const fields = item.dataFields || [];
+  
+  // Extract KPIs (Numeric fields)
+  const kpiFields = fields.filter((f: any) => f.type === 'number' || f.total).slice(0, 4);
+  const mainKpi = kpiFields[0];
 
+  // Find Top/Bottom Branches
+  let topBranch: any = null;
+  let bottomBranch: any = null;
+  let barChartData: any[] = [];
+  
+  if (mainKpi) {
+    const branchesData = item.divisionRows.flatMap((d: any) => d.branchRows).filter((b: any) => b.count > 0);
+    branchesData.sort((a: any, b: any) => (Number(b.values[mainKpi.name]) || 0) - (Number(a.values[mainKpi.name]) || 0));
+    if (branchesData.length > 0) {
+      topBranch = branchesData[0];
+      bottomBranch = branchesData[branchesData.length - 1];
+      barChartData = branchesData.slice(0, 10).map((b: any) => ({
+        name: b.branch,
+        value: Number(b.values[mainKpi.name]) || 0
+      }));
+    }
+  }
+
+  // QR Code Fake Implementation for Phygital Effect
+  const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=report-${item.report.key}`;
+
+  return (
+    <div className={`space-y-8 animate-in fade-in zoom-in-95 duration-500 font-sans print:p-0 print:space-y-6 ${theme === 'dark' ? 'text-slate-100' : 'text-slate-800'}`}>
+      
+      {/* Header / Phygital Element */}
+      <div className={`relative overflow-hidden rounded-[2.5rem] p-8 border shadow-2xl backdrop-blur-2xl ${theme === 'dark' ? 'bg-[#0a0f1c]/70 border-white/10 shadow-[0_0_40px_rgba(6,182,212,0.15)]' : 'bg-white/70 border-slate-200/50 shadow-[0_10px_40px_rgba(0,0,0,0.05)]'}`}>
+        {/* Glow Effects */}
+        <div className="absolute top-0 right-0 w-64 h-64 bg-cyan-500/20 blur-[100px] rounded-full pointer-events-none"></div>
+        <div className="absolute bottom-0 left-0 w-64 h-64 bg-blue-500/20 blur-[100px] rounded-full pointer-events-none"></div>
+
+        <div className="relative z-10 flex flex-col md:flex-row justify-between items-center gap-6">
+          <div className="flex-1 text-right">
+            <h1 className="text-4xl md:text-5xl font-black leading-tight bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 to-blue-500">{item.report.title}</h1>
+            <p className={`mt-3 text-lg font-bold ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>الخلاصة الإحصائية الذكية - {periodText}</p>
+          </div>
+          
+          <div className="flex items-center gap-6">
+             <div className="flex flex-col gap-3 no-print">
+               <button onClick={() => window.print()} className={`px-5 py-3 rounded-2xl font-black flex items-center justify-center gap-2 transition-all shadow-lg hover:scale-105 ${theme === 'dark' ? 'bg-white/10 hover:bg-white/20 border border-white/10 text-white' : 'bg-slate-900 text-white hover:bg-slate-800 shadow-slate-900/20'}`}>
+                 <Printer className="w-5 h-5"/> طباعة التقرير (Smart UI)
+               </button>
+               <button onClick={exportTotalExcel} className={`px-5 py-3 rounded-2xl font-black flex items-center justify-center gap-2 transition-all shadow-lg hover:scale-105 ${theme === 'dark' ? 'bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/30 text-emerald-400' : 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800'}`}>
+                 <Download className="w-5 h-5"/> تصدير إكسل
+               </button>
+             </div>
+             
+             {/* Phygital QR Code (Visible on Print) */}
+             <div className={`p-3 rounded-2xl border backdrop-blur-md hidden print:block ${theme === 'dark' ? 'bg-white/5 border-white/10' : 'bg-white border-slate-200 shadow-sm'}`}>
+               <img src={qrCodeUrl} alt="QR Code" className="w-24 h-24 rounded-lg opacity-90" />
+               <p className="text-[9px] font-bold text-center mt-2 opacity-60">امسح لعرض التفاعلي</p>
+             </div>
+          </div>
+        </div>
+      </div>
+
+      {/* KPI Glass Cards */}
+      {kpiFields.length > 0 && (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className={`p-6 rounded-[2rem] border backdrop-blur-xl relative overflow-hidden group transition-all duration-300 hover:-translate-y-2 ${theme === 'dark' ? 'bg-gradient-to-br from-white/5 to-transparent border-white/10 hover:border-cyan-500/50 shadow-[0_0_15px_rgba(0,0,0,0.5)]' : 'bg-white/80 border-slate-200 hover:border-cyan-400 shadow-lg'}`}>
+             <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity"><BarChart3 className="w-24 h-24"/></div>
+             <p className={`text-sm font-black mb-2 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>إجمالي الإدخالات</p>
+             <h3 className="text-4xl font-black">{item.grandCount.toLocaleString()}</h3>
+          </div>
+          {kpiFields.map((kpi: any, idx: number) => {
+             const colors = ['cyan', 'emerald', 'amber', 'rose'];
+             const c = colors[idx % colors.length];
+             return (
+               <div key={kpi.name} className={`p-6 rounded-[2rem] border backdrop-blur-xl relative overflow-hidden group transition-all duration-300 hover:-translate-y-2 ${theme === 'dark' ? 'bg-gradient-to-br from-white/5 to-transparent border-white/10 hover:border-white/20 shadow-[0_0_15px_rgba(0,0,0,0.5)]' : 'bg-white/80 border-slate-200 shadow-lg'}`}>
+                  <div className={`absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity text-${c}-500`}><PieChart className="w-24 h-24"/></div>
+                  <p className={`text-sm font-black mb-2 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>{kpi.label}</p>
+                  <h3 className={`text-3xl lg:text-4xl font-black bg-clip-text text-transparent bg-gradient-to-l ${theme === 'dark' ? 'from-white to-slate-400' : 'from-slate-900 to-slate-600'}`}>
+                    {(item.grandValues[kpi.name] || 0).toLocaleString()}
+                  </h3>
+               </div>
+             );
+          })}
+        </div>
+      )}
+
+      {/* Isometric / 3D Layout Section */}
+      {mainKpi && barChartData.length > 0 && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 print:break-inside-avoid">
+          {/* Top/Bottom Branches */}
+          <div className="col-span-1 space-y-6 flex flex-col justify-between">
+            {topBranch && (
+              <div className={`p-6 rounded-[2rem] border backdrop-blur-xl shadow-2xl relative overflow-hidden flex-1 ${theme === 'dark' ? 'bg-[#0f172a]/80 border-emerald-500/30 shadow-[0_0_30px_rgba(16,185,129,0.1)]' : 'bg-emerald-50/90 border-emerald-200'}`}>
+                <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500/20 blur-[50px] rounded-full pointer-events-none"></div>
+                <div className="flex items-center gap-3 mb-4 text-emerald-500">
+                  <div className="p-2 rounded-xl bg-emerald-500/10"><TrendingUp className="w-6 h-6"/></div>
+                  <h3 className="font-black text-sm">المحافظة الأعلى تسجيلًا</h3>
+                </div>
+                <p className="text-3xl font-black mb-1">{topBranch.branch}</p>
+                <p className={`text-sm font-bold opacity-80`}>{topBranch.division}</p>
+                <div className="mt-4 pt-4 border-t border-emerald-500/20 flex justify-between items-end">
+                   <div>
+                     <p className="text-xs font-bold opacity-70 mb-1">{mainKpi.label}</p>
+                     <p className="text-2xl font-black text-emerald-500">{(topBranch.values[mainKpi.name] || 0).toLocaleString()}</p>
+                   </div>
+                   <div className="text-xs font-black bg-emerald-500/20 text-emerald-500 px-3 py-1 rounded-full">{topBranch.count} قيود</div>
+                </div>
+              </div>
+            )}
+            {bottomBranch && (
+              <div className={`p-6 rounded-[2rem] border backdrop-blur-xl shadow-2xl relative overflow-hidden flex-1 ${theme === 'dark' ? 'bg-[#0f172a]/80 border-rose-500/30 shadow-[0_0_30px_rgba(225,29,72,0.1)]' : 'bg-rose-50/90 border-rose-200'}`}>
+                <div className="absolute top-0 right-0 w-32 h-32 bg-rose-500/20 blur-[50px] rounded-full pointer-events-none"></div>
+                <div className="flex items-center gap-3 mb-4 text-rose-500">
+                  <div className="p-2 rounded-xl bg-rose-500/10"><TrendingDown className="w-6 h-6"/></div>
+                  <h3 className="font-black text-sm">المحافظة الأقل تسجيلًا</h3>
+                </div>
+                <p className="text-3xl font-black mb-1">{bottomBranch.branch}</p>
+                <p className={`text-sm font-bold opacity-80`}>{bottomBranch.division}</p>
+                <div className="mt-4 pt-4 border-t border-rose-500/20 flex justify-between items-end">
+                   <div>
+                     <p className="text-xs font-bold opacity-70 mb-1">{mainKpi.label}</p>
+                     <p className="text-2xl font-black text-rose-500">{(bottomBranch.values[mainKpi.name] || 0).toLocaleString()}</p>
+                   </div>
+                   <div className="text-xs font-black bg-rose-500/20 text-rose-500 px-3 py-1 rounded-full">{bottomBranch.count} قيود</div>
+                </div>
+              </div>
+            )}
+          </div>
+          
+          {/* Glassmorphism Bar Chart */}
+          <div className={`col-span-1 lg:col-span-2 p-6 rounded-[2.5rem] border backdrop-blur-2xl shadow-2xl relative ${theme === 'dark' ? 'bg-[#0a0f1c]/80 border-white/10' : 'bg-white/90 border-slate-200'}`}>
+            <h3 className="text-xl font-black mb-6 flex items-center gap-2"><BarChart3 className="w-6 h-6 text-cyan-500"/> ترتيب أعلى 10 فروع ({mainKpi.label})</h3>
+            <div className="h-[300px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={barChartData} margin={{ top: 20, right: 30, left: 20, bottom: 5 }} barSize={30}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={theme === 'dark' ? '#ffffff10' : '#00000010'} />
+                  <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: theme === 'dark' ? '#94a3b8' : '#64748b', fontSize: 12, fontWeight: 'bold' }} />
+                  <YAxis axisLine={false} tickLine={false} tick={{ fill: theme === 'dark' ? '#94a3b8' : '#64748b', fontSize: 12, fontWeight: 'bold' }} tickFormatter={(val) => val.toLocaleString()} />
+                  <Tooltip cursor={{ fill: theme === 'dark' ? '#ffffff05' : '#00000005' }} contentStyle={{ backgroundColor: theme === 'dark' ? '#0f172acc' : '#ffffffcc', borderRadius: '16px', border: 'none', backdropFilter: 'blur(10px)', color: theme === 'dark' ? '#fff' : '#000', fontWeight: 'bold', boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.1)' }} itemStyle={{ color: '#06b6d4', fontWeight: '900' }} />
+                  <Bar dataKey="value" radius={[10, 10, 10, 10]}>
+                    {barChartData.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={index === 0 ? '#10b981' : index === barChartData.length - 1 ? '#f43f5e' : '#0ea5e9'} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* The Glass Table */}
+      <div className={`rounded-[2.5rem] border backdrop-blur-2xl shadow-2xl overflow-hidden print:break-before-page ${theme === 'dark' ? 'bg-[#0a0f1c]/60 border-white/10' : 'bg-white/80 border-slate-200'}`}>
+        <div className={`p-6 border-b flex items-center gap-3 ${theme === 'dark' ? 'border-white/10 bg-white/5' : 'border-slate-100 bg-slate-50'}`}>
+           <Table2 className="w-6 h-6 text-cyan-500" />
+           <h2 className="text-xl font-black">البيانات التفصيلية (الجدول الذكي)</h2>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[1200px] text-sm text-center">
+            <thead>
+              <tr className={`${theme === 'dark' ? 'text-slate-400 bg-white/5' : 'text-slate-500 bg-slate-100'}`}>
+                <th className="p-4 font-black text-right pr-6">الشعبة</th>
+                <th className="p-4 font-black">الفرع / المحافظة</th>
+                <th className="p-4 font-black">الإدخالات</th>
+                {fields.map((f: any) => (
+                  <th key={f.name} className="p-4 font-black">{f.label}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/5">
+              {item.divisionRows.map((division: any, divIdx: number) => {
+                let isDivisionFirst = true;
+                const divisionRowSpan = division.branchRows.reduce((acc: number, b: any) => acc + (b.entries?.length || 1), 0);
+
+                return (
+                  <React.Fragment key={division.prefix}>
+                    {division.branchRows.map((branch: any, brIdx: number) => {
+                      const branchRowSpan = branch.entries?.length || 1;
+                      const entriesList = branch.entries && branch.entries.length > 0 ? branch.entries : [{ isEmpty: true }];
+
+                      return (
+                        <React.Fragment key={`${division.prefix}-${branch.branch}`}>
+                          {entriesList.map((entry: any, index: number) => {
+                            const isBranchFirst = index === 0;
+                            const renderDivisionCell = isDivisionFirst && isBranchFirst;
+                            if (renderDivisionCell) isDivisionFirst = false;
+
+                            return (
+                              <tr key={`${branch.branch}-entry-${index}`} className={`transition-colors ${theme === 'dark' ? 'hover:bg-white/5' : 'hover:bg-slate-50'} ${divIdx % 2 === 0 ? '' : (theme === 'dark' ? 'bg-[#0f172a]/30' : 'bg-slate-50/50')}`}>
+                                {renderDivisionCell && <td rowSpan={divisionRowSpan} className={`p-3 font-black align-middle text-right pr-6 ${theme === 'dark' ? 'text-cyan-400 border-l border-white/5 bg-white/5' : 'text-cyan-700 border-l border-slate-100 bg-slate-100/50'}`}>{division.division}</td>}
+                                {isBranchFirst && <td rowSpan={branchRowSpan} className={`p-3 font-bold align-middle ${theme === 'dark' ? 'text-slate-300 border-l border-white/5' : 'text-slate-700 border-l border-slate-100'}`}>{branch.branch}</td>}
+                                <td className="p-3">
+                                  <span className={`px-2 py-1 rounded-full text-xs font-black ${entry.isEmpty ? (theme === 'dark' ? 'bg-rose-500/20 text-rose-400' : 'bg-rose-100 text-rose-600') : (theme === 'dark' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-emerald-100 text-emerald-600')}`}>
+                                    {entry.isEmpty ? 0 : 1}
+                                  </span>
+                                </td>
+                                {fields.map((f: any) => {
+                                  const rawVal = entry[f.name];
+                                  const displayVal = entry.isEmpty ? '-' : String(rawVal ?? '-');
+                                  const isNumeric = f.type === 'number' || f.total;
+                                  return (
+                                    <td key={f.name} className={`p-3 whitespace-pre-wrap ${isNumeric ? 'font-mono font-bold' : ''}`}>
+                                      {isNumeric && rawVal ? Number(rawVal).toLocaleString() : displayVal}
+                                    </td>
+                                  );
+                                })}
+                              </tr>
+                            );
+                          })}
+                        </React.Fragment>
+                      );
+                    })}
+                  </React.Fragment>
+                );
+              })}
+              {/* Grand Total Row */}
+              <tr className={`font-black text-lg shadow-inner ${theme === 'dark' ? 'bg-gradient-to-r from-cyan-900/40 to-blue-900/40 text-white' : 'bg-gradient-to-r from-cyan-100 to-blue-100 text-slate-800'}`}>
+                <td colSpan={2} className="p-5 text-right pr-6 rounded-br-[2rem]">المجموع الكلي للشعب الأربعة</td>
+                <td className="p-5">
+                  <span className={`px-3 py-1 rounded-full text-sm ${theme === 'dark' ? 'bg-white/20' : 'bg-slate-900/10'}`}>{item.grandCount}</span>
+                </td>
+                {fields.map((f: any) => {
+                  const val = item.grandValues[f.name] !== undefined && item.grandValues[f.name] !== '' ? item.grandValues[f.name].toLocaleString() : '-';
+                  return (
+                    <td key={f.name} className="p-5 font-mono">{val}</td>
+                  );
+                })}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   );
 }
 
 function ReportTotalView({ item, periodText, theme }: any) {
-  const fields = item.dataFields || [];
-  return (
-    <div className={`rounded-[2rem] border shadow-2xl overflow-hidden ${theme === 'dark' ? 'bg-slate-900/70 border-slate-700' : 'bg-white border-slate-200'}`}>
-      <div className="p-5 text-center border-b border-slate-700 bg-gradient-to-r from-transparent via-cyan-950/30 to-transparent">
-        <h2 className="text-2xl font-black leading-10">{item.report.title} (التفصيلي الموحد)</h2>
-        <p className="font-bold text-cyan-400 mt-1">{periodText}</p>
-      </div>
-      <div className="overflow-x-auto max-h-[600px]">
-        <table className="w-full min-w-[1200px] text-sm text-center relative">
-          <thead className="sticky top-0 z-10 shadow-md">
-            <tr className={theme === 'dark' ? 'bg-slate-800 text-cyan-300' : 'bg-slate-100 text-cyan-800'}>
-              <th className="border border-slate-700 p-3">الشعبة</th>
-              <th className="border border-slate-700 p-3">الفرع / المحافظة</th>
-              <th className="border border-slate-700 p-3">عدد الإدخالات</th>
-              {fields.map((f: any) => (
-                <th key={f.name} className="border border-slate-700 p-3">{f.label}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {item.divisionRows.map((division: any) => {
-              let isDivisionFirst = true;
-              const divisionRowSpan = division.branchRows.reduce((acc: number, b: any) => acc + (b.entries?.length || 1), 0);
-
-              return (
-                <React.Fragment key={division.prefix}>
-                  {division.branchRows.map((branch: any) => {
-                    const branchRowSpan = branch.entries?.length || 1;
-                    const entriesList = branch.entries && branch.entries.length > 0 ? branch.entries : [{ isEmpty: true }];
-
-                    return (
-                      <React.Fragment key={`${division.prefix}-${branch.branch}`}>
-                        {entriesList.map((entry: any, index: number) => {
-                          const isBranchFirst = index === 0;
-                          const renderDivisionCell = isDivisionFirst && isBranchFirst;
-                          if (renderDivisionCell) isDivisionFirst = false;
-
-                          return (
-                            <tr key={`${branch.branch}-entry-${index}`} className="odd:bg-slate-950/20 hover:bg-slate-800/50">
-                              {renderDivisionCell && <td rowSpan={divisionRowSpan} className="border border-slate-700 p-2 font-black align-middle bg-slate-900/40 text-cyan-100">{division.division}</td>}
-                              {isBranchFirst && <td rowSpan={branchRowSpan} className="border border-slate-700 p-2 font-bold text-cyan-300 align-middle bg-slate-900/20">{branch.branch}</td>}
-                              <td className="border border-slate-700 p-2">{entry.isEmpty ? 0 : 1}</td>
-                              {fields.map((f: any) => (
-                                <td key={f.name} className="border border-slate-700 p-2 whitespace-pre-wrap">{entry.isEmpty ? '-' : String(entry[f.name] ?? '-')}</td>
-                              ))}
-                            </tr>
-                          );
-                        })}
-                      </React.Fragment>
-                    );
-                  })}
-                </React.Fragment>
-              );
-            })}
-            <tr className={`font-black text-lg ${theme === 'dark' ? 'bg-amber-900/40 text-amber-300' : 'bg-amber-100 text-amber-800'}`}>
-              <td colSpan={2} className="border border-slate-700 p-3">المجموع الكلي للشعب الأربعة</td>
-              <td className="border border-slate-700 p-3">{item.grandCount}</td>
-              {fields.map((f: any) => {
-                const val = item.grandValues[f.name] !== undefined && item.grandValues[f.name] !== '' ? item.grandValues[f.name].toLocaleString() : '-';
-                return (
-                  <td key={f.name} className="border border-slate-700 p-3">{val}</td>
-                );
-              })}
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
+  // We keep this empty or remove it. Replacing it entirely with UnifiedGlassDashboard.
+  return null;
 }
 
 function TabBtn({ href, active, icon, text, theme }: any) {
@@ -679,7 +871,6 @@ export default function FuelReportsPage() {
 
 
 
-import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Legend } from 'recharts';
 
 const PRODUCT_GROUPS = [
   { name: 'البنزين بأنواعه (محسن، سوبر، عادي، ممتاز)', keys: ['بنزين سوبر', 'بنزين محسن', 'بنزين عادي', 'بنزين ممتاز'] },

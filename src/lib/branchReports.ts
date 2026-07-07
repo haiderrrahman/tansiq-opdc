@@ -44,7 +44,7 @@ export const BRANCH_REPORTS: BranchReportConfig[] = [
     key: 'weekly_quantities',
     category: 'stations',
     period: 'weekly',
-    title: 'موقف تجهيز محطات تعبئة الوقود (حكومية + مشيدة) في الفروع التوزيعية',
+    title: 'موقف تجهيز محطات تعبئة الوقود (حكومية + مشيدة) في الفروع التوزيعية (التفصيلي)',
     subtitle: 'يحسب أسبوعياً فقط حسب تقسيم 1-7، 8-14، 15-21، 22-نهاية الشهر',
     dbCollection: 'rep_weekly_quantities',
     fields: [
