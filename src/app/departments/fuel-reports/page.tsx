@@ -525,7 +525,7 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
            <h2 className="text-xl font-black">البيانات التفصيلية (الجدول الذكي)</h2>
         </div>
         <div className="overflow-x-auto max-h-[700px] print:max-h-none print:overflow-visible">
-          <table className="w-full text-sm print:text-[10px] text-center print:table-fixed">
+          <table className="w-full min-w-[1400px] print:min-w-0 text-sm print:text-[8px] text-center print:table-fixed">
             <thead className="sticky top-0 z-20 shadow-md print:static print:shadow-none">
               <tr className={`${theme === 'dark' ? 'text-slate-400 bg-[#0f172a] print:bg-slate-100 print:text-slate-800' : 'text-slate-500 bg-slate-100'}`}>
                 <th className="p-4 print:p-2 print:border font-black text-right pr-6">الشعبة</th>
@@ -539,6 +539,10 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
                 <th className="p-4 print:p-2 print:border font-black text-rose-500 print:text-rose-700">مجهزة أسبوعياً</th>
                 <th className="p-4 print:p-2 print:border font-black">تجهيز أسبوع سابق</th>
                 <th className="p-4 print:p-2 print:border font-black text-cyan-500 print:text-cyan-700">المعدل اليومي</th>
+                <th className="p-4 print:p-2 print:border font-black text-blue-500">تجهيز حكومي</th>
+                <th className="p-4 print:p-2 print:border font-black text-emerald-500">تجهيز أهلي</th>
+                <th className="p-4 print:p-2 print:border font-black">جهة التجهيز</th>
+                <th className="p-4 print:p-2 print:border font-black">ملاحظات</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5">
@@ -576,6 +580,10 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
                       <td className="p-3 print:p-2 print:border font-mono font-bold text-rose-500 print:text-rose-700">{(Number(row.weeklyQty) || 0).toLocaleString()}</td>
                       <td className="p-3 print:p-2 print:border font-mono print:text-slate-800">{(Number(row.previousWeekQty) || 0).toLocaleString()}</td>
                       <td className="p-3 print:p-2 print:border font-mono font-black text-cyan-500 print:text-cyan-700">{(Number(row.dailyAverage) || 0).toLocaleString()}</td>
+                      <td className="p-3 print:p-2 print:border font-mono font-bold text-blue-500">{row.govWeeklyQty ? (Number(row.govWeeklyQty) || 0).toLocaleString() : ''}</td>
+                      <td className="p-3 print:p-2 print:border font-mono font-bold text-emerald-500">{row.privateWeeklyQty ? (Number(row.privateWeeklyQty) || 0).toLocaleString() : ''}</td>
+                      <td className="p-3 print:p-2 print:border text-xs opacity-80">{row.supplySource || ''}</td>
+                      <td className="p-3 print:p-2 print:border text-xs opacity-70">{row.notes || ''}</td>
                     </tr>
                   );
                 });
@@ -747,7 +755,7 @@ function UnifiedGlassDashboard({ item, periodText, theme, exportTotalExcel, prin
            <h2 className="text-xl font-black">البيانات التفصيلية (الجدول الذكي)</h2>
         </div>
         <div className="overflow-x-auto print:max-h-none print:overflow-visible">
-          <table className="w-full text-sm text-center print:text-[10px] print:table-fixed">
+          <table className="w-full min-w-[1200px] print:min-w-0 text-sm text-center print:text-[8px] print:table-fixed">
             <thead className="print:static print:shadow-none">
               <tr className={`${theme === 'dark' ? 'text-slate-400 bg-white/5' : 'text-slate-500 bg-slate-100'}`}>
                 <th className="p-4 font-black text-right pr-6">الشعبة</th>
