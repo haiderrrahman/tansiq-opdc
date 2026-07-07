@@ -145,7 +145,7 @@ function FuelReportsContent() {
     if (!activeTotal) return;
     const fields: ReportField[] = [{ name: 'division', label: 'الشعبة' }, { name: 'branch', label: 'الفرع / المحافظة' }, ...activeTotal.dataFields];
     await exportReportXlsx({
-      fileName: `الموقف_الكلي_${sanitizeXlsxFileName(activeTotal.report.title)}_${isWeeklyReport(activeTotal.report) ? makeWeekId(selectedMonth, selectedWeek) : selectedMonth}`,
+      fileName: `${sanitizeXlsxFileName(activeTotal.report.title)} - ${periodText}`,
       sheetName: activeTotal.report.title,
       title: 'شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي',
       meta: `${activeTotal.report.title} / ${periodText}`,
@@ -235,7 +235,10 @@ function FuelReportsContent() {
       doc.close();
       setTimeout(() => {
         iframe.contentWindow?.focus();
+        const originalTitle = document.title;
+        document.title = activeTotal.report.title;
         iframe.contentWindow?.print();
+        document.title = originalTitle;
         setTimeout(() => document.body.removeChild(iframe), 1000);
       }, 500);
     } else {
@@ -506,7 +509,7 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
           
           <div className="flex items-center gap-6">
              <div className="flex flex-col gap-3 print:hidden">
-               <button onClick={() => window.print()} className={`px-5 py-3 rounded-2xl font-black flex items-center justify-center gap-2 transition-all shadow-lg hover:scale-105 ${theme === 'dark' ? 'bg-white/10 hover:bg-white/20 border border-white/10 text-white' : 'bg-slate-900 text-white hover:bg-slate-800 shadow-slate-900/20'}`}>
+               <button onClick={() => { const og = document.title; document.title = report?.title || 'تقرير'; window.print(); document.title = og; }} className={`px-5 py-3 rounded-2xl font-black flex items-center justify-center gap-2 transition-all shadow-lg hover:scale-105 ${theme === 'dark' ? 'bg-white/10 hover:bg-white/20 border border-white/10 text-white' : 'bg-slate-900 text-white hover:bg-slate-800 shadow-slate-900/20'}`}>
                  <Printer className="w-5 h-5"/> طباعة التقرير (Smart UI)
                </button>
              </div>
@@ -647,7 +650,7 @@ function UnifiedGlassDashboard({ item, periodText, theme, exportTotalExcel, prin
           
           <div className="flex items-center gap-6">
              <div className="flex flex-col gap-3 print:hidden">
-               <button onClick={() => window.print()} className={`px-5 py-3 rounded-2xl font-black flex items-center justify-center gap-2 transition-all shadow-lg hover:scale-105 ${theme === 'dark' ? 'bg-white/10 hover:bg-white/20 border border-white/10 text-white' : 'bg-slate-900 text-white hover:bg-slate-800 shadow-slate-900/20'}`}>
+               <button onClick={() => { const og = document.title; document.title = item?.report?.title || 'تقرير'; window.print(); document.title = og; }} className={`px-5 py-3 rounded-2xl font-black flex items-center justify-center gap-2 transition-all shadow-lg hover:scale-105 ${theme === 'dark' ? 'bg-white/10 hover:bg-white/20 border border-white/10 text-white' : 'bg-slate-900 text-white hover:bg-slate-800 shadow-slate-900/20'}`}>
                  <Printer className="w-5 h-5"/> طباعة التقرير (Smart UI)
                </button>
                <button onClick={exportTotalExcel} className={`px-5 py-3 rounded-2xl font-black flex items-center justify-center gap-2 transition-all shadow-lg hover:scale-105 ${theme === 'dark' ? 'bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/30 text-emerald-400' : 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800'}`}>
