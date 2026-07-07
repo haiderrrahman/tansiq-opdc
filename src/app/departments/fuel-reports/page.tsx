@@ -518,26 +518,27 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
         </div>
       </div>
 
-      <div className={`rounded-[2.5rem] border backdrop-blur-2xl shadow-2xl overflow-hidden print:break-before-page ${theme === 'dark' ? 'bg-[#0a0f1c]/60 border-white/10' : 'bg-white/80 border-slate-200'}`}>
-        <div className={`p-6 border-b flex items-center gap-3 ${theme === 'dark' ? 'border-white/10 bg-white/5' : 'border-slate-100 bg-slate-50'}`}>
+      <style dangerouslySetInnerHTML={{ __html: `@media print { @page { size: landscape; margin: 5mm; } }` }} />
+      <div className={`rounded-[2.5rem] border backdrop-blur-2xl shadow-2xl overflow-hidden print:break-before-page print:border-none print:shadow-none print:bg-transparent ${theme === 'dark' ? 'bg-[#0a0f1c]/60 border-white/10' : 'bg-white/80 border-slate-200'}`}>
+        <div className={`p-6 border-b flex items-center gap-3 print:hidden ${theme === 'dark' ? 'border-white/10 bg-white/5' : 'border-slate-100 bg-slate-50'}`}>
            <Table2 className="w-6 h-6 text-cyan-500" />
            <h2 className="text-xl font-black">البيانات التفصيلية (الجدول الذكي)</h2>
         </div>
-        <div className="overflow-x-auto max-h-[700px]">
-          <table className="w-full min-w-[1200px] text-sm text-center">
-            <thead className="sticky top-0 z-20 shadow-md">
-              <tr className={`${theme === 'dark' ? 'text-slate-400 bg-[#0f172a]' : 'text-slate-500 bg-slate-100'}`}>
-                <th className="p-4 font-black text-right pr-6">الشعبة</th>
-                <th className="p-4 font-black">الفرع / المحافظة</th>
-                <th className="p-4 font-black text-emerald-500">المنتوج</th>
-                <th className="p-4 font-black">عدد منافذ الغاز</th>
-                <th className="p-4 font-black">زيت الغاز</th>
-                <th className="p-4 font-black">النفط الأبيض</th>
-                <th className="p-4 font-black">محطات حكومي</th>
-                <th className="p-4 font-black">محطات أهلي</th>
-                <th className="p-4 font-black text-rose-500">مجهزة أسبوعياً</th>
-                <th className="p-4 font-black">تجهيز أسبوع سابق</th>
-                <th className="p-4 font-black text-cyan-500">المعدل اليومي</th>
+        <div className="overflow-x-auto max-h-[700px] print:max-h-none print:overflow-visible">
+          <table className="w-full min-w-[1200px] print:min-w-0 print:w-full text-sm print:text-[10px] text-center print:table-fixed">
+            <thead className="sticky top-0 z-20 shadow-md print:static print:shadow-none">
+              <tr className={`${theme === 'dark' ? 'text-slate-400 bg-[#0f172a] print:bg-slate-100 print:text-slate-800' : 'text-slate-500 bg-slate-100'}`}>
+                <th className="p-4 print:p-2 print:border font-black text-right pr-6">الشعبة</th>
+                <th className="p-4 print:p-2 print:border font-black">الفرع / المحافظة</th>
+                <th className="p-4 print:p-2 print:border font-black text-emerald-500 print:text-emerald-700">المنتوج</th>
+                <th className="p-4 print:p-2 print:border font-black">عدد منافذ الغاز</th>
+                <th className="p-4 print:p-2 print:border font-black">زيت الغاز</th>
+                <th className="p-4 print:p-2 print:border font-black">النفط الأبيض</th>
+                <th className="p-4 print:p-2 print:border font-black">محطات حكومي</th>
+                <th className="p-4 print:p-2 print:border font-black">محطات أهلي</th>
+                <th className="p-4 print:p-2 print:border font-black text-rose-500 print:text-rose-700">مجهزة أسبوعياً</th>
+                <th className="p-4 print:p-2 print:border font-black">تجهيز أسبوع سابق</th>
+                <th className="p-4 print:p-2 print:border font-black text-cyan-500 print:text-cyan-700">المعدل اليومي</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5">
@@ -564,17 +565,17 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
                   
                   return (
                     <tr key={index} className={`transition-colors ${theme === 'dark' ? 'hover:bg-white/5' : 'hover:bg-slate-50'} ${isSumRow ? (theme === 'dark' ? 'bg-amber-900/20 font-black' : 'bg-amber-50 font-black') : ''}`}>
-                      {isNewDivision && <td rowSpan={divisionRowSpan} className={`p-3 font-black align-middle text-right pr-6 ${theme === 'dark' ? 'text-cyan-400 border-l border-white/5 bg-white/5' : 'text-cyan-700 border-l border-slate-100 bg-slate-100/50'}`}>{row.division}</td>}
-                      {isNewBranch && <td rowSpan={branchRowSpan} className={`p-3 font-bold align-middle ${theme === 'dark' ? 'text-slate-300 border-l border-white/5' : 'text-slate-700 border-l border-slate-100'}`}>{row.branch}</td>}
-                      <td className={`p-3 font-bold ${isSumRow ? 'text-amber-500' : 'text-emerald-500'}`}>{row.product}</td>
-                      {isNewBranch && <td rowSpan={branchRowSpan} className={`p-3 align-middle font-mono ${theme === 'dark' ? 'text-slate-300 border-l border-white/5' : 'text-slate-700 border-l border-slate-100'}`}>{row.gasOutlets}</td>}
-                      {isNewBranch && <td rowSpan={branchRowSpan} className={`p-3 align-middle font-mono ${theme === 'dark' ? 'text-slate-300 border-l border-white/5' : 'text-slate-700 border-l border-slate-100'}`}>{row.gasOilOutlets}</td>}
-                      {isNewBranch && <td rowSpan={branchRowSpan} className={`p-3 align-middle font-mono ${theme === 'dark' ? 'text-slate-300 border-l border-white/5' : 'text-slate-700 border-l border-slate-100'}`}>{row.whiteOilOutlets}</td>}
-                      {isNewBranch && <td rowSpan={branchRowSpan} className={`p-3 align-middle font-mono ${theme === 'dark' ? 'text-slate-300 border-l border-white/5' : 'text-slate-700 border-l border-slate-100'}`}>{row.govStations}</td>}
-                      {isNewBranch && <td rowSpan={branchRowSpan} className={`p-3 align-middle font-mono ${theme === 'dark' ? 'text-slate-300 border-l border-white/5' : 'text-slate-700 border-l border-slate-100'}`}>{row.privateStations}</td>}
-                      <td className="p-3 font-mono font-bold text-rose-500">{(Number(row.weeklyQty) || 0).toLocaleString()}</td>
-                      <td className="p-3 font-mono">{(Number(row.previousWeekQty) || 0).toLocaleString()}</td>
-                      <td className="p-3 font-mono font-black text-cyan-500">{(Number(row.dailyAverage) || 0).toLocaleString()}</td>
+                      {isNewDivision && <td rowSpan={divisionRowSpan} className={`p-3 print:p-2 print:border font-black align-middle text-right pr-6 ${theme === 'dark' ? 'text-cyan-400 border-l border-white/5 bg-white/5 print:bg-slate-100 print:text-cyan-800' : 'text-cyan-700 border-l border-slate-100 bg-slate-100/50'}`}>{row.division}</td>}
+                      {isNewBranch && <td rowSpan={branchRowSpan} className={`p-3 print:p-2 print:border font-bold align-middle ${theme === 'dark' ? 'text-slate-300 border-l border-white/5 print:text-slate-800' : 'text-slate-700 border-l border-slate-100'}`}>{row.branch}</td>}
+                      <td className={`p-3 print:p-2 print:border font-bold ${isSumRow ? 'text-amber-500 print:text-amber-700' : 'text-emerald-500 print:text-emerald-700'}`}>{row.product}</td>
+                      {isNewBranch && <td rowSpan={branchRowSpan} className={`p-3 print:p-2 print:border align-middle font-mono ${theme === 'dark' ? 'text-slate-300 border-l border-white/5 print:text-slate-800' : 'text-slate-700 border-l border-slate-100'}`}>{row.gasOutlets}</td>}
+                      {isNewBranch && <td rowSpan={branchRowSpan} className={`p-3 print:p-2 print:border align-middle font-mono ${theme === 'dark' ? 'text-slate-300 border-l border-white/5 print:text-slate-800' : 'text-slate-700 border-l border-slate-100'}`}>{row.gasOilOutlets}</td>}
+                      {isNewBranch && <td rowSpan={branchRowSpan} className={`p-3 print:p-2 print:border align-middle font-mono ${theme === 'dark' ? 'text-slate-300 border-l border-white/5 print:text-slate-800' : 'text-slate-700 border-l border-slate-100'}`}>{row.whiteOilOutlets}</td>}
+                      {isNewBranch && <td rowSpan={branchRowSpan} className={`p-3 print:p-2 print:border align-middle font-mono ${theme === 'dark' ? 'text-slate-300 border-l border-white/5 print:text-slate-800' : 'text-slate-700 border-l border-slate-100'}`}>{row.govStations}</td>}
+                      {isNewBranch && <td rowSpan={branchRowSpan} className={`p-3 print:p-2 print:border align-middle font-mono ${theme === 'dark' ? 'text-slate-300 border-l border-white/5 print:text-slate-800' : 'text-slate-700 border-l border-slate-100'}`}>{row.privateStations}</td>}
+                      <td className="p-3 print:p-2 print:border font-mono font-bold text-rose-500 print:text-rose-700">{(Number(row.weeklyQty) || 0).toLocaleString()}</td>
+                      <td className="p-3 print:p-2 print:border font-mono print:text-slate-800">{(Number(row.previousWeekQty) || 0).toLocaleString()}</td>
+                      <td className="p-3 print:p-2 print:border font-mono font-black text-cyan-500 print:text-cyan-700">{(Number(row.dailyAverage) || 0).toLocaleString()}</td>
                     </tr>
                   );
                 });
