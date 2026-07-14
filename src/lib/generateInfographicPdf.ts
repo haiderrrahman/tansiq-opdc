@@ -391,7 +391,7 @@ function generateSingleProductPage(prod: any, periodText: string, branchStations
       </div>
     </div>
   `;
-
+}
 
 export function generateDetailedTablePdf(allRows: any[], periodText: string, title: string): string {
   const tableRows = allRows.map((row, index) => {
