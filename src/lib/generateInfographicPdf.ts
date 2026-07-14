@@ -293,6 +293,7 @@ function generateSingleProductPage(prod: any, periodText: string, branchStations
     totalGov += v.govStations;
     totalPriv += v.privateStations;
   });
+  const totalStations = totalGov + totalPriv;
   const govPct = totalStations > 0 ? (totalGov / totalStations * 100) : 0;
   const privPct = totalStations > 0 ? (totalPriv / totalStations * 100) : 0;
 
