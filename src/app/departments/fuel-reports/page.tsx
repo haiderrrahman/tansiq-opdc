@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, orderBy, query } from 'firebase/firestore';
-import { BarChart3, Download, FileDown, FileText, Home, Printer, Table2, ShieldCheck, Droplet, Factory, Zap, TrendingUp, TrendingDown, PieChart, Activity, QrCode } from 'lucide-react';
+import { BarChart3, Download, FileDown, FileText, Home, Printer, Table2, ShieldCheck, Droplet, Factory, Zap, TrendingUp, TrendingDown, PieChart as LucidePieChart, Activity, QrCode } from 'lucide-react';
 import Link from 'next/link';
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Legend } from 'recharts';
 import { BRANCH_REPORTS, CATEGORY_TITLES, DIVISION_LABELS, DIVISION_PREFIXES, DIVISION_PROVINCES, getCollectionName, type BranchReportConfig, type ReportField } from '@/lib/branchReports';
@@ -238,7 +238,7 @@ function FuelReportsContent() {
         const originalTitle = document.title;
         document.title = activeTotal.report.title;
         iframe.contentWindow?.print();
-        document.title = originalTitle;
+        setTimeout(() => { document.title = originalTitle; }, 2000);
         setTimeout(() => document.body.removeChild(iframe), 1000);
       }, 500);
     } else {
@@ -265,20 +265,7 @@ function FuelReportsContent() {
           </div>
 
           {!activeReport && <ReportCards groupedReports={groupedReports} theme={theme} records={records} selectedMonth={selectedMonth} selectedWeek={selectedWeek} />}
-          {activeTotal && !isWeeklyReport(activeTotal.report) && <UnifiedGlassDashboard item={activeTotal} periodText={periodText} theme={theme} exportTotalExcel={exportTotalExcel} printTotalPdf={printTotalPdf} />}
-          {activeTotal && isWeeklyReport(activeTotal.report) && (
-            <div className="space-y-6">
-              <div className="flex justify-center gap-2 print:hidden">
-                <button type="button" onClick={() => setWeeklyViewMode('tables')} className={`px-6 py-3 rounded-xl font-black transition-colors ${weeklyViewMode === 'tables' ? 'bg-cyan-600 text-white shadow-lg' : theme === 'dark' ? 'bg-slate-800 text-slate-400 hover:bg-slate-700' : 'bg-white text-slate-500 hover:bg-slate-100'}`}>الموقف التحليلي (جداول)</button>
-                <button type="button" onClick={() => setWeeklyViewMode('dashboard')} className={`px-6 py-3 rounded-xl font-black transition-colors ${weeklyViewMode === 'dashboard' ? 'bg-indigo-600 text-white shadow-lg' : theme === 'dark' ? 'bg-slate-800 text-slate-400 hover:bg-slate-700' : 'bg-white text-slate-500 hover:bg-slate-100'}`}>المؤشرات والنمو (Dashboard)</button>
-              </div>
-              {weeklyViewMode === 'tables' ? (
-                <WeeklyQuantitiesViews records={records} selectedMonth={selectedMonth} selectedWeek={selectedWeek} theme={theme} report={activeTotal.report} periodText={periodText} />
-              ) : (
-                <WeeklyInfographicDashboard records={records} selectedMonth={selectedMonth} selectedWeek={selectedWeek} theme={theme} report={activeTotal.report} periodText={periodText} />
-              )}
-            </div>
-          )}
+          {activeTotal && <UnifiedGlassDashboard item={activeTotal} periodText={periodText} theme={theme} exportTotalExcel={exportTotalExcel} printTotalPdf={printTotalPdf} />}
         </div>
       </div>
     </DashboardLayout>
@@ -494,111 +481,131 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
   const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=weekly-quantities`;
 
   return (
-    <div className={`space-y-8 animate-in fade-in zoom-in-95 duration-500 font-sans print:p-0 print:space-y-6 ${theme === 'dark' ? 'text-slate-100' : 'text-slate-800'}`}>
+    <div className={`relative min-h-screen rounded-[3rem] p-6 md:p-10 overflow-hidden font-sans print:p-0 print:bg-transparent animate-in fade-in zoom-in-95 duration-700 text-white bg-[#030712] border border-cyan-900/30 shadow-[0_0_100px_rgba(6,182,212,0.1)]`}>
       
-      {/* Header / Phygital Element */}
-      <div className={`relative overflow-hidden rounded-[2.5rem] p-8 border shadow-2xl backdrop-blur-2xl ${theme === 'dark' ? 'bg-[#0a0f1c]/70 border-white/10 shadow-[0_0_40px_rgba(6,182,212,0.15)]' : 'bg-white/70 border-slate-200/50 shadow-[0_10px_40px_rgba(0,0,0,0.05)]'}`}>
-        <div className="absolute top-0 right-0 w-64 h-64 bg-cyan-500/20 blur-[100px] rounded-full pointer-events-none"></div>
-        <div className="absolute bottom-0 left-0 w-64 h-64 bg-blue-500/20 blur-[100px] rounded-full pointer-events-none"></div>
+      {/* Deep Space Glowing Orbs */}
+      <div className="absolute top-[-10%] left-[-10%] w-[500px] h-[500px] bg-cyan-600/20 blur-[150px] rounded-full pointer-events-none mix-blend-screen"></div>
+      <div className="absolute bottom-[-10%] right-[-10%] w-[600px] h-[600px] bg-blue-600/20 blur-[150px] rounded-full pointer-events-none mix-blend-screen"></div>
+      <div className="absolute top-[40%] left-[50%] w-[800px] h-[300px] bg-emerald-600/10 blur-[150px] rounded-full pointer-events-none mix-blend-screen transform -translate-x-1/2 -translate-y-1/2"></div>
 
-        <div className="relative z-10 flex flex-col md:flex-row justify-between items-center gap-6">
-          <div className="flex-1 text-right">
-            <h1 className="text-4xl md:text-5xl font-black leading-tight bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 to-blue-500">{report.title} (التفصيلي)</h1>
-            <p className={`mt-3 text-lg font-bold ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>الخلاصة الإحصائية الذكية - {periodText}</p>
-          </div>
-          
-          <div className="flex items-center gap-6">
-             <div className="flex flex-col gap-3 print:hidden">
-               <button onClick={() => { const og = document.title; document.title = report?.title || 'تقرير'; window.print(); document.title = og; }} className={`px-5 py-3 rounded-2xl font-black flex items-center justify-center gap-2 transition-all shadow-lg hover:scale-105 ${theme === 'dark' ? 'bg-white/10 hover:bg-white/20 border border-white/10 text-white' : 'bg-slate-900 text-white hover:bg-slate-800 shadow-slate-900/20'}`}>
-                 <Printer className="w-5 h-5"/> طباعة التقرير (Smart UI)
-               </button>
-             </div>
-             <div className={`p-3 rounded-2xl border backdrop-blur-md hidden print:block ${theme === 'dark' ? 'bg-white/5 border-white/10' : 'bg-white border-slate-200 shadow-sm'}`}>
-               <img src={qrCodeUrl} alt="QR Code" className="w-24 h-24 rounded-lg opacity-90" />
-               <p className="text-[9px] font-bold text-center mt-2 opacity-60">امسح لعرض التفاعلي</p>
-             </div>
-          </div>
+      <div className="relative z-10 space-y-10">
+        {/* Header */}
+        <div className="flex flex-col xl:flex-row gap-8 justify-between items-start xl:items-center">
+           <div className="flex-1 space-y-4">
+              <div className="inline-flex items-center gap-3 px-4 py-2 rounded-full border border-cyan-500/30 bg-cyan-500/10 backdrop-blur-md shadow-[0_0_15px_rgba(6,182,212,0.2)]">
+                 <div className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></div>
+                 <span className="text-xs font-black text-cyan-300 uppercase tracking-widest">LIVE SMART DASHBOARD</span>
+              </div>
+              <h1 className="text-4xl md:text-5xl lg:text-6xl font-black leading-tight bg-clip-text text-transparent bg-gradient-to-br from-white via-cyan-100 to-cyan-500 drop-shadow-[0_5px_15px_rgba(6,182,212,0.3)]">
+                {report.title} (التفصيلي)
+              </h1>
+              <p className="text-xl md:text-2xl font-bold text-cyan-100/70 border-l-4 border-cyan-500 pl-4">الخلاصة الإحصائية الذكية - {periodText}</p>
+              
+              <div className="flex flex-wrap gap-4 pt-4 print:hidden">
+                 <button onClick={() => { const og = document.title; document.title = report?.title || 'تقرير'; window.print(); setTimeout(() => { document.title = og; }, 2000); }} className="px-8 py-4 rounded-2xl font-black flex items-center gap-3 transition-all duration-300 shadow-[0_0_30px_rgba(6,182,212,0.3)] hover:shadow-[0_0_50px_rgba(6,182,212,0.5)] bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white hover:scale-105 border border-cyan-400/50">
+                   <Printer className="w-6 h-6"/> طباعة التقرير الفائق (Smart Print)
+                 </button>
+              </div>
+           </div>
+
+           {/* Holographic QR Code Module */}
+           <div className="relative group perspective-[1000px] hidden md:block print:block">
+              <div className="absolute inset-0 bg-gradient-to-r from-cyan-500 to-blue-500 rounded-3xl blur-xl opacity-20 group-hover:opacity-40 transition-opacity duration-500"></div>
+              <div className="relative p-6 rounded-3xl border border-white/10 bg-black/40 backdrop-blur-3xl shadow-[inset_0_1px_1px_rgba(255,255,255,0.1),0_20px_40px_rgba(0,0,0,0.5)] transform-gpu rotateY-[10deg] rotateX-[10deg] transition-transform duration-500 group-hover:rotate-0 flex items-center gap-6">
+                 <div>
+                   <img src={qrCodeUrl} alt="QR Scanner" className="w-32 h-32 rounded-xl mix-blend-screen shadow-[0_0_20px_rgba(0,255,255,0.4)]" />
+                 </div>
+                 <div className="text-right">
+                   <QrCode className="w-8 h-8 text-cyan-400 mb-2 ml-auto" />
+                   <h3 className="text-lg font-black text-white">الوصول السحابي</h3>
+                   <p className="text-xs font-bold text-cyan-200/70 mt-1 max-w-[120px]">امسح الكود عبر جهازك لاستعراض النسخة التفاعلية 3D</p>
+                 </div>
+              </div>
+           </div>
         </div>
-      </div>
 
-      <style dangerouslySetInnerHTML={{ __html: `
-        @media print { 
-          @page { size: landscape; margin: 5mm; }
-          table { min-width: 0 !important; width: 100% !important; table-layout: fixed !important; }
-          th, td { font-size: 8px !important; padding: 2px !important; white-space: normal !important; overflow-wrap: break-word !important; }
-        }
-      ` }} />
-      <div className={`rounded-[2.5rem] border backdrop-blur-2xl shadow-2xl overflow-hidden print:break-before-page print:border-none print:shadow-none print:bg-transparent ${theme === 'dark' ? 'bg-[#0a0f1c]/60 border-white/10' : 'bg-white/80 border-slate-200'}`}>
-        <div className={`p-6 border-b flex items-center gap-3 print:hidden ${theme === 'dark' ? 'border-white/10 bg-white/5' : 'border-slate-100 bg-slate-50'}`}>
-           <Table2 className="w-6 h-6 text-cyan-500" />
-           <h2 className="text-xl font-black">البيانات التفصيلية (الجدول الذكي)</h2>
-        </div>
-        <div className="overflow-x-auto max-h-[700px] print:max-h-none print:overflow-visible">
-          <table className="w-full min-w-[1400px] print:min-w-0 text-sm print:text-[8px] text-center print:table-fixed">
-            <thead className="sticky top-0 z-20 shadow-md print:static print:shadow-none">
-              <tr className={`${theme === 'dark' ? 'text-slate-400 bg-[#0f172a] print:bg-slate-100 print:text-slate-800' : 'text-slate-500 bg-slate-100'}`}>
-                <th className="p-4 print:p-2 print:border font-black text-right pr-6">الشعبة</th>
-                <th className="p-4 print:p-2 print:border font-black">الفرع / المحافظة</th>
-                <th className="p-4 print:p-2 print:border font-black text-emerald-500 print:text-emerald-700">المنتوج</th>
-                <th className="p-4 print:p-2 print:border font-black">عدد منافذ الغاز</th>
-                <th className="p-4 print:p-2 print:border font-black">زيت الغاز</th>
-                <th className="p-4 print:p-2 print:border font-black">النفط الأبيض</th>
-                <th className="p-4 print:p-2 print:border font-black">محطات حكومي</th>
-                <th className="p-4 print:p-2 print:border font-black">محطات أهلي</th>
-                <th className="p-4 print:p-2 print:border font-black text-rose-500 print:text-rose-700">مجهزة أسبوعياً</th>
-                <th className="p-4 print:p-2 print:border font-black">تجهيز أسبوع سابق</th>
-                <th className="p-4 print:p-2 print:border font-black text-cyan-500 print:text-cyan-700">المعدل اليومي</th>
-                <th className="p-4 print:p-2 print:border font-black text-blue-500">تجهيز حكومي</th>
-                <th className="p-4 print:p-2 print:border font-black text-emerald-500">تجهيز أهلي</th>
-                <th className="p-4 print:p-2 print:border font-black">جهة التجهيز</th>
-                <th className="p-4 print:p-2 print:border font-black">ملاحظات</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5">
-              {(() => {
-                if (allRows.length === 0) {
-                  return <tr><td colSpan={11} className="p-8 text-slate-400 font-bold">لا توجد بيانات مسجلة لهذا الأسبوع</td></tr>;
-                }
+        {/* Floating Data Grid (Futuristic Table) */}
+        <style dangerouslySetInnerHTML={{ __html: `
+          @media print { 
+            @page { size: landscape; margin: 5mm; }
+            table { min-width: 0 !important; width: 100% !important; table-layout: fixed !important; border-spacing: 0 !important; }
+            th, td { font-size: 8px !important; padding: 2px !important; white-space: normal !important; overflow-wrap: break-word !important; }
+            .print-bg-fix { background-color: transparent !important; box-shadow: none !important; border: 1px solid #ddd !important; }
+          }
+        ` }} />
 
-                let currentDivision = '';
-                
-                return allRows.map((row, index) => {
-                  const isNewDivision = row.division !== currentDivision;
-                  let divisionRowSpan = 0;
-                  if (isNewDivision) {
-                    currentDivision = row.division;
-                    divisionRowSpan = allRows.filter((r: any) => r.division === currentDivision).length;
+        <div className="mt-10">
+          <h3 className="text-3xl font-black text-white mb-8 flex items-center gap-4">
+             <div className="w-3 h-8 bg-blue-500 rounded-full shadow-[0_0_15px_rgba(59,130,246,0.8)]"></div>
+             شبكة البيانات الحية (Live Data Grid)
+          </h3>
+          <div className="overflow-x-auto pb-10 print:max-h-none print:overflow-visible">
+            <table className="w-full min-w-[1400px] print:min-w-0 text-sm print:text-[8px] text-center print:table-fixed border-separate border-spacing-y-3">
+              <thead className="print:static print:shadow-none">
+                <tr className="text-slate-400">
+                  <th className="p-4 uppercase tracking-widest text-xs font-black text-right pr-6">الشعبة</th>
+                  <th className="p-4 uppercase tracking-widest text-xs font-black">الفرع / المحافظة</th>
+                  <th className="p-4 uppercase tracking-widest text-xs font-black text-emerald-400">المنتوج</th>
+                  <th className="p-4 uppercase tracking-widest text-xs font-black">عدد منافذ الغاز</th>
+                  <th className="p-4 uppercase tracking-widest text-xs font-black">زيت الغاز</th>
+                  <th className="p-4 uppercase tracking-widest text-xs font-black">النفط الأبيض</th>
+                  <th className="p-4 uppercase tracking-widest text-xs font-black">محطات حكومي</th>
+                  <th className="p-4 uppercase tracking-widest text-xs font-black">محطات أهلي</th>
+                  <th className="p-4 uppercase tracking-widest text-xs font-black text-rose-400">مجهزة أسبوعياً</th>
+                  <th className="p-4 uppercase tracking-widest text-xs font-black text-cyan-200">تجهيز أسبوع سابق</th>
+                  <th className="p-4 uppercase tracking-widest text-xs font-black text-cyan-400">المعدل اليومي</th>
+                  <th className="p-4 uppercase tracking-widest text-xs font-black text-blue-400">تجهيز حكومي</th>
+                  <th className="p-4 uppercase tracking-widest text-xs font-black text-emerald-400">تجهيز أهلي</th>
+                  <th className="p-4 uppercase tracking-widest text-xs font-black">جهة التجهيز</th>
+                  <th className="p-4 uppercase tracking-widest text-xs font-black">ملاحظات</th>
+                </tr>
+              </thead>
+              <tbody className="">
+                {(() => {
+                  if (allRows.length === 0) {
+                    return <tr><td colSpan={15} className="p-8 text-slate-400 font-bold">لا توجد بيانات مسجلة لهذا الأسبوع</td></tr>;
                   }
+
+                  let currentDivision = '';
                   
-                  const prevRow = allRows[index - 1];
-                  const isNewBranch = !prevRow || row.division !== prevRow.division || row.branch !== prevRow.branch;
-                  const branchRowSpan = isNewBranch ? allRows.filter((r: any) => r.division === row.division && r.branch === row.branch).length : 0;
-                  
-                  const isSumRow = String(row.product).includes('المجموع') || row.isGrandTotal;
-                  
-                  return (
-                    <tr key={index} className={`transition-colors ${theme === 'dark' ? 'hover:bg-white/5' : 'hover:bg-slate-50'} ${isSumRow ? (theme === 'dark' ? 'bg-amber-900/20 font-black' : 'bg-amber-50 font-black') : ''}`}>
-                      {isNewDivision && <td rowSpan={divisionRowSpan} className={`p-3 print:p-2 print:border font-black align-middle text-right pr-6 ${theme === 'dark' ? 'text-cyan-400 border-l border-white/5 bg-white/5 print:bg-slate-100 print:text-cyan-800' : 'text-cyan-700 border-l border-slate-100 bg-slate-100/50'}`}>{row.division}</td>}
-                      {isNewBranch && <td rowSpan={branchRowSpan} className={`p-3 print:p-2 print:border font-bold align-middle ${theme === 'dark' ? 'text-slate-300 border-l border-white/5 print:text-slate-800' : 'text-slate-700 border-l border-slate-100'}`}>{row.branch}</td>}
-                      <td className={`p-3 print:p-2 print:border font-bold ${isSumRow ? 'text-amber-500 print:text-amber-700' : 'text-emerald-500 print:text-emerald-700'}`}>{row.product}</td>
-                      {isNewBranch && <td rowSpan={branchRowSpan} className={`p-3 print:p-2 print:border align-middle font-mono ${theme === 'dark' ? 'text-slate-300 border-l border-white/5 print:text-slate-800' : 'text-slate-700 border-l border-slate-100'}`}>{row.gasOutlets}</td>}
-                      {isNewBranch && <td rowSpan={branchRowSpan} className={`p-3 print:p-2 print:border align-middle font-mono ${theme === 'dark' ? 'text-slate-300 border-l border-white/5 print:text-slate-800' : 'text-slate-700 border-l border-slate-100'}`}>{row.gasOilOutlets}</td>}
-                      {isNewBranch && <td rowSpan={branchRowSpan} className={`p-3 print:p-2 print:border align-middle font-mono ${theme === 'dark' ? 'text-slate-300 border-l border-white/5 print:text-slate-800' : 'text-slate-700 border-l border-slate-100'}`}>{row.whiteOilOutlets}</td>}
-                      {isNewBranch && <td rowSpan={branchRowSpan} className={`p-3 print:p-2 print:border align-middle font-mono ${theme === 'dark' ? 'text-slate-300 border-l border-white/5 print:text-slate-800' : 'text-slate-700 border-l border-slate-100'}`}>{row.govStations}</td>}
-                      {isNewBranch && <td rowSpan={branchRowSpan} className={`p-3 print:p-2 print:border align-middle font-mono ${theme === 'dark' ? 'text-slate-300 border-l border-white/5 print:text-slate-800' : 'text-slate-700 border-l border-slate-100'}`}>{row.privateStations}</td>}
-                      <td className="p-3 print:p-2 print:border font-mono font-bold text-rose-500 print:text-rose-700">{(Number(row.weeklyQty) || 0).toLocaleString()}</td>
-                      <td className="p-3 print:p-2 print:border font-mono print:text-slate-800">{(Number(row.previousWeekQty) || 0).toLocaleString()}</td>
-                      <td className="p-3 print:p-2 print:border font-mono font-black text-cyan-500 print:text-cyan-700">{(Number(row.dailyAverage) || 0).toLocaleString()}</td>
-                      <td className="p-3 print:p-2 print:border font-mono font-bold text-blue-500">{row.govWeeklyQty ? (Number(row.govWeeklyQty) || 0).toLocaleString() : ''}</td>
-                      <td className="p-3 print:p-2 print:border font-mono font-bold text-emerald-500">{row.privateWeeklyQty ? (Number(row.privateWeeklyQty) || 0).toLocaleString() : ''}</td>
-                      <td className="p-3 print:p-2 print:border text-xs opacity-80">{row.supplySource || ''}</td>
-                      <td className="p-3 print:p-2 print:border text-xs opacity-70">{row.notes || ''}</td>
-                    </tr>
-                  );
-                });
-              })()}
-            </tbody>
-          </table>
+                  return allRows.map((row, index) => {
+                    const isNewDivision = row.division !== currentDivision;
+                    let divisionRowSpan = 0;
+                    if (isNewDivision) {
+                      currentDivision = row.division;
+                      divisionRowSpan = allRows.filter((r: any) => r.division === currentDivision).length;
+                    }
+                    
+                    const prevRow = allRows[index - 1];
+                    const isNewBranch = !prevRow || row.division !== prevRow.division || row.branch !== prevRow.branch;
+                    const branchRowSpan = isNewBranch ? allRows.filter((r: any) => r.division === row.division && r.branch === row.branch).length : 0;
+                    
+                    const isSumRow = String(row.product).includes('المجموع') || row.isGrandTotal;
+                    
+                    return (
+                      <tr key={index} className={`print-bg-fix transition-all duration-300 hover:scale-[1.01] hover:shadow-[0_10px_30px_rgba(0,0,0,0.5)] ${isSumRow ? 'bg-amber-500/10 backdrop-blur-md shadow-[0_4px_15px_rgba(245,158,11,0.1)] border-t-2 border-amber-500/30 font-black' : (index % 2 === 0 ? 'bg-white/5 backdrop-blur-md shadow-[0_4px_15px_rgba(0,0,0,0.2)]' : 'bg-black/20 backdrop-blur-md shadow-[0_4px_15px_rgba(0,0,0,0.2)]')}`}>
+                        {isNewDivision && <td rowSpan={divisionRowSpan} className={`p-4 font-black align-middle text-right pr-6 text-cyan-300 rounded-r-3xl border-l border-white/5`}>{row.division}</td>}
+                        {isNewBranch && <td rowSpan={branchRowSpan} className={`p-4 font-bold align-middle text-white border-l border-white/5`}>{row.branch}</td>}
+                        <td className={`p-4 font-bold ${isSumRow ? 'text-amber-400' : 'text-emerald-400'}`}>{row.product}</td>
+                        {isNewBranch && <td rowSpan={branchRowSpan} className={`p-4 align-middle font-mono text-cyan-100 border-l border-white/5`}>{row.gasOutlets}</td>}
+                        {isNewBranch && <td rowSpan={branchRowSpan} className={`p-4 align-middle font-mono text-cyan-100 border-l border-white/5`}>{row.gasOilOutlets}</td>}
+                        {isNewBranch && <td rowSpan={branchRowSpan} className={`p-4 align-middle font-mono text-cyan-100 border-l border-white/5`}>{row.whiteOilOutlets}</td>}
+                        {isNewBranch && <td rowSpan={branchRowSpan} className={`p-4 align-middle font-mono text-cyan-100 border-l border-white/5`}>{row.govStations}</td>}
+                        {isNewBranch && <td rowSpan={branchRowSpan} className={`p-4 align-middle font-mono text-cyan-100 border-l border-white/5`}>{row.privateStations}</td>}
+                        <td className="p-4 font-mono font-black text-rose-400 drop-shadow-[0_0_10px_rgba(251,113,133,0.3)]">{(Number(row.weeklyQty) || 0).toLocaleString()}</td>
+                        <td className="p-4 font-mono text-cyan-100/70">{(Number(row.previousWeekQty) || 0).toLocaleString()}</td>
+                        <td className="p-4 font-mono font-black text-cyan-400 drop-shadow-[0_0_10px_rgba(34,211,238,0.3)]">{(Number(row.dailyAverage) || 0).toLocaleString()}</td>
+                        <td className="p-4 font-mono font-bold text-blue-400">{row.govWeeklyQty ? (Number(row.govWeeklyQty) || 0).toLocaleString() : ''}</td>
+                        <td className="p-4 font-mono font-bold text-emerald-400">{row.privateWeeklyQty ? (Number(row.privateWeeklyQty) || 0).toLocaleString() : ''}</td>
+                        <td className="p-4 text-xs text-slate-400">{row.supplySource || ''}</td>
+                        <td className="p-4 text-xs text-slate-500 rounded-l-3xl">{row.notes || ''}</td>
+                      </tr>
+                    );
+                  });
+                })()}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </div>
@@ -659,7 +666,7 @@ function UnifiedGlassDashboard({ item, periodText, theme: globalTheme, exportTot
               <p className="text-xl md:text-2xl font-bold text-cyan-100/70 border-l-4 border-cyan-500 pl-4">الخلاصة الإحصائية الذكية - {periodText}</p>
               
               <div className="flex flex-wrap gap-4 pt-4 print:hidden">
-                 <button onClick={() => { const og = document.title; document.title = item?.report?.title || 'تقرير'; window.print(); document.title = og; }} className="px-8 py-4 rounded-2xl font-black flex items-center gap-3 transition-all duration-300 shadow-[0_0_30px_rgba(6,182,212,0.3)] hover:shadow-[0_0_50px_rgba(6,182,212,0.5)] bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white hover:scale-105 border border-cyan-400/50">
+                 <button onClick={() => { const og = document.title; document.title = item?.report?.title || 'تقرير'; window.print(); setTimeout(() => { document.title = og; }, 2000); }} className="px-8 py-4 rounded-2xl font-black flex items-center gap-3 transition-all duration-300 shadow-[0_0_30px_rgba(6,182,212,0.3)] hover:shadow-[0_0_50px_rgba(6,182,212,0.5)] bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white hover:scale-105 border border-cyan-400/50">
                    <Printer className="w-6 h-6"/> طباعة التقرير الفائق (Smart Print)
                  </button>
                  <button onClick={exportTotalExcel} className="px-8 py-4 rounded-2xl font-black flex items-center gap-3 transition-all duration-300 shadow-[0_0_30px_rgba(16,185,129,0.2)] hover:shadow-[0_0_50px_rgba(16,185,129,0.4)] bg-white/5 hover:bg-white/10 text-emerald-400 hover:scale-105 border border-emerald-500/30 backdrop-blur-xl">
@@ -697,7 +704,7 @@ function UnifiedGlassDashboard({ item, periodText, theme: globalTheme, exportTot
           {kpiFields.map((kpi: any, idx: number) => {
              const colors = [
                { bg: 'bg-emerald-500/20', text: 'text-emerald-400', border: 'border-emerald-500/30', from: 'from-emerald-300', to: 'to-emerald-600', icon: <TrendingUp className="w-12 h-12 text-emerald-400 mb-6 opacity-80" /> },
-               { bg: 'bg-amber-500/20', text: 'text-amber-400', border: 'border-amber-500/30', from: 'from-amber-300', to: 'to-amber-600', icon: <PieChart className="w-12 h-12 text-amber-400 mb-6 opacity-80" /> },
+               { bg: 'bg-amber-500/20', text: 'text-amber-400', border: 'border-amber-500/30', from: 'from-amber-300', to: 'to-amber-600', icon: <LucidePieChart className="w-12 h-12 text-amber-400 mb-6 opacity-80" /> },
                { bg: 'bg-rose-500/20', text: 'text-rose-400', border: 'border-rose-500/30', from: 'from-rose-300', to: 'to-rose-600', icon: <Activity className="w-12 h-12 text-rose-400 mb-6 opacity-80" /> },
                { bg: 'bg-indigo-500/20', text: 'text-indigo-400', border: 'border-indigo-500/30', from: 'from-indigo-300', to: 'to-indigo-600', icon: <Zap className="w-12 h-12 text-indigo-400 mb-6 opacity-80" /> },
              ];
@@ -908,11 +915,6 @@ function UnifiedGlassDashboard({ item, periodText, theme: globalTheme, exportTot
   );
 }
 
-function ReportTotalView({ item, periodText, theme }: any) {
-  // We keep this empty or remove it. Replacing it entirely with UnifiedGlassDashboard.
-  return null;
-}
-
 function TabBtn({ href, active, icon, text, theme }: any) {
   return <Link href={href} className={`px-4 py-2 rounded-xl border flex items-center gap-2 text-sm font-black whitespace-nowrap ${active ? 'bg-cyan-600 text-white border-cyan-500' : theme === 'dark' ? 'bg-slate-800 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-700 border-slate-200'}`}>{icon}{text}</Link>;
 }
@@ -952,470 +954,4 @@ function ReportCards({ groupedReports, theme, records, selectedMonth, selectedWe
 
 export default function FuelReportsPage() {
   return <Suspense fallback={null}><FuelReportsContent /></Suspense>;
-}
-
-
-
-
-const PRODUCT_GROUPS = [
-  { name: 'البنزين بأنواعه (محسن، سوبر، عادي، ممتاز)', keys: ['بنزين سوبر', 'بنزين محسن', 'بنزين عادي', 'بنزين ممتاز'] },
-  { name: 'النفط الأبيض', keys: ['نفط أبيض'] },
-  { name: 'زيت الغاز', keys: ['زيت الغاز'] },
-  { name: 'الغاز السائل', keys: ['الغاز السائل'] }
-];
-
-
-function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, theme, report, periodText }: any) {
-  const allRows = React.useMemo(() => getWeeklyRows(records, report, selectedMonth, selectedWeek), [records, report, selectedMonth, selectedWeek]);
-  const [activeGroupIndex, setActiveGroupIndex] = React.useState(0);
-
-  const getGroupStats = React.useCallback((groupKeys: string[], groupName: string) => {
-    // Top-level stats
-    let grandTotalWeekly = 0;
-    let grandTotalPrevious = 0;
-    let grandTotalDaily = 0;
-
-    const branchStationsMap = new Map<string, any>();
-
-    // Per-product stats
-    const productStats = new Map<string, any>();
-    groupKeys.forEach(k => {
-      productStats.set(k, { name: k, weeklyQty: 0, previousQty: 0, dailyAverage: 0, branches: new Map<string, any>(), govQty: 0, privQty: 0 });
-    });
-
-    const branchMap = new Map<string, any>(); // Aggregate for the whole group
-
-    allRows.forEach((row: any) => {
-      const branch = String(row.branch || '').trim();
-      let prod = String(row.product || '').trim();
-      
-      // Normalize LPG and White Oil
-      if (prod.includes('LPG') || prod.includes('الغاز السائل') || prod.includes('غاز سائل')) {
-        prod = 'الغاز السائل';
-      }
-      if (prod === 'نفط ابيض') prod = 'نفط أبيض';
-
-      const isVirtualTotal = row.id?.startsWith('virtual-total');
-      
-      if (!isVirtualTotal && branch !== 'المجموع الكلي للشعب') {
-        const gov = Number(row.govStations) || 0;
-        const priv = Number(row.privateStations) || 0;
-        const current = branchStationsMap.get(branch) || { gov: 0, priv: 0 };
-        current.gov = Math.max(current.gov, gov);
-        current.priv = Math.max(current.priv, priv);
-        branchStationsMap.set(branch, current);
-      }
-
-      if (!prod || isVirtualTotal || row.isGrandTotal) return;
-      
-      const matchedKey = groupKeys.find(k => prod === k);
-      if (!matchedKey) return;
-
-      const wQ = Number(row.weeklyQty) || 0;
-      const pQ = Number(row.previousWeekQty) || 0;
-      const dQ = Number(row.dailyAverage) || 0;
-      const govQ = Number(row.govWeeklyQty) || 0;
-      const privQ = Number(row.privateWeeklyQty) || 0;
-
-      // Group Aggregate
-      if (!branchMap.has(branch)) {
-        branchMap.set(branch, { name: branch, division: row.division, weeklyQty: 0, previousQty: 0, dailyAverage: 0, govQty: 0, privQty: 0 });
-      }
-      const bData = branchMap.get(branch);
-      bData.weeklyQty += wQ;
-      bData.previousQty += pQ;
-      bData.dailyAverage += dQ;
-      bData.govQty += govQ;
-      bData.privQty += privQ;
-
-      grandTotalWeekly += wQ;
-      grandTotalPrevious += pQ;
-      grandTotalDaily += dQ;
-
-      // Per-product Aggregate
-      const pData = productStats.get(matchedKey);
-      pData.weeklyQty += wQ;
-      pData.previousQty += pQ;
-      pData.dailyAverage += dQ;
-      pData.govQty += govQ;
-      pData.privQty += privQ;
-      
-      if (!pData.branches.has(branch)) {
-        pData.branches.set(branch, { 
-          name: branch, 
-          division: row.division,
-          weeklyQty: 0, 
-          previousQty: 0,
-          dailyAverage: 0,
-          govStations: Number(row.govStations) || 0,
-          privateStations: Number(row.privateStations) || 0
-        });
-      }
-      const pbData = pData.branches.get(branch);
-      pbData.weeklyQty += wQ;
-      pbData.previousQty += pQ;
-      pbData.dailyAverage += dQ;
-    });
-
-    let totalGovStations = 0;
-    let totalPrivStations = 0;
-    branchStationsMap.forEach(v => {
-      totalGovStations += v.gov;
-      totalPrivStations += v.priv;
-    });
-
-    const grandTotalStations = totalGovStations + totalPrivStations;
-    const diff = grandTotalWeekly - grandTotalPrevious;
-    const diffPercent = grandTotalPrevious ? ((diff / grandTotalPrevious) * 100).toFixed(1) : 0;
-    const govPct = grandTotalStations > 0 ? (totalGovStations / grandTotalStations * 100).toFixed(1) : 0;
-
-    // Process branch aggregates
-    const branchList = Array.from(branchMap.values()).filter(b => b.name !== 'المجموع الكلي للشعب');
-    branchList.sort((a, b) => b.weeklyQty - a.weeklyQty);
-    const highestBranch = branchList.length > 0 ? branchList[0] : null;
-    const lowestBranch = branchList.length > 0 ? branchList[branchList.length - 1] : null;
-
-    // Process per-product details
-    const activeProducts = Array.from(productStats.values()).filter(p => p.weeklyQty > 0);
-    activeProducts.forEach(p => {
-      const pBranches = Array.from(p.branches.values()).filter((b:any) => b.name !== 'المجموع الكلي للشعب');
-      pBranches.sort((a:any, b:any) => b.weeklyQty - a.weeklyQty);
-      p.highestBranch = pBranches.length > 0 ? pBranches[0] : null;
-      p.lowestBranch = pBranches.length > 0 ? pBranches[pBranches.length - 1] : null;
-      p.diff = p.weeklyQty - p.previousQty;
-      p.diffPercent = p.previousQty ? ((p.diff / p.previousQty) * 100).toFixed(1) : 0;
-    });
-
-    return {
-      groupName,
-      grandTotalWeekly,
-      grandTotalPrevious,
-      grandTotalDaily,
-      highestBranch,
-      lowestBranch,
-      grandTotalStations,
-      totalGovStations,
-      totalPrivStations,
-      diff,
-      diffPercent,
-      govPct,
-      pieData: [
-        { name: 'حكومية', value: totalGovStations, color: '#3b82f6' },
-        { name: 'أهلية', value: totalPrivStations, color: '#10b981' }
-      ],
-      barData: branchList.slice(0, 10),
-      activeProducts
-    };
-  }, [allRows]);
-
-  const activeGroup = PRODUCT_GROUPS[activeGroupIndex];
-  const stats = React.useMemo(() => getGroupStats(activeGroup.keys, activeGroup.name), [getGroupStats, activeGroup]);
-
-  const printDashboard = async () => {
-    // 1. Compute productsList and branchStationsMap from allRows (exactly like WeeklyQuantitiesViews does)
-    const productsData = new Map<string, any>();
-    const branchStationsMap = new Map<string, any>();
-
-    allRows.forEach((row: any) => {
-      const branch = String(row.branch || '').trim();
-      let prod = String(row.product || '').trim();
-      
-      // Normalize product names to merge LPG variants
-      if (prod.includes('LPG') || prod.includes('الغاز السائل') || prod.includes('غاز سائل')) {
-        prod = 'الغاز السائل';
-      }
-      if (prod === 'نفط ابيض') prod = 'نفط أبيض';
-
-      const isVirtualTotal = row.id?.startsWith('virtual-total') || row.isGrandTotal;
-      
-      if (!isVirtualTotal && branch !== 'المجموع الكلي للشعب') {
-        const current = branchStationsMap.get(branch) || {
-          division: row.division,
-          govStations: 0,
-          privateStations: 0,
-          totalStations: 0,
-        };
-        
-        current.govStations = Math.max(current.govStations, Number(row.govStations) || 0);
-        current.privateStations = Math.max(current.privateStations, Number(row.privateStations) || 0);
-        current.totalStations = current.govStations + current.privateStations;
-        
-        branchStationsMap.set(branch, current);
-      }
-
-      if (!prod || isVirtualTotal) return;
-
-      if (!productsData.has(prod)) {
-        productsData.set(prod, {
-          name: prod,
-          branches: [],
-          totalWeeklyQty: 0,
-          totalDailyAverage: 0,
-          totalPreviousWeekQty: 0,
-        });
-      }
-
-      const pData = productsData.get(prod);
-      const weeklyQty = Number(row.weeklyQty) || 0;
-      const dailyAverage = Number(row.dailyAverage) || 0;
-      const previousWeekQty = Number(row.previousWeekQty) || 0;
-
-      let existingBranch = pData.branches.find((b: any) => b.branch === branch);
-      if (existingBranch) {
-        existingBranch.weeklyQty += weeklyQty;
-        existingBranch.dailyAverage += dailyAverage;
-        existingBranch.previousWeekQty += previousWeekQty;
-        existingBranch.gasOutlets += Number(row.gasOutlets) || 0;
-        existingBranch.gasOilOutlets += Number(row.gasOilOutlets) || 0;
-        existingBranch.whiteOilOutlets += Number(row.whiteOilOutlets) || 0;
-        existingBranch.govStations = Math.max(existingBranch.govStations, Number(row.govStations) || 0);
-        existingBranch.privateStations = Math.max(existingBranch.privateStations, Number(row.privateStations) || 0);
-      } else {
-        pData.branches.push({
-          division: row.division,
-          branch: branch,
-          gasOutlets: Number(row.gasOutlets) || 0,
-          gasOilOutlets: Number(row.gasOilOutlets) || 0,
-          whiteOilOutlets: Number(row.whiteOilOutlets) || 0,
-          govStations: Number(row.govStations) || 0,
-          privateStations: Number(row.privateStations) || 0,
-          weeklyQty,
-          dailyAverage,
-          previousWeekQty,
-        });
-      }
-
-      pData.totalWeeklyQty += weeklyQty;
-      pData.totalDailyAverage += dailyAverage;
-      pData.totalPreviousWeekQty += previousWeekQty;
-    });
-
-    const productsList = Array.from(productsData.values());
-    productsList.forEach(p => {
-      p.branches.sort((a: any, b: any) => b.weeklyQty - a.weeklyQty);
-      p.highestBranch = p.branches.length > 0 ? p.branches[0] : null;
-      p.lowestBranch = p.branches.length > 0 ? p.branches[p.branches.length - 1] : null;
-    });
-
-    const productsOrder = ['بنزين سوبر', 'بنزين محسن', 'بنزين عادي', 'بنزين ممتاز', 'نفط أبيض', 'نفط ابيض', 'زيت الغاز', 'الغاز السائل', '(LPG) غاز سائل'];
-    productsList.sort((a, b) => {
-      const idxA = productsOrder.findIndex(x => x === a.name);
-      const idxB = productsOrder.findIndex(x => x === b.name);
-      return (idxA === -1 ? 99 : idxA) - (idxB === -1 ? 99 : idxB);
-    });
-
-    // 2. Generate PDF HTML using the same professional generator
-    const { generateInfographicHtml } = await import('@/lib/generateInfographicPdf');
-    const html = generateInfographicHtml(productsList, branchStationsMap, periodText);
-    
-    // 3. Print
-    const iframe = document.createElement('iframe');
-    iframe.style.position = 'fixed'; iframe.style.right = '0'; iframe.style.bottom = '0'; iframe.style.width = '0'; iframe.style.height = '0'; iframe.style.border = '0';
-    document.body.appendChild(iframe);
-    const doc = iframe.contentWindow?.document;
-    if (doc) {
-      doc.open(); doc.write(html); doc.close();
-      setTimeout(() => { iframe.contentWindow?.focus(); iframe.contentWindow?.print(); setTimeout(() => document.body.removeChild(iframe), 1000); }, 500);
-    } else {
-      const w = window.open('', '_blank');
-      if (w) { w.document.open(); w.document.write(html); w.document.write('<script>window.print(); window.onafterprint=function(){window.close();};<\\/script>'); w.document.close(); }
-    }
-  };
-
-  return (
-    <div className="space-y-8 animate-in fade-in zoom-in-95 duration-500">
-      <div className="flex flex-wrap items-center justify-between gap-4 print:hidden bg-slate-800/40 p-4 rounded-3xl border border-slate-700/50 shadow-lg">
-        <div className="flex flex-wrap gap-2">
-          {PRODUCT_GROUPS.map((g, i) => (
-            <button
-              key={i}
-              onClick={() => setActiveGroupIndex(i)}
-              className={`px-5 py-2.5 rounded-xl text-sm font-black transition-all ${activeGroupIndex === i ? 'bg-cyan-600 text-white shadow-md' : theme === 'dark' ? 'bg-slate-900/50 text-slate-400 hover:text-cyan-300' : 'bg-white text-slate-500 hover:text-cyan-600'}`}
-            >
-              {g.name}
-            </button>
-          ))}
-        </div>
-        <button onClick={printDashboard} className="px-6 py-3 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-black flex items-center gap-2 shadow-xl transition-all hover:scale-105">
-          <Printer className="w-5 h-5" />
-          طباعة التقرير الشامل (A4)
-        </button>
-      </div>
-
-      <div className={`p-6 md:p-8 rounded-[2.5rem] border shadow-2xl ${theme === 'dark' ? 'bg-slate-900/60 border-slate-700/50' : 'bg-white border-slate-200'}`}>
-        <div className="text-center mb-8">
-          <h2 className="text-2xl md:text-3xl font-black text-cyan-500 mb-2">مؤشرات التوزيع - {stats.groupName}</h2>
-          <p className="text-slate-400 font-bold">{periodText}</p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-          <div className={`p-6 rounded-[2rem] border shadow-xl bg-gradient-to-br ${theme === 'dark' ? 'from-slate-800 to-slate-900 border-blue-900/50' : 'from-blue-50 to-white border-blue-200'}`}>
-            <h3 className="text-sm font-bold text-slate-500 mb-2">الكمية المجهزة الكلية (لتر)</h3>
-            <div className={`text-3xl md:text-4xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>{stats.grandTotalWeekly.toLocaleString()}</div>
-            <div className={`text-sm font-bold mt-3 flex items-center gap-2 ${stats.diff > 0 ? 'text-emerald-500' : 'text-rose-500'}`} dir="ltr">
-              {stats.diff > 0 ? '+' : ''}{stats.diffPercent}% ({stats.diff.toLocaleString()})
-            </div>
-          </div>
-          <div className={`p-6 rounded-[2rem] border shadow-xl bg-gradient-to-br ${theme === 'dark' ? 'from-slate-800 to-slate-900 border-purple-900/50' : 'from-purple-50 to-white border-purple-200'}`}>
-            <h3 className="text-sm font-bold text-slate-500 mb-2">المعدل اليومي الكلي</h3>
-            <div className={`text-3xl md:text-4xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>{stats.grandTotalDaily.toLocaleString()}</div>
-          </div>
-          <div className={`p-6 rounded-[2rem] border shadow-xl bg-gradient-to-br ${theme === 'dark' ? 'from-slate-800 to-slate-900 border-emerald-900/50' : 'from-emerald-50 to-white border-emerald-200'}`}>
-            <h3 className="text-sm font-bold text-slate-500 mb-2">الكمية للأسبوع السابق</h3>
-            <div className={`text-3xl md:text-4xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>{stats.grandTotalPrevious.toLocaleString()}</div>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-10">
-          <div className={`p-6 rounded-[2rem] border shadow-xl flex items-center justify-around ${theme === 'dark' ? 'bg-slate-800/50 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
-            <div className="text-center border-l border-slate-600/50 pl-6">
-              <p className="text-sm font-bold text-slate-400 mb-2">أكثر الفروع تجهيزاً</p>
-              <p className={`text-2xl font-black ${theme === 'dark' ? 'text-emerald-400' : 'text-emerald-600'}`}>{stats.highestBranch?.name || '-'}</p>
-              <p className="text-xl font-black mt-1">{stats.highestBranch?.weeklyQty?.toLocaleString() || 0}</p>
-            </div>
-            <div className="text-center pr-6">
-              <p className="text-sm font-bold text-slate-400 mb-2">أقل الفروع تجهيزاً</p>
-              <p className={`text-2xl font-black ${theme === 'dark' ? 'text-rose-400' : 'text-rose-600'}`}>{stats.lowestBranch?.name || '-'}</p>
-              <p className="text-xl font-black mt-1">{stats.lowestBranch?.weeklyQty?.toLocaleString() || 0}</p>
-            </div>
-          </div>
-
-          <div className={`p-6 rounded-[2rem] border shadow-xl flex items-center justify-around ${theme === 'dark' ? 'bg-slate-800/50 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
-            <div className="h-24 w-24 relative">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie data={stats.pieData} cx="50%" cy="50%" innerRadius={30} outerRadius={45} paddingAngle={5} dataKey="value" isAnimationActive={false}>
-                    {stats.pieData.map((entry: any, index: number) => <Cell key={`cell-${index}`} fill={entry.color} />)}
-                  </Pie>
-                  <Tooltip formatter={(value: any) => value?.toLocaleString() || ''} />
-                </PieChart>
-              </ResponsiveContainer>
-              <div className="absolute inset-0 flex items-center justify-center font-black text-lg">{stats.grandTotalStations}</div>
-            </div>
-            <div>
-              <p className="text-sm font-bold text-slate-400 mb-3">إحصائيات المحطات (لجميع الفروع)</p>
-              <div className="space-y-2">
-                <div className="flex items-center gap-2"><div className="w-3 h-3 rounded-full bg-blue-500"></div><span className="font-bold">حكومي: {stats.totalGovStations} محطة</span></div>
-                <div className="flex items-center gap-2"><div className="w-3 h-3 rounded-full bg-emerald-500"></div><span className="font-bold">أهلي: {stats.totalPrivStations} محطة</span></div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <h3 className="text-xl font-black mb-6 text-cyan-400 border-b border-slate-700/50 pb-2">تفاصيل المنتجات ضمن ({stats.groupName})</h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {stats.activeProducts.map((p: any, idx: number) => (
-            <div key={idx} className={`p-6 rounded-[2rem] border shadow-lg transition-transform hover:-translate-y-1 ${theme === 'dark' ? 'bg-slate-950/40 border-slate-700/70 hover:border-cyan-500/50' : 'bg-white border-slate-200 hover:border-cyan-300'}`}>
-              <div className="flex justify-between items-center mb-4 border-b border-slate-700/30 pb-4">
-                <h4 className="text-lg font-black text-cyan-300">{p.name}</h4>
-                <div className="text-2xl font-black text-white">{p.weeklyQty.toLocaleString()} <span className="text-xs text-slate-500">لتر</span></div>
-              </div>
-              
-              <div className="grid grid-cols-2 gap-4 mb-4">
-                <div className="bg-slate-800/30 p-3 rounded-xl">
-                  <p className="text-xs text-slate-400 mb-1">المعدل اليومي</p>
-                  <p className="font-black">{p.dailyAverage.toLocaleString()}</p>
-                </div>
-                <div className="bg-slate-800/30 p-3 rounded-xl">
-                  <p className="text-xs text-slate-400 mb-1">الأسبوع السابق</p>
-                  <p className="font-black">{p.previousQty.toLocaleString()}</p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4 mb-5">
-                <div className="border border-blue-900/30 bg-blue-950/20 p-3 rounded-xl">
-                  <p className="text-xs text-blue-400 mb-1">تجهيز الحكومي</p>
-                  <p className="font-black">{p.govQty.toLocaleString()}</p>
-                </div>
-                <div className="border border-emerald-900/30 bg-emerald-950/20 p-3 rounded-xl">
-                  <p className="text-xs text-emerald-400 mb-1">تجهيز الأهلي</p>
-                  <p className="font-black">{p.privQty.toLocaleString()}</p>
-                </div>
-              </div>
-
-              <div className="bg-slate-900/50 rounded-xl p-4 border border-slate-800">
-                <div className="flex justify-between items-center mb-2">
-                  <span className="text-sm font-bold text-emerald-400">الفرع الأعلى تجهيزاً</span>
-                  <span className="font-bold">{p.highestBranch?.name || '-'} <span className="text-slate-400 text-xs">({p.highestBranch?.weeklyQty?.toLocaleString() || 0})</span></span>
-                </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-sm font-bold text-rose-400">الفرع الأقل تجهيزاً</span>
-                  <span className="font-bold">{p.lowestBranch?.name || '-'} <span className="text-slate-400 text-xs">({p.lowestBranch?.weeklyQty?.toLocaleString() || 0})</span></span>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {stats.activeProducts.length === 1 && (
-          <div className="mt-12">
-            <h3 className="text-2xl font-black mb-8 text-cyan-400 border-b-2 border-slate-700/50 pb-4">التفاصيل حسب المناطق والفروع (الانتشار الجغرافي)</h3>
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-              {(() => {
-                const p = stats.activeProducts[0];
-                const divMap = new Map<string, any[]>();
-                Array.from(p.branches.values()).forEach((b: any) => {
-                  if (b.name === 'المجموع الكلي للشعب') return;
-                  const div = b.division || 'أخرى';
-                  if (!divMap.has(div)) divMap.set(div, []);
-                  divMap.get(div)!.push(b);
-                });
-                return Array.from(divMap.entries()).map(([divName, branches], divIdx) => {
-                  // Determine a theme color based on division name
-                  let colorClass = 'text-blue-400 border-blue-600/50';
-                  if (divName.includes('شمال')) colorClass = 'text-orange-400 border-orange-600/50';
-                  else if (divName.includes('جنوب')) colorClass = 'text-emerald-400 border-emerald-600/50';
-                  else if (divName.includes('وسط')) colorClass = 'text-purple-400 border-purple-600/50';
-                  else if (divName.includes('مركز')) colorClass = 'text-rose-400 border-rose-600/50';
-
-                  return (
-                    <div key={divIdx} className={`p-6 rounded-[2rem] border shadow-xl ${theme === 'dark' ? 'bg-slate-800/40 border-slate-700/50' : 'bg-slate-50 border-slate-200'}`}>
-                      <h4 className={`text-xl font-black mb-6 border-b pb-2 inline-block ${colorClass}`}>{divName}</h4>
-                      <div className="flex flex-col gap-4">
-                        {branches.map((b: any, bIdx: number) => {
-                          const diff = b.weeklyQty - b.previousQty;
-                          const isP = diff > 0;
-                          return (
-                            <div key={bIdx} className={`p-4 rounded-xl border flex flex-col gap-3 transition-colors hover:border-cyan-500/50 ${theme === 'dark' ? 'bg-slate-900/60 border-slate-700' : 'bg-white border-slate-300'}`}>
-                              <div className="flex justify-between items-center border-b border-slate-700/50 pb-2">
-                                <span className={`text-lg font-black ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>{b.name}</span>
-                                <span className={`text-xs px-2 py-1 rounded-md font-bold ${theme === 'dark' ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'}`}>
-                                  محطات: {b.govStations} حكومي / {b.privateStations} أهلي
-                                </span>
-                              </div>
-                              <div className="grid grid-cols-4 gap-2 text-center text-sm">
-                                <div>
-                                  <div className="text-slate-400 text-xs mb-1">المجهزة أسبوعياً</div>
-                                  <div className="font-black text-blue-400">{b.weeklyQty.toLocaleString()}</div>
-                                </div>
-                                <div>
-                                  <div className="text-slate-400 text-xs mb-1">الأسبوع السابق</div>
-                                  <div className="font-bold">{b.previousQty.toLocaleString()}</div>
-                                </div>
-                                <div>
-                                  <div className="text-slate-400 text-xs mb-1">المعدل اليومي</div>
-                                  <div className="font-bold text-slate-500">{b.dailyAverage.toLocaleString()}</div>
-                                </div>
-                                <div>
-                                  <div className="text-slate-400 text-xs mb-1">الفرق</div>
-                                  <div className={`font-black ${isP ? 'text-emerald-400' : 'text-rose-400'}`} dir="ltr">
-                                    {isP ? '+' : ''}{diff.toLocaleString()}
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                });
-              })()}
-            </div>
-          </div>
-        )}
-
-      </div>
-    </div>
-  );
 }
