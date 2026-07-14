@@ -199,14 +199,6 @@ function generateBenzenePage(benzeneProducts: any[], periodText: string, branchS
           <span class="stat-label">المعدل اليومي:</span>
           <span class="stat-val">${prod.totalDailyAverage.toLocaleString()}</span>
         </div>
-        <div class="stat-row">
-          <span class="stat-label">تجهيز حكومي:</span>
-          <span class="stat-val">${prodGovQty > 0 ? prodGovQty.toLocaleString() : 'غير متوفر'}</span>
-        </div>
-        <div class="stat-row">
-          <span class="stat-label">تجهيز أهلي:</span>
-          <span class="stat-val">${prodPrivQty > 0 ? prodPrivQty.toLocaleString() : 'غير متوفر'}</span>
-        </div>
         <div class="stat-row" style="margin-top:10px; border:none;">
           <div style="flex:1; text-align:center;">
             <div style="color:#10b981; font-size:10px;">أعلى فرع</div>
