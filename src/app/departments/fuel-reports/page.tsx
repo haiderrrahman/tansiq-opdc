@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Legend } from 'recharts';
 import { BRANCH_REPORTS, CATEGORY_TITLES, DIVISION_LABELS, DIVISION_PREFIXES, DIVISION_PROVINCES, getCollectionName, type BranchReportConfig, type ReportField } from '@/lib/branchReports';
 import { exportReportXlsx, sanitizeXlsxFileName } from '@/lib/xlsxReports';
+import { printDetailedTablePdf } from '@/lib/generateInfographicPdf';
 
 const todayMonth = () => {
   const d = new Date();
@@ -505,11 +506,11 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
           </div>
           
           <div className="flex items-center gap-6">
-             <div className="flex flex-col gap-3 no-print">
-               <button onClick={() => window.print()} className={`px-5 py-3 rounded-2xl font-black flex items-center justify-center gap-2 transition-all shadow-lg hover:scale-105 ${theme === 'dark' ? 'bg-white/10 hover:bg-white/20 border border-white/10 text-white' : 'bg-slate-900 text-white hover:bg-slate-800 shadow-slate-900/20'}`}>
-                 <Printer className="w-5 h-5"/> طباعة التقرير (Smart UI)
-               </button>
-             </div>
+              <div className="flex flex-col gap-3 no-print">
+                <button onClick={() => printDetailedTablePdf(allRows, periodText, report.title)} className={`px-5 py-3 rounded-2xl font-black flex items-center justify-center gap-2 transition-all shadow-lg hover:scale-105 ${theme === 'dark' ? 'bg-white/10 hover:bg-white/20 border border-white/10 text-white' : 'bg-slate-900 text-white hover:bg-slate-800 shadow-slate-900/20'}`}>
+                  <Printer className="w-5 h-5"/> طباعة التقرير التفصيلي (PDF)
+                </button>
+              </div>
              <div className={`p-3 rounded-2xl border backdrop-blur-md hidden print:block ${theme === 'dark' ? 'bg-white/5 border-white/10' : 'bg-white border-slate-200 shadow-sm'}`}>
                <img src={qrCodeUrl} alt="QR Code" className="w-24 h-24 rounded-lg opacity-90" />
                <p className="text-[9px] font-bold text-center mt-2 opacity-60">امسح لعرض التفاعلي</p>
@@ -530,12 +531,12 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
               <tr className={`${theme === 'dark' ? 'text-slate-400 bg-[#0f172a] print:bg-slate-100 print:text-slate-800' : 'text-slate-500 bg-slate-100'}`}>
                 <th className="p-4 print:p-1 print:border font-black text-right pr-6">الشعبة</th>
                 <th className="p-4 print:p-1 print:border font-black">الفرع / المحافظة</th>
-                <th className="p-4 print:p-1 print:border font-black text-emerald-500 print:text-emerald-700">المنتوج</th>
                 <th className="p-4 print:p-1 print:border font-black">عدد منافذ الغاز</th>
                 <th className="p-4 print:p-1 print:border font-black">زيت الغاز</th>
                 <th className="p-4 print:p-1 print:border font-black">النفط الأبيض</th>
                 <th className="p-4 print:p-1 print:border font-black">محطات حكومي</th>
                 <th className="p-4 print:p-1 print:border font-black">محطات أهلي</th>
+                <th className="p-4 print:p-1 print:border font-black text-emerald-500 print:text-emerald-700">المنتوج</th>
                 <th className="p-4 print:p-1 print:border font-black text-rose-500 print:text-rose-700">مجهزة أسبوعياً</th>
                 <th className="p-4 print:p-1 print:border font-black">تجهيز أسبوع سابق</th>
                 <th className="p-4 print:p-1 print:border font-black text-cyan-500 print:text-cyan-700">المعدل اليومي</th>
@@ -571,12 +572,12 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
                     <tr key={index} className={`transition-colors ${theme === 'dark' ? 'hover:bg-white/5' : 'hover:bg-slate-50'} ${isSumRow ? (theme === 'dark' ? 'bg-amber-900/20 font-black' : 'bg-amber-50 font-black') : ''}`}>
                       {isNewDivision && <td rowSpan={divisionRowSpan} className={`p-3 print:p-1 print:border font-black align-middle text-right pr-6 ${theme === 'dark' ? 'text-cyan-400 border-l border-white/5 bg-white/5 print:bg-slate-100 print:text-cyan-800' : 'text-cyan-700 border-l border-slate-100 bg-slate-100/50'}`}>{row.division}</td>}
                       {isNewBranch && <td rowSpan={branchRowSpan} className={`p-3 print:p-1 print:border font-bold align-middle ${theme === 'dark' ? 'text-slate-300 border-l border-white/5 print:text-slate-800' : 'text-slate-700 border-l border-slate-100'}`}>{row.branch}</td>}
-                      <td className={`p-3 print:p-1 print:border font-bold ${isSumRow ? 'text-amber-500 print:text-amber-700' : 'text-emerald-500 print:text-emerald-700'}`}>{row.product}</td>
                       {isNewBranch && <td rowSpan={branchRowSpan} className={`p-3 print:p-1 print:border align-middle font-mono ${theme === 'dark' ? 'text-slate-300 border-l border-white/5 print:text-slate-800' : 'text-slate-700 border-l border-slate-100'}`}>{row.gasOutlets}</td>}
                       {isNewBranch && <td rowSpan={branchRowSpan} className={`p-3 print:p-1 print:border align-middle font-mono ${theme === 'dark' ? 'text-slate-300 border-l border-white/5 print:text-slate-800' : 'text-slate-700 border-l border-slate-100'}`}>{row.gasOilOutlets}</td>}
                       {isNewBranch && <td rowSpan={branchRowSpan} className={`p-3 print:p-1 print:border align-middle font-mono ${theme === 'dark' ? 'text-slate-300 border-l border-white/5 print:text-slate-800' : 'text-slate-700 border-l border-slate-100'}`}>{row.whiteOilOutlets}</td>}
                       {isNewBranch && <td rowSpan={branchRowSpan} className={`p-3 print:p-1 print:border align-middle font-mono ${theme === 'dark' ? 'text-slate-300 border-l border-white/5 print:text-slate-800' : 'text-slate-700 border-l border-slate-100'}`}>{row.govStations}</td>}
                       {isNewBranch && <td rowSpan={branchRowSpan} className={`p-3 print:p-1 print:border align-middle font-mono ${theme === 'dark' ? 'text-slate-300 border-l border-white/5 print:text-slate-800' : 'text-slate-700 border-l border-slate-100'}`}>{row.privateStations}</td>}
+                      <td className={`p-3 print:p-1 print:border font-bold ${isSumRow ? 'text-amber-500 print:text-amber-700' : 'text-emerald-500 print:text-emerald-700'}`}>{row.product}</td>
                       <td className="p-3 print:p-1 print:border font-mono font-bold text-rose-500 print:text-rose-700">{(Number(row.weeklyQty) || 0).toLocaleString()}</td>
                       <td className="p-3 print:p-1 print:border font-mono print:text-slate-800">{(Number(row.previousWeekQty) || 0).toLocaleString()}</td>
                       <td className="p-3 print:p-1 print:border font-mono font-black text-cyan-500 print:text-cyan-700">{(Number(row.dailyAverage) || 0).toLocaleString()}</td>
@@ -641,8 +642,8 @@ function UnifiedGlassDashboard({ item, periodText, theme, exportTotalExcel, prin
           
           <div className="flex items-center gap-6">
              <div className="flex flex-col gap-3 no-print">
-               <button onClick={() => window.print()} className={`px-5 py-3 rounded-2xl font-black flex items-center justify-center gap-2 transition-all shadow-lg hover:scale-105 ${theme === 'dark' ? 'bg-white/10 hover:bg-white/20 border border-white/10 text-white' : 'bg-slate-900 text-white hover:bg-slate-800 shadow-slate-900/20'}`}>
-                 <Printer className="w-5 h-5"/> طباعة التقرير (Smart UI)
+               <button onClick={printTotalPdf} className={`px-5 py-3 rounded-2xl font-black flex items-center justify-center gap-2 transition-all shadow-lg hover:scale-105 ${theme === 'dark' ? 'bg-white/10 hover:bg-white/20 border border-white/10 text-white' : 'bg-slate-900 text-white hover:bg-slate-800 shadow-slate-900/20'}`}>
+                 <Printer className="w-5 h-5"/> طباعة التقرير التفصيلي (PDF)
                </button>
                <button onClick={exportTotalExcel} className={`px-5 py-3 rounded-2xl font-black flex items-center justify-center gap-2 transition-all shadow-lg hover:scale-105 ${theme === 'dark' ? 'bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/30 text-emerald-400' : 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800'}`}>
                  <Download className="w-5 h-5"/> تصدير إكسل
