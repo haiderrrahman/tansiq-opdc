@@ -10,15 +10,21 @@ import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle } from 'lucide-react';
 
 const ALL_PERMISSIONS = [
+  // --- أقسام المتابعة الرئيسية ---
   { key: 'southern_follow_up', label: 'متابعة الجنوبية وواسط' },
   { key: 'middle_euphrates_follow_up', label: 'متابعة الفرات الأوسط' },
   { key: 'central_follow_up', label: 'متابعة المركزية' },
   { key: 'western_follow_up', label: 'متابعة الغربية' },
-  { key: 'committees', label: 'إدارة اللجان (لوجستي)' },
-  { key: 'generators', label: 'المولدات السكنية (لوجستي)' },
-  { key: 'minister', label: 'تقارير السيد الوزير' },
-  { key: 'deputy', label: 'تقارير السيد الوكيل' },
-  { key: 'archive', label: 'الصادر والوارد' },
+  
+  // --- الشعبة اللوجستية وتفرعاتها ---
+  { key: 'archive', label: 'الصادر والوارد (الشعبة اللوجستية)' },
+  { key: 'committees', label: 'إدارة اللجان (الشعبة اللوجستية)' },
+  { key: 'generators', label: 'المولدات السكنية (الشعبة اللوجستية)' },
+  { key: 'minister', label: 'تقارير السيد الوزير (الشعبة اللوجستية)' },
+  { key: 'deputy', label: 'تقارير السيد الوكيل (الشعبة اللوجستية)' },
+  
+  // --- أقسام أخرى ---
+  { key: 'private_transport', label: 'النقل الأهلي' },
   { key: 'performance_spss', label: 'وحدة تقييم الأداء SPSS' },
   { key: 'transport_contracts', label: 'عقود الشركات الناقلة' },
 ];
@@ -108,39 +114,74 @@ function UsersContent() {
     });
 
     try {
+      const token = await user.getIdToken();
       if (editingUser) {
         // تحديث مستخدم موجود
-        const updatePayload: any = { name, role, isActive, permissions, updatedAt: serverTimestamp() };
-        await updateDoc(doc(db, 'users_login', editingUser.id), updatePayload);
+        const res = await fetch('/api/admin/users', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+          body: JSON.stringify({
+            action: 'update',
+            uid: editingUser.id,
+            name, username, role, isActive, permissions
+          })
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.message);
         showToast('تم تحديث بيانات المستخدم بنجاح', 'success');
       } else {
         // إنشاء مستخدم جديد
         if (!password || password.length < 6) { showToast('كلمة المرور يجب أن تكون 6 أحرف على الأقل', 'error'); setSaving(false); return; }
-        const email = `${username}@opdc.local`;
-        const cred = await createUserWithEmailAndPassword(auth, email, password);
-        await setDoc(doc(db, 'users_login', cred.user.uid), {
-          name, email, username, role, isActive, permissions, createdAt: serverTimestamp(), uid: cred.user.uid
+        const res = await fetch('/api/admin/users', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+          body: JSON.stringify({
+            action: 'create',
+            name, username, password, role, isActive, permissions
+          })
         });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.message);
         showToast('تم إنشاء المستخدم بنجاح', 'success');
       }
       setShowModal(false);
       setEditingUser(null);
     } catch (err: any) {
-      const msg = err?.code === 'auth/email-already-in-use' ? 'اسم المستخدم مستخدم مسبقاً' : 'خطأ في الحفظ: ' + (err?.message || '');
-      showToast(msg, 'error');
+      showToast(err?.message || 'خطأ في الحفظ', 'error');
     }
     setSaving(false);
   };
 
   const handleDelete = async (uid: string) => {
-    if (!isAdmin || !confirm('هل أنت متأكد من حذف هذا المستخدم؟')) return;
-    try { await deleteDoc(doc(db, 'users_login', uid)); showToast('تم حذف المستخدم', 'success'); }
-    catch { showToast('خطأ في الحذف', 'error'); }
+    // API لا يدعم الحذف حالياً، يمكننا إضافة support للحذف لاحقاً، أو نعطله حالياً.
+    if (!isAdmin || !confirm('هل أنت متأكد من تعطيل/حذف هذا المستخدم؟')) return;
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch('/api/admin/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ action: 'toggleActive', uid, isActive: false })
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.message);
+      showToast('تم إيقاف المستخدم', 'success');
+    }
+    catch (e: any) { showToast(e.message || 'خطأ', 'error'); }
   };
 
   const toggleActive = async (u: any) => {
     if (!isAdmin) return;
-    await updateDoc(doc(db, 'users_login', u.id), { isActive: !u.isActive });
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch('/api/admin/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ action: 'toggleActive', uid: u.id, isActive: !u.isActive })
+      });
+      if (!res.ok) throw new Error();
+    } catch {
+      showToast('خطأ في تغيير الحالة', 'error');
+    }
   };
 
   const filtered = users.filter(u =>
