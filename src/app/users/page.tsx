@@ -116,7 +116,7 @@ function UsersContent() {
         if (val && val !== 'none') permissions[p.key] = val;
       });
 
-      const token = await user.getIdToken();
+      const token = await auth.currentUser?.getIdToken();
       if (editingUser) {
         // تحديث مستخدم موجود
         const res = await fetch('/api/admin/users', {
@@ -158,7 +158,7 @@ function UsersContent() {
     // API لا يدعم الحذف حالياً، يمكننا إضافة support للحذف لاحقاً، أو نعطله حالياً.
     if (!isAdmin || !confirm('هل أنت متأكد من تعطيل/حذف هذا المستخدم؟')) return;
     try {
-      const token = await user.getIdToken();
+      const token = await auth.currentUser?.getIdToken();
       const res = await fetch('/api/admin/users', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
@@ -174,7 +174,7 @@ function UsersContent() {
   const toggleActive = async (u: any) => {
     if (!isAdmin) return;
     try {
-      const token = await user.getIdToken();
+      const token = await auth.currentUser?.getIdToken();
       const res = await fetch('/api/admin/users', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
