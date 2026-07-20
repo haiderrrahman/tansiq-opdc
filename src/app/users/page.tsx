@@ -98,22 +98,24 @@ function UsersContent() {
     e.preventDefault();
     if (!isAdmin) return;
     setSaving(true);
-    const form = e.currentTarget;
-    const fd = new FormData(form);
-    const name = fd.get('name') as string;
-    const username = (fd.get('username') as string).toLowerCase().trim();
-    const password = fd.get('password') as string;
-    const role = fd.get('role') as string;
-    const isActive = fd.get('isActive') === 'true';
-
-    // بناء الصلاحيات
-    const permissions: Record<string, string> = {};
-    ALL_PERMISSIONS.forEach(p => {
-      const val = fd.get(`perm_${p.key}`) as string;
-      if (val && val !== 'none') permissions[p.key] = val;
-    });
-
+    
     try {
+      const form = e.currentTarget;
+      const fd = new FormData(form);
+      const name = fd.get('name') as string;
+      const rawUsername = fd.get('username') as string | null;
+      const username = rawUsername ? rawUsername.toLowerCase().trim() : (editingUser?.username || '');
+      const password = fd.get('password') as string;
+      const role = fd.get('role') as string;
+      const isActive = fd.get('isActive') === 'true';
+
+      // بناء الصلاحيات
+      const permissions: Record<string, string> = {};
+      ALL_PERMISSIONS.forEach(p => {
+        const val = fd.get(`perm_${p.key}`) as string;
+        if (val && val !== 'none') permissions[p.key] = val;
+      });
+
       const token = await user.getIdToken();
       if (editingUser) {
         // تحديث مستخدم موجود
