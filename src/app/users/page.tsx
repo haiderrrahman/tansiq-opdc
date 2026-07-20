@@ -117,6 +117,8 @@ function UsersContent() {
       });
 
       const token = await auth.currentUser?.getIdToken();
+      if (!token) throw new Error('الرجاء تسجيل الدخول مجددا');
+      
       if (editingUser) {
         // تحديث مستخدم موجود
         const res = await fetch('/api/admin/users', {
@@ -159,6 +161,8 @@ function UsersContent() {
     if (!isAdmin || !confirm('هل أنت متأكد من تعطيل/حذف هذا المستخدم؟')) return;
     try {
       const token = await auth.currentUser?.getIdToken();
+      if (!token) throw new Error('الرجاء تسجيل الدخول مجددا');
+      
       const res = await fetch('/api/admin/users', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
@@ -175,6 +179,8 @@ function UsersContent() {
     if (!isAdmin) return;
     try {
       const token = await auth.currentUser?.getIdToken();
+      if (!token) throw new Error('الرجاء تسجيل الدخول مجددا');
+      
       const res = await fetch('/api/admin/users', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
