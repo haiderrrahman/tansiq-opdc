@@ -327,6 +327,7 @@ export default function ArchivesTab({ dbUser }: any) {
   const [formType, setFormType] = useState<'incoming' | 'outgoing' | 'both'>('incoming');
   const [selectedForAttach, setSelectedForAttach] = useState<string | null>(null);
   const [attachType, setAttachType] = useState<'incoming' | 'outgoing'>('incoming');
+  const [quickSearch, setQuickSearch] = useState('');
 
   // File state for form
   const [incFile, setIncFile] = useState<FileSystemFileHandle | null>(null);
@@ -489,22 +490,7 @@ export default function ArchivesTab({ dbUser }: any) {
     w.document.open();w.document.write(html);w.document.close();
   };
 
-  // ── File pick for form using folder ──
-  const pickFileFromFolder = async (type: 'inc' | 'out') => {
-    if (folder.files.length === 0) {
-      alert('لا يوجد ملفات في مجلد السكنر. افتح لوحة السكنر واختر المجلد أولاً.');
-      return;
-    }
-    // Open a simple file picker from the folder
-    const name = window.prompt(
-      `أدخل اسم الملف أو جزء منه (${folder.files.length} ملف متاح):\nمثال: 01172023.pdf`
-    );
-    if (!name) return;
-    const match = folder.files.find(f => f.name.includes(name));
-    if (!match) { alert('لم يُعثر على الملف. تأكد من الاسم.'); return; }
-    if (type === 'inc') setIncFile(match.handle);
-    else setOutFile(match.handle);
-  };
+  // Removed pickFileFromFolder to use inline select dropdowns instead
 
   if (loading) return (
     <div className="flex items-center justify-center py-20">
@@ -705,29 +691,31 @@ export default function ArchivesTab({ dbUser }: any) {
                   </td>
                   <td className="p-2.5 text-slate-500 text-[10px]">{a.referredTo||'-'}</td>
                   <td className="p-2.5 text-center">
-                    <div className="flex items-center justify-center gap-1">
+                    <div className="flex flex-col items-center justify-center gap-2">
                       {hasLocalFile && (
-                        <FileBtn
-                          label={`فتح: ${a.incomingFileName || a.localFileName}`}
-                          color="p-1.5 bg-blue-500/20 text-blue-400 rounded-lg hover:bg-blue-500 hover:text-white"
-                          icon={<FileDown className="w-3.5 h-3.5"/>}
+                        <button
                           onClick={(e: any) => { e.stopPropagation(); openFile(a, 'incoming', folderFilesMap); }}
-                        />
+                          className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white font-bold rounded-xl shadow-lg shadow-blue-900/50 hover:bg-blue-500 hover:scale-105 transition-all"
+                        >
+                          <FileDown className="w-4 h-4"/> 
+                          <span className="text-[11px]">فتح الملف الوارد</span>
+                        </button>
                       )}
                       {hasOutFile && (
-                        <FileBtn
-                          label={`فتح صادر: ${a.outgoingFileName}`}
-                          color="p-1.5 bg-emerald-500/20 text-emerald-400 rounded-lg hover:bg-emerald-500 hover:text-white"
-                          icon={<FileDown className="w-3.5 h-3.5"/>}
+                        <button
                           onClick={(e: any) => { e.stopPropagation(); openFile(a, 'outgoing', folderFilesMap); }}
-                        />
+                          className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 text-white font-bold rounded-xl shadow-lg shadow-emerald-900/50 hover:bg-emerald-500 hover:scale-105 transition-all"
+                        >
+                          <FileDown className="w-4 h-4"/> 
+                          <span className="text-[11px]">فتح الملف الصادر</span>
+                        </button>
                       )}
                       {!hasLocalFile && a.localFileName && (
-                        <span className="text-[9px] text-amber-500 font-bold" title={`الملف: ${a.localFileName} - ربط مجلد السكنر لعرضه`}>
-                          📎 {a.localFileName.slice(0, 12)}...
+                        <span className="text-[10px] text-amber-500 font-bold bg-amber-500/10 px-2 py-1 rounded-lg" title={`الملف: ${a.localFileName} - ربط مجلد السكنر لعرضه`}>
+                          📎 مجلد السكنر غير متصل
                         </span>
                       )}
-                      {!hasLocalFile && !a.localFileName && <span className="text-slate-700 text-[10px]">-</span>}
+                      {!hasLocalFile && !hasOutFile && !a.localFileName && <span className="text-slate-700 text-[10px]">لا يوجد ملف</span>}
                     </div>
                   </td>
                   <td className="p-2.5 text-center">
@@ -767,6 +755,11 @@ export default function ArchivesTab({ dbUser }: any) {
             <p className="text-sm font-black text-cyan-300 flex items-center gap-2">
               <Link2 className="w-4 h-4"/> إرفاق ملف بالسجل المحدد
             </p>
+            <div className="flex-1 max-w-sm mx-4 relative">
+              <Search className="w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 text-cyan-500 opacity-50" />
+              <input type="text" placeholder="ابحث عن ملف قديم بالاسم..." value={quickSearch} onChange={e => setQuickSearch(e.target.value)}
+                className="w-full h-8 bg-cyan-950/50 border border-cyan-800 rounded-xl pr-8 pl-2 text-xs font-bold text-cyan-100 placeholder-cyan-800/50 focus:outline-none focus:border-cyan-500" />
+            </div>
             <div className="flex gap-2">
               <button onClick={() => setAttachType('incoming')} className={`px-3 py-1 rounded-lg text-xs font-bold ${attachType === 'incoming' ? 'bg-blue-600 text-white' : 'bg-slate-700 text-slate-300'}`}>وارد</button>
               <button onClick={() => setAttachType('outgoing')} className={`px-3 py-1 rounded-lg text-xs font-bold ${attachType === 'outgoing' ? 'bg-emerald-600 text-white' : 'bg-slate-700 text-slate-300'}`}>صادر</button>
@@ -774,7 +767,7 @@ export default function ArchivesTab({ dbUser }: any) {
             </div>
           </div>
           <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto custom-scrollbar">
-            {folder.files.slice(0, 100).map(f => (
+            {folder.files.filter(f => !quickSearch || f.name.toLowerCase().includes(quickSearch.toLowerCase())).slice(0, 50).map(f => (
               <button key={f.name}
                 onClick={async () => {
                   try {
@@ -793,10 +786,13 @@ export default function ArchivesTab({ dbUser }: any) {
                     }
                   } catch(e) { alert('خطأ في الربط'); }
                 }}
-                className="px-2 py-1 bg-slate-800 text-slate-300 rounded-lg text-[10px] font-bold hover:bg-cyan-700 hover:text-white border border-slate-600/40 transition-all truncate max-w-[180px]">
+                className="px-2 py-1.5 bg-slate-800 text-slate-300 rounded-lg text-[10px] font-bold hover:bg-cyan-700 hover:text-white border border-slate-600/40 transition-all truncate max-w-[200px]">
                 📄 {f.name}
               </button>
             ))}
+            {folder.files.filter(f => !quickSearch || f.name.toLowerCase().includes(quickSearch.toLowerCase())).length === 0 && (
+              <p className="text-xs text-cyan-700 font-bold p-2">لا يوجد ملف يطابق البحث</p>
+            )}
           </div>
         </div>
       )}
@@ -881,10 +877,25 @@ export default function ArchivesTab({ dbUser }: any) {
                       <span className="text-blue-400 text-xs font-bold">✓ {editingItem.incomingFileName}</span>
                     ) : null}
                     {folder.files.length > 0 && (
-                      <button type="button" onClick={() => pickFileFromFolder('inc')}
-                        className="px-3 py-1.5 bg-cyan-600/30 text-cyan-400 border border-cyan-600/30 rounded-xl text-xs font-bold flex items-center gap-1.5 hover:bg-cyan-600/50">
-                        <FolderSync className="w-3 h-3"/> من مجلد السكنر ({folder.files.length})
-                      </button>
+                      <div className="relative flex items-center">
+                        <FolderSync className="w-3 h-3 absolute right-2 text-cyan-400 pointer-events-none" />
+                        <select 
+                          className="pl-2 pr-7 py-1.5 bg-cyan-900/30 text-cyan-400 border border-cyan-600/30 rounded-xl text-xs font-bold appearance-none outline-none focus:border-cyan-400 max-w-[200px]"
+                          onChange={(e) => {
+                             const name = e.target.value;
+                             if (!name) return;
+                             const f = folder.files.find(x => x.name === name);
+                             if (f) setIncFile(f.handle);
+                             e.target.value = ''; // reset after pick
+                          }}
+                          defaultValue=""
+                        >
+                          <option value="" disabled>اختر الملف المرفق من السكنر (الأحدث أولاً)</option>
+                          {folder.files.slice(0, 50).map(f => (
+                             <option key={f.name} value={f.name}>{f.name}</option>
+                          ))}
+                        </select>
+                      </div>
                     )}
                     <label className="px-3 py-1.5 bg-slate-700 text-slate-300 rounded-xl text-xs font-bold cursor-pointer flex items-center gap-1.5 hover:bg-slate-600">
                       <Upload className="w-3 h-3"/> رفع ملف
@@ -937,10 +948,25 @@ export default function ArchivesTab({ dbUser }: any) {
                       <span className="text-emerald-400 text-xs font-bold">✓ {editingItem.outgoingFileName}</span>
                     ) : null}
                     {folder.files.length > 0 && (
-                      <button type="button" onClick={() => pickFileFromFolder('out')}
-                        className="px-3 py-1.5 bg-cyan-600/30 text-cyan-400 border border-cyan-600/30 rounded-xl text-xs font-bold flex items-center gap-1.5 hover:bg-cyan-600/50">
-                        <FolderSync className="w-3 h-3"/> من مجلد السكنر ({folder.files.length})
-                      </button>
+                      <div className="relative flex items-center">
+                        <FolderSync className="w-3 h-3 absolute right-2 text-cyan-400 pointer-events-none" />
+                        <select 
+                          className="pl-2 pr-7 py-1.5 bg-cyan-900/30 text-cyan-400 border border-cyan-600/30 rounded-xl text-xs font-bold appearance-none outline-none focus:border-cyan-400 max-w-[200px]"
+                          onChange={(e) => {
+                             const name = e.target.value;
+                             if (!name) return;
+                             const f = folder.files.find(x => x.name === name);
+                             if (f) setOutFile(f.handle);
+                             e.target.value = ''; // reset after pick
+                          }}
+                          defaultValue=""
+                        >
+                          <option value="" disabled>اختر الملف المرفق من السكنر (الأحدث أولاً)</option>
+                          {folder.files.slice(0, 50).map(f => (
+                             <option key={f.name} value={f.name}>{f.name}</option>
+                          ))}
+                        </select>
+                      </div>
                     )}
                   </div>
                 </div>
