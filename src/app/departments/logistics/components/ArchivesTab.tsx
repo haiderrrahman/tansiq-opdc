@@ -328,6 +328,17 @@ export default function ArchivesTab({ dbUser }: any) {
   const [selectedForAttach, setSelectedForAttach] = useState<string | null>(null);
   const [attachType, setAttachType] = useState<'incoming' | 'outgoing'>('incoming');
   const [quickSearch, setQuickSearch] = useState('');
+  
+  const [theme, setTheme] = useState('dark');
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const savedTheme = localStorage.getItem('opdc_theme') || 'dark';
+      setTheme(savedTheme);
+      const handleThemeChange = () => setTheme(localStorage.getItem('opdc_theme') || 'dark');
+      window.addEventListener('themeChange', handleThemeChange);
+      return () => window.removeEventListener('themeChange', handleThemeChange);
+    }
+  }, []);
 
   // File state for form
   const [incFile, setIncFile] = useState<FileSystemFileHandle | null>(null);
@@ -444,51 +455,7 @@ export default function ArchivesTab({ dbUser }: any) {
     alert(`تم استيراد ${rows.length} سجل بنجاح! الملفات المرتبطة ستظهر تلقائياً عند ربط مجلد السكنر.`);
   }, [bulkImport]);
 
-  // ── Print ──
-  const handlePrint = () => {
-    const rows = filtered.map((a, i) => `
-      <tr style="background:${i%2===0?'#f8fafc':'#fff'}">
-        <td>${i+1}</td>
-        <td>${esc(a.serialNumber||'-')}</td>
-        <td>${esc(a.incomingBookNo||'-')}<br/><small>${esc(fmt(a.incomingBookDate))}</small></td>
-        <td style="text-align:right">${esc(a.subject||'-')}</td>
-        <td>${esc(a.incomingSource||'-')}</td>
-        <td>${esc(a.outgoingBookNo||'-')}<br/><small>${esc(fmt(a.outgoingBookDate))}</small></td>
-        <td>${esc(a.referredTo||'-')}</td>
-        <td>${a.needsFollowUp?'<b style="color:red">متابعة</b>':'✓'}</td>
-        <td>${esc(a.localFileName||a.incomingFileName||'-')}</td>
-      </tr>
-    `).join('');
-    const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"/>
-      <title>سجل الصادر والوارد</title>
-      <style>
-        @page{size:A3 landscape;margin:8mm}
-        body{font-family:Arial,Tahoma;font-size:10px;color:#000}
-        h2{text-align:center;font-size:15px;margin:0 0 4px}
-        h3{text-align:center;font-size:11px;color:#555;margin:0 0 10px}
-        table{width:100%;border-collapse:collapse}
-        th,td{border:1px solid #000;padding:4px 5px;text-align:center;vertical-align:middle;word-break:break-all}
-        th{background:#dbeafe;font-weight:bold}
-        small{font-size:8px;color:#666}
-      </style></head><body>
-      <h2>قسم التنسيق والمتابعة المركزي - شعبة المتابعة اللوجستية</h2>
-      <h3>سجل الصادر والوارد (${filtered.length} سجل)</h3>
-      <table><thead><tr>
-        <th>ت</th><th>التسلسل</th><th>رقم/تاريخ الوارد</th>
-        <th>الموضوع</th><th>الجهة</th>
-        <th>رقم/تاريخ الصادر</th><th>أحيل إلى</th>
-        <th>الحالة</th><th>ملف PDF</th>
-      </tr></thead>
-      <tbody>${rows||'<tr><td colspan="9">لا بيانات</td></tr>'}</tbody>
-      </table>
-      <script>(function(){var d=false;function p(){if(d)return;d=true;window.print();}
-      if(document.readyState==='complete'){p();}else{window.onload=p;}
-      window.onafterprint=function(){window.close();}})();</script>
-      </body></html>`;
-    const w = window.open('','_blank','width=1400,height=900');
-    if(!w)return;
-    w.document.open();w.document.write(html);w.document.close();
-  };
+  // Print function removed as per user request
 
   // Removed pickFileFromFolder to use inline select dropdowns instead
 
@@ -502,32 +469,29 @@ export default function ArchivesTab({ dbUser }: any) {
     <div className="space-y-4 animate-in fade-in duration-300" dir="rtl">
 
       {/* ── Header ── */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-gradient-to-l from-emerald-900/20 to-[#0a0f1c]/60 p-4 rounded-[1.5rem] border border-emerald-500/20">
+      <div className={`flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-4 rounded-[1.5rem] border ${theme === 'dark' ? 'bg-gradient-to-l from-emerald-900/20 to-[#0a0f1c]/60 border-emerald-500/20' : 'bg-white border-slate-200 shadow-sm'}`}>
         <div className="flex items-center gap-3">
-          <div className="p-3 bg-emerald-500/20 rounded-2xl border border-emerald-500/30">
-            <Archive className="w-6 h-6 text-emerald-400" />
+          <div className={`p-3 rounded-2xl border ${theme === 'dark' ? 'bg-emerald-500/20 border-emerald-500/30' : 'bg-emerald-50 border-emerald-200'}`}>
+            <Archive className={`w-6 h-6 ${theme === 'dark' ? 'text-emerald-400' : 'text-emerald-600'}`} />
           </div>
           <div>
-            <h2 className="text-xl font-black text-white">نظام الأرشفة الإدارية</h2>
-            <p className="text-xs font-bold text-emerald-400">الصادر والوارد · الملفات محلية · البيانات على السحابة</p>
+            <h2 className={`text-xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>نظام الأرشفة الإدارية</h2>
+            <p className={`text-xs font-bold ${theme === 'dark' ? 'text-emerald-400' : 'text-emerald-600'}`}>الصادر والوارد · الملفات محلية · البيانات على السحابة</p>
           </div>
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <button onClick={() => setShowStats(s => !s)} className="px-3 py-1.5 bg-slate-700/60 text-slate-300 rounded-xl font-bold text-xs flex items-center gap-1 hover:bg-slate-600 border border-slate-600/30">
+          <button onClick={() => setShowStats(s => !s)} className={`px-3 py-1.5 rounded-xl font-bold text-xs flex items-center gap-1 border ${theme === 'dark' ? 'bg-slate-700/60 text-slate-300 hover:bg-slate-600 border-slate-600/30' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 border-slate-200'}`}>
             <BarChart3 className="w-3.5 h-3.5" /> إحصائيات
           </button>
-          <button onClick={() => setShowScanner(s => !s)} className={`px-3 py-1.5 rounded-xl font-bold text-xs flex items-center gap-1 border ${showScanner ? 'bg-cyan-600 text-white border-cyan-500' : 'bg-slate-700/60 text-slate-300 hover:bg-slate-600 border-slate-600/30'}`}>
+          <button onClick={() => setShowScanner(s => !s)} className={`px-3 py-1.5 rounded-xl font-bold text-xs flex items-center gap-1 border ${showScanner ? 'bg-cyan-600 text-white border-cyan-500' : theme === 'dark' ? 'bg-slate-700/60 text-slate-300 hover:bg-slate-600 border-slate-600/30' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 border-slate-200'}`}>
             <Scan className="w-3.5 h-3.5" /> مجلد السكنر {folder.folderName ? `(${folder.files.length})` : ''}
           </button>
           {canEdit && (
-            <button onClick={() => setShowExcelImport(true)} className="px-3 py-1.5 bg-amber-700/40 text-amber-300 rounded-xl font-bold text-xs flex items-center gap-1 hover:bg-amber-700/60 border border-amber-600/30">
+            <button onClick={() => setShowExcelImport(true)} className={`px-3 py-1.5 rounded-xl font-bold text-xs flex items-center gap-1 border ${theme === 'dark' ? 'bg-amber-700/40 text-amber-300 hover:bg-amber-700/60 border-amber-600/30' : 'bg-amber-100 text-amber-700 hover:bg-amber-200 border-amber-200'}`}>
               <Upload className="w-3.5 h-3.5" /> استيراد Excel
             </button>
           )}
-          <button onClick={handlePrint} className="px-3 py-1.5 bg-slate-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 hover:bg-slate-600 border border-slate-600/30">
-            <Printer className="w-3.5 h-3.5" /> طباعة
-          </button>
           {canEdit && (
             <button onClick={() => { setEditingItem(null); setIncFile(null); setOutFile(null); setFormType('incoming'); setShowForm(true); }}
               className="px-4 py-1.5 bg-emerald-600 text-white rounded-xl font-black text-sm flex items-center gap-2 hover:bg-emerald-500 shadow-lg shadow-emerald-900/30">
@@ -562,17 +526,17 @@ export default function ArchivesTab({ dbUser }: any) {
       )}
 
       {/* ── Search & Filter ── */}
-      <div className="bg-[#0a0f1c]/60 rounded-[1.25rem] border border-slate-700/40 p-3 space-y-2">
+      <div className={`rounded-[1.25rem] border p-3 space-y-2 ${theme === 'dark' ? 'bg-[#0a0f1c]/60 border-slate-700/40' : 'bg-white border-slate-200 shadow-sm'}`}>
         <div className="flex flex-col sm:flex-row gap-2">
           {/* View tabs */}
-          <div className="flex bg-slate-900/60 rounded-xl p-0.5 border border-slate-700/40 self-start">
+          <div className={`flex rounded-xl p-0.5 border self-start ${theme === 'dark' ? 'bg-slate-900/60 border-slate-700/40' : 'bg-slate-100 border-slate-200'}`}>
             {[
               { k: 'all', l: 'الكل', i: <Archive className="w-3 h-3"/> },
               { k: 'incoming', l: 'الوارد', i: <ArrowDownToLine className="w-3 h-3"/> },
               { k: 'outgoing', l: 'الصادر', i: <ArrowUpFromLine className="w-3 h-3"/> },
             ].map(t => (
               <button key={t.k} onClick={() => setView(t.k as any)}
-                className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-black transition-all ${view === t.k ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-white'}`}>
+                className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-black transition-all ${view === t.k ? 'bg-emerald-600 text-white shadow' : theme === 'dark' ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-800'}`}>
                 {t.i} {t.l}
               </button>
             ))}
@@ -583,16 +547,16 @@ export default function ArchivesTab({ dbUser }: any) {
             <Search className="w-3.5 h-3.5 absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input type="text" placeholder="بحث في الموضوع، رقم الكتاب، الجهة، اسم الملف..."
               value={search} onChange={e => setSearch(e.target.value)}
-              className="w-full h-9 bg-slate-900/60 border border-slate-700/40 rounded-xl pr-9 pl-3 text-xs font-bold text-white focus:outline-none focus:border-emerald-500 placeholder-slate-500"/>
+              className={`w-full h-9 rounded-xl pr-9 pl-3 text-xs font-bold focus:outline-none focus:border-emerald-500 border ${theme === 'dark' ? 'bg-slate-900/60 border-slate-700/40 text-white placeholder-slate-500' : 'bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400'}`}/>
           </div>
-
-          <label className="flex items-center gap-1.5 px-2.5 py-1.5 bg-amber-500/10 border border-amber-500/30 rounded-xl cursor-pointer hover:bg-amber-500/20 self-start">
+          
+          <label className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl cursor-pointer self-start border ${theme === 'dark' ? 'bg-amber-500/10 border-amber-500/30 hover:bg-amber-500/20' : 'bg-amber-50 border-amber-200 hover:bg-amber-100'}`}>
             <input type="checkbox" checked={filterFollowUp} onChange={e => setFilterFollowUp(e.target.checked)} className="w-3.5 h-3.5 accent-amber-500"/>
-            <span className="text-xs font-black text-amber-300">تحتاج متابعة</span>
+            <span className={`text-xs font-black ${theme === 'dark' ? 'text-amber-300' : 'text-amber-700'}`}>تحتاج متابعة</span>
           </label>
 
           <button onClick={() => setShowFilters(s => !s)}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-800 border border-slate-600/40 rounded-xl text-xs font-bold text-slate-300 hover:bg-slate-700 self-start">
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold self-start border ${theme === 'dark' ? 'bg-slate-800 border-slate-600/40 text-slate-300 hover:bg-slate-700' : 'bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200'}`}>
             <Filter className="w-3 h-3"/> فلترة {showFilters ? <ChevronUp className="w-3 h-3"/> : <ChevronDown className="w-3 h-3"/>}
           </button>
         </div>
@@ -635,19 +599,19 @@ export default function ArchivesTab({ dbUser }: any) {
       </div>
 
       {/* ── Table ── */}
-      <div className="overflow-x-auto rounded-2xl border border-slate-700/40 bg-[#0a0f1c]/80 shadow-2xl">
+      <div className={`overflow-x-auto rounded-2xl border shadow-xl ${theme === 'dark' ? 'border-slate-700/40 bg-[#0a0f1c]/80' : 'border-slate-200 bg-white'}`}>
         <table className="w-full text-right text-xs min-w-[1300px]">
           <thead>
-            <tr className="bg-slate-900/90 text-slate-300 border-b border-slate-700/50">
+            <tr className={`border-b ${theme === 'dark' ? 'bg-slate-900/90 text-slate-300 border-slate-700/50' : 'bg-slate-100 text-slate-700 border-slate-200'}`}>
               <th className="p-2.5 text-center text-[10px] w-8">ت</th>
               <th className="p-2.5 text-[10px] font-black">التسلسل</th>
               <th className="p-2.5 text-[10px] font-black">
-                <span className="flex items-center gap-1"><ArrowDownToLine className="w-3 h-3 text-blue-400"/> وارد</span>
+                <span className="flex items-center gap-1"><ArrowDownToLine className={`w-3 h-3 ${theme === 'dark' ? 'text-blue-400' : 'text-blue-600'}`}/> وارد</span>
               </th>
               <th className="p-2.5 text-[10px] font-black w-1/4">الموضوع</th>
               <th className="p-2.5 text-[10px] font-black">الجهة</th>
               <th className="p-2.5 text-[10px] font-black">
-                <span className="flex items-center gap-1"><ArrowUpFromLine className="w-3 h-3 text-emerald-400"/> صادر</span>
+                <span className="flex items-center gap-1"><ArrowUpFromLine className={`w-3 h-3 ${theme === 'dark' ? 'text-emerald-400' : 'text-emerald-600'}`}/> صادر</span>
               </th>
               <th className="p-2.5 text-[10px] font-black">أحيل إلى</th>
               <th className="p-2.5 text-[10px] font-black text-center">الملف</th>
@@ -655,7 +619,7 @@ export default function ArchivesTab({ dbUser }: any) {
               {canEdit && <th className="p-2.5 text-[10px] font-black text-center">إدارة</th>}
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-800/40">
+          <tbody className={theme === 'dark' ? 'divide-y divide-slate-800/40' : 'divide-y divide-slate-100'}>
             {filtered.length === 0 ? (
               <tr>
                 <td colSpan={canEdit ? 10 : 9} className="py-14 text-center">
@@ -669,25 +633,25 @@ export default function ArchivesTab({ dbUser }: any) {
               const hasOutFile = !!(a.outgoingFileRef);
               return (
                 <tr key={a.id}
-                  className={`transition-colors hover:bg-slate-800/30 ${a.needsFollowUp ? 'border-r-2 border-r-amber-500' : ''} ${selectedForAttach === a.id ? 'bg-cyan-900/20 ring-1 ring-cyan-500' : ''}`}
+                  className={`transition-colors cursor-pointer ${theme === 'dark' ? 'hover:bg-slate-800/30' : 'hover:bg-slate-50'} ${a.needsFollowUp ? 'border-r-2 border-r-amber-500' : ''} ${selectedForAttach === a.id ? (theme === 'dark' ? 'bg-cyan-900/20 ring-1 ring-cyan-500' : 'bg-cyan-50 ring-1 ring-cyan-400') : ''}`}
                   onClick={() => setSelectedForAttach(a.id === selectedForAttach ? null : a.id)}>
-                  <td className="p-2.5 text-center text-slate-600 text-[10px]">{i+1}</td>
-                  <td className="p-2.5 text-slate-400 font-black text-[10px]">{a.serialNumber||'-'}</td>
+                  <td className={`p-2.5 text-center text-[10px] ${theme === 'dark' ? 'text-slate-600' : 'text-slate-400'}`}>{i+1}</td>
+                  <td className={`p-2.5 font-black text-[10px] ${theme === 'dark' ? 'text-slate-400' : 'text-slate-600'}`}>{a.serialNumber||'-'}</td>
                   <td className="p-2.5">
-                    <div className="text-cyan-300 font-black">{a.incomingBookNo||'-'}</div>
-                    <div className="text-slate-500 text-[10px] mt-0.5">{fmt(a.incomingBookDate)}</div>
-                    {a.incomingSection && <div className="text-slate-600 text-[10px]">({a.incomingSection})</div>}
+                    <div className={`font-black ${theme === 'dark' ? 'text-cyan-300' : 'text-cyan-700'}`}>{a.incomingBookNo||'-'}</div>
+                    <div className={`text-[10px] mt-0.5 ${theme === 'dark' ? 'text-slate-500' : 'text-slate-500'}`}>{fmt(a.incomingBookDate)}</div>
+                    {a.incomingSection && <div className={`text-[10px] ${theme === 'dark' ? 'text-slate-600' : 'text-slate-400'}`}>({a.incomingSection})</div>}
                   </td>
-                  <td className="p-2.5 text-white font-bold leading-relaxed whitespace-pre-wrap max-w-[220px]">{a.subject||'-'}</td>
-                  <td className="p-2.5 text-slate-300 font-bold text-[10px]">{a.incomingSource||'-'}</td>
+                  <td className={`p-2.5 font-bold leading-relaxed whitespace-pre-wrap max-w-[220px] ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>{a.subject||'-'}</td>
+                  <td className={`p-2.5 font-bold text-[10px] ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>{a.incomingSource||'-'}</td>
                   <td className="p-2.5">
                     {a.hasOutgoing||a.outgoingBookNo ? (
                       <>
-                        <div className="text-emerald-400 font-black">{a.outgoingBookNo||'-'}</div>
-                        <div className="text-slate-500 text-[10px] mt-0.5">{fmt(a.outgoingBookDate)}</div>
-                        {a.outgoingDestination && <div className="text-slate-500 text-[10px]">→ {a.outgoingDestination}</div>}
+                        <div className={`font-black ${theme === 'dark' ? 'text-emerald-400' : 'text-emerald-700'}`}>{a.outgoingBookNo||'-'}</div>
+                        <div className={`text-[10px] mt-0.5 ${theme === 'dark' ? 'text-slate-500' : 'text-slate-500'}`}>{fmt(a.outgoingBookDate)}</div>
+                        {a.outgoingDestination && <div className={`text-[10px] ${theme === 'dark' ? 'text-slate-500' : 'text-slate-500'}`}>→ {a.outgoingDestination}</div>}
                       </>
-                    ) : <span className="text-slate-700">-</span>}
+                    ) : <span className={theme === 'dark' ? 'text-slate-700' : 'text-slate-300'}>-</span>}
                   </td>
                   <td className="p-2.5 text-slate-500 text-[10px]">{a.referredTo||'-'}</td>
                   <td className="p-2.5 text-center">
