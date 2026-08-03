@@ -306,23 +306,23 @@ function generateSingleProductPage(prod: any, periodText: string, branchStations
     const diff = b.weeklyQty - b.previousWeekQty;
     const isP = diff > 0;
     return `
-      <div style="background:#fff; border:1px solid #e2e8f0; border-radius:6px; padding:6px; margin-bottom:0; box-shadow:0 1px 2px rgba(0,0,0,0.05); font-size:10px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #f1f5f9; padding-bottom:3px; margin-bottom:3px;">
-          <div style="font-weight:900; color:#0f172a; font-size:11px;">${b.branch}</div>
-          <div style="font-size:8px; background:#f8fafc; padding:1px 4px; border-radius:3px; border:1px solid #cbd5e1;">محطات: ${b.govStations} / ${b.privateStations}</div>
+      <div style="background:#fff; border:1px solid #e2e8f0; border-radius:10px; padding:12px; margin-bottom:5px; box-shadow:0 2px 4px rgba(0,0,0,0.05); font-family: 'Tajawal', sans-serif;">
+        <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #f1f5f9; padding-bottom:8px; margin-bottom:8px;">
+          <div style="font-weight:900; color:#0f172a; font-size:16px;">${b.branch}</div>
+          <div style="font-size:11px; font-weight:800; background:#f8fafc; padding:3px 6px; border-radius:4px; border:1px solid #cbd5e1;">محطات: ${b.govStations} / ${b.privateStations}</div>
         </div>
-        <div style="display:flex; justify-content:space-between; font-size:9px;">
+        <div style="display:flex; justify-content:space-between; font-size:14px; font-family: 'Tajawal', sans-serif;">
           <div style="text-align:center;">
-            <div style="color:#64748b; font-size:8px; font-weight:bold;">المجهزة</div>
-            <div style="font-weight:900; color:#1e3a8a;">${b.weeklyQty.toLocaleString()}</div>
+            <div style="color:#64748b; font-size:11px; font-weight:800; margin-bottom:4px;">المجهزة</div>
+            <div style="font-weight:900; color:#1e3a8a; font-size:14px;">${b.weeklyQty.toLocaleString()}</div>
           </div>
           <div style="text-align:center;">
-            <div style="color:#64748b; font-size:8px; font-weight:bold;">السابق</div>
-            <div style="font-weight:900; color:#475569;">${b.previousWeekQty.toLocaleString()}</div>
+            <div style="color:#64748b; font-size:11px; font-weight:800; margin-bottom:4px;">السابق</div>
+            <div style="font-weight:900; color:#475569; font-size:14px;">${b.previousWeekQty.toLocaleString()}</div>
           </div>
           <div style="text-align:center;">
-            <div style="color:#64748b; font-size:8px; font-weight:bold;">الفرق</div>
-            <div class="${isP ? 'diff-pos' : 'diff-neg'}">${isP ? '+' : ''}${diff.toLocaleString()}</div>
+            <div style="color:#64748b; font-size:11px; font-weight:800; margin-bottom:4px;">الفرق</div>
+            <div class="${isP ? 'diff-pos' : 'diff-neg'}" style="font-size:14px;">${isP ? '+' : ''}${diff.toLocaleString()}</div>
           </div>
         </div>
       </div>
