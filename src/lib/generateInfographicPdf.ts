@@ -387,7 +387,7 @@ function generateSingleProductPage(prod: any, periodText: string, branchStations
       </div>
 
       <div class="section-title">التفاصيل حسب الفروع</div>
-      <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:8px;">
+      <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:12px;">
         ${branchesHtml}
       </div>
     </div>
