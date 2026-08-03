@@ -287,18 +287,60 @@ const getWeeklyRows = (records: any, report: any, selectedMonth: string, selecte
   if (!report || report.key !== 'weekly_quantities') return [];
   const weekId = makeWeekId(selectedMonth, selectedWeek);
   let allRows: any[] = [];
+  
   DIVISION_PREFIXES.forEach(prefix => {
     const colName = getCollectionName(prefix, report);
     const rows = records[colName] || [];
     const periodRows = rows.filter((r: any) => r.weekId === weekId || (r.periodMonth === selectedMonth && Number(r.weekNumber) === Number(selectedWeek)));
-    const filteredPeriodRows = periodRows.filter((r: any) => {
-      const p = String(r.product || '').trim();
-      return p && !p.includes('[object') && p !== 'undefined' && p !== 'null';
+    const provinces = DIVISION_PROVINCES[prefix] || [];
+
+    provinces.forEach(province => {
+      const entries = periodRows.filter((row: any) => {
+        const rowBranch = String(row.branch || '').trim();
+        if (rowBranch === province) return true;
+        if (province === 'بغداد' && rowBranch.includes('بغداد')) return true;
+        if (rowBranch === `فرع ${province}`) return true;
+        return false;
+      });
+
+      const validEntries = entries.filter((r: any) => {
+        const p = String(r.product || '').trim();
+        return p && !p.includes('[object') && p !== 'undefined' && p !== 'null' && !p.includes('مجموع');
+      });
+
+      if (validEntries.length > 0) {
+        validEntries.forEach((r: any) => {
+          allRows.push({
+            ...r,
+            division: DIVISION_LABELS[prefix],
+            branch: province,
+          });
+        });
+      } else {
+        allRows.push({
+          id: `empty-${prefix}-${province}-${weekId}`,
+          division: DIVISION_LABELS[prefix],
+          branch: province,
+          gasOutlets: 0,
+          gasOilOutlets: 0,
+          whiteOilOutlets: 0,
+          govStations: 0,
+          privateStations: 0,
+          product: '—',
+          weeklyQty: 0,
+          previousWeekQty: 0,
+          dailyAverage: 0,
+          govWeeklyQty: 0,
+          privateWeeklyQty: 0,
+          supplySource: '',
+          notes: '',
+          isEmpty: true,
+        });
+      }
     });
-    allRows = allRows.concat(filteredPeriodRows.map((r: any) => ({ ...r, division: DIVISION_LABELS[prefix] })));
   });
 
-  const productsOrder = ['بنزين سوبر', 'بنزين محسن', 'بنزين عادي', 'بنزين ممتاز', 'مجموع البنزين', 'نفط أبيض', 'نفط ابيض', 'زيت الغاز', 'الغاز السائل', '(LPG) غاز سائل'];
+  const productsOrder = ['بنزين سوبر', 'بنزين محسن', 'بنزين عادي', 'بنزين ممتاز', 'مجموع البنزين', 'نفط أبيض', 'نفط ابيض', 'زيت الغاز', 'الغاز السائل', '(LPG) غاز سائل', '—'];
   const getProductOrder = (p: string) => {
     const idx = productsOrder.findIndex(x => x === String(p).trim());
     return idx === -1 ? 99 : idx;
@@ -344,8 +386,19 @@ const getWeeklyRows = (records: any, report: any, selectedMonth: string, selecte
   allRows = processedRows;
 
   allRows.sort((a, b) => {
-    if (a.division !== b.division) return String(a.division).localeCompare(String(b.division));
-    if (a.branch !== b.branch) return String(a.branch).localeCompare(String(b.branch));
+    const divOrder = DIVISION_PREFIXES.map(p => DIVISION_LABELS[p]);
+    const divIdxA = divOrder.indexOf(a.division);
+    const divIdxB = divOrder.indexOf(b.division);
+    if (divIdxA !== divIdxB) return (divIdxA === -1 ? 99 : divIdxA) - (divIdxB === -1 ? 99 : divIdxB);
+    
+    if (a.branch !== b.branch) {
+      const prefixA = DIVISION_PREFIXES.find(p => DIVISION_LABELS[p] === a.division);
+      const provList = prefixA ? DIVISION_PROVINCES[prefixA] : [];
+      const provIdxA = provList.indexOf(a.branch);
+      const provIdxB = provList.indexOf(b.branch);
+      if (provIdxA !== provIdxB && provIdxA !== -1 && provIdxB !== -1) return provIdxA - provIdxB;
+      return String(a.branch).localeCompare(String(b.branch));
+    }
     return getProductOrder(a.product) - getProductOrder(b.product);
   });
 
@@ -366,6 +419,7 @@ const getWeeklyRows = (records: any, report: any, selectedMonth: string, selecte
   const grandTotals = new Map<string, any>();
   allRows.forEach(r => {
     const prod = String(r.product || '').trim();
+    if (r.isEmpty || prod === '—' || !prod) return;
     if (!grandTotals.has(prod)) {
       grandTotals.set(prod, {
         division: 'المجموع الكلي',
@@ -433,7 +487,7 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
       branchStationsMap.set(branch, current);
     }
 
-    if (!prod || isVirtualTotal) return;
+    if (!prod || isVirtualTotal || row.isGrandTotal || row.isEmpty || prod === '—') return;
 
     if (!productsData.has(prod)) {
       productsData.set(prod, {
@@ -850,9 +904,8 @@ function ReportCards({ groupedReports, theme, records, selectedMonth, selectedWe
   return <div className="space-y-8 no-print">{groupedReports.map((group:any) => <section key={group.title} className={`rounded-[2rem] border p-4 sm:p-5 shadow-xl ${theme === 'dark' ? 'bg-slate-900/55 border-slate-700' : 'bg-white border-slate-200'}`}><div className="mb-4 flex items-center justify-between gap-3"><h2 className={`text-xl font-black border-r-4 pr-3 ${theme === 'dark' ? 'border-cyan-400 text-cyan-300' : 'border-cyan-600 text-cyan-700'}`}>{group.title}</h2><span className={`rounded-full px-3 py-1 text-xs font-black ${theme === 'dark' ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'}`}>{group.reports.length} مواقف</span></div><div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">{group.reports.map((report:any) => {
     // Calculate actual entries count for the selected period
     let entryCount = 0;
-    const prefixes = ['central', 'western', 'southern', 'middle']; // DIVISION_PREFIXES equivalents
-    prefixes.forEach(prefix => {
-      const colName = `${prefix}_${report.key}`;
+    DIVISION_PREFIXES.forEach(prefix => {
+      const colName = getCollectionName(prefix, report);
       const rows = records?.[colName] || [];
       const periodRows = rows.filter((row: any) => {
         if (isWeeklyReport(report)) return row.weekId === makeWeekId(selectedMonth, selectedWeek) || (row.periodMonth === selectedMonth && Number(row.weekNumber) === Number(selectedWeek));
@@ -932,7 +985,7 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
         branchStationsMap.set(branch, current);
       }
 
-      if (!prod || isVirtualTotal || row.isGrandTotal) return;
+      if (!prod || isVirtualTotal || row.isGrandTotal || row.isEmpty || prod === '—') return;
       
       const matchedKey = groupKeys.find(k => prod === k);
       if (!matchedKey) return;
@@ -1069,7 +1122,7 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
         branchStationsMap.set(branch, current);
       }
 
-      if (!prod || isVirtualTotal) return;
+      if (!prod || isVirtualTotal || row.isGrandTotal || row.isEmpty || prod === '—') return;
 
       if (!productsData.has(prod)) {
         productsData.set(prod, {

@@ -52,9 +52,9 @@ export function generateInfographicHtml(productsList: any[], branchStationsMap: 
           border-bottom: 3px solid #1e40af;
           padding-bottom: 15px;
         }
-        .header h4 { margin: 0; color: #64748b; font-size: 14px; }
-        .header h1 { margin: 5px 0; color: #1e3a8a; font-size: 22px; font-weight: 900; }
-        .header h3 { margin: 0; color: #3b82f6; font-size: 16px; }
+        .header h4 { margin: 0; color: #64748b; font-size: 16px; font-weight: 800; }
+        .header h1 { margin: 5px 0; color: #1e3a8a; font-size: 26px; font-weight: 900; }
+        .header h3 { margin: 0; color: #3b82f6; font-size: 18px; font-weight: 800; }
 
         .cards-row {
           display: flex;
@@ -84,14 +84,14 @@ export function generateInfographicHtml(productsList: any[], branchStationsMap: 
         .card.purple::before { background: #8b5cf6; }
         .card.red::before { background: #ef4444; }
 
-        .card-title { font-size: 12px; color: #64748b; font-weight: 700; margin-bottom: 8px; }
-        .card-value { font-size: 20px; font-weight: 900; color: #0f172a; margin-bottom: 5px; }
-        .card-sub { font-size: 11px; font-weight: 700; }
+        .card-title { font-size: 14px; color: #64748b; font-weight: 800; margin-bottom: 8px; }
+        .card-value { font-size: 24px; font-weight: 900; color: #0f172a; margin-bottom: 5px; }
+        .card-sub { font-size: 13px; font-weight: 800; }
         .text-green { color: #10b981; }
         .text-red { color: #ef4444; }
 
         .section-title {
-          font-size: 16px;
+          font-size: 18px;
           font-weight: 900;
           color: #1e3a8a;
           margin: 20px 0 10px;
@@ -110,15 +110,15 @@ export function generateInfographicHtml(productsList: any[], branchStationsMap: 
           border-radius: 12px;
           padding: 15px;
         }
-        .product-card h3 { margin: 0 0 10px; color: #0f172a; font-size: 16px; border-bottom: 1px solid #e2e8f0; padding-bottom: 5px; }
-        .stat-row { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px; border-bottom: 1px dashed #e2e8f0; padding-bottom: 4px;}
+        .product-card h3 { margin: 0 0 10px; color: #0f172a; font-size: 18px; font-weight: 900; border-bottom: 1px solid #e2e8f0; padding-bottom: 5px; }
+        .stat-row { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 6px; border-bottom: 1px dashed #e2e8f0; padding-bottom: 4px;}
         .stat-row:last-child { border: none; }
         .stat-label { color: #475569; font-weight: 700; }
         .stat-val { color: #0f172a; font-weight: 900; }
 
-        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 10px; }
-        th, td { border: 1px solid #cbd5e1; padding: 6px; text-align: center; }
-        th { background: #f1f5f9; color: #1e3a8a; font-weight: 800; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 12px; font-weight: 600; }
+        th, td { border: 1px solid #cbd5e1; padding: 8px; text-align: center; }
+        th { background: #f1f5f9; color: #1e3a8a; font-weight: 900; font-size: 13px; }
         tbody tr:nth-child(even) { background: #f8fafc; }
         .diff-pos { color: #10b981; direction: ltr; font-weight: bold; }
         .diff-neg { color: #ef4444; direction: ltr; font-weight: bold; }
