@@ -51,19 +51,19 @@ export default function MainPortal() {
   const canAccessContracts = isAdmin || perms['transport_contracts'] === 'view' || perms['transport_contracts'] === 'edit';
 
   const divisions = [
-    { id: 'national-center', name: 'الموقف الكلي للشعب', btnLabel: 'دخول للموقف', icon: <Globe className="w-14 h-14 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-blue-400' : 'text-blue-600', iconBg: 'bg-blue-500/20', link: '/departments/fuel-reports', show: canAccessNational },
-    { id: 'middle-euphrates', name: 'شعبة متابعة الفرات الاوسط', btnLabel: 'دخول للشعبة', icon: <Droplets className="w-14 h-14 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-teal-400' : 'text-teal-600', iconBg: 'bg-teal-500/20', link: '/departments/middle-euphrates', show: canAccessMiddle },
-    { id: 'western', name: 'شعبة متابعة الغربية وفرعي كركوك وديالى', btnLabel: 'دخول للشعبة', icon: <Map className="w-14 h-14 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-orange-400' : 'text-orange-600', iconBg: 'bg-orange-500/20', link: '/departments/western', show: canAccessWestern },
-    { id: 'southern', name: 'شعبة متابعة فروع المنطقة الجنوبية وفرع واسط', btnLabel: 'دخول للشعبة', icon: <MapPin className="w-14 h-14 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-emerald-400' : 'text-emerald-600', iconBg: 'bg-emerald-500/20', link: '/departments/southern', show: canAccessSouthern },
-    { id: 'central', name: 'شعبة المتابعة المركزية', btnLabel: 'دخول للشعبة', icon: <Target className="w-14 h-14 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-fuchsia-400' : 'text-fuchsia-600', iconBg: 'bg-fuchsia-500/20', link: '/departments/central', show: canAccessCentral },
-    { id: 'logistics', name: 'شعبة المتابعة اللوجستية', btnLabel: 'دخول للشعبة', icon: <Layers className="w-14 h-14 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-cyan-400' : 'text-cyan-600', iconBg: 'bg-cyan-500/20', link: '/departments/logistics', show: canAccessLogistics },
-    { id: 'admin', name: 'شعبة الادارة والحاسبة', btnLabel: 'دخول للشعبة', icon: <Cpu className="w-14 h-14 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-slate-300' : 'text-slate-600', iconBg: 'bg-slate-500/20', link: '/departments/admin', show: canAccessAdmin },
-    { id: 'private-transport', name: 'شعبة متابعة النقل الاهلي', btnLabel: 'دخول للشعبة', icon: <Bus className="w-14 h-14 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-amber-400' : 'text-amber-600', iconBg: 'bg-amber-500/20', link: '/departments/private-transport', show: canAccessPrivateTrans },
-    { id: 'tankers', name: 'شعبة متابعة الحوضيات', btnLabel: 'دخول للشعبة', icon: <Truck className="w-14 h-14 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-rose-400' : 'text-rose-600', iconBg: 'bg-rose-500/20', link: '/departments/tankers', show: canAccessTankers },
-    { id: 'performance', name: 'وحدة تقييم الاداء', btnLabel: 'دخول للوحدة', icon: <TrendingUp className="w-14 h-14 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-yellow-400' : 'text-yellow-600', iconBg: 'bg-yellow-500/20', link: '/departments/performance', show: canAccessPerformance },
-    { id: 'contracts', name: 'شعبة متابعة عقود الشركات الناقلة الأهلية', btnLabel: 'دخول للشعبة', icon: <FileSignature className="w-14 h-14 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-purple-400' : 'text-purple-600', iconBg: 'bg-purple-500/20', link: '/departments/contracts', show: canAccessContracts },
-    { id: 'users', name: 'إدارة المستخدمين والصلاحيات', btnLabel: 'دخول للإدارة', icon: <ShieldCheck className="w-14 h-14 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-indigo-400' : 'text-indigo-600', iconBg: 'bg-indigo-500/20', link: '/users', show: isAdmin },
-    { id: 'about', name: 'عن النظام', btnLabel: '', icon: <Info className="w-14 h-14 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-slate-400' : 'text-slate-600', iconBg: 'bg-slate-500/20', link: '#', isModal: true, show: true },
+    { id: 'national-center', name: 'الموقف الكلي للشعب', btnLabel: 'دخول للموقف', icon: <Globe className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-blue-400' : 'text-blue-600', iconBg: 'bg-blue-500/20', link: '/departments/fuel-reports', show: canAccessNational },
+    { id: 'middle-euphrates', name: 'متابعة الفرات الاوسط', btnLabel: 'دخول للشعبة', icon: <Droplets className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-teal-400' : 'text-teal-600', iconBg: 'bg-teal-500/20', link: '/departments/middle-euphrates', show: canAccessMiddle },
+    { id: 'western', name: 'متابعة الغربية وكركوك', btnLabel: 'دخول للشعبة', icon: <Map className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-orange-400' : 'text-orange-600', iconBg: 'bg-orange-500/20', link: '/departments/western', show: canAccessWestern },
+    { id: 'southern', name: 'متابعة الجنوبية وواسط', btnLabel: 'دخول للشعبة', icon: <MapPin className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-emerald-400' : 'text-emerald-600', iconBg: 'bg-emerald-500/20', link: '/departments/southern', show: canAccessSouthern },
+    { id: 'central', name: 'المتابعة المركزية', btnLabel: 'دخول للشعبة', icon: <Target className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-fuchsia-400' : 'text-fuchsia-600', iconBg: 'bg-fuchsia-500/20', link: '/departments/central', show: canAccessCentral },
+    { id: 'logistics', name: 'المتابعة اللوجستية', btnLabel: 'دخول للشعبة', icon: <Layers className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-cyan-400' : 'text-cyan-600', iconBg: 'bg-cyan-500/20', link: '/departments/logistics', show: canAccessLogistics },
+    { id: 'admin', name: 'الادارة والحاسبة', btnLabel: 'دخول للشعبة', icon: <Cpu className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-slate-300' : 'text-slate-600', iconBg: 'bg-slate-500/20', link: '/departments/admin', show: canAccessAdmin },
+    { id: 'private-transport', name: 'النقل الخاص والعقود', btnLabel: 'دخول للشعبة', icon: <Bus className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-yellow-400' : 'text-yellow-600', iconBg: 'bg-yellow-500/20', link: '/departments/private-transport', show: canAccessPrivateTrans },
+    { id: 'tankers', name: 'متابعة الحوضيات', btnLabel: 'دخول للشعبة', icon: <Truck className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-rose-400' : 'text-rose-600', iconBg: 'bg-rose-500/20', link: '/departments/tankers', show: canAccessTankers },
+    { id: 'performance', name: 'تقييم الأداء', btnLabel: 'دخول للتقييم', icon: <TrendingUp className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-emerald-400' : 'text-emerald-600', iconBg: 'bg-emerald-500/20', link: '/departments/performance', show: canAccessPerformance },
+    { id: 'contracts', name: 'شعبة متابعة عقود الشركات الناقلة الأهلية', btnLabel: 'دخول للشعبة', icon: <FileSignature className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-purple-400' : 'text-purple-600', iconBg: 'bg-purple-500/20', link: '/departments/contracts', show: canAccessContracts },
+    { id: 'users', name: 'إدارة المستخدمين والصلاحيات', btnLabel: 'دخول للإدارة', icon: <ShieldCheck className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-indigo-400' : 'text-indigo-600', iconBg: 'bg-indigo-500/20', link: '/users', show: isAdmin },
+    { id: 'about', name: 'عن النظام', btnLabel: '', icon: <Info className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-slate-400' : 'text-slate-600', iconBg: 'bg-slate-500/20', link: '#', isModal: true, show: true },
   ];
 
   const visibleDivisions = divisions.filter(d => d.show);
@@ -80,28 +80,28 @@ export default function MainPortal() {
           </div>
        </div>
 
-       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6 justify-center max-w-6xl mx-auto relative z-10 w-full no-print">
+       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-6 justify-center max-w-6xl mx-auto relative z-10 w-full no-print">
           {visibleDivisions.map((div, i) => {
              const cardContent = (
                 <>
                   <div className={`absolute inset-0 opacity-0 group-hover:opacity-20 transition-opacity duration-500 ${div.iconBg.replace('/20', '')}`}></div>
-                  <div className="relative z-10 flex flex-col items-center text-center space-y-4">
-                     <div className={`p-4 rounded-2xl border shadow-xl group-hover:scale-110 transition-transform duration-300 ${div.iconColor} ${theme === 'dark' ? 'bg-[#0a0f1c]/80 border-slate-700' : 'bg-slate-50 border-slate-100'}`}>{div.icon}</div>
-                     <h3 className={`text-sm sm:text-base font-black leading-snug drop-shadow-md transition-colors ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>{div.name}</h3>
-                     <div className="pt-2">
+                  <div className="relative z-10 flex flex-col items-center justify-center text-center space-y-2 sm:space-y-4 h-full">
+                     <div className={`p-3 sm:p-4 rounded-2xl border shadow-xl group-hover:scale-110 transition-transform duration-300 ${div.iconColor} ${theme === 'dark' ? 'bg-[#0a0f1c]/80 border-slate-700' : 'bg-slate-50 border-slate-100'}`}>{div.icon}</div>
+                     <h3 className={`text-[11px] sm:text-base font-black leading-snug drop-shadow-md transition-colors ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>{div.name}</h3>
+                     <div className="pt-1 sm:pt-2">
                         {div.id === 'about' ? (
-                           <span className={`px-4 py-1.5 text-[10px] sm:text-xs font-bold rounded-full border flex items-center justify-center gap-1.5 transition-colors ${theme === 'dark' ? 'bg-[#0a0f1c]/50 text-slate-300 border-slate-600' : 'bg-slate-100 text-slate-600 border-slate-200'}`}><Info className="w-3 h-3"/> حول النظام</span>
+                           <span className={`px-3 py-1 sm:px-4 sm:py-1.5 text-[9px] sm:text-xs font-bold rounded-full border flex items-center justify-center gap-1 sm:gap-1.5 transition-colors ${theme === 'dark' ? 'bg-[#0a0f1c]/50 text-slate-300 border-slate-600' : 'bg-slate-100 text-slate-600 border-slate-200'}`}><Info className="w-2.5 h-2.5 sm:w-3 sm:h-3"/> حول النظام</span>
                         ) : div.link !== '#' ? ( 
-                           <span className={`px-4 py-1.5 text-[10px] sm:text-xs font-bold rounded-full border flex items-center justify-center gap-1.5 transition-colors ${theme === 'dark' ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40 group-hover:bg-cyan-500 group-hover:text-white' : 'bg-cyan-50 text-cyan-700 border-cyan-200 group-hover:bg-cyan-600 group-hover:text-white'}`}>{div.btnLabel || 'دخول'} <ArrowLeft className="w-3 h-3"/></span>
+                           <span className={`px-3 py-1 sm:px-4 sm:py-1.5 text-[9px] sm:text-xs font-bold rounded-full border flex items-center justify-center gap-1 sm:gap-1.5 transition-colors ${theme === 'dark' ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40 group-hover:bg-cyan-500 group-hover:text-white' : 'bg-cyan-50 text-cyan-700 border-cyan-200 group-hover:bg-cyan-600 group-hover:text-white'}`}>{div.btnLabel || 'دخول'} <ArrowLeft className="w-2.5 h-2.5 sm:w-3 sm:h-3"/></span>
                         ) : ( 
-                           <span className={`px-4 py-1.5 text-[10px] sm:text-xs font-bold rounded-full border flex items-center justify-center gap-1.5 transition-colors ${theme === 'dark' ? 'bg-slate-800/80 text-slate-500 border-slate-700' : 'bg-slate-100 text-slate-400 border-slate-200'}`}>قريباً <Lock className="w-3 h-3"/></span>
+                           <span className={`px-3 py-1 sm:px-4 sm:py-1.5 text-[9px] sm:text-xs font-bold rounded-full border flex items-center justify-center gap-1 sm:gap-1.5 transition-colors ${theme === 'dark' ? 'bg-slate-800/80 text-slate-500 border-slate-700' : 'bg-slate-100 text-slate-400 border-slate-200'}`}>قريباً <Lock className="w-2.5 h-2.5 sm:w-3 sm:h-3"/></span>
                         )}
                      </div>
                   </div>
                 </>
              );
 
-             const commonClasses = `group relative backdrop-blur-xl p-5 sm:p-6 rounded-3xl border shadow-lg transition-all duration-300 hover:-translate-y-2 overflow-hidden animate-in fade-in zoom-in-95 ${theme === 'dark' ? 'bg-slate-800/60 border-slate-600/60 hover:border-slate-500 hover:shadow-[0_15px_40px_rgba(6,182,212,0.25)]' : 'bg-white/80 border-slate-200 hover:border-cyan-300 hover:shadow-xl'}`;
+             const commonClasses = `group relative backdrop-blur-xl p-3 sm:p-6 rounded-[1.5rem] sm:rounded-3xl border shadow-lg transition-all duration-300 hover:-translate-y-2 overflow-hidden animate-in fade-in zoom-in-95 aspect-square sm:aspect-auto flex flex-col justify-center ${theme === 'dark' ? 'bg-slate-800/60 border-slate-600/60 hover:border-slate-500 hover:shadow-[0_15px_40px_rgba(6,182,212,0.25)]' : 'bg-white/80 border-slate-200 hover:border-cyan-300 hover:shadow-xl'}`;
 
              if (div.isModal) {
                 return (

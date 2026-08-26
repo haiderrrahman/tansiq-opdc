@@ -87,6 +87,10 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       }
   }, []);
 
+  useEffect(() => {
+    setIsMobileMenuOpen(false);
+  }, [pathname, searchParams]);
+
   const handleLogout = async () => { 
       document.body.style.backgroundColor = '#0f172a';
       try { await logActivity(user, 'تسجيل خروج', 'تم تسجيل الخروج من النظام', { type: 'logout' }); } catch {}
@@ -163,14 +167,17 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       {!isHomePage && (
         <aside className={`fixed lg:relative inset-y-0 right-0 flex-shrink-0 flex flex-col shadow-[10px_0_40px_rgba(0,0,0,0.05)] transition-all duration-300 z-50 h-full print:hidden
             ${theme === 'dark' ? 'bg-slate-900/90 backdrop-blur-2xl border-l border-slate-800' : 'bg-white/80 backdrop-blur-xl border-l border-slate-200'}
-            ${isSidebarOpen ? "w-64 translate-x-0" : "w-0 -translate-x-full lg:translate-x-0 lg:w-0 overflow-hidden opacity-0"} 
-            ${isMobileMenuOpen ? "translate-x-0 w-64 opacity-100" : ""}
+            ${isMobileMenuOpen ? "translate-x-0 w-64 opacity-100" : "-translate-x-full w-0 opacity-0"}
+            ${isSidebarOpen ? "lg:translate-x-0 lg:w-64 lg:opacity-100" : "lg:-translate-x-full lg:w-0 lg:opacity-0 lg:overflow-hidden"}
         `}>
-           <div className={`flex h-24 items-center justify-center border-b p-4 min-w-[16rem] ${theme === 'dark' ? 'border-slate-800 bg-[#0a0f1c]/40' : 'border-slate-100 bg-white/50'}`}>
+           <div className={`flex h-24 items-center justify-between border-b p-4 min-w-[16rem] relative ${theme === 'dark' ? 'border-slate-800 bg-[#0a0f1c]/40' : 'border-slate-100 bg-white/50'}`}>
               <Link href="/" prefetch={true} className={`flex flex-col items-center group cursor-pointer w-full text-center p-2 rounded-xl transition-colors ${theme === 'dark' ? 'hover:bg-slate-800' : 'hover:bg-slate-100'}`}>
                  <Home className={`w-6 h-6 mb-1 transition-colors ${theme === 'dark' ? 'text-slate-500 group-hover:text-cyan-400' : 'text-slate-400 group-hover:text-cyan-600'}`} />
                  <span className={`text-[11px] font-bold whitespace-nowrap ${theme === 'dark' ? 'text-slate-400' : 'text-slate-600'}`}>العودة للوحة الرئيسية</span>
               </Link>
+              <button onClick={() => setIsMobileMenuOpen(false)} className={`lg:hidden absolute left-4 p-2 rounded-xl border shadow-sm transition-colors ${theme === 'dark' ? 'bg-slate-800 border-slate-700 text-rose-400 hover:bg-slate-700' : 'bg-white border-slate-200 text-rose-500 hover:bg-slate-50'}`}>
+                 <X className="w-5 h-5" />
+              </button>
            </div>
            
            <nav className="flex-1 py-6 overflow-y-auto custom-scrollbar flex flex-col px-3 space-y-1.5 z-10 min-w-[16rem]">
