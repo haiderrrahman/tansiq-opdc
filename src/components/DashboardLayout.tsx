@@ -323,7 +323,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  <div className={`h-9 w-9 rounded-full border-2 shadow-sm flex items-center justify-center overflow-hidden ${theme === 'dark' ? 'border-cyan-500 bg-slate-800' : 'border-cyan-600 bg-white'}`}>
                     {displayPhoto ? <img src={displayPhoto} className="w-full h-full object-cover" alt="Profile" /> : <UserCircle className={`w-full h-full ${theme === 'dark' ? 'text-cyan-500' : 'text-cyan-600'}`} />}
                  </div>
-                 <div className="text-right hidden md:block">
+                 <div className="text-right hidden sm:block">
                      <p className={`text-[9px] font-bold ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>مرحباً بك</p>
                      <p className={`text-[11px] font-black truncate max-w-[100px] ${theme === 'dark' ? 'text-cyan-400' : 'text-cyan-700'}`}>{displayFullName}</p>
                  </div>
@@ -344,7 +344,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
            </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 w-full relative custom-scrollbar bg-transparent print:p-0 print:overflow-visible print:block">
+        <main className="flex-1 overflow-y-auto p-2 sm:p-4 md:p-6 lg:p-8 w-full relative custom-scrollbar bg-transparent print:p-0 print:overflow-visible print:block">
            {children}
         </main>
       </div>

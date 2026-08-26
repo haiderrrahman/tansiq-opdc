@@ -49,7 +49,7 @@ function MiddleEuphratesContent() {
   return (
     <DashboardLayout>
       <div className="max-w-[1600px] mx-auto space-y-6 pb-20 animate-in fade-in duration-200">
-        {activeTab === 'home' && <div className="flex items-center justify-between mb-6 relative z-10 no-print">
+        {activeTab === 'home' && <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 relative z-10 no-print">
           <div className="flex items-center gap-4">
             <div className="h-14 w-14 rounded-2xl flex items-center justify-center border shadow-sm bg-cyan-500/20 border-cyan-500/50"><MapPin className="w-7 h-7 text-cyan-400" /></div>
             <div><h2 className={`text-2xl font-black tracking-tight ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>شعبة متابعة الفرات الأوسط</h2><p className={`text-sm font-bold mt-1 ${theme === 'dark' ? 'text-cyan-400' : 'text-cyan-700'}`}>بابل، الديوانية، كربلاء، النجف، المثنى</p></div>

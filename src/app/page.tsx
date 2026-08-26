@@ -73,14 +73,14 @@ export default function MainPortal() {
        {/* تم نقل المؤثرات إلى DashboardLayout لتظهر بكل النظام */}
 
        <div className="text-center mb-12 space-y-4 animate-in fade-in slide-in-from-bottom-4 duration-500 mt-6 relative z-10">
-          <h2 className={`text-3xl sm:text-4xl font-black tracking-tight drop-shadow-lg transition-colors ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>وزارة النفط - شركة توزيع المنتجات النفطية</h2>
-          <h3 className={`text-xl sm:text-2xl font-black drop-shadow-md transition-colors ${theme === 'dark' ? 'text-cyan-300' : 'text-cyan-700'}`}>قسم التنسيق والمتابعة المركزي</h3>
-          <div className={`inline-block mt-3 px-8 py-2.5 backdrop-blur-xl border rounded-full shadow-lg transition-colors ${theme === 'dark' ? 'bg-slate-800/80 border-cyan-500/30 shadow-[0_0_20px_rgba(6,182,212,0.3)]' : 'bg-white/80 border-cyan-300 shadow-[0_0_15px_rgba(6,182,212,0.15)]'}`}>
-             <p className={`text-sm sm:text-base font-extrabold transition-colors ${theme === 'dark' ? 'text-cyan-400' : 'text-cyan-700'}`}>اللوحة المركزية لإدارة الشعب والوحدات</p>
+          <h2 className={`text-2xl sm:text-4xl font-black tracking-tight drop-shadow-lg transition-colors ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>وزارة النفط - شركة توزيع المنتجات النفطية</h2>
+          <h3 className={`text-lg sm:text-2xl font-black drop-shadow-md transition-colors ${theme === 'dark' ? 'text-cyan-300' : 'text-cyan-700'}`}>قسم التنسيق والمتابعة المركزي</h3>
+          <div className={`inline-block mt-3 px-6 sm:px-8 py-2 sm:py-2.5 backdrop-blur-xl border rounded-full shadow-lg transition-colors ${theme === 'dark' ? 'bg-slate-800/80 border-cyan-500/30 shadow-[0_0_20px_rgba(6,182,212,0.3)]' : 'bg-white/80 border-cyan-300 shadow-[0_0_15px_rgba(6,182,212,0.15)]'}`}>
+             <p className={`text-xs sm:text-base font-extrabold transition-colors ${theme === 'dark' ? 'text-cyan-400' : 'text-cyan-700'}`}>اللوحة المركزية لإدارة الشعب والوحدات</p>
           </div>
        </div>
 
-       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6 justify-center max-w-6xl mx-auto relative z-10 w-full no-print">
+       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6 justify-center max-w-6xl mx-auto relative z-10 w-full no-print">
           {visibleDivisions.map((div, i) => {
              const cardContent = (
                 <>
@@ -121,7 +121,7 @@ export default function MainPortal() {
 
        {showAbout && (
           <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-             <div className={`w-full max-w-md overflow-hidden border relative p-8 text-center flex flex-col items-center shadow-2xl rounded-[2.5rem] transition-colors ${theme === 'dark' ? 'bg-slate-800/90 backdrop-blur-2xl border-slate-600/60' : 'bg-white border-slate-200'}`}>
+             <div className={`w-full max-w-md overflow-hidden border relative p-6 sm:p-8 text-center flex flex-col items-center shadow-2xl rounded-[2.5rem] transition-colors ${theme === 'dark' ? 'bg-slate-800/90 backdrop-blur-2xl border-slate-600/60' : 'bg-white border-slate-200'}`}>
                 <button onClick={() => setShowAbout(false)} className={`absolute top-5 left-5 p-2 rounded-xl transition-all ${theme === 'dark' ? 'bg-[#0a0f1c]/50 text-slate-400 hover:text-rose-400 hover:bg-slate-700/50' : 'bg-slate-100 text-slate-500 hover:text-rose-500 hover:bg-slate-200'}`}><X className="w-5 h-5"/></button>
                 <div className={`h-24 w-24 mb-6 rounded-2xl flex items-center justify-center bg-emerald-500/20 border border-emerald-500/50 shadow-[0_0_30px_rgba(16,185,129,0.3)]`}>
                    <ShieldCheck className="w-12 h-12 text-emerald-400" />
