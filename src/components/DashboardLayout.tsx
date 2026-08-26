@@ -167,8 +167,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       {!isHomePage && (
         <aside className={`fixed lg:relative inset-y-0 right-0 flex-shrink-0 flex flex-col shadow-[10px_0_40px_rgba(0,0,0,0.05)] transition-all duration-300 z-50 h-full print:hidden
             ${theme === 'dark' ? 'bg-slate-900/90 backdrop-blur-2xl border-l border-slate-800' : 'bg-white/80 backdrop-blur-xl border-l border-slate-200'}
-            ${isMobileMenuOpen ? "translate-x-0 w-64 opacity-100" : "-translate-x-full w-0 opacity-0"}
-            ${isSidebarOpen ? "lg:translate-x-0 lg:w-64 lg:opacity-100" : "lg:-translate-x-full lg:w-0 lg:opacity-0 lg:overflow-hidden"}
+            ${isMobileMenuOpen ? "translate-x-0 w-64 opacity-100 pointer-events-auto overflow-visible" : "translate-x-full w-0 opacity-0 pointer-events-none overflow-hidden"}
+            ${isSidebarOpen ? "lg:translate-x-0 lg:w-64 lg:opacity-100 lg:pointer-events-auto lg:overflow-visible" : "lg:translate-x-full lg:w-0 lg:opacity-0 lg:pointer-events-none lg:overflow-hidden"}
         `}>
            <div className={`flex h-24 items-center justify-between border-b p-4 min-w-[16rem] relative ${theme === 'dark' ? 'border-slate-800 bg-[#0a0f1c]/40' : 'border-slate-100 bg-white/50'}`}>
               <Link href="/" prefetch={true} className={`flex flex-col items-center group cursor-pointer w-full text-center p-2 rounded-xl transition-colors ${theme === 'dark' ? 'hover:bg-slate-800' : 'hover:bg-slate-100'}`}>
