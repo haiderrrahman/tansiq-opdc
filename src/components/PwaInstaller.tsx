@@ -24,13 +24,9 @@ export default function PwaInstaller() {
     if (typeof window === "undefined") return;
 
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.getRegistrations().then((registrations) => {
-        for (let registration of registrations) {
-          registration.unregister();
-        }
-      });
-      // We no longer register the service worker to prevent persistent cache issues
-      // navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+      navigator.serviceWorker.register("/sw.js")
+        .then((reg) => console.log("Service Worker registered successfully"))
+        .catch((err) => console.error("Service Worker registration failed:", err));
     }
 
     const dismissed = localStorage.getItem("opdc-pwa-install-dismissed") === "1";

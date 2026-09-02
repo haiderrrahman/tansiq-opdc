@@ -36,12 +36,7 @@ export default function ClientRuntimeGuard() {
   useEffect(() => {
     let alive = true;
 
-    const firstClean = async () => {
-      if (sessionStorage.getItem(CACHE_CLEAN_KEY) === "1") return;
-      sessionStorage.setItem(CACHE_CLEAN_KEY, "1");
-      await clearRuntimeCaches();
-    };
-    firstClean();
+    // تمت إزالة التنظيف الأولي للحفاظ على PWA Cache للعمل دون اتصال
 
     const recover = async (message: string) => {
       if (!alive || !isChunkOrHtmlError(message)) return;
