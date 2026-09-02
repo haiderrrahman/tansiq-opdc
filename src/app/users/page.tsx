@@ -61,8 +61,7 @@ function UsersContent() {
   const isAdmin = 
     dbUserData?.role === 'admin' ||
     profile?.role === 'admin' || 
-    user?.role === 'admin' ||
-    profile?.uid === 'master';
+    user?.role === 'admin';
 
 
   useEffect(() => { if (!loading && !user) router.push('/auth/login'); }, [user, loading, router]);
@@ -135,7 +134,7 @@ function UsersContent() {
         showToast('تم تحديث بيانات المستخدم بنجاح', 'success');
       } else {
         // إنشاء مستخدم جديد
-        if (!password || password.length < 6) { showToast('كلمة المرور يجب أن تكون 6 أحرف على الأقل', 'error'); setSaving(false); return; }
+        if (!password || password.length < 8) { showToast('كلمة المرور يجب أن تكون 8 أحرف على الأقل', 'error'); setSaving(false); return; }
         const res = await fetch('/api/admin/users', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },

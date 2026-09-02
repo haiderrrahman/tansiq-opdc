@@ -45,10 +45,9 @@ export default function MainPortal() {
   
   const canAccessAdmin = isAdmin;
   const canAccessTankers = isAdmin;
-  const canAccessPrivateTrans = isAdmin || perms['private_transport'] === 'view' || perms['private_transport'] === 'edit' || perms['transport_contracts'] === 'view' || perms['transport_contracts'] === 'edit';
+  const canAccessPrivateTrans = isAdmin || perms['private_transport'] === 'view' || perms['private_transport'] === 'edit';
   const canAccessNational = isAdmin;
   const canAccessPerformance = isAdmin || perms['performance_spss'] === 'view' || perms['performance_spss'] === 'edit';
-  const canAccessContracts = isAdmin || perms['transport_contracts'] === 'view' || perms['transport_contracts'] === 'edit';
 
   const divisions = [
     { id: 'national-center', name: 'الموقف الكلي للشعب', btnLabel: 'دخول للموقف', icon: <Globe className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-blue-400' : 'text-blue-600', iconBg: 'bg-blue-500/20', link: '/departments/fuel-reports', show: canAccessNational },
@@ -58,10 +57,9 @@ export default function MainPortal() {
     { id: 'central', name: 'المتابعة المركزية', btnLabel: 'دخول للشعبة', icon: <Target className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-fuchsia-400' : 'text-fuchsia-600', iconBg: 'bg-fuchsia-500/20', link: '/departments/central', show: canAccessCentral },
     { id: 'logistics', name: 'المتابعة اللوجستية', btnLabel: 'دخول للشعبة', icon: <Layers className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-cyan-400' : 'text-cyan-600', iconBg: 'bg-cyan-500/20', link: '/departments/logistics', show: canAccessLogistics },
     { id: 'admin', name: 'الادارة والحاسبة', btnLabel: 'دخول للشعبة', icon: <Cpu className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-slate-300' : 'text-slate-600', iconBg: 'bg-slate-500/20', link: '/departments/admin', show: canAccessAdmin },
-    { id: 'private-transport', name: 'النقل الخاص والعقود', btnLabel: 'دخول للشعبة', icon: <Bus className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-yellow-400' : 'text-yellow-600', iconBg: 'bg-yellow-500/20', link: '/departments/private-transport', show: canAccessPrivateTrans },
+    { id: 'private-transport', name: 'شعبة متابعة النقل الأهلي', btnLabel: 'دخول للشعبة', icon: <Bus className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-yellow-400' : 'text-yellow-600', iconBg: 'bg-yellow-500/20', link: '/departments/private-transport', show: canAccessPrivateTrans },
     { id: 'tankers', name: 'متابعة الحوضيات', btnLabel: 'دخول للشعبة', icon: <Truck className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-rose-400' : 'text-rose-600', iconBg: 'bg-rose-500/20', link: '/departments/tankers', show: canAccessTankers },
     { id: 'performance', name: 'تقييم الأداء', btnLabel: 'دخول للتقييم', icon: <TrendingUp className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-emerald-400' : 'text-emerald-600', iconBg: 'bg-emerald-500/20', link: '/departments/performance', show: canAccessPerformance },
-    { id: 'contracts', name: 'شعبة متابعة عقود الشركات الناقلة الأهلية', btnLabel: 'دخول للشعبة', icon: <FileSignature className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-purple-400' : 'text-purple-600', iconBg: 'bg-purple-500/20', link: '/departments/contracts', show: canAccessContracts },
     { id: 'users', name: 'إدارة المستخدمين والصلاحيات', btnLabel: 'دخول للإدارة', icon: <ShieldCheck className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-indigo-400' : 'text-indigo-600', iconBg: 'bg-indigo-500/20', link: '/users', show: isAdmin },
     { id: 'about', name: 'عن النظام', btnLabel: '', icon: <Info className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: theme === 'dark' ? 'text-slate-400' : 'text-slate-600', iconBg: 'bg-slate-500/20', link: '#', isModal: true, show: true },
   ];

@@ -11,14 +11,18 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [user, setUser] = useState<any>(null);
   const [profile, setProfile] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [authStatus, setAuthStatus] = useState<'loading' | 'authenticated' | 'offline' | 'unauthorized'>('loading');
 
   useEffect(() => {
     let active = true;
     const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
       if (!active) return;
       if (!firebaseUser) {
-        setUser(null); setProfile(null); setLoading(false); return;
+        setUser(null); setProfile(null); setLoading(false); setAuthStatus('unauthorized'); return;
       }
+
+      setAuthStatus('loading');
+      setLoading(true);
 
       const baseUser = { uid: firebaseUser.uid, email: firebaseUser.email, displayName: firebaseUser.displayName };
       const cachedRaw = typeof window !== 'undefined' ? localStorage.getItem(`opdc_profile_${firebaseUser.uid}`) : null;
@@ -26,10 +30,12 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         try {
           const cached = JSON.parse(cachedRaw);
           const cachedUser = { ...baseUser, ...cached };
-          setUser(cachedUser); setProfile(cachedUser); setLoading(false);
-        } catch { setUser(baseUser); setProfile(baseUser); setLoading(false); }
+          setUser(cachedUser); setProfile(cachedUser);
+        } catch { 
+          setUser(baseUser); setProfile(baseUser); 
+        }
       } else {
-        setUser(baseUser); setProfile(baseUser); setLoading(false);
+        setUser(baseUser); setProfile(baseUser);
       }
 
       try {
@@ -37,14 +43,14 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         if (!active) return;
         if (!snap.exists()) {
           localStorage.removeItem(`opdc_profile_${firebaseUser.uid}`);
-          setUser(null); setProfile(null); setLoading(false);
+          setUser(null); setProfile(null); setLoading(false); setAuthStatus('unauthorized');
           await signOut(auth);
           return;
         }
         const data = snap.data();
         if (data?.isActive === false || data?.disabled === true || data?.status === 'inactive') {
           localStorage.removeItem(`opdc_profile_${firebaseUser.uid}`);
-          setUser(null); setProfile(null); setLoading(false);
+          setUser(null); setProfile(null); setLoading(false); setAuthStatus('unauthorized');
           await signOut(auth);
           return;
         }
@@ -52,15 +58,25 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         localStorage.setItem(`opdc_profile_${firebaseUser.uid}`, JSON.stringify(data));
         if (data.name) localStorage.setItem('opdc_cached_name', data.name);
         if (data.photoURL) localStorage.setItem('opdc_cached_photo', data.photoURL);
-        setUser(fullUser); setProfile(fullUser); setLoading(false);
-      } catch {
+        setUser(fullUser); setProfile(fullUser); 
+        setAuthStatus('authenticated');
+        setLoading(false);
+      } catch (e: any) {
+        if (!active) return;
+        // Check for permission denied vs offline
+        if (e.code === 'permission-denied') {
+          setAuthStatus('unauthorized');
+          await signOut(auth);
+        } else {
+          setAuthStatus('offline');
+        }
         setLoading(false);
       }
     });
     return () => { active = false; unsub(); };
   }, []);
 
-  return <AuthContext.Provider value={{ user, profile, loading }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, profile, loading, authStatus }}>{children}</AuthContext.Provider>;
 };
 
 export const useAuth = () => useContext(AuthContext);

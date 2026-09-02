@@ -107,7 +107,6 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const isFuelReports = pathname.includes('/departments/fuel-reports');
   const isUsers = pathname.includes('/users');
   const isPerformance = pathname.includes('/departments/performance');
-  const isContracts = pathname.includes('/departments/contracts');
   const isPrivateTransport = pathname.includes('/departments/private-transport');
   const isReports = pathname.includes('/departments/reports');
   const isAdmin = pathname.includes('/departments/admin');
@@ -261,15 +260,13 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  </>
               )}
 
-              {/* القائمة الجانبية لشعبة عقود الشركات الناقلة */}
-              {(isContracts || isPrivateTransport) && (
+              {/* القائمة الجانبية لشعبة متابعة النقل الأهلي */}
+              {isPrivateTransport && (
                  <>
-                    <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 ${theme === 'dark' ? 'text-purple-400 border-slate-800' : 'text-purple-700 border-slate-200'}`}><FileSignature className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">{isPrivateTransport ? 'شعبة متابعة النقل الأهلي' : 'عقود الشركات الناقلة الأهلية'}</h3></div>
-                    <NavItem theme={theme} href={isPrivateTransport ? '/departments/private-transport?tab=home' : '/departments/contracts?tab=home'} icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home'} />
-                    {!isPrivateTransport && <NavItem theme={theme} href='/departments/contracts?tab=contracts' icon={<FileSignature className="w-5 h-5"/>} label="ملفات العقود" active={currentTab === 'contracts'} />}
-                    {!isPrivateTransport && <NavItem theme={theme} href='/departments/contracts?tab=companies' icon={<Truck className="w-5 h-5"/>} label="الشركات الناقلة" active={currentTab === 'companies'} />}
-                    <NavItem theme={theme} href={isPrivateTransport ? '/departments/private-transport?tab=drivers' : '/departments/contracts?tab=drivers'} icon={<Users className="w-5 h-5"/>} label="موقف السواق الأهليين" active={currentTab === 'drivers'} />
-                    <NavItem theme={theme} href={isPrivateTransport ? '/departments/private-transport?tab=reliability' : '/departments/contracts?tab=reliability'} icon={<ClipboardCheck className="w-5 h-5"/>} label="موقف اعتمادية الحوضيات" active={currentTab === 'reliability'} />
+                    <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 ${theme === 'dark' ? 'text-purple-400 border-slate-800' : 'text-purple-700 border-slate-200'}`}><FileSignature className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">شعبة متابعة النقل الأهلي</h3></div>
+                    <NavItem theme={theme} href='/departments/private-transport?tab=home' icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home'} />
+                    <NavItem theme={theme} href='/departments/private-transport?tab=drivers' icon={<Users className="w-5 h-5"/>} label="موقف السواق الأهليين" active={currentTab === 'drivers'} />
+                    <NavItem theme={theme} href='/departments/private-transport?tab=reliability' icon={<ClipboardCheck className="w-5 h-5"/>} label="موقف اعتمادية الحوضيات" active={currentTab === 'reliability'} />
                  </>
               )}
 

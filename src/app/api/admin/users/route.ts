@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
       const username = normalizeUsername(body.username);
       const password = String(body.password || '');
       if (!username) throw new Error('اسم المستخدم مطلوب.');
-      if (password.length < 6) throw new Error('كلمة المرور يجب أن تكون 6 رموز على الأقل.');
+      if (password.length < 8) throw new Error('كلمة المرور يجب أن تكون 8 رموز على الأقل.');
 
       const email = `${username}@opdc.local`;
       const created = await adminAuth.createUser({
@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
         role: body.role || 'custom',
         permissions: body.role === 'admin' ? null : (body.permissions || {}),
         workplace: Array.isArray(body.workplace) ? body.workplace : [body.workplace].filter(Boolean),
-        allowedScope: body.role === 'admin' ? ['all'] : (Array.isArray(body.allowedScope) && body.allowedScope.length ? body.allowedScope : ['all']),
+        allowedScope: body.role === 'admin' ? ['all'] : (Array.isArray(body.allowedScope) && body.allowedScope.length ? body.allowedScope : []),
         isActive: true,
         email,
         createdAt: new Date().toISOString(),
@@ -82,7 +82,7 @@ export async function POST(req: NextRequest) {
         role: body.role || 'custom',
         permissions: body.role === 'admin' ? null : (body.permissions || {}),
         workplace: Array.isArray(body.workplace) ? body.workplace : [body.workplace].filter(Boolean),
-        allowedScope: body.role === 'admin' ? ['all'] : (Array.isArray(body.allowedScope) && body.allowedScope.length ? body.allowedScope : ['all']),
+        allowedScope: body.role === 'admin' ? ['all'] : (Array.isArray(body.allowedScope) && body.allowedScope.length ? body.allowedScope : []),
         isActive: body.isActive !== false,
         ...(email ? { email } : {}),
         updatedAt: new Date().toISOString(),
@@ -96,7 +96,7 @@ export async function POST(req: NextRequest) {
       const uid = String(body.uid || '');
       const password = String(body.password || '');
       if (!uid) throw new Error('معرف المستخدم مفقود.');
-      if (password.length < 6) throw new Error('كلمة المرور يجب أن تكون 6 رموز على الأقل.');
+      if (password.length < 8) throw new Error('كلمة المرور يجب أن تكون 8 رموز على الأقل.');
 
       await adminAuth.updateUser(uid, { password });
       await adminDb.collection('users_login').doc(uid).set({
