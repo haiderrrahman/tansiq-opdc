@@ -41,7 +41,7 @@ const FUEL_REPORT_ICONS: Record<string, any> = {
 
 
 function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
-  const { user, profile, loading } = useAuth() as any;
+  const { user, profile, loading, authStatus } = useAuth() as any;
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -59,6 +59,17 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       const savedTheme = localStorage.getItem('opdc_theme');
       if (savedTheme) setTheme(savedTheme);
   }, []);
+
+  if (loading || authStatus === 'loading') {
+    return (
+      <div className={`min-h-screen flex items-center justify-center ${theme === 'dark' ? 'bg-[#0a0f1c] text-white' : 'bg-slate-50 text-slate-900'}`}>
+        <div className="flex flex-col items-center gap-4">
+          <div className="w-12 h-12 border-4 border-t-blue-500 border-blue-200 rounded-full animate-spin"></div>
+          <p className="font-bold animate-pulse">جاري المصادقة الأمنية...</p>
+        </div>
+      </div>
+    );
+  }
 
   const toggleTheme = () => {
       const newTheme = theme === 'dark' ? 'light' : 'dark';

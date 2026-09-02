@@ -47,7 +47,9 @@ service cloud.firestore {
     // سجل النشاطات
     match /activity_logs/{logId} {
       allow read: if isAdmin();
-      allow create: if isActiveUser() && request.resource.data.uid == request.auth.uid;
+      allow create: if isActiveUser() && request.resource.data.uid == request.auth.uid 
+        && request.resource.data.keys().hasAll(['action', 'timestamp'])
+        && request.resource.data.action is string;
       allow update, delete: if false;
     }
 
@@ -60,7 +62,7 @@ service cloud.firestore {
 
     // الحوضيات
     match /tankers_chat/{msgId} {
-      allow read: if isAdmin() || (isActiveUser() && myProfile().data.get('workplace', []).hasAny(['tankers', 'الحوضيات'])) || resource.data.senderId == request.auth.uid;
+      allow read: if isAdmin() || (isActiveUser() && myProfile().data.get('workplace', []).hasAny(['tankers', 'الحوضيات']));
       allow create: if isActiveUser() && request.resource.data.senderId == request.auth.uid;
       allow update, delete: if isAdmin();
     }
@@ -113,7 +115,7 @@ service cloud.firestore {
     }
 
     // مجموعات الفروع
-    match /{colId}/{document=**} {
+    match /{colId}/{docId} {
       allow read: if isAdmin() ||
         (colId.matches('^central_.*') && hasPerm('central_follow_up')) ||
         (colId.matches('^south_.*') && hasPerm('southern_follow_up')) ||
