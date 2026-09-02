@@ -1222,7 +1222,7 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
 
   return (
     <div className="space-y-8 animate-in fade-in zoom-in-95 duration-500">
-      <div className="flex flex-wrap items-center justify-between gap-4 no-print bg-slate-800/40 p-4 rounded-3xl border border-slate-700/50 shadow-lg">
+      <div className="flex flex-wrap items-center justify-between gap-4 no-print bg-slate-50/40 dark:bg-slate-800/40 p-4 rounded-3xl border border-slate-200/50 dark:border-slate-700/50 shadow-lg">
         <div className="flex flex-wrap gap-2">
           {PRODUCT_GROUPS.map((g, i) => (
             <button
@@ -1266,7 +1266,7 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-10">
           <div className={`p-6 rounded-[2rem] border shadow-xl flex items-center justify-around ${theme === 'dark' ? 'bg-slate-800/50 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
-            <div className="text-center border-l border-slate-600/50 pl-6">
+            <div className="text-center border-l border-slate-300/50 dark:border-slate-600/50 pl-6">
               <p className="text-sm font-bold text-slate-400 mb-2">أكثر الفروع تجهيزاً</p>
               <p className={`text-2xl font-black ${theme === 'dark' ? 'text-emerald-400' : 'text-emerald-600'}`}>{stats.highestBranch?.name || '-'}</p>
               <p className="text-xl font-black mt-1">{stats.highestBranch?.weeklyQty?.toLocaleString() || 0}</p>
@@ -1300,21 +1300,21 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
           </div>
         </div>
 
-        <h3 className="text-xl font-black mb-6 text-cyan-400 border-b border-slate-700/50 pb-2">تفاصيل المنتجات ضمن ({stats.groupName})</h3>
+        <h3 className="text-xl font-black mb-6 text-cyan-400 border-b border-slate-200/50 dark:border-slate-700/50 pb-2">تفاصيل المنتجات ضمن ({stats.groupName})</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {stats.activeProducts.map((p: any, idx: number) => (
             <div key={idx} className={`p-6 rounded-[2rem] border shadow-lg transition-transform hover:-translate-y-1 ${theme === 'dark' ? 'bg-slate-950/40 border-slate-700/70 hover:border-cyan-500/50' : 'bg-white border-slate-200 hover:border-cyan-300'}`}>
-              <div className="flex justify-between items-center mb-4 border-b border-slate-700/30 pb-4">
+              <div className="flex justify-between items-center mb-4 border-b border-slate-200/30 dark:border-slate-700/30 pb-4">
                 <h4 className="text-lg font-black text-cyan-300">{p.name}</h4>
                 <div className="text-2xl font-black text-white">{p.weeklyQty.toLocaleString()} <span className="text-xs text-slate-500">لتر</span></div>
               </div>
               
               <div className="grid grid-cols-2 gap-4 mb-4">
-                <div className="bg-slate-800/30 p-3 rounded-xl">
+                <div className="bg-slate-50/30 dark:bg-slate-800/30 p-3 rounded-xl">
                   <p className="text-xs text-slate-400 mb-1">المعدل اليومي</p>
                   <p className="font-black">{p.dailyAverage.toLocaleString()}</p>
                 </div>
-                <div className="bg-slate-800/30 p-3 rounded-xl">
+                <div className="bg-slate-50/30 dark:bg-slate-800/30 p-3 rounded-xl">
                   <p className="text-xs text-slate-400 mb-1">الأسبوع السابق</p>
                   <p className="font-black">{p.previousQty.toLocaleString()}</p>
                 </div>
@@ -1331,7 +1331,7 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
                 </div>
               </div>
 
-              <div className="bg-slate-900/50 rounded-xl p-4 border border-slate-800">
+              <div className="bg-white/50 dark:bg-slate-900/50 rounded-xl p-4 border border-slate-800">
                 <div className="flex justify-between items-center mb-2">
                   <span className="text-sm font-bold text-emerald-400">الفرع الأعلى تجهيزاً</span>
                   <span className="font-bold">{p.highestBranch?.name || '-'} <span className="text-slate-400 text-xs">({p.highestBranch?.weeklyQty?.toLocaleString() || 0})</span></span>
@@ -1347,7 +1347,7 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
 
         {stats.activeProducts.length === 1 && (
           <div className="mt-12">
-            <h3 className="text-2xl font-black mb-8 text-cyan-400 border-b-2 border-slate-700/50 pb-4">التفاصيل حسب المناطق والفروع (الانتشار الجغرافي)</h3>
+            <h3 className="text-2xl font-black mb-8 text-cyan-400 border-b-2 border-slate-200/50 dark:border-slate-700/50 pb-4">التفاصيل حسب المناطق والفروع (الانتشار الجغرافي)</h3>
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
               {(() => {
                 const p = stats.activeProducts[0];
@@ -1375,7 +1375,7 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
                           const isP = diff > 0;
                           return (
                             <div key={bIdx} className={`p-4 rounded-xl border flex flex-col gap-3 transition-colors hover:border-cyan-500/50 ${theme === 'dark' ? 'bg-slate-900/60 border-slate-700' : 'bg-white border-slate-300'}`}>
-                              <div className="flex justify-between items-center border-b border-slate-700/50 pb-2">
+                              <div className="flex justify-between items-center border-b border-slate-200/50 dark:border-slate-700/50 pb-2">
                                 <span className={`text-lg font-black ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>{b.name}</span>
                                 <span className={`text-xs px-2 py-1 rounded-md font-bold ${theme === 'dark' ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'}`}>
                                   محطات: {b.govStations} حكومي / {b.privateStations} أهلي

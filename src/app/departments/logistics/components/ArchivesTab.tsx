@@ -60,7 +60,7 @@ function Tooltip({ text, children }: any) {
   return (
     <span className="relative group/tooltip">
       {children}
-      <span className="absolute bottom-full right-0 mb-1 hidden group-hover/tooltip:block bg-slate-800 text-white text-[10px] font-bold px-2 py-1 rounded-lg whitespace-nowrap z-50 border border-slate-600">
+      <span className="absolute bottom-full right-0 mb-1 hidden group-hover/tooltip:block bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-white text-[10px] font-bold px-2 py-1 rounded-lg whitespace-nowrap z-50 border border-slate-300 dark:border-slate-600">
         {text}
       </span>
     </span>
@@ -77,7 +77,7 @@ function Field({ label, name, type = 'text', defaultValue, required, list, readO
         type={type} name={name} required={required}
         defaultValue={defaultValue ?? ''} list={list}
         readOnly={readOnly}
-        className="w-full h-10 bg-slate-900 border border-slate-600 rounded-xl px-3 text-sm text-white font-bold focus:outline-none focus:border-emerald-400 disabled:opacity-50"
+        className="w-full h-10 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl px-3 text-sm text-slate-800 dark:text-white font-bold focus:outline-none focus:border-emerald-400 disabled:opacity-50"
       />
     </div>
   );
@@ -86,15 +86,15 @@ function Field({ label, name, type = 'text', defaultValue, required, list, readO
 function Modal({ title, onClose, onSubmit, children, wide }: any) {
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-in fade-in duration-150">
-      <div className={`bg-[#0d1629]/97 rounded-[2rem] shadow-2xl flex flex-col border border-slate-600/50 max-h-[94vh] ${wide ? 'w-full max-w-5xl' : 'w-full max-w-4xl'}`}>
-        <div className="px-6 py-4 border-b border-slate-700/50 flex justify-between items-center flex-shrink-0">
+      <div className={`bg-[#0d1629]/97 rounded-[2rem] shadow-2xl flex flex-col border border-slate-300/50 dark:border-slate-600/50 max-h-[94vh] ${wide ? 'w-full max-w-5xl' : 'w-full max-w-4xl'}`}>
+        <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center flex-shrink-0">
           <h3 className="text-lg font-black text-white">{title}</h3>
           <button type="button" onClick={onClose} className="p-2 rounded-xl text-slate-400 hover:text-rose-400 hover:bg-slate-700 transition-all"><X className="w-5 h-5" /></button>
         </div>
         <form onSubmit={onSubmit} className="flex-1 overflow-y-auto p-5 space-y-4">
           {children}
-          <div className="flex justify-end gap-3 pt-4 border-t border-slate-700/50">
-            <button type="button" onClick={onClose} className="px-5 py-2.5 font-bold border border-slate-600 rounded-xl text-slate-300 hover:bg-slate-700 transition-all">إلغاء</button>
+          <div className="flex justify-end gap-3 pt-4 border-t border-slate-200/50 dark:border-slate-700/50">
+            <button type="button" onClick={onClose} className="px-5 py-2.5 font-bold border border-slate-300 dark:border-slate-600 rounded-xl text-slate-300 hover:bg-slate-700 transition-all">إلغاء</button>
             <button type="submit" className="px-7 py-2.5 font-black rounded-xl text-white bg-emerald-600 hover:bg-emerald-500 shadow-lg transition-all">حفظ البيانات</button>
           </div>
         </form>
@@ -108,7 +108,7 @@ function ScannerPanel({ folder, onAttach }: { folder: ReturnType<typeof useLocal
   const { files, folderName, loading, permissionDenied, selectFolder, requestPermission, refreshFiles } = folder;
 
   return (
-    <div className="bg-slate-900/60 rounded-2xl border border-slate-700/40 p-4 space-y-3">
+    <div className="bg-white/60 dark:bg-slate-900/60 rounded-2xl border border-slate-200/40 dark:border-slate-700/40 p-4 space-y-3">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <div className="p-2 bg-cyan-500/20 rounded-xl border border-cyan-500/30">
@@ -216,8 +216,8 @@ function ExcelImportPanel({ onImport, onClose }: { onImport: (rows: any[]) => vo
 
   return (
     <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-      <div className="bg-[#0d1629]/97 rounded-[2rem] shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col border border-slate-600/50">
-        <div className="px-6 py-4 border-b border-slate-700/50 flex justify-between items-center">
+      <div className="bg-[#0d1629]/97 rounded-[2rem] shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col border border-slate-300/50 dark:border-slate-600/50">
+        <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center">
           <h3 className="text-lg font-black text-white flex items-center gap-2">
             <Upload className="w-5 h-5 text-emerald-400" /> استيراد من Excel
           </h3>
@@ -238,10 +238,10 @@ function ExcelImportPanel({ onImport, onClose }: { onImport: (rows: any[]) => vo
 
           {/* Preview */}
           {preview.length > 0 && (
-            <div className="overflow-x-auto rounded-xl border border-slate-700/40">
+            <div className="overflow-x-auto rounded-xl border border-slate-200/40 dark:border-slate-700/40">
               <table className="w-full text-xs min-w-[900px]">
                 <thead>
-                  <tr className="bg-slate-900/80 text-slate-300">
+                  <tr className="bg-white/80 dark:bg-slate-900/80 text-slate-600 dark:text-slate-300">
                     <th className="p-2 text-right">ت</th>
                     <th className="p-2 text-right">الموضوع</th>
                     <th className="p-2">رقم الكتاب</th>
@@ -252,7 +252,7 @@ function ExcelImportPanel({ onImport, onClose }: { onImport: (rows: any[]) => vo
                 </thead>
                 <tbody>
                   {preview.slice(0, 20).map((r, i) => (
-                    <tr key={i} className="border-t border-slate-800 hover:bg-slate-800/30">
+                    <tr key={i} className="border-t border-slate-800 hover:bg-slate-50/30 dark:bg-slate-800/30">
                       <td className="p-2 text-slate-500">{i + 1}</td>
                       <td className="p-2 text-right text-white font-bold max-w-[200px] truncate">{r.subject}</td>
                       <td className="p-2 text-center text-cyan-300">{r.incomingBookNo}</td>
@@ -270,14 +270,14 @@ function ExcelImportPanel({ onImport, onClose }: { onImport: (rows: any[]) => vo
           )}
 
           {importing && (
-            <div className="bg-slate-900 rounded-xl p-4 text-center">
+            <div className="bg-white dark:bg-slate-900 rounded-xl p-4 text-center">
               <div className="w-8 h-8 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
               <p className="text-sm font-bold text-emerald-400">جاري الاستيراد... {progress > 0 ? `${progress}%` : ''}</p>
             </div>
           )}
         </div>
-        <div className="px-5 py-4 border-t border-slate-700/50 flex justify-end gap-3">
-          <button onClick={onClose} className="px-5 py-2.5 font-bold border border-slate-600 rounded-xl text-slate-300 hover:bg-slate-700">إلغاء</button>
+        <div className="px-5 py-4 border-t border-slate-200/50 dark:border-slate-700/50 flex justify-end gap-3">
+          <button onClick={onClose} className="px-5 py-2.5 font-bold border border-slate-300 dark:border-slate-600 rounded-xl text-slate-300 hover:bg-slate-700">إلغاء</button>
           <button onClick={handleImport} disabled={!preview.length || importing}
             className="px-7 py-2.5 bg-emerald-600 text-white font-black rounded-xl hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed">
             استيراد {preview.length} سجل
@@ -504,7 +504,7 @@ export default function ArchivesTab({ dbUser }: any) {
       {/* ── Stats ── */}
       {showStats && (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5">
-          <StatCard icon={<Database className="w-4 h-4 text-white"/>} label="إجمالي السجلات" value={stats.total} color="bg-slate-800/80 border-slate-600/40 text-white"/>
+          <StatCard icon={<Database className="w-4 h-4 text-slate-800 dark:text-white"/>} label="إجمالي السجلات" value={stats.total} color="bg-slate-50/80 dark:bg-slate-800/80 border-slate-300/40 dark:border-slate-600/40 text-slate-800 dark:text-white"/>
           <StatCard icon={<ArrowDownToLine className="w-4 h-4 text-blue-300"/>} label="الوارد" value={stats.incoming} color="bg-blue-950/60 border-blue-500/30 text-blue-200"/>
           <StatCard icon={<ArrowUpFromLine className="w-4 h-4 text-emerald-300"/>} label="الصادر" value={stats.outgoing} color="bg-emerald-950/60 border-emerald-500/30 text-emerald-200"/>
           <StatCard icon={<AlertCircle className="w-4 h-4 text-amber-300"/>} label="تحتاج متابعة" value={stats.followUp} color="bg-amber-950/60 border-amber-500/30 text-amber-200"/>
@@ -562,11 +562,11 @@ export default function ArchivesTab({ dbUser }: any) {
         </div>
 
         {showFilters && (
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-2 pt-2 border-t border-slate-700/40">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2 pt-2 border-t border-slate-200/40 dark:border-slate-700/40">
             <div>
               <label className="text-[10px] text-slate-400 mb-1 block font-bold">الجهة</label>
               <select value={filterSource} onChange={e => setFilterSource(e.target.value)}
-                className="w-full h-8 bg-slate-900 border border-slate-600 rounded-lg px-2 text-xs text-white font-bold focus:outline-none">
+                className="w-full h-8 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg px-2 text-xs text-slate-800 dark:text-white font-bold focus:outline-none">
                 <option value="">الكل</option>
                 {SOURCES.map(s => <option key={s} value={s}>{s}</option>)}
               </select>
@@ -574,12 +574,12 @@ export default function ArchivesTab({ dbUser }: any) {
             <div>
               <label className="text-[10px] text-slate-400 mb-1 block font-bold">من تاريخ</label>
               <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)}
-                className="w-full h-8 bg-slate-900 border border-slate-600 rounded-lg px-2 text-xs text-slate-300 font-bold focus:outline-none"/>
+                className="w-full h-8 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg px-2 text-xs text-slate-600 dark:text-slate-300 font-bold focus:outline-none"/>
             </div>
             <div>
               <label className="text-[10px] text-slate-400 mb-1 block font-bold">إلى تاريخ</label>
               <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)}
-                className="w-full h-8 bg-slate-900 border border-slate-600 rounded-lg px-2 text-xs text-slate-300 font-bold focus:outline-none"/>
+                className="w-full h-8 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg px-2 text-xs text-slate-600 dark:text-slate-300 font-bold focus:outline-none"/>
             </div>
             <div className="flex items-end">
               {(search||filterSource||filterFollowUp||dateFrom||dateTo) && (
@@ -750,7 +750,7 @@ export default function ArchivesTab({ dbUser }: any) {
                     }
                   } catch(e) { alert('خطأ في الربط'); }
                 }}
-                className="px-2 py-1.5 bg-slate-800 text-slate-300 rounded-lg text-[10px] font-bold hover:bg-cyan-700 hover:text-white border border-slate-600/40 transition-all truncate max-w-[200px]">
+                className="px-2 py-1.5 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-lg text-[10px] font-bold hover:bg-cyan-700 hover:text-slate-800 dark:text-white border border-slate-300/40 dark:border-slate-600/40 transition-all truncate max-w-[200px]">
                 📄 {f.name}
               </button>
             ))}
@@ -774,7 +774,7 @@ export default function ArchivesTab({ dbUser }: any) {
           onSubmit={handleSubmit}
         >
           {/* Type */}
-          <div className="flex gap-1.5 p-1 bg-slate-900/60 rounded-xl w-fit border border-slate-700/40">
+          <div className="flex gap-1.5 p-1 bg-white/60 dark:bg-slate-900/60 rounded-xl w-fit border border-slate-200/40 dark:border-slate-700/40">
             {[
               { k: 'incoming', l: 'وارد', i: <ArrowDownToLine className="w-3.5 h-3.5"/> },
               { k: 'both', l: 'وارد + صادر', i: <RefreshCw className="w-3.5 h-3.5"/> },
@@ -806,13 +806,13 @@ export default function ArchivesTab({ dbUser }: any) {
                 <div className="mt-3">
                   <label className="text-[10px] text-slate-400 mb-1 block font-bold">الموضوع <span className="text-rose-400">*</span></label>
                   <textarea name="subject" required rows={2} defaultValue={editingItem?.subject}
-                    className="w-full bg-slate-900 border border-slate-600 rounded-xl p-3 text-sm text-white font-bold outline-none focus:border-blue-400 resize-none"/>
+                    className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl p-3 text-sm text-slate-800 dark:text-white font-bold outline-none focus:border-blue-400 resize-none"/>
                 </div>
                 <div className="grid grid-cols-3 gap-3 mt-3">
                   <div>
                     <label className="text-[10px] text-slate-400 mb-1 block font-bold">التصنيف</label>
                     <select name="category" defaultValue={editingItem?.category||''}
-                      className="w-full h-10 bg-slate-900 border border-slate-600 rounded-xl px-2 text-sm text-white font-bold focus:outline-none focus:border-blue-400">
+                      className="w-full h-10 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl px-2 text-sm text-slate-800 dark:text-white font-bold focus:outline-none focus:border-blue-400">
                       <option value="">غير محدد</option>
                       {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
                     </select>
@@ -820,7 +820,7 @@ export default function ArchivesTab({ dbUser }: any) {
                   <div>
                     <label className="text-[10px] text-slate-400 mb-1 block font-bold">أحيل إلى</label>
                     <select name="referredTo" defaultValue={editingItem?.referredTo||''}
-                      className="w-full h-10 bg-slate-900 border border-slate-600 rounded-xl px-2 text-sm text-white font-bold focus:outline-none focus:border-blue-400">
+                      className="w-full h-10 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl px-2 text-sm text-slate-800 dark:text-white font-bold focus:outline-none focus:border-blue-400">
                       <option value="">-</option>
                       {SECTIONS.map(s => <option key={s} value={s}>{s}</option>)}
                     </select>
@@ -829,7 +829,7 @@ export default function ArchivesTab({ dbUser }: any) {
                 </div>
 
                 {/* File attach */}
-                <div className="mt-3 bg-slate-900/40 rounded-xl p-3 border border-slate-700/30">
+                <div className="mt-3 bg-white/40 dark:bg-slate-900/40 rounded-xl p-3 border border-slate-200/30 dark:border-slate-700/30">
                   <p className="text-[10px] font-black text-slate-400 mb-2">📎 ملف الكتاب الوارد</p>
                   <div className="flex items-center gap-2 flex-wrap">
                     {incFile ? (
@@ -897,10 +897,10 @@ export default function ArchivesTab({ dbUser }: any) {
                   <div className="mt-3">
                     <label className="text-[10px] text-slate-400 mb-1 block font-bold">الموضوع <span className="text-rose-400">*</span></label>
                     <textarea name="subject" required rows={2} defaultValue={editingItem?.subject}
-                      className="w-full bg-slate-900 border border-slate-600 rounded-xl p-3 text-sm text-white font-bold outline-none focus:border-emerald-400 resize-none"/>
+                      className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl p-3 text-sm text-slate-800 dark:text-white font-bold outline-none focus:border-emerald-400 resize-none"/>
                   </div>
                 )}
-                <div className="mt-3 bg-slate-900/40 rounded-xl p-3 border border-slate-700/30">
+                <div className="mt-3 bg-white/40 dark:bg-slate-900/40 rounded-xl p-3 border border-slate-200/30 dark:border-slate-700/30">
                   <p className="text-[10px] font-black text-slate-400 mb-2">📎 ملف الكتاب الصادر</p>
                   <div className="flex items-center gap-2 flex-wrap">
                     {outFile ? (
@@ -947,7 +947,7 @@ export default function ArchivesTab({ dbUser }: any) {
             <div className="md:col-span-2">
               <label className="text-[10px] text-slate-400 mb-1 block font-bold">ملاحظات</label>
               <textarea name="notes" rows={2} defaultValue={editingItem?.notes||''}
-                className="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 text-sm text-white font-bold outline-none focus:border-emerald-500 resize-none"/>
+                className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-800 dark:text-white font-bold outline-none focus:border-emerald-500 resize-none"/>
             </div>
             <div className="md:col-span-2 flex items-center gap-2">
               <input type="checkbox" name="needsFollowUp" id="nfu" defaultChecked={editingItem?.needsFollowUp??false} className="w-4 h-4 accent-amber-500"/>

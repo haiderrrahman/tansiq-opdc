@@ -36,9 +36,23 @@ export default function RootLayout({
 }) {
   return (
     <html lang="ar" dir="rtl">
-      <head />
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              try {
+                if (localStorage.getItem('opdc_theme') === 'dark' || (!('opdc_theme' in localStorage))) {
+                  document.documentElement.classList.add('dark');
+                } else {
+                  document.documentElement.classList.remove('dark');
+                }
+              } catch (_) {}
+            `,
+          }}
+        />
+      </head>
 
-      <body className="antialiased bg-slate-50 text-slate-900">
+      <body className="antialiased bg-white dark:bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-800 dark:text-white">
         <AuthProvider>
           <ClientRuntimeGuard />
           {children}

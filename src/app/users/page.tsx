@@ -229,7 +229,7 @@ function UsersContent() {
               placeholder="بحث بالاسم أو اسم المستخدم..."
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              className="w-full bg-slate-800/60 border border-slate-700 rounded-xl pr-9 pl-4 py-2.5 text-sm font-bold text-white focus:outline-none focus:border-indigo-500"
+              className="w-full bg-slate-50/60 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl pr-9 pl-4 py-2.5 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
             />
           </div>
           <div className="flex gap-3 text-sm font-bold">
@@ -247,10 +247,10 @@ function UsersContent() {
             <p className="text-slate-500 text-sm mt-2 font-bold">دورك الحالي: {dbUserData?.role || profile?.role || 'غير محدد'}</p>
           </div>
         ) : (
-          <div className="bg-slate-800/60 backdrop-blur-2xl rounded-[2rem] border border-slate-600/60 overflow-hidden shadow-xl">
+          <div className="bg-slate-50/60 dark:bg-slate-800/60 backdrop-blur-2xl rounded-[2rem] border border-slate-300/60 dark:border-slate-600/60 overflow-hidden shadow-xl">
             <div className="overflow-x-auto">
               <table className="w-full text-sm text-right">
-                <thead className="bg-slate-900/80 text-indigo-300">
+                <thead className="bg-white/80 dark:bg-slate-900/80 text-indigo-300">
                   <tr>
                     <th className="p-4 font-black">الاسم</th>
                     <th className="p-4 font-black">اسم المستخدم</th>
@@ -268,7 +268,7 @@ function UsersContent() {
                       <td className="p-4 text-white">{u.name || '-'}</td>
                       <td className="p-4 text-slate-400 font-mono text-xs">{u.username || u.email?.split('@')[0] || '-'}</td>
                       <td className="p-4">
-                        <span className={`px-2.5 py-1 rounded-lg text-xs font-black border ${u.role === 'admin' ? 'bg-amber-500/20 text-amber-400 border-amber-500/40' : u.role === 'manager' ? 'bg-blue-500/20 text-blue-400 border-blue-500/40' : 'bg-slate-600/40 text-slate-300 border-slate-600/60'}`}>
+                        <span className={`px-2.5 py-1 rounded-lg text-xs font-black border ${u.role === 'admin' ? 'bg-amber-500/20 text-amber-400 border-amber-500/40' : u.role === 'manager' ? 'bg-blue-500/20 text-blue-400 border-blue-500/40' : 'bg-slate-600/40 text-slate-300 border-slate-300/60 dark:border-slate-600/60'}`}>
                           {ROLES.find(r => r.value === u.role)?.label || u.role || 'مشاهد'}
                         </span>
                       </td>
@@ -317,31 +317,31 @@ function UsersContent() {
       {/* Modal إضافة/تعديل مستخدم */}
       {showModal && (
         <div className="fixed inset-0 z-[250] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-slate-900 border border-slate-700 rounded-[2rem] shadow-2xl">
+          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-[2rem] shadow-2xl">
             <div className="flex items-center justify-between p-6 border-b border-slate-800">
               <h3 className="text-xl font-black text-white flex items-center gap-2">
                 <Users className="w-5 h-5 text-indigo-400" />
                 {editingUser ? 'تعديل بيانات مستخدم' : 'إضافة مستخدم جديد'}
               </h3>
-              <button onClick={() => { setShowModal(false); setEditingUser(null); }} className="p-2 rounded-xl hover:bg-slate-800 text-slate-400"><X className="w-5 h-5" /></button>
+              <button onClick={() => { setShowModal(false); setEditingUser(null); }} className="p-2 rounded-xl hover:bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400"><X className="w-5 h-5" /></button>
             </div>
             <form onSubmit={handleSubmit} className="p-6 space-y-5">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-black text-slate-400 mb-1">الاسم الكامل</label>
-                  <input name="name" required defaultValue={editingUser?.name || ''} className="w-full bg-slate-950/70 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500" />
+                  <input name="name" required defaultValue={editingUser?.name || ''} className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500" />
                 </div>
                 {!editingUser && (
                   <div>
                     <label className="block text-xs font-black text-slate-400 mb-1">اسم المستخدم (لاتيني)</label>
-                    <input name="username" required defaultValue="" pattern="[a-z0-9_.]+" title="أحرف لاتينية صغيرة وأرقام وشرطة سفلية فقط" className="w-full bg-slate-950/70 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500 font-mono" dir="ltr" />
+                    <input name="username" required defaultValue="" pattern="[a-z0-9_.]+" title="أحرف لاتينية صغيرة وأرقام وشرطة سفلية فقط" className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500 font-mono" dir="ltr" />
                   </div>
                 )}
                 {!editingUser && (
                   <div className="md:col-span-2">
                     <label className="block text-xs font-black text-slate-400 mb-1">كلمة المرور (6 أحرف على الأقل)</label>
                     <div className="relative">
-                      <input name="password" type={showPassword ? 'text' : 'password'} required minLength={6} className="w-full bg-slate-950/70 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500 font-mono" dir="ltr" />
+                      <input name="password" type={showPassword ? 'text' : 'password'} required minLength={6} className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500 font-mono" dir="ltr" />
                       <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">
                         {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
@@ -350,13 +350,13 @@ function UsersContent() {
                 )}
                 <div>
                   <label className="block text-xs font-black text-slate-400 mb-1">الدور</label>
-                  <select name="role" defaultValue={editingUser?.role || 'viewer'} className="w-full bg-slate-950/70 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500">
+                  <select name="role" defaultValue={editingUser?.role || 'viewer'} className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500">
                     {ROLES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
                   </select>
                 </div>
                 <div>
                   <label className="block text-xs font-black text-slate-400 mb-1">حالة الحساب</label>
-                  <select name="isActive" defaultValue={editingUser?.isActive !== false ? 'true' : 'false'} className="w-full bg-slate-950/70 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500">
+                  <select name="isActive" defaultValue={editingUser?.isActive !== false ? 'true' : 'false'} className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500">
                     <option value="true">نشط</option>
                     <option value="false">موقوف</option>
                   </select>
@@ -367,9 +367,9 @@ function UsersContent() {
                 <p className="text-sm font-black text-slate-300 mb-3">الصلاحيات التفصيلية</p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {ALL_PERMISSIONS.map(p => (
-                    <div key={p.key} className="flex items-center gap-2 bg-slate-800/50 rounded-xl p-3">
+                    <div key={p.key} className="flex items-center gap-2 bg-slate-50/50 dark:bg-slate-800/50 rounded-xl p-3">
                       <span className="flex-1 text-xs font-bold text-slate-300">{p.label}</span>
-                      <select name={`perm_${p.key}`} defaultValue={editingUser?.permissions?.[p.key] || 'none'} className="bg-slate-950/70 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white focus:outline-none">
+                      <select name={`perm_${p.key}`} defaultValue={editingUser?.permissions?.[p.key] || 'none'} className="bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs text-white focus:outline-none">
                         <option value="none">لا يوجد</option>
                         <option value="view">عرض</option>
                         <option value="edit">عرض + إضافة</option>

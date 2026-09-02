@@ -17,7 +17,7 @@ export const Button = forwardRef<HTMLButtonElement, any>(({ className, variant =
 Button.displayName = 'Button';
 
 export const Input = forwardRef<HTMLInputElement, any>(({ className, ...props }, ref) => (
-  <input ref={ref} className={cn('flex h-12 w-full rounded-xl border border-slate-700 bg-slate-800/50 px-4 py-2 text-sm font-bold text-white focus:bg-slate-800 focus:outline-none focus:border-cyan-500 transition-all placeholder:text-slate-500', className)} {...props} />
+  <input ref={ref} className={cn('flex h-12 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 px-4 py-2 text-sm font-bold text-slate-800 dark:text-white focus:bg-slate-50 dark:bg-slate-800 focus:outline-none focus:border-cyan-500 transition-all placeholder:text-slate-500', className)} {...props} />
 ));
 Input.displayName = 'Input';
 
@@ -26,7 +26,7 @@ export const Modal = ({ title, onClose, children }: any) => (
     <div className="bg-[#0f172a] rounded-[2rem] shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden border border-slate-800 animate-in zoom-in-95 duration-200">
       <div className="px-6 py-4 border-b border-slate-800 flex justify-between items-center">
         <h3 className="text-xl font-black text-transparent bg-clip-text bg-gradient-to-l from-cyan-400 to-blue-400">{title}</h3>
-        <button onClick={onClose} className="p-2 hover:bg-slate-800 rounded-xl transition-colors text-slate-400 hover:text-rose-500"><X className="h-5 w-5" /></button>
+        <button onClick={onClose} className="p-2 hover:bg-slate-50 dark:bg-slate-800 rounded-xl transition-colors text-slate-500 dark:text-slate-400 hover:text-rose-500"><X className="h-5 w-5" /></button>
       </div>
       <div className="p-6 overflow-y-auto custom-scrollbar flex-1 bg-[#0f172a] text-white">{children}</div>
     </div>

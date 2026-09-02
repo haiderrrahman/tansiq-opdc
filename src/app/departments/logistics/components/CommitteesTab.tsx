@@ -423,22 +423,22 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
             </div>
         )}
 
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4 print:hidden bg-[#0a0f1c]/60 p-4 rounded-3xl border border-slate-700/50 shadow-md">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4 print:hidden bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-3xl border border-slate-200/50 dark:border-slate-700/50 shadow-md">
            <h3 className="text-xl font-black text-white flex items-center gap-3"><Users className="w-5 h-5 text-cyan-400"/> إدارة اللجان والتقارير</h3>
            <div className="flex flex-wrap gap-2">
               <div className="relative flex items-center">
                   <span className="absolute right-3 text-xs text-slate-400 font-bold pointer-events-none">تحديد فترة:</span>
-                  <input type="month" value={commMonthFilter} onChange={(e)=>setCommMonthFilter(e.target.value)} className="bg-slate-800 border border-slate-600 rounded-xl pl-3 pr-20 py-2 text-sm font-bold text-white focus:outline-none focus:border-cyan-500 w-44" />
+                  <input type="month" value={commMonthFilter} onChange={(e)=>setCommMonthFilter(e.target.value)} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl pl-3 pr-20 py-2 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500 w-44" />
                   {commMonthFilter && <button onClick={()=>setCommMonthFilter('')} className="absolute left-2 text-rose-400 hover:text-rose-300"><X className="w-4 h-4"/></button>}
               </div>
-              <select value={filterStatus} onChange={(e)=>setFilterStatus(e.target.value)} className="bg-slate-800 border border-slate-600 rounded-xl px-3 py-2 text-sm font-bold text-white focus:outline-none focus:border-cyan-500 w-40">
+              <select value={filterStatus} onChange={(e)=>setFilterStatus(e.target.value)} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-3 py-2 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500 w-40">
                   <option value="all">كل الحالات</option>
                   <option value="in-progress">قيد التحقيق</option>
                   <option value="under-approval">قيد المصادقة</option>
                   <option value="completed">منجزة</option>
                   <option value="pending">قيد التحقيق / متأخرة</option>
               </select>
-              <input type="text" placeholder="بحث بالاسم، الجهة، القرار..." value={searchQuery} onChange={(e)=>setSearchQuery(e.target.value)} className="bg-slate-800 border border-slate-600 rounded-xl px-3 py-2 text-sm font-bold text-white focus:outline-none focus:border-cyan-500 w-48 sm:w-auto" />
+              <input type="text" placeholder="بحث بالاسم، الجهة، القرار..." value={searchQuery} onChange={(e)=>setSearchQuery(e.target.value)} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-3 py-2 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500 w-48 sm:w-auto" />
               <button onClick={handleExportExcel} className="px-4 py-2.5 bg-amber-600 text-white rounded-xl font-black text-sm flex items-center gap-2 hover:bg-amber-500 shadow-lg"><Download className="w-4 h-4"/> إكسل</button>
               <button onClick={handlePrint} className="px-4 py-2.5 bg-slate-700 text-white rounded-xl font-black text-sm flex items-center gap-2 hover:bg-slate-600 shadow-lg"><Printer className="w-4 h-4"/> طباعة</button>
               {canEditComms && <button onClick={() => { setEditingItem(null); setCNameInput(''); setCHeadInput(''); setShowCommitteeForm(true); }} className="px-4 py-2.5 bg-cyan-600 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg hover:bg-cyan-500"><Plus className="w-4 h-4"/> لجنة جديدة</button>}
@@ -478,19 +478,19 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
                 <div onClick={() => toggleFilter('completed')} className={`cursor-pointer bg-gradient-to-l from-emerald-500 to-emerald-400 rounded-[2rem] p-5 text-white shadow-lg shadow-emerald-500/30 relative overflow-hidden flex items-center h-32 hover:scale-[1.02] transition-all ${filterStatus === 'completed' ? 'ring-4 ring-emerald-300 ring-offset-2 ring-offset-slate-50' : ''}`}>
                     <div className="flex-1 relative z-10"><h3 className="font-black text-xl mb-1 drop-shadow-md">قضايا منجزة</h3><p className="text-[10px] font-bold opacity-90 leading-tight max-w-[85%]">تم إغلاق ملفات التحقيق واستكمال كافة الإجراءات.</p></div>
-                    <div className="w-14 h-14 bg-white/20 rounded-full flex items-center justify-center flex-shrink-0 relative z-10"><CheckCircle2 className="w-8 h-8 text-white" /></div>
+                    <div className="w-14 h-14 bg-white/20 rounded-full flex items-center justify-center flex-shrink-0 relative z-10"><CheckCircle2 className="w-8 h-8 text-slate-800 dark:text-white" /></div>
                     <div className="absolute -left-2 -bottom-6 text-8xl font-black text-white/20 z-0">{stats.completed}</div>
                 </div>
                 
                 <div onClick={() => toggleFilter('under-approval')} className={`cursor-pointer bg-gradient-to-l from-amber-500 to-amber-400 rounded-[2rem] p-5 text-white shadow-lg shadow-amber-500/30 relative overflow-hidden flex items-center h-32 hover:scale-[1.02] transition-all ${filterStatus === 'under-approval' ? 'ring-4 ring-amber-300 ring-offset-2 ring-offset-slate-50' : ''}`}>
                     <div className="flex-1 relative z-10"><h3 className="font-black text-xl mb-1 drop-shadow-md">قضايا قيد المصادقة</h3><p className="text-[10px] font-bold opacity-90 leading-tight max-w-[85%]">مرحلة تلي رفع التوصيات النهائية إلى الجهات العليا.</p></div>
-                    <div className="w-14 h-14 bg-white/20 rounded-full flex items-center justify-center flex-shrink-0 relative z-10"><FileText className="w-8 h-8 text-white" /></div>
+                    <div className="w-14 h-14 bg-white/20 rounded-full flex items-center justify-center flex-shrink-0 relative z-10"><FileText className="w-8 h-8 text-slate-800 dark:text-white" /></div>
                     <div className="absolute -left-2 -bottom-6 text-8xl font-black text-white/20 z-0">{stats.underApproval}</div>
                 </div>
 
                 <div onClick={() => toggleFilter('pending')} className={`cursor-pointer bg-gradient-to-l from-rose-500 to-rose-400 rounded-[2rem] p-5 text-white shadow-lg shadow-rose-500/30 relative overflow-hidden flex items-center h-32 hover:scale-[1.02] transition-all ${filterStatus === 'pending' ? 'ring-4 ring-rose-300 ring-offset-2 ring-offset-slate-50' : ''}`}>
                     <div className="flex-1 relative z-10"><h3 className="font-black text-xl mb-1 drop-shadow-md">قضايا قيد التحقيق/متأخرة</h3><p className="text-[10px] font-bold opacity-90 leading-tight max-w-[85%]">تشمل اللجان التي لا تزال في طور جمع الأدلة.</p></div>
-                    <div className="w-14 h-14 bg-white/20 rounded-full flex items-center justify-center flex-shrink-0 relative z-10"><Search className="w-8 h-8 text-white" /></div>
+                    <div className="w-14 h-14 bg-white/20 rounded-full flex items-center justify-center flex-shrink-0 relative z-10"><Search className="w-8 h-8 text-slate-800 dark:text-white" /></div>
                     <div className="absolute -left-2 -bottom-6 text-8xl font-black text-white/20 z-0">{stats.inProgress + stats.delayed}</div>
                 </div>
             </div>
@@ -550,19 +550,19 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
             <h3 className="text-lg font-bold">الموقف التفصيلي للجان (التحقيقية والدائمية) {commMonthFilter ? `- ${commMonthFilter}` : ''}</h3>
         </div>
 
-        <div className="print-wrapper overflow-x-auto custom-scrollbar bg-[#0a0f1c]/80 rounded-[2rem] border border-slate-600/60 print:border-none shadow-2xl print:shadow-none print:bg-white print:overflow-visible">
+        <div className="print-wrapper overflow-x-auto custom-scrollbar bg-white/80 dark:bg-[#0a0f1c]/80 rounded-[2rem] border border-slate-300/60 dark:border-slate-600/60 print:border-none shadow-2xl print:shadow-none print:bg-white print:overflow-visible">
            <table className="w-full text-center text-sm print-com-table min-w-[1600px] print:min-w-0">
-              <thead><tr className="bg-slate-900 text-white print:bg-gray-200 print:text-black">
-                 <th className="p-3 border border-slate-700 col-1">ت</th>
-                 <th className="p-3 border border-slate-700 col-2">رقم الامر الاداري<br/>بتشكيل اللجنة وتاريخه</th>
-                 <th className="p-3 border border-slate-700 col-3">رئيس اللجنة ومقر عمله</th>
-                 <th className="p-3 border border-slate-700 col-4">دائمية/تحقيقية</th>
-                 <th className="p-3 border border-slate-700 col-5">القضايا</th>
-                 <th className="p-3 border border-slate-700 col-6">رقم وتاريخ الامر<br/>الاداري للقضايا</th>
-                 <th className="p-3 border border-slate-700 col-7">اخر الاجراءات</th>
-                 <th className="p-3 border border-slate-700 col-8">منجز/ قيد التحقيق</th>
-                 <th className="p-3 border border-slate-700 col-9">الملاحظات</th>
-                 <th className="p-3 border border-slate-700 print:hidden">إدارة</th>
+              <thead><tr className="bg-white dark:bg-slate-900 text-slate-800 dark:text-white print:bg-gray-200 print:text-black">
+                 <th className="p-3 border border-slate-200 dark:border-slate-700 col-1">ت</th>
+                 <th className="p-3 border border-slate-200 dark:border-slate-700 col-2">رقم الامر الاداري<br/>بتشكيل اللجنة وتاريخه</th>
+                 <th className="p-3 border border-slate-200 dark:border-slate-700 col-3">رئيس اللجنة ومقر عمله</th>
+                 <th className="p-3 border border-slate-200 dark:border-slate-700 col-4">دائمية/تحقيقية</th>
+                 <th className="p-3 border border-slate-200 dark:border-slate-700 col-5">القضايا</th>
+                 <th className="p-3 border border-slate-200 dark:border-slate-700 col-6">رقم وتاريخ الامر<br/>الاداري للقضايا</th>
+                 <th className="p-3 border border-slate-200 dark:border-slate-700 col-7">اخر الاجراءات</th>
+                 <th className="p-3 border border-slate-200 dark:border-slate-700 col-8">منجز/ قيد التحقيق</th>
+                 <th className="p-3 border border-slate-200 dark:border-slate-700 col-9">الملاحظات</th>
+                 <th className="p-3 border border-slate-200 dark:border-slate-700 print:hidden">إدارة</th>
               </tr></thead>
               
               <tbody className="font-bold text-slate-300 divide-y divide-slate-700/50 print:hidden">
@@ -574,28 +574,28 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
                      
                      return (
                         <tr key={c.id} className={`${rowColor} transition-colors group cursor-default`} title={`الملاحظات: ${c.description || 'لا توجد'}`}>
-                           <td className="p-3 border border-slate-700/50">{absoluteIndex}</td>
-                           <td className="p-3 border border-slate-700/50">{c.adminOrderNumber}<br/><span className="text-xs text-slate-500">في {formatDateSafe(c.adminOrderDate)}</span></td>
-                           <td className="p-3 border border-slate-700/50 text-cyan-300">{c.headName}<br/><span className="text-xs text-slate-400">/ {c.workplace}</span></td>
-                           <td className="p-3 border border-slate-700/50 text-[11px] leading-relaxed whitespace-pre-wrap">
+                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50">{absoluteIndex}</td>
+                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50">{c.adminOrderNumber}<br/><span className="text-xs text-slate-500">في {formatDateSafe(c.adminOrderDate)}</span></td>
+                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 text-cyan-300">{c.headName}<br/><span className="text-xs text-slate-400">/ {c.workplace}</span></td>
+                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 text-[11px] leading-relaxed whitespace-pre-wrap">
                                {c.type === 'دائمية' ? c.name : c.type}
                                {effStatus === 'delayed' && <div className="mt-1"><span className="bg-rose-600 text-white px-2 py-0.5 rounded-full text-[9px] font-black animate-pulse shadow-[0_0_8px_rgba(225,29,72,0.6)]">تجاوزت المدة القانونية!</span></div>}
                            </td>
-                           <td className="p-3 border border-slate-700/50 text-right whitespace-pre-wrap text-[11px] leading-[1.8]">{c.latestAction?.issues || '-'}</td>
-                           <td className="p-3 border border-slate-700/50 text-[11px] whitespace-pre-wrap">{c.latestAction?.issueAdminOrder || '-'}</td>
-                           <td className="p-3 border border-slate-700/50 text-right whitespace-pre-wrap text-[11px] leading-[1.8] text-emerald-300">
+                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 text-right whitespace-pre-wrap text-[11px] leading-[1.8]">{c.latestAction?.issues || '-'}</td>
+                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 text-[11px] whitespace-pre-wrap">{c.latestAction?.issueAdminOrder || '-'}</td>
+                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 text-right whitespace-pre-wrap text-[11px] leading-[1.8] text-emerald-300">
                                {c.latestAction?.latestActions || '-'}
                                {needsAlert && <div className="mt-2 inline-block px-2 py-0.5 bg-rose-500/20 text-rose-400 border border-rose-500/30 rounded text-[9px] font-black animate-pulse">مضت 5 أيام دون إجراء!</div>}
                            </td>
-                           <td className="p-3 border border-slate-700/50">
+                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50">
                                <span className={`text-[11px] font-black ${effStatus === 'completed' ? 'text-emerald-400' : effStatus === 'delayed' ? 'text-rose-400' : effStatus === 'under-approval' ? 'text-blue-400' : 'text-amber-400'}`}>
                                  {effStatus === 'completed' ? 'منجز' : effStatus === 'delayed' ? 'متأخر' : effStatus === 'under-approval' ? 'قيد المصادقة' : 'قيد التحقيق'}
                                </span>
                            </td>
-                           <td className="p-3 border border-slate-700/50 text-[10px] whitespace-pre-wrap text-slate-400">
+                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 text-[10px] whitespace-pre-wrap text-slate-400">
                                {c.description ? (c.description.length > 30 ? c.description.substring(0,30) + '...' : c.description) : '-'}
                            </td>
-                           <td className="p-3 border border-slate-700/50 print:hidden">
+                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 print:hidden">
                                <div className="flex flex-col gap-2">
                                   <button onClick={() => setSelectedCommittee(c)} className="p-1.5 bg-indigo-500/20 text-indigo-400 rounded hover:bg-indigo-600 hover:text-white text-xs relative border border-indigo-500/30 transition-all flex justify-center items-center gap-1">
                                       الجلسات <span className="bg-indigo-600 text-white rounded-full w-4 h-4 flex items-center justify-center text-[9px]">{actionsCount[c.id] || 0}</span>
@@ -614,21 +614,21 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
                      const rowColor = effStatus === 'delayed' ? 'print:bg-red-50' : 'print:bg-white';
                      return (
                         <tr key={`print-${c.id}`} className={rowColor}>
-                           <td className="p-3 border border-slate-700/50 print:border-black">{i+1}</td>
-                           <td className="p-3 border border-slate-700/50 print:border-black">{c.adminOrderNumber}<br/><span className="text-xs print:text-black">في {formatDateSafe(c.adminOrderDate)}</span></td>
-                           <td className="p-3 border border-slate-700/50 print:border-black print:text-black">{c.headName}<br/><span className="text-xs print:text-black">/ {c.workplace}</span></td>
-                           <td className="p-3 border border-slate-700/50 print:border-black text-[11px] leading-relaxed whitespace-pre-wrap">
+                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 print:border-black">{i+1}</td>
+                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 print:border-black">{c.adminOrderNumber}<br/><span className="text-xs print:text-black">في {formatDateSafe(c.adminOrderDate)}</span></td>
+                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 print:border-black print:text-black">{c.headName}<br/><span className="text-xs print:text-black">/ {c.workplace}</span></td>
+                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 print:border-black text-[11px] leading-relaxed whitespace-pre-wrap">
                                {c.type === 'دائمية' ? c.name : c.type}
                                {effStatus === 'delayed' && <div className="mt-1"><span className="text-rose-700 text-[9px] font-black">متأخرة!</span></div>}
                            </td>
-                           <td className="p-3 border border-slate-700/50 print:border-black text-right whitespace-pre-wrap text-[11px] leading-[1.8]">{c.latestAction?.issues || '-'}</td>
-                           <td className="p-3 border border-slate-700/50 print:border-black text-[11px] whitespace-pre-wrap">{c.latestAction?.issueAdminOrder || '-'}</td>
-                           <td className="p-3 border border-slate-700/50 print:border-black text-right whitespace-pre-wrap text-[11px] leading-[1.8] print:text-black">{c.latestAction?.latestActions || '-'}</td>
-                           <td className="p-3 border border-slate-700/50 print:border-black">
+                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 print:border-black text-right whitespace-pre-wrap text-[11px] leading-[1.8]">{c.latestAction?.issues || '-'}</td>
+                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 print:border-black text-[11px] whitespace-pre-wrap">{c.latestAction?.issueAdminOrder || '-'}</td>
+                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 print:border-black text-right whitespace-pre-wrap text-[11px] leading-[1.8] print:text-black">{c.latestAction?.latestActions || '-'}</td>
+                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 print:border-black">
                                <span className={`text-[11px] font-black ${effStatus === 'completed' ? 'print:text-emerald-700' : effStatus === 'delayed' ? 'print:text-rose-700' : effStatus === 'under-approval' ? 'print:text-blue-700' : 'print:text-amber-700'}`}>{effStatus === 'completed' ? 'منجز' : effStatus === 'delayed' ? 'متأخر' : effStatus === 'under-approval' ? 'قيد المصادقة' : 'قيد التحقيق'}</span>
                            </td>
-                           <td className="p-3 border border-slate-700/50 print:border-black text-[10px] whitespace-pre-wrap">{c.description || '-'}</td>
-                           <td className="p-3 border border-slate-700/50 print:hidden"></td>
+                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 print:border-black text-[10px] whitespace-pre-wrap">{c.description || '-'}</td>
+                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 print:hidden"></td>
                         </tr>
                      )
                  })}
@@ -637,18 +637,18 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
         </div>
 
         {filteredCommittees.length > 0 && (
-            <div className="flex flex-col sm:flex-row justify-between items-center mt-4 print:hidden bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-700/50 gap-4">
+            <div className="flex flex-col sm:flex-row justify-between items-center mt-4 print:hidden bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50 gap-4">
                 <div className="flex items-center gap-3">
                     <span className="text-sm font-bold text-slate-400">عرض:</span>
-                    <select value={rowsPerPage} onChange={(e) => setRowsPerPage(Number(e.target.value))} className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm font-bold text-white outline-none focus:border-cyan-500">
+                    <select value={rowsPerPage} onChange={(e) => setRowsPerPage(Number(e.target.value))} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-1.5 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500">
                         <option value={10}>10</option><option value={30}>30</option><option value={50}>50</option><option value={100}>100</option>
                     </select>
                     <span className="text-sm font-bold text-slate-400">من أصل {filteredCommittees.length} سجل</span>
                 </div>
                 <div className="flex items-center gap-4">
-                    <button onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1} className="p-2 rounded-lg border border-slate-600 disabled:opacity-50 hover:bg-slate-700 text-white transition-colors"><ChevronRight className="w-5 h-5" /></button>
+                    <button onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1} className="p-2 rounded-lg border border-slate-300 dark:border-slate-600 disabled:opacity-50 hover:bg-slate-700 text-white transition-colors"><ChevronRight className="w-5 h-5" /></button>
                     <span className="text-sm font-bold text-slate-300">صفحة <span className="text-cyan-400">{currentPage}</span> من {totalPages}</span>
-                    <button onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages} className="p-2 rounded-lg border border-slate-600 disabled:opacity-50 hover:bg-slate-700 text-white transition-colors"><ChevronLeft className="w-5 h-5" /></button>
+                    <button onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages} className="p-2 rounded-lg border border-slate-300 dark:border-slate-600 disabled:opacity-50 hover:bg-slate-700 text-white transition-colors"><ChevronLeft className="w-5 h-5" /></button>
                 </div>
             </div>
         )}
@@ -695,7 +695,7 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
       </>
       ) : (
          <div className="space-y-6 animate-in fade-in">
-            <div className="flex justify-between items-center bg-[#0a0f1c]/80 p-4 rounded-2xl border border-slate-600/60 print:hidden">
+            <div className="flex justify-between items-center bg-white/80 dark:bg-[#0a0f1c]/80 p-4 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 print:hidden">
                <h3 className="text-xl font-black text-cyan-400">جلسات لجنة: {selectedCommittee.name}</h3>
                <div className="flex gap-2">
                   {canEditComms && <button onClick={() => { setShowActionForm(true); }} className="px-4 py-2 bg-emerald-600 text-white rounded-xl font-bold text-sm hover:bg-emerald-500">إضافة جلسة/إجراء</button>}
@@ -704,12 +704,12 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
             </div>
             <div className="space-y-4 print:hidden">
                {actions.length === 0 ? <p className="text-center text-slate-500 p-6">لا توجد جلسات مسجلة.</p> : actions.map((act: any) => (
-                  <div key={act.id} className="bg-[#0a0f1c]/60 p-6 rounded-2xl border border-slate-600/60 relative">
+                  <div key={act.id} className="bg-white/60 dark:bg-[#0a0f1c]/60 p-6 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 relative">
                      {canEditComms && <button onClick={async () => { if(window.confirm('حذف الجلسة؟')) await deleteDoc(doc(db, `committees/${selectedCommittee.id}/actions`, act.id)); }} className="absolute top-4 left-4 p-2 bg-rose-500/20 text-rose-400 rounded-lg"><Trash2 className="w-4 h-4"/></button>}
                      <h4 className="text-cyan-400 font-bold mb-2">الأمر: {act.issueAdminOrder}</h4>
                      <p className="text-sm text-slate-300 whitespace-pre-wrap mb-4"><span className="text-slate-500">القضايا:</span><br/>{act.issues}</p>
-                     <p className="text-sm text-emerald-300 whitespace-pre-wrap border-t border-slate-700 pt-4"><span className="text-slate-500">آخر الإجراءات:</span><br/>{act.latestActions}</p>
-                     <div className="mt-4 flex justify-between text-xs font-bold text-slate-400 border-t border-slate-700/50 pt-3">
+                     <p className="text-sm text-emerald-300 whitespace-pre-wrap border-t border-slate-200 dark:border-slate-700 pt-4"><span className="text-slate-500">آخر الإجراءات:</span><br/>{act.latestActions}</p>
+                     <div className="mt-4 flex justify-between text-xs font-bold text-slate-400 border-t border-slate-200/50 dark:border-slate-700/50 pt-3">
                          <div className="flex items-center gap-2">
                              <span className="text-amber-400">الحالة: {act.investigationStatus}</span>
                              <span className="text-slate-500 hidden sm:inline">|</span>
@@ -757,22 +757,22 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="md:col-span-2">
                      <label className="text-xs text-slate-400 mb-1 block">موضوع اللجنة / اسمها (دائمية) </label>
-                     <input type="text" name="c_name" list={cNameInput.length > 0 ? "comm-names" : undefined} autoComplete="off" value={cNameInput} onChange={(e)=>setCNameInput(e.target.value)} required className="w-full h-12 bg-slate-900 border border-slate-700 rounded-xl px-4 text-white font-bold outline-none focus:border-cyan-500" />
+                     <input type="text" name="c_name" list={cNameInput.length > 0 ? "comm-names" : undefined} autoComplete="off" value={cNameInput} onChange={(e)=>setCNameInput(e.target.value)} required className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500" />
                   </div>
                   <div>
                      <label className="text-xs text-slate-400 mb-1 block">رئيس اللجنة</label>
-                     <input type="text" name="headName" list={cHeadInput.length > 0 ? "comm-heads" : undefined} autoComplete="off" value={cHeadInput} onChange={(e)=>setCHeadInput(e.target.value)} required className="w-full h-12 bg-slate-900 border border-slate-700 rounded-xl px-4 text-white font-bold outline-none focus:border-cyan-500" />
+                     <input type="text" name="headName" list={cHeadInput.length > 0 ? "comm-heads" : undefined} autoComplete="off" value={cHeadInput} onChange={(e)=>setCHeadInput(e.target.value)} required className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500" />
                   </div>
                   <div>
                      <label className="text-xs text-slate-400 mb-1 block">مقر العمل</label>
-                     <select name="workplace" required defaultValue={editingItem?.workplace||""} className="w-full h-12 bg-slate-900 border border-slate-700 rounded-xl px-4 text-white font-bold outline-none focus:border-cyan-500">
+                     <select name="workplace" required defaultValue={editingItem?.workplace||""} className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500">
                         <option value="" disabled>-- اختر مقر العمل --</option>
                         {DEPARTMENTS.map((d: string, i: number) => <option key={i} value={d}>{d}</option>)}
                      </select>
                   </div>
                   <div>
                      <label className="text-xs text-slate-400 mb-1 block">نوع اللجنة</label>
-                     <select name="type" required defaultValue={editingItem?.type||""} className="w-full h-12 bg-slate-900 border border-slate-700 rounded-xl px-4 text-white font-bold outline-none focus:border-cyan-500">
+                     <select name="type" required defaultValue={editingItem?.type||""} className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500">
                         <option value="" disabled>-- اختر --</option>
                         <option value="تحقيقية">تحقيقية</option>
                         <option value="دائمية">دائمية</option>
@@ -780,41 +780,41 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
                   </div>
                   <div>
                      <label className="text-xs text-slate-400 mb-1 block">رقم الأمر الإداري بتشكيل اللجنة</label>
-                     <input type="text" name="adminOrderNumber" required defaultValue={editingItem?.adminOrderNumber||''} className="w-full h-12 bg-slate-900 border border-slate-700 rounded-xl px-4 text-white font-bold outline-none focus:border-cyan-500" />
+                     <input type="text" name="adminOrderNumber" required defaultValue={editingItem?.adminOrderNumber||''} className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500" />
                   </div>
                   <div>
                      <label className="text-xs text-slate-400 mb-1 block">تاريخ الأمر الإداري</label>
-                     <input type="date" name="adminOrderDate" required defaultValue={editingItem?.adminOrderDate||getTodaySafe()} className="w-full h-12 bg-slate-900 border border-slate-700 rounded-xl px-4 text-slate-300 font-bold outline-none focus:border-cyan-500" />
+                     <input type="date" name="adminOrderDate" required defaultValue={editingItem?.adminOrderDate||getTodaySafe()} className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-600 dark:text-slate-300 font-bold outline-none focus:border-cyan-500" />
                   </div>
                   <div>
                      <label className="text-xs text-slate-400 mb-1 block">مدة اللجنة (بالأشهر)</label>
-                     <select name="duration" required defaultValue={editingItem?.duration||""} className="w-full h-12 bg-slate-900 border border-slate-700 rounded-xl px-4 text-white font-bold outline-none focus:border-cyan-500">
+                     <select name="duration" required defaultValue={editingItem?.duration||""} className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500">
                         <option value="" disabled>-- اختر المدة --</option>
                         <option value="1">شهر</option><option value="2">شهرين</option><option value="3">3 اشهر</option><option value="6">6 اشهر</option><option value="12">سنة</option>
                      </select>
                   </div>
                   <div className="md:col-span-2">
                      <label className="text-xs text-slate-400 mb-1 block">الحالة</label>
-                     <select name="status" required defaultValue={editingItem?.status||""} className="w-full h-12 bg-slate-900 border border-slate-700 rounded-xl px-4 text-white font-bold outline-none focus:border-cyan-500">
+                     <select name="status" required defaultValue={editingItem?.status||""} className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500">
                         <option value="" disabled>-- اختر --</option>
                         <option value="in-progress">قيد التحقيق</option><option value="under-approval">قيد المصادقة</option><option value="completed">منجزة</option><option value="delayed">متأخرة</option>
                      </select>
                   </div>
                   <div className="md:col-span-2">
                      <label className="text-xs text-slate-400 mb-1 block">القضايا</label>
-                     <textarea name="issues" required defaultValue={editingItem?.latestAction?.issues||''} rows={3} className="w-full bg-slate-900 border border-slate-700 rounded-xl p-4 text-white font-bold outline-none focus:border-cyan-500"></textarea>
+                     <textarea name="issues" required defaultValue={editingItem?.latestAction?.issues||''} rows={3} className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500"></textarea>
                   </div>
                   <div className="md:col-span-2">
                      <label className="text-xs text-slate-400 mb-1 block">رقم وتاريخ الأمر الإداري للقضايا</label>
-                     <input type="text" name="issueAdminOrder" defaultValue={editingItem?.latestAction?.issueAdminOrder||''} className="w-full h-12 bg-slate-900 border border-slate-700 rounded-xl px-4 text-white font-bold outline-none focus:border-cyan-500" />
+                     <input type="text" name="issueAdminOrder" defaultValue={editingItem?.latestAction?.issueAdminOrder||''} className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500" />
                   </div>
                   <div className="md:col-span-2">
                      <label className="text-xs text-slate-400 mb-1 block">آخر الإجراءات</label>
-                     <textarea name="latestActions" required defaultValue={editingItem?.latestAction?.latestActions||''} rows={3} className="w-full bg-slate-900 border border-slate-700 rounded-xl p-4 text-white font-bold outline-none focus:border-cyan-500"></textarea>
+                     <textarea name="latestActions" required defaultValue={editingItem?.latestAction?.latestActions||''} rows={3} className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500"></textarea>
                   </div>
                   <div className="md:col-span-2">
                      <label className="text-xs text-slate-400 mb-1 block">ملاحظات عامة</label>
-                     <textarea name="description" defaultValue={editingItem?.description||''} rows={2} className="w-full bg-slate-900 border border-slate-700 rounded-xl p-4 text-white font-bold outline-none focus:border-cyan-500"></textarea>
+                     <textarea name="description" defaultValue={editingItem?.description||''} rows={2} className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500"></textarea>
                   </div>
                </div>
             </BasicModal>
@@ -837,10 +837,10 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
                showToast('تمت إضافة الجلسة بنجاح', 'success');
             }}>
                <div className="space-y-4">
-                  <div><label className="text-xs text-slate-400 mb-1 block">القضايا</label><textarea name="issues" required rows={3} className="w-full bg-slate-900 border border-slate-700 rounded-xl p-4 text-white font-bold outline-none focus:border-cyan-500"></textarea></div>
-                  <div><label className="text-xs text-slate-400 mb-1 block">أمر القضايا</label><input type="text" name="issueAdminOrder" required className="w-full h-12 bg-slate-900 border border-slate-700 rounded-xl px-4 text-white font-bold outline-none focus:border-cyan-500" /></div>
-                  <div><label className="text-xs text-slate-400 mb-1 block">آخر الإجراءات</label><textarea name="latestActions" required rows={3} className="w-full bg-slate-900 border border-slate-700 rounded-xl p-4 text-white font-bold outline-none focus:border-cyan-500"></textarea></div>
-                  <div><label className="text-xs text-slate-400 mb-1 block">حالة التحقيق</label><select name="investigationStatus" required defaultValue="" className="w-full h-12 bg-slate-900 border border-slate-700 rounded-xl px-4 text-white font-bold outline-none focus:border-cyan-500"><option value="قيد التحقيق">قيد التحقيق</option><option value="under-approval">قيد المصادقة</option><option value="منجزة">منجزة</option></select></div>
+                  <div><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">القضايا</label><textarea name="issues" required rows={3} className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500"></textarea></div>
+                  <div><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">أمر القضايا</label><input type="text" name="issueAdminOrder" required className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500" /></div>
+                  <div><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">آخر الإجراءات</label><textarea name="latestActions" required rows={3} className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500"></textarea></div>
+                  <div><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">حالة التحقيق</label><select name="investigationStatus" required defaultValue="" className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500"><option value="قيد التحقيق">قيد التحقيق</option><option value="under-approval">قيد المصادقة</option><option value="منجزة">منجزة</option></select></div>
                </div>
             </BasicModal>
          )}
@@ -852,15 +852,15 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
 function BasicModal({ title, icon, color='cyan', onClose, onSubmit, children }: any) {
    return (
       <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in print:hidden">
-         <div className="bg-slate-800/90 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-4xl overflow-hidden border border-slate-600/60 flex flex-col max-h-[90vh]">
-            <div className="px-6 py-4 border-b border-slate-700/50 bg-[#0a0f1c]/40 flex justify-between items-center flex-shrink-0">
+         <div className="bg-slate-50/90 dark:bg-slate-800/90 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-4xl overflow-hidden border border-slate-300/60 dark:border-slate-600/60 flex flex-col max-h-[90vh]">
+            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 bg-white/40 dark:bg-[#0a0f1c]/40 flex justify-between items-center flex-shrink-0">
                <h3 className="text-xl font-black text-white flex items-center gap-2">{icon} {title}</h3>
                <button type="button" onClick={onClose} className="text-slate-400 hover:text-rose-400 p-2 hover:bg-slate-700 rounded-xl transition-all"><X className="w-5 h-5" /></button>
             </div>
             <form onSubmit={onSubmit} className="p-6 overflow-y-auto custom-scrollbar flex-1">
                {children}
-               <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-slate-700/50">
-                  <button type="button" onClick={onClose} className="px-6 py-3 text-slate-300 font-bold border border-slate-600 rounded-xl hover:bg-slate-700 transition-all">إلغاء</button>
+               <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-slate-200/50 dark:border-slate-700/50">
+                  <button type="button" onClick={onClose} className="px-6 py-3 text-slate-300 font-bold border border-slate-300 dark:border-slate-600 rounded-xl hover:bg-slate-700 transition-all">إلغاء</button>
                   <button type="submit" className={`px-8 py-3 bg-${color}-600 text-white font-black rounded-xl shadow-lg hover:bg-${color}-500 transition-all`}>حفظ البيانات</button>
                </div>
             </form>

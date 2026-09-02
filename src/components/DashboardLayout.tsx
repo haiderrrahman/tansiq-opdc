@@ -57,7 +57,13 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
       const savedTheme = localStorage.getItem('opdc_theme');
-      if (savedTheme) setTheme(savedTheme);
+      if (savedTheme) {
+        setTheme(savedTheme);
+        if (savedTheme === 'dark') document.documentElement.classList.add('dark');
+        else document.documentElement.classList.remove('dark');
+      } else {
+        document.documentElement.classList.add('dark');
+      }
   }, []);
 
   useEffect(() => {
@@ -113,6 +119,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       const newTheme = theme === 'dark' ? 'light' : 'dark';
       setTheme(newTheme);
       localStorage.setItem('opdc_theme', newTheme);
+      if (newTheme === 'dark') document.documentElement.classList.add('dark');
+      else document.documentElement.classList.remove('dark');
       window.dispatchEvent(new Event('themeChange'));
   };
 
@@ -425,7 +433,7 @@ function AccountSettingsModal({ user, displayFullName, displayPhoto, onClose, th
            <div className={`flex flex-col items-center gap-3 border-b pb-6 ${theme === 'dark' ? 'border-slate-800' : 'border-slate-200'}`}>
               <div className={`h-24 w-24 rounded-full border-4 shadow-lg flex items-center justify-center overflow-hidden relative group ${theme === 'dark' ? 'border-cyan-500/30' : 'border-cyan-600/30'}`}>
                  {photoUrl ? <img src={photoUrl} className="w-full h-full object-cover" alt="Profile" /> : <UserCircle className="w-full h-full text-slate-400" />}
-                 <div className="absolute inset-0 bg-slate-900/60 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer" onClick={() => fileInputRef.current?.click()}><UploadCloud className="w-8 h-8 text-white"/></div>
+                 <div className="absolute inset-0 bg-white/60 dark:bg-slate-900/60 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer" onClick={() => fileInputRef.current?.click()}><UploadCloud className="w-8 h-8 text-slate-800 dark:text-white"/></div>
               </div>
               <input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={(e:any) => processFileUpload(e, setPhotoUrl)} />
            </div>

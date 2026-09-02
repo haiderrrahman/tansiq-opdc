@@ -356,9 +356,9 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     <div className="space-y-6 animate-in fade-in duration-200" dir="rtl">
       {toast && <div className={`fixed top-4 left-1/2 -translate-x-1/2 z-[300] px-6 py-3 rounded-xl shadow-2xl font-bold flex items-center gap-3 ${toast.type === 'success' ? 'bg-emerald-500 text-white' : 'bg-rose-500 text-white'}`}>{toast.type === 'success' ? <CheckCircle2 className="w-5 h-5"/> : <AlertCircle className="w-5 h-5"/>}{toast.message}</div>}
 
-      <div className="no-print bg-slate-900/60 border border-slate-700 rounded-[2rem] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="no-print bg-white/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-[2rem] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <button type="button" onClick={onBack} className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-black flex items-center gap-2"><ArrowRight className="w-5 h-5"/>رجوع</button>
+          <button type="button" onClick={onBack} className="px-4 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-slate-700 text-slate-800 dark:text-white font-black flex items-center gap-2"><ArrowRight className="w-5 h-5"/>رجوع</button>
           <div>
             <h3 className="text-lg lg:text-xl font-black text-white flex items-center gap-2 leading-8"><FileText className="w-5 h-5 text-cyan-400 shrink-0"/>{officialReportTitle}</h3>
             <p className="text-xs font-bold text-cyan-300 mt-1">{divisionLabel} — {periodLabel}</p>
@@ -366,8 +366,8 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <input type="month" value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)} className="bg-slate-800 border border-slate-600 rounded-xl px-4 py-2.5 text-sm font-bold text-white" />
-          {isWeekly && <select value={selectedWeek} onChange={(e) => setSelectedWeek(Number(e.target.value))} className="bg-slate-800 border border-slate-600 rounded-xl px-4 py-2.5 text-sm font-bold text-white">{[1,2,3,4].map((w) => { const r = getWeekRange(selectedMonth, w); return <option key={w} value={w}>{r.label}</option>; })}</select>}
+          <input type="month" value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-800 dark:text-white" />
+          {isWeekly && <select value={selectedWeek} onChange={(e) => setSelectedWeek(Number(e.target.value))} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-800 dark:text-white">{[1,2,3,4].map((w) => { const r = getWeekRange(selectedMonth, w); return <option key={w} value={w}>{r.label}</option>; })}</select>}
           <button type="button" onClick={handleSavePdf} className="px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-black flex items-center gap-2"><Printer className="w-4 h-4"/>طباعة</button>
           <button type="button" onClick={handleSavePdf} className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black flex items-center gap-2"><FileText className="w-4 h-4"/>حفظ PDF</button>
           <button type="button" onClick={() => exportXls(false)} className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black flex items-center gap-2"><Download className="w-4 h-4"/>حفظ Excel</button>
@@ -376,13 +376,13 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         </div>
       </div>
 
-      {!!totals.length && <div className="grid grid-cols-2 md:grid-cols-4 gap-3 no-print">{totals.slice(0,8).map((t) => <div key={t.key} className="rounded-2xl bg-slate-900/60 border border-slate-700 p-4"><p className="text-xs font-bold text-slate-400">{t.label}</p><p className="text-2xl font-black text-cyan-300 mt-1">{t.value.toLocaleString()}</p></div>)}</div>}
+      {!!totals.length && <div className="grid grid-cols-2 md:grid-cols-4 gap-3 no-print">{totals.slice(0,8).map((t) => <div key={t.key} className="rounded-2xl bg-white/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 p-4"><p className="text-xs font-bold text-slate-500 dark:text-slate-400">{t.label}</p><p className="text-2xl font-black text-cyan-300 mt-1">{t.value.toLocaleString()}</p></div>)}</div>}
 
-      <div className="bg-slate-900/60 border border-slate-700 rounded-[2rem] overflow-hidden shadow-xl">
-        <div className="p-5 text-center border-b border-slate-700"><h2 className="text-2xl font-black text-white leading-10">{officialReportTitle}</h2><p className="font-bold text-cyan-300 mt-2">{divisionLabel} — {periodLabel}</p></div>
+      <div className="bg-white/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-[2rem] overflow-hidden shadow-xl">
+        <div className="p-5 text-center border-b border-slate-200 dark:border-slate-700"><h2 className="text-2xl font-black text-white leading-10">{officialReportTitle}</h2><p className="font-bold text-cyan-300 mt-2">{divisionLabel} — {periodLabel}</p></div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1100px] text-center text-sm">
-            <thead><tr className="bg-slate-800 text-cyan-300"><th className="border border-slate-700 p-3">ت</th>{fields.map((f) => <th key={f.name} className="border border-slate-700 p-3">{f.label}</th>)}{canEdit && <th className="border border-slate-700 p-3 no-print">إجراءات</th>}</tr></thead>
+            <thead><tr className="bg-slate-50 dark:bg-slate-800 text-cyan-300"><th className="border border-slate-200 dark:border-slate-700 p-3">ت</th>{fields.map((f) => <th key={f.name} className="border border-slate-200 dark:border-slate-700 p-3">{f.label}</th>)}{canEdit && <th className="border border-slate-200 dark:border-slate-700 p-3 no-print">إجراءات</th>}</tr></thead>
             <tbody>
               {(() => {
                 if (rows.length === 0) {
@@ -412,18 +412,18 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                       const idx = globalIndex++;
 
                       return (
-                        <tr key={row.id || `${groupIndex}-${rowIndex}`} className="odd:bg-slate-950/30 hover:bg-slate-800/50">
-                          <td className="border border-slate-700 p-2 font-bold text-white align-middle">{idx}</td>
+                        <tr key={row.id || `${groupIndex}-${rowIndex}`} className="odd:bg-slate-950/30 hover:bg-slate-50/50 dark:bg-slate-800/50">
+                          <td className="border border-slate-200 dark:border-slate-700 p-2 font-bold text-white align-middle">{idx}</td>
                           {fields.map((f) => {
                             const mergeableKeys = ['branch', 'gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
                             if (mergeableKeys.includes(f.name)) {
                               if (!isFirst) return null;
-                              return <td key={f.name} rowSpan={rowSpan} className="border border-slate-700 p-2 text-cyan-300 font-bold whitespace-pre-wrap align-middle">{String(row[f.name] ?? '-')}</td>;
+                              return <td key={f.name} rowSpan={rowSpan} className="border border-slate-200 dark:border-slate-700 p-2 text-cyan-300 font-bold whitespace-pre-wrap align-middle">{String(row[f.name] ?? '-')}</td>;
                             }
-                            return <td key={f.name} className="border border-slate-700 p-2 text-slate-200 whitespace-pre-wrap">{String(row[f.name] ?? '-')}</td>;
+                            return <td key={f.name} className="border border-slate-200 dark:border-slate-700 p-2 text-slate-200 whitespace-pre-wrap">{String(row[f.name] ?? '-')}</td>;
                           })}
                           {canEdit && (
-                            <td className="border border-slate-700 p-2 no-print">
+                            <td className="border border-slate-200 dark:border-slate-700 p-2 no-print">
                               <div className="flex justify-center gap-2">
                                 <button type="button" onClick={() => { setEditingItem(row); setShowForm(true); }} className="p-2 rounded-lg bg-blue-600 text-white"><Save className="w-4 h-4"/></button>
                                 <button type="button" onClick={() => handleDelete(row.id)} className="p-2 rounded-lg bg-rose-600 text-white"><Trash2 className="w-4 h-4"/></button>
@@ -550,18 +550,18 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                     const idx = globalIndex++;
 
                     return (
-                      <tr key={row.id || `${groupIndex}-${rowIndex}`} className={`odd:bg-slate-950/30 hover:bg-slate-800/50 ${isSumRow ? 'bg-amber-900/20 font-black' : ''}`}>
-                        <td className="border border-slate-700 p-2 font-bold text-white align-middle">{idx}</td>
+                      <tr key={row.id || `${groupIndex}-${rowIndex}`} className={`odd:bg-slate-950/30 hover:bg-slate-50/50 dark:bg-slate-800/50 ${isSumRow ? 'bg-amber-900/20 font-black' : ''}`}>
+                        <td className="border border-slate-200 dark:border-slate-700 p-2 font-bold text-white align-middle">{idx}</td>
                         {fields.map((f) => {
                           const isBranchLevel = branchLevelFields.includes(f.name);
                           if (isBranchLevel) {
                             if (!isFirst) return null; // Skip rendering cell for spanned row
-                            return <td key={f.name} rowSpan={rowSpan} className="border border-slate-700 p-2 text-slate-200 whitespace-pre-wrap align-middle">{String(row[f.name] ?? '-')}</td>;
+                            return <td key={f.name} rowSpan={rowSpan} className="border border-slate-200 dark:border-slate-700 p-2 text-slate-200 whitespace-pre-wrap align-middle">{String(row[f.name] ?? '-')}</td>;
                           }
-                          return <td key={f.name} className="border border-slate-700 p-2 text-slate-200 whitespace-pre-wrap">{String(row[f.name] ?? '-')}</td>;
+                          return <td key={f.name} className="border border-slate-200 dark:border-slate-700 p-2 text-slate-200 whitespace-pre-wrap">{String(row[f.name] ?? '-')}</td>;
                         })}
                         {canEdit && (
-                          <td className="border border-slate-700 p-2 no-print">
+                          <td className="border border-slate-200 dark:border-slate-700 p-2 no-print">
                             <div className="flex justify-center gap-2">
                               <button type="button" onClick={() => { setEditingItem(row); setShowForm(true); }} className="p-2 rounded-lg bg-blue-600 text-white"><Save className="w-4 h-4"/></button>
                               <button type="button" onClick={() => handleDelete(row.id)} className="p-2 rounded-lg bg-rose-600 text-white"><Trash2 className="w-4 h-4"/></button>
@@ -579,8 +579,8 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       </div>
 
       {showForm && <div className="fixed inset-0 z-[250] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-        <div className="w-full max-w-5xl max-h-[90vh] overflow-y-auto bg-slate-900 border border-slate-700 rounded-[2rem] shadow-2xl p-6">
-          <div className="flex items-center justify-between mb-5"><h3 className="text-xl font-black text-white">{editingItem ? 'تعديل الإدخال' : 'إدخال يدوي'}</h3><button type="button" onClick={() => { setShowForm(false); setEditingItem(null); }} className="p-2 rounded-xl bg-slate-800 text-white"><X className="w-5 h-5"/></button></div>
+        <div className="w-full max-w-5xl max-h-[90vh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-[2rem] shadow-2xl p-6">
+          <div className="flex items-center justify-between mb-5"><h3 className="text-xl font-black text-slate-800 dark:text-white">{editingItem ? 'تعديل الإدخال' : 'إدخال يدوي'}</h3><button type="button" onClick={() => { setShowForm(false); setEditingItem(null); }} className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-white"><X className="w-5 h-5"/></button></div>
           <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {fields.map((field) => <div key={field.name} className={field.type === 'textarea' ? 'md:col-span-2' : ''}>
               <label className="block text-xs font-black text-slate-300 mb-2">{field.label}</label>

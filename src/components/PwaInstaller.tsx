@@ -82,11 +82,11 @@ export default function PwaInstaller() {
   if (!isVisible) return null;
 
   return (
-    <div className="fixed bottom-4 left-4 right-4 z-[9999] mx-auto max-w-md rounded-2xl border border-emerald-200 bg-white/95 p-4 text-right shadow-2xl backdrop-blur print:hidden dark:border-slate-700 dark:bg-slate-900/95">
+    <div className="fixed bottom-4 left-4 right-4 z-[9999] mx-auto max-w-md rounded-2xl border border-emerald-200 bg-white/95 p-4 text-right shadow-2xl backdrop-blur print:hidden dark:border-slate-200 dark:border-slate-700 dark:bg-white/95 dark:bg-slate-900/95">
       <button
         type="button"
         onClick={handleDismiss}
-        className="absolute left-3 top-3 rounded-full p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+        className="absolute left-3 top-3 rounded-full p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-50 dark:bg-slate-800"
         aria-label="إغلاق"
       >
         <X className="h-4 w-4" />
