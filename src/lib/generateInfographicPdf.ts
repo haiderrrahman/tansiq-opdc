@@ -14,12 +14,12 @@ export function generateInfographicHtml(
 
   // Generate Benzene Page
   if (benzeneProducts.length > 0) {
-    htmlParts.push(generateBenzenePage(benzeneProducts, periodText, branchStationsMap));
+    htmlParts.push(generateBenzenePage(benzeneProducts, periodText, branchStationsMap, daysCurrent, daysPrevious));
   }
 
   // Generate Other Products Pages
   otherProducts.forEach(prod => {
-    htmlParts.push(generateSingleProductPage(prod, periodText, branchStationsMap));
+    htmlParts.push(generateSingleProductPage(prod, periodText, branchStationsMap, daysCurrent, daysPrevious));
   });
 
   return `
@@ -138,7 +138,7 @@ export function generateInfographicHtml(
   `;
 }
 
-function generateBenzenePage(benzeneProducts: any[], periodText: string, branchStationsMap: Map<string, any>) {
+function generateBenzenePage(benzeneProducts: any[], periodText: string, branchStationsMap: Map<string, any>, daysCurrent: number, daysPrevious: number) {
   // Aggregate Benzene Totals
   let grandTotalQty = 0;
   let grandTotalPrev = 0;
@@ -312,7 +312,7 @@ function generateBenzenePage(benzeneProducts: any[], periodText: string, branchS
   `;
 }
 
-function generateSingleProductPage(prod: any, periodText: string, branchStationsMap: Map<string, any>) {
+function generateSingleProductPage(prod: any, periodText: string, branchStationsMap: Map<string, any>, daysCurrent: number, daysPrevious: number) {
   const diffTotal = prod.totalWeeklyQty - prod.totalPreviousWeekQty;
   const diffPercent = prod.totalPreviousWeekQty > 0 ? ((diffTotal / prod.totalPreviousWeekQty) * 100).toFixed(1) : '0';
   const isPos = diffTotal > 0;
@@ -381,6 +381,31 @@ function generateSingleProductPage(prod: any, periodText: string, branchStations
         <div class="card orange">
           <div class="card-title">الكمية للأسبوع السابق</div>
           <div class="card-value">${prod.totalPreviousWeekQty.toLocaleString()} <span style="font-size:12px;">لتر</span></div>
+        </div>
+      </div>
+
+      <div class="cards-row" style="margin-top: 15px;">
+        <div class="card" style="border-top: 4px solid #64748b;">
+          <div class="card-title">أيام الأسبوع الحالي</div>
+          <div class="card-value">${daysCurrent} <span style="font-size:12px;">يوم</span></div>
+        </div>
+        <div class="card" style="border-top: 4px solid #64748b;">
+          <div class="card-title">أيام الأسبوع السابق</div>
+          <div class="card-value">${daysPrevious} <span style="font-size:12px;">يوم</span></div>
+        </div>
+        <div class="card" style="border-top: 4px solid #64748b;">
+          <div class="card-title">فرق الأيام</div>
+          <div class="card-value">${daysCurrent - daysPrevious > 0 ? '+' : ''}${daysCurrent - daysPrevious} <span style="font-size:12px;">يوم</span></div>
+        </div>
+        <div class="card" style="border-top: 4px solid ${isPos ? '#10b981' : '#ef4444'};">
+          <div class="card-title">الحيد (الفرق)</div>
+          <div class="card-value ${isPos ? 'text-green' : 'text-red'}">${isPos ? '+' : ''}${diffTotal.toLocaleString()} <span style="font-size:12px;">لتر</span></div>
+        </div>
+        <div class="card" style="border-top: 4px solid #f59e0b; flex: 1.5;">
+          <div class="card-title">السبب</div>
+          <div class="card-value" style="font-size: 14px; color: #94a3b8; text-align: right; padding-top: 8px;">
+            ...........................................................
+          </div>
         </div>
       </div>
 
