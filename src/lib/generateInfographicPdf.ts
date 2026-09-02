@@ -1,4 +1,10 @@
-export function generateInfographicHtml(productsList: any[], branchStationsMap: Map<string, any>, periodText: string) {
+export function generateInfographicHtml(
+  productsList: any[],
+  branchStationsMap: Map<string, any>,
+  periodText: string,
+  daysCurrent: number = 7,
+  daysPrevious: number = 7
+) {
   const isBenzene = (name: string) => name.includes('بنزين');
   
   const benzeneProducts = productsList.filter(p => isBenzene(p.name));
@@ -242,6 +248,31 @@ function generateBenzenePage(benzeneProducts: any[], periodText: string, branchS
         </div>
       </div>
 
+      <div class="cards-row" style="margin-top: 15px;">
+        <div class="card" style="border-top: 4px solid #64748b;">
+          <div class="card-title">أيام الأسبوع الحالي</div>
+          <div class="card-value">${daysCurrent} <span style="font-size:12px;">يوم</span></div>
+        </div>
+        <div class="card" style="border-top: 4px solid #64748b;">
+          <div class="card-title">أيام الأسبوع السابق</div>
+          <div class="card-value">${daysPrevious} <span style="font-size:12px;">يوم</span></div>
+        </div>
+        <div class="card" style="border-top: 4px solid #64748b;">
+          <div class="card-title">فرق الأيام</div>
+          <div class="card-value">${daysCurrent - daysPrevious > 0 ? '+' : ''}${daysCurrent - daysPrevious} <span style="font-size:12px;">يوم</span></div>
+        </div>
+        <div class="card" style="border-top: 4px solid ${isPos ? '#10b981' : '#ef4444'};">
+          <div class="card-title">الحيد (الفرق)</div>
+          <div class="card-value ${isPos ? 'text-green' : 'text-red'}">${isPos ? '+' : ''}${diffTotal.toLocaleString()} <span style="font-size:12px;">لتر</span></div>
+        </div>
+        <div class="card" style="border-top: 4px solid #f59e0b; flex: 1.5;">
+          <div class="card-title">السبب</div>
+          <div class="card-value" style="font-size: 14px; color: #94a3b8; text-align: right; padding-top: 8px;">
+            ...........................................................
+          </div>
+        </div>
+      </div>
+
       <div class="cards-row">
         <div class="card green" style="display:flex; align-items:center; justify-content:space-between; padding: 10px 20px;">
           <div style="text-align:right;">
@@ -277,36 +308,6 @@ function generateBenzenePage(benzeneProducts: any[], periodText: string, branchS
       <div class="products-grid">
         ${benzeneCards}
       </div>
-
-      <div class="section-title">التفاصيل حسب الفروع (مجموع البنزين)</div>
-      <table>
-        <thead>
-          <tr>
-            <th>الفرع</th>
-            <th>الاسبوع الحالي</th>
-            <th>الاسبوع السابق</th>
-            <th>الحيد</th>
-            <th style="width: 25%;">السبب</th>
-            <th style="width: 15%;">عدد الايام</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${branchAggList.filter((b: any) => b.name !== 'المجموع الكلي للشعب').map((b: any) => {
-            const diff = b.qty - b.prev;
-            const isP = diff > 0;
-            return `
-              <tr>
-                <td style="font-weight:900;">${b.name}</td>
-                <td style="color:#1e3a8a; font-weight:900;">${b.qty.toLocaleString()}</td>
-                <td style="color:#475569; font-weight:900;">${b.prev.toLocaleString()}</td>
-                <td class="${isP ? 'diff-pos' : 'diff-neg'}">${isP ? '+' : ''}${diff.toLocaleString()}</td>
-                <td></td>
-                <td></td>
-              </tr>
-            `;
-          }).join('')}
-        </tbody>
-      </table>
     </div>
   `;
 }
@@ -336,14 +337,26 @@ function generateSingleProductPage(prod: any, periodText: string, branchStations
     const diff = b.weeklyQty - b.previousWeekQty;
     const isP = diff > 0;
     return `
-      <tr>
-        <td style="font-weight:900;">${b.branch}</td>
-        <td style="color:#1e3a8a; font-weight:900;">${b.weeklyQty.toLocaleString()}</td>
-        <td style="color:#475569; font-weight:900;">${b.previousWeekQty.toLocaleString()}</td>
-        <td class="${isP ? 'diff-pos' : 'diff-neg'}">${isP ? '+' : ''}${diff.toLocaleString()}</td>
-        <td></td>
-        <td></td>
-      </tr>
+      <div style="background:#fff; border:1px solid #e2e8f0; border-radius:10px; padding:12px; margin-bottom:5px; box-shadow:0 2px 4px rgba(0,0,0,0.05); font-family: 'Tajawal', sans-serif;">
+        <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #f1f5f9; padding-bottom:8px; margin-bottom:8px;">
+          <div style="font-weight:900; color:#0f172a; font-size:16px;">${b.branch}</div>
+          <div style="font-size:11px; font-weight:800; background:#f8fafc; padding:3px 6px; border-radius:4px; border:1px solid #cbd5e1;">محطات: ${b.govStations} / ${b.privateStations}</div>
+        </div>
+        <div style="display:flex; justify-content:space-between; font-size:14px; font-family: 'Tajawal', sans-serif;">
+          <div style="text-align:center;">
+            <div style="color:#64748b; font-size:11px; font-weight:800; margin-bottom:4px;">المجهزة</div>
+            <div style="font-weight:900; color:#1e3a8a; font-size:14px;">${b.weeklyQty.toLocaleString()}</div>
+          </div>
+          <div style="text-align:center;">
+            <div style="color:#64748b; font-size:11px; font-weight:800; margin-bottom:4px;">السابق</div>
+            <div style="font-weight:900; color:#475569; font-size:14px;">${b.previousWeekQty.toLocaleString()}</div>
+          </div>
+          <div style="text-align:center;">
+            <div style="color:#64748b; font-size:11px; font-weight:800; margin-bottom:4px;">الفرق</div>
+            <div class="${isP ? 'diff-pos' : 'diff-neg'}" style="font-size:14px;">${isP ? '+' : ''}${diff.toLocaleString()}</div>
+          </div>
+        </div>
+      </div>
     `;
   }).join('');
 
@@ -405,21 +418,9 @@ function generateSingleProductPage(prod: any, periodText: string, branchStations
       </div>
 
       <div class="section-title">التفاصيل حسب الفروع</div>
-      <table>
-        <thead>
-          <tr>
-            <th>الفرع</th>
-            <th>الاسبوع الحالي</th>
-            <th>الاسبوع السابق</th>
-            <th>الحيد</th>
-            <th style="width: 25%;">السبب</th>
-            <th style="width: 15%;">عدد الايام</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${branchesHtml}
-        </tbody>
-      </table>
+      <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:12px;">
+        ${branchesHtml}
+      </div>
     </div>
   `;
 }

@@ -1204,7 +1204,19 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
 
     // 2. Generate PDF HTML using the same professional generator
     const { generateInfographicHtml } = await import('@/lib/generateInfographicPdf');
-    const html = generateInfographicHtml(productsList, branchStationsMap, periodText);
+    
+    // Calculate days for current week and previous week
+    const currentWeekRange = getWeekRange(selectedMonth, selectedWeek);
+    const daysCurrent = currentWeekRange.end - currentWeekRange.start + 1;
+    
+    let prevM = Number(selectedMonth.split('-')[1]) - 1;
+    let prevY = Number(selectedMonth.split('-')[0]);
+    if (prevM === 0) { prevM = 12; prevY--; }
+    const prevMonthValue = `${prevY}-${prevM.toString().padStart(2, '0')}`;
+    const prevWeekRange = selectedWeek === 1 ? getWeekRange(prevMonthValue, 4) : getWeekRange(selectedMonth, selectedWeek - 1);
+    const daysPrevious = prevWeekRange.end - prevWeekRange.start + 1;
+
+    const html = generateInfographicHtml(productsList, branchStationsMap, periodText, daysCurrent, daysPrevious);
     
     // 3. Print
     const iframe = document.createElement('iframe');
