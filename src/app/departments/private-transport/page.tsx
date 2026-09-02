@@ -75,7 +75,7 @@ function PrivateTransportContent() {
   };
 
   const card = `rounded-[2.5rem] border shadow-xl transition-colors ${theme === 'dark' ? 'bg-slate-800/60 backdrop-blur-2xl border-slate-600/60' : 'bg-white/80 border-slate-200'}`;
-  const input = `w-full rounded-xl px-3 py-2 text-sm font-bold border outline-none ${theme === 'dark' ? 'bg-[#0a0f1c]/80 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'}`;
+  const input = `w-full rounded-xl px-3 py-2 text-sm font-bold border outline-none ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'}`;
 
   const filteredDrivers = drivers.filter(d => !searchDrivers || d.driverName?.includes(searchDrivers) || d.vehiclePlate?.includes(searchDrivers));
   const filteredTankers = tankers.filter(t => !searchTankers || t.plateNo?.includes(searchTankers) || t.companyName?.includes(searchTankers));
@@ -99,7 +99,7 @@ function PrivateTransportContent() {
             <div className={`${card} p-4 sm:p-8 min-h-[55vh] no-print`}>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6 justify-center items-stretch max-w-4xl mx-auto">
                 <Link href="/departments/private-transport?tab=drivers" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full ${theme === 'dark' ? 'bg-slate-900/60 border-slate-700 hover:border-purple-500/50' : 'bg-white border-slate-200 hover:border-purple-300'}`}>
-                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 ${theme === 'dark' ? 'bg-[#0a0f1c]/80 border-slate-700 text-purple-400' : 'bg-slate-50 border-slate-100 text-purple-600'}`}>
+                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-700 text-purple-400' : 'bg-slate-50 border-slate-100 text-purple-600'}`}>
                     <Users className="w-12 h-12" />
                   </div>
                   <h3 className={`text-lg font-black leading-snug mt-4 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>موقف السواق الأهليين</h3>
@@ -107,7 +107,7 @@ function PrivateTransportContent() {
                   <span className="mt-3 px-3 py-1 rounded-full bg-purple-500/20 text-purple-400 text-xs font-black border border-purple-500/30">{drivers.length} سائق مسجل</span>
                 </Link>
                 <Link href="/departments/private-transport?tab=reliability" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full ${theme === 'dark' ? 'bg-slate-900/60 border-slate-700 hover:border-purple-500/50' : 'bg-white border-slate-200 hover:border-purple-300'}`}>
-                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 ${theme === 'dark' ? 'bg-[#0a0f1c]/80 border-slate-700 text-purple-400' : 'bg-slate-50 border-slate-100 text-purple-600'}`}>
+                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-700 text-purple-400' : 'bg-slate-50 border-slate-100 text-purple-600'}`}>
                     <ClipboardCheck className="w-12 h-12" />
                   </div>
                   <h3 className={`text-lg font-black leading-snug mt-4 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>موقف اعتمادية الحوضيات</h3>
@@ -178,7 +178,7 @@ function PrivateTransportContent() {
                       <tr><td colSpan={canEdit ? 9 : 8} className="p-10 text-center text-slate-500">لا توجد بيانات سواق.</td></tr>
                     ) : filteredDrivers.map(d => (
                       <tr key={d.id} className={theme === 'dark' ? 'hover:bg-slate-700/30' : 'hover:bg-slate-50'}>
-                        <td className="p-3 text-white font-black">{d.driverName || '-'}</td>
+                        <td className="p-3 text-slate-800 dark:text-white font-black">{d.driverName || '-'}</td>
                         <td className="p-3 text-slate-400 font-mono text-xs">{d.nationalId || '-'}</td>
                         <td className="p-3">{d.phone || '-'}</td>
                         <td className="p-3 text-slate-400">{d.licenseNo || '-'}</td>

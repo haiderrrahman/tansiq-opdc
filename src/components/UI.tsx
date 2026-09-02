@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 export const Button = forwardRef<HTMLButtonElement, any>(({ className, variant = 'primary', size = 'md', ...props }, ref) => {
   const variants: Record<string, string> = {
     primary: 'bg-cyan-600 text-white hover:bg-cyan-500 shadow-lg shadow-cyan-500/20 border border-cyan-400/30',
-    secondary: 'bg-slate-800 text-white hover:bg-slate-700 border border-slate-700',
+    secondary: 'bg-slate-800 text-slate-800 dark:text-white hover:bg-slate-700 border border-slate-700',
     outline: 'border-2 border-cyan-500/30 text-cyan-400 hover:bg-cyan-950/30 bg-transparent',
     danger: 'bg-rose-600 text-white hover:bg-rose-500 shadow-lg shadow-rose-500/20 border border-rose-400/30',
     success: 'bg-emerald-600 text-white hover:bg-emerald-500 shadow-lg shadow-emerald-500/20 border border-emerald-400/30'
@@ -23,12 +23,12 @@ Input.displayName = 'Input';
 
 export const Modal = ({ title, onClose, children }: any) => (
   <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in">
-    <div className="bg-[#0f172a] rounded-[2rem] shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden border border-slate-800 animate-in zoom-in-95 duration-200">
+    <div className="bg-slate-50 dark:bg-[#0f172a] rounded-[2rem] shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden border border-slate-800 animate-in zoom-in-95 duration-200">
       <div className="px-6 py-4 border-b border-slate-800 flex justify-between items-center">
         <h3 className="text-xl font-black text-transparent bg-clip-text bg-gradient-to-l from-cyan-400 to-blue-400">{title}</h3>
         <button onClick={onClose} className="p-2 hover:bg-slate-50 dark:bg-slate-800 rounded-xl transition-colors text-slate-500 dark:text-slate-400 hover:text-rose-500"><X className="h-5 w-5" /></button>
       </div>
-      <div className="p-6 overflow-y-auto custom-scrollbar flex-1 bg-[#0f172a] text-white">{children}</div>
+      <div className="p-6 overflow-y-auto custom-scrollbar flex-1 bg-slate-50 dark:bg-[#0f172a] text-slate-800 dark:text-white">{children}</div>
     </div>
   </div>
 );

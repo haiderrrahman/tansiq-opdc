@@ -61,7 +61,7 @@ function LogisticsContent() {
         {/* الترويسة تتغير للون الأسود في النهار */}
         {activeTab === 'home' && (
         <div className="flex items-center gap-4 mb-6 relative z-10 no-print">
-           <div className={`h-14 w-14 rounded-2xl flex items-center justify-center shadow-xl border ${theme === 'dark' ? 'bg-[#0a0f1c]/80 border-slate-600/60' : 'bg-white border-slate-200'}`}>
+           <div className={`h-14 w-14 rounded-2xl flex items-center justify-center shadow-xl border ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-600/60' : 'bg-white border-slate-200'}`}>
                <Layers className={`w-7 h-7 ${theme === 'dark' ? 'text-cyan-400' : 'text-cyan-600'}`} />
            </div>
            <div>
@@ -84,11 +84,11 @@ function LogisticsContent() {
 
         {/* عرض المحتوى */}
         {unauthorizedTab && <div className={`rounded-3xl p-8 text-center font-black border ${theme === 'dark' ? 'bg-rose-500/10 border-rose-500/30 text-rose-200' : 'bg-rose-50 border-rose-200 text-rose-700'}`}>ليست لديك صلاحية لفتح هذه الواجهة.</div>}
-        {!unauthorizedTab && activeTab === 'committees' && <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}><CommitteesTab dbUser={dbUser} user={user} DEPARTMENTS={DEPARTMENTS} /></div>}
-        {!unauthorizedTab && activeTab === 'generators' && <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}><GeneratorsTab dbUser={dbUser} user={user} /></div>}
-        {!unauthorizedTab && activeTab === 'minister' && <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}><ReportsTab dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} type="minister" /></div>}
-        {!unauthorizedTab && activeTab === 'deputy' && <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}><ReportsTab dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} type="deputy" /></div>}
-        {!unauthorizedTab && activeTab === 'archive' && <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}><ArchivesTab dbUser={dbUser} /></div>}
+        {!unauthorizedTab && activeTab === 'committees' && <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-white/40 dark:bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}><CommitteesTab dbUser={dbUser} user={user} DEPARTMENTS={DEPARTMENTS} /></div>}
+        {!unauthorizedTab && activeTab === 'generators' && <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-white/40 dark:bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}><GeneratorsTab dbUser={dbUser} user={user} /></div>}
+        {!unauthorizedTab && activeTab === 'minister' && <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-white/40 dark:bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}><ReportsTab dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} type="minister" /></div>}
+        {!unauthorizedTab && activeTab === 'deputy' && <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-white/40 dark:bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}><ReportsTab dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} type="deputy" /></div>}
+        {!unauthorizedTab && activeTab === 'archive' && <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-white/40 dark:bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}><ArchivesTab dbUser={dbUser} /></div>}
 
       </div>
     </DashboardLayout>
@@ -99,9 +99,9 @@ function HomeCard({ id, title, desc, icon, bg, borderC, theme }: any) {
   return (
     <Link href={`/departments/logistics?tab=${id}`}>
       <div className={`group relative ${bg} p-6 rounded-[2.5rem] border ${borderC} shadow-md transition-all duration-300 hover:-translate-y-2 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full`}>
-         <div className="absolute top-0 right-0 w-32 h-32 opacity-0 group-hover:opacity-30 rounded-full blur-3xl transition-opacity duration-500 -translate-y-1/2 translate-x-1/2 bg-white"></div>
+         <div className="absolute top-0 right-0 w-32 h-32 opacity-0 group-hover:opacity-30 rounded-full blur-3xl transition-opacity duration-500 -translate-y-1/2 translate-x-1/2 bg-white dark:bg-slate-900"></div>
          <div className="relative z-10 flex flex-col items-center space-y-4">
-            <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-110 transition-transform duration-300 ${theme === 'dark' ? 'bg-[#0a0f1c]/80 border-slate-700' : 'bg-white border-slate-100'}`}>
+            <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-110 transition-transform duration-300 ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-700' : 'bg-white border-slate-100'}`}>
                 {icon}
             </div>
             <h3 className={`text-lg font-black leading-snug transition-colors ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>{title}</h3>
@@ -114,7 +114,7 @@ function HomeCard({ id, title, desc, icon, bg, borderC, theme }: any) {
 
 export default function LogisticsPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#0f172a] w-full flex items-center justify-center"><div className="animate-spin rounded-full border-4 border-cyan-500 border-t-transparent w-12 h-12"></div></div>}>
+    <Suspense fallback={<div className="min-h-screen bg-slate-50 dark:bg-[#0f172a] w-full flex items-center justify-center"><div className="animate-spin rounded-full border-4 border-cyan-500 border-t-transparent w-12 h-12"></div></div>}>
       <LogisticsContent />
     </Suspense>
   );

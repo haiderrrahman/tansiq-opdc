@@ -88,7 +88,7 @@ function Modal({ title, onClose, onSubmit, children, wide }: any) {
     <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-in fade-in duration-150">
       <div className={`bg-[#0d1629]/97 rounded-[2rem] shadow-2xl flex flex-col border border-slate-300/50 dark:border-slate-600/50 max-h-[94vh] ${wide ? 'w-full max-w-5xl' : 'w-full max-w-4xl'}`}>
         <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center flex-shrink-0">
-          <h3 className="text-lg font-black text-white">{title}</h3>
+          <h3 className="text-lg font-black text-slate-800 dark:text-white">{title}</h3>
           <button type="button" onClick={onClose} className="p-2 rounded-xl text-slate-400 hover:text-rose-400 hover:bg-slate-700 transition-all"><X className="w-5 h-5" /></button>
         </div>
         <form onSubmit={onSubmit} className="flex-1 overflow-y-auto p-5 space-y-4">
@@ -115,7 +115,7 @@ function ScannerPanel({ folder, onAttach }: { folder: ReturnType<typeof useLocal
             <Scan className="w-4 h-4 text-cyan-400" />
           </div>
           <div>
-            <p className="text-sm font-black text-white">مجلد السكنر</p>
+            <p className="text-sm font-black text-slate-800 dark:text-white">مجلد السكنر</p>
             {folderName ? (
               <p className="text-[10px] text-cyan-400 font-bold">📁 {folderName}</p>
             ) : (
@@ -218,7 +218,7 @@ function ExcelImportPanel({ onImport, onClose }: { onImport: (rows: any[]) => vo
     <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
       <div className="bg-[#0d1629]/97 rounded-[2rem] shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col border border-slate-300/50 dark:border-slate-600/50">
         <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center">
-          <h3 className="text-lg font-black text-white flex items-center gap-2">
+          <h3 className="text-lg font-black text-slate-800 dark:text-white flex items-center gap-2">
             <Upload className="w-5 h-5 text-emerald-400" /> استيراد من Excel
           </h3>
           <button onClick={onClose} className="p-2 rounded-xl text-slate-400 hover:text-rose-400 hover:bg-slate-700"><X className="w-5 h-5"/></button>
@@ -254,7 +254,7 @@ function ExcelImportPanel({ onImport, onClose }: { onImport: (rows: any[]) => vo
                   {preview.slice(0, 20).map((r, i) => (
                     <tr key={i} className="border-t border-slate-800 hover:bg-slate-50/30 dark:bg-slate-800/30">
                       <td className="p-2 text-slate-500">{i + 1}</td>
-                      <td className="p-2 text-right text-white font-bold max-w-[200px] truncate">{r.subject}</td>
+                      <td className="p-2 text-right text-slate-800 dark:text-white font-bold max-w-[200px] truncate">{r.subject}</td>
                       <td className="p-2 text-center text-cyan-300">{r.incomingBookNo}</td>
                       <td className="p-2 text-center">{r.incomingBookDate}</td>
                       <td className="p-2 text-center">{r.incomingSource}</td>
@@ -526,7 +526,7 @@ export default function ArchivesTab({ dbUser }: any) {
       )}
 
       {/* ── Search & Filter ── */}
-      <div className={`rounded-[1.25rem] border p-3 space-y-2 ${theme === 'dark' ? 'bg-[#0a0f1c]/60 border-slate-700/40' : 'bg-white border-slate-200 shadow-sm'}`}>
+      <div className={`rounded-[1.25rem] border p-3 space-y-2 ${theme === 'dark' ? 'bg-white/60 dark:bg-[#0a0f1c]/60 border-slate-700/40' : 'bg-white border-slate-200 shadow-sm'}`}>
         <div className="flex flex-col sm:flex-row gap-2">
           {/* View tabs */}
           <div className={`flex rounded-xl p-0.5 border self-start ${theme === 'dark' ? 'bg-slate-900/60 border-slate-700/40' : 'bg-slate-100 border-slate-200'}`}>
@@ -599,7 +599,7 @@ export default function ArchivesTab({ dbUser }: any) {
       </div>
 
       {/* ── Table ── */}
-      <div className={`overflow-x-auto rounded-2xl border shadow-xl ${theme === 'dark' ? 'border-slate-700/40 bg-[#0a0f1c]/80' : 'border-slate-200 bg-white'}`}>
+      <div className={`overflow-x-auto rounded-2xl border shadow-xl ${theme === 'dark' ? 'border-slate-700/40 bg-white/80 dark:bg-[#0a0f1c]/80' : 'border-slate-200 bg-white'}`}>
         <table className="w-full text-right text-xs min-w-[1300px]">
           <thead>
             <tr className={`border-b ${theme === 'dark' ? 'bg-slate-900/90 text-slate-300 border-slate-700/50' : 'bg-slate-100 text-slate-700 border-slate-200'}`}>
@@ -696,7 +696,7 @@ export default function ArchivesTab({ dbUser }: any) {
                     <td className="p-2.5" onClick={e => e.stopPropagation()}>
                       <div className="flex items-center justify-center gap-1">
                         <button onClick={() => { setEditingItem(a); setIncFile(null); setOutFile(null); setFormType(a.isStandaloneOutgoing ? 'outgoing' : a.hasOutgoing ? 'both' : 'incoming'); setShowForm(true); }}
-                          className="p-1.5 bg-sky-500/20 text-sky-400 rounded-lg hover:bg-sky-500 hover:text-white transition-all">
+                          className="p-1.5 bg-sky-500/20 text-sky-400 rounded-lg hover:bg-sky-500 hover:text-slate-800 dark:text-white transition-all">
                           <Edit className="w-3 h-3"/>
                         </button>
                         <button onClick={() => handleDelete(a)} className="p-1.5 bg-rose-500/20 text-rose-400 rounded-lg hover:bg-rose-500 hover:text-white transition-all">

@@ -258,7 +258,7 @@ function FuelReportsContent() {
 
   return (
     <DashboardLayout>
-      <div className={`min-h-screen p-4 sm:p-6 lg:p-8 transition-colors duration-300 ${theme === 'dark' ? 'bg-[#0f172a] text-white' : 'bg-slate-100 text-slate-900'}`} dir="rtl">
+      <div className={`min-h-screen p-4 sm:p-6 lg:p-8 transition-colors duration-300 ${theme === 'dark' ? 'bg-slate-50 dark:bg-[#0f172a] text-white' : 'bg-slate-100 text-slate-900'}`} dir="rtl">
         <div className="max-w-7xl mx-auto space-y-6">
           <div className={`rounded-[2rem] border p-5 shadow-xl ${theme === 'dark' ? 'bg-slate-900/70 border-slate-700' : 'bg-white border-slate-200'}`}>
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -566,7 +566,7 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
     <div className={`space-y-8 animate-in fade-in zoom-in-95 duration-500 font-sans print:p-0 print:space-y-6 ${theme === 'dark' ? 'text-slate-100' : 'text-slate-800'}`}>
       
       {/* Header / Phygital Element */}
-      <div className={`relative overflow-hidden rounded-[2.5rem] p-8 border shadow-2xl backdrop-blur-2xl ${theme === 'dark' ? 'bg-[#0a0f1c]/70 border-white/10 shadow-[0_0_40px_rgba(6,182,212,0.15)]' : 'bg-white/70 border-slate-200/50 shadow-[0_10px_40px_rgba(0,0,0,0.05)]'}`}>
+      <div className={`relative overflow-hidden rounded-[2.5rem] p-8 border shadow-2xl backdrop-blur-2xl ${theme === 'dark' ? 'bg-white/70 dark:bg-[#0a0f1c]/70 border-white/10 shadow-[0_0_40px_rgba(6,182,212,0.15)]' : 'bg-white/70 border-slate-200/50 shadow-[0_10px_40px_rgba(0,0,0,0.05)]'}`}>
         <div className="absolute top-0 right-0 w-64 h-64 bg-cyan-500/20 blur-[100px] rounded-full pointer-events-none"></div>
         <div className="absolute bottom-0 left-0 w-64 h-64 bg-blue-500/20 blur-[100px] rounded-full pointer-events-none"></div>
 
@@ -592,7 +592,7 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
       </div>
 
       <style dangerouslySetInnerHTML={{ __html: `@media print { @page { size: landscape; margin: 5mm; } }` }} />
-      <div className={`rounded-[2.5rem] border backdrop-blur-2xl shadow-2xl overflow-hidden print:break-before-page print:border-none print:shadow-none print:bg-transparent ${theme === 'dark' ? 'bg-[#0a0f1c]/60 border-white/10' : 'bg-white/80 border-slate-200'}`}>
+      <div className={`rounded-[2.5rem] border backdrop-blur-2xl shadow-2xl overflow-hidden print:break-before-page print:border-none print:shadow-none print:bg-transparent ${theme === 'dark' ? 'bg-white/60 dark:bg-[#0a0f1c]/60 border-white/10' : 'bg-white/80 border-slate-200'}`}>
         <div className={`p-6 border-b flex items-center gap-3 print:hidden ${theme === 'dark' ? 'border-white/10 bg-white/5' : 'border-slate-100 bg-slate-50'}`}>
            <Table2 className="w-6 h-6 text-cyan-500" />
            <h2 className="text-xl font-black">البيانات التفصيلية (الجدول الذكي)</h2>
@@ -600,7 +600,7 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
         <div className="overflow-x-auto max-h-[700px] print:max-h-none print:overflow-visible">
           <table className="w-full min-w-[1400px] print:min-w-0 text-sm print:text-[7px] text-center print:table-auto">
             <thead className="sticky top-0 z-20 shadow-md print:static print:shadow-none">
-              <tr className={`${theme === 'dark' ? 'text-slate-400 bg-[#0f172a] print:bg-slate-100 print:text-slate-800' : 'text-slate-500 bg-slate-100'}`}>
+              <tr className={`${theme === 'dark' ? 'text-slate-400 bg-slate-50 dark:bg-[#0f172a] print:bg-slate-100 print:text-slate-800' : 'text-slate-500 bg-slate-100'}`}>
                 <th className="p-4 print:p-1 print:border font-black text-right pr-6">الشعبة</th>
                 <th className="p-4 print:p-1 print:border font-black">الفرع / المحافظة</th>
                 <th className="p-4 print:p-1 print:border font-black">عدد منافذ الغاز</th>
@@ -701,7 +701,7 @@ function UnifiedGlassDashboard({ item, periodText, theme, exportTotalExcel, prin
     <div className={`space-y-8 animate-in fade-in zoom-in-95 duration-500 font-sans print:p-0 print:space-y-6 ${theme === 'dark' ? 'text-slate-100' : 'text-slate-800'}`}>
       
       {/* Header / Phygital Element */}
-      <div className={`relative overflow-hidden rounded-[2.5rem] p-8 border shadow-2xl backdrop-blur-2xl ${theme === 'dark' ? 'bg-[#0a0f1c]/70 border-white/10 shadow-[0_0_40px_rgba(6,182,212,0.15)]' : 'bg-white/70 border-slate-200/50 shadow-[0_10px_40px_rgba(0,0,0,0.05)]'}`}>
+      <div className={`relative overflow-hidden rounded-[2.5rem] p-8 border shadow-2xl backdrop-blur-2xl ${theme === 'dark' ? 'bg-white/70 dark:bg-[#0a0f1c]/70 border-white/10 shadow-[0_0_40px_rgba(6,182,212,0.15)]' : 'bg-white/70 border-slate-200/50 shadow-[0_10px_40px_rgba(0,0,0,0.05)]'}`}>
         {/* Glow Effects */}
         <div className="absolute top-0 right-0 w-64 h-64 bg-cyan-500/20 blur-[100px] rounded-full pointer-events-none"></div>
         <div className="absolute bottom-0 left-0 w-64 h-64 bg-blue-500/20 blur-[100px] rounded-full pointer-events-none"></div>
@@ -800,7 +800,7 @@ function UnifiedGlassDashboard({ item, periodText, theme, exportTotalExcel, prin
           </div>
           
           {/* Glassmorphism Bar Chart */}
-          <div className={`col-span-1 lg:col-span-2 p-6 rounded-[2.5rem] border backdrop-blur-2xl shadow-2xl relative ${theme === 'dark' ? 'bg-[#0a0f1c]/80 border-white/10' : 'bg-white/90 border-slate-200'}`}>
+          <div className={`col-span-1 lg:col-span-2 p-6 rounded-[2.5rem] border backdrop-blur-2xl shadow-2xl relative ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-white/10' : 'bg-white/90 border-slate-200'}`}>
             <h3 className="text-xl font-black mb-6 flex items-center gap-2"><BarChart3 className="w-6 h-6 text-cyan-500"/> ترتيب أعلى 10 فروع ({mainKpi.label})</h3>
             <div className="h-[300px] w-full">
               <ResponsiveContainer width="100%" height="100%">
@@ -823,7 +823,7 @@ function UnifiedGlassDashboard({ item, periodText, theme, exportTotalExcel, prin
 
       {/* The Glass Table */}
       <style dangerouslySetInnerHTML={{ __html: `@media print { @page { size: landscape; margin: 5mm; } }` }} />
-      <div className={`rounded-[2.5rem] border backdrop-blur-2xl shadow-2xl overflow-hidden print:break-before-page print:border-none print:shadow-none print:bg-transparent ${theme === 'dark' ? 'bg-[#0a0f1c]/60 border-white/10' : 'bg-white/80 border-slate-200'}`}>
+      <div className={`rounded-[2.5rem] border backdrop-blur-2xl shadow-2xl overflow-hidden print:break-before-page print:border-none print:shadow-none print:bg-transparent ${theme === 'dark' ? 'bg-white/60 dark:bg-[#0a0f1c]/60 border-white/10' : 'bg-white/80 border-slate-200'}`}>
         <div className={`p-6 border-b flex items-center gap-3 print:hidden ${theme === 'dark' ? 'border-white/10 bg-white/5' : 'border-slate-100 bg-slate-50'}`}>
            <Table2 className="w-6 h-6 text-cyan-500" />
            <h2 className="text-xl font-black">البيانات التفصيلية (الجدول الذكي)</h2>
@@ -933,7 +933,7 @@ function ReportCards({ groupedReports, theme, records, selectedMonth, selectedWe
       entryCount += periodRows.length;
     });
 
-    return <Link key={report.key} href={`/departments/fuel-reports?report=${report.key}`} prefetch={true} className={`group p-6 rounded-[2rem] transition-all text-center flex flex-col items-center gap-4 shadow-lg border hover:-translate-y-1 ${theme === 'dark' ? 'bg-[#0a0f1c]/60 border-slate-700/50 hover:bg-cyan-600/10 hover:border-cyan-500/50' : 'bg-white border-slate-200 hover:bg-cyan-50 hover:border-cyan-300'}`}>
+    return <Link key={report.key} href={`/departments/fuel-reports?report=${report.key}`} prefetch={true} className={`group p-6 rounded-[2rem] transition-all text-center flex flex-col items-center gap-4 shadow-lg border hover:-translate-y-1 ${theme === 'dark' ? 'bg-white/60 dark:bg-[#0a0f1c]/60 border-slate-700/50 hover:bg-cyan-600/10 hover:border-cyan-500/50' : 'bg-white border-slate-200 hover:bg-cyan-50 hover:border-cyan-300'}`}>
       <div className={`p-4 rounded-2xl border shadow-xl transition-transform duration-200 group-hover:scale-110 ${theme === 'dark' ? 'bg-slate-800 text-cyan-400 border-slate-700' : 'bg-slate-50 text-cyan-600 border-slate-100'}`}>
         {report.category === 'admin' ? <ShieldCheck className="w-10 h-10" /> : report.category === 'products' ? <Droplet className="w-10 h-10" /> : report.category === 'factories' ? <Factory className="w-10 h-10" /> : <Zap className="w-10 h-10" />}
       </div>
@@ -1234,7 +1234,7 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
             </button>
           ))}
         </div>
-        <button onClick={printDashboard} className="px-6 py-3 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-black flex items-center gap-2 shadow-xl transition-all hover:scale-105">
+        <button onClick={printDashboard} className="px-6 py-3 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-slate-800 dark:text-white font-black flex items-center gap-2 shadow-xl transition-all hover:scale-105">
           <Printer className="w-5 h-5" />
           طباعة التقرير الشامل (A4)
         </button>
@@ -1306,7 +1306,7 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
             <div key={idx} className={`p-6 rounded-[2rem] border shadow-lg transition-transform hover:-translate-y-1 ${theme === 'dark' ? 'bg-slate-950/40 border-slate-700/70 hover:border-cyan-500/50' : 'bg-white border-slate-200 hover:border-cyan-300'}`}>
               <div className="flex justify-between items-center mb-4 border-b border-slate-200/30 dark:border-slate-700/30 pb-4">
                 <h4 className="text-lg font-black text-cyan-300">{p.name}</h4>
-                <div className="text-2xl font-black text-white">{p.weeklyQty.toLocaleString()} <span className="text-xs text-slate-500">لتر</span></div>
+                <div className="text-2xl font-black text-slate-800 dark:text-white">{p.weeklyQty.toLocaleString()} <span className="text-xs text-slate-500">لتر</span></div>
               </div>
               
               <div className="grid grid-cols-2 gap-4 mb-4">

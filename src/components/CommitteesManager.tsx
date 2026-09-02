@@ -159,34 +159,34 @@ export default function CommitteesManager({ user, profile, canEdit }: any) {
          <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} className="bg-slate-50/60 dark:bg-slate-800/60 backdrop-blur-xl p-8 rounded-[2rem] border border-slate-300/60 dark:border-slate-600/60 shadow-2xl">
             <div className="flex justify-between items-start mb-8 border-b border-slate-200/60 dark:border-slate-700/60 pb-6">
                 <div>
-                    <h3 className="text-2xl font-black text-white flex items-center gap-3">
+                    <h3 className="text-2xl font-black text-slate-800 dark:text-white flex items-center gap-3">
                         <Users className="w-6 h-6 text-cyan-400"/> {selectedCommittee.name}
                     </h3>
-                    <p className="text-sm font-bold text-slate-400 mt-2">نوع اللجنة: <span className="text-cyan-300">{selectedCommittee.type}</span> | رئيس اللجنة: <span className="text-white">{selectedCommittee.headName}</span></p>
+                    <p className="text-sm font-bold text-slate-400 mt-2">نوع اللجنة: <span className="text-cyan-300">{selectedCommittee.type}</span> | رئيس اللجنة: <span className="text-slate-800 dark:text-white">{selectedCommittee.headName}</span></p>
                 </div>
-                <button onClick={() => setSelectedCommittee(null)} className="px-5 py-2.5 bg-slate-700 hover:bg-slate-600 text-white rounded-xl font-bold flex items-center gap-2 transition-all">
+                <button onClick={() => setSelectedCommittee(null)} className="px-5 py-2.5 bg-slate-700 hover:bg-slate-600 text-slate-800 dark:text-white rounded-xl font-bold flex items-center gap-2 transition-all">
                     <ChevronRight className="w-5 h-5"/> رجوع للقائمة
                 </button>
             </div>
 
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-                <div className="bg-white/50 dark:bg-[#0a0f1c]/50 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50"><p className="text-xs text-slate-500 dark:text-slate-400 mb-1">رقم وتاريخ الأمر</p><p className="font-black text-slate-800 dark:text-white">{selectedCommittee.adminOrderNumber} <span className="text-xs font-normal">في</span> {formatDateSafe(selectedCommittee.adminOrderDate)}</p></div>
-                <div className="bg-white/50 dark:bg-[#0a0f1c]/50 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50"><p className="text-xs text-slate-500 dark:text-slate-400 mb-1">المدة</p><p className="font-black text-slate-800 dark:text-white">{selectedCommittee.duration} شهر (تنتهي في {formatDateSafe(selectedCommittee.endDate)})</p></div>
-                <div className="bg-white/50 dark:bg-[#0a0f1c]/50 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50"><p className="text-xs text-slate-500 dark:text-slate-400 mb-1">حالة اللجنة</p><p className={`font-black ${getEffectiveStatus(selectedCommittee) === 'completed' ? 'text-emerald-400' : getEffectiveStatus(selectedCommittee) === 'delayed' ? 'text-rose-400' : 'text-amber-400'}`}>{getEffectiveStatus(selectedCommittee) === 'completed' ? 'منجزة' : getEffectiveStatus(selectedCommittee) === 'delayed' ? 'متأخرة' : 'قيد الانجاز'}</p></div>
-                <div className="bg-white/50 dark:bg-[#0a0f1c]/50 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50 overflow-hidden"><p className="text-xs text-slate-500 dark:text-slate-400 mb-1">الأعضاء</p><p className="font-bold text-slate-800 dark:text-white text-xs whitespace-pre-wrap line-clamp-2" title={selectedCommittee.members}>{selectedCommittee.members}</p></div>
+                <div className="bg-white/50 dark:bg-white/50 dark:bg-[#0a0f1c]/50 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50"><p className="text-xs text-slate-500 dark:text-slate-400 mb-1">رقم وتاريخ الأمر</p><p className="font-black text-slate-800 dark:text-white">{selectedCommittee.adminOrderNumber} <span className="text-xs font-normal">في</span> {formatDateSafe(selectedCommittee.adminOrderDate)}</p></div>
+                <div className="bg-white/50 dark:bg-white/50 dark:bg-[#0a0f1c]/50 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50"><p className="text-xs text-slate-500 dark:text-slate-400 mb-1">المدة</p><p className="font-black text-slate-800 dark:text-white">{selectedCommittee.duration} شهر (تنتهي في {formatDateSafe(selectedCommittee.endDate)})</p></div>
+                <div className="bg-white/50 dark:bg-white/50 dark:bg-[#0a0f1c]/50 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50"><p className="text-xs text-slate-500 dark:text-slate-400 mb-1">حالة اللجنة</p><p className={`font-black ${getEffectiveStatus(selectedCommittee) === 'completed' ? 'text-emerald-400' : getEffectiveStatus(selectedCommittee) === 'delayed' ? 'text-rose-400' : 'text-amber-400'}`}>{getEffectiveStatus(selectedCommittee) === 'completed' ? 'منجزة' : getEffectiveStatus(selectedCommittee) === 'delayed' ? 'متأخرة' : 'قيد الانجاز'}</p></div>
+                <div className="bg-white/50 dark:bg-white/50 dark:bg-[#0a0f1c]/50 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50 overflow-hidden"><p className="text-xs text-slate-500 dark:text-slate-400 mb-1">الأعضاء</p><p className="font-bold text-slate-800 dark:text-white text-xs whitespace-pre-wrap line-clamp-2" title={selectedCommittee.members}>{selectedCommittee.members}</p></div>
             </div>
 
             <div className="flex justify-between items-center mb-6">
-                <h4 className="text-xl font-black text-white">إجراءات التحقيق والعمل (الجلسات)</h4>
-                {canEdit && <button onClick={() => setShowActionForm(true)} className="px-5 py-2 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white rounded-xl font-black shadow-lg shadow-cyan-500/30 flex items-center gap-2"><Plus className="w-4 h-4"/> إضافة إجراء جديد</button>}
+                <h4 className="text-xl font-black text-slate-800 dark:text-white">إجراءات التحقيق والعمل (الجلسات)</h4>
+                {canEdit && <button onClick={() => setShowActionForm(true)} className="px-5 py-2 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-slate-800 dark:text-white rounded-xl font-black shadow-lg shadow-cyan-500/30 flex items-center gap-2"><Plus className="w-4 h-4"/> إضافة إجراء جديد</button>}
             </div>
 
             <div className="space-y-4">
                 {actions.length === 0 ? (
-                    <div className="text-center py-10 bg-white/40 dark:bg-[#0a0f1c]/40 rounded-2xl border border-slate-200/50 dark:border-slate-700/50 text-slate-500 font-bold">لا توجد إجراءات أو جلسات مسجلة لهذه اللجنة حتى الآن.</div>
+                    <div className="text-center py-10 bg-white/40 dark:bg-white/40 dark:bg-[#0a0f1c]/40 rounded-2xl border border-slate-200/50 dark:border-slate-700/50 text-slate-500 font-bold">لا توجد إجراءات أو جلسات مسجلة لهذه اللجنة حتى الآن.</div>
                 ) : (
                     actions.map((act, i) => (
-                        <div key={i} className="bg-white/60 dark:bg-[#0a0f1c]/60 p-6 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-lg relative">
+                        <div key={i} className="bg-white/60 dark:bg-white/60 dark:bg-[#0a0f1c]/60 p-6 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-lg relative">
                             <div className="absolute top-0 right-0 w-2 h-full bg-cyan-500 rounded-r-2xl"></div>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                 <div>
@@ -212,14 +212,14 @@ export default function CommitteesManager({ user, profile, canEdit }: any) {
       ) : (
          /* --- عرض القائمة الرئيسية للجان (Table View) --- */
          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
-            <div className="flex flex-col sm:flex-row justify-between items-center gap-4 bg-white/40 dark:bg-[#0a0f1c]/40 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50 mb-6">
-                <div><h3 className="text-2xl font-black text-white">إدارة اللجان والتقارير</h3><p className="text-sm text-slate-400 font-bold mt-1">متابعة اللجان التحقيقية والدائمية والمواقف الخاصة بها</p></div>
+            <div className="flex flex-col sm:flex-row justify-between items-center gap-4 bg-white/40 dark:bg-white/40 dark:bg-[#0a0f1c]/40 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50 mb-6">
+                <div><h3 className="text-2xl font-black text-slate-800 dark:text-white">إدارة اللجان والتقارير</h3><p className="text-sm text-slate-400 font-bold mt-1">متابعة اللجان التحقيقية والدائمية والمواقف الخاصة بها</p></div>
                 <div className="flex gap-3">
-                    <button onClick={handlePrint} className="px-5 py-2.5 bg-slate-700 hover:bg-slate-600 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg transition-all">
+                    <button onClick={handlePrint} className="px-5 py-2.5 bg-slate-700 hover:bg-slate-600 text-slate-800 dark:text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg transition-all">
                         <Printer className="w-4 h-4"/> سحب التقرير الشهري
                     </button>
                     {canEdit && (
-                        <button onClick={() => { setIsEditing(false); setShowCommitteeForm(true); }} className="px-5 py-2.5 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-cyan-500/30 transition-all">
+                        <button onClick={() => { setIsEditing(false); setShowCommitteeForm(true); }} className="px-5 py-2.5 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-slate-800 dark:text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-cyan-500/30 transition-all">
                             <Plus className="w-4 h-4"/> إضافة لجنة جديدة
                         </button>
                     )}
@@ -229,9 +229,9 @@ export default function CommitteesManager({ user, profile, canEdit }: any) {
             <div className="bg-slate-50/60 dark:bg-slate-800/60 backdrop-blur-xl p-4 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 flex flex-col md:flex-row gap-4">
                 <div className="relative flex-1">
                     <Search className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500" />
-                    <input placeholder="بحث باسم اللجنة، رئيس اللجنة، رقم الأمر..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="w-full bg-white/80 dark:bg-[#0a0f1c]/80 border border-slate-300/60 dark:border-slate-600/60 rounded-xl py-3 pr-12 text-sm font-bold text-slate-800 dark:text-white focus:border-cyan-500 outline-none" />
+                    <input placeholder="بحث باسم اللجنة، رئيس اللجنة، رقم الأمر..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="w-full bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 border border-slate-300/60 dark:border-slate-600/60 rounded-xl py-3 pr-12 text-sm font-bold text-slate-800 dark:text-white focus:border-cyan-500 outline-none" />
                 </div>
-                <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className="w-full md:w-48 bg-white/80 dark:bg-[#0a0f1c]/80 border border-slate-300/60 dark:border-slate-600/60 rounded-xl py-3 px-4 text-sm font-bold text-slate-800 dark:text-white focus:border-cyan-500 outline-none">
+                <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className="w-full md:w-48 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 border border-slate-300/60 dark:border-slate-600/60 rounded-xl py-3 px-4 text-sm font-bold text-slate-800 dark:text-white focus:border-cyan-500 outline-none">
                     <option value="all">جميع الحالات</option>
                     <option value="in-progress">قيد الانجاز</option>
                     <option value="completed">منجزة</option>
@@ -241,7 +241,7 @@ export default function CommitteesManager({ user, profile, canEdit }: any) {
 
             <div className="overflow-x-auto custom-scrollbar bg-slate-50/60 dark:bg-slate-800/60 backdrop-blur-xl rounded-[2rem] border border-slate-300/60 dark:border-slate-600/60 shadow-xl">
                 <table className="w-full text-right text-sm min-w-[1000px]">
-                    <thead className="bg-white/80 dark:bg-[#0a0f1c]/80 text-cyan-400">
+                    <thead className="bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 text-cyan-400">
                         <tr>
                             <th className="p-4 font-black">اسم اللجنة</th>
                             <th className="p-4 font-black">رئيس اللجنة</th>
@@ -258,7 +258,7 @@ export default function CommitteesManager({ user, profile, canEdit }: any) {
                         ) : (
                             filteredCommittees.map((c, i) => (
                                 <tr key={c.id} className="hover:bg-slate-700/30 transition-colors">
-                                    <td className="p-4 text-white">{c.name}</td>
+                                    <td className="p-4 text-slate-800 dark:text-white">{c.name}</td>
                                     <td className="p-4 text-cyan-300">{c.headName}</td>
                                     <td className="p-4 text-slate-400">{c.type || '-'}</td>
                                     <td className="p-4 text-slate-300">{c.adminOrderNumber} <span className="text-xs text-slate-500">في {formatDateSafe(c.adminOrderDate)}</span></td>
@@ -292,8 +292,8 @@ export default function CommitteesManager({ user, profile, canEdit }: any) {
         {showCommitteeForm && (
             <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
                <div className="bg-slate-50/90 dark:bg-slate-800/90 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_20px_50px_rgb(0,0,0,0.5)] w-full max-w-3xl overflow-hidden border border-slate-300/60 dark:border-slate-600/60">
-                  <div className="px-6 py-5 border-b border-slate-200/50 dark:border-slate-700/50 bg-white/60 dark:bg-[#0a0f1c]/60 flex justify-between items-center">
-                     <h3 className="text-xl font-black text-white flex items-center gap-3"><Users className="w-5 h-5 text-cyan-400"/> {isEditing ? "تعديل بيانات اللجنة" : "إضافة لجنة جديدة"}</h3>
+                  <div className="px-6 py-5 border-b border-slate-200/50 dark:border-slate-700/50 bg-white/60 dark:bg-white/60 dark:bg-[#0a0f1c]/60 flex justify-between items-center">
+                     <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><Users className="w-5 h-5 text-cyan-400"/> {isEditing ? "تعديل بيانات اللجنة" : "إضافة لجنة جديدة"}</h3>
                      <button onClick={() => setShowCommitteeForm(false)} className="p-2 hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 rounded-xl transition-all"><X className="w-5 h-5"/></button>
                   </div>
                   
@@ -321,50 +321,50 @@ export default function CommitteesManager({ user, profile, canEdit }: any) {
                      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                         <div className="md:col-span-2">
                            <label className="font-bold text-xs mb-2 block text-slate-400">اسم اللجنة</label>
-                           <input name="name" defaultValue={isEditing ? selectedCommittee.name : ''} required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500 shadow-inner" />
+                           <input name="name" defaultValue={isEditing ? selectedCommittee.name : ''} required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500 shadow-inner" />
                         </div>
                         <div>
                            <label className="font-bold text-xs mb-2 block text-slate-400">رئيس اللجنة ومقر عمله</label>
-                           <input name="headName" defaultValue={isEditing ? selectedCommittee.headName : ''} required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500 shadow-inner" />
+                           <input name="headName" defaultValue={isEditing ? selectedCommittee.headName : ''} required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500 shadow-inner" />
                         </div>
                         <div>
                            <label className="font-bold text-xs mb-2 block text-slate-400">نوع اللجنة</label>
-                           <select name="type" defaultValue={isEditing ? selectedCommittee.type : 'تحقيقية'} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500 shadow-inner">
+                           <select name="type" defaultValue={isEditing ? selectedCommittee.type : 'تحقيقية'} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500 shadow-inner">
                               <option value="تحقيقية">تحقيقية</option><option value="دائمية">دائمية</option>
                            </select>
                         </div>
                         <div>
                            <label className="font-bold text-xs mb-2 block text-slate-400">رقم الأمر الإداري</label>
-                           <input name="adminOrderNumber" defaultValue={isEditing ? selectedCommittee.adminOrderNumber : ''} required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500 shadow-inner" />
+                           <input name="adminOrderNumber" defaultValue={isEditing ? selectedCommittee.adminOrderNumber : ''} required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500 shadow-inner" />
                         </div>
                         <div>
                            <label className="font-bold text-xs mb-2 block text-slate-400">تاريخ الأمر الإداري</label>
-                           <input type="date" name="adminOrderDate" defaultValue={isEditing ? selectedCommittee.adminOrderDate : ''} required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-500 dark:text-slate-400 focus:outline-none focus:border-cyan-500 shadow-inner" />
+                           <input type="date" name="adminOrderDate" defaultValue={isEditing ? selectedCommittee.adminOrderDate : ''} required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-500 dark:text-slate-400 focus:outline-none focus:border-cyan-500 shadow-inner" />
                         </div>
                         <div>
                            <label className="font-bold text-xs mb-2 block text-slate-400">مدة اللجنة</label>
-                           <select name="duration" defaultValue={isEditing ? selectedCommittee.duration : '1'} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500 shadow-inner">
+                           <select name="duration" defaultValue={isEditing ? selectedCommittee.duration : '1'} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500 shadow-inner">
                               <option value="1">شهر</option><option value="2">شهرين</option><option value="3">3 اشهر</option><option value="6">6 اشهر</option><option value="12">سنة</option>
                            </select>
                         </div>
                         <div>
                            <label className="font-bold text-xs mb-2 block text-slate-400">الحالة الأولية</label>
-                           <select name="status" defaultValue={isEditing ? selectedCommittee.status : 'in-progress'} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500 shadow-inner">
+                           <select name="status" defaultValue={isEditing ? selectedCommittee.status : 'in-progress'} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500 shadow-inner">
                               <option value="in-progress">قيد الانجاز</option><option value="completed">منجزة</option><option value="delayed">متأخرة</option>
                            </select>
                         </div>
                         <div className="md:col-span-2">
                            <label className="font-bold text-xs mb-2 block text-slate-400">أعضاء اللجنة</label>
-                           <textarea name="members" defaultValue={isEditing ? selectedCommittee.members : ''} required rows={3} className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500 shadow-inner custom-scrollbar resize-none"></textarea>
+                           <textarea name="members" defaultValue={isEditing ? selectedCommittee.members : ''} required rows={3} className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500 shadow-inner custom-scrollbar resize-none"></textarea>
                         </div>
                         <div className="md:col-span-2">
                            <label className="font-bold text-xs mb-2 block text-slate-400">الوصف / ملاحظات إضافية</label>
-                           <textarea name="description" defaultValue={isEditing ? selectedCommittee.description : ''} rows={2} className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500 shadow-inner custom-scrollbar resize-none"></textarea>
+                           <textarea name="description" defaultValue={isEditing ? selectedCommittee.description : ''} rows={2} className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500 shadow-inner custom-scrollbar resize-none"></textarea>
                         </div>
                      </div>
                      <div className="flex justify-end gap-3 mt-6">
-                        <button type="button" onClick={() => setShowCommitteeForm(false)} className="px-6 py-3 bg-white/50 dark:bg-[#0a0f1c]/50 text-slate-600 dark:text-slate-300 font-bold border border-slate-300 dark:border-slate-600 rounded-2xl hover:bg-slate-700 transition-all">إلغاء</button>
-                        <button type="submit" className="px-8 py-3 bg-gradient-to-r from-cyan-600 to-blue-600 text-white font-black rounded-2xl shadow-lg shadow-cyan-500/30 hover:from-cyan-500 hover:to-blue-500 transition-all">حفظ بيانات اللجنة</button>
+                        <button type="button" onClick={() => setShowCommitteeForm(false)} className="px-6 py-3 bg-white/50 dark:bg-white/50 dark:bg-[#0a0f1c]/50 text-slate-600 dark:text-slate-300 font-bold border border-slate-300 dark:border-slate-600 rounded-2xl hover:bg-slate-700 transition-all">إلغاء</button>
+                        <button type="submit" className="px-8 py-3 bg-gradient-to-r from-cyan-600 to-blue-600 text-slate-800 dark:text-white font-black rounded-2xl shadow-lg shadow-cyan-500/30 hover:from-cyan-500 hover:to-blue-500 transition-all">حفظ بيانات اللجنة</button>
                      </div>
                   </form>
                </div>
@@ -375,8 +375,8 @@ export default function CommitteesManager({ user, profile, canEdit }: any) {
         {showActionForm && (
             <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
                <div className="bg-slate-50/90 dark:bg-slate-800/90 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_20px_50px_rgb(0,0,0,0.5)] w-full max-w-2xl overflow-hidden border border-slate-300/60 dark:border-slate-600/60">
-                  <div className="px-6 py-5 border-b border-slate-200/50 dark:border-slate-700/50 bg-white/60 dark:bg-[#0a0f1c]/60 flex justify-between items-center">
-                     <h3 className="text-xl font-black text-white flex items-center gap-3"><Plus className="w-5 h-5 text-purple-400"/> إضافة إجراء / تحديث للجنة</h3>
+                  <div className="px-6 py-5 border-b border-slate-200/50 dark:border-slate-700/50 bg-white/60 dark:bg-white/60 dark:bg-[#0a0f1c]/60 flex justify-between items-center">
+                     <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><Plus className="w-5 h-5 text-purple-400"/> إضافة إجراء / تحديث للجنة</h3>
                      <button onClick={() => setShowActionForm(false)} className="p-2 hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 rounded-xl transition-all"><X className="w-5 h-5"/></button>
                   </div>
                   
@@ -398,30 +398,30 @@ export default function CommitteesManager({ user, profile, canEdit }: any) {
                      <div className="grid grid-cols-1 gap-5">
                         <div>
                            <label className="font-bold text-xs mb-2 block text-slate-400">القضايا (كل قضية بسطر)</label>
-                           <textarea name="issues" required rows={3} placeholder="اكتب القضايا التي تم مناقشتها..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-purple-500 shadow-inner custom-scrollbar resize-none"></textarea>
+                           <textarea name="issues" required rows={3} placeholder="اكتب القضايا التي تم مناقشتها..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-purple-500 shadow-inner custom-scrollbar resize-none"></textarea>
                         </div>
                         <div>
                            <label className="font-bold text-xs mb-2 block text-slate-400">رقم وتاريخ الأمر الإداري للقضايا</label>
-                           <input name="issueAdminOrder" required placeholder="مثال: 123 في 10/10/2026" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-purple-500 shadow-inner" />
+                           <input name="issueAdminOrder" required placeholder="مثال: 123 في 10/10/2026" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-purple-500 shadow-inner" />
                         </div>
                         <div>
                            <label className="font-bold text-xs mb-2 block text-slate-400">آخر الإجراءات (كل إجراء بسطر)</label>
-                           <textarea name="latestActions" required rows={3} placeholder="اكتب ما تم التوصل إليه من قرارات وإجراءات..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-purple-500 shadow-inner custom-scrollbar resize-none"></textarea>
+                           <textarea name="latestActions" required rows={3} placeholder="اكتب ما تم التوصل إليه من قرارات وإجراءات..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-purple-500 shadow-inner custom-scrollbar resize-none"></textarea>
                         </div>
                         <div>
                            <label className="font-bold text-xs mb-2 block text-slate-400">حالة التحقيق / الإجراء الحالي</label>
-                           <select name="investigationStatus" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-purple-500 shadow-inner">
+                           <select name="investigationStatus" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-purple-500 shadow-inner">
                               <option value="قيد الانجاز">قيد الانجاز</option><option value="منجزة">منجزة</option>
                            </select>
                         </div>
                         <div>
                            <label className="font-bold text-xs mb-2 block text-slate-400">الملاحظات</label>
-                           <textarea name="notes" rows={2} className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-purple-500 shadow-inner custom-scrollbar resize-none"></textarea>
+                           <textarea name="notes" rows={2} className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-purple-500 shadow-inner custom-scrollbar resize-none"></textarea>
                         </div>
                      </div>
                      <div className="flex justify-end gap-3 mt-6">
-                        <button type="button" onClick={() => setShowActionForm(false)} className="px-6 py-3 bg-white/50 dark:bg-[#0a0f1c]/50 text-slate-600 dark:text-slate-300 font-bold border border-slate-300 dark:border-slate-600 rounded-2xl hover:bg-slate-700 transition-all">إلغاء</button>
-                        <button type="submit" className="px-8 py-3 bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-black rounded-2xl shadow-lg shadow-purple-500/30 hover:from-purple-500 hover:to-indigo-500 transition-all">حفظ الإجراء وتحديث الموقف</button>
+                        <button type="button" onClick={() => setShowActionForm(false)} className="px-6 py-3 bg-white/50 dark:bg-white/50 dark:bg-[#0a0f1c]/50 text-slate-600 dark:text-slate-300 font-bold border border-slate-300 dark:border-slate-600 rounded-2xl hover:bg-slate-700 transition-all">إلغاء</button>
+                        <button type="submit" className="px-8 py-3 bg-gradient-to-r from-purple-600 to-indigo-600 text-slate-800 dark:text-white font-black rounded-2xl shadow-lg shadow-purple-500/30 hover:from-purple-500 hover:to-indigo-500 transition-all">حفظ الإجراء وتحديث الموقف</button>
                      </div>
                   </form>
                </div>

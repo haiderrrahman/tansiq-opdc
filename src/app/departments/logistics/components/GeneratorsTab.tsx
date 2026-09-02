@@ -106,16 +106,16 @@ export default function GeneratorsTab({ dbUser }: any) {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4 no-print bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-3xl border border-slate-200/50 dark:border-slate-700/50">
-         <h3 className="text-xl font-black text-white flex items-center gap-3"><Zap className="w-5 h-5 text-emerald-400"/> المولدات السكنية</h3>
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4 no-print bg-white/60 dark:bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-3xl border border-slate-200/50 dark:border-slate-700/50">
+         <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><Zap className="w-5 h-5 text-emerald-400"/> المولدات السكنية</h3>
          <div className="flex gap-2">
             <input type="month" value={genMonthFilter} onChange={(e)=>setGenMonthFilter(e.target.value)} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-3 py-2 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500" />
-            <button onClick={handlePrint} className="px-5 py-2.5 bg-slate-700 text-white rounded-xl font-black text-sm flex items-center gap-2 hover:bg-slate-600"><Printer className="w-4 h-4"/> طباعة التقرير</button>
+            <button onClick={handlePrint} className="px-5 py-2.5 bg-slate-700 text-slate-800 dark:text-white rounded-xl font-black text-sm flex items-center gap-2 hover:bg-slate-600"><Printer className="w-4 h-4"/> طباعة التقرير</button>
             {canEditGens && <button onClick={() => { setEditingItem(null); setShowGenForm(true); }} className="px-5 py-2.5 bg-emerald-600 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg hover:bg-emerald-500"><Plus className="w-4 h-4"/> إدخال إحصائية</button>}
          </div>
       </div>
 
-      <div className="overflow-x-auto custom-scrollbar bg-white/80 dark:bg-[#0a0f1c]/80 rounded-[2rem] border border-slate-300/60 dark:border-slate-600/60 shadow-2xl">
+      <div className="overflow-x-auto custom-scrollbar bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 rounded-[2rem] border border-slate-300/60 dark:border-slate-600/60 shadow-2xl">
          <table className="w-full text-center text-sm min-w-[1000px]">
             <thead><tr className="bg-white dark:bg-slate-900 text-emerald-400">
                <th className="p-3 border border-slate-200 dark:border-slate-700">المحافظة / الفرع</th>
@@ -129,14 +129,14 @@ export default function GeneratorsTab({ dbUser }: any) {
             <tbody className="font-bold text-slate-300 divide-y divide-slate-700/50">
                {currentMonthGens.length === 0 ? <tr><td colSpan={7} className="p-10 text-center text-slate-500">لا توجد إحصائيات لهذا الشهر.</td></tr> : currentMonthGens.map((g, i) => (
                   <tr key={g.id} className="hover:bg-white/50 dark:bg-slate-900/50">
-                     <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 text-white">{g.province}</td>
+                     <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 text-slate-800 dark:text-white">{g.province}</td>
                      <td className="p-3 border border-slate-200/50 dark:border-slate-700/50">{g.registeredCount}</td>
                      <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 text-cyan-300">{g.suppliedCount}</td>
                      <td className="p-3 border border-slate-200/50 dark:border-slate-700/50">{g.totalCapacityKV}</td>
                      <td className="p-3 border border-slate-200/50 dark:border-slate-700/50">{g.allocatedQuantity}</td>
                      <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 text-amber-300">{g.totalSuppliedActualLiters}</td>
                      <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 flex justify-center gap-2">
-                         {canEditGens && <button onClick={() => { setEditingItem(g); setShowGenForm(true); }} className="p-1.5 bg-sky-500/20 text-sky-400 rounded hover:bg-sky-500 hover:text-white"><Edit className="w-4 h-4"/></button>}
+                         {canEditGens && <button onClick={() => { setEditingItem(g); setShowGenForm(true); }} className="p-1.5 bg-sky-500/20 text-sky-400 rounded hover:bg-sky-500 hover:text-slate-800 dark:text-white"><Edit className="w-4 h-4"/></button>}
                          {canEditGens && <button onClick={() => handleDelete(g.id)} className="p-1.5 bg-rose-500/20 text-rose-400 rounded hover:bg-rose-500 hover:text-white"><Trash2 className="w-4 h-4"/></button>}
                      </td>
                   </tr>
@@ -154,7 +154,7 @@ export default function GeneratorsTab({ dbUser }: any) {
                setShowGenForm(false);
             }}>
                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="sm:col-span-2 bg-white/50 dark:bg-[#0a0f1c]/50 p-4 rounded-xl border border-emerald-500/30 text-emerald-400 font-bold text-center">إدخال إحصائية المولدات لشهر: <span className="text-slate-800 dark:text-white">{genMonthFilter}</span></div>
+                  <div className="sm:col-span-2 bg-white/50 dark:bg-white/50 dark:bg-[#0a0f1c]/50 p-4 rounded-xl border border-emerald-500/30 text-emerald-400 font-bold text-center">إدخال إحصائية المولدات لشهر: <span className="text-slate-800 dark:text-white">{genMonthFilter}</span></div>
                   <div className="sm:col-span-2"><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">مقر العمل / الفرع</label><select name="province" required defaultValue={editingItem?.province||""} className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-emerald-500"><option value="" disabled>-- اختر --</option>{DEPARTMENTS.map((d, i) => <option key={i} value={d} disabled={!isAllScopes && !userScopes.includes(d)}>{d}</option>)}</select></div>
                   <div><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">المولدات المسجلة</label><input type="number" name="registeredCount" required defaultValue={editingItem?.registeredCount||''} className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-emerald-500" /></div>
                   <div><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">المولدات المجهزة</label><input type="number" name="suppliedCount" required defaultValue={editingItem?.suppliedCount||''} className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-emerald-500" /></div>
@@ -174,10 +174,10 @@ function BasicModal({ title, icon, color='cyan', onClose, onSubmit, children }: 
    return (
       <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95 no-print">
          <div className="bg-slate-50/90 dark:bg-slate-800/90 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-4xl overflow-hidden border border-slate-300/60 dark:border-slate-600/60 flex flex-col max-h-[90vh]">
-            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 bg-white/40 dark:bg-[#0a0f1c]/40 flex justify-between items-center flex-shrink-0"><h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">{icon} {title}</h3><button type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-rose-400 p-2 hover:bg-slate-700 rounded-xl transition-all"><X className="w-5 h-5" /></button></div>
+            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 bg-white/40 dark:bg-white/40 dark:bg-[#0a0f1c]/40 flex justify-between items-center flex-shrink-0"><h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">{icon} {title}</h3><button type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-rose-400 p-2 hover:bg-slate-700 rounded-xl transition-all"><X className="w-5 h-5" /></button></div>
             <form onSubmit={onSubmit} className="p-6 overflow-y-auto custom-scrollbar flex-1">
                {children}
-               <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-slate-200/50 dark:border-slate-700/50"><button type="button" onClick={onClose} className="px-6 py-3 text-slate-300 font-bold border border-slate-300 dark:border-slate-600 rounded-xl hover:bg-slate-700 transition-all">إلغاء</button><button type="submit" className={`px-8 py-3 bg-${color}-600 text-white font-black rounded-xl shadow-lg hover:bg-${color}-500 transition-all`}>حفظ البيانات</button></div>
+               <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-slate-200/50 dark:border-slate-700/50"><button type="button" onClick={onClose} className="px-6 py-3 text-slate-300 font-bold border border-slate-300 dark:border-slate-600 rounded-xl hover:bg-slate-700 transition-all">إلغاء</button><button type="submit" className={`px-8 py-3 bg-${color}-600 text-slate-800 dark:text-white font-black rounded-xl shadow-lg hover:bg-${color}-500 transition-all`}>حفظ البيانات</button></div>
             </form>
          </div>
       </div>

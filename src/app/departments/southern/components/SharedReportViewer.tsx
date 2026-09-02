@@ -350,7 +350,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     }
   };
 
-  const inputClass = 'w-full bg-slate-950/70 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-400';
+  const inputClass = 'w-full bg-slate-950/70 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-cyan-400';
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200" dir="rtl">
@@ -360,7 +360,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         <div className="flex items-center gap-3">
           <button type="button" onClick={onBack} className="px-4 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-slate-700 text-slate-800 dark:text-white font-black flex items-center gap-2"><ArrowRight className="w-5 h-5"/>رجوع</button>
           <div>
-            <h3 className="text-lg lg:text-xl font-black text-white flex items-center gap-2 leading-8"><FileText className="w-5 h-5 text-cyan-400 shrink-0"/>{officialReportTitle}</h3>
+            <h3 className="text-lg lg:text-xl font-black text-slate-800 dark:text-white flex items-center gap-2 leading-8"><FileText className="w-5 h-5 text-cyan-400 shrink-0"/>{officialReportTitle}</h3>
             <p className="text-xs font-bold text-cyan-300 mt-1">{divisionLabel} — {periodLabel}</p>
             {report.subtitle && <p className="text-xs text-slate-400 mt-1 max-w-3xl">{report.subtitle}</p>}
           </div>
@@ -368,7 +368,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         <div className="flex flex-wrap items-center gap-2">
           <input type="month" value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-800 dark:text-white" />
           {isWeekly && <select value={selectedWeek} onChange={(e) => setSelectedWeek(Number(e.target.value))} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-800 dark:text-white">{[1,2,3,4].map((w) => { const r = getWeekRange(selectedMonth, w); return <option key={w} value={w}>{r.label}</option>; })}</select>}
-          <button type="button" onClick={handleSavePdf} className="px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-black flex items-center gap-2"><Printer className="w-4 h-4"/>طباعة</button>
+          <button type="button" onClick={handleSavePdf} className="px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-800 dark:text-white font-black flex items-center gap-2"><Printer className="w-4 h-4"/>طباعة</button>
           <button type="button" onClick={handleSavePdf} className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black flex items-center gap-2"><FileText className="w-4 h-4"/>حفظ PDF</button>
           <button type="button" onClick={() => exportXls(false)} className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black flex items-center gap-2"><Download className="w-4 h-4"/>حفظ Excel</button>
           <button type="button" onClick={() => exportXls(true)} className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black flex items-center gap-2"><FileDown className="w-4 h-4"/>Excel فارغ</button>
@@ -379,7 +379,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       {!!totals.length && <div className="grid grid-cols-2 md:grid-cols-4 gap-3 no-print">{totals.slice(0,8).map((t) => <div key={t.key} className="rounded-2xl bg-white/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 p-4"><p className="text-xs font-bold text-slate-500 dark:text-slate-400">{t.label}</p><p className="text-2xl font-black text-cyan-300 mt-1">{t.value.toLocaleString()}</p></div>)}</div>}
 
       <div className="bg-white/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-[2rem] overflow-hidden shadow-xl">
-        <div className="p-5 text-center border-b border-slate-200 dark:border-slate-700"><h2 className="text-2xl font-black text-white leading-10">{officialReportTitle}</h2><p className="font-bold text-cyan-300 mt-2">{divisionLabel} — {periodLabel}</p></div>
+        <div className="p-5 text-center border-b border-slate-200 dark:border-slate-700"><h2 className="text-2xl font-black text-slate-800 dark:text-white leading-10">{officialReportTitle}</h2><p className="font-bold text-cyan-300 mt-2">{divisionLabel} — {periodLabel}</p></div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1100px] text-center text-sm">
             <thead><tr className="bg-slate-50 dark:bg-slate-800 text-cyan-300"><th className="border border-slate-200 dark:border-slate-700 p-3">ت</th>{fields.map((f) => <th key={f.name} className="border border-slate-200 dark:border-slate-700 p-3">{f.label}</th>)}{canEdit && <th className="border border-slate-200 dark:border-slate-700 p-3 no-print">إجراءات</th>}</tr></thead>
@@ -413,7 +413,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
 
                       return (
                         <tr key={row.id || `${groupIndex}-${rowIndex}`} className="odd:bg-slate-950/30 hover:bg-slate-50/50 dark:bg-slate-800/50">
-                          <td className="border border-slate-200 dark:border-slate-700 p-2 font-bold text-white align-middle">{idx}</td>
+                          <td className="border border-slate-200 dark:border-slate-700 p-2 font-bold text-slate-800 dark:text-white align-middle">{idx}</td>
                           {fields.map((f) => {
                             const mergeableKeys = ['branch', 'gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
                             if (mergeableKeys.includes(f.name)) {
@@ -551,7 +551,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
 
                     return (
                       <tr key={row.id || `${groupIndex}-${rowIndex}`} className={`odd:bg-slate-950/30 hover:bg-slate-50/50 dark:bg-slate-800/50 ${isSumRow ? 'bg-amber-900/20 font-black' : ''}`}>
-                        <td className="border border-slate-200 dark:border-slate-700 p-2 font-bold text-white align-middle">{idx}</td>
+                        <td className="border border-slate-200 dark:border-slate-700 p-2 font-bold text-slate-800 dark:text-white align-middle">{idx}</td>
                         {fields.map((f) => {
                           const isBranchLevel = branchLevelFields.includes(f.name);
                           if (isBranchLevel) {

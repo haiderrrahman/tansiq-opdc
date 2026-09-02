@@ -106,7 +106,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
   if (loading || authStatus === 'loading') {
     return (
-      <div className={`min-h-screen flex items-center justify-center ${theme === 'dark' ? 'bg-[#0a0f1c] text-white' : 'bg-slate-50 text-slate-900'}`}>
+      <div className={`min-h-screen flex items-center justify-center ${theme === 'dark' ? 'bg-white dark:bg-[#0a0f1c] text-white' : 'bg-slate-50 text-slate-900'}`}>
         <div className="flex flex-col items-center gap-4">
           <div className="w-12 h-12 border-4 border-t-blue-500 border-blue-200 rounded-full animate-spin"></div>
           <p className="font-bold animate-pulse">جاري المصادقة الأمنية...</p>
@@ -161,7 +161,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className={`flex h-screen font-sans overflow-hidden relative antialiased transition-colors duration-300 print:h-auto print:overflow-visible print:bg-white ${theme === 'dark' ? 'bg-[#050810] text-slate-200' : 'bg-slate-50 text-slate-800'}`} dir="rtl">
+    <div className={`flex h-screen font-sans overflow-hidden relative antialiased transition-colors duration-300 print:h-auto print:overflow-visible print:bg-white ${theme === 'dark' ? 'bg-slate-50 dark:bg-[#050810] text-slate-200' : 'bg-slate-50 text-slate-800'}`} dir="rtl">
       
       <style>{`
         @keyframes fastFloat1 { 0%, 100% { transform: translate(0, 0); opacity: 0.6; } 50% { transform: translate(40px, 40px); opacity: 1; } }
@@ -187,7 +187,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             ${isMobileMenuOpen ? "translate-x-0 w-64 opacity-100 pointer-events-auto overflow-visible" : "translate-x-full w-0 opacity-0 pointer-events-none overflow-hidden"}
             ${isSidebarOpen ? "lg:translate-x-0 lg:w-64 lg:opacity-100 lg:pointer-events-auto lg:overflow-visible" : "lg:translate-x-full lg:w-0 lg:opacity-0 lg:pointer-events-none lg:overflow-hidden"}
         `}>
-           <div className={`flex h-24 items-center justify-between border-b p-4 min-w-[16rem] relative ${theme === 'dark' ? 'border-slate-800 bg-[#0a0f1c]/40' : 'border-slate-100 bg-white/50'}`}>
+           <div className={`flex h-24 items-center justify-between border-b p-4 min-w-[16rem] relative ${theme === 'dark' ? 'border-slate-800 bg-white/40 dark:bg-[#0a0f1c]/40' : 'border-slate-100 bg-white/50'}`}>
               <Link href="/" prefetch={true} className={`flex flex-col items-center group cursor-pointer w-full text-center p-2 rounded-xl transition-colors ${theme === 'dark' ? 'hover:bg-slate-800' : 'hover:bg-slate-100'}`}>
                  <Home className={`w-6 h-6 mb-1 transition-colors ${theme === 'dark' ? 'text-slate-500 group-hover:text-cyan-400' : 'text-slate-400 group-hover:text-cyan-600'}`} />
                  <span className={`text-[11px] font-bold whitespace-nowrap ${theme === 'dark' ? 'text-slate-400' : 'text-slate-600'}`}>العودة للوحة الرئيسية</span>
@@ -341,7 +341,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               <button onClick={toggleTheme} className={`p-2.5 rounded-full transition-all flex items-center justify-center border shadow-sm ${theme === 'dark' ? 'bg-slate-800 border-slate-700 text-amber-400 hover:bg-slate-700' : 'bg-white border-slate-200 text-indigo-500 hover:bg-slate-50'}`}>
                   {theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
               </button>
-              <div onClick={() => setShowProfileModal(true)} className={`flex items-center gap-2 p-1 pl-3 rounded-full border shadow-sm cursor-pointer transition-colors group ${theme === 'dark' ? 'bg-[#0a0f1c]/60 border-slate-600/60 hover:bg-slate-800' : 'bg-slate-50 border-slate-200 hover:bg-slate-100'}`}>
+              <div onClick={() => setShowProfileModal(true)} className={`flex items-center gap-2 p-1 pl-3 rounded-full border shadow-sm cursor-pointer transition-colors group ${theme === 'dark' ? 'bg-white/60 dark:bg-[#0a0f1c]/60 border-slate-600/60 hover:bg-slate-800' : 'bg-slate-50 border-slate-200 hover:bg-slate-100'}`}>
                  <div className={`h-9 w-9 rounded-full border-2 shadow-sm flex items-center justify-center overflow-hidden ${theme === 'dark' ? 'border-cyan-500 bg-slate-800' : 'border-cyan-600 bg-white'}`}>
                     {displayPhoto ? <img src={displayPhoto} className="w-full h-full object-cover" alt="Profile" /> : <UserCircle className={`w-full h-full ${theme === 'dark' ? 'text-cyan-500' : 'text-cyan-600'}`} />}
                  </div>
@@ -387,7 +387,7 @@ function NavItem({ href, icon, label, active, theme }: any) {
    return (
       <Link href={href} className={`flex items-center gap-3 px-4 py-3.5 rounded-xl transition-all font-bold text-sm whitespace-nowrap ${
          active 
-         ? 'bg-gradient-to-l from-cyan-600 to-blue-600 text-white shadow-md' 
+         ? 'bg-gradient-to-l from-cyan-600 to-blue-600 text-slate-800 dark:text-white shadow-md' 
          : theme === 'dark' 
              ? 'text-slate-400 hover:bg-slate-800 hover:text-slate-200 hover:-translate-x-1' 
              : 'text-slate-600 hover:bg-slate-100 hover:text-cyan-700 hover:-translate-x-1'
@@ -439,9 +439,9 @@ function AccountSettingsModal({ user, displayFullName, displayPhoto, onClose, th
            </div>
            <form onSubmit={handleSave} className="space-y-4">
               <h4 className={`font-bold text-sm flex items-center gap-2 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}><Key className="w-4 h-4"/> تغيير كلمة المرور (اختياري)</h4>
-              <input type="password" placeholder="أدخل كلمة المرور الجديدة" value={newPassword} onChange={(e) => setNewPassword(e.target.value.replace(/[^a-zA-Z0-9.]/g, ''))} className={`w-full rounded-2xl px-4 py-3 text-sm font-bold focus:border-cyan-500 focus:outline-none text-center tracking-widest shadow-inner border ${theme === 'dark' ? 'bg-[#0a0f1c]/80 border-slate-700 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'}`} dir="ltr" lang="en" />
+              <input type="password" placeholder="أدخل كلمة المرور الجديدة" value={newPassword} onChange={(e) => setNewPassword(e.target.value.replace(/[^a-zA-Z0-9.]/g, ''))} className={`w-full rounded-2xl px-4 py-3 text-sm font-bold focus:border-cyan-500 focus:outline-none text-center tracking-widest shadow-inner border ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-700 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'}`} dir="ltr" lang="en" />
               {message.text && ( <div className={`p-3 rounded-xl text-xs font-bold text-center border ${message.type === 'success' ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-500' : 'bg-rose-500/10 border-rose-500/30 text-rose-500'}`}>{message.text}</div> )}
-              <button type="submit" disabled={loading} className="w-full py-3 rounded-2xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-black transition-colors disabled:opacity-50 shadow-lg shadow-cyan-600/30">{loading ? 'جاري الحفظ...' : 'حفظ التعديلات'}</button>
+              <button type="submit" disabled={loading} className="w-full py-3 rounded-2xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-slate-800 dark:text-white font-black transition-colors disabled:opacity-50 shadow-lg shadow-cyan-600/30">{loading ? 'جاري الحفظ...' : 'حفظ التعديلات'}</button>
            </form>
         </div>
       </div>

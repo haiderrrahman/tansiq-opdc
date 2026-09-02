@@ -243,7 +243,7 @@ function ReportsContent() {
   };
 
   const card = `rounded-[2rem] border shadow-xl transition-colors ${theme === 'dark' ? 'bg-slate-800/60 border-slate-600/60' : 'bg-white/90 border-slate-200'}`;
-  const input = `w-full rounded-xl px-3 py-2.5 text-sm font-bold border outline-none ${theme === 'dark' ? 'bg-[#0a0f1c]/80 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'}`;
+  const input = `w-full rounded-xl px-3 py-2.5 text-sm font-bold border outline-none ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'}`;
 
   if (loading || !user) return null;
 
@@ -259,7 +259,7 @@ function ReportsContent() {
             <p className={`text-sm font-bold mt-1 ${theme === 'dark' ? 'text-indigo-400' : 'text-indigo-600'}`}>موجز حالة إنجاز المخاطبات الرسمية</p>
           </div>
           <div className="mr-auto flex gap-3">
-            <button onClick={handlePrint} className="px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-black flex items-center gap-2 text-sm">
+            <button onClick={handlePrint} className="px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-800 dark:text-white font-black flex items-center gap-2 text-sm">
               <Printer className="w-4 h-4" /> طباعة
             </button>
             {canEdit && (
@@ -283,7 +283,7 @@ function ReportsContent() {
                 <p className={`text-xs font-black text-slate-400 mb-1`}>{s.title}</p>
                 <p className={`text-3xl font-black ${s.color}`}>{s.value}</p>
               </div>
-              <div className="p-3 rounded-2xl bg-white/60 dark:bg-[#0a0f1c]/60">{s.icon}</div>
+              <div className="p-3 rounded-2xl bg-white/60 dark:bg-white/60 dark:bg-[#0a0f1c]/60">{s.icon}</div>
             </div>
           ))}
         </div>
@@ -376,40 +376,40 @@ function ReportsContent() {
         <div className="fixed inset-0 z-[250] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-[2rem] shadow-2xl p-6">
             <div className="flex items-center justify-between mb-5">
-              <h3 className="text-xl font-black text-white">{editingItem ? 'تعديل الكتاب' : 'إضافة كتاب رسمي'}</h3>
+              <h3 className="text-xl font-black text-slate-800 dark:text-white">{editingItem ? 'تعديل الكتاب' : 'إضافة كتاب رسمي'}</h3>
               <button onClick={() => { setShowForm(false); setEditingItem(null); }} className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-white"><X className="w-5 h-5" /></button>
             </div>
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="md:col-span-2">
                   <label className="block text-xs font-black text-slate-400 mb-1">الموضوع</label>
-                  <input name="subject" required defaultValue={editingItem?.subject || ''} className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-400" />
+                  <input name="subject" required defaultValue={editingItem?.subject || ''} className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-cyan-400" />
                 </div>
                 <div>
                   <label className="block text-xs font-black text-slate-400 mb-1">رقم وتاريخ الكتاب</label>
-                  <input name="numberDate" required defaultValue={editingItem?.numberDate || ''} placeholder="مثال: 123 في 01/01/2026" className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-400" />
+                  <input name="numberDate" required defaultValue={editingItem?.numberDate || ''} placeholder="مثال: 123 في 01/01/2026" className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-cyan-400" />
                 </div>
                 <div>
                   <label className="block text-xs font-black text-slate-400 mb-1">الجهة الوارد منها</label>
-                  <input name="from" required defaultValue={editingItem?.from || ''} className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-400" />
+                  <input name="from" required defaultValue={editingItem?.from || ''} className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-cyan-400" />
                 </div>
                 <div>
                   <label className="block text-xs font-black text-slate-400 mb-1">الجهة المعنية بالإجراء</label>
-                  <input name="to" required defaultValue={editingItem?.to || ''} className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-400" />
+                  <input name="to" required defaultValue={editingItem?.to || ''} className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-cyan-400" />
                 </div>
                 <div>
                   <label className="block text-xs font-black text-slate-400 mb-1">حالة التنفيذ</label>
-                  <select name="status" defaultValue={editingItem?.status || 'قيد الإنجاز'} className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-400">
+                  <select name="status" defaultValue={editingItem?.status || 'قيد الإنجاز'} className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-cyan-400">
                     {STATUSES.map(s => <option key={s}>{s}</option>)}
                   </select>
                 </div>
                 <div className="md:col-span-2">
                   <label className="block text-xs font-black text-slate-400 mb-1">توضيح / سبب عدم الإنجاز</label>
-                  <textarea name="reason" rows={3} defaultValue={editingItem?.reason || ''} className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-400 resize-none" />
+                  <textarea name="reason" rows={3} defaultValue={editingItem?.reason || ''} className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-cyan-400 resize-none" />
                 </div>
               </div>
               <div className="flex justify-end gap-3 pt-3">
-                <button type="button" onClick={() => { setShowForm(false); setEditingItem(null); }} className="px-6 py-3 rounded-xl bg-slate-700 text-white font-black">إلغاء</button>
+                <button type="button" onClick={() => { setShowForm(false); setEditingItem(null); }} className="px-6 py-3 rounded-xl bg-slate-700 text-slate-800 dark:text-white font-black">إلغاء</button>
                 <button type="submit" className="px-8 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black">حفظ</button>
               </div>
             </form>

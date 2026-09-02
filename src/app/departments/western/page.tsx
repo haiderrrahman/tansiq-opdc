@@ -80,9 +80,9 @@ function WesternContent() {
   );
 }
 
-function Panel({ children, theme }: any) { return <div className={`rounded-3xl p-6 shadow-xl border transition-colors ${theme === 'dark' ? 'bg-[#0a0f1c]/40 backdrop-blur-xl border-slate-700/50' : 'bg-white border-slate-200'}`}>{children}</div>; }
+function Panel({ children, theme }: any) { return <div className={`rounded-3xl p-6 shadow-xl border transition-colors ${theme === 'dark' ? 'bg-white/40 dark:bg-[#0a0f1c]/40 backdrop-blur-xl border-slate-700/50' : 'bg-white border-slate-200'}`}>{children}</div>; }
 function HomeCard({ href, title, desc, icon, theme }: any) {
-  return <Link href={href} prefetch={true} className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full ${theme === 'dark' ? 'bg-slate-900/60 border-slate-700 hover:border-cyan-500/50' : 'bg-white border-slate-200 hover:border-cyan-300'}`}><div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 ${theme === 'dark' ? 'bg-[#0a0f1c]/80 border-slate-700 text-cyan-400' : 'bg-slate-50 border-slate-100 text-cyan-600'}`}>{icon}</div><h3 className={`text-lg font-black leading-snug mt-4 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>{title}</h3><p className={`text-xs font-bold mt-2 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>{desc}</p></Link>;
+  return <Link href={href} prefetch={true} className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full ${theme === 'dark' ? 'bg-slate-900/60 border-slate-700 hover:border-cyan-500/50' : 'bg-white border-slate-200 hover:border-cyan-300'}`}><div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-700 text-cyan-400' : 'bg-slate-50 border-slate-100 text-cyan-600'}`}>{icon}</div><h3 className={`text-lg font-black leading-snug mt-4 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>{title}</h3><p className={`text-xs font-bold mt-2 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>{desc}</p></Link>;
 }
 
 export default function WesternPage() {

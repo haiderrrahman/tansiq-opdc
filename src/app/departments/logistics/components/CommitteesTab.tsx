@@ -423,8 +423,8 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
             </div>
         )}
 
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4 print:hidden bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-3xl border border-slate-200/50 dark:border-slate-700/50 shadow-md">
-           <h3 className="text-xl font-black text-white flex items-center gap-3"><Users className="w-5 h-5 text-cyan-400"/> إدارة اللجان والتقارير</h3>
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4 print:hidden bg-white/60 dark:bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-3xl border border-slate-200/50 dark:border-slate-700/50 shadow-md">
+           <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><Users className="w-5 h-5 text-cyan-400"/> إدارة اللجان والتقارير</h3>
            <div className="flex flex-wrap gap-2">
               <div className="relative flex items-center">
                   <span className="absolute right-3 text-xs text-slate-400 font-bold pointer-events-none">تحديد فترة:</span>
@@ -440,7 +440,7 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
               </select>
               <input type="text" placeholder="بحث بالاسم، الجهة، القرار..." value={searchQuery} onChange={(e)=>setSearchQuery(e.target.value)} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-3 py-2 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500 w-48 sm:w-auto" />
               <button onClick={handleExportExcel} className="px-4 py-2.5 bg-amber-600 text-white rounded-xl font-black text-sm flex items-center gap-2 hover:bg-amber-500 shadow-lg"><Download className="w-4 h-4"/> إكسل</button>
-              <button onClick={handlePrint} className="px-4 py-2.5 bg-slate-700 text-white rounded-xl font-black text-sm flex items-center gap-2 hover:bg-slate-600 shadow-lg"><Printer className="w-4 h-4"/> طباعة</button>
+              <button onClick={handlePrint} className="px-4 py-2.5 bg-slate-700 text-slate-800 dark:text-white rounded-xl font-black text-sm flex items-center gap-2 hover:bg-slate-600 shadow-lg"><Printer className="w-4 h-4"/> طباعة</button>
               {canEditComms && <button onClick={() => { setEditingItem(null); setCNameInput(''); setCHeadInput(''); setShowCommitteeForm(true); }} className="px-4 py-2.5 bg-cyan-600 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg hover:bg-cyan-500"><Plus className="w-4 h-4"/> لجنة جديدة</button>}
            </div>
         </div>
@@ -476,22 +476,22 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-                <div onClick={() => toggleFilter('completed')} className={`cursor-pointer bg-gradient-to-l from-emerald-500 to-emerald-400 rounded-[2rem] p-5 text-white shadow-lg shadow-emerald-500/30 relative overflow-hidden flex items-center h-32 hover:scale-[1.02] transition-all ${filterStatus === 'completed' ? 'ring-4 ring-emerald-300 ring-offset-2 ring-offset-slate-50' : ''}`}>
+                <div onClick={() => toggleFilter('completed')} className={`cursor-pointer bg-gradient-to-l from-emerald-500 to-emerald-400 rounded-[2rem] p-5 text-slate-800 dark:text-white shadow-lg shadow-emerald-500/30 relative overflow-hidden flex items-center h-32 hover:scale-[1.02] transition-all ${filterStatus === 'completed' ? 'ring-4 ring-emerald-300 ring-offset-2 ring-offset-slate-50' : ''}`}>
                     <div className="flex-1 relative z-10"><h3 className="font-black text-xl mb-1 drop-shadow-md">قضايا منجزة</h3><p className="text-[10px] font-bold opacity-90 leading-tight max-w-[85%]">تم إغلاق ملفات التحقيق واستكمال كافة الإجراءات.</p></div>
                     <div className="w-14 h-14 bg-white/20 rounded-full flex items-center justify-center flex-shrink-0 relative z-10"><CheckCircle2 className="w-8 h-8 text-slate-800 dark:text-white" /></div>
-                    <div className="absolute -left-2 -bottom-6 text-8xl font-black text-white/20 z-0">{stats.completed}</div>
+                    <div className="absolute -left-2 -bottom-6 text-8xl font-black text-slate-800 dark:text-white/20 z-0">{stats.completed}</div>
                 </div>
                 
-                <div onClick={() => toggleFilter('under-approval')} className={`cursor-pointer bg-gradient-to-l from-amber-500 to-amber-400 rounded-[2rem] p-5 text-white shadow-lg shadow-amber-500/30 relative overflow-hidden flex items-center h-32 hover:scale-[1.02] transition-all ${filterStatus === 'under-approval' ? 'ring-4 ring-amber-300 ring-offset-2 ring-offset-slate-50' : ''}`}>
+                <div onClick={() => toggleFilter('under-approval')} className={`cursor-pointer bg-gradient-to-l from-amber-500 to-amber-400 rounded-[2rem] p-5 text-slate-800 dark:text-white shadow-lg shadow-amber-500/30 relative overflow-hidden flex items-center h-32 hover:scale-[1.02] transition-all ${filterStatus === 'under-approval' ? 'ring-4 ring-amber-300 ring-offset-2 ring-offset-slate-50' : ''}`}>
                     <div className="flex-1 relative z-10"><h3 className="font-black text-xl mb-1 drop-shadow-md">قضايا قيد المصادقة</h3><p className="text-[10px] font-bold opacity-90 leading-tight max-w-[85%]">مرحلة تلي رفع التوصيات النهائية إلى الجهات العليا.</p></div>
                     <div className="w-14 h-14 bg-white/20 rounded-full flex items-center justify-center flex-shrink-0 relative z-10"><FileText className="w-8 h-8 text-slate-800 dark:text-white" /></div>
-                    <div className="absolute -left-2 -bottom-6 text-8xl font-black text-white/20 z-0">{stats.underApproval}</div>
+                    <div className="absolute -left-2 -bottom-6 text-8xl font-black text-slate-800 dark:text-white/20 z-0">{stats.underApproval}</div>
                 </div>
 
-                <div onClick={() => toggleFilter('pending')} className={`cursor-pointer bg-gradient-to-l from-rose-500 to-rose-400 rounded-[2rem] p-5 text-white shadow-lg shadow-rose-500/30 relative overflow-hidden flex items-center h-32 hover:scale-[1.02] transition-all ${filterStatus === 'pending' ? 'ring-4 ring-rose-300 ring-offset-2 ring-offset-slate-50' : ''}`}>
+                <div onClick={() => toggleFilter('pending')} className={`cursor-pointer bg-gradient-to-l from-rose-500 to-rose-400 rounded-[2rem] p-5 text-slate-800 dark:text-white shadow-lg shadow-rose-500/30 relative overflow-hidden flex items-center h-32 hover:scale-[1.02] transition-all ${filterStatus === 'pending' ? 'ring-4 ring-rose-300 ring-offset-2 ring-offset-slate-50' : ''}`}>
                     <div className="flex-1 relative z-10"><h3 className="font-black text-xl mb-1 drop-shadow-md">قضايا قيد التحقيق/متأخرة</h3><p className="text-[10px] font-bold opacity-90 leading-tight max-w-[85%]">تشمل اللجان التي لا تزال في طور جمع الأدلة.</p></div>
                     <div className="w-14 h-14 bg-white/20 rounded-full flex items-center justify-center flex-shrink-0 relative z-10"><Search className="w-8 h-8 text-slate-800 dark:text-white" /></div>
-                    <div className="absolute -left-2 -bottom-6 text-8xl font-black text-white/20 z-0">{stats.inProgress + stats.delayed}</div>
+                    <div className="absolute -left-2 -bottom-6 text-8xl font-black text-slate-800 dark:text-white/20 z-0">{stats.inProgress + stats.delayed}</div>
                 </div>
             </div>
 
@@ -550,7 +550,7 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
             <h3 className="text-lg font-bold">الموقف التفصيلي للجان (التحقيقية والدائمية) {commMonthFilter ? `- ${commMonthFilter}` : ''}</h3>
         </div>
 
-        <div className="print-wrapper overflow-x-auto custom-scrollbar bg-white/80 dark:bg-[#0a0f1c]/80 rounded-[2rem] border border-slate-300/60 dark:border-slate-600/60 print:border-none shadow-2xl print:shadow-none print:bg-white print:overflow-visible">
+        <div className="print-wrapper overflow-x-auto custom-scrollbar bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 rounded-[2rem] border border-slate-300/60 dark:border-slate-600/60 print:border-none shadow-2xl print:shadow-none print:bg-white print:overflow-visible">
            <table className="w-full text-center text-sm print-com-table min-w-[1600px] print:min-w-0">
               <thead><tr className="bg-white dark:bg-slate-900 text-slate-800 dark:text-white print:bg-gray-200 print:text-black">
                  <th className="p-3 border border-slate-200 dark:border-slate-700 col-1">ت</th>
@@ -600,7 +600,7 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
                                   <button onClick={() => setSelectedCommittee(c)} className="p-1.5 bg-indigo-500/20 text-indigo-400 rounded hover:bg-indigo-600 hover:text-white text-xs relative border border-indigo-500/30 transition-all flex justify-center items-center gap-1">
                                       الجلسات <span className="bg-indigo-600 text-white rounded-full w-4 h-4 flex items-center justify-center text-[9px]">{actionsCount[c.id] || 0}</span>
                                   </button>
-                                  {canEditComms && <button onClick={() => { setEditingItem(c); setCNameInput(c.name||''); setCHeadInput(c.headName||''); setShowCommitteeForm(true); }} className="p-1.5 bg-sky-500/20 text-sky-400 rounded hover:bg-sky-600 hover:text-white text-xs transition-all border border-sky-500/30">تعديل</button>}
+                                  {canEditComms && <button onClick={() => { setEditingItem(c); setCNameInput(c.name||''); setCHeadInput(c.headName||''); setShowCommitteeForm(true); }} className="p-1.5 bg-sky-500/20 text-sky-400 rounded hover:bg-sky-600 hover:text-slate-800 dark:text-white text-xs transition-all border border-sky-500/30">تعديل</button>}
                                </div>
                            </td>
                         </tr>
@@ -637,7 +637,7 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
         </div>
 
         {filteredCommittees.length > 0 && (
-            <div className="flex flex-col sm:flex-row justify-between items-center mt-4 print:hidden bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50 gap-4">
+            <div className="flex flex-col sm:flex-row justify-between items-center mt-4 print:hidden bg-white/60 dark:bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50 gap-4">
                 <div className="flex items-center gap-3">
                     <span className="text-sm font-bold text-slate-400">عرض:</span>
                     <select value={rowsPerPage} onChange={(e) => setRowsPerPage(Number(e.target.value))} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-1.5 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500">
@@ -646,9 +646,9 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
                     <span className="text-sm font-bold text-slate-400">من أصل {filteredCommittees.length} سجل</span>
                 </div>
                 <div className="flex items-center gap-4">
-                    <button onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1} className="p-2 rounded-lg border border-slate-300 dark:border-slate-600 disabled:opacity-50 hover:bg-slate-700 text-white transition-colors"><ChevronRight className="w-5 h-5" /></button>
+                    <button onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1} className="p-2 rounded-lg border border-slate-300 dark:border-slate-600 disabled:opacity-50 hover:bg-slate-700 text-slate-800 dark:text-white transition-colors"><ChevronRight className="w-5 h-5" /></button>
                     <span className="text-sm font-bold text-slate-300">صفحة <span className="text-cyan-400">{currentPage}</span> من {totalPages}</span>
-                    <button onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages} className="p-2 rounded-lg border border-slate-300 dark:border-slate-600 disabled:opacity-50 hover:bg-slate-700 text-white transition-colors"><ChevronLeft className="w-5 h-5" /></button>
+                    <button onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages} className="p-2 rounded-lg border border-slate-300 dark:border-slate-600 disabled:opacity-50 hover:bg-slate-700 text-slate-800 dark:text-white transition-colors"><ChevronLeft className="w-5 h-5" /></button>
                 </div>
             </div>
         )}
@@ -695,16 +695,16 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
       </>
       ) : (
          <div className="space-y-6 animate-in fade-in">
-            <div className="flex justify-between items-center bg-white/80 dark:bg-[#0a0f1c]/80 p-4 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 print:hidden">
+            <div className="flex justify-between items-center bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 p-4 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 print:hidden">
                <h3 className="text-xl font-black text-cyan-400">جلسات لجنة: {selectedCommittee.name}</h3>
                <div className="flex gap-2">
                   {canEditComms && <button onClick={() => { setShowActionForm(true); }} className="px-4 py-2 bg-emerald-600 text-white rounded-xl font-bold text-sm hover:bg-emerald-500">إضافة جلسة/إجراء</button>}
-                  <button onClick={() => setSelectedCommittee(null)} className="px-4 py-2 bg-slate-700 text-white rounded-xl font-bold text-sm hover:bg-slate-600">رجوع للجان</button>
+                  <button onClick={() => setSelectedCommittee(null)} className="px-4 py-2 bg-slate-700 text-slate-800 dark:text-white rounded-xl font-bold text-sm hover:bg-slate-600">رجوع للجان</button>
                </div>
             </div>
             <div className="space-y-4 print:hidden">
                {actions.length === 0 ? <p className="text-center text-slate-500 p-6">لا توجد جلسات مسجلة.</p> : actions.map((act: any) => (
-                  <div key={act.id} className="bg-white/60 dark:bg-[#0a0f1c]/60 p-6 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 relative">
+                  <div key={act.id} className="bg-white/60 dark:bg-white/60 dark:bg-[#0a0f1c]/60 p-6 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 relative">
                      {canEditComms && <button onClick={async () => { if(window.confirm('حذف الجلسة؟')) await deleteDoc(doc(db, `committees/${selectedCommittee.id}/actions`, act.id)); }} className="absolute top-4 left-4 p-2 bg-rose-500/20 text-rose-400 rounded-lg"><Trash2 className="w-4 h-4"/></button>}
                      <h4 className="text-cyan-400 font-bold mb-2">الأمر: {act.issueAdminOrder}</h4>
                      <p className="text-sm text-slate-300 whitespace-pre-wrap mb-4"><span className="text-slate-500">القضايا:</span><br/>{act.issues}</p>
@@ -853,15 +853,15 @@ function BasicModal({ title, icon, color='cyan', onClose, onSubmit, children }: 
    return (
       <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in print:hidden">
          <div className="bg-slate-50/90 dark:bg-slate-800/90 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-4xl overflow-hidden border border-slate-300/60 dark:border-slate-600/60 flex flex-col max-h-[90vh]">
-            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 bg-white/40 dark:bg-[#0a0f1c]/40 flex justify-between items-center flex-shrink-0">
-               <h3 className="text-xl font-black text-white flex items-center gap-2">{icon} {title}</h3>
+            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 bg-white/40 dark:bg-white/40 dark:bg-[#0a0f1c]/40 flex justify-between items-center flex-shrink-0">
+               <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">{icon} {title}</h3>
                <button type="button" onClick={onClose} className="text-slate-400 hover:text-rose-400 p-2 hover:bg-slate-700 rounded-xl transition-all"><X className="w-5 h-5" /></button>
             </div>
             <form onSubmit={onSubmit} className="p-6 overflow-y-auto custom-scrollbar flex-1">
                {children}
                <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-slate-200/50 dark:border-slate-700/50">
                   <button type="button" onClick={onClose} className="px-6 py-3 text-slate-300 font-bold border border-slate-300 dark:border-slate-600 rounded-xl hover:bg-slate-700 transition-all">إلغاء</button>
-                  <button type="submit" className={`px-8 py-3 bg-${color}-600 text-white font-black rounded-xl shadow-lg hover:bg-${color}-500 transition-all`}>حفظ البيانات</button>
+                  <button type="submit" className={`px-8 py-3 bg-${color}-600 text-slate-800 dark:text-white font-black rounded-xl shadow-lg hover:bg-${color}-500 transition-all`}>حفظ البيانات</button>
                </div>
             </form>
          </div>

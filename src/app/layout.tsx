@@ -52,7 +52,7 @@ export default function RootLayout({
         />
       </head>
 
-      <body className="antialiased bg-white dark:bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-800 dark:text-white">
+      <body className="antialiased bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
         <AuthProvider>
           <ClientRuntimeGuard />
           {children}
