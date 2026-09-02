@@ -80,6 +80,7 @@ export function useLocalFolder(folderKey: string = 'scan_folder') {
         // ignore
       }
     })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [folderKey]);
 
   const refreshFiles = useCallback(async (handle?: FileSystemDirectoryHandle) => {

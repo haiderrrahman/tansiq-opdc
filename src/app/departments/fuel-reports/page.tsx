@@ -583,6 +583,7 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
                 </button>
               </div>
              <div className={`p-3 rounded-2xl border backdrop-blur-md hidden print:block ${theme === 'dark' ? 'bg-white/5 border-white/10' : 'bg-white border-slate-200 shadow-sm'}`}>
+               {/* eslint-disable-next-line @next/next/no-img-element */}
                <img src={qrCodeUrl} alt="QR Code" className="w-24 h-24 rounded-lg opacity-90" />
                <p className="text-[9px] font-bold text-center mt-2 opacity-60">امسح لعرض التفاعلي</p>
              </div>
@@ -723,6 +724,7 @@ function UnifiedGlassDashboard({ item, periodText, theme, exportTotalExcel, prin
              
              {/* Phygital QR Code (Visible on Print) */}
              <div className={`p-3 rounded-2xl border backdrop-blur-md hidden print:block ${theme === 'dark' ? 'bg-white/5 border-white/10' : 'bg-white border-slate-200 shadow-sm'}`}>
+               {/* eslint-disable-next-line @next/next/no-img-element */}
                <img src={qrCodeUrl} alt="QR Code" className="w-24 h-24 rounded-lg opacity-90" />
                <p className="text-[9px] font-bold text-center mt-2 opacity-60">امسح لعرض التفاعلي</p>
              </div>

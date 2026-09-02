@@ -60,6 +60,44 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       if (savedTheme) setTheme(savedTheme);
   }, []);
 
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const sanitize = (arg: any) => {
+        if (arg instanceof Error) return arg.message;
+        if (typeof arg === 'object' && arg !== null) { try { JSON.stringify(arg); return arg; } catch (e) { return "[Silenced Object]"; } }
+        return arg;
+      };
+      const origError = console.error; console.error = (...args) => origError(...args.map(sanitize));
+      const origWarn = console.warn; console.warn = (...args) => origWarn(...args.map(sanitize));
+    }
+  }, []);
+
+  useEffect(() => {
+      if (typeof window !== 'undefined') {
+          setCachedName(localStorage.getItem('opdc_cached_name') || '');
+          setCachedPhoto(localStorage.getItem('opdc_cached_photo') || '');
+      }
+  }, []);
+
+  useEffect(() => {
+    setIsMobileMenuOpen(false);
+  }, [pathname, searchParams]);
+
+  useEffect(() => {
+      if (user?.uid) {
+          const unsub = onSnapshot(doc(db, 'users_login', user.uid), (docSnap) => {
+              if (docSnap.exists()) {
+                  const data = docSnap.data(); setDbUserData(data);
+                  if (typeof window !== 'undefined') {
+                      if (data.name) localStorage.setItem('opdc_cached_name', data.name);
+                      if (data.photoURL) localStorage.setItem('opdc_cached_photo', data.photoURL);
+                  }
+              }
+          }, () => {});
+          return () => unsub();
+      }
+  }, [user]);
+
   if (loading || authStatus === 'loading') {
     return (
       <div className={`min-h-screen flex items-center justify-center ${theme === 'dark' ? 'bg-[#0a0f1c] text-white' : 'bg-slate-50 text-slate-900'}`}>
@@ -77,30 +115,6 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       localStorage.setItem('opdc_theme', newTheme);
       window.dispatchEvent(new Event('themeChange'));
   };
-
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const sanitize = (arg: any) => {
-        if (arg instanceof Error) return arg.message;
-        if (typeof arg === 'object' && arg !== null) { try { JSON.stringify(arg); return arg; } catch (e) { return "[Silenced Object]"; } }
-        return arg;
-      };
-      const origError = console.error; console.error = (...args) => origError(...args.map(sanitize));
-      const origWarn = console.warn; console.warn = (...args) => origWarn(...args.map(sanitize));
-      
-    }
-  }, []);
-
-  useEffect(() => {
-      if (typeof window !== 'undefined') {
-          setCachedName(localStorage.getItem('opdc_cached_name') || '');
-          setCachedPhoto(localStorage.getItem('opdc_cached_photo') || '');
-      }
-  }, []);
-
-  useEffect(() => {
-    setIsMobileMenuOpen(false);
-  }, [pathname, searchParams]);
 
   const handleLogout = async () => { 
       document.body.style.backgroundColor = '#0f172a';
@@ -126,21 +140,6 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   
   const currentTab = searchParams.get('tab') || 'home';
   const currentReport = searchParams.get('report') || '';
-
-  useEffect(() => {
-      if (user?.uid) {
-          const unsub = onSnapshot(doc(db, 'users_login', user.uid), (docSnap) => {
-              if (docSnap.exists()) {
-                  const data = docSnap.data(); setDbUserData(data);
-                  if (typeof window !== 'undefined') {
-                      if (data.name) localStorage.setItem('opdc_cached_name', data.name);
-                      if (data.photoURL) localStorage.setItem('opdc_cached_photo', data.photoURL);
-                  }
-              }
-          }, () => {});
-          return () => unsub();
-      }
-  }, [user]);
 
   const displayFullName = dbUserData?.name || cachedName || user?.displayName || user?.name || 'مستخدم';
   const displayPhoto = dbUserData?.photoURL || cachedPhoto || user?.photoURL || '';
