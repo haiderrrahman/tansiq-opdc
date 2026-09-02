@@ -89,6 +89,10 @@ service cloud.firestore {
       allow read: if isAdmin() || hasPerm('archive');
       allow write: if isAdmin() || canEditPerm('archive');
     }
+    match /logistics_archives/{docId} {
+      allow read: if isAdmin() || hasPerm('archive');
+      allow write: if isAdmin() || canEditPerm('archive');
+    }
     match /performance_quality_evaluations/{docId} {
       allow read: if isAdmin() || hasPerm('performance_spss');
       allow write: if isAdmin() || canEditPerm('performance_spss');
