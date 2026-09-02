@@ -308,7 +308,12 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         }
       }
 
-      // Delete existing records for the current period before inserting new ones
+      if (allPayloads.length === 0) {
+        showToast('ملف Excel لا يحتوي على بيانات صالحة لهذه الفترة', 'error');
+        return;
+      }
+
+      // تجهيز الحذف والاستبدال كعملية آمنة ومجمعة
       const q = query(
         collection(db, collectionName),
         isWeekly 
@@ -316,15 +321,25 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           : where('periodMonth', '==', selectedMonth)
       );
       const snap = await getDocs(q);
-      const batch = writeBatch(db);
-      snap.docs.forEach(d => batch.delete(d.ref));
-      await batch.commit();
+      
+      const operations: { type: 'delete' | 'set', ref: any, data?: any }[] = [];
+      snap.docs.forEach(d => operations.push({ type: 'delete', ref: d.ref }));
+      allPayloads.forEach(payload => {
+         operations.push({ type: 'set', ref: doc(collection(db, collectionName)), data: payload });
+      });
 
-      let imported = 0;
-      for (const payload of allPayloads) {
-        await addDoc(collection(db, collectionName), payload);
-        imported++;
+      const BATCH_SIZE = 450;
+      for (let i = 0; i < operations.length; i += BATCH_SIZE) {
+         const batch = writeBatch(db);
+         const chunk = operations.slice(i, i + BATCH_SIZE);
+         chunk.forEach(op => {
+            if (op.type === 'delete') batch.delete(op.ref);
+            else batch.set(op.ref, op.data);
+         });
+         await batch.commit();
       }
+      
+      let imported = allPayloads.length;
       
       showToast(`تم استيراد ${imported} إدخال من ملف Excel`);
     } catch (error: any) {

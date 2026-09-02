@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, orderBy, query } from 'firebase/firestore';
-import { BarChart3, Download, FileDown, FileText, Home, Printer, Table2, ShieldCheck, Droplet, Factory, Zap, TrendingUp, TrendingDown } from 'lucide-react';
+import { BarChart3, Download, FileDown, FileText, Home, Printer, Table2, ShieldCheck, Droplet, Factory, Zap, TrendingUp, TrendingDown, AlertTriangle } from 'lucide-react';
 import Link from 'next/link';
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Legend } from 'recharts';
 import { BRANCH_REPORTS, CATEGORY_TITLES, DIVISION_LABELS, DIVISION_PREFIXES, DIVISION_PROVINCES, getCollectionName, type BranchReportConfig, type ReportField } from '@/lib/branchReports';
@@ -78,15 +78,25 @@ function FuelReportsContent() {
         return row.month === selectedMonth || row.periodMonth === selectedMonth;
       });
       const branchRows = provinces.map((province) => {
-        const entries = periodRows.filter((row) => {
+        let entries = periodRows.filter((row) => {
           const rowBranch = String(row.branch || '').trim();
           if (rowBranch === province) return true;
-          // For Baghdad, allow "هيئة توزيع بغداد", "هيأة توزيع بغداد", etc.
           if (province === 'بغداد' && rowBranch.includes('بغداد')) return true;
-          // General fallback for "فرع X"
           if (rowBranch === `فرع ${province}`) return true;
           return false;
         });
+
+        let hasDuplicateWarning = false;
+        if (entries.length > 1) {
+           hasDuplicateWarning = true;
+           entries.sort((a, b) => {
+              const ta = a.timestamp?.seconds || a.updatedAt?.seconds || 0;
+              const tb = b.timestamp?.seconds || b.updatedAt?.seconds || 0;
+              return tb - ta;
+           });
+           entries = [entries[0]];
+        }
+
         const branchLevelFields = ['gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
         const values: Record<string, any> = {};
         dataFields.forEach((field) => {
@@ -100,7 +110,7 @@ function FuelReportsContent() {
             values[field.name] = Array.from(new Set(entries.map((row) => String(row[field.name] ?? '').trim()).filter(Boolean))).slice(0, 4).join(' / ');
           }
         });
-        return { division: DIVISION_LABELS[prefix], branch: province, count: entries.length, values, entries };
+        return { division: DIVISION_LABELS[prefix], branch: province, count: entries.length, values, entries, hasDuplicateWarning };
       });
       const totalValues: Record<string, any> = {};
       dataFields.forEach((field) => {
@@ -261,6 +271,13 @@ function FuelReportsContent() {
             </div>
             <div className="flex gap-2 overflow-x-auto pt-4 no-print"><TabBtn href="/departments/fuel-reports" active={!activeReport} icon={<Home className="w-4 h-4"/>} text="الرئيسية" theme={theme} /></div>
           </div>
+
+          {activeTotal?.divisionRows.some((d: any) => d.branchRows.some((b: any) => b.hasDuplicateWarning)) && (
+            <div className={`p-4 rounded-xl border font-bold text-sm flex items-center gap-3 ${theme === 'dark' ? 'bg-rose-500/10 border-rose-500/30 text-rose-400' : 'bg-rose-50 border-rose-200 text-rose-600'}`}>
+              <AlertTriangle className="w-6 h-6 flex-shrink-0" />
+              <span>تنبيه: تم اكتشاف إدخالات متكررة لبعض الفروع في هذه الفترة. لضمان دقة المجاميع تم استبعاد التكرار واحتساب أحدث نسخة فقط، يرجى معالجة البيانات القديمة.</span>
+            </div>
+          )}
 
           {!activeReport && <ReportCards groupedReports={groupedReports} theme={theme} records={records} selectedMonth={selectedMonth} selectedWeek={selectedWeek} />}
           {activeTotal && !isWeeklyReport(activeTotal.report) && <UnifiedGlassDashboard item={activeTotal} periodText={periodText} theme={theme} exportTotalExcel={exportTotalExcel} printTotalPdf={printTotalPdf} />}

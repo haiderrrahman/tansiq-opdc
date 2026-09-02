@@ -247,7 +247,7 @@ export function useArchiveDB() {
     alert(`لم يتم العثور على الملف "${lookupName || 'غير معروف'}". يرجى ربط مجلد السكنر أولاً.`);
   }, []);
 
-  // ── Bulk import from Excel data ─────────────────────────────────────────────
+  // ── Bulk import from Excel data (Smart Upsert) ──────────────────────────────
   const bulkImport = useCallback(async (
     rows: Array<{
       subject: string;
@@ -260,7 +260,22 @@ export function useArchiveDB() {
     }>,
     onProgress?: (done: number, total: number) => void,
   ): Promise<number> => {
-    const BATCH_SIZE = 400; // Firestore batch limit
+    // نجلب جميع السجلات الحالية للمقارنة لتجنب التكرار
+    const q = query(collection(db, COLLECTION));
+    const snap = await getDocs(q);
+    const existingRecords = new Map<string, any>();
+    
+    // نعتمد على مفتاح مركب لضمان التفرد: رقم الكتاب + تاريخه + مصدره
+    const generateKey = (no: string, date: string, source: string) => 
+      `${String(no).trim()}_${String(date).trim()}_${String(source).trim()}`.toLowerCase();
+
+    snap.docs.forEach(d => {
+      const data = d.data();
+      const key = generateKey(data.incomingBookNo || '', data.incomingBookDate || '', data.incomingSource || '');
+      existingRecords.set(key, { id: d.id, ...data });
+    });
+
+    const BATCH_SIZE = 450;
     let count = 0;
     const total = rows.length;
 
@@ -268,14 +283,28 @@ export function useArchiveDB() {
       const batch = writeBatch(db);
       const chunk = rows.slice(i, i + BATCH_SIZE);
       for (const row of chunk) {
-        const ref = doc(collection(db, COLLECTION));
-        batch.set(ref, {
-          ...row,
-          serialNumber: String(i + count + 1),
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-          importedFromExcel: true,
-        });
+        const key = generateKey(row.incomingBookNo, row.incomingBookDate, row.incomingSource);
+        const existing = existingRecords.get(key);
+
+        if (existing) {
+          // تحديث السجل الموجود مع الحفاظ على المرفقات
+          const ref = doc(db, COLLECTION, existing.id);
+          batch.update(ref, {
+            ...row,
+            updatedAt: serverTimestamp(),
+            importedFromExcel: true,
+          });
+        } else {
+          // إضافة سجل جديد
+          const ref = doc(collection(db, COLLECTION));
+          batch.set(ref, {
+            ...row,
+            serialNumber: String(i + count + 1),
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+            importedFromExcel: true,
+          });
+        }
         count++;
       }
       await batch.commit();
