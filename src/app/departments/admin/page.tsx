@@ -56,6 +56,8 @@ function AdminContent() {
      return perms[module] === 'view' || perms[module] === 'edit';
   };
 
+  const canForward = isDeptManager || currentRole === 'admin' || profile?.uid === 'master';
+
   useEffect(() => { if (!loading && !user) router.push('/auth/login'); }, [user, loading, router]);
 
   useEffect(() => {
@@ -258,7 +260,9 @@ function AdminContent() {
                           </td>
                           <td className="p-4 text-center flex items-center justify-center gap-2">
                               <button onClick={() => setViewMailModal(m)} className="p-2 bg-slate-500/20 text-slate-400 rounded-xl hover:bg-slate-600 hover:text-white" title="عرض التفاصيل"><Eye className="w-4 h-4"/></button>
-                              <button onClick={() => setShowForwardForm({show: true, mailId: m.id})} className="p-2 bg-indigo-500/20 text-indigo-400 rounded-xl hover:bg-indigo-600 hover:text-white" title="تحويل / هامش"><Send className="w-4 h-4"/></button>
+                              {canForward && (
+                                  <button onClick={() => setShowForwardForm({show: true, mailId: m.id})} className="p-2 bg-indigo-500/20 text-indigo-400 rounded-xl hover:bg-indigo-600 hover:text-white" title="تحويل / هامش"><Send className="w-4 h-4"/></button>
+                              )}
                               <button onClick={() => handleDelete('admin_mail', m.id)} className="p-2 bg-rose-500/20 text-rose-400 rounded-xl hover:bg-rose-600 hover:text-white" title="حذف"><Trash2 className="w-4 h-4"/></button>
                           </td>
                       </tr>
@@ -513,8 +517,8 @@ function AdminContent() {
                        <textarea name="notes" rows={2} placeholder="أي ملاحظات..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none"></textarea>
                    </div>
                    <div className="md:col-span-2">
-                       <label className="block text-xs font-bold text-slate-500 mb-2">المرفق (صورة أو PDF)</label>
-                       <input type="file" accept="image/jpeg,image/png,application/pdf" onChange={(e) => handleFileUpload(e, setMailAttachment)} className="w-full text-sm font-bold text-slate-500 dark:text-slate-400 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-black file:bg-rose-500/20 file:text-rose-400 hover:file:bg-rose-500/30" />
+                       <label className="block text-xs font-bold text-slate-500 mb-2">سحب سكنر / المرفق (صورة أو PDF)</label>
+                       <input type="file" accept="image/jpeg,image/png,application/pdf" capture="environment" onChange={(e) => handleFileUpload(e, setMailAttachment)} className="w-full text-sm font-bold text-slate-500 dark:text-slate-400 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-black file:bg-rose-500/20 file:text-rose-400 hover:file:bg-rose-500/30" />
                        {mailAttachment && <p className="text-xs text-emerald-500 mt-2 font-bold flex items-center gap-1"><Clock className="w-3 h-3"/> تم إرفاق الملف بنجاح</p>}
                    </div>
                </div>
@@ -613,18 +617,28 @@ function AdminContent() {
                       {safeArray(viewMailModal.forwardedTo).length > 0 && (
                           <div className="bg-indigo-500/10 p-5 rounded-2xl border border-indigo-500/20">
                               <h4 className="font-black text-indigo-400 mb-4 flex items-center gap-2"><Send className="w-4 h-4"/> سجل التحويلات والهوامش</h4>
-                              <div className="space-y-3">
-                                  {safeArray(viewMailModal.forwardedTo).map((f:any, idx:number) => (
-                                      <div key={idx} className="bg-white/80 dark:bg-[#0a0f1c]/80 p-3 rounded-xl border border-indigo-500/10">
-                                          <p className="text-sm font-black text-slate-800 dark:text-white">{typeof f === 'string' ? f : f.department}</p>
-                                          {typeof f !== 'string' && f.directive && <p className="text-xs text-slate-500 mt-1 font-bold">التوجيه: {f.directive}</p>}
-                                          {typeof f !== 'string' && f.status && <p className="text-xs text-amber-500 mt-1 font-bold">الحالة: {f.status}</p>}
+                              <div className="space-y-4">
+                                  {safeArray(viewMailModal.forwardedTo).map((f: any, idx: number) => (
+                                      <div key={idx} className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-xl border border-indigo-500/20 shadow-sm relative">
+                                          <div className="flex justify-between items-start mb-2">
+                                              <span className="text-sm font-black text-indigo-600 dark:text-indigo-400">{typeof f === 'string' ? f : f.department}</span>
+                                              <span className="text-xs font-bold text-slate-400">{f.timestamp ? formatDateSafe(f.timestamp) : ''}</span>
+                                          </div>
+                                          {typeof f !== 'string' && f.directive && (
+                                              <p className="text-sm font-bold text-slate-700 dark:text-slate-300 mt-2 p-3 bg-indigo-50 dark:bg-indigo-900/30 rounded-lg border border-indigo-100 dark:border-indigo-800/50">&quot;{f.directive}&quot;</p>
+                                          )}
                                           {typeof f !== 'string' && f.signature && (
                                               <div className="mt-3 p-3 bg-indigo-50 dark:bg-indigo-900/20 rounded-lg border border-indigo-200 dark:border-indigo-800/50 flex flex-col gap-1">
                                                   <span className="text-xs font-black text-indigo-700 dark:text-indigo-400 border-b border-indigo-200 dark:border-indigo-800/50 pb-1 mb-1">مُصادق إلكترونياً</span>
                                                   <span className="text-xs font-bold text-slate-700 dark:text-slate-300">بواسطة: {f.signature.name}</span>
                                                   <span className="text-xs font-bold text-slate-700 dark:text-slate-300">الصفة: {f.signature.title}</span>
                                                   <span className="text-[10px] text-slate-500 mt-1">{new Date(f.signature.timestamp).toLocaleString('ar-IQ')}</span>
+                                              </div>
+                                          )}
+                                          {typeof f !== 'string' && f.status && (
+                                              <div className="mt-3 flex justify-between items-center text-xs font-bold">
+                                                  <span className={`px-2 py-1 rounded-md ${f.status === 'منجز' ? 'bg-emerald-500/20 text-emerald-500' : 'bg-amber-500/20 text-amber-500'}`}>{f.status}</span>
+                                                  {f.branchNotes && <span className="text-slate-500 dark:text-slate-400 italic">ملاحظة: {f.branchNotes}</span>}
                                               </div>
                                           )}
                                       </div>
