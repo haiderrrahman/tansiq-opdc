@@ -84,11 +84,11 @@ export default function MainPortal() {
                 <>
                   <div className={`absolute inset-0 opacity-0 group-hover:opacity-20 transition-opacity duration-500 ${div.iconBg.replace('/20', '')}`}></div>
                   <div className="relative z-10 flex flex-col items-center justify-center text-center space-y-2 sm:space-y-4 h-full">
-                     <div className={`p-3 sm:p-4 rounded-2xl border shadow-xl group-hover:scale-110 transition-transform duration-300 ${div.iconColor} bg-slate-50 border-slate-100 dark:bg-white/80 dark:dark:bg-[#0a0f1c]/80 dark:border-slate-700`}>{div.icon}</div>
+                     <div className={`p-3 sm:p-4 rounded-2xl border shadow-xl group-hover:scale-110 transition-transform duration-300 ${div.iconColor} bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700`}>{div.icon}</div>
                      <h3 className={`text-[11px] sm:text-base font-black leading-snug drop-shadow-md transition-colors text-slate-800 dark:text-white`}>{div.name}</h3>
                      <div className="pt-1 sm:pt-2">
                         {div.id === 'about' ? (
-                           <span className={`px-3 py-1 sm:px-4 sm:py-1.5 text-[9px] sm:text-xs font-bold rounded-full border flex items-center justify-center gap-1 sm:gap-1.5 transition-colors bg-slate-100 text-slate-600 border-slate-200 dark:bg-white/50 dark:dark:bg-[#0a0f1c]/50 dark:text-slate-300 dark:border-slate-600`}><Info className="w-2.5 h-2.5 sm:w-3 sm:h-3"/> حول النظام</span>
+                           <span className={`px-3 py-1 sm:px-4 sm:py-1.5 text-[9px] sm:text-xs font-bold rounded-full border flex items-center justify-center gap-1 sm:gap-1.5 transition-colors bg-slate-100 text-slate-600 border-slate-200 dark:bg-[#0a0f1c]/50 dark:text-slate-300 dark:border-slate-600`}><Info className="w-2.5 h-2.5 sm:w-3 sm:h-3"/> حول النظام</span>
                         ) : div.link !== '#' ? ( 
                            <span className={`px-3 py-1 sm:px-4 sm:py-1.5 text-[9px] sm:text-xs font-bold rounded-full border flex items-center justify-center gap-1 sm:gap-1.5 transition-colors bg-cyan-50 text-cyan-700 border-cyan-200 group-hover:bg-cyan-600 group-hover:text-white dark:bg-cyan-500/20 dark:text-cyan-300 dark:border-cyan-500/40 dark:group-hover:bg-cyan-500 dark:group-hover:text-white`}>{div.btnLabel || 'دخول'} <ArrowLeft className="w-2.5 h-2.5 sm:w-3 sm:h-3"/></span>
                         ) : ( 
@@ -120,12 +120,12 @@ export default function MainPortal() {
        {showAbout && (
           <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
              <div className={`w-full max-w-md overflow-hidden border relative p-6 sm:p-8 text-center flex flex-col items-center shadow-2xl rounded-[2.5rem] transition-colors bg-white border-slate-200 dark:bg-slate-800/90 dark:backdrop-blur-2xl dark:border-slate-600/60`}>
-                <button onClick={() => setShowAbout(false)} className={`absolute top-5 left-5 p-2 rounded-xl transition-all bg-slate-100 text-slate-500 hover:text-rose-500 hover:bg-slate-200 dark:bg-white/50 dark:dark:bg-[#0a0f1c]/50 dark:text-slate-400 dark:hover:text-rose-400 dark:hover:bg-slate-700/50`}><X className="w-5 h-5"/></button>
+                <button onClick={() => setShowAbout(false)} className={`absolute top-5 left-5 p-2 rounded-xl transition-all bg-slate-100 text-slate-500 hover:text-rose-500 hover:bg-slate-200 dark:bg-[#0a0f1c]/50 dark:text-slate-400 dark:hover:text-rose-400 dark:hover:bg-slate-700/50`}><X className="w-5 h-5"/></button>
                 <img src="/logo.png" alt="شعار وزارة النفط" className="w-24 h-24 mb-6 drop-shadow-xl hover:scale-110 transition-transform duration-500"/>
                 <h3 className={`text-xl font-black mb-2 transition-colors text-slate-800 dark:text-white`}>وزارة النفط</h3>
                 <h4 className={`text-lg font-black mb-2 transition-colors text-cyan-600 dark:text-cyan-400`}>شركة توزيع المنتجات النفطية</h4>
                 <p className={`text-sm font-bold mb-6 px-4 py-1.5 rounded-full inline-block transition-colors text-slate-600 bg-slate-100 dark:text-slate-300 dark:bg-slate-700/50`}>قسم التنسيق والمتابعة المركزي</p>
-                <div className={`p-5 rounded-2xl border mb-6 w-full shadow-inner transition-colors bg-slate-50 border-slate-200 dark:bg-white/50 dark:dark:bg-[#0a0f1c]/50 dark:border-slate-700/50`}><p className={`text-sm font-bold leading-loose transition-colors text-slate-600 dark:text-slate-300`}>نظام خاص بقسم التنسيق والشعب وكافة الأعمال التي يقوم بها القسم.</p></div>
+                <div className={`p-5 rounded-2xl border mb-6 w-full shadow-inner transition-colors bg-slate-50 border-slate-200 dark:bg-[#0a0f1c]/50 dark:border-slate-700/50`}><p className={`text-sm font-bold leading-loose transition-colors text-slate-600 dark:text-slate-300`}>نظام خاص بقسم التنسيق والشعب وكافة الأعمال التي يقوم بها القسم.</p></div>
                 <div className={`border-t pt-6 w-full transition-colors border-slate-200 dark:border-slate-700/50`}><p className={`text-xs font-bold mb-2 transition-colors text-slate-400 dark:text-slate-500`}>تصميم وتطوير</p><p className={`text-2xl font-black tracking-wide transition-colors text-slate-800 dark:text-white`}>حيدر رحمن</p><p className={`text-xs font-black mt-4 transition-colors text-slate-400 dark:text-slate-500`}>2026</p></div>
              </div>
           </div>

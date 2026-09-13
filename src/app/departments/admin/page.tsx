@@ -192,7 +192,7 @@ function AdminContent() {
             <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><Mail className="w-5 h-5 text-rose-400"/> {title}</h3>
             <button onClick={() => setShowMailForm({show: true, type})} className="px-5 py-2.5 bg-rose-600 hover:bg-rose-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-rose-500/30"><Plus className="w-4 h-4"/> تسجيل بريد</button>
         </div>
-        <div className="overflow-x-auto custom-scrollbar bg-white/60 dark:bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-2xl">
+        <div className="overflow-x-auto custom-scrollbar bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-2xl">
             <table className="w-full text-right text-sm">
             <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-rose-400"><tr><th className="p-4 font-black">النوع</th><th className="p-4 font-black">الجهة</th><th className="p-4 font-black">الموضوع</th><th className="p-4 font-black">الرقم</th><th className="p-4 font-black">التاريخ</th><th className="p-4 font-black">التحويلات</th><th className="p-4 font-black text-center">إدارة</th></tr></thead>
             <tbody className="text-slate-200 font-bold divide-y divide-slate-700/50">
@@ -224,7 +224,7 @@ function AdminContent() {
       <div className="max-w-screen-2xl mx-auto space-y-6 pb-20">
         
         <div className="flex items-center gap-4 mb-8 relative z-10">
-           <div className="h-14 w-14 rounded-2xl bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 backdrop-blur-md border border-slate-300/60 dark:border-slate-600/60 flex items-center justify-center shadow-xl"><Cpu className="w-7 h-7 text-slate-600 dark:text-slate-300 drop-shadow-[0_0_10px_rgba(203,213,225,0.5)]" /></div>
+           <div className="h-14 w-14 rounded-2xl bg-white/80 dark:bg-[#0a0f1c]/80 backdrop-blur-md border border-slate-300/60 dark:border-slate-600/60 flex items-center justify-center shadow-xl"><Cpu className="w-7 h-7 text-slate-600 dark:text-slate-300 drop-shadow-[0_0_10px_rgba(203,213,225,0.5)]" /></div>
            <div><h2 className="text-2xl sm:text-3xl font-black text-slate-800 dark:text-white tracking-tight drop-shadow-md">شعبة الإدارة والحاسبة</h2><p className="text-sm font-bold text-slate-400 mt-1">إدارة الموارد، القرطاسية، التعاميم، والبريد الرسمي</p></div>
         </div>
 
@@ -233,19 +233,25 @@ function AdminContent() {
             {activeTab === 'home' && (
                <div className="space-y-8 animate-in fade-in duration-300">
                   <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 sm:gap-6 justify-center">
-                     {!isDeptManager && (
-                         <>
-                         <HomeCard id="instructions_circulars" title="التعليمات والتعاميم" icon={<BookOpen className="w-10 h-10 sm:w-12 sm:h-12 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />
-                         <HomeCard id="forms" title="ملء المعلومات" icon={<ClipboardList className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />
-                         <HomeCard id="stationery" title="احتياجات القرطاسية" icon={<PenTool className="w-10 h-10 sm:w-12 sm:h-12 text-purple-400"/>} bg="bg-purple-500/20" borderC="border-purple-500/50" />
-                         </>
+                     {(isDeptManager || (dbUserData?.permissions?.['admin_instructions'] === 'view' || dbUserData?.permissions?.['admin_instructions'] === 'edit')) && (
+                        <HomeCard id="instructions_circulars" title="التعليمات والتعاميم" icon={<BookOpen className="w-10 h-10 sm:w-12 sm:h-12 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />
                      )}
-                     <HomeCard id="incoming_mail" title="البريد الوارد" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
-                     <HomeCard id="outgoing_mail" title="البريد الصادر" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-sky-400"/>} bg="bg-sky-500/20" borderC="border-sky-500/50" />
+                     {(isDeptManager || (dbUserData?.permissions?.['admin_forms'] === 'view' || dbUserData?.permissions?.['admin_forms'] === 'edit')) && (
+                        <HomeCard id="forms" title="ملء المعلومات" icon={<ClipboardList className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />
+                     )}
+                     {(isDeptManager || (dbUserData?.permissions?.['admin_stationery'] === 'view' || dbUserData?.permissions?.['admin_stationery'] === 'edit')) && (
+                        <HomeCard id="stationery" title="احتياجات القرطاسية" icon={<PenTool className="w-10 h-10 sm:w-12 sm:h-12 text-purple-400"/>} bg="bg-purple-500/20" borderC="border-purple-500/50" />
+                     )}
+                     {(isDeptManager || (dbUserData?.permissions?.['admin_incoming_mail'] === 'view' || dbUserData?.permissions?.['admin_incoming_mail'] === 'edit')) && (
+                        <HomeCard id="incoming_mail" title="البريد الوارد" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
+                     )}
+                     {(isDeptManager || (dbUserData?.permissions?.['admin_outgoing_mail'] === 'view' || dbUserData?.permissions?.['admin_outgoing_mail'] === 'edit')) && (
+                        <HomeCard id="outgoing_mail" title="البريد الصادر" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-sky-400"/>} bg="bg-sky-500/20" borderC="border-sky-500/50" />
+                     )}
                      {isDeptManager && (
                          <HomeCard id="mail_tracking" title="متابعة إنجاز البريد" icon={<Clock className="w-10 h-10 sm:w-12 sm:h-12 text-indigo-400"/>} bg="bg-indigo-500/20" borderC="border-indigo-500/50" />
                      )}
-                     {!isDeptManager && (
+                     {(isDeptManager || (dbUserData?.permissions?.['admin_inquiries'] === 'view' || dbUserData?.permissions?.['admin_inquiries'] === 'edit')) && (
                         <HomeCard id="inquiries" title="متابعة الاستعلامات" icon={<Search className="w-10 h-10 sm:w-12 sm:h-12 text-indigo-400"/>} bg="bg-indigo-500/20" borderC="border-indigo-500/50" />
                      )}
                   </div>
@@ -261,8 +267,8 @@ function AdminContent() {
                              <button onClick={() => setShowInstForm(true)} className="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-blue-500/30"><Plus className="w-4 h-4"/> إضافة</button>
                           </div>
                           <div className="space-y-4">
-                             {instructions.length === 0 ? <div className="py-10 text-center text-slate-500 font-bold bg-white/40 dark:bg-white/40 dark:bg-[#0a0f1c]/40 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">لا توجد تعليمات مضافة.</div> : instructions.map((item, i) => (
-                                <div key={i} className="bg-white/60 dark:bg-white/60 dark:bg-[#0a0f1c]/60 p-5 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-lg relative group">
+                             {instructions.length === 0 ? <div className="py-10 text-center text-slate-500 font-bold bg-white/40 dark:bg-[#0a0f1c]/40 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">لا توجد تعليمات مضافة.</div> : instructions.map((item, i) => (
+                                <div key={i} className="bg-white/60 dark:bg-[#0a0f1c]/60 p-5 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-lg relative group">
                                    <button onClick={() => handleDelete('admin_instructions', item.id)} className="absolute top-3 left-3 p-1.5 bg-rose-500/20 text-rose-400 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity"><Trash2 className="w-4 h-4"/></button>
                                    <h4 className="font-black text-slate-800 dark:text-white mb-2 text-lg">{item.title}</h4>
                                    <p className="text-sm text-slate-400 leading-relaxed mb-4">{item.details}</p>
@@ -277,7 +283,7 @@ function AdminContent() {
                              <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><Megaphone className="w-5 h-5 text-amber-400"/> التعاميم</h3>
                              <button onClick={() => setShowCircForm(true)} className="px-5 py-2.5 bg-amber-600 hover:bg-amber-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-amber-500/30"><Plus className="w-4 h-4"/> تعميم جديد</button>
                           </div>
-                          <div className="overflow-x-auto custom-scrollbar bg-white/60 dark:bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl">
+                          <div className="overflow-x-auto custom-scrollbar bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl">
                              <table className="w-full text-right text-sm">
                                 <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-amber-400"><tr><th className="p-4 font-black">العنوان</th><th className="p-4 font-black">الجهة المصدرة</th><th className="p-4 font-black text-center">إدارة</th></tr></thead>
                                 <tbody className="text-slate-200 font-bold divide-y divide-slate-700/50">
@@ -303,7 +309,7 @@ function AdminContent() {
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                      {stationery.map((stat, i) => (
-                        <div key={i} className="bg-white/60 dark:bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-lg relative group">
+                        <div key={i} className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-lg relative group">
                            <button onClick={() => handleDelete('admin_stationery', stat.id)} className="absolute top-2 left-2 p-1.5 text-slate-500 hover:text-rose-400 opacity-0 group-hover:opacity-100"><Trash2 className="w-4 h-4"/></button>
                            <h4 className="font-black text-purple-300 mb-1">{stat.item}</h4>
                            <p className="text-xs text-slate-400 font-bold mb-3">الكمية: <span className="text-slate-800 dark:text-white">{stat.quantity}</span> | بواسطة: {stat.requester}</p>
@@ -342,29 +348,29 @@ function AdminContent() {
       <AnimatePresence>
          {showInstForm && (
             <BasicModal title="إضافة تعليمات جديدة" icon={<BookOpen className="w-5 h-5 text-blue-400"/>} onClose={() => setShowInstForm(false)} onSubmit={handleAddInstruction} btnColor="blue">
-               <input name="title" required placeholder="عنوان التعليمات" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-               <textarea name="details" required rows={4} placeholder="تفاصيل ونص التعليمات..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none"></textarea>
+               <input name="title" required placeholder="عنوان التعليمات" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
+               <textarea name="details" required rows={4} placeholder="تفاصيل ونص التعليمات..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none"></textarea>
             </BasicModal>
          )}
          {showCircForm && (
             <BasicModal title="إضافة تعميم جديد" icon={<Megaphone className="w-5 h-5 text-amber-400"/>} onClose={() => setShowCircForm(false)} onSubmit={handleAddCircular} btnColor="amber">
-               <input name="title" required placeholder="موضوع التعميم" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-               <input name="source" required placeholder="الجهة المصدرة" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-               <input type="date" name="date" required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-500 dark:text-slate-400 focus:outline-none" />
+               <input name="title" required placeholder="موضوع التعميم" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
+               <input name="source" required placeholder="الجهة المصدرة" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
+               <input type="date" name="date" required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-500 dark:text-slate-400 focus:outline-none" />
             </BasicModal>
          )}
          {showStatForm && (
             <BasicModal title="طلب قرطاسية" icon={<PenTool className="w-5 h-5 text-purple-400"/>} onClose={() => setShowStatForm(false)} onSubmit={handleAddStationery} btnColor="purple">
-               <input name="item" required placeholder="المادة المطلوبة (مثال: ورق A4، أقلام)" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-               <input type="number" name="qty" required placeholder="الكمية المطلوبة" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" />
+               <input name="item" required placeholder="المادة المطلوبة (مثال: ورق A4، أقلام)" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
+               <input type="number" name="qty" required placeholder="الكمية المطلوبة" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" />
             </BasicModal>
          )}
          
          {showInquiryForm && (
             <BasicModal title="إضافة سجل استعلامات" icon={<Search className="w-5 h-5 text-indigo-400"/>} onClose={() => setShowInquiryForm(false)} onSubmit={handleAddInquiry} btnColor="indigo">
-               <input name="visitorName" required placeholder="اسم المراجع" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-               <input name="destination" required placeholder="الجهة المراجع إليها" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-               <input type="date" name="date" required defaultValue={new Date().toISOString().split('T')[0]} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-500 dark:text-slate-400 focus:outline-none mb-4" />
+               <input name="visitorName" required placeholder="اسم المراجع" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
+               <input name="destination" required placeholder="الجهة المراجع إليها" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
+               <input type="date" name="date" required defaultValue={new Date().toISOString().split('T')[0]} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-500 dark:text-slate-400 focus:outline-none mb-4" />
                
                <div className="mb-4">
                   <label className="block text-xs font-bold text-slate-500 mb-2">هل تم الإجراء؟</label>
@@ -378,16 +384,16 @@ function AdminContent() {
                   </div>
                </div>
                
-               <textarea name="notes" rows={3} placeholder="الملاحظات..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none"></textarea>
+               <textarea name="notes" rows={3} placeholder="الملاحظات..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none"></textarea>
             </BasicModal>
          )}
          
          {showMailForm.show && (
             <BasicModal title={`تسجيل كتاب ${showMailForm.type}`} icon={<Mail className="w-5 h-5 text-rose-400"/>} onClose={() => { setShowMailForm({show: false, type: 'وارد'}); setMailAttachment(null); }} onSubmit={handleAddMail} btnColor="rose">
-               <input name="party" required placeholder="الجهة المرسلة / المستلمة" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-               <input name="subject" required placeholder="موضوع الكتاب" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-               <input name="number" required placeholder="رقم الكتاب" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-               <input type="date" name="date" required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-500 dark:text-slate-400 focus:outline-none mb-4" />
+               <input name="party" required placeholder="الجهة المرسلة / المستلمة" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
+               <input name="subject" required placeholder="موضوع الكتاب" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
+               <input name="number" required placeholder="رقم الكتاب" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
+               <input type="date" name="date" required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-500 dark:text-slate-400 focus:outline-none mb-4" />
                <div className="mb-4">
                    <label className="block text-xs font-bold text-slate-500 mb-2">المرفق (صورة أو PDF)</label>
                    <input type="file" accept="image/jpeg,image/png,application/pdf" onChange={(e) => handleFileUpload(e, setMailAttachment)} className="w-full text-sm font-bold text-slate-500 dark:text-slate-400 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-black file:bg-rose-500/20 file:text-rose-400 hover:file:bg-rose-500/30" />
@@ -416,7 +422,7 @@ function AdminContent() {
                        </label>
                    ))}
                </div>
-               <textarea name="directive" required rows={3} placeholder="نص الهامش أو التوجيه (مثال: للاطلاع واتخاذ اللازم)..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none mb-4"></textarea>
+               <textarea name="directive" required rows={3} placeholder="نص الهامش أو التوجيه (مثال: للاطلاع واتخاذ اللازم)..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none mb-4"></textarea>
                <label className="flex items-center gap-3 mb-4 bg-indigo-50/50 dark:bg-indigo-900/20 p-3.5 rounded-xl border border-indigo-200 dark:border-indigo-800/50 cursor-pointer hover:bg-indigo-50 dark:hover:bg-indigo-900/40 transition-colors">
                    <input type="checkbox" name="includeSignature" className="w-4 h-4 text-indigo-600 rounded border-indigo-300" />
                    <span className="text-sm font-black text-indigo-700 dark:text-indigo-400">إرفاق توقيع إلكتروني</span>
@@ -427,7 +433,7 @@ function AdminContent() {
          {viewMailModal && (
             <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95">
                <div className="bg-slate-50/90 dark:bg-slate-800/90 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-2xl overflow-hidden border border-slate-300/60 dark:border-slate-600/60 flex flex-col max-h-[90vh]">
-                  <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-white/40 dark:bg-[#0a0f1c]/40">
+                  <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40">
                       <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2"><Eye className="w-5 h-5 text-blue-400"/> تفاصيل الكتاب</h3>
                       <button type="button" onClick={() => setViewMailModal(null)} className="text-slate-500 dark:text-slate-400 hover:text-rose-400 p-2 hover:bg-slate-700 rounded-xl transition-all"><X className="w-5 h-5" /></button>
                   </div>
@@ -613,7 +619,7 @@ function BasicModal({ title, icon, onClose, onSubmit, btnColor, children }: any)
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95">
          <div className="bg-slate-50/90 dark:bg-slate-800/90 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-md overflow-hidden border border-slate-300/60 dark:border-slate-600/60">
-            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-white/40 dark:bg-[#0a0f1c]/40"><h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">{icon} {title}</h3><button type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-rose-400 p-2 hover:bg-slate-700 rounded-xl transition-all"><X className="w-5 h-5" /></button></div>
+            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40"><h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">{icon} {title}</h3><button type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-rose-400 p-2 hover:bg-slate-700 rounded-xl transition-all"><X className="w-5 h-5" /></button></div>
             <form onSubmit={onSubmit} className="p-6">
                {children}
                <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-slate-200/50 dark:border-slate-700/50">
@@ -632,7 +638,7 @@ function HomeCard({ id, title, icon, bg, borderC }: any) {
       <div className={`group relative ${bg} backdrop-blur-xl p-5 sm:p-6 rounded-[2rem] border ${borderC} shadow-[0_8px_30px_rgb(0,0,0,0.2)] transition-all duration-300 hover:-translate-y-2 hover:shadow-[0_15px_40px_rgba(6,182,212,0.15)] overflow-hidden text-center flex flex-col items-center h-full`}>
          <div className={`absolute top-0 right-0 w-32 h-32 opacity-0 group-hover:opacity-30 rounded-full blur-3xl transition-opacity duration-500 -translate-y-1/2 translate-x-1/2 bg-white dark:bg-slate-900`}></div>
          <div className="relative z-10 flex flex-col items-center space-y-4">
-            <div className="p-4 rounded-2xl bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 border border-slate-200 dark:border-slate-700 shadow-xl group-hover:scale-110 transition-transform duration-300">{icon}</div>
+            <div className="p-4 rounded-2xl bg-white/80 dark:bg-[#0a0f1c]/80 border border-slate-200 dark:border-slate-700 shadow-xl group-hover:scale-110 transition-transform duration-300">{icon}</div>
             <h3 className="text-sm sm:text-base font-black text-slate-800 dark:text-white leading-snug drop-shadow-md">{title}</h3>
          </div>
       </div>

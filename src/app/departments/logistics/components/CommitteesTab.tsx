@@ -423,7 +423,7 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
             </div>
         )}
 
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4 print:hidden bg-white/60 dark:bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-3xl border border-slate-200/50 dark:border-slate-700/50 shadow-md">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4 print:hidden bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-3xl border border-slate-200/50 dark:border-slate-700/50 shadow-md">
            <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><Users className="w-5 h-5 text-cyan-400"/> إدارة اللجان والتقارير</h3>
            <div className="flex flex-wrap gap-2">
               <div className="relative flex items-center">
@@ -550,7 +550,7 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
             <h3 className="text-lg font-bold">الموقف التفصيلي للجان (التحقيقية والدائمية) {commMonthFilter ? `- ${commMonthFilter}` : ''}</h3>
         </div>
 
-        <div className="print-wrapper overflow-x-auto custom-scrollbar bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 rounded-[2rem] border border-slate-300/60 dark:border-slate-600/60 print:border-none shadow-2xl print:shadow-none print:bg-white print:overflow-visible">
+        <div className="print-wrapper overflow-x-auto custom-scrollbar bg-white/80 dark:bg-[#0a0f1c]/80 rounded-[2rem] border border-slate-300/60 dark:border-slate-600/60 print:border-none shadow-2xl print:shadow-none print:bg-white print:overflow-visible">
            <table className="w-full text-center text-sm print-com-table min-w-[1600px] print:min-w-0">
               <thead><tr className="bg-white dark:bg-slate-900 text-slate-800 dark:text-white print:bg-gray-200 print:text-black">
                  <th className="p-3 border border-slate-200 dark:border-slate-700 col-1">ت</th>
@@ -637,7 +637,7 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
         </div>
 
         {filteredCommittees.length > 0 && (
-            <div className="flex flex-col sm:flex-row justify-between items-center mt-4 print:hidden bg-white/60 dark:bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50 gap-4">
+            <div className="flex flex-col sm:flex-row justify-between items-center mt-4 print:hidden bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50 gap-4">
                 <div className="flex items-center gap-3">
                     <span className="text-sm font-bold text-slate-400">عرض:</span>
                     <select value={rowsPerPage} onChange={(e) => setRowsPerPage(Number(e.target.value))} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-1.5 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500">
@@ -695,7 +695,7 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
       </>
       ) : (
          <div className="space-y-6 animate-in fade-in">
-            <div className="flex justify-between items-center bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 p-4 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 print:hidden">
+            <div className="flex justify-between items-center bg-white/80 dark:bg-[#0a0f1c]/80 p-4 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 print:hidden">
                <h3 className="text-xl font-black text-cyan-400">جلسات لجنة: {selectedCommittee.name}</h3>
                <div className="flex gap-2">
                   {canEditComms && <button onClick={() => { setShowActionForm(true); }} className="px-4 py-2 bg-emerald-600 text-white rounded-xl font-bold text-sm hover:bg-emerald-500">إضافة جلسة/إجراء</button>}
@@ -704,7 +704,7 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
             </div>
             <div className="space-y-4 print:hidden">
                {actions.length === 0 ? <p className="text-center text-slate-500 p-6">لا توجد جلسات مسجلة.</p> : actions.map((act: any) => (
-                  <div key={act.id} className="bg-white/60 dark:bg-white/60 dark:bg-[#0a0f1c]/60 p-6 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 relative">
+                  <div key={act.id} className="bg-white/60 dark:bg-[#0a0f1c]/60 p-6 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 relative">
                      {canEditComms && <button onClick={async () => { if(window.confirm('حذف الجلسة؟')) await deleteDoc(doc(db, `committees/${selectedCommittee.id}/actions`, act.id)); }} className="absolute top-4 left-4 p-2 bg-rose-500/20 text-rose-400 rounded-lg"><Trash2 className="w-4 h-4"/></button>}
                      <h4 className="text-cyan-400 font-bold mb-2">الأمر: {act.issueAdminOrder}</h4>
                      <p className="text-sm text-slate-300 whitespace-pre-wrap mb-4"><span className="text-slate-500">القضايا:</span><br/>{act.issues}</p>
@@ -853,7 +853,7 @@ function BasicModal({ title, icon, color='cyan', onClose, onSubmit, children }: 
    return (
       <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in print:hidden">
          <div className="bg-slate-50/90 dark:bg-slate-800/90 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-4xl overflow-hidden border border-slate-300/60 dark:border-slate-600/60 flex flex-col max-h-[90vh]">
-            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 bg-white/40 dark:bg-white/40 dark:bg-[#0a0f1c]/40 flex justify-between items-center flex-shrink-0">
+            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 bg-white/40 dark:bg-[#0a0f1c]/40 flex justify-between items-center flex-shrink-0">
                <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">{icon} {title}</h3>
                <button type="button" onClick={onClose} className="text-slate-400 hover:text-rose-400 p-2 hover:bg-slate-700 rounded-xl transition-all"><X className="w-5 h-5" /></button>
             </div>

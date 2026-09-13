@@ -345,16 +345,22 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  <>
                      <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-slate-600 border-slate-200 dark:text-slate-400 dark:border-slate-800`}><Cpu className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">شعبة الإدارة والحاسبة</h3></div>
                      <NavItem theme={theme} href="/departments/admin?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home'} />
-                     {!['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) && (
-                       <>
-                         <NavItem theme={theme} href="/departments/admin?tab=instructions_circulars" icon={<BookOpen className="w-5 h-5"/>} label="التعليمات والتعاميم" active={currentTab === 'instructions_circulars'} />
-                         <NavItem theme={theme} href="/departments/admin?tab=forms" icon={<ClipboardList className="w-5 h-5"/>} label="ملء المعلومات" active={currentTab === 'forms'} />
-                         <NavItem theme={theme} href="/departments/admin?tab=stationery" icon={<PenTool className="w-5 h-5"/>} label="احتياجات القرطاسية" active={currentTab === 'stationery'} />
-                       </>
+                     {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('admin_instructions')) && (
+                        <NavItem theme={theme} href="/departments/admin?tab=instructions_circulars" icon={<BookOpen className="w-5 h-5"/>} label="التعليمات والتعاميم" active={currentTab === 'instructions_circulars'} />
                      )}
-                     <NavItem theme={theme} href="/departments/admin?tab=incoming_mail" icon={<Mail className="w-5 h-5"/>} label="البريد الوارد" active={currentTab === 'incoming_mail'} />
-                     <NavItem theme={theme} href="/departments/admin?tab=outgoing_mail" icon={<Mail className="w-5 h-5"/>} label="البريد الصادر" active={currentTab === 'outgoing_mail'} />
-                     {!['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) && (
+                     {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('admin_forms')) && (
+                        <NavItem theme={theme} href="/departments/admin?tab=forms" icon={<ClipboardList className="w-5 h-5"/>} label="ملء المعلومات" active={currentTab === 'forms'} />
+                     )}
+                     {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('admin_stationery')) && (
+                        <NavItem theme={theme} href="/departments/admin?tab=stationery" icon={<PenTool className="w-5 h-5"/>} label="احتياجات القرطاسية" active={currentTab === 'stationery'} />
+                     )}
+                     {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('admin_incoming_mail')) && (
+                        <NavItem theme={theme} href="/departments/admin?tab=incoming_mail" icon={<Mail className="w-5 h-5"/>} label="البريد الوارد" active={currentTab === 'incoming_mail'} />
+                     )}
+                     {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('admin_outgoing_mail')) && (
+                        <NavItem theme={theme} href="/departments/admin?tab=outgoing_mail" icon={<Mail className="w-5 h-5"/>} label="البريد الصادر" active={currentTab === 'outgoing_mail'} />
+                     )}
+                     {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('admin_inquiries')) && (
                         <NavItem theme={theme} href="/departments/admin?tab=inquiries" icon={<Search className="w-5 h-5"/>} label="متابعة الاستعلامات" active={currentTab === 'inquiries'} />
                      )}
                  </>

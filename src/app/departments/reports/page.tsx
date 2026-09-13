@@ -243,7 +243,7 @@ function ReportsContent() {
   };
 
   const card = `rounded-[2rem] border shadow-xl transition-colors bg-white/90 border-slate-200 dark:bg-slate-800/60 dark:border-slate-600/60`;
-  const input = `w-full rounded-xl px-3 py-2.5 text-sm font-bold border outline-none bg-slate-50 border-slate-200 text-slate-900 dark:bg-white/80 dark:dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-white`;
+  const input = `w-full rounded-xl px-3 py-2.5 text-sm font-bold border outline-none bg-slate-50 border-slate-200 text-slate-900 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-white`;
 
   if (loading || !user) return null;
 
@@ -283,7 +283,7 @@ function ReportsContent() {
                 <p className={`text-xs font-black text-slate-400 mb-1`}>{s.title}</p>
                 <p className={`text-3xl font-black ${s.color}`}>{s.value}</p>
               </div>
-              <div className="p-3 rounded-2xl bg-white/60 dark:bg-white/60 dark:bg-[#0a0f1c]/60">{s.icon}</div>
+              <div className="p-3 rounded-2xl bg-white/60 dark:bg-[#0a0f1c]/60">{s.icon}</div>
             </div>
           ))}
         </div>

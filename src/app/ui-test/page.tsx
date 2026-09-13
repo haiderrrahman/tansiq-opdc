@@ -44,7 +44,7 @@ export default function UITestPage() {
                 {/* 2. Table Test */}
                 <section>
                     <h2 className="text-xl font-bold mb-4 text-cyan-600 dark:text-cyan-400">2. Data Tables (Responsive)</h2>
-                    <div className="overflow-x-auto rounded-2xl border border-slate-200/50 dark:border-slate-700/50 bg-white/50 dark:bg-white/50 dark:bg-[#0a0f1c]/50 p-4">
+                    <div className="overflow-x-auto rounded-2xl border border-slate-200/50 dark:border-slate-700/50 bg-white/50 dark:bg-[#0a0f1c]/50 p-4">
                         <table className="w-full text-sm text-right min-w-[800px]">
                             <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-cyan-700 dark:text-cyan-300">
                                 <tr>
@@ -78,11 +78,11 @@ export default function UITestPage() {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-2xl p-6 rounded-2xl border bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700">
                         <div>
                             <label className="block text-sm font-bold text-slate-600 dark:text-slate-400 mb-1">Text Input</label>
-                            <input type="text" placeholder="اكتب هنا..." className="w-full rounded-xl px-4 py-2 border bg-slate-50 dark:bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:border-cyan-500 focus:outline-none" />
+                            <input type="text" placeholder="اكتب هنا..." className="w-full rounded-xl px-4 py-2 border bg-slate-50 dark:bg-[#0a0f1c]/80 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:border-cyan-500 focus:outline-none" />
                         </div>
                         <div>
                             <label className="block text-sm font-bold text-slate-600 dark:text-slate-400 mb-1">Select Menu</label>
-                            <select className="w-full rounded-xl px-4 py-2 border bg-slate-50 dark:bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:border-cyan-500 focus:outline-none">
+                            <select className="w-full rounded-xl px-4 py-2 border bg-slate-50 dark:bg-[#0a0f1c]/80 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:border-cyan-500 focus:outline-none">
                                 <option>خيار 1</option>
                                 <option>خيار 2</option>
                             </select>

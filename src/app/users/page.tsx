@@ -27,7 +27,15 @@ const ALL_PERMISSIONS = [
   { key: 'private_transport', label: 'النقل الأهلي' },
   { key: 'performance_spss', label: 'وحدة تقييم الأداء SPSS' },
   { key: 'tankers_follow_up', label: 'شعبة متابعة الحوضيات' },
+
+  // --- شعبة الإدارة والحاسبة ---
   { key: 'admin_and_it', label: 'الادارة والحاسبة' },
+  { key: 'admin_instructions', label: 'التعليمات والتعاميم (الادارة)' },
+  { key: 'admin_forms', label: 'ملء المعلومات (الادارة)' },
+  { key: 'admin_stationery', label: 'القرطاسية (الادارة)' },
+  { key: 'admin_incoming_mail', label: 'البريد الوارد (الادارة)' },
+  { key: 'admin_outgoing_mail', label: 'البريد الصادر (الادارة)' },
+  { key: 'admin_inquiries', label: 'الاستعلامات (الادارة)' },
 ];
 
 const ROLES = [
