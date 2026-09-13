@@ -49,7 +49,7 @@ function AdminContent() {
   }, [user?.uid]);
 
   const currentRole = dbUserData?.role || profile?.role || user?.role;
-  const isDeptManager = ['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole);
+  const isDeptManager = ['department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole);
 
   const canView = (module: string) => {
      if (currentRole === 'admin' || profile?.uid === 'master') return true;
@@ -174,7 +174,7 @@ function AdminContent() {
          if (mailItem) {
              let signature = null;
              if (includeSig) {
-                 const roleLabels: any = { department_manager: 'مدير القسم', deputy_manager_1: 'وكيل مدير القسم الأول', deputy_manager_2: 'وكيل مدير القسم الثاني', admin: 'مسؤول النظام' };
+                 const roleLabels: any = { department_manager: 'مدير القسم', deputy_manager_1: 'وكيل مدير القسم الأول', deputy_manager_2: 'وكيل مدير القسم الثاني', director: 'المدير', admin: 'مسؤول النظام' };
                  signature = {
                      name: user.displayName || 'مستخدم',
                      title: roleLabels[currentRole] || 'مدير',
