@@ -26,7 +26,7 @@ const ALL_PERMISSIONS = [
   // --- أقسام أخرى ---
   { key: 'private_transport', label: 'النقل الأهلي' },
   { key: 'performance_spss', label: 'وحدة تقييم الأداء SPSS' },
-  { key: 'transport_contracts', label: 'عقود الشركات الناقلة' },
+  { key: 'tankers_follow_up', label: 'شعبة متابعة الحوضيات' },
 ];
 
 const ROLES = [
