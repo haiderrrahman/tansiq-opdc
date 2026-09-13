@@ -18,6 +18,7 @@ const COLLECTION_PREFIX = 'south';
 import { exportAllEmptyReportsXlsx } from '@/lib/xlsxReports';
 import { BRANCH_REPORTS } from '@/lib/branchReports';
 import { FileDown } from 'lucide-react';
+import BranchMailbox from '@/components/BranchMailbox';
 
 function SouthernContent() {
   const { user, profile, loading } = useAuth() as any;
@@ -70,6 +71,12 @@ function SouthernContent() {
             <HomeCard href="/departments/southern?tab=stations" theme={theme} title="المحطات والمولدات" desc="موقف تجهيز محطات الوقود" icon={<Zap className="w-12 h-12"/>} />
           </div> : <div className="text-center text-slate-400 font-black p-10">لا توجد صلاحية لعرض هذه الشعبة</div>}
         </div>}
+
+        {activeTab === 'home' && canView && (
+           <div className="mt-8">
+               <BranchMailbox departmentName="متابعة الجنوبية وواسط" theme={theme} />
+           </div>
+        )}
 
         {activeTab === 'admin' && <Panel theme={theme}><AdminSecurity dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey={PERMISSION_KEY} collectionPrefix={COLLECTION_PREFIX} /></Panel>}
         {activeTab === 'products' && <Panel theme={theme}><ProductsMovement dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey={PERMISSION_KEY} collectionPrefix={COLLECTION_PREFIX} /></Panel>}

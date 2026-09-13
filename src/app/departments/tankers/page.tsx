@@ -9,6 +9,7 @@ import { collection, onSnapshot, addDoc, serverTimestamp, query, orderBy } from 
 import { Truck, MessageSquare, AlertTriangle, Monitor, Send, Clock, MapPin, FileSignature, Plus, X } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import Link from 'next/link';
+import BranchMailbox from '@/components/BranchMailbox';
 
 const formatDateSafe = (date: any) => { if (!date) return '-'; const d = date.toDate ? date.toDate() : new Date(date); return isNaN(d.getTime()) ? '-' : d.toLocaleString('ar-IQ'); };
 
@@ -17,6 +18,7 @@ function TankersContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const activeTab = searchParams.get('tab') || 'home'; // تم تغيير التبويب الافتراضي إلى home
+  const theme = 'rose';
 
   const [messages, setMessages] = useState<any[]>([]);
   const [newMessage, setNewMessage] = useState('');
@@ -209,6 +211,12 @@ function TankersContent() {
                      </div>
                   </form>
                </div>
+            </div>
+         )}
+
+         {activeTab === 'home' && (
+            <div className="mt-8">
+                <BranchMailbox departmentName="متابعة الحوضيات" theme={theme} />
             </div>
          )}
       </AnimatePresence>

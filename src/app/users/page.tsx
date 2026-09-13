@@ -33,6 +33,8 @@ const ALL_PERMISSIONS = [
 const ROLES = [
   { value: 'admin', label: 'مدير النظام (صلاحيات كاملة)' },
   { value: 'department_manager', label: 'مدير القسم' },
+  { value: 'deputy_manager_1', label: 'وكيل مدير القسم الأول' },
+  { value: 'deputy_manager_2', label: 'وكيل مدير القسم الثاني' },
   { value: 'manager', label: 'مدير (عرض + إضافة)' },
   { value: 'viewer', label: 'مشاهد (عرض فقط)' },
 ];
@@ -270,7 +272,7 @@ function UsersContent() {
                       <td className="p-4 text-slate-800 dark:text-white">{u.name || '-'}</td>
                       <td className="p-4 text-slate-400 font-mono text-xs">{u.username || u.email?.split('@')[0] || '-'}</td>
                       <td className="p-4">
-                        <span className={`px-2.5 py-1 rounded-lg text-xs font-black border ${u.role === 'admin' ? 'bg-amber-500/20 text-amber-400 border-amber-500/40' : u.role === 'department_manager' ? 'bg-indigo-500/20 text-indigo-400 border-indigo-500/40' : u.role === 'manager' ? 'bg-blue-500/20 text-blue-400 border-blue-500/40' : 'bg-slate-600/40 text-slate-300 border-slate-300/60 dark:border-slate-600/60'}`}>
+                        <span className={`px-2.5 py-1 rounded-lg text-xs font-black border ${u.role === 'admin' ? 'bg-amber-500/20 text-amber-400 border-amber-500/40' : ['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(u.role) ? 'bg-indigo-500/20 text-indigo-400 border-indigo-500/40' : u.role === 'manager' ? 'bg-blue-500/20 text-blue-400 border-blue-500/40' : 'bg-slate-600/40 text-slate-300 border-slate-300/60 dark:border-slate-600/60'}`}>
                           {ROLES.find(r => r.value === u.role)?.label || u.role || 'مشاهد'}
                         </span>
                       </td>

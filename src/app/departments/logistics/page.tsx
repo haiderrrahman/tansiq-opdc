@@ -8,6 +8,7 @@ import { db } from '@/lib/firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { Layers, Users, Zap, FileText, Archive, Home } from 'lucide-react';
 import Link from 'next/link';
+import BranchMailbox from '@/components/BranchMailbox';
 
 // استدعاء مكونات اللوجستية (تأكد من صحة المسارات لديك)
 import CommitteesTab from './components/CommitteesTab';
@@ -79,6 +80,12 @@ function LogisticsContent() {
                     <div className={`col-span-full rounded-3xl p-8 text-center font-black ${theme === 'dark' ? 'bg-slate-900 text-slate-300 border border-slate-700' : 'bg-slate-50 text-slate-700 border border-slate-200'}`}>لا توجد صلاحيات مفعلة لهذا المستخدم داخل شعبة اللوجستية.</div>
                   ) : visibleCards.map((card) => <HomeCard key={card.id} theme={theme} {...card} />)}
               </div>
+           </div>
+        )}
+
+        {activeTab === 'home' && (
+           <div className="mt-8">
+               <BranchMailbox departmentName="شعبة المتابعة اللوجستية" theme={theme} />
            </div>
         )}
 

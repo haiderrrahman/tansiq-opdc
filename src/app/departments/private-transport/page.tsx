@@ -8,6 +8,7 @@ import { db } from '@/lib/firebase';
 import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp } from 'firebase/firestore';
 import { Users, Truck, ClipboardCheck, Plus, Trash2, Search, Building2, Ban, AlertTriangle, FileText } from 'lucide-react';
 import Link from 'next/link';
+import BranchMailbox from '@/components/BranchMailbox';
 
 const fmt = (d: any) => { if (!d) return '-'; const x = d.toDate ? d.toDate() : new Date(d); return isNaN(x.getTime()) ? '-' : x.toLocaleDateString('ar-IQ'); };
 const num = (v: any) => { const n = Number(String(v || '').replace(/,/g, '')); return Number.isFinite(n) ? n : 0; };
@@ -185,6 +186,12 @@ function PrivateTransportContent() {
               </div>
             </div>
           </>
+        )}
+
+        {activeTab === 'home' && (
+           <div className="mt-8">
+               <BranchMailbox departmentName="شعبة متابعة النقل الأهلي" theme={theme} />
+           </div>
         )}
 
         {activeTab === 'drivers' && (

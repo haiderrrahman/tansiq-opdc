@@ -43,7 +43,7 @@ export default function MainPortal() {
   const canAccessSouthern = isAdmin || perms['southern_follow_up'] === 'view' || perms['southern_follow_up'] === 'edit' || perms['southern_fuel'] === 'view' || perms['southern_fuel'] === 'edit';
   const canAccessMiddle = isAdmin || perms['middle_euphrates_follow_up'] === 'view' || perms['middle_euphrates_follow_up'] === 'edit' || perms['middle_euphrates_fuel'] === 'view' || perms['middle_euphrates_fuel'] === 'edit';
   
-  const canAccessAdmin = isAdmin || profile?.role === 'department_manager';
+  const canAccessAdmin = isAdmin || ['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(profile?.role);
   const canAccessTankers = isAdmin;
   const canAccessPrivateTrans = isAdmin || perms['private_transport'] === 'view' || perms['private_transport'] === 'edit';
   const canAccessNational = isAdmin;

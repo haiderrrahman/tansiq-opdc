@@ -11,6 +11,7 @@ import { AnimatePresence } from 'motion/react';
 import Link from 'next/link';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
+import MailTrackingTab from './components/MailTrackingTab';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 const formatDateSafe = (date: any) => { if (!date) return '-'; const d = date.toDate ? date.toDate() : new Date(date); return isNaN(d.getTime()) ? '-' : d.toLocaleString('ar-IQ'); };
@@ -47,7 +48,7 @@ function AdminContent() {
   }, [user?.uid]);
 
   const currentRole = dbUserData?.role || profile?.role || user?.role;
-  const isDeptManager = currentRole === 'department_manager';
+  const isDeptManager = ['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole);
 
   useEffect(() => { if (!loading && !user) router.push('/auth/login'); }, [user, loading, router]);
 
@@ -144,16 +145,36 @@ function AdminContent() {
       if (!showForwardForm.mailId) return;
       try {
          const form = e.currentTarget;
-         const targetDept = form.elements.namedItem('targetDept').value;
-         const directive = form.elements.namedItem('directive').value;
+         const formData = new FormData(form);
+         const targetDepts = formData.getAll('targetDept') as string[];
+         if (targetDepts.length === 0) {
+             alert("الرجاء اختيار شعبة واحدة على الأقل");
+             return;
+         }
+         const directive = formData.get('directive') as string;
+         const includeSig = formData.get('includeSignature') === 'on';
          const mailItem = mail.find(m => m.id === showForwardForm.mailId);
+         
          if (mailItem) {
-             const newForward = {
-                 department: targetDept,
+             let signature = null;
+             if (includeSig) {
+                 const roleLabels: any = { department_manager: 'مدير القسم', deputy_manager_1: 'وكيل مدير القسم الأول', deputy_manager_2: 'وكيل مدير القسم الثاني', admin: 'مسؤول النظام' };
+                 signature = {
+                     name: user.displayName || 'مستخدم',
+                     title: roleLabels[currentRole] || 'مدير',
+                     timestamp: new Date().toISOString()
+                 };
+             }
+             
+             const newForwards = targetDepts.map(dept => ({
+                 department: dept,
                  directive: directive,
-                 timestamp: new Date().toISOString()
-             };
-             const updatedForwards = [...(mailItem.forwardedTo || []), newForward];
+                 timestamp: new Date().toISOString(),
+                 status: 'قيد الإنجاز',
+                 signature: signature
+             }));
+             
+             const updatedForwards = [...(mailItem.forwardedTo || []), ...newForwards];
              await updateDoc(doc(db, 'admin_mail', showForwardForm.mailId), { forwardedTo: updatedForwards });
          }
          setShowForwardForm({show: false, mailId: null});
@@ -221,6 +242,9 @@ function AdminContent() {
                      )}
                      <HomeCard id="incoming_mail" title="البريد الوارد" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
                      <HomeCard id="outgoing_mail" title="البريد الصادر" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-sky-400"/>} bg="bg-sky-500/20" borderC="border-sky-500/50" />
+                     {isDeptManager && (
+                         <HomeCard id="mail_tracking" title="متابعة إنجاز البريد" icon={<Clock className="w-10 h-10 sm:w-12 sm:h-12 text-indigo-400"/>} bg="bg-indigo-500/20" borderC="border-indigo-500/50" />
+                     )}
                      {!isDeptManager && (
                         <HomeCard id="inquiries" title="متابعة الاستعلامات" icon={<Search className="w-10 h-10 sm:w-12 sm:h-12 text-indigo-400"/>} bg="bg-indigo-500/20" borderC="border-indigo-500/50" />
                      )}
@@ -374,18 +398,29 @@ function AdminContent() {
 
          {showForwardForm.show && (
             <BasicModal title="تحويل البريد / إضافة هامش" icon={<Send className="w-5 h-5 text-indigo-400"/>} onClose={() => setShowForwardForm({show: false, mailId: null})} onSubmit={handleForwardMail} btnColor="indigo">
-               <select name="targetDept" required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4">
-                  <option value="">اختر الشعبة / الوحدة للتحويل</option>
-                  <option value="شعبة المتابعة اللوجستية">شعبة المتابعة اللوجستية</option>
-                  <option value="المتابعة المركزية">المتابعة المركزية</option>
-                  <option value="متابعة الغربية وكركوك">متابعة الغربية وكركوك</option>
-                  <option value="متابعة الفرات الاوسط">متابعة الفرات الاوسط</option>
-                  <option value="متابعة الجنوبية وواسط">متابعة الجنوبية وواسط</option>
-                  <option value="شعبة متابعة النقل الأهلي">شعبة متابعة النقل الأهلي</option>
-                  <option value="متابعة الحوضيات">متابعة الحوضيات</option>
-                  <option value="وحدة تقييم الأداء">وحدة تقييم الأداء</option>
-               </select>
-               <textarea name="directive" required rows={3} placeholder="نص الهامش أو التوجيه (مثال: للاطلاع واتخاذ اللازم)..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none"></textarea>
+               <div className="mb-4 bg-white/80 dark:bg-[#0a0f1c]/80 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 p-4 max-h-48 overflow-y-auto custom-scrollbar">
+                   <label className="block text-xs font-bold text-slate-500 mb-3">اختر الشعب والوحدات للتحويل (يمكن اختيار أكثر من واحدة):</label>
+                   {[
+                       "شعبة المتابعة اللوجستية",
+                       "المتابعة المركزية",
+                       "متابعة الغربية وكركوك",
+                       "متابعة الفرات الاوسط",
+                       "متابعة الجنوبية وواسط",
+                       "شعبة متابعة النقل الأهلي",
+                       "متابعة الحوضيات",
+                       "وحدة تقييم الأداء"
+                   ].map(dept => (
+                       <label key={dept} className="flex items-center gap-3 mb-2 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 p-1.5 rounded-lg transition-colors">
+                           <input type="checkbox" name="targetDept" value={dept} className="w-4 h-4 text-indigo-600 rounded border-slate-300" />
+                           <span className="text-sm font-bold text-slate-800 dark:text-white">{dept}</span>
+                       </label>
+                   ))}
+               </div>
+               <textarea name="directive" required rows={3} placeholder="نص الهامش أو التوجيه (مثال: للاطلاع واتخاذ اللازم)..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none mb-4"></textarea>
+               <label className="flex items-center gap-3 mb-4 bg-indigo-50/50 dark:bg-indigo-900/20 p-3.5 rounded-xl border border-indigo-200 dark:border-indigo-800/50 cursor-pointer hover:bg-indigo-50 dark:hover:bg-indigo-900/40 transition-colors">
+                   <input type="checkbox" name="includeSignature" className="w-4 h-4 text-indigo-600 rounded border-indigo-300" />
+                   <span className="text-sm font-black text-indigo-700 dark:text-indigo-400">إرفاق توقيع إلكتروني</span>
+               </label>
             </BasicModal>
          )}
 
@@ -424,6 +459,15 @@ function AdminContent() {
                                       <div key={idx} className="bg-white/80 dark:bg-[#0a0f1c]/80 p-3 rounded-xl border border-indigo-500/10">
                                           <p className="text-sm font-black text-slate-800 dark:text-white">{typeof f === 'string' ? f : f.department}</p>
                                           {typeof f !== 'string' && f.directive && <p className="text-xs text-slate-500 mt-1 font-bold">التوجيه: {f.directive}</p>}
+                                          {typeof f !== 'string' && f.status && <p className="text-xs text-amber-500 mt-1 font-bold">الحالة: {f.status}</p>}
+                                          {typeof f !== 'string' && f.signature && (
+                                              <div className="mt-3 p-3 bg-indigo-50 dark:bg-indigo-900/20 rounded-lg border border-indigo-200 dark:border-indigo-800/50 flex flex-col gap-1">
+                                                  <span className="text-xs font-black text-indigo-700 dark:text-indigo-400 border-b border-indigo-200 dark:border-indigo-800/50 pb-1 mb-1">مُصادق إلكترونياً</span>
+                                                  <span className="text-xs font-bold text-slate-700 dark:text-slate-300">بواسطة: {f.signature.name}</span>
+                                                  <span className="text-xs font-bold text-slate-700 dark:text-slate-300">الصفة: {f.signature.title}</span>
+                                                  <span className="text-[10px] text-slate-500 mt-1">{new Date(f.signature.timestamp).toLocaleString('ar-IQ')}</span>
+                                              </div>
+                                          )}
                                       </div>
                                   ))}
                               </div>
