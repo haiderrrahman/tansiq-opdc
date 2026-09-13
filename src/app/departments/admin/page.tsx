@@ -137,6 +137,13 @@ function AdminContent() {
              number: form.elements.namedItem('number').value, 
              date: form.elements.namedItem('date').value, 
              party: form.elements.namedItem('party').value,
+             referenceNumber: (form.elements.namedItem('referenceNumber') as HTMLInputElement)?.value || '',
+             bookType: (form.elements.namedItem('bookType') as HTMLSelectElement)?.value || 'عادي',
+             category: (form.elements.namedItem('category') as HTMLSelectElement)?.value || 'إداري',
+             attachmentsCount: (form.elements.namedItem('attachmentsCount') as HTMLInputElement)?.value || '1',
+             deliveryMethod: (form.elements.namedItem('deliveryMethod') as HTMLSelectElement)?.value || 'معتمد',
+             status: (form.elements.namedItem('status') as HTMLSelectElement)?.value || 'قيد الإجراء',
+             notes: (form.elements.namedItem('notes') as HTMLTextAreaElement)?.value || '',
              attachment: mailAttachment,
              timestamp: serverTimestamp(), 
              forwardedTo: [] 
@@ -192,38 +199,79 @@ function AdminContent() {
   const incomingMail = mail.filter(m => m.type === 'وارد');
   const outgoingMail = mail.filter(m => m.type === 'صادر');
 
-  const MailTable = ({ data, title, type }: { data: any[], title: string, type: 'وارد' | 'صادر' }) => (
-    <div className="space-y-6 animate-in fade-in duration-300">
-        <div className="flex justify-between items-center mb-6 pb-4 border-b border-slate-200/50 dark:border-slate-700/50">
-            <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><Mail className="w-5 h-5 text-rose-400"/> {title}</h3>
-            <button onClick={() => setShowMailForm({show: true, type})} className="px-5 py-2.5 bg-rose-600 hover:bg-rose-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-rose-500/30"><Plus className="w-4 h-4"/> تسجيل بريد</button>
-        </div>
-        <div className="overflow-x-auto custom-scrollbar bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-2xl">
-            <table className="w-full text-right text-sm">
-            <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-rose-400"><tr><th className="p-4 font-black">النوع</th><th className="p-4 font-black">الجهة</th><th className="p-4 font-black">الموضوع</th><th className="p-4 font-black">الرقم</th><th className="p-4 font-black">التاريخ</th><th className="p-4 font-black">التحويلات</th><th className="p-4 font-black text-center">إدارة</th></tr></thead>
-            <tbody className="text-slate-200 font-bold divide-y divide-slate-700/50">
-                {data.map((m, i) => (
-                    <tr key={i} className="hover:bg-slate-50/50 dark:bg-slate-800/50">
-                        <td className="p-4"><span className={`px-2 py-1 rounded-md text-[10px] ${m.type === 'صادر' ? 'bg-sky-500/20 text-sky-400' : 'bg-emerald-500/20 text-emerald-400'}`}>{m.type}</span></td>
-                        <td className="p-4 text-slate-800 dark:text-white max-w-[120px] truncate" title={m.party}>{m.party || '-'}</td>
-                        <td className="p-4 text-slate-800 dark:text-white max-w-[150px] truncate" title={m.subject}>{m.subject}</td>
-                        <td className="p-4 text-slate-400">{m.number}</td>
-                        <td className="p-4">{m.date}</td>
-                        <td className="p-4 text-xs font-normal text-slate-500 max-w-[150px]">
-                            {safeArray(m.forwardedTo).length > 0 ? safeArray(m.forwardedTo).map((f:any, idx:number) => <span key={idx} className="bg-indigo-500/20 text-indigo-400 px-2 py-1 rounded-md ml-1 mb-1 inline-block truncate max-w-[100px]" title={typeof f === 'string' ? f : f.department}>{typeof f === 'string' ? f : f.department}</span>) : 'لا يوجد'}
-                        </td>
-                        <td className="p-4 text-center flex items-center justify-center gap-2">
-                            <button onClick={() => setViewMailModal(m)} className="p-2 bg-slate-500/20 text-slate-400 rounded-xl hover:bg-slate-600 hover:text-white" title="عرض التفاصيل"><Eye className="w-4 h-4"/></button>
-                            <button onClick={() => setShowForwardForm({show: true, mailId: m.id})} className="p-2 bg-indigo-500/20 text-indigo-400 rounded-xl hover:bg-indigo-600 hover:text-white" title="تحويل / هامش"><Send className="w-4 h-4"/></button>
-                            <button onClick={() => handleDelete('admin_mail', m.id)} className="p-2 bg-rose-500/20 text-rose-400 rounded-xl hover:bg-rose-600 hover:text-white" title="حذف"><Trash2 className="w-4 h-4"/></button>
-                        </td>
-                    </tr>
-                ))}
-            </tbody>
-            </table>
-        </div>
-    </div>
-  );
+  const MailTable = ({ data, title, type }: { data: any[], title: string, type: 'وارد' | 'صادر' }) => {
+    const [searchTerm, setSearchTerm] = useState('');
+    const filteredData = data.filter(m => 
+       (m.subject || '').includes(searchTerm) || 
+       (m.party || '').includes(searchTerm) || 
+       (m.number || '').includes(searchTerm) ||
+       (m.referenceNumber || '').includes(searchTerm) ||
+       (m.category || '').includes(searchTerm)
+    );
+
+    return (
+      <div className="space-y-6 animate-in fade-in duration-300">
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6 pb-4 border-b border-slate-200/50 dark:border-slate-700/50">
+              <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><Mail className="w-5 h-5 text-rose-400"/> {title}</h3>
+              <div className="flex items-center gap-4 w-full sm:w-auto">
+                  <div className="relative w-full sm:w-64">
+                      <input 
+                         type="text" 
+                         placeholder="بحث (الجهة، الرقم، الموضوع، التصنيف)..." 
+                         value={searchTerm}
+                         onChange={(e) => setSearchTerm(e.target.value)}
+                         className="w-full h-10 rounded-xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 pl-4 pr-10 text-xs font-bold text-slate-800 dark:text-white focus:outline-none"
+                      />
+                      <Search className="w-4 h-4 text-slate-400 absolute right-3 top-3 pointer-events-none" />
+                  </div>
+                  <button onClick={() => setShowMailForm({show: true, type})} className="px-5 py-2.5 bg-rose-600 hover:bg-rose-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-rose-500/30 whitespace-nowrap"><Plus className="w-4 h-4"/> تسجيل بريد</button>
+              </div>
+          </div>
+          <div className="overflow-x-auto custom-scrollbar bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-2xl">
+              <table className="w-full text-right text-sm">
+              <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-rose-400">
+                  <tr>
+                      <th className="p-4 font-black">النوع</th>
+                      <th className="p-4 font-black">الجهة</th>
+                      <th className="p-4 font-black">الموضوع</th>
+                      <th className="p-4 font-black">رقم وتاريخ الكتاب</th>
+                      <th className="p-4 font-black">التصنيف</th>
+                      <th className="p-4 font-black">الحالة</th>
+                      <th className="p-4 font-black text-center">إدارة</th>
+                  </tr>
+              </thead>
+              <tbody className="text-slate-200 font-bold divide-y divide-slate-700/50">
+                  {filteredData.map((m, i) => (
+                      <tr key={i} className="hover:bg-slate-50/50 dark:bg-slate-800/50">
+                          <td className="p-4"><span className={`px-2 py-1 rounded-md text-[10px] ${m.type === 'صادر' ? 'bg-sky-500/20 text-sky-400' : 'bg-emerald-500/20 text-emerald-400'}`}>{m.type}</span></td>
+                          <td className="p-4 text-slate-800 dark:text-white max-w-[120px] truncate" title={m.party}>{m.party || '-'}</td>
+                          <td className="p-4 text-slate-800 dark:text-white max-w-[150px] truncate" title={m.subject}>{m.subject}</td>
+                          <td className="p-4 text-slate-400">
+                              <div>{m.number}</div>
+                              <div className="text-xs text-slate-500 mt-1">{m.date}</div>
+                          </td>
+                          <td className="p-4 text-slate-800 dark:text-white">
+                              <span className="bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 px-2 py-1 rounded text-xs">{m.category || 'إداري'}</span>
+                          </td>
+                          <td className="p-4 text-slate-800 dark:text-white">
+                              <span className={`px-2 py-1 rounded text-xs ${m.status === 'منجز' ? 'bg-emerald-500/20 text-emerald-500' : 'bg-amber-500/20 text-amber-500'}`}>{m.status || 'قيد الإجراء'}</span>
+                          </td>
+                          <td className="p-4 text-center flex items-center justify-center gap-2">
+                              <button onClick={() => setViewMailModal(m)} className="p-2 bg-slate-500/20 text-slate-400 rounded-xl hover:bg-slate-600 hover:text-white" title="عرض التفاصيل"><Eye className="w-4 h-4"/></button>
+                              <button onClick={() => setShowForwardForm({show: true, mailId: m.id})} className="p-2 bg-indigo-500/20 text-indigo-400 rounded-xl hover:bg-indigo-600 hover:text-white" title="تحويل / هامش"><Send className="w-4 h-4"/></button>
+                              <button onClick={() => handleDelete('admin_mail', m.id)} className="p-2 bg-rose-500/20 text-rose-400 rounded-xl hover:bg-rose-600 hover:text-white" title="حذف"><Trash2 className="w-4 h-4"/></button>
+                          </td>
+                      </tr>
+                  ))}
+                  {filteredData.length === 0 && (
+                      <tr><td colSpan={7} className="p-8 text-center text-slate-500 font-bold">لا يوجد بريد متطابق مع بحثك</td></tr>
+                  )}
+              </tbody>
+              </table>
+          </div>
+      </div>
+    );
+  };
 
   return (
     <DashboardLayout>
@@ -396,14 +444,79 @@ function AdminContent() {
          
          {showMailForm.show && (
             <BasicModal title={`تسجيل كتاب ${showMailForm.type}`} icon={<Mail className="w-5 h-5 text-rose-400"/>} onClose={() => { setShowMailForm({show: false, type: 'وارد'}); setMailAttachment(null); }} onSubmit={handleAddMail} btnColor="rose">
-               <input name="party" required placeholder="الجهة المرسلة / المستلمة" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-               <input name="subject" required placeholder="موضوع الكتاب" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-               <input name="number" required placeholder="رقم الكتاب" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-               <input type="date" name="date" required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-500 dark:text-slate-400 focus:outline-none mb-4" />
-               <div className="mb-4">
-                   <label className="block text-xs font-bold text-slate-500 mb-2">المرفق (صورة أو PDF)</label>
-                   <input type="file" accept="image/jpeg,image/png,application/pdf" onChange={(e) => handleFileUpload(e, setMailAttachment)} className="w-full text-sm font-bold text-slate-500 dark:text-slate-400 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-black file:bg-rose-500/20 file:text-rose-400 hover:file:bg-rose-500/30" />
-                   {mailAttachment && <p className="text-xs text-emerald-500 mt-2 font-bold flex items-center gap-1"><Clock className="w-3 h-3"/> تم إرفاق الملف بنجاح</p>}
+               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                   <div className="md:col-span-2">
+                       <label className="block text-xs font-bold text-slate-500 mb-2">الجهة المرسلة / المستلمة *</label>
+                       <input name="party" required placeholder="الجهة..." className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" />
+                   </div>
+                   <div className="md:col-span-2">
+                       <label className="block text-xs font-bold text-slate-500 mb-2">موضوع الكتاب *</label>
+                       <input name="subject" required placeholder="الموضوع..." className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" />
+                   </div>
+                   <div>
+                       <label className="block text-xs font-bold text-slate-500 mb-2">رقم الكتاب *</label>
+                       <input name="number" required placeholder="رقم الكتاب" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" />
+                   </div>
+                   <div>
+                       <label className="block text-xs font-bold text-slate-500 mb-2">تاريخ الكتاب *</label>
+                       <input type="date" name="date" required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-500 dark:text-slate-400 focus:outline-none" />
+                   </div>
+                   <div>
+                       <label className="block text-xs font-bold text-slate-500 mb-2">رقم الحفظ / الأضبارة</label>
+                       <input name="referenceNumber" placeholder="رقم الحفظ" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" />
+                   </div>
+                   <div>
+                       <label className="block text-xs font-bold text-slate-500 mb-2">عدد المرفقات</label>
+                       <input type="number" min="0" name="attachmentsCount" defaultValue="1" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" />
+                   </div>
+                   <div>
+                       <label className="block text-xs font-bold text-slate-500 mb-2">درجة السرية / نوع الكتاب</label>
+                       <select name="bookType" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none appearance-none">
+                           <option value="عادي">عادي</option>
+                           <option value="عاجل">عاجل</option>
+                           <option value="فوري">فوري</option>
+                           <option value="سري">سري</option>
+                           <option value="سري وشخصي">سري وشخصي</option>
+                       </select>
+                   </div>
+                   <div>
+                       <label className="block text-xs font-bold text-slate-500 mb-2">التصنيف</label>
+                       <select name="category" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none appearance-none">
+                           <option value="إداري">إداري</option>
+                           <option value="مالي">مالي</option>
+                           <option value="قانوني">قانوني</option>
+                           <option value="فني">فني</option>
+                           <option value="متابعة">متابعة</option>
+                           <option value="أخرى">أخرى</option>
+                       </select>
+                   </div>
+                   <div>
+                       <label className="block text-xs font-bold text-slate-500 mb-2">طريقة الإرسال/الاستلام</label>
+                       <select name="deliveryMethod" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none appearance-none">
+                           <option value="معتمد">معتمد</option>
+                           <option value="بريد رسمي">بريد رسمي</option>
+                           <option value="مناولة باليد">مناولة باليد</option>
+                           <option value="بريد إلكتروني">بريد إلكتروني</option>
+                       </select>
+                   </div>
+                   <div>
+                       <label className="block text-xs font-bold text-slate-500 mb-2">حالة الكتاب</label>
+                       <select name="status" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none appearance-none">
+                           <option value="قيد الإجراء">قيد الإجراء</option>
+                           <option value="منجز">منجز</option>
+                           <option value="للعلم والحفظ">للعلم والحفظ</option>
+                           <option value="يحتاج إجابة">يحتاج إجابة</option>
+                       </select>
+                   </div>
+                   <div className="md:col-span-2">
+                       <label className="block text-xs font-bold text-slate-500 mb-2">ملاحظات إضافية</label>
+                       <textarea name="notes" rows={2} placeholder="أي ملاحظات..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none"></textarea>
+                   </div>
+                   <div className="md:col-span-2">
+                       <label className="block text-xs font-bold text-slate-500 mb-2">المرفق (صورة أو PDF)</label>
+                       <input type="file" accept="image/jpeg,image/png,application/pdf" onChange={(e) => handleFileUpload(e, setMailAttachment)} className="w-full text-sm font-bold text-slate-500 dark:text-slate-400 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-black file:bg-rose-500/20 file:text-rose-400 hover:file:bg-rose-500/30" />
+                       {mailAttachment && <p className="text-xs text-emerald-500 mt-2 font-bold flex items-center gap-1"><Clock className="w-3 h-3"/> تم إرفاق الملف بنجاح</p>}
+                   </div>
                </div>
             </BasicModal>
          )}
@@ -444,23 +557,57 @@ function AdminContent() {
                       <button type="button" onClick={() => setViewMailModal(null)} className="text-slate-500 dark:text-slate-400 hover:text-rose-400 p-2 hover:bg-slate-700 rounded-xl transition-all"><X className="w-5 h-5" /></button>
                   </div>
                   <div className="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-6">
-                      <div className="grid grid-cols-2 gap-4">
-                          <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
-                              <p className="text-xs text-slate-400 font-bold mb-1">الجهة</p>
-                              <p className="font-black text-slate-800 dark:text-white">{viewMailModal.party || '-'}</p>
-                          </div>
-                          <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                          <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50 sm:col-span-2">
                               <p className="text-xs text-slate-400 font-bold mb-1">الموضوع</p>
                               <p className="font-black text-slate-800 dark:text-white">{viewMailModal.subject}</p>
-                          </div>
-                          <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
-                              <p className="text-xs text-slate-400 font-bold mb-1">رقم وتاريخ الكتاب</p>
-                              <p className="font-black text-slate-800 dark:text-white">{viewMailModal.number} - {viewMailModal.date}</p>
                           </div>
                           <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
                               <p className="text-xs text-slate-400 font-bold mb-1">النوع</p>
                               <span className={`px-2 py-1 rounded-md text-xs font-black ${viewMailModal.type === 'صادر' ? 'bg-sky-500/20 text-sky-400' : 'bg-emerald-500/20 text-emerald-400'}`}>{viewMailModal.type}</span>
                           </div>
+                          <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50 sm:col-span-3">
+                              <p className="text-xs text-slate-400 font-bold mb-1">الجهة</p>
+                              <p className="font-black text-slate-800 dark:text-white">{viewMailModal.party || '-'}</p>
+                          </div>
+                          <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
+                              <p className="text-xs text-slate-400 font-bold mb-1">رقم الكتاب</p>
+                              <p className="font-black text-slate-800 dark:text-white">{viewMailModal.number}</p>
+                          </div>
+                          <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
+                              <p className="text-xs text-slate-400 font-bold mb-1">تاريخ الكتاب</p>
+                              <p className="font-black text-slate-800 dark:text-white">{viewMailModal.date}</p>
+                          </div>
+                          <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
+                              <p className="text-xs text-slate-400 font-bold mb-1">رقم الحفظ / الأضبارة</p>
+                              <p className="font-black text-slate-800 dark:text-white">{viewMailModal.referenceNumber || '-'}</p>
+                          </div>
+                          <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
+                              <p className="text-xs text-slate-400 font-bold mb-1">درجة السرية</p>
+                              <p className="font-black text-slate-800 dark:text-white">{viewMailModal.bookType || '-'}</p>
+                          </div>
+                          <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
+                              <p className="text-xs text-slate-400 font-bold mb-1">التصنيف</p>
+                              <p className="font-black text-slate-800 dark:text-white">{viewMailModal.category || '-'}</p>
+                          </div>
+                          <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
+                              <p className="text-xs text-slate-400 font-bold mb-1">طريقة الإرسال/الاستلام</p>
+                              <p className="font-black text-slate-800 dark:text-white">{viewMailModal.deliveryMethod || '-'}</p>
+                          </div>
+                          <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
+                              <p className="text-xs text-slate-400 font-bold mb-1">عدد المرفقات</p>
+                              <p className="font-black text-slate-800 dark:text-white">{viewMailModal.attachmentsCount || '1'}</p>
+                          </div>
+                          <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50 sm:col-span-2">
+                              <p className="text-xs text-slate-400 font-bold mb-1">الحالة</p>
+                              <p className="font-black text-slate-800 dark:text-white">{viewMailModal.status || '-'}</p>
+                          </div>
+                          {viewMailModal.notes && (
+                              <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50 sm:col-span-3">
+                                  <p className="text-xs text-slate-400 font-bold mb-1">الملاحظات</p>
+                                  <p className="font-black text-slate-800 dark:text-white whitespace-pre-wrap">{viewMailModal.notes}</p>
+                              </div>
+                          )}
                       </div>
 
                       {safeArray(viewMailModal.forwardedTo).length > 0 && (
