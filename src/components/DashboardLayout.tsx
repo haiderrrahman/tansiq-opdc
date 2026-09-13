@@ -313,6 +313,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  <>
                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-yellow-700 border-slate-200 dark:text-yellow-400 dark:border-slate-800`}><TrendingUp className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">وحدة تقييم الأداء</h3></div>
                     <NavItem theme={theme} href="/departments/performance?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home'} />
+                    <NavItem theme={theme} href="/departments/performance?tab=employees" icon={<Users className="w-5 h-5"/>} label="إدارة الموظفين" active={currentTab === 'employees'} />
                     <NavItem theme={theme} href="/departments/performance?tab=spss" icon={<BarChart3 className="w-5 h-5"/>} label="ملف SPSS" active={currentTab === 'spss'} />
                     <NavItem theme={theme} href="/departments/performance?tab=quality" icon={<ClipboardCheck className="w-5 h-5"/>} label="تقييم الأداء والجودة" active={currentTab === 'quality'} />
                  </>
@@ -395,11 +396,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     <button onClick={() => { setIsSidebarOpen(!isSidebarOpen); setIsMobileMenuOpen(!isMobileMenuOpen); }} className={`p-2 rounded-xl transition-all flex items-center justify-center border bg-white border-slate-200 text-slate-600 hover:text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-400`}>
                         <Menu className="h-6 w-6" />
                     </button>
-                    {currentTab !== 'home' && (
-                        <button onClick={() => router.push(`${pathname}?tab=home`)} className={`p-2 rounded-xl transition-all flex items-center justify-center border bg-white border-slate-200 text-slate-600 hover:text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-400`} title="الرجوع للوحة الرئيسية">
-                            <ArrowRight className="h-5 w-5" />
-                        </button>
-                    )}
+                    <button onClick={() => {
+                        if (currentTab !== 'home') router.push(`${pathname}?tab=home`);
+                        else router.push('/');
+                    }} className={`p-2 rounded-xl transition-all flex items-center justify-center border bg-white border-slate-200 text-slate-600 hover:text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-400`} title="الرجوع">
+                        <ArrowRight className="h-5 w-5" />
+                    </button>
                   </>
               )}
               <button onClick={() => window.location.reload()} className={`p-2.5 rounded-full transition-all flex items-center justify-center border shadow-sm bg-white border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-emerald-500 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-emerald-400`} title="تحديث النظام">
