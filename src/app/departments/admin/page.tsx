@@ -50,6 +50,7 @@ function AdminContent() {
 
   const currentRole = dbUserData?.role || profile?.role || user?.role;
   const isDeptManager = ['department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole);
+  const canTrackMail = isDeptManager || currentRole === 'admin' || profile?.uid === 'master';
 
   const canView = (module: string) => {
      if (currentRole === 'admin' || profile?.uid === 'master') return true;
@@ -310,7 +311,7 @@ function AdminContent() {
                      {(isDeptManager || canView('admin_incoming_mail')) && (
                         <HomeCard id="admin_forwarded_mail" title="البريد المحول للإدارة" icon={<Send className="w-10 h-10 sm:w-12 sm:h-12 text-teal-400"/>} bg="bg-teal-500/20" borderC="border-teal-500/50" />
                      )}
-                     {isDeptManager && (
+                     {canTrackMail && (
                          <HomeCard id="mail_tracking" title="متابعة إنجاز البريد" icon={<Clock className="w-10 h-10 sm:w-12 sm:h-12 text-indigo-400"/>} bg="bg-indigo-500/20" borderC="border-indigo-500/50" />
                      )}
                      {(isDeptManager || canView('admin_inquiries')) && (
@@ -391,7 +392,7 @@ function AdminContent() {
             {activeTab === 'incoming_mail' && <MailTable data={incomingMail} title="البريد الوارد" type="وارد" />}
             {activeTab === 'outgoing_mail' && <MailTable data={outgoingMail} title="البريد الصادر" type="صادر" />}
             
-            {activeTab === 'mail_tracking' && isDeptManager && (
+            {activeTab === 'mail_tracking' && canTrackMail && (
                 <MailTrackingDashboard mail={mail} />
             )}
 
