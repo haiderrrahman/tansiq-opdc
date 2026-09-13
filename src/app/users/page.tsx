@@ -27,6 +27,7 @@ const ALL_PERMISSIONS = [
   { key: 'private_transport', label: 'النقل الأهلي' },
   { key: 'performance_spss', label: 'وحدة تقييم الأداء SPSS' },
   { key: 'tankers_follow_up', label: 'شعبة متابعة الحوضيات' },
+  { key: 'admin_and_it', label: 'الادارة والحاسبة' },
 ];
 
 const ROLES = [
