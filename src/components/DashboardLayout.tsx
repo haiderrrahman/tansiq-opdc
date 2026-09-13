@@ -4,10 +4,10 @@
 import React, { useState, Suspense, useRef, useEffect } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { Home, Users, Zap, Archive, LogOut, Menu, FileText, UserCircle, Key, UploadCloud, X, ShieldCheck, Layers, MapPin, Sun, Moon, Factory, Droplet, Target, Truck, Bus, Map, Droplets, Globe, Cpu, BarChart3, FileSignature, TrendingUp, ClipboardCheck, ClipboardList, Building2, MapPinned, Fuel, Flame, Wheat, Store, Ban, CreditCard, PackageCheck, Banknote, BookOpen, Megaphone, PenTool, Mail } from 'lucide-react';
+import { Home, Users, Zap, Archive, LogOut, Menu, FileText, UserCircle, Key, UploadCloud, X, ShieldCheck, Layers, MapPin, Sun, Moon, Factory, Droplet, Target, Truck, Bus, Map, Droplets, Globe, Cpu, BarChart3, FileSignature, TrendingUp, ClipboardCheck, ClipboardList, Building2, MapPinned, Fuel, Flame, Wheat, Store, Ban, CreditCard, PackageCheck, Banknote, BookOpen, Megaphone, PenTool, Mail, Search, Bell, Download, Eye, AlertTriangle } from 'lucide-react';
 import { auth, db } from '@/lib/firebase';
 import { signOut, updatePassword, updateProfile } from 'firebase/auth';
-import { doc, onSnapshot, updateDoc } from 'firebase/firestore';
+import { doc, onSnapshot, updateDoc, collection, query, orderBy } from 'firebase/firestore';
 import Link from 'next/link';
 import { AnimatePresence } from 'motion/react';
 import { logActivity } from '@/lib/activityLog';
@@ -104,6 +104,48 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       }
   }, [user]);
 
+  const currentRole = dbUserData?.role || profile?.role || user?.role;
+
+  // ===== INBOX LOGIC =====
+  const [inboxMail, setInboxMail] = useState<any[]>([]);
+  const [showInbox, setShowInbox] = useState(false);
+  const [viewMailDetails, setViewMailDetails] = useState<any>(null);
+
+  useEffect(() => {
+    if (!user) return;
+    try {
+        const q = query(collection(db, 'admin_mail'), orderBy('timestamp', 'desc'));
+        const unsub = onSnapshot(q, (snap) => {
+            const allMail = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            const userDepts: string[] = [];
+            if (currentRole === 'admin' || profile?.uid === 'master') {
+                userDepts.push('شعبة المتابعة اللوجستية', 'المتابعة المركزية', 'متابعة الغربية وكركوك', 'متابعة الفرات الاوسط', 'متابعة الجنوبية وواسط', 'شعبة متابعة النقل الأهلي', 'متابعة الحوضيات', 'وحدة تقييم الأداء');
+            } else {
+                const perms = dbUserData?.permissions || profile?.permissions || {};
+                if (perms['archive']) userDepts.push('شعبة المتابعة اللوجستية');
+                if (perms['central_follow_up']) userDepts.push('المتابعة المركزية');
+                if (perms['western_follow_up']) userDepts.push('متابعة الغربية وكركوك');
+                if (perms['middle_euphrates_follow_up']) userDepts.push('متابعة الفرات الاوسط');
+                if (perms['southern_follow_up']) userDepts.push('متابعة الجنوبية وواسط');
+                if (perms['private_transport']) userDepts.push('شعبة متابعة النقل الأهلي');
+                if (perms['tankers_follow_up']) userDepts.push('متابعة الحوضيات');
+                if (perms['performance_spss']) userDepts.push('وحدة تقييم الأداء');
+            }
+
+            const incomingForMe = allMail.filter((m: any) => {
+                const forwards = Array.isArray(m.forwardedTo) ? m.forwardedTo : [];
+                return forwards.some((f: any) => {
+                    const dept = typeof f === 'string' ? f : f.department;
+                    return userDepts.includes(dept);
+                });
+            });
+            setInboxMail(incomingForMe);
+        });
+        return () => unsub();
+    } catch (e) {}
+  }, [user, dbUserData, profile, currentRole]);
+  // ===== INBOX LOGIC =====
+
   if (loading || authStatus === 'loading') {
     return (
       <div className={`min-h-screen flex items-center justify-center ${theme === 'dark' ? 'bg-white dark:bg-[#0a0f1c] text-white' : 'bg-slate-50 text-slate-900'}`}>
@@ -154,7 +196,6 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
   // دالة فحص الصلاحيات المحدثة لضمان عرض الأقسام بشكل صحيح
   const canView = (module: string) => {
-     const currentRole = dbUserData?.role || profile?.role || user?.role;
      if (currentRole === 'admin' || profile?.uid === 'master') return true;
      const perms = dbUserData?.permissions || profile?.permissions || {};
      return perms[module] === 'view' || perms[module] === 'edit';
@@ -285,6 +326,10 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     <NavItem theme={theme} href='/departments/private-transport?tab=home' icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home'} />
                     <NavItem theme={theme} href='/departments/private-transport?tab=drivers' icon={<Users className="w-5 h-5"/>} label="موقف السواق الأهليين" active={currentTab === 'drivers'} />
                     <NavItem theme={theme} href='/departments/private-transport?tab=reliability' icon={<ClipboardCheck className="w-5 h-5"/>} label="موقف اعتمادية الحوضيات" active={currentTab === 'reliability'} />
+                    <NavItem theme={theme} href='/departments/private-transport?tab=accreditation_stations' icon={<Building2 className="w-5 h-5"/>} label="اعتمادية المحطات الأهلية" active={currentTab === 'accreditation_stations'} />
+                    <NavItem theme={theme} href='/departments/private-transport?tab=ban_lift' icon={<Ban className="w-5 h-5"/>} label="المنع ورفع المنع" active={currentTab === 'ban_lift'} />
+                    <NavItem theme={theme} href='/departments/private-transport?tab=tanker_reports' icon={<AlertTriangle className="w-5 h-5"/>} label="تقارير الحوادث والمعوقات" active={currentTab === 'tanker_reports'} />
+                    <NavItem theme={theme} href='/departments/private-transport?tab=admin_communications' icon={<FileText className="w-5 h-5"/>} label="المخاطبات الإدارية" active={currentTab === 'admin_communications'} />
                  </>
               )}
 
@@ -301,11 +346,18 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  <>
                      <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 ${theme === 'dark' ? 'text-slate-400 border-slate-800' : 'text-slate-600 border-slate-200'}`}><Cpu className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">شعبة الإدارة والحاسبة</h3></div>
                      <NavItem theme={theme} href="/departments/admin?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home'} />
-                     <NavItem theme={theme} href="/departments/admin?tab=instructions" icon={<BookOpen className="w-5 h-5"/>} label="الاطلاع على التعليمات" active={currentTab === 'instructions'} />
-                     <NavItem theme={theme} href="/departments/admin?tab=circulars" icon={<Megaphone className="w-5 h-5"/>} label="الاطلاع على التعاميم" active={currentTab === 'circulars'} />
-                     <NavItem theme={theme} href="/departments/admin?tab=forms" icon={<ClipboardList className="w-5 h-5"/>} label="ملء المعلومات" active={currentTab === 'forms'} />
-                     <NavItem theme={theme} href="/departments/admin?tab=stationery" icon={<PenTool className="w-5 h-5"/>} label="احتياجات القرطاسية" active={currentTab === 'stationery'} />
-                     <NavItem theme={theme} href="/departments/admin?tab=mail" icon={<Mail className="w-5 h-5"/>} label="البريد الصادر والوارد" active={currentTab === 'mail'} />
+                     {currentRole !== 'department_manager' && (
+                       <>
+                         <NavItem theme={theme} href="/departments/admin?tab=instructions_circulars" icon={<BookOpen className="w-5 h-5"/>} label="التعليمات والتعاميم" active={currentTab === 'instructions_circulars'} />
+                         <NavItem theme={theme} href="/departments/admin?tab=forms" icon={<ClipboardList className="w-5 h-5"/>} label="ملء المعلومات" active={currentTab === 'forms'} />
+                         <NavItem theme={theme} href="/departments/admin?tab=stationery" icon={<PenTool className="w-5 h-5"/>} label="احتياجات القرطاسية" active={currentTab === 'stationery'} />
+                       </>
+                     )}
+                     <NavItem theme={theme} href="/departments/admin?tab=incoming_mail" icon={<Mail className="w-5 h-5"/>} label="البريد الوارد" active={currentTab === 'incoming_mail'} />
+                     <NavItem theme={theme} href="/departments/admin?tab=outgoing_mail" icon={<Mail className="w-5 h-5"/>} label="البريد الصادر" active={currentTab === 'outgoing_mail'} />
+                     {currentRole !== 'department_manager' && (
+                        <NavItem theme={theme} href="/departments/admin?tab=inquiries" icon={<Search className="w-5 h-5"/>} label="متابعة الاستعلامات" active={currentTab === 'inquiries'} />
+                     )}
                  </>
               )}
 
@@ -341,6 +393,10 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               <button onClick={toggleTheme} className={`p-2.5 rounded-full transition-all flex items-center justify-center border shadow-sm ${theme === 'dark' ? 'bg-slate-800 border-slate-700 text-amber-400 hover:bg-slate-700' : 'bg-white border-slate-200 text-indigo-500 hover:bg-slate-50'}`}>
                   {theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
               </button>
+              <button onClick={() => setShowInbox(true)} className={`relative p-2.5 rounded-full transition-all flex items-center justify-center border shadow-sm ${theme === 'dark' ? 'bg-slate-800 border-slate-700 text-cyan-400 hover:bg-slate-700' : 'bg-white border-slate-200 text-cyan-600 hover:bg-slate-50'}`}>
+                  <Bell className="w-5 h-5" />
+                  {inboxMail.length > 0 && <span className="absolute -top-1 -right-1 bg-rose-500 text-white text-[10px] font-black w-5 h-5 flex items-center justify-center rounded-full animate-bounce">{inboxMail.length}</span>}
+              </button>
               <div onClick={() => setShowProfileModal(true)} className={`flex items-center gap-2 p-1 pl-3 rounded-full border shadow-sm cursor-pointer transition-colors group ${theme === 'dark' ? 'bg-white/60 dark:bg-[#0a0f1c]/60 border-slate-600/60 hover:bg-slate-800' : 'bg-slate-50 border-slate-200 hover:bg-slate-100'}`}>
                  <div className={`h-9 w-9 rounded-full border-2 shadow-sm flex items-center justify-center overflow-hidden ${theme === 'dark' ? 'border-cyan-500 bg-slate-800' : 'border-cyan-600 bg-white'}`}>
                     {displayPhoto ? <img src={displayPhoto} className="w-full h-full object-cover" alt="Profile" /> : <UserCircle className={`w-full h-full ${theme === 'dark' ? 'text-cyan-500' : 'text-cyan-600'}`} />}
@@ -372,7 +428,91 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       </div>
 
       <AnimatePresence>
-        {showProfileModal && <AccountSettingsModal user={user} displayFullName={displayFullName} displayPhoto={displayPhoto} onClose={() => setShowProfileModal(false)} theme={theme} />}
+         {showInbox && (
+            <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95">
+               <div className={`w-full max-w-4xl max-h-[90vh] rounded-[2.5rem] shadow-2xl overflow-hidden border flex flex-col ${theme === 'dark' ? 'bg-slate-900/95 backdrop-blur-2xl border-slate-700' : 'bg-white/95 backdrop-blur-2xl border-slate-200'}`}>
+                  <div className={`px-6 py-4 border-b flex justify-between items-center ${theme === 'dark' ? 'border-slate-800' : 'border-slate-200'}`}>
+                     <h3 className={`text-xl font-black flex items-center gap-2 ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}><Bell className={`w-5 h-5 ${theme === 'dark' ? 'text-rose-400' : 'text-rose-600'}`}/> البريد الوارد والمحول لشعبتك</h3>
+                     <button onClick={() => setShowInbox(false)} className={`p-2 rounded-xl transition-colors ${theme === 'dark' ? 'hover:bg-slate-800 text-slate-400 hover:text-rose-400' : 'hover:bg-slate-200 text-slate-500 hover:text-rose-500'}`}><X className="h-5 w-5" /></button>
+                  </div>
+                  <div className="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-4">
+                     {inboxMail.length === 0 ? (
+                        <div className="py-10 text-center font-bold text-slate-500">لا يوجد بريد محول لشعبتك.</div>
+                     ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                           {inboxMail.map(m => (
+                              <div key={m.id} className={`p-5 rounded-2xl border shadow-sm relative ${theme === 'dark' ? 'bg-[#0a0f1c]/60 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                                 <div className="flex justify-between items-start mb-3">
+                                    <h4 className={`font-black text-lg ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>{m.subject}</h4>
+                                    <span className="text-xs font-bold text-slate-400">{m.date}</span>
+                                 </div>
+                                 <p className="text-xs font-bold text-slate-500 mb-2">الرقم: {m.number} | الجهة: {m.party || '-'}</p>
+                                 <div className="space-y-2 mt-4">
+                                     {Array.isArray(m.forwardedTo) && m.forwardedTo.map((f:any, idx:number) => {
+                                         const deptName = typeof f === 'string' ? f : f.department;
+                                         return (
+                                         <div key={idx} className={`p-3 rounded-xl border ${theme === 'dark' ? 'bg-indigo-500/10 border-indigo-500/20' : 'bg-indigo-50 border-indigo-200'}`}>
+                                            <p className={`text-xs font-black mb-1 ${theme === 'dark' ? 'text-indigo-400' : 'text-indigo-700'}`}>{deptName}</p>
+                                            {typeof f !== 'string' && f.directive && <p className={`text-xs font-bold ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>التوجيه: {f.directive}</p>}
+                                         </div>
+                                     )})}
+                                 </div>
+                                 <div className="mt-4 flex justify-end">
+                                     <button onClick={() => setViewMailDetails(m)} className={`px-4 py-2 rounded-xl text-xs font-black shadow-md flex items-center gap-2 transition-all ${theme === 'dark' ? 'bg-blue-600 hover:bg-blue-500 text-white shadow-blue-500/30' : 'bg-blue-500 hover:bg-blue-600 text-white shadow-blue-500/30'}`}><Eye className="w-4 h-4"/> عرض المرفق والتفاصيل</button>
+                                 </div>
+                              </div>
+                           ))}
+                        </div>
+                     )}
+                  </div>
+               </div>
+            </div>
+         )}
+         
+         {viewMailDetails && (
+            <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95">
+               <div className={`w-full max-w-2xl max-h-[90vh] rounded-[2.5rem] shadow-2xl overflow-hidden border flex flex-col ${theme === 'dark' ? 'bg-slate-900/95 backdrop-blur-2xl border-slate-700' : 'bg-white/95 backdrop-blur-2xl border-slate-200'}`}>
+                  <div className={`px-6 py-4 border-b flex justify-between items-center ${theme === 'dark' ? 'border-slate-800' : 'border-slate-200'}`}>
+                      <h3 className={`text-xl font-black flex items-center gap-2 ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}><Eye className="w-5 h-5 text-blue-400"/> تفاصيل الكتاب</h3>
+                      <button type="button" onClick={() => setViewMailDetails(null)} className={`p-2 rounded-xl transition-colors ${theme === 'dark' ? 'hover:bg-slate-800 text-slate-400 hover:text-rose-400' : 'hover:bg-slate-200 text-slate-500 hover:text-rose-500'}`}><X className="h-5 w-5" /></button>
+                  </div>
+                  <div className="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-6">
+                      <div className="grid grid-cols-2 gap-4">
+                          <div className={`p-4 rounded-2xl border ${theme === 'dark' ? 'bg-[#0a0f1c]/60 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                              <p className="text-xs text-slate-500 font-bold mb-1">الجهة</p>
+                              <p className={`font-black ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>{viewMailDetails.party || '-'}</p>
+                          </div>
+                          <div className={`p-4 rounded-2xl border ${theme === 'dark' ? 'bg-[#0a0f1c]/60 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                              <p className="text-xs text-slate-500 font-bold mb-1">الموضوع</p>
+                              <p className={`font-black ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>{viewMailDetails.subject}</p>
+                          </div>
+                          <div className={`p-4 rounded-2xl border ${theme === 'dark' ? 'bg-[#0a0f1c]/60 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                              <p className="text-xs text-slate-500 font-bold mb-1">رقم وتاريخ الكتاب</p>
+                              <p className={`font-black ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>{viewMailDetails.number} - {viewMailDetails.date}</p>
+                          </div>
+                      </div>
+
+                      {viewMailDetails.attachment && (
+                          <div className={`border rounded-2xl overflow-hidden ${theme === 'dark' ? 'bg-slate-900/50 border-slate-700' : 'bg-slate-100 border-slate-200'}`}>
+                              <div className={`p-3 border-b flex justify-between items-center ${theme === 'dark' ? 'bg-slate-800/50 border-slate-700' : 'bg-slate-200/50 border-slate-300'}`}>
+                                  <span className="font-bold text-sm text-slate-500">المرفق</span>
+                                  <a href={viewMailDetails.attachment} download={`attachment_${viewMailDetails.number}`} className="text-blue-500 hover:text-blue-600 text-xs font-black flex items-center gap-1"><Download className="w-3 h-3"/> تحميل</a>
+                              </div>
+                              <div className="p-4 flex justify-center">
+                                  {viewMailDetails.attachment.startsWith('data:application/pdf') ? (
+                                      <iframe src={viewMailDetails.attachment} className="w-full h-96 rounded-xl border border-slate-300 dark:border-slate-700"></iframe>
+                                  ) : (
+                                      <img src={viewMailDetails.attachment} alt="المرفق" className="max-w-full rounded-xl shadow-lg border border-slate-300 dark:border-slate-700 max-h-96 object-contain" />
+                                  )}
+                              </div>
+                          </div>
+                      )}
+                  </div>
+               </div>
+            </div>
+         )}
+
+         {showProfileModal && <AccountSettingsModal user={user} displayFullName={displayFullName} displayPhoto={displayPhoto} onClose={() => setShowProfileModal(false)} theme={theme} />}
       </AnimatePresence>
 
       <div className={`fixed bottom-3 left-1/2 -translate-x-1/2 text-[10px] font-black pointer-events-none z-[100] tracking-[0.2em] uppercase drop-shadow-md print:hidden ${theme === 'dark' ? 'text-slate-500/50' : 'text-slate-400/70'}`}>

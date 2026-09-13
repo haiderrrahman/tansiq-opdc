@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import { db } from '@/lib/firebase';
 import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp } from 'firebase/firestore';
-import { Users, Truck, ClipboardCheck, Plus, Trash2, Search } from 'lucide-react';
+import { Users, Truck, ClipboardCheck, Plus, Trash2, Search, Building2, Ban, AlertTriangle, FileText } from 'lucide-react';
 import Link from 'next/link';
 
 const fmt = (d: any) => { if (!d) return '-'; const x = d.toDate ? d.toDate() : new Date(d); return isNaN(x.getTime()) ? '-' : x.toLocaleDateString('ar-IQ'); };
@@ -20,8 +20,10 @@ function PrivateTransportContent() {
   const [theme, setTheme] = useState('dark');
   const [drivers, setDrivers] = useState<any[]>([]);
   const [tankers, setTankers] = useState<any[]>([]);
+  const [banLifts, setBanLifts] = useState<any[]>([]);
+  const [tankerReports, setTankerReports] = useState<any[]>([]);
+  const [adminComms, setAdminComms] = useState<any[]>([]);
   const [searchDrivers, setSearchDrivers] = useState('');
-  const [searchTankers, setSearchTankers] = useState('');
 
   useEffect(() => {
     const t = localStorage.getItem('opdc_theme') || 'dark'; setTheme(t);
@@ -32,8 +34,11 @@ function PrivateTransportContent() {
   useEffect(() => {
     if (!user) return;
     const u1 = onSnapshot(query(collection(db, 'private_transport_drivers'), orderBy('timestamp', 'desc')), s => setDrivers(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => setDrivers([]));
-    const u2 = onSnapshot(query(collection(db, 'private_transport_tankers'), orderBy('timestamp', 'desc')), s => setTankers(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => setTankers([]));
-    return () => { u1(); u2(); };
+    const u2 = onSnapshot(query(collection(db, 'private_transport_tankers_daily'), orderBy('timestamp', 'desc')), s => setTankers(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => setTankers([]));
+    const u3 = onSnapshot(query(collection(db, 'private_transport_ban_lifts'), orderBy('timestamp', 'desc')), s => setBanLifts(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => setBanLifts([]));
+    const u4 = onSnapshot(query(collection(db, 'private_transport_tanker_reports'), orderBy('timestamp', 'desc')), s => setTankerReports(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => setTankerReports([]));
+    const u5 = onSnapshot(query(collection(db, 'private_transport_admin_comms'), orderBy('timestamp', 'desc')), s => setAdminComms(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => setAdminComms([]));
+    return () => { u1(); u2(); u3(); u4(); u5(); };
   }, [user]);
 
   const isAdmin = profile?.role === 'admin' || profile?.uid === 'master';
@@ -56,19 +61,51 @@ function PrivateTransportContent() {
     f.reset();
   };
 
-  const addTanker = async (e: React.FormEvent<HTMLFormElement>) => {
+  const addTankerSummary = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = e.currentTarget;
-    await addDoc(collection(db, 'private_transport_tankers'), {
-      plateNo: (f.elements.namedItem('plateNo') as any).value,
-      vehicleType: (f.elements.namedItem('vehicleType') as any).value,
-      capacity: num((f.elements.namedItem('capacity') as any).value),
-      companyName: (f.elements.namedItem('tankerCompany') as any).value,
-      owner: (f.elements.namedItem('owner') as any).value,
-      governorate: (f.elements.namedItem('tankerGov') as any).value,
-      reliabilityStatus: (f.elements.namedItem('reliabilityStatus') as any).value,
-      reliabilityDate: (f.elements.namedItem('reliabilityDate') as any).value,
-      notes: (f.elements.namedItem('tankerNotes') as any).value,
+    await addDoc(collection(db, 'private_transport_tankers_daily'), {
+      date: (f.elements.namedItem('date') as any).value,
+      companyName: (f.elements.namedItem('companyName') as any).value,
+      approvedCount: num((f.elements.namedItem('approvedCount') as any).value),
+      cancelledCount: num((f.elements.namedItem('cancelledCount') as any).value),
+      createdBy: user?.uid, timestamp: serverTimestamp()
+    });
+    f.reset();
+  };
+
+  const addBanLift = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = e.currentTarget;
+    await addDoc(collection(db, 'private_transport_ban_lifts'), {
+      date: (f.elements.namedItem('date') as any).value,
+      banCount: num((f.elements.namedItem('banCount') as any).value),
+      liftCount: num((f.elements.namedItem('liftCount') as any).value),
+      createdBy: user?.uid, timestamp: serverTimestamp()
+    });
+    f.reset();
+  };
+
+  const addTankerReport = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = e.currentTarget;
+    await addDoc(collection(db, 'private_transport_tanker_reports'), {
+      date: (f.elements.namedItem('date') as any).value,
+      accidentCount: num((f.elements.namedItem('accidentCount') as any).value),
+      obstacleCount: num((f.elements.namedItem('obstacleCount') as any).value),
+      notes: (f.elements.namedItem('notes') as any).value,
+      createdBy: user?.uid, timestamp: serverTimestamp()
+    });
+    f.reset();
+  };
+
+  const addAdminComm = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = e.currentTarget;
+    await addDoc(collection(db, 'private_transport_admin_comms'), {
+      date: (f.elements.namedItem('date') as any).value,
+      incomingCount: num((f.elements.namedItem('incomingCount') as any).value),
+      outgoingCount: num((f.elements.namedItem('outgoingCount') as any).value),
       createdBy: user?.uid, timestamp: serverTimestamp()
     });
     f.reset();
@@ -78,7 +115,6 @@ function PrivateTransportContent() {
   const input = `w-full rounded-xl px-3 py-2 text-sm font-bold border outline-none ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'}`;
 
   const filteredDrivers = drivers.filter(d => !searchDrivers || d.driverName?.includes(searchDrivers) || d.vehiclePlate?.includes(searchDrivers));
-  const filteredTankers = tankers.filter(t => !searchTankers || t.plateNo?.includes(searchTankers) || t.companyName?.includes(searchTankers));
 
   if (loading || !user) return null;
 
@@ -97,7 +133,7 @@ function PrivateTransportContent() {
               </div>
             </div>
             <div className={`${card} p-4 sm:p-8 min-h-[55vh] no-print`}>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 justify-center items-stretch max-w-4xl mx-auto">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-6 justify-center items-stretch max-w-6xl mx-auto">
                 <Link href="/departments/private-transport?tab=drivers" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full ${theme === 'dark' ? 'bg-slate-900/60 border-slate-700 hover:border-purple-500/50' : 'bg-white border-slate-200 hover:border-purple-300'}`}>
                   <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-700 text-purple-400' : 'bg-slate-50 border-slate-100 text-purple-600'}`}>
                     <Users className="w-12 h-12" />
@@ -113,6 +149,38 @@ function PrivateTransportContent() {
                   <h3 className={`text-lg font-black leading-snug mt-4 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>موقف اعتمادية الحوضيات</h3>
                   <p className={`text-xs font-bold mt-2 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>فحص وتسجيل الحوضيات</p>
                   <span className="mt-3 px-3 py-1 rounded-full bg-purple-500/20 text-purple-400 text-xs font-black border border-purple-500/30">{tankers.length} حوضية مسجلة</span>
+                </Link>
+
+                <Link href="/departments/private-transport?tab=accreditation_stations" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full ${theme === 'dark' ? 'bg-slate-900/60 border-slate-700 hover:border-indigo-500/50' : 'bg-white border-slate-200 hover:border-indigo-300'}`}>
+                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-700 text-indigo-400' : 'bg-slate-50 border-slate-100 text-indigo-600'}`}>
+                    <Building2 className="w-12 h-12" />
+                  </div>
+                  <h3 className={`text-lg font-black leading-snug mt-4 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>اعتمادية المحطات الأهلية</h3>
+                  <p className={`text-xs font-bold mt-2 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>إدارة المحطات الأهلية والاعتمادية</p>
+                </Link>
+
+                <Link href="/departments/private-transport?tab=ban_lift" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full ${theme === 'dark' ? 'bg-slate-900/60 border-slate-700 hover:border-rose-500/50' : 'bg-white border-slate-200 hover:border-rose-300'}`}>
+                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-700 text-rose-400' : 'bg-slate-50 border-slate-100 text-rose-600'}`}>
+                    <Ban className="w-12 h-12" />
+                  </div>
+                  <h3 className={`text-lg font-black leading-snug mt-4 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>المنع ورفع المنع</h3>
+                  <p className={`text-xs font-bold mt-2 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>قرارات المنع للمحطات والحوضيات</p>
+                </Link>
+
+                <Link href="/departments/private-transport?tab=tanker_reports" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full ${theme === 'dark' ? 'bg-slate-900/60 border-slate-700 hover:border-amber-500/50' : 'bg-white border-slate-200 hover:border-amber-300'}`}>
+                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-700 text-amber-400' : 'bg-slate-50 border-slate-100 text-amber-600'}`}>
+                    <AlertTriangle className="w-12 h-12" />
+                  </div>
+                  <h3 className={`text-lg font-black leading-snug mt-4 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>الحوادث والمعوقات</h3>
+                  <p className={`text-xs font-bold mt-2 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>تقارير خاصة بالحوضيات الناقلة</p>
+                </Link>
+
+                <Link href="/departments/private-transport?tab=admin_communications" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full ${theme === 'dark' ? 'bg-slate-900/60 border-slate-700 hover:border-blue-500/50' : 'bg-white border-slate-200 hover:border-blue-300'}`}>
+                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-700 text-blue-400' : 'bg-slate-50 border-slate-100 text-blue-600'}`}>
+                    <FileText className="w-12 h-12" />
+                  </div>
+                  <h3 className={`text-lg font-black leading-snug mt-4 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>المخاطبات الإدارية</h3>
+                  <p className={`text-xs font-bold mt-2 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>الأعمال الإدارية والمخاطبات الأخرى</p>
                 </Link>
               </div>
             </div>
@@ -208,32 +276,20 @@ function PrivateTransportContent() {
               </div>
               <div>
                 <h2 className={`text-2xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>موقف اعتمادية الحوضيات</h2>
-                <p className="text-sm text-slate-400 font-bold mt-1">تسجيل ومتابعة اعتمادية حوضيات النقل الأهلي</p>
+                <p className="text-sm text-slate-400 font-bold mt-1">الموقف اليومي المختصر لاعتمادية الحوضيات</p>
               </div>
             </div>
 
             {canEdit && (
               <div className={`${card} p-5`}>
-                <h3 className={`text-base font-black mb-4 flex items-center gap-2 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}><Plus className="w-4 h-4 text-purple-400" /> إضافة حوضية</h3>
-                <form onSubmit={addTanker} className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                  <input name="plateNo" required placeholder="رقم اللوحة" className={input} />
-                  <input name="vehicleType" placeholder="نوع المركبة" className={input} />
-                  <input name="capacity" type="number" placeholder="السعة (لتر)" className={input} />
-                  <input name="tankerCompany" placeholder="اسم الشركة الناقلة" className={input} />
-                  <input name="owner" placeholder="اسم المالك" className={input} />
-                  <input name="tankerGov" placeholder="المحافظة" className={input} />
-                  <div>
-                    <select name="reliabilityStatus" className={input}>
-                      <option value="معتمدة">معتمدة</option>
-                      <option value="قيد الفحص">قيد الفحص</option>
-                      <option value="مرفوضة">مرفوضة</option>
-                      <option value="منتهية الاعتمادية">منتهية الاعتمادية</option>
-                    </select>
-                  </div>
-                  <input name="reliabilityDate" type="date" placeholder="تاريخ الاعتمادية" className={input} />
-                  <input name="tankerNotes" placeholder="ملاحظات" className={input} />
-                  <button type="submit" className="col-span-full rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-black py-2.5 flex items-center justify-center gap-2">
-                    <Plus className="w-4 h-4" /> حفظ بيانات الحوضية
+                <h3 className={`text-base font-black mb-4 flex items-center gap-2 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}><Plus className="w-4 h-4 text-purple-400" /> إضافة موقف يومي</h3>
+                <form onSubmit={addTankerSummary} className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+                  <input name="date" type="date" required className={input} />
+                  <input name="companyName" required placeholder="اسم الشركة الناقلة" className={input} />
+                  <input name="approvedCount" type="number" required placeholder="عدد الحوضيات المعتمدة" className={input} />
+                  <input name="cancelledCount" type="number" required placeholder="عدد الحوضيات الملغاة" className={input} />
+                  <button type="submit" className="sm:col-span-2 md:col-span-4 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-black py-2.5 flex items-center justify-center gap-2">
+                    <Plus className="w-4 h-4" /> حفظ الموقف
                   </button>
                 </form>
               </div>
@@ -241,47 +297,31 @@ function PrivateTransportContent() {
 
             <div className={`${card} overflow-hidden`}>
               <div className={`p-4 border-b flex justify-between items-center ${theme === 'dark' ? 'border-slate-700/50' : 'border-slate-200'}`}>
-                <h3 className={`font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>قائمة الحوضيات ({filteredTankers.length})</h3>
-                <div className="relative">
-                  <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
-                  <input type="text" value={searchTankers} onChange={e => setSearchTankers(e.target.value)} placeholder="بحث..." className={`${input} w-48 pr-9`} />
-                </div>
+                <h3 className={`font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>سجل المواقف اليومية ({tankers.length})</h3>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm text-right">
                   <thead className={theme === 'dark' ? 'bg-slate-800/80 text-purple-300' : 'bg-slate-100 text-purple-700'}>
                     <tr>
-                      <th className="p-3 font-black">رقم اللوحة</th>
-                      <th className="p-3 font-black">نوع المركبة</th>
-                      <th className="p-3 font-black">السعة (لتر)</th>
-                      <th className="p-3 font-black">الشركة</th>
-                      <th className="p-3 font-black">المالك</th>
-                      <th className="p-3 font-black">المحافظة</th>
-                      <th className="p-3 font-black text-center">الاعتمادية</th>
-                      <th className="p-3 font-black">تاريخ الاعتمادية</th>
+                      <th className="p-3 font-black">التاريخ</th>
+                      <th className="p-3 font-black">الشركة الناقلة</th>
+                      <th className="p-3 font-black">المعتمدة</th>
+                      <th className="p-3 font-black">الملغاة</th>
                       {canEdit && <th className="p-3 font-black text-center">حذف</th>}
                     </tr>
                   </thead>
                   <tbody className={`divide-y font-bold ${theme === 'dark' ? 'text-slate-200 divide-slate-700/50' : 'text-slate-700 divide-slate-100'}`}>
-                    {filteredTankers.length === 0 ? (
-                      <tr><td colSpan={canEdit ? 9 : 8} className="p-10 text-center text-slate-500">لا توجد بيانات حوضيات.</td></tr>
-                    ) : filteredTankers.map(t => (
+                    {tankers.length === 0 ? (
+                      <tr><td colSpan={canEdit ? 5 : 4} className="p-10 text-center text-slate-500">لا توجد بيانات.</td></tr>
+                    ) : tankers.map(t => (
                       <tr key={t.id} className={theme === 'dark' ? 'hover:bg-slate-700/30' : 'hover:bg-slate-50'}>
-                        <td className="p-3 text-purple-400 font-black">{t.plateNo || '-'}</td>
-                        <td className="p-3">{t.vehicleType || '-'}</td>
-                        <td className="p-3 text-slate-300">{t.capacity?.toLocaleString() || '-'}</td>
+                        <td className="p-3 text-purple-400 font-black">{t.date || '-'}</td>
                         <td className="p-3 text-slate-300">{t.companyName || '-'}</td>
-                        <td className="p-3 text-slate-400">{t.owner || '-'}</td>
-                        <td className="p-3 text-slate-400">{t.governorate || '-'}</td>
-                        <td className="p-3 text-center">
-                          <span className={`px-2.5 py-1 rounded-lg text-xs font-black border ${t.reliabilityStatus === 'معتمدة' ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40' : t.reliabilityStatus === 'قيد الفحص' ? 'bg-amber-500/20 text-amber-400 border-amber-500/40' : 'bg-rose-500/20 text-rose-400 border-rose-500/40'}`}>
-                            {t.reliabilityStatus || '-'}
-                          </span>
-                        </td>
-                        <td className="p-3 text-slate-400">{t.reliabilityDate || '-'}</td>
+                        <td className="p-3 text-emerald-400">{t.approvedCount || 0}</td>
+                        <td className="p-3 text-rose-400">{t.cancelledCount || 0}</td>
                         {canEdit && (
                           <td className="p-3 text-center">
-                            <button onClick={() => { if (confirm('تأكيد الحذف؟')) deleteDoc(doc(db, 'private_transport_tankers', t.id)); }} className="p-2 rounded-lg bg-rose-500/20 text-rose-400 hover:bg-rose-600 hover:text-white"><Trash2 className="w-4 h-4" /></button>
+                            <button onClick={() => { if (confirm('تأكيد الحذف؟')) deleteDoc(doc(db, 'private_transport_tankers_daily', t.id)); }} className="p-2 rounded-lg bg-rose-500/20 text-rose-400 hover:bg-rose-600 hover:text-white"><Trash2 className="w-4 h-4" /></button>
                           </td>
                         )}
                       </tr>
@@ -292,6 +332,197 @@ function PrivateTransportContent() {
             </div>
           </div>
         )}
+
+        {activeTab === 'accreditation_stations' && (
+          <div className="flex flex-col items-center justify-center flex-1 space-y-6 animate-in fade-in duration-300 py-10 min-h-[50vh]">
+            <div className="w-24 h-24 bg-indigo-500/10 rounded-full flex items-center justify-center border border-indigo-500/30 animate-pulse shadow-[0_0_30px_rgba(99,102,241,0.2)]">
+              <Building2 className="w-12 h-12 text-indigo-400" />
+            </div>
+            <h3 className={`text-2xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>اعتمادية المحطات الأهلية</h3>
+            <p className="text-slate-500 font-bold max-w-md mx-auto text-center">جاري تطوير هذا القسم لإدارة بيانات المحطات الأهلية ومتابعة الاعتمادية.</p>
+          </div>
+        )}
+
+        {activeTab === 'ban_lift' && (
+          <div className="space-y-6">
+            <div className="flex items-center gap-4">
+              <div className="h-14 w-14 rounded-2xl bg-rose-500/20 border border-rose-500/50 flex items-center justify-center">
+                <Ban className="w-7 h-7 text-rose-400" />
+              </div>
+              <div>
+                <h2 className={`text-2xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>المنع ورفع المنع</h2>
+                <p className="text-sm text-slate-400 font-bold mt-1">الموقف اليومي لحالات المنع ورفع المنع</p>
+              </div>
+            </div>
+
+            {canEdit && (
+              <div className={`${card} p-5`}>
+                <h3 className={`text-base font-black mb-4 flex items-center gap-2 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}><Plus className="w-4 h-4 text-rose-400" /> إضافة موقف يومي</h3>
+                <form onSubmit={addBanLift} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <input name="date" type="date" required className={input} />
+                  <input name="banCount" type="number" required placeholder="إجمالي حالات المنع" className={input} />
+                  <input name="liftCount" type="number" required placeholder="إجمالي حالات رفع المنع" className={input} />
+                  <button type="submit" className="sm:col-span-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black py-2.5 flex items-center justify-center gap-2">
+                    <Plus className="w-4 h-4" /> حفظ الموقف
+                  </button>
+                </form>
+              </div>
+            )}
+
+            <div className={`${card} overflow-hidden`}>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm text-right">
+                  <thead className={theme === 'dark' ? 'bg-slate-800/80 text-rose-300' : 'bg-slate-100 text-rose-700'}>
+                    <tr>
+                      <th className="p-3 font-black">التاريخ</th>
+                      <th className="p-3 font-black">حالات المنع</th>
+                      <th className="p-3 font-black">حالات رفع المنع</th>
+                      {canEdit && <th className="p-3 font-black text-center">حذف</th>}
+                    </tr>
+                  </thead>
+                  <tbody className={`divide-y font-bold ${theme === 'dark' ? 'text-slate-200 divide-slate-700/50' : 'text-slate-700 divide-slate-100'}`}>
+                    {banLifts.length === 0 ? (
+                      <tr><td colSpan={canEdit ? 4 : 3} className="p-10 text-center text-slate-500">لا توجد بيانات.</td></tr>
+                    ) : banLifts.map(b => (
+                      <tr key={b.id} className={theme === 'dark' ? 'hover:bg-slate-700/30' : 'hover:bg-slate-50'}>
+                        <td className="p-3 text-rose-400 font-black">{b.date || '-'}</td>
+                        <td className="p-3 text-slate-300">{b.banCount || 0}</td>
+                        <td className="p-3 text-emerald-400">{b.liftCount || 0}</td>
+                        {canEdit && (
+                          <td className="p-3 text-center">
+                            <button onClick={() => { if (confirm('تأكيد الحذف؟')) deleteDoc(doc(db, 'private_transport_ban_lifts', b.id)); }} className="p-2 rounded-lg bg-rose-500/20 text-rose-400 hover:bg-rose-600 hover:text-white"><Trash2 className="w-4 h-4" /></button>
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'tanker_reports' && (
+          <div className="space-y-6">
+            <div className="flex items-center gap-4">
+              <div className="h-14 w-14 rounded-2xl bg-amber-500/20 border border-amber-500/50 flex items-center justify-center">
+                <AlertTriangle className="w-7 h-7 text-amber-400" />
+              </div>
+              <div>
+                <h2 className={`text-2xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>تقارير الحوادث والمعوقات</h2>
+                <p className="text-sm text-slate-400 font-bold mt-1">الموقف اليومي للحوادث والمعوقات</p>
+              </div>
+            </div>
+
+            {canEdit && (
+              <div className={`${card} p-5`}>
+                <h3 className={`text-base font-black mb-4 flex items-center gap-2 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}><Plus className="w-4 h-4 text-amber-400" /> إضافة موقف يومي</h3>
+                <form onSubmit={addTankerReport} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <input name="date" type="date" required className={input} />
+                  <input name="accidentCount" type="number" required placeholder="عدد الحوادث" className={input} />
+                  <input name="obstacleCount" type="number" required placeholder="عدد المعوقات" className={input} />
+                  <input name="notes" placeholder="ملاحظات مختصرة" className={`${input} sm:col-span-3`} />
+                  <button type="submit" className="sm:col-span-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-black py-2.5 flex items-center justify-center gap-2">
+                    <Plus className="w-4 h-4" /> حفظ الموقف
+                  </button>
+                </form>
+              </div>
+            )}
+
+            <div className={`${card} overflow-hidden`}>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm text-right">
+                  <thead className={theme === 'dark' ? 'bg-slate-800/80 text-amber-300' : 'bg-slate-100 text-amber-700'}>
+                    <tr>
+                      <th className="p-3 font-black">التاريخ</th>
+                      <th className="p-3 font-black">عدد الحوادث</th>
+                      <th className="p-3 font-black">عدد المعوقات</th>
+                      <th className="p-3 font-black w-1/3">الملاحظات</th>
+                      {canEdit && <th className="p-3 font-black text-center">حذف</th>}
+                    </tr>
+                  </thead>
+                  <tbody className={`divide-y font-bold ${theme === 'dark' ? 'text-slate-200 divide-slate-700/50' : 'text-slate-700 divide-slate-100'}`}>
+                    {tankerReports.length === 0 ? (
+                      <tr><td colSpan={canEdit ? 5 : 4} className="p-10 text-center text-slate-500">لا توجد بيانات.</td></tr>
+                    ) : tankerReports.map(r => (
+                      <tr key={r.id} className={theme === 'dark' ? 'hover:bg-slate-700/30' : 'hover:bg-slate-50'}>
+                        <td className="p-3 text-amber-400 font-black">{r.date || '-'}</td>
+                        <td className="p-3 text-rose-400">{r.accidentCount || 0}</td>
+                        <td className="p-3 text-orange-400">{r.obstacleCount || 0}</td>
+                        <td className="p-3 text-slate-400 truncate max-w-xs">{r.notes || '-'}</td>
+                        {canEdit && (
+                          <td className="p-3 text-center">
+                            <button onClick={() => { if (confirm('تأكيد الحذف؟')) deleteDoc(doc(db, 'private_transport_tanker_reports', r.id)); }} className="p-2 rounded-lg bg-rose-500/20 text-rose-400 hover:bg-rose-600 hover:text-white"><Trash2 className="w-4 h-4" /></button>
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'admin_communications' && (
+          <div className="space-y-6">
+            <div className="flex items-center gap-4">
+              <div className="h-14 w-14 rounded-2xl bg-blue-500/20 border border-blue-500/50 flex items-center justify-center">
+                <FileText className="w-7 h-7 text-blue-400" />
+              </div>
+              <div>
+                <h2 className={`text-2xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>المخاطبات الإدارية والأعمال الأخرى</h2>
+                <p className="text-sm text-slate-400 font-bold mt-1">الموقف اليومي للمخاطبات</p>
+              </div>
+            </div>
+
+            {canEdit && (
+              <div className={`${card} p-5`}>
+                <h3 className={`text-base font-black mb-4 flex items-center gap-2 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}><Plus className="w-4 h-4 text-blue-400" /> إضافة موقف يومي</h3>
+                <form onSubmit={addAdminComm} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <input name="date" type="date" required className={input} />
+                  <input name="incomingCount" type="number" required placeholder="عدد الكتب الواردة" className={input} />
+                  <input name="outgoingCount" type="number" required placeholder="عدد الكتب الصادرة" className={input} />
+                  <button type="submit" className="sm:col-span-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black py-2.5 flex items-center justify-center gap-2">
+                    <Plus className="w-4 h-4" /> حفظ الموقف
+                  </button>
+                </form>
+              </div>
+            )}
+
+            <div className={`${card} overflow-hidden`}>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm text-right">
+                  <thead className={theme === 'dark' ? 'bg-slate-800/80 text-blue-300' : 'bg-slate-100 text-blue-700'}>
+                    <tr>
+                      <th className="p-3 font-black">التاريخ</th>
+                      <th className="p-3 font-black">الكتب الواردة</th>
+                      <th className="p-3 font-black">الكتب الصادرة</th>
+                      {canEdit && <th className="p-3 font-black text-center">حذف</th>}
+                    </tr>
+                  </thead>
+                  <tbody className={`divide-y font-bold ${theme === 'dark' ? 'text-slate-200 divide-slate-700/50' : 'text-slate-700 divide-slate-100'}`}>
+                    {adminComms.length === 0 ? (
+                      <tr><td colSpan={canEdit ? 4 : 3} className="p-10 text-center text-slate-500">لا توجد بيانات.</td></tr>
+                    ) : adminComms.map(c => (
+                      <tr key={c.id} className={theme === 'dark' ? 'hover:bg-slate-700/30' : 'hover:bg-slate-50'}>
+                        <td className="p-3 text-blue-400 font-black">{c.date || '-'}</td>
+                        <td className="p-3 text-slate-300">{c.incomingCount || 0}</td>
+                        <td className="p-3 text-slate-300">{c.outgoingCount || 0}</td>
+                        {canEdit && (
+                          <td className="p-3 text-center">
+                            <button onClick={() => { if (confirm('تأكيد الحذف؟')) deleteDoc(doc(db, 'private_transport_admin_comms', c.id)); }} className="p-2 rounded-lg bg-rose-500/20 text-rose-400 hover:bg-rose-600 hover:text-white"><Trash2 className="w-4 h-4" /></button>
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
       </div>
     </DashboardLayout>
   );

@@ -5,16 +5,18 @@ import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import { db } from '@/lib/firebase';
-import { collection, onSnapshot, addDoc, serverTimestamp, query, orderBy, deleteDoc, doc } from 'firebase/firestore';
-import { Cpu, BookOpen, Megaphone, PenTool, Mail, ClipboardList, Plus, X, Search, Clock, FileText, Trash2 } from 'lucide-react';
+import { collection, onSnapshot, addDoc, serverTimestamp, query, orderBy, deleteDoc, doc, updateDoc } from 'firebase/firestore';
+import { Cpu, BookOpen, Megaphone, PenTool, Mail, ClipboardList, Plus, X, Search, Clock, FileText, Trash2, Send, Eye, Download } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import Link from 'next/link';
+import jsPDF from 'jspdf';
+import html2canvas from 'html2canvas';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 const formatDateSafe = (date: any) => { if (!date) return '-'; const d = date.toDate ? date.toDate() : new Date(date); return isNaN(d.getTime()) ? '-' : d.toLocaleString('ar-IQ'); };
 
 function AdminContent() {
-  const { user, loading } = useAuth() as any;
+  const { user, profile, loading } = useAuth() as any;
   const router = useRouter();
   const searchParams = useSearchParams();
   const activeTab = searchParams.get('tab') || 'home';
@@ -23,23 +25,41 @@ function AdminContent() {
   const [circulars, setCirculars] = useState<any[]>([]);
   const [stationery, setStationery] = useState<any[]>([]);
   const [mail, setMail] = useState<any[]>([]);
+  const [inquiries, setInquiries] = useState<any[]>([]);
 
   const [showInstForm, setShowInstForm] = useState(false);
   const [showCircForm, setShowCircForm] = useState(false);
   const [showStatForm, setShowStatForm] = useState(false);
-  const [showMailForm, setShowMailForm] = useState(false);
+  const [showInquiryForm, setShowInquiryForm] = useState(false);
+  const [showMailForm, setShowMailForm] = useState<{show: boolean, type: 'وارد' | 'صادر'}>({show: false, type: 'وارد'});
+  const [showForwardForm, setShowForwardForm] = useState<{show: boolean, mailId: string | null}>({show: false, mailId: null});
+  const [mailAttachment, setMailAttachment] = useState<string | null>(null);
+  const [viewMailModal, setViewMailModal] = useState<any>(null);
+
+  const [dbUserData, setDbUserData] = useState<any>(null);
+
+  useEffect(() => {
+    if (!user?.uid) return;
+    const unsub = onSnapshot(doc(db, 'users_login', user.uid), (snap) => {
+      if (snap.exists()) setDbUserData(snap.data());
+    });
+    return () => unsub();
+  }, [user?.uid]);
+
+  const currentRole = dbUserData?.role || profile?.role || user?.role;
+  const isDeptManager = currentRole === 'department_manager';
 
   useEffect(() => { if (!loading && !user) router.push('/auth/login'); }, [user, loading, router]);
 
   useEffect(() => {
     if (!user) return;
     try {
-        // إضافة دوال الكتم (err) => console.warn لمنع الانهيار
         const unsub1 = onSnapshot(query(collection(db, 'admin_instructions'), orderBy('timestamp', 'desc')), (s) => setInstructions(s.docs.map(d => ({ id: d.id, ...d.data() }))), (err) => console.warn("Firebase Warning:", err.message));
         const unsub2 = onSnapshot(query(collection(db, 'admin_circulars'), orderBy('timestamp', 'desc')), (s) => setCirculars(s.docs.map(d => ({ id: d.id, ...d.data() }))), (err) => console.warn("Firebase Warning:", err.message));
         const unsub3 = onSnapshot(query(collection(db, 'admin_stationery'), orderBy('timestamp', 'desc')), (s) => setStationery(s.docs.map(d => ({ id: d.id, ...d.data() }))), (err) => console.warn("Firebase Warning:", err.message));
         const unsub4 = onSnapshot(query(collection(db, 'admin_mail'), orderBy('timestamp', 'desc')), (s) => setMail(s.docs.map(d => ({ id: d.id, ...d.data() }))), (err) => console.warn("Firebase Warning:", err.message));
-        return () => { unsub1(); unsub2(); unsub3(); unsub4(); };
+        const unsub5 = onSnapshot(query(collection(db, 'admin_inquiries'), orderBy('timestamp', 'desc')), (s) => setInquiries(s.docs.map(d => ({ id: d.id, ...d.data() }))), (err) => console.warn("Firebase Warning:", err.message));
+        return () => { unsub1(); unsub2(); unsub3(); unsub4(); unsub5(); };
     } catch (e) { console.error(e); }
   }, [user]);
 
@@ -47,6 +67,14 @@ function AdminContent() {
       if(window.confirm('هل أنت متأكد من الحذف؟')) { 
           try { await deleteDoc(doc(db, collectionName, id)); } catch(err) { alert("تأكد من الصلاحيات"); }
       } 
+  };
+
+  const handleFileUpload = (e: any, setBase64: any) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onloadend = () => setBase64(reader.result);
+      reader.readAsDataURL(file);
   };
 
   const handleAddInstruction = async (e: any) => {
@@ -76,16 +104,99 @@ function AdminContent() {
       } catch(err) { alert("حدث خطأ، تأكد من صلاحيات الفايربيس"); }
   };
 
+  const handleAddInquiry = async (e: any) => {
+      e.preventDefault();
+      try {
+          const form = e.currentTarget;
+          await addDoc(collection(db, 'admin_inquiries'), {
+              visitorName: form.elements.namedItem('visitorName').value,
+              destination: form.elements.namedItem('destination').value,
+              date: form.elements.namedItem('date').value,
+              actionTaken: form.elements.namedItem('actionTaken').value,
+              notes: form.elements.namedItem('notes').value,
+              timestamp: serverTimestamp()
+          });
+          setShowInquiryForm(false);
+      } catch(err) { alert("حدث خطأ، تأكد من صلاحيات الفايربيس"); }
+  };
+
   const handleAddMail = async (e: any) => {
       e.preventDefault(); 
       try {
          const form = e.currentTarget;
-         await addDoc(collection(db, 'admin_mail'), { type: form.elements.namedItem('type').value, subject: form.elements.namedItem('subject').value, number: form.elements.namedItem('number').value, date: form.elements.namedItem('date').value, timestamp: serverTimestamp() });
-         setShowMailForm(false);
+         await addDoc(collection(db, 'admin_mail'), { 
+             type: showMailForm.type, 
+             subject: form.elements.namedItem('subject').value, 
+             number: form.elements.namedItem('number').value, 
+             date: form.elements.namedItem('date').value, 
+             party: form.elements.namedItem('party').value,
+             attachment: mailAttachment,
+             timestamp: serverTimestamp(), 
+             forwardedTo: [] 
+         });
+         setShowMailForm({show: false, type: 'وارد'});
+         setMailAttachment(null);
+      } catch(err) { alert("حدث خطأ، تأكد من صلاحيات الفايربيس"); }
+  };
+
+  const handleForwardMail = async (e: any) => {
+      e.preventDefault(); 
+      if (!showForwardForm.mailId) return;
+      try {
+         const form = e.currentTarget;
+         const targetDept = form.elements.namedItem('targetDept').value;
+         const directive = form.elements.namedItem('directive').value;
+         const mailItem = mail.find(m => m.id === showForwardForm.mailId);
+         if (mailItem) {
+             const newForward = {
+                 department: targetDept,
+                 directive: directive,
+                 timestamp: new Date().toISOString()
+             };
+             const updatedForwards = [...(mailItem.forwardedTo || []), newForward];
+             await updateDoc(doc(db, 'admin_mail', showForwardForm.mailId), { forwardedTo: updatedForwards });
+         }
+         setShowForwardForm({show: false, mailId: null});
       } catch(err) { alert("حدث خطأ، تأكد من صلاحيات الفايربيس"); }
   };
 
   if (loading || !user) return null;
+
+  const incomingMail = mail.filter(m => m.type === 'وارد');
+  const outgoingMail = mail.filter(m => m.type === 'صادر');
+
+  const MailTable = ({ data, title, type }: { data: any[], title: string, type: 'وارد' | 'صادر' }) => (
+    <div className="space-y-6 animate-in fade-in duration-300">
+        <div className="flex justify-between items-center mb-6 pb-4 border-b border-slate-200/50 dark:border-slate-700/50">
+            <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><Mail className="w-5 h-5 text-rose-400"/> {title}</h3>
+            <button onClick={() => setShowMailForm({show: true, type})} className="px-5 py-2.5 bg-rose-600 hover:bg-rose-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-rose-500/30"><Plus className="w-4 h-4"/> تسجيل بريد</button>
+        </div>
+        <div className="overflow-x-auto custom-scrollbar bg-white/60 dark:bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-2xl">
+            <table className="w-full text-right text-sm">
+            <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-rose-400"><tr><th className="p-4 font-black">النوع</th><th className="p-4 font-black">الجهة</th><th className="p-4 font-black">الموضوع</th><th className="p-4 font-black">الرقم</th><th className="p-4 font-black">التاريخ</th><th className="p-4 font-black">التحويلات</th><th className="p-4 font-black text-center">إدارة</th></tr></thead>
+            <tbody className="text-slate-200 font-bold divide-y divide-slate-700/50">
+                {data.map((m, i) => (
+                    <tr key={i} className="hover:bg-slate-50/50 dark:bg-slate-800/50">
+                        <td className="p-4"><span className={`px-2 py-1 rounded-md text-[10px] ${m.type === 'صادر' ? 'bg-sky-500/20 text-sky-400' : 'bg-emerald-500/20 text-emerald-400'}`}>{m.type}</span></td>
+                        <td className="p-4 text-slate-800 dark:text-white max-w-[120px] truncate" title={m.party}>{m.party || '-'}</td>
+                        <td className="p-4 text-slate-800 dark:text-white max-w-[150px] truncate" title={m.subject}>{m.subject}</td>
+                        <td className="p-4 text-slate-400">{m.number}</td>
+                        <td className="p-4">{m.date}</td>
+                        <td className="p-4 text-xs font-normal text-slate-500 max-w-[150px]">
+                            {safeArray(m.forwardedTo).length > 0 ? safeArray(m.forwardedTo).map((f:any, idx:number) => <span key={idx} className="bg-indigo-500/20 text-indigo-400 px-2 py-1 rounded-md ml-1 mb-1 inline-block truncate max-w-[100px]" title={typeof f === 'string' ? f : f.department}>{typeof f === 'string' ? f : f.department}</span>) : 'لا يوجد'}
+                        </td>
+                        <td className="p-4 text-center flex items-center justify-center gap-2">
+                            <button onClick={() => setViewMailModal(m)} className="p-2 bg-slate-500/20 text-slate-400 rounded-xl hover:bg-slate-600 hover:text-white" title="عرض التفاصيل"><Eye className="w-4 h-4"/></button>
+                            <button onClick={() => setShowForwardForm({show: true, mailId: m.id})} className="p-2 bg-indigo-500/20 text-indigo-400 rounded-xl hover:bg-indigo-600 hover:text-white" title="تحويل / هامش"><Send className="w-4 h-4"/></button>
+                            <button onClick={() => handleDelete('admin_mail', m.id)} className="p-2 bg-rose-500/20 text-rose-400 rounded-xl hover:bg-rose-600 hover:text-white" title="حذف"><Trash2 className="w-4 h-4"/></button>
+                        </td>
+                    </tr>
+                ))}
+            </tbody>
+            </table>
+        </div>
+    </div>
+  );
 
   return (
     <DashboardLayout>
@@ -101,57 +212,66 @@ function AdminContent() {
             {activeTab === 'home' && (
                <div className="space-y-8 animate-in fade-in duration-300">
                   <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 sm:gap-6 justify-center">
-                     <HomeCard id="instructions" title="التعليمات" icon={<BookOpen className="w-10 h-10 sm:w-12 sm:h-12 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />
-                     <HomeCard id="circulars" title="التعاميم" icon={<Megaphone className="w-10 h-10 sm:w-12 sm:h-12 text-amber-400"/>} bg="bg-amber-500/20" borderC="border-amber-500/50" />
-                     <HomeCard id="forms" title="ملء المعلومات" icon={<ClipboardList className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />
-                     <HomeCard id="stationery" title="احتياجات القرطاسية" icon={<PenTool className="w-10 h-10 sm:w-12 sm:h-12 text-purple-400"/>} bg="bg-purple-500/20" borderC="border-purple-500/50" />
-                     <HomeCard id="mail" title="البريد" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
+                     {!isDeptManager && (
+                         <>
+                         <HomeCard id="instructions_circulars" title="التعليمات والتعاميم" icon={<BookOpen className="w-10 h-10 sm:w-12 sm:h-12 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />
+                         <HomeCard id="forms" title="ملء المعلومات" icon={<ClipboardList className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />
+                         <HomeCard id="stationery" title="احتياجات القرطاسية" icon={<PenTool className="w-10 h-10 sm:w-12 sm:h-12 text-purple-400"/>} bg="bg-purple-500/20" borderC="border-purple-500/50" />
+                         </>
+                     )}
+                     <HomeCard id="incoming_mail" title="البريد الوارد" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
+                     <HomeCard id="outgoing_mail" title="البريد الصادر" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-sky-400"/>} bg="bg-sky-500/20" borderC="border-sky-500/50" />
+                     {!isDeptManager && (
+                        <HomeCard id="inquiries" title="متابعة الاستعلامات" icon={<Search className="w-10 h-10 sm:w-12 sm:h-12 text-indigo-400"/>} bg="bg-indigo-500/20" borderC="border-indigo-500/50" />
+                     )}
                   </div>
                </div>
             )}
 
-            {activeTab === 'instructions' && (
-               <div className="space-y-6 animate-in fade-in duration-300">
-                  <div className="flex justify-between items-center mb-6 pb-4 border-b border-slate-200/50 dark:border-slate-700/50">
-                     <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><BookOpen className="w-5 h-5 text-blue-400"/> الاطلاع على التعليمات</h3>
-                     <button onClick={() => setShowInstForm(true)} className="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-blue-500/30"><Plus className="w-4 h-4"/> إضافة تعليمات</button>
-                  </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                     {instructions.length === 0 ? <div className="col-span-full py-10 text-center text-slate-500 font-bold bg-white/40 dark:bg-white/40 dark:bg-[#0a0f1c]/40 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">لا توجد تعليمات مضافة.</div> : instructions.map((item, i) => (
-                        <div key={i} className="bg-white/60 dark:bg-white/60 dark:bg-[#0a0f1c]/60 p-5 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-lg relative group">
-                           <button onClick={() => handleDelete('admin_instructions', item.id)} className="absolute top-3 left-3 p-1.5 bg-rose-500/20 text-rose-400 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity"><Trash2 className="w-4 h-4"/></button>
-                           <h4 className="font-black text-slate-800 dark:text-white mb-2 text-lg">{item.title}</h4>
-                           <p className="text-sm text-slate-400 leading-relaxed mb-4">{item.details}</p>
-                           <div className="text-[10px] text-slate-500 flex items-center gap-1"><Clock className="w-3 h-3"/> {formatDateSafe(item.timestamp)}</div>
-                        </div>
-                     ))}
+            {activeTab === 'instructions_circulars' && !isDeptManager && (
+               <div className="space-y-8 animate-in fade-in duration-300">
+                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-8">
+                      <div className="space-y-6">
+                          <div className="flex justify-between items-center pb-4 border-b border-slate-200/50 dark:border-slate-700/50">
+                             <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><BookOpen className="w-5 h-5 text-blue-400"/> التعليمات</h3>
+                             <button onClick={() => setShowInstForm(true)} className="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-blue-500/30"><Plus className="w-4 h-4"/> إضافة</button>
+                          </div>
+                          <div className="space-y-4">
+                             {instructions.length === 0 ? <div className="py-10 text-center text-slate-500 font-bold bg-white/40 dark:bg-white/40 dark:bg-[#0a0f1c]/40 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">لا توجد تعليمات مضافة.</div> : instructions.map((item, i) => (
+                                <div key={i} className="bg-white/60 dark:bg-white/60 dark:bg-[#0a0f1c]/60 p-5 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-lg relative group">
+                                   <button onClick={() => handleDelete('admin_instructions', item.id)} className="absolute top-3 left-3 p-1.5 bg-rose-500/20 text-rose-400 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity"><Trash2 className="w-4 h-4"/></button>
+                                   <h4 className="font-black text-slate-800 dark:text-white mb-2 text-lg">{item.title}</h4>
+                                   <p className="text-sm text-slate-400 leading-relaxed mb-4">{item.details}</p>
+                                   <div className="text-[10px] text-slate-500 flex items-center gap-1"><Clock className="w-3 h-3"/> {formatDateSafe(item.timestamp)}</div>
+                                </div>
+                             ))}
+                          </div>
+                      </div>
+
+                      <div className="space-y-6">
+                          <div className="flex justify-between items-center pb-4 border-b border-slate-200/50 dark:border-slate-700/50">
+                             <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><Megaphone className="w-5 h-5 text-amber-400"/> التعاميم</h3>
+                             <button onClick={() => setShowCircForm(true)} className="px-5 py-2.5 bg-amber-600 hover:bg-amber-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-amber-500/30"><Plus className="w-4 h-4"/> تعميم جديد</button>
+                          </div>
+                          <div className="overflow-x-auto custom-scrollbar bg-white/60 dark:bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl">
+                             <table className="w-full text-right text-sm">
+                                <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-amber-400"><tr><th className="p-4 font-black">العنوان</th><th className="p-4 font-black">الجهة المصدرة</th><th className="p-4 font-black text-center">إدارة</th></tr></thead>
+                                <tbody className="text-slate-200 font-bold divide-y divide-slate-700/50">
+                                   {circulars.map((circ, i) => (
+                                      <tr key={i} className="hover:bg-slate-50/50 dark:bg-slate-800/50">
+                                         <td className="p-4 text-slate-800 dark:text-white">{circ.title}</td><td className="p-4 text-slate-400">{circ.source}</td>
+                                         <td className="p-4 text-center"><button onClick={() => handleDelete('admin_circulars', circ.id)} className="p-2 bg-rose-500/20 text-rose-400 rounded-xl hover:bg-rose-600 hover:text-white"><Trash2 className="w-4 h-4"/></button></td>
+                                      </tr>
+                                   ))}
+                                </tbody>
+                             </table>
+                          </div>
+                      </div>
                   </div>
                </div>
             )}
 
-            {activeTab === 'circulars' && (
-               <div className="space-y-6 animate-in fade-in duration-300">
-                  <div className="flex justify-between items-center mb-6 pb-4 border-b border-slate-200/50 dark:border-slate-700/50">
-                     <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><Megaphone className="w-5 h-5 text-amber-400"/> الاطلاع على التعاميم</h3>
-                     <button onClick={() => setShowCircForm(true)} className="px-5 py-2.5 bg-amber-600 hover:bg-amber-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-amber-500/30"><Plus className="w-4 h-4"/> تعميم جديد</button>
-                  </div>
-                  <div className="overflow-x-auto custom-scrollbar bg-white/60 dark:bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-2xl">
-                     <table className="w-full text-right text-sm">
-                        <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-amber-400"><tr><th className="p-4 font-black">عنوان التعميم</th><th className="p-4 font-black">الجهة المصدرة</th><th className="p-4 font-black">التاريخ</th><th className="p-4 font-black text-center">إدارة</th></tr></thead>
-                        <tbody className="text-slate-200 font-bold divide-y divide-slate-700/50">
-                           {circulars.map((circ, i) => (
-                              <tr key={i} className="hover:bg-slate-50/50 dark:bg-slate-800/50">
-                                 <td className="p-4 text-slate-800 dark:text-white">{circ.title}</td><td className="p-4 text-slate-400">{circ.source}</td><td className="p-4">{circ.date}</td>
-                                 <td className="p-4 text-center"><button onClick={() => handleDelete('admin_circulars', circ.id)} className="p-2 bg-rose-500/20 text-rose-400 rounded-xl hover:bg-rose-600 hover:text-white"><Trash2 className="w-4 h-4"/></button></td>
-                              </tr>
-                           ))}
-                        </tbody>
-                     </table>
-                  </div>
-               </div>
-            )}
-
-            {activeTab === 'stationery' && (
+            {activeTab === 'stationery' && !isDeptManager && (
                <div className="space-y-6 animate-in fade-in duration-300">
                   <div className="flex justify-between items-center mb-6 pb-4 border-b border-slate-200/50 dark:border-slate-700/50">
                      <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><PenTool className="w-5 h-5 text-purple-400"/> طلبات واحتياجات القرطاسية</h3>
@@ -170,30 +290,10 @@ function AdminContent() {
                </div>
             )}
 
-            {activeTab === 'mail' && (
-               <div className="space-y-6 animate-in fade-in duration-300">
-                  <div className="flex justify-between items-center mb-6 pb-4 border-b border-slate-200/50 dark:border-slate-700/50">
-                     <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><Mail className="w-5 h-5 text-rose-400"/> البريد الصادر والوارد</h3>
-                     <button onClick={() => setShowMailForm(true)} className="px-5 py-2.5 bg-rose-600 hover:bg-rose-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-rose-500/30"><Plus className="w-4 h-4"/> تسجيل بريد</button>
-                  </div>
-                  <div className="overflow-x-auto custom-scrollbar bg-white/60 dark:bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-2xl">
-                     <table className="w-full text-right text-sm">
-                        <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-rose-400"><tr><th className="p-4 font-black">النوع</th><th className="p-4 font-black">الموضوع</th><th className="p-4 font-black">الرقم</th><th className="p-4 font-black">التاريخ</th><th className="p-4 font-black text-center">إدارة</th></tr></thead>
-                        <tbody className="text-slate-200 font-bold divide-y divide-slate-700/50">
-                           {mail.map((m, i) => (
-                              <tr key={i} className="hover:bg-slate-50/50 dark:bg-slate-800/50">
-                                 <td className="p-4"><span className={`px-2 py-1 rounded-md text-[10px] ${m.type === 'صادر' ? 'bg-sky-500/20 text-sky-400' : 'bg-emerald-500/20 text-emerald-400'}`}>{m.type}</span></td>
-                                 <td className="p-4 text-slate-800 dark:text-white">{m.subject}</td><td className="p-4 text-slate-400">{m.number}</td><td className="p-4">{m.date}</td>
-                                 <td className="p-4 text-center"><button onClick={() => handleDelete('admin_mail', m.id)} className="p-2 bg-rose-500/20 text-rose-400 rounded-xl hover:bg-rose-600 hover:text-white"><Trash2 className="w-4 h-4"/></button></td>
-                              </tr>
-                           ))}
-                        </tbody>
-                     </table>
-                  </div>
-               </div>
-            )}
+            {activeTab === 'incoming_mail' && <MailTable data={incomingMail} title="البريد الوارد" type="وارد" />}
+            {activeTab === 'outgoing_mail' && <MailTable data={outgoingMail} title="البريد الصادر" type="صادر" />}
 
-            {activeTab === 'forms' && (
+            {activeTab === 'forms' && !isDeptManager && (
                <div className="flex flex-col items-center justify-center flex-1 space-y-6 animate-in fade-in duration-300 py-10">
                   <div className="w-24 h-24 bg-emerald-500/10 rounded-full flex items-center justify-center border border-emerald-500/30 animate-pulse shadow-[0_0_30px_rgba(16,185,129,0.2)]">
                      <ClipboardList className="w-12 h-12 text-emerald-400" />
@@ -202,6 +302,14 @@ function AdminContent() {
                   <p className="text-slate-400 font-bold max-w-md mx-auto text-center">هذا القسم مخصص لجمع البيانات وملء الاستمارات المطلوبة من قبل الموظفين.</p>
                   <button className="px-8 py-4 bg-emerald-600 hover:bg-emerald-500 text-white font-black rounded-2xl shadow-lg shadow-emerald-500/30 transition-all">إنشاء استمارة جديدة</button>
                </div>
+            )}
+            
+            {activeTab === 'inquiries' && !isDeptManager && (
+                <InquiriesTracker 
+                    inquiries={inquiries} 
+                    onAdd={() => setShowInquiryForm(true)} 
+                    onDelete={(id: string) => handleDelete('admin_inquiries', id)} 
+                />
             )}
 
         </div>
@@ -227,15 +335,119 @@ function AdminContent() {
                <input type="number" name="qty" required placeholder="الكمية المطلوبة" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" />
             </BasicModal>
          )}
-         {showMailForm && (
-            <BasicModal title="تسجيل بريد" icon={<Mail className="w-5 h-5 text-rose-400"/>} onClose={() => setShowMailForm(false)} onSubmit={handleAddMail} btnColor="rose">
-               <select name="type" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4">
-                  <option value="وارد">بريد وارد</option><option value="صادر">بريد صادر</option>
-               </select>
+         
+         {showInquiryForm && (
+            <BasicModal title="إضافة سجل استعلامات" icon={<Search className="w-5 h-5 text-indigo-400"/>} onClose={() => setShowInquiryForm(false)} onSubmit={handleAddInquiry} btnColor="indigo">
+               <input name="visitorName" required placeholder="اسم المراجع" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
+               <input name="destination" required placeholder="الجهة المراجع إليها" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
+               <input type="date" name="date" required defaultValue={new Date().toISOString().split('T')[0]} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-500 dark:text-slate-400 focus:outline-none mb-4" />
+               
+               <div className="mb-4">
+                  <label className="block text-xs font-bold text-slate-500 mb-2">هل تم الإجراء؟</label>
+                  <div className="flex items-center gap-4">
+                     <label className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-white">
+                        <input type="radio" name="actionTaken" value="نعم" defaultChecked className="w-4 h-4 text-indigo-600" /> نعم
+                     </label>
+                     <label className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-white">
+                        <input type="radio" name="actionTaken" value="لا" className="w-4 h-4 text-indigo-600" /> لا
+                     </label>
+                  </div>
+               </div>
+               
+               <textarea name="notes" rows={3} placeholder="الملاحظات..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none"></textarea>
+            </BasicModal>
+         )}
+         
+         {showMailForm.show && (
+            <BasicModal title={`تسجيل كتاب ${showMailForm.type}`} icon={<Mail className="w-5 h-5 text-rose-400"/>} onClose={() => { setShowMailForm({show: false, type: 'وارد'}); setMailAttachment(null); }} onSubmit={handleAddMail} btnColor="rose">
+               <input name="party" required placeholder="الجهة المرسلة / المستلمة" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
                <input name="subject" required placeholder="موضوع الكتاب" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
                <input name="number" required placeholder="رقم الكتاب" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-               <input type="date" name="date" required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-500 dark:text-slate-400 focus:outline-none" />
+               <input type="date" name="date" required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-500 dark:text-slate-400 focus:outline-none mb-4" />
+               <div className="mb-4">
+                   <label className="block text-xs font-bold text-slate-500 mb-2">المرفق (صورة أو PDF)</label>
+                   <input type="file" accept="image/jpeg,image/png,application/pdf" onChange={(e) => handleFileUpload(e, setMailAttachment)} className="w-full text-sm font-bold text-slate-500 dark:text-slate-400 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-black file:bg-rose-500/20 file:text-rose-400 hover:file:bg-rose-500/30" />
+                   {mailAttachment && <p className="text-xs text-emerald-500 mt-2 font-bold flex items-center gap-1"><Clock className="w-3 h-3"/> تم إرفاق الملف بنجاح</p>}
+               </div>
             </BasicModal>
+         )}
+
+         {showForwardForm.show && (
+            <BasicModal title="تحويل البريد / إضافة هامش" icon={<Send className="w-5 h-5 text-indigo-400"/>} onClose={() => setShowForwardForm({show: false, mailId: null})} onSubmit={handleForwardMail} btnColor="indigo">
+               <select name="targetDept" required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4">
+                  <option value="">اختر الشعبة / الوحدة للتحويل</option>
+                  <option value="شعبة المتابعة اللوجستية">شعبة المتابعة اللوجستية</option>
+                  <option value="المتابعة المركزية">المتابعة المركزية</option>
+                  <option value="متابعة الغربية وكركوك">متابعة الغربية وكركوك</option>
+                  <option value="متابعة الفرات الاوسط">متابعة الفرات الاوسط</option>
+                  <option value="متابعة الجنوبية وواسط">متابعة الجنوبية وواسط</option>
+                  <option value="شعبة متابعة النقل الأهلي">شعبة متابعة النقل الأهلي</option>
+                  <option value="متابعة الحوضيات">متابعة الحوضيات</option>
+                  <option value="وحدة تقييم الأداء">وحدة تقييم الأداء</option>
+               </select>
+               <textarea name="directive" required rows={3} placeholder="نص الهامش أو التوجيه (مثال: للاطلاع واتخاذ اللازم)..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none"></textarea>
+            </BasicModal>
+         )}
+
+         {viewMailModal && (
+            <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95">
+               <div className="bg-slate-50/90 dark:bg-slate-800/90 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-2xl overflow-hidden border border-slate-300/60 dark:border-slate-600/60 flex flex-col max-h-[90vh]">
+                  <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-white/40 dark:bg-[#0a0f1c]/40">
+                      <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2"><Eye className="w-5 h-5 text-blue-400"/> تفاصيل الكتاب</h3>
+                      <button type="button" onClick={() => setViewMailModal(null)} className="text-slate-500 dark:text-slate-400 hover:text-rose-400 p-2 hover:bg-slate-700 rounded-xl transition-all"><X className="w-5 h-5" /></button>
+                  </div>
+                  <div className="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-6">
+                      <div className="grid grid-cols-2 gap-4">
+                          <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
+                              <p className="text-xs text-slate-400 font-bold mb-1">الجهة</p>
+                              <p className="font-black text-slate-800 dark:text-white">{viewMailModal.party || '-'}</p>
+                          </div>
+                          <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
+                              <p className="text-xs text-slate-400 font-bold mb-1">الموضوع</p>
+                              <p className="font-black text-slate-800 dark:text-white">{viewMailModal.subject}</p>
+                          </div>
+                          <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
+                              <p className="text-xs text-slate-400 font-bold mb-1">رقم وتاريخ الكتاب</p>
+                              <p className="font-black text-slate-800 dark:text-white">{viewMailModal.number} - {viewMailModal.date}</p>
+                          </div>
+                          <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
+                              <p className="text-xs text-slate-400 font-bold mb-1">النوع</p>
+                              <span className={`px-2 py-1 rounded-md text-xs font-black ${viewMailModal.type === 'صادر' ? 'bg-sky-500/20 text-sky-400' : 'bg-emerald-500/20 text-emerald-400'}`}>{viewMailModal.type}</span>
+                          </div>
+                      </div>
+
+                      {safeArray(viewMailModal.forwardedTo).length > 0 && (
+                          <div className="bg-indigo-500/10 p-5 rounded-2xl border border-indigo-500/20">
+                              <h4 className="font-black text-indigo-400 mb-4 flex items-center gap-2"><Send className="w-4 h-4"/> سجل التحويلات والهوامش</h4>
+                              <div className="space-y-3">
+                                  {safeArray(viewMailModal.forwardedTo).map((f:any, idx:number) => (
+                                      <div key={idx} className="bg-white/80 dark:bg-[#0a0f1c]/80 p-3 rounded-xl border border-indigo-500/10">
+                                          <p className="text-sm font-black text-slate-800 dark:text-white">{typeof f === 'string' ? f : f.department}</p>
+                                          {typeof f !== 'string' && f.directive && <p className="text-xs text-slate-500 mt-1 font-bold">التوجيه: {f.directive}</p>}
+                                      </div>
+                                  ))}
+                              </div>
+                          </div>
+                      )}
+
+                      {viewMailModal.attachment && (
+                          <div className="border border-slate-200/50 dark:border-slate-700/50 rounded-2xl overflow-hidden bg-slate-100/50 dark:bg-slate-900/50">
+                              <div className="p-3 bg-slate-200/50 dark:bg-slate-800/50 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center">
+                                  <span className="font-bold text-sm text-slate-600 dark:text-slate-300">المرفق</span>
+                                  <a href={viewMailModal.attachment} download={`attachment_${viewMailModal.number}`} className="text-blue-500 hover:text-blue-600 text-xs font-black flex items-center gap-1"><Download className="w-3 h-3"/> تحميل</a>
+                              </div>
+                              <div className="p-4 flex justify-center">
+                                  {viewMailModal.attachment.startsWith('data:application/pdf') ? (
+                                      <iframe src={viewMailModal.attachment} className="w-full h-96 rounded-xl border border-slate-300 dark:border-slate-700"></iframe>
+                                  ) : (
+                                      <img src={viewMailModal.attachment} alt="المرفق" className="max-w-full rounded-xl shadow-lg border border-slate-300 dark:border-slate-700 max-h-96 object-contain" />
+                                  )}
+                              </div>
+                          </div>
+                      )}
+                  </div>
+               </div>
+            </div>
          )}
       </AnimatePresence>
 
@@ -243,9 +455,119 @@ function AdminContent() {
   );
 }
 
-function BasicModal({ title, icon, onClose, onSubmit, children, btnColor }: any) {
-   return (
-      <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95">
+function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], onAdd: () => void, onDelete: (id: string) => void }) {
+    const [filterType, setFilterType] = useState<'all' | 'daily' | 'weekly' | 'monthly' | 'custom'>('all');
+    const [startDate, setStartDate] = useState('');
+    const [endDate, setEndDate] = useState('');
+    const [isExporting, setIsExporting] = useState(false);
+
+    const filteredInquiries = inquiries.filter(item => {
+        if (!item.date) return true;
+        const itemDate = new Date(item.date);
+        const today = new Date();
+        today.setHours(0,0,0,0);
+        
+        if (filterType === 'daily') {
+            const d = new Date(itemDate); d.setHours(0,0,0,0);
+            return d.getTime() === today.getTime();
+        } else if (filterType === 'weekly') {
+            const lastWeek = new Date(today); lastWeek.setDate(today.getDate() - 7);
+            return itemDate >= lastWeek && itemDate <= new Date();
+        } else if (filterType === 'monthly') {
+            const lastMonth = new Date(today); lastMonth.setMonth(today.getMonth() - 1);
+            return itemDate >= lastMonth && itemDate <= new Date();
+        } else if (filterType === 'custom') {
+            if (startDate && endDate) {
+                const s = new Date(startDate); const e = new Date(endDate); e.setHours(23,59,59,999);
+                return itemDate >= s && itemDate <= e;
+            }
+            return true;
+        }
+        return true;
+    });
+
+    const exportToPDF = async () => {
+        setIsExporting(true);
+        try {
+            const tableElement = document.getElementById('inquiries-table-container');
+            if (!tableElement) return;
+            const canvas = await html2canvas(tableElement, { scale: 2, useCORS: true });
+            const imgData = canvas.toDataURL('image/png');
+            
+            const pdf = new jsPDF('p', 'mm', 'a4');
+            const pdfWidth = pdf.internal.pageSize.getWidth();
+            const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+            
+            pdf.addImage(imgData, 'PNG', 0, 10, pdfWidth, pdfHeight);
+            pdf.save(`استعلامات_${new Date().toLocaleDateString('en-GB').replace(/\//g, '-')}.pdf`);
+        } catch (error) {
+            console.error("PDF Export Error", error);
+            alert("حدث خطأ أثناء تصدير الملف.");
+        }
+        setIsExporting(false);
+    };
+
+    return (
+        <div className="space-y-6 animate-in fade-in duration-300 w-full">
+            <div className="flex flex-col md:flex-row justify-between md:items-center gap-4 mb-6 pb-4 border-b border-slate-200/50 dark:border-slate-700/50">
+                <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><Search className="w-5 h-5 text-indigo-400"/> متابعة الاستعلامات</h3>
+                <div className="flex gap-2 flex-wrap">
+                    <button onClick={onAdd} className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-indigo-500/30"><Plus className="w-4 h-4"/> إضافة سجل</button>
+                    <button onClick={exportToPDF} disabled={isExporting} className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-emerald-500/30 disabled:opacity-50"><Download className="w-4 h-4"/> {isExporting ? 'جاري التصدير...' : 'تصدير PDF'}</button>
+                </div>
+            </div>
+            
+            <div className="flex flex-wrap gap-2 mb-4 bg-white/60 dark:bg-[#0a0f1c]/60 p-3 rounded-2xl border border-slate-200 dark:border-slate-700">
+                <button onClick={() => setFilterType('all')} className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${filterType === 'all' ? 'bg-indigo-500 text-white shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>الكل</button>
+                <button onClick={() => setFilterType('daily')} className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${filterType === 'daily' ? 'bg-indigo-500 text-white shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>اليومي</button>
+                <button onClick={() => setFilterType('weekly')} className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${filterType === 'weekly' ? 'bg-indigo-500 text-white shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>الأسبوعي</button>
+                <button onClick={() => setFilterType('monthly')} className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${filterType === 'monthly' ? 'bg-indigo-500 text-white shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>الشهري</button>
+                <button onClick={() => setFilterType('custom')} className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${filterType === 'custom' ? 'bg-indigo-500 text-white shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>مخصص</button>
+                
+                {filterType === 'custom' && (
+                    <div className="flex items-center gap-2 ml-4">
+                        <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 text-xs font-bold bg-white dark:bg-slate-800 text-slate-700 dark:text-white outline-none" />
+                        <span className="text-slate-500 font-bold text-xs">إلى</span>
+                        <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 text-xs font-bold bg-white dark:bg-slate-800 text-slate-700 dark:text-white outline-none" />
+                    </div>
+                )}
+            </div>
+
+            <div id="inquiries-table-container" className="overflow-x-auto custom-scrollbar bg-white dark:bg-[#0a0f1c] rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl p-4">
+                <div className="text-center mb-4 hidden print:block" style={{ display: isExporting ? 'block' : 'none' }}>
+                    <h2 className="text-xl font-black text-slate-800 dark:text-white">جدول الاستعلامات والمراجعين</h2>
+                    <p className="text-sm font-bold text-slate-500 mb-2">وزارة النفط - شركة توزيع المنتجات النفطية</p>
+                    <p className="text-sm font-bold text-indigo-500">
+                        {filterType === 'all' ? 'جميع السجلات' : filterType === 'daily' ? 'سجلات اليوم' : filterType === 'weekly' ? 'سجلات الأسبوع' : filterType === 'monthly' ? 'سجلات الشهر' : `من ${startDate} إلى ${endDate}`}
+                    </p>
+                </div>
+                <table className="w-full text-right text-sm">
+                <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-indigo-400"><tr><th className="p-4 font-black">الاسم</th><th className="p-4 font-black">الجهة</th><th className="p-4 font-black">تاريخ المراجعة</th><th className="p-4 font-black">الإجراء</th><th className="p-4 font-black">ملاحظات</th>{!isExporting && <th className="p-4 font-black text-center" data-html2canvas-ignore="true">إدارة</th>}</tr></thead>
+                <tbody className="text-slate-600 dark:text-slate-200 font-bold divide-y divide-slate-200 dark:divide-slate-700/50">
+                    {filteredInquiries.length === 0 ? (
+                        <tr><td colSpan={6} className="p-8 text-center text-slate-400">لا توجد سجلات مطابقة.</td></tr>
+                    ) : filteredInquiries.map((m, i) => (
+                        <tr key={m.id || i} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50">
+                            <td className="p-4">{m.visitorName}</td>
+                            <td className="p-4">{m.destination}</td>
+                            <td className="p-4 text-indigo-500" dir="ltr">{m.date}</td>
+                            <td className="p-4"><span className={`px-2 py-1 rounded-md text-[10px] ${m.actionTaken === 'نعم' ? 'bg-emerald-500/20 text-emerald-500' : 'bg-rose-500/20 text-rose-500'}`}>{m.actionTaken}</span></td>
+                            <td className="p-4 max-w-[200px] truncate" title={m.notes}>{m.notes || '-'}</td>
+                            {!isExporting && <td className="p-4 text-center" data-html2canvas-ignore="true">
+                                <button onClick={() => onDelete(m.id)} className="p-2 bg-rose-500/20 text-rose-400 rounded-xl hover:bg-rose-600 hover:text-white" title="حذف"><Trash2 className="w-4 h-4"/></button>
+                            </td>}
+                        </tr>
+                    ))}
+                </tbody>
+                </table>
+            </div>
+        </div>
+    );
+}
+
+function BasicModal({ title, icon, onClose, onSubmit, btnColor, children }: any) {
+  return (
+    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95">
          <div className="bg-slate-50/90 dark:bg-slate-800/90 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-md overflow-hidden border border-slate-300/60 dark:border-slate-600/60">
             <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-white/40 dark:bg-[#0a0f1c]/40"><h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">{icon} {title}</h3><button type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-rose-400 p-2 hover:bg-slate-700 rounded-xl transition-all"><X className="w-5 h-5" /></button></div>
             <form onSubmit={onSubmit} className="p-6">
