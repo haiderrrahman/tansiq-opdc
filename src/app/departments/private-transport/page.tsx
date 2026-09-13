@@ -111,8 +111,8 @@ function PrivateTransportContent() {
     f.reset();
   };
 
-  const card = `rounded-[2.5rem] border shadow-xl transition-colors ${theme === 'dark' ? 'bg-slate-800/60 backdrop-blur-2xl border-slate-600/60' : 'bg-white/80 border-slate-200'}`;
-  const input = `w-full rounded-xl px-3 py-2 text-sm font-bold border outline-none ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'}`;
+  const card = "rounded-[2.5rem] border shadow-xl transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60";
+  const input = "w-full rounded-xl px-3 py-2 text-sm font-bold border outline-none bg-slate-50 border-slate-200 text-slate-900 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-white";
 
   const filteredDrivers = drivers.filter(d => !searchDrivers || d.driverName?.includes(searchDrivers) || d.vehiclePlate?.includes(searchDrivers));
 
@@ -128,59 +128,59 @@ function PrivateTransportContent() {
                 <Truck className="w-7 h-7 text-purple-400" />
               </div>
               <div>
-                <h2 className={`text-2xl font-black tracking-tight ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>شعبة متابعة النقل الأهلي</h2>
-                <p className={`text-sm font-bold mt-1 ${theme === 'dark' ? 'text-purple-400' : 'text-purple-700'}`}>إدارة السواق واعتمادية الحوضيات</p>
+                <h2 className={`text-2xl font-black tracking-tight text-slate-900 dark:text-white`}>شعبة متابعة النقل الأهلي</h2>
+                <p className={`text-sm font-bold mt-1 text-purple-700 dark:text-purple-400`}>إدارة السواق واعتمادية الحوضيات</p>
               </div>
             </div>
             <div className={`${card} p-4 sm:p-8 min-h-[55vh] no-print`}>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-6 justify-center items-stretch max-w-6xl mx-auto">
-                <Link href="/departments/private-transport?tab=drivers" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full ${theme === 'dark' ? 'bg-slate-900/60 border-slate-700 hover:border-purple-500/50' : 'bg-white border-slate-200 hover:border-purple-300'}`}>
-                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-700 text-purple-400' : 'bg-slate-50 border-slate-100 text-purple-600'}`}>
+                <Link href="/departments/private-transport?tab=drivers" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-purple-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-purple-500/50`}>
+                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-purple-600 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-purple-400`}>
                     <Users className="w-12 h-12" />
                   </div>
-                  <h3 className={`text-lg font-black leading-snug mt-4 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>موقف السواق الأهليين</h3>
-                  <p className={`text-xs font-bold mt-2 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>إدارة بيانات السائقين والمركبات</p>
+                  <h3 className={`text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>موقف السواق الأهليين</h3>
+                  <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>إدارة بيانات السائقين والمركبات</p>
                   <span className="mt-3 px-3 py-1 rounded-full bg-purple-500/20 text-purple-400 text-xs font-black border border-purple-500/30">{drivers.length} سائق مسجل</span>
                 </Link>
-                <Link href="/departments/private-transport?tab=reliability" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full ${theme === 'dark' ? 'bg-slate-900/60 border-slate-700 hover:border-purple-500/50' : 'bg-white border-slate-200 hover:border-purple-300'}`}>
-                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-700 text-purple-400' : 'bg-slate-50 border-slate-100 text-purple-600'}`}>
+                <Link href="/departments/private-transport?tab=reliability" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-purple-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-purple-500/50`}>
+                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-purple-600 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-purple-400`}>
                     <ClipboardCheck className="w-12 h-12" />
                   </div>
-                  <h3 className={`text-lg font-black leading-snug mt-4 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>موقف اعتمادية الحوضيات</h3>
-                  <p className={`text-xs font-bold mt-2 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>فحص وتسجيل الحوضيات</p>
+                  <h3 className={`text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>موقف اعتمادية الحوضيات</h3>
+                  <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>فحص وتسجيل الحوضيات</p>
                   <span className="mt-3 px-3 py-1 rounded-full bg-purple-500/20 text-purple-400 text-xs font-black border border-purple-500/30">{tankers.length} حوضية مسجلة</span>
                 </Link>
 
-                <Link href="/departments/private-transport?tab=accreditation_stations" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full ${theme === 'dark' ? 'bg-slate-900/60 border-slate-700 hover:border-indigo-500/50' : 'bg-white border-slate-200 hover:border-indigo-300'}`}>
-                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-700 text-indigo-400' : 'bg-slate-50 border-slate-100 text-indigo-600'}`}>
+                <Link href="/departments/private-transport?tab=accreditation_stations" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-indigo-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-indigo-500/50`}>
+                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-indigo-600 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-indigo-400`}>
                     <Building2 className="w-12 h-12" />
                   </div>
-                  <h3 className={`text-lg font-black leading-snug mt-4 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>اعتمادية المحطات الأهلية</h3>
-                  <p className={`text-xs font-bold mt-2 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>إدارة المحطات الأهلية والاعتمادية</p>
+                  <h3 className={`text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>اعتمادية المحطات الأهلية</h3>
+                  <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>إدارة المحطات الأهلية والاعتمادية</p>
                 </Link>
 
-                <Link href="/departments/private-transport?tab=ban_lift" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full ${theme === 'dark' ? 'bg-slate-900/60 border-slate-700 hover:border-rose-500/50' : 'bg-white border-slate-200 hover:border-rose-300'}`}>
-                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-700 text-rose-400' : 'bg-slate-50 border-slate-100 text-rose-600'}`}>
+                <Link href="/departments/private-transport?tab=ban_lift" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-rose-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-rose-500/50`}>
+                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-rose-600 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-rose-400`}>
                     <Ban className="w-12 h-12" />
                   </div>
-                  <h3 className={`text-lg font-black leading-snug mt-4 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>المنع ورفع المنع</h3>
-                  <p className={`text-xs font-bold mt-2 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>قرارات المنع للمحطات والحوضيات</p>
+                  <h3 className={`text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>المنع ورفع المنع</h3>
+                  <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>قرارات المنع للمحطات والحوضيات</p>
                 </Link>
 
-                <Link href="/departments/private-transport?tab=tanker_reports" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full ${theme === 'dark' ? 'bg-slate-900/60 border-slate-700 hover:border-amber-500/50' : 'bg-white border-slate-200 hover:border-amber-300'}`}>
-                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-700 text-amber-400' : 'bg-slate-50 border-slate-100 text-amber-600'}`}>
+                <Link href="/departments/private-transport?tab=tanker_reports" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-amber-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-amber-500/50`}>
+                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-amber-600 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-amber-400`}>
                     <AlertTriangle className="w-12 h-12" />
                   </div>
-                  <h3 className={`text-lg font-black leading-snug mt-4 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>الحوادث والمعوقات</h3>
-                  <p className={`text-xs font-bold mt-2 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>تقارير خاصة بالحوضيات الناقلة</p>
+                  <h3 className={`text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>الحوادث والمعوقات</h3>
+                  <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>تقارير خاصة بالحوضيات الناقلة</p>
                 </Link>
 
-                <Link href="/departments/private-transport?tab=admin_communications" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full ${theme === 'dark' ? 'bg-slate-900/60 border-slate-700 hover:border-blue-500/50' : 'bg-white border-slate-200 hover:border-blue-300'}`}>
-                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-700 text-blue-400' : 'bg-slate-50 border-slate-100 text-blue-600'}`}>
+                <Link href="/departments/private-transport?tab=admin_communications" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-blue-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-blue-500/50`}>
+                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-blue-600 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-blue-400`}>
                     <FileText className="w-12 h-12" />
                   </div>
-                  <h3 className={`text-lg font-black leading-snug mt-4 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>المخاطبات الإدارية</h3>
-                  <p className={`text-xs font-bold mt-2 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>الأعمال الإدارية والمخاطبات الأخرى</p>
+                  <h3 className={`text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>المخاطبات الإدارية</h3>
+                  <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>الأعمال الإدارية والمخاطبات الأخرى</p>
                 </Link>
               </div>
             </div>
@@ -194,14 +194,14 @@ function PrivateTransportContent() {
                 <Users className="w-7 h-7 text-purple-400" />
               </div>
               <div>
-                <h2 className={`text-2xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>موقف السواق الأهليين</h2>
+                <h2 className={`text-2xl font-black text-slate-900 dark:text-white`}>موقف السواق الأهليين</h2>
                 <p className="text-sm text-slate-400 font-bold mt-1">قاعدة بيانات سواق شركات النقل الأهلي</p>
               </div>
             </div>
 
             {canEdit && (
               <div className={`${card} p-5`}>
-                <h3 className={`text-base font-black mb-4 flex items-center gap-2 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}><Plus className="w-4 h-4 text-purple-400" /> إضافة سائق</h3>
+                <h3 className={`text-base font-black mb-4 flex items-center gap-2 text-slate-900 dark:text-white`}><Plus className="w-4 h-4 text-purple-400" /> إضافة سائق</h3>
                 <form onSubmit={addDriver} className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
                   <input name="driverName" required placeholder="اسم السائق الكامل" className={input} />
                   <input name="nationalId" placeholder="الرقم الوطني" className={input} />
@@ -219,8 +219,8 @@ function PrivateTransportContent() {
             )}
 
             <div className={`${card} overflow-hidden`}>
-              <div className={`p-4 border-b flex justify-between items-center ${theme === 'dark' ? 'border-slate-700/50' : 'border-slate-200'}`}>
-                <h3 className={`font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>قائمة السواق ({filteredDrivers.length})</h3>
+              <div className={`p-4 border-b flex justify-between items-center border-slate-200 dark:border-slate-700/50`}>
+                <h3 className={`font-black text-slate-900 dark:text-white`}>قائمة السواق ({filteredDrivers.length})</h3>
                 <div className="relative">
                   <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
                   <input type="text" value={searchDrivers} onChange={e => setSearchDrivers(e.target.value)} placeholder="بحث..." className={`${input} w-48 pr-9`} />
@@ -228,7 +228,7 @@ function PrivateTransportContent() {
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm text-right">
-                  <thead className={theme === 'dark' ? 'bg-slate-800/80 text-purple-300' : 'bg-slate-100 text-purple-700'}>
+                  <thead className="bg-slate-100 text-purple-700 dark:bg-slate-800/80 dark:text-purple-300">
                     <tr>
                       <th className="p-3 font-black">اسم السائق</th>
                       <th className="p-3 font-black">الرقم الوطني</th>
@@ -241,11 +241,11 @@ function PrivateTransportContent() {
                       {canEdit && <th className="p-3 font-black text-center">حذف</th>}
                     </tr>
                   </thead>
-                  <tbody className={`divide-y font-bold ${theme === 'dark' ? 'text-slate-200 divide-slate-700/50' : 'text-slate-700 divide-slate-100'}`}>
+                  <tbody className={`divide-y font-bold text-slate-700 divide-slate-100 dark:text-slate-200 dark:divide-slate-700/50`}>
                     {filteredDrivers.length === 0 ? (
                       <tr><td colSpan={canEdit ? 9 : 8} className="p-10 text-center text-slate-500">لا توجد بيانات سواق.</td></tr>
                     ) : filteredDrivers.map(d => (
-                      <tr key={d.id} className={theme === 'dark' ? 'hover:bg-slate-700/30' : 'hover:bg-slate-50'}>
+                      <tr key={d.id} className="hover:bg-slate-50 dark:hover:bg-slate-700/30">
                         <td className="p-3 text-slate-800 dark:text-white font-black">{d.driverName || '-'}</td>
                         <td className="p-3 text-slate-400 font-mono text-xs">{d.nationalId || '-'}</td>
                         <td className="p-3">{d.phone || '-'}</td>
@@ -275,14 +275,14 @@ function PrivateTransportContent() {
                 <ClipboardCheck className="w-7 h-7 text-purple-400" />
               </div>
               <div>
-                <h2 className={`text-2xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>موقف اعتمادية الحوضيات</h2>
+                <h2 className={`text-2xl font-black text-slate-900 dark:text-white`}>موقف اعتمادية الحوضيات</h2>
                 <p className="text-sm text-slate-400 font-bold mt-1">الموقف اليومي المختصر لاعتمادية الحوضيات</p>
               </div>
             </div>
 
             {canEdit && (
               <div className={`${card} p-5`}>
-                <h3 className={`text-base font-black mb-4 flex items-center gap-2 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}><Plus className="w-4 h-4 text-purple-400" /> إضافة موقف يومي</h3>
+                <h3 className={`text-base font-black mb-4 flex items-center gap-2 text-slate-900 dark:text-white`}><Plus className="w-4 h-4 text-purple-400" /> إضافة موقف يومي</h3>
                 <form onSubmit={addTankerSummary} className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
                   <input name="date" type="date" required className={input} />
                   <input name="companyName" required placeholder="اسم الشركة الناقلة" className={input} />
@@ -296,12 +296,12 @@ function PrivateTransportContent() {
             )}
 
             <div className={`${card} overflow-hidden`}>
-              <div className={`p-4 border-b flex justify-between items-center ${theme === 'dark' ? 'border-slate-700/50' : 'border-slate-200'}`}>
-                <h3 className={`font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>سجل المواقف اليومية ({tankers.length})</h3>
+              <div className={`p-4 border-b flex justify-between items-center border-slate-200 dark:border-slate-700/50`}>
+                <h3 className={`font-black text-slate-900 dark:text-white`}>سجل المواقف اليومية ({tankers.length})</h3>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm text-right">
-                  <thead className={theme === 'dark' ? 'bg-slate-800/80 text-purple-300' : 'bg-slate-100 text-purple-700'}>
+                  <thead className="bg-slate-100 text-purple-700 dark:bg-slate-800/80 dark:text-purple-300">
                     <tr>
                       <th className="p-3 font-black">التاريخ</th>
                       <th className="p-3 font-black">الشركة الناقلة</th>
@@ -310,11 +310,11 @@ function PrivateTransportContent() {
                       {canEdit && <th className="p-3 font-black text-center">حذف</th>}
                     </tr>
                   </thead>
-                  <tbody className={`divide-y font-bold ${theme === 'dark' ? 'text-slate-200 divide-slate-700/50' : 'text-slate-700 divide-slate-100'}`}>
+                  <tbody className={`divide-y font-bold text-slate-700 divide-slate-100 dark:text-slate-200 dark:divide-slate-700/50`}>
                     {tankers.length === 0 ? (
                       <tr><td colSpan={canEdit ? 5 : 4} className="p-10 text-center text-slate-500">لا توجد بيانات.</td></tr>
                     ) : tankers.map(t => (
-                      <tr key={t.id} className={theme === 'dark' ? 'hover:bg-slate-700/30' : 'hover:bg-slate-50'}>
+                      <tr key={t.id} className="hover:bg-slate-50 dark:hover:bg-slate-700/30">
                         <td className="p-3 text-purple-400 font-black">{t.date || '-'}</td>
                         <td className="p-3 text-slate-300">{t.companyName || '-'}</td>
                         <td className="p-3 text-emerald-400">{t.approvedCount || 0}</td>
@@ -338,7 +338,7 @@ function PrivateTransportContent() {
             <div className="w-24 h-24 bg-indigo-500/10 rounded-full flex items-center justify-center border border-indigo-500/30 animate-pulse shadow-[0_0_30px_rgba(99,102,241,0.2)]">
               <Building2 className="w-12 h-12 text-indigo-400" />
             </div>
-            <h3 className={`text-2xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>اعتمادية المحطات الأهلية</h3>
+            <h3 className={`text-2xl font-black text-slate-900 dark:text-white`}>اعتمادية المحطات الأهلية</h3>
             <p className="text-slate-500 font-bold max-w-md mx-auto text-center">جاري تطوير هذا القسم لإدارة بيانات المحطات الأهلية ومتابعة الاعتمادية.</p>
           </div>
         )}
@@ -350,14 +350,14 @@ function PrivateTransportContent() {
                 <Ban className="w-7 h-7 text-rose-400" />
               </div>
               <div>
-                <h2 className={`text-2xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>المنع ورفع المنع</h2>
+                <h2 className={`text-2xl font-black text-slate-900 dark:text-white`}>المنع ورفع المنع</h2>
                 <p className="text-sm text-slate-400 font-bold mt-1">الموقف اليومي لحالات المنع ورفع المنع</p>
               </div>
             </div>
 
             {canEdit && (
               <div className={`${card} p-5`}>
-                <h3 className={`text-base font-black mb-4 flex items-center gap-2 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}><Plus className="w-4 h-4 text-rose-400" /> إضافة موقف يومي</h3>
+                <h3 className={`text-base font-black mb-4 flex items-center gap-2 text-slate-900 dark:text-white`}><Plus className="w-4 h-4 text-rose-400" /> إضافة موقف يومي</h3>
                 <form onSubmit={addBanLift} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <input name="date" type="date" required className={input} />
                   <input name="banCount" type="number" required placeholder="إجمالي حالات المنع" className={input} />
@@ -372,7 +372,7 @@ function PrivateTransportContent() {
             <div className={`${card} overflow-hidden`}>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm text-right">
-                  <thead className={theme === 'dark' ? 'bg-slate-800/80 text-rose-300' : 'bg-slate-100 text-rose-700'}>
+                  <thead className="bg-slate-100 text-rose-700 dark:bg-slate-800/80 dark:text-rose-300">
                     <tr>
                       <th className="p-3 font-black">التاريخ</th>
                       <th className="p-3 font-black">حالات المنع</th>
@@ -380,11 +380,11 @@ function PrivateTransportContent() {
                       {canEdit && <th className="p-3 font-black text-center">حذف</th>}
                     </tr>
                   </thead>
-                  <tbody className={`divide-y font-bold ${theme === 'dark' ? 'text-slate-200 divide-slate-700/50' : 'text-slate-700 divide-slate-100'}`}>
+                  <tbody className={`divide-y font-bold text-slate-700 divide-slate-100 dark:text-slate-200 dark:divide-slate-700/50`}>
                     {banLifts.length === 0 ? (
                       <tr><td colSpan={canEdit ? 4 : 3} className="p-10 text-center text-slate-500">لا توجد بيانات.</td></tr>
                     ) : banLifts.map(b => (
-                      <tr key={b.id} className={theme === 'dark' ? 'hover:bg-slate-700/30' : 'hover:bg-slate-50'}>
+                      <tr key={b.id} className="hover:bg-slate-50 dark:hover:bg-slate-700/30">
                         <td className="p-3 text-rose-400 font-black">{b.date || '-'}</td>
                         <td className="p-3 text-slate-300">{b.banCount || 0}</td>
                         <td className="p-3 text-emerald-400">{b.liftCount || 0}</td>
@@ -409,14 +409,14 @@ function PrivateTransportContent() {
                 <AlertTriangle className="w-7 h-7 text-amber-400" />
               </div>
               <div>
-                <h2 className={`text-2xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>تقارير الحوادث والمعوقات</h2>
+                <h2 className={`text-2xl font-black text-slate-900 dark:text-white`}>تقارير الحوادث والمعوقات</h2>
                 <p className="text-sm text-slate-400 font-bold mt-1">الموقف اليومي للحوادث والمعوقات</p>
               </div>
             </div>
 
             {canEdit && (
               <div className={`${card} p-5`}>
-                <h3 className={`text-base font-black mb-4 flex items-center gap-2 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}><Plus className="w-4 h-4 text-amber-400" /> إضافة موقف يومي</h3>
+                <h3 className={`text-base font-black mb-4 flex items-center gap-2 text-slate-900 dark:text-white`}><Plus className="w-4 h-4 text-amber-400" /> إضافة موقف يومي</h3>
                 <form onSubmit={addTankerReport} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <input name="date" type="date" required className={input} />
                   <input name="accidentCount" type="number" required placeholder="عدد الحوادث" className={input} />
@@ -432,7 +432,7 @@ function PrivateTransportContent() {
             <div className={`${card} overflow-hidden`}>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm text-right">
-                  <thead className={theme === 'dark' ? 'bg-slate-800/80 text-amber-300' : 'bg-slate-100 text-amber-700'}>
+                  <thead className="bg-slate-100 text-amber-700 dark:bg-slate-800/80 dark:text-amber-300">
                     <tr>
                       <th className="p-3 font-black">التاريخ</th>
                       <th className="p-3 font-black">عدد الحوادث</th>
@@ -441,11 +441,11 @@ function PrivateTransportContent() {
                       {canEdit && <th className="p-3 font-black text-center">حذف</th>}
                     </tr>
                   </thead>
-                  <tbody className={`divide-y font-bold ${theme === 'dark' ? 'text-slate-200 divide-slate-700/50' : 'text-slate-700 divide-slate-100'}`}>
+                  <tbody className={`divide-y font-bold text-slate-700 divide-slate-100 dark:text-slate-200 dark:divide-slate-700/50`}>
                     {tankerReports.length === 0 ? (
                       <tr><td colSpan={canEdit ? 5 : 4} className="p-10 text-center text-slate-500">لا توجد بيانات.</td></tr>
                     ) : tankerReports.map(r => (
-                      <tr key={r.id} className={theme === 'dark' ? 'hover:bg-slate-700/30' : 'hover:bg-slate-50'}>
+                      <tr key={r.id} className="hover:bg-slate-50 dark:hover:bg-slate-700/30">
                         <td className="p-3 text-amber-400 font-black">{r.date || '-'}</td>
                         <td className="p-3 text-rose-400">{r.accidentCount || 0}</td>
                         <td className="p-3 text-orange-400">{r.obstacleCount || 0}</td>
@@ -471,14 +471,14 @@ function PrivateTransportContent() {
                 <FileText className="w-7 h-7 text-blue-400" />
               </div>
               <div>
-                <h2 className={`text-2xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>المخاطبات الإدارية والأعمال الأخرى</h2>
+                <h2 className={`text-2xl font-black text-slate-900 dark:text-white`}>المخاطبات الإدارية والأعمال الأخرى</h2>
                 <p className="text-sm text-slate-400 font-bold mt-1">الموقف اليومي للمخاطبات</p>
               </div>
             </div>
 
             {canEdit && (
               <div className={`${card} p-5`}>
-                <h3 className={`text-base font-black mb-4 flex items-center gap-2 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}><Plus className="w-4 h-4 text-blue-400" /> إضافة موقف يومي</h3>
+                <h3 className={`text-base font-black mb-4 flex items-center gap-2 text-slate-900 dark:text-white`}><Plus className="w-4 h-4 text-blue-400" /> إضافة موقف يومي</h3>
                 <form onSubmit={addAdminComm} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <input name="date" type="date" required className={input} />
                   <input name="incomingCount" type="number" required placeholder="عدد الكتب الواردة" className={input} />
@@ -493,7 +493,7 @@ function PrivateTransportContent() {
             <div className={`${card} overflow-hidden`}>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm text-right">
-                  <thead className={theme === 'dark' ? 'bg-slate-800/80 text-blue-300' : 'bg-slate-100 text-blue-700'}>
+                  <thead className="bg-slate-100 text-blue-700 dark:bg-slate-800/80 dark:text-blue-300">
                     <tr>
                       <th className="p-3 font-black">التاريخ</th>
                       <th className="p-3 font-black">الكتب الواردة</th>
@@ -501,11 +501,11 @@ function PrivateTransportContent() {
                       {canEdit && <th className="p-3 font-black text-center">حذف</th>}
                     </tr>
                   </thead>
-                  <tbody className={`divide-y font-bold ${theme === 'dark' ? 'text-slate-200 divide-slate-700/50' : 'text-slate-700 divide-slate-100'}`}>
+                  <tbody className={`divide-y font-bold text-slate-700 divide-slate-100 dark:text-slate-200 dark:divide-slate-700/50`}>
                     {adminComms.length === 0 ? (
                       <tr><td colSpan={canEdit ? 4 : 3} className="p-10 text-center text-slate-500">لا توجد بيانات.</td></tr>
                     ) : adminComms.map(c => (
-                      <tr key={c.id} className={theme === 'dark' ? 'hover:bg-slate-700/30' : 'hover:bg-slate-50'}>
+                      <tr key={c.id} className="hover:bg-slate-50 dark:hover:bg-slate-700/30">
                         <td className="p-3 text-blue-400 font-black">{c.date || '-'}</td>
                         <td className="p-3 text-slate-300">{c.incomingCount || 0}</td>
                         <td className="p-3 text-slate-300">{c.outgoingCount || 0}</td>

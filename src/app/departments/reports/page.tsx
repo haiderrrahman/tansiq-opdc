@@ -242,8 +242,8 @@ function ReportsContent() {
     w.document.close();
   };
 
-  const card = `rounded-[2rem] border shadow-xl transition-colors ${theme === 'dark' ? 'bg-slate-800/60 border-slate-600/60' : 'bg-white/90 border-slate-200'}`;
-  const input = `w-full rounded-xl px-3 py-2.5 text-sm font-bold border outline-none ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'}`;
+  const card = `rounded-[2rem] border shadow-xl transition-colors bg-white/90 border-slate-200 dark:bg-slate-800/60 dark:border-slate-600/60`;
+  const input = `w-full rounded-xl px-3 py-2.5 text-sm font-bold border outline-none bg-slate-50 border-slate-200 text-slate-900 dark:bg-white/80 dark:dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-white`;
 
   if (loading || !user) return null;
 
@@ -255,8 +255,8 @@ function ReportsContent() {
             <FileText className="w-7 h-7 text-indigo-400" />
           </div>
           <div>
-            <h2 className={`text-3xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>لوحة المخاطبات الرسمية</h2>
-            <p className={`text-sm font-bold mt-1 ${theme === 'dark' ? 'text-indigo-400' : 'text-indigo-600'}`}>موجز حالة إنجاز المخاطبات الرسمية</p>
+            <h2 className={`text-3xl font-black text-slate-900 dark:text-white`}>لوحة المخاطبات الرسمية</h2>
+            <p className={`text-sm font-bold mt-1 text-indigo-600 dark:text-indigo-400`}>موجز حالة إنجاز المخاطبات الرسمية</p>
           </div>
           <div className="mr-auto flex gap-3">
             <button onClick={handlePrint} className="px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-800 dark:text-white font-black flex items-center gap-2 text-sm">
@@ -291,11 +291,11 @@ function ReportsContent() {
         {/* الرسوم البيانية */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 relative z-10">
           <div className={`${card} p-6 flex flex-col items-center`}>
-            <h3 className={`text-lg font-black mb-4 self-start ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>تحليل حالة الإنجاز</h3>
+            <h3 className={`text-lg font-black mb-4 self-start text-slate-900 dark:text-white`}>تحليل حالة الإنجاز</h3>
             <PieChartSvg data={pieData} />
           </div>
           <div className={`${card} p-6`}>
-            <h3 className={`text-lg font-black mb-4 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>توزيع الكتب حسب الجهات</h3>
+            <h3 className={`text-lg font-black mb-4 text-slate-900 dark:text-white`}>توزيع الكتب حسب الجهات</h3>
             <BarChartSvg data={barData} />
           </div>
         </div>
@@ -320,13 +320,13 @@ function ReportsContent() {
 
         {/* جدول البيانات */}
         <div className={`${card} overflow-hidden relative z-10`}>
-          <div className={`p-5 border-b flex justify-between items-center ${theme === 'dark' ? 'border-slate-700/50' : 'border-slate-200'}`}>
-            <h3 className={`text-lg font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>تفاصيل المخاطبات الرسمية</h3>
+          <div className={`p-5 border-b flex justify-between items-center border-slate-200 dark:border-slate-700/50`}>
+            <h3 className={`text-lg font-black text-slate-900 dark:text-white`}>تفاصيل المخاطبات الرسمية</h3>
             <span className="text-xs font-bold text-slate-400">{filtered.length} كتاب</span>
           </div>
           <div className="overflow-x-auto">
             <table className={`w-full text-sm text-right min-w-[900px]`}>
-              <thead className={theme === 'dark' ? 'bg-slate-800/80 text-indigo-300' : 'bg-slate-100 text-indigo-700'}>
+              <thead className="bg-slate-100 text-indigo-700 dark:bg-slate-800/80 dark:text-indigo-300">
                 <tr>
                   <th className="p-4 font-black">ت</th>
                   <th className="p-4 font-black">رقم وتاريخ الكتاب</th>
@@ -338,11 +338,11 @@ function ReportsContent() {
                   {canEdit && <th className="p-4 font-black text-center">إدارة</th>}
                 </tr>
               </thead>
-              <tbody className={`divide-y font-bold ${theme === 'dark' ? 'text-slate-200 divide-slate-700/50' : 'text-slate-700 divide-slate-100'}`}>
+              <tbody className={`divide-y font-bold text-slate-700 divide-slate-100 dark:text-slate-200 dark:divide-slate-700/50`}>
                 {filtered.length === 0 ? (
                   <tr><td colSpan={canEdit ? 8 : 7} className="p-10 text-center text-slate-500">لا توجد بيانات مطابقة للبحث.</td></tr>
                 ) : filtered.map((row, i) => (
-                  <tr key={row.id} className={theme === 'dark' ? 'hover:bg-slate-700/30' : 'hover:bg-slate-50'}>
+                  <tr key={row.id} className="hover:bg-slate-50 dark:hover:bg-slate-700/30">
                     <td className="p-4 text-slate-500">{i + 1}</td>
                     <td className="p-4 text-indigo-400 font-black">{row.numberDate || '-'}</td>
                     <td className="p-4 leading-snug">{row.subject || '-'}</td>

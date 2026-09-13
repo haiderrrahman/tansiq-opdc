@@ -66,8 +66,8 @@ function PerformanceContent() {
     const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'performance-spss-data.csv'; a.click(); URL.revokeObjectURL(url);
   };
 
-  const card = `rounded-[2rem] border shadow-xl ${theme === 'dark' ? 'bg-slate-800/60 border-slate-600/60 text-white' : 'bg-white/90 border-slate-200 text-slate-900'}`;
-  const input = `w-full rounded-xl px-3 py-2 text-sm font-bold border outline-none ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'}`;
+  const card = `rounded-[2rem] border shadow-xl bg-white/90 border-slate-200 text-slate-900 dark:bg-slate-800/60 dark:border-slate-600/60 dark:text-white`;
+  const input = `w-full rounded-xl px-3 py-2 text-sm font-bold border outline-none bg-slate-50 border-slate-200 text-slate-900 dark:bg-white/80 dark:dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-white`;
 
   return <DashboardLayout>
     <div className="max-w-screen-2xl mx-auto space-y-6 pb-20">

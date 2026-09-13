@@ -4,7 +4,7 @@
 import React, { useState, Suspense, useRef, useEffect } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { Home, Users, Zap, Archive, LogOut, Menu, FileText, UserCircle, Key, UploadCloud, X, ShieldCheck, Layers, MapPin, Sun, Moon, Factory, Droplet, Target, Truck, Bus, Map, Droplets, Globe, Cpu, BarChart3, FileSignature, TrendingUp, ClipboardCheck, ClipboardList, Building2, MapPinned, Fuel, Flame, Wheat, Store, Ban, CreditCard, PackageCheck, Banknote, BookOpen, Megaphone, PenTool, Mail, Search, Bell, Download, Eye, AlertTriangle } from 'lucide-react';
+import { Home, Users, Zap, Archive, LogOut, Menu, FileText, UserCircle, Key, UploadCloud, X, ShieldCheck, Layers, MapPin, Sun, Moon, Factory, Droplet, Target, Truck, Bus, Map, Droplets, Globe, Cpu, BarChart3, FileSignature, TrendingUp, ClipboardCheck, ClipboardList, Building2, MapPinned, Fuel, Flame, Wheat, Store, Ban, CreditCard, PackageCheck, Banknote, BookOpen, Megaphone, PenTool, Mail, Search, Bell, Download, Eye, AlertTriangle, ArrowRight } from 'lucide-react';
 import { auth, db } from '@/lib/firebase';
 import { signOut, updatePassword, updateProfile } from 'firebase/auth';
 import { doc, onSnapshot, updateDoc, collection, query, orderBy } from 'firebase/firestore';
@@ -148,7 +148,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
   if (loading || authStatus === 'loading') {
     return (
-      <div className={`min-h-screen flex items-center justify-center ${theme === 'dark' ? 'bg-white dark:bg-[#0a0f1c] text-white' : 'bg-slate-50 text-slate-900'}`}>
+      <div className={`min-h-screen flex items-center justify-center bg-slate-50 text-slate-900 dark:bg-[#0a0f1c] dark:text-white`}>
         <div className="flex flex-col items-center gap-4">
           <div className="w-12 h-12 border-4 border-t-blue-500 border-blue-200 rounded-full animate-spin"></div>
           <p className="font-bold animate-pulse">جاري المصادقة الأمنية...</p>
@@ -202,7 +202,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className={`flex h-screen font-sans overflow-hidden relative antialiased transition-colors duration-300 print:h-auto print:overflow-visible print:bg-white ${theme === 'dark' ? 'bg-slate-50 dark:bg-[#050810] text-slate-200' : 'bg-slate-50 text-slate-800'}`} dir="rtl">
+    <div className={`flex h-screen font-sans overflow-hidden relative antialiased transition-colors duration-300 print:h-auto print:overflow-visible print:bg-white bg-slate-50 text-slate-800 dark:bg-[#050810] dark:text-slate-200`} dir="rtl">
       
       <style>{`
         @keyframes fastFloat1 { 0%, 100% { transform: translate(0, 0); opacity: 0.6; } 50% { transform: translate(40px, 40px); opacity: 1; } }
@@ -214,26 +214,25 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       `}</style>
 
       <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden print:hidden">
-         <div className={`absolute inset-0 transition-opacity duration-500 ${theme === 'dark' ? 'opacity-[0.06]' : 'opacity-[0.04]'}`} style={{ backgroundImage: 'radial-gradient(#94a3b8 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
-         <div className={`absolute top-[-5%] left-[10%] w-[30rem] h-[30rem] rounded-full filter blur-[100px] blob-green-fast transition-all duration-500 ${theme === 'dark' ? 'mix-blend-screen' : 'mix-blend-multiply opacity-70'}`}></div>
-         <div className={`absolute bottom-[-5%] right-[10%] w-[35rem] h-[35rem] rounded-full filter blur-[120px] blob-yellow-fast transition-all duration-500 ${theme === 'dark' ? 'mix-blend-screen' : 'mix-blend-multiply opacity-70'}`}></div>
-         <div className={`absolute top-[25%] right-[20%] w-[25rem] h-[25rem] rounded-full filter blur-[100px] blob-blue-fast transition-all duration-500 ${theme === 'dark' ? 'mix-blend-screen' : 'mix-blend-multiply opacity-70'}`}></div>
+         <div className={`absolute inset-0 transition-opacity duration-500 opacity-[0.04] dark:opacity-[0.06]`} style={{ backgroundImage: 'radial-gradient(#94a3b8 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
+         <div className={`absolute top-[-5%] left-[10%] w-[30rem] h-[30rem] rounded-full filter blur-[100px] blob-green-fast transition-all duration-500 mix-blend-multiply opacity-70 dark:mix-blend-screen dark:opacity-100`}></div>
+         <div className={`absolute bottom-[-5%] right-[10%] w-[35rem] h-[35rem] rounded-full filter blur-[120px] blob-yellow-fast transition-all duration-500 mix-blend-multiply opacity-70 dark:mix-blend-screen dark:opacity-100`}></div>
+         <div className={`absolute top-[25%] right-[20%] w-[25rem] h-[25rem] rounded-full filter blur-[100px] blob-blue-fast transition-all duration-500 mix-blend-multiply opacity-70 dark:mix-blend-screen dark:opacity-100`}></div>
       </div>
 
       {isMobileMenuOpen && !isHomePage && ( <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[45] lg:hidden print:hidden" onClick={() => setIsMobileMenuOpen(false)} /> )}
 
       {!isHomePage && (
-        <aside className={`fixed lg:relative inset-y-0 right-0 flex-shrink-0 flex flex-col shadow-[10px_0_40px_rgba(0,0,0,0.05)] transition-all duration-300 z-50 h-full print:hidden
-            ${theme === 'dark' ? 'bg-slate-900/90 backdrop-blur-2xl border-l border-slate-800' : 'bg-white/80 backdrop-blur-xl border-l border-slate-200'}
-            ${isMobileMenuOpen ? "translate-x-0 w-64 opacity-100 pointer-events-auto overflow-visible" : "translate-x-full w-0 opacity-0 pointer-events-none overflow-hidden"}
-            ${isSidebarOpen ? "lg:translate-x-0 lg:w-64 lg:opacity-100 lg:pointer-events-auto lg:overflow-visible" : "lg:translate-x-full lg:w-0 lg:opacity-0 lg:pointer-events-none lg:overflow-hidden"}
+        <aside className={`fixed lg:relative inset-y-0 right-0 flex-shrink-0 flex flex-col shadow-[10px_0_40px_rgba(0,0,0,0.05)] transition-all duration-300 z-50 h-full print:hidden bg-white/80 backdrop-blur-xl border-l border-slate-200 dark:bg-slate-900/95 dark:border-slate-800
+            ${isMobileMenuOpen ? "translate-x-0 w-72 opacity-100 pointer-events-auto overflow-visible" : "translate-x-full w-0 opacity-0 pointer-events-none overflow-hidden"}
+            ${isSidebarOpen ? "lg:translate-x-0 lg:w-72 lg:opacity-100 lg:pointer-events-auto lg:overflow-visible" : "lg:translate-x-full lg:w-0 lg:opacity-0 lg:pointer-events-none lg:overflow-hidden"}
         `}>
-           <div className={`flex h-24 items-center justify-between border-b p-4 min-w-[16rem] relative ${theme === 'dark' ? 'border-slate-800 bg-white/40 dark:bg-[#0a0f1c]/40' : 'border-slate-100 bg-white/50'}`}>
-              <Link href="/" prefetch={true} className={`flex flex-col items-center group cursor-pointer w-full text-center p-2 rounded-xl transition-colors ${theme === 'dark' ? 'hover:bg-slate-800' : 'hover:bg-slate-100'}`}>
-                 <Home className={`w-6 h-6 mb-1 transition-colors ${theme === 'dark' ? 'text-slate-500 group-hover:text-cyan-400' : 'text-slate-400 group-hover:text-cyan-600'}`} />
-                 <span className={`text-[11px] font-bold whitespace-nowrap ${theme === 'dark' ? 'text-slate-400' : 'text-slate-600'}`}>العودة للوحة الرئيسية</span>
+           <div className={`flex h-20 items-center justify-between border-b p-4 min-w-[18rem] relative bg-white/50 border-slate-100 dark:bg-[#0a0f1c]/40 dark:border-slate-800`}>
+              <Link href="/" prefetch={true} className={`flex flex-col items-center group cursor-pointer w-full text-center p-2 rounded-xl transition-colors hover:bg-slate-100 dark:hover:bg-slate-800`}>
+                 <Home className={`w-6 h-6 mb-1 transition-colors text-slate-400 group-hover:text-cyan-600 dark:text-slate-500 dark:group-hover:text-cyan-400`} />
+                 <span className={`text-[11px] font-bold whitespace-nowrap text-slate-600 dark:text-slate-400`}>العودة للوحة الرئيسية</span>
               </Link>
-              <button onClick={() => setIsMobileMenuOpen(false)} className={`lg:hidden absolute left-4 p-2 rounded-xl border shadow-sm transition-colors ${theme === 'dark' ? 'bg-slate-800 border-slate-700 text-rose-400 hover:bg-slate-700' : 'bg-white border-slate-200 text-rose-500 hover:bg-slate-50'}`}>
+              <button onClick={() => setIsMobileMenuOpen(false)} className={`lg:hidden absolute left-4 p-2 rounded-xl border shadow-sm transition-colors bg-white border-slate-200 text-rose-500 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-rose-400 dark:hover:bg-slate-700`}>
                  <X className="w-5 h-5" />
               </button>
            </div>
@@ -243,7 +242,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               {/* القائمة الجانبية المحدثة الخاصة باللوجستية */}
               {isLogistics && (
                  <>
-                    <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 ${theme === 'dark' ? 'text-cyan-400 border-slate-800' : 'text-cyan-700 border-slate-200'}`}><Layers className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">شعبة المتابعة اللوجستية</h3></div>
+                    <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-cyan-700 border-slate-200 dark:text-cyan-400 dark:border-slate-800`}><Layers className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">شعبة المتابعة اللوجستية</h3></div>
                     <NavItem theme={theme} href="/departments/logistics?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية للشعبة" active={currentTab === 'home'} />
                     {canView('committees') && <NavItem theme={theme} href="/departments/logistics?tab=committees" icon={<Users className="w-5 h-5"/>} label="إدارة اللجان" active={currentTab === 'committees'} />}
                     {canView('generators') && <NavItem theme={theme} href="/departments/logistics?tab=generators" icon={<Zap className="w-5 h-5"/>} label="المولدات السكنية" active={currentTab === 'generators'} />}
@@ -256,12 +255,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               {/* القوائم الجانبية للشعب الإقليمية */}
               {(isSouthern || isMiddleEuphrates || isCentral || isWestern) && (() => {
                  const divisionConfig = isSouthern
-                   ? { path: '/departments/southern', title: 'متابعة الجنوبية وواسط', permission: 'southern_follow_up', color: theme === 'dark' ? 'text-emerald-400 border-slate-800' : 'text-emerald-700 border-slate-200' }
+                   ? { path: '/departments/southern', title: 'متابعة الجنوبية وواسط', permission: 'southern_follow_up', color: 'text-emerald-700 border-slate-200 dark:text-emerald-400 dark:border-slate-800' }
                    : isMiddleEuphrates
-                   ? { path: '/departments/middle-euphrates', title: 'متابعة الفرات الأوسط', permission: 'middle_euphrates_follow_up', color: theme === 'dark' ? 'text-teal-400 border-slate-800' : 'text-teal-700 border-slate-200' }
+                   ? { path: '/departments/middle-euphrates', title: 'متابعة الفرات الأوسط', permission: 'middle_euphrates_follow_up', color: 'text-teal-700 border-slate-200 dark:text-teal-400 dark:border-slate-800' }
                    : isCentral
-                   ? { path: '/departments/central', title: 'متابعة المنطقة المركزية', permission: 'central_follow_up', color: theme === 'dark' ? 'text-fuchsia-400 border-slate-800' : 'text-fuchsia-700 border-slate-200' }
-                   : { path: '/departments/western', title: 'متابعة المنطقة الغربية', permission: 'western_follow_up', color: theme === 'dark' ? 'text-orange-400 border-slate-800' : 'text-orange-700 border-slate-200' };
+                   ? { path: '/departments/central', title: 'متابعة المنطقة المركزية', permission: 'central_follow_up', color: 'text-fuchsia-700 border-slate-200 dark:text-fuchsia-400 dark:border-slate-800' }
+                   : { path: '/departments/western', title: 'متابعة المنطقة الغربية', permission: 'western_follow_up', color: 'text-orange-700 border-slate-200 dark:text-orange-400 dark:border-slate-800' };
                  return (
                  <>
                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 ${divisionConfig.color}`}><MapPin className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">{divisionConfig.title}</h3></div>
@@ -280,14 +279,14 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               {/* القائمة الجانبية للموقف الكلي للشعب */}
               {isFuelReports && (
                  <>
-                    <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 ${theme === 'dark' ? 'text-blue-400 border-slate-800' : 'text-blue-700 border-slate-200'}`}><Globe className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">الموقف الكلي للشعب</h3></div>
+                    <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-blue-700 border-slate-200 dark:text-blue-400 dark:border-slate-800`}><Globe className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">الموقف الكلي للشعب</h3></div>
                     <NavItem theme={theme} href="/departments/fuel-reports?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية للتقارير" active={currentTab === 'home'} />
                     <NavItem theme={theme} href="/departments/fuel-reports?tab=ai_insights" icon={<BarChart3 className="w-5 h-5"/>} label="الملخص التحليلي" active={currentTab === 'ai_insights'} />
-                    <div className={`mt-4 mb-3 px-2 text-[11px] font-black ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>المواقف المفصولة</div>
+                    <div className={`mt-4 mb-3 px-2 text-[11px] font-black text-slate-500 dark:text-slate-400`}>المواقف المفصولة</div>
                     <div className="space-y-3 pb-4">
                       {Object.entries(CATEGORY_TITLES).map(([category, title]) => (
                         <div key={category} className="space-y-1">
-                          <div className={`px-2 py-1 text-[11px] font-black rounded-lg ${theme === 'dark' ? 'bg-slate-800/60 text-cyan-300' : 'bg-slate-100 text-cyan-700'}`}>{title}</div>
+                          <div className={`px-2 py-1 text-[11px] font-black rounded-lg bg-slate-100 text-cyan-700 dark:bg-slate-800/60 dark:text-cyan-300`}>{title}</div>
                           {BRANCH_REPORTS.filter((report: any) => report.category === category).map((report: any) => {
                             const Icon = FUEL_REPORT_ICONS[report.key] || FileText;
                             return (
@@ -312,7 +311,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               {/* القائمة الجانبية لوحدة تقييم الأداء */}
               {isPerformance && (
                  <>
-                    <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 ${theme === 'dark' ? 'text-yellow-400 border-slate-800' : 'text-yellow-700 border-slate-200'}`}><TrendingUp className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">وحدة تقييم الأداء</h3></div>
+                    <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-yellow-700 border-slate-200 dark:text-yellow-400 dark:border-slate-800`}><TrendingUp className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">وحدة تقييم الأداء</h3></div>
                     <NavItem theme={theme} href="/departments/performance?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home'} />
                     <NavItem theme={theme} href="/departments/performance?tab=spss" icon={<BarChart3 className="w-5 h-5"/>} label="ملف SPSS" active={currentTab === 'spss'} />
                     <NavItem theme={theme} href="/departments/performance?tab=quality" icon={<ClipboardCheck className="w-5 h-5"/>} label="تقييم الأداء والجودة" active={currentTab === 'quality'} />
@@ -322,7 +321,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               {/* القائمة الجانبية لشعبة متابعة النقل الأهلي */}
               {isPrivateTransport && (
                  <>
-                    <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 ${theme === 'dark' ? 'text-purple-400 border-slate-800' : 'text-purple-700 border-slate-200'}`}><FileSignature className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">شعبة متابعة النقل الأهلي</h3></div>
+                    <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-purple-700 border-slate-200 dark:text-purple-400 dark:border-slate-800`}><FileSignature className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">شعبة متابعة النقل الأهلي</h3></div>
                     <NavItem theme={theme} href='/departments/private-transport?tab=home' icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home'} />
                     <NavItem theme={theme} href='/departments/private-transport?tab=drivers' icon={<Users className="w-5 h-5"/>} label="موقف السواق الأهليين" active={currentTab === 'drivers'} />
                     <NavItem theme={theme} href='/departments/private-transport?tab=reliability' icon={<ClipboardCheck className="w-5 h-5"/>} label="موقف اعتمادية الحوضيات" active={currentTab === 'reliability'} />
@@ -336,7 +335,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               {/* لوحة المخاطبات الرسمية */}
               {isReports && (
                  <>
-                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 ${theme === 'dark' ? 'text-indigo-400 border-slate-800' : 'text-indigo-700 border-slate-200'}`}><FileText className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">المخاطبات الرسمية</h3></div>
+                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-indigo-700 border-slate-200 dark:text-indigo-400 dark:border-slate-800`}><FileText className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">المخاطبات الرسمية</h3></div>
                      <NavItem theme={theme} href="/departments/reports" icon={<FileText className="w-5 h-5"/>} label="لوحة المخاطبات التفاعلية" active={true} />
                  </>
               )}
@@ -344,7 +343,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               {/* شعبة الإدارة والحاسبة */}
               {isAdmin && (
                  <>
-                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 ${theme === 'dark' ? 'text-slate-400 border-slate-800' : 'text-slate-600 border-slate-200'}`}><Cpu className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">شعبة الإدارة والحاسبة</h3></div>
+                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-slate-600 border-slate-200 dark:text-slate-400 dark:border-slate-800`}><Cpu className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">شعبة الإدارة والحاسبة</h3></div>
                      <NavItem theme={theme} href="/departments/admin?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home'} />
                      {currentRole !== 'department_manager' && (
                        <>
@@ -364,7 +363,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               {/* شعبة متابعة الحوضيات */}
               {isTankers && (
                  <>
-                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 ${theme === 'dark' ? 'text-rose-400 border-slate-800' : 'text-rose-700 border-slate-200'}`}><Truck className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">شعبة متابعة الحوضيات</h3></div>
+                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-rose-700 border-slate-200 dark:text-rose-400 dark:border-slate-800`}><Truck className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">شعبة متابعة الحوضيات</h3></div>
                      <NavItem theme={theme} href="/departments/tankers?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home'} />
                      <NavItem theme={theme} href="/departments/tankers?tab=chat" icon={<Zap className="w-5 h-5"/>} label="مجموعة المشرفين" active={currentTab === 'chat'} />
                      <NavItem theme={theme} href="/departments/tankers?tab=corrections" icon={<Archive className="w-5 h-5"/>} label="طلبات التصحيح" active={currentTab === 'corrections'} />
@@ -374,7 +373,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               {/* إدارة المستخدمين */}
               {isUsers && (
                  <>
-                    <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 ${theme === 'dark' ? 'text-indigo-400 border-slate-800' : 'text-indigo-700 border-slate-200'}`}><ShieldCheck className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">إدارة النظام</h3></div>
+                    <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-indigo-700 border-slate-200 dark:text-indigo-400 dark:border-slate-800`}><ShieldCheck className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">إدارة النظام</h3></div>
                     <NavItem theme={theme} href="/users" icon={<Users className="w-5 h-5"/>} label="المستخدمين والصلاحيات" active={true} />
                  </>
               )}
@@ -383,40 +382,47 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       )}
 
       <div className="flex-1 flex flex-col h-screen overflow-hidden w-full relative z-10 print:h-auto print:overflow-visible">
-        <header className={`sticky top-0 z-40 h-20 flex-shrink-0 flex items-center justify-between px-4 sm:px-6 shadow-sm w-full print:hidden transition-colors duration-500 ${theme === 'dark' ? 'bg-slate-900/60 backdrop-blur-xl border-b border-slate-700/60' : 'bg-white/90 backdrop-blur-xl border-b border-slate-200/80'}`}>
+        <header className={`sticky top-0 z-40 h-20 flex-shrink-0 flex items-center justify-between px-4 sm:px-6 shadow-sm w-full print:hidden transition-colors duration-500 bg-white/90 backdrop-blur-xl border-b border-slate-200/80 dark:bg-slate-900/80 dark:border-slate-700`}>
            <div className="flex-1 flex items-center justify-start gap-3">
               {!isHomePage && ( 
-                  <button onClick={() => { setIsSidebarOpen(!isSidebarOpen); setIsMobileMenuOpen(!isMobileMenuOpen); }} className={`p-2 rounded-xl transition-all flex items-center justify-center border ${theme === 'dark' ? 'bg-slate-800 border-slate-700 text-slate-300 hover:text-cyan-400' : 'bg-white border-slate-200 text-slate-600 hover:text-cyan-600 hover:bg-slate-50'}`}>
-                      <Menu className="h-6 w-6" />
-                  </button> 
+                  <>
+                    <button onClick={() => { setIsSidebarOpen(!isSidebarOpen); setIsMobileMenuOpen(!isMobileMenuOpen); }} className={`p-2 rounded-xl transition-all flex items-center justify-center border bg-white border-slate-200 text-slate-600 hover:text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-400`}>
+                        <Menu className="h-6 w-6" />
+                    </button>
+                    {currentTab !== 'home' && (
+                        <button onClick={() => router.push(`${pathname}?tab=home`)} className={`p-2 rounded-xl transition-all flex items-center justify-center border bg-white border-slate-200 text-slate-600 hover:text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-400`} title="الرجوع للوحة الرئيسية">
+                            <ArrowRight className="h-5 w-5" />
+                        </button>
+                    )}
+                  </>
               )}
-              <button onClick={toggleTheme} className={`p-2.5 rounded-full transition-all flex items-center justify-center border shadow-sm ${theme === 'dark' ? 'bg-slate-800 border-slate-700 text-amber-400 hover:bg-slate-700' : 'bg-white border-slate-200 text-indigo-500 hover:bg-slate-50'}`}>
+              <button onClick={toggleTheme} className={`p-2.5 rounded-full transition-all flex items-center justify-center border shadow-sm bg-white border-slate-200 text-indigo-500 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-amber-400 dark:hover:bg-slate-700`}>
                   {theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
               </button>
-              <button onClick={() => setShowInbox(true)} className={`relative p-2.5 rounded-full transition-all flex items-center justify-center border shadow-sm ${theme === 'dark' ? 'bg-slate-800 border-slate-700 text-cyan-400 hover:bg-slate-700' : 'bg-white border-slate-200 text-cyan-600 hover:bg-slate-50'}`}>
+              <button onClick={() => setShowInbox(true)} className={`relative p-2.5 rounded-full transition-all flex items-center justify-center border shadow-sm bg-white border-slate-200 text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-cyan-400 dark:hover:bg-slate-700`}>
                   <Bell className="w-5 h-5" />
                   {inboxMail.length > 0 && <span className="absolute -top-1 -right-1 bg-rose-500 text-white text-[10px] font-black w-5 h-5 flex items-center justify-center rounded-full animate-bounce">{inboxMail.length}</span>}
               </button>
-              <div onClick={() => setShowProfileModal(true)} className={`flex items-center gap-2 p-1 pl-3 rounded-full border shadow-sm cursor-pointer transition-colors group ${theme === 'dark' ? 'bg-white/60 dark:bg-[#0a0f1c]/60 border-slate-600/60 hover:bg-slate-800' : 'bg-slate-50 border-slate-200 hover:bg-slate-100'}`}>
-                 <div className={`h-9 w-9 rounded-full border-2 shadow-sm flex items-center justify-center overflow-hidden ${theme === 'dark' ? 'border-cyan-500 bg-slate-800' : 'border-cyan-600 bg-white'}`}>
-                    {displayPhoto ? <img src={displayPhoto} className="w-full h-full object-cover" alt="Profile" /> : <UserCircle className={`w-full h-full ${theme === 'dark' ? 'text-cyan-500' : 'text-cyan-600'}`} />}
+              <div onClick={() => setShowProfileModal(true)} className={`flex items-center gap-2 p-1 pl-3 rounded-full border shadow-sm cursor-pointer transition-colors group bg-slate-50 border-slate-200 hover:bg-slate-100 dark:bg-[#0a0f1c]/60 dark:border-slate-600/60 dark:hover:bg-slate-800`}>
+                 <div className={`h-9 w-9 rounded-full border-2 shadow-sm flex items-center justify-center overflow-hidden border-cyan-600 bg-white dark:border-cyan-500 dark:bg-slate-800`}>
+                    {displayPhoto ? <img src={displayPhoto} className="w-full h-full object-cover" alt="Profile" /> : <UserCircle className={`w-full h-full text-cyan-600 dark:text-cyan-500`} />}
                  </div>
                  <div className="text-right hidden sm:block">
-                     <p className={`text-[9px] font-bold ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>مرحباً بك</p>
-                     <p className={`text-[11px] font-black truncate max-w-[100px] ${theme === 'dark' ? 'text-cyan-400' : 'text-cyan-700'}`}>{displayFullName}</p>
+                     <p className={`text-[9px] font-bold text-slate-500 dark:text-slate-400`}>مرحباً بك</p>
+                     <p className={`text-[11px] font-black truncate max-w-[100px] text-cyan-700 dark:text-cyan-400`}>{displayFullName}</p>
                  </div>
               </div>
            </div>
            
            <div className="flex-1 flex flex-col items-center justify-center gap-0.5">
               <img src="/logo.svg" alt="شعار الشركة" className="h-10 w-auto object-contain drop-shadow-sm" />
-              <span className={`hidden sm:block text-[11px] font-black tracking-wide ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>
+              <span className={`hidden sm:block text-[11px] font-black tracking-wide text-slate-900 dark:text-white`}>
                  وزارة النفط - شركة توزيع المنتجات النفطية
               </span>
            </div>
            
            <div className="flex-1 flex items-center justify-end">
-              <button onClick={handleLogout} className={`px-4 py-2.5 rounded-xl transition-all font-bold border flex items-center gap-2 text-sm shadow-sm ${theme === 'dark' ? 'bg-rose-500/10 text-rose-400 hover:bg-rose-600 hover:text-white border-rose-500/30' : 'bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white border-rose-200'}`}>
+              <button onClick={handleLogout} className={`px-4 py-2.5 rounded-xl transition-all font-bold border flex items-center gap-2 text-sm shadow-sm bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white border-rose-200 dark:bg-rose-500/10 dark:text-rose-400 dark:border-rose-500/30 dark:hover:bg-rose-600 dark:hover:text-white`}>
                  <span className="hidden sm:block">تسجيل الخروج</span> <LogOut className="h-4 w-4" />
               </button>
            </div>
@@ -430,10 +436,10 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       <AnimatePresence>
          {showInbox && (
             <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95">
-               <div className={`w-full max-w-4xl max-h-[90vh] rounded-[2.5rem] shadow-2xl overflow-hidden border flex flex-col ${theme === 'dark' ? 'bg-slate-900/95 backdrop-blur-2xl border-slate-700' : 'bg-white/95 backdrop-blur-2xl border-slate-200'}`}>
-                  <div className={`px-6 py-4 border-b flex justify-between items-center ${theme === 'dark' ? 'border-slate-800' : 'border-slate-200'}`}>
-                     <h3 className={`text-xl font-black flex items-center gap-2 ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}><Bell className={`w-5 h-5 ${theme === 'dark' ? 'text-rose-400' : 'text-rose-600'}`}/> البريد الوارد والمحول لشعبتك</h3>
-                     <button onClick={() => setShowInbox(false)} className={`p-2 rounded-xl transition-colors ${theme === 'dark' ? 'hover:bg-slate-800 text-slate-400 hover:text-rose-400' : 'hover:bg-slate-200 text-slate-500 hover:text-rose-500'}`}><X className="h-5 w-5" /></button>
+               <div className={`w-full max-w-4xl max-h-[90vh] rounded-[2.5rem] shadow-2xl overflow-hidden border flex flex-col bg-white/95 backdrop-blur-2xl border-slate-200 dark:bg-slate-900/95 dark:border-slate-700`}>
+                  <div className={`px-6 py-4 border-b flex justify-between items-center border-slate-200 dark:border-slate-800`}>
+                     <h3 className={`text-xl font-black flex items-center gap-2 text-slate-800 dark:text-white`}><Bell className={`w-5 h-5 text-rose-600 dark:text-rose-400`}/> البريد الوارد والمحول لشعبتك</h3>
+                     <button onClick={() => setShowInbox(false)} className={`p-2 rounded-xl transition-colors hover:bg-slate-200 text-slate-500 hover:text-rose-500 dark:hover:bg-slate-800 dark:text-slate-400 dark:hover:text-rose-400`}><X className="h-5 w-5" /></button>
                   </div>
                   <div className="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-4">
                      {inboxMail.length === 0 ? (
@@ -441,9 +447,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                      ) : (
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                            {inboxMail.map(m => (
-                              <div key={m.id} className={`p-5 rounded-2xl border shadow-sm relative ${theme === 'dark' ? 'bg-[#0a0f1c]/60 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                              <div key={m.id} className={`p-5 rounded-2xl border shadow-sm relative bg-slate-50 border-slate-200 dark:bg-[#0a0f1c]/60 dark:border-slate-700`}>
                                  <div className="flex justify-between items-start mb-3">
-                                    <h4 className={`font-black text-lg ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>{m.subject}</h4>
+                                    <h4 className={`font-black text-lg text-slate-800 dark:text-white`}>{m.subject}</h4>
                                     <span className="text-xs font-bold text-slate-400">{m.date}</span>
                                  </div>
                                  <p className="text-xs font-bold text-slate-500 mb-2">الرقم: {m.number} | الجهة: {m.party || '-'}</p>
@@ -451,14 +457,14 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                                      {Array.isArray(m.forwardedTo) && m.forwardedTo.map((f:any, idx:number) => {
                                          const deptName = typeof f === 'string' ? f : f.department;
                                          return (
-                                         <div key={idx} className={`p-3 rounded-xl border ${theme === 'dark' ? 'bg-indigo-500/10 border-indigo-500/20' : 'bg-indigo-50 border-indigo-200'}`}>
-                                            <p className={`text-xs font-black mb-1 ${theme === 'dark' ? 'text-indigo-400' : 'text-indigo-700'}`}>{deptName}</p>
-                                            {typeof f !== 'string' && f.directive && <p className={`text-xs font-bold ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>التوجيه: {f.directive}</p>}
+                                         <div key={idx} className={`p-3 rounded-xl border bg-indigo-50 border-indigo-200 dark:bg-indigo-500/10 dark:border-indigo-500/20`}>
+                                            <p className={`text-xs font-black mb-1 text-indigo-700 dark:text-indigo-400`}>{deptName}</p>
+                                            {typeof f !== 'string' && f.directive && <p className={`text-xs font-bold text-slate-700 dark:text-slate-300`}>التوجيه: {f.directive}</p>}
                                          </div>
                                      )})}
                                  </div>
                                  <div className="mt-4 flex justify-end">
-                                     <button onClick={() => setViewMailDetails(m)} className={`px-4 py-2 rounded-xl text-xs font-black shadow-md flex items-center gap-2 transition-all ${theme === 'dark' ? 'bg-blue-600 hover:bg-blue-500 text-white shadow-blue-500/30' : 'bg-blue-500 hover:bg-blue-600 text-white shadow-blue-500/30'}`}><Eye className="w-4 h-4"/> عرض المرفق والتفاصيل</button>
+                                     <button onClick={() => setViewMailDetails(m)} className={`px-4 py-2 rounded-xl text-xs font-black shadow-md flex items-center gap-2 transition-all bg-blue-500 hover:bg-blue-600 text-white shadow-blue-500/30 dark:bg-blue-600 dark:hover:bg-blue-500`}><Eye className="w-4 h-4"/> عرض المرفق والتفاصيل</button>
                                  </div>
                               </div>
                            ))}
@@ -471,30 +477,30 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
          
          {viewMailDetails && (
             <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95">
-               <div className={`w-full max-w-2xl max-h-[90vh] rounded-[2.5rem] shadow-2xl overflow-hidden border flex flex-col ${theme === 'dark' ? 'bg-slate-900/95 backdrop-blur-2xl border-slate-700' : 'bg-white/95 backdrop-blur-2xl border-slate-200'}`}>
-                  <div className={`px-6 py-4 border-b flex justify-between items-center ${theme === 'dark' ? 'border-slate-800' : 'border-slate-200'}`}>
-                      <h3 className={`text-xl font-black flex items-center gap-2 ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}><Eye className="w-5 h-5 text-blue-400"/> تفاصيل الكتاب</h3>
-                      <button type="button" onClick={() => setViewMailDetails(null)} className={`p-2 rounded-xl transition-colors ${theme === 'dark' ? 'hover:bg-slate-800 text-slate-400 hover:text-rose-400' : 'hover:bg-slate-200 text-slate-500 hover:text-rose-500'}`}><X className="h-5 w-5" /></button>
+               <div className={`w-full max-w-2xl max-h-[90vh] rounded-[2.5rem] shadow-2xl overflow-hidden border flex flex-col bg-white/95 backdrop-blur-2xl border-slate-200 dark:bg-slate-900/95 dark:border-slate-700`}>
+                  <div className={`px-6 py-4 border-b flex justify-between items-center border-slate-200 dark:border-slate-800`}>
+                      <h3 className={`text-xl font-black flex items-center gap-2 text-slate-800 dark:text-white`}><Eye className="w-5 h-5 text-blue-400"/> تفاصيل الكتاب</h3>
+                      <button type="button" onClick={() => setViewMailDetails(null)} className={`p-2 rounded-xl transition-colors hover:bg-slate-200 text-slate-500 hover:text-rose-500 dark:hover:bg-slate-800 dark:text-slate-400 dark:hover:text-rose-400`}><X className="h-5 w-5" /></button>
                   </div>
                   <div className="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-6">
                       <div className="grid grid-cols-2 gap-4">
-                          <div className={`p-4 rounded-2xl border ${theme === 'dark' ? 'bg-[#0a0f1c]/60 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                          <div className={`p-4 rounded-2xl border bg-slate-50 border-slate-200 dark:bg-[#0a0f1c]/60 dark:border-slate-700`}>
                               <p className="text-xs text-slate-500 font-bold mb-1">الجهة</p>
-                              <p className={`font-black ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>{viewMailDetails.party || '-'}</p>
+                              <p className={`font-black text-slate-800 dark:text-white`}>{viewMailDetails.party || '-'}</p>
                           </div>
-                          <div className={`p-4 rounded-2xl border ${theme === 'dark' ? 'bg-[#0a0f1c]/60 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                          <div className={`p-4 rounded-2xl border bg-slate-50 border-slate-200 dark:bg-[#0a0f1c]/60 dark:border-slate-700`}>
                               <p className="text-xs text-slate-500 font-bold mb-1">الموضوع</p>
-                              <p className={`font-black ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>{viewMailDetails.subject}</p>
+                              <p className={`font-black text-slate-800 dark:text-white`}>{viewMailDetails.subject}</p>
                           </div>
-                          <div className={`p-4 rounded-2xl border ${theme === 'dark' ? 'bg-[#0a0f1c]/60 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                          <div className={`p-4 rounded-2xl border bg-slate-50 border-slate-200 dark:bg-[#0a0f1c]/60 dark:border-slate-700`}>
                               <p className="text-xs text-slate-500 font-bold mb-1">رقم وتاريخ الكتاب</p>
-                              <p className={`font-black ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>{viewMailDetails.number} - {viewMailDetails.date}</p>
+                              <p className={`font-black text-slate-800 dark:text-white`}>{viewMailDetails.number} - {viewMailDetails.date}</p>
                           </div>
                       </div>
 
                       {viewMailDetails.attachment && (
-                          <div className={`border rounded-2xl overflow-hidden ${theme === 'dark' ? 'bg-slate-900/50 border-slate-700' : 'bg-slate-100 border-slate-200'}`}>
-                              <div className={`p-3 border-b flex justify-between items-center ${theme === 'dark' ? 'bg-slate-800/50 border-slate-700' : 'bg-slate-200/50 border-slate-300'}`}>
+                          <div className={`border rounded-2xl overflow-hidden bg-slate-100 border-slate-200 dark:bg-slate-900/50 dark:border-slate-700`}>
+                              <div className={`p-3 border-b flex justify-between items-center bg-slate-200/50 border-slate-300 dark:bg-slate-800/50 dark:border-slate-700`}>
                                   <span className="font-bold text-sm text-slate-500">المرفق</span>
                                   <a href={viewMailDetails.attachment} download={`attachment_${viewMailDetails.number}`} className="text-blue-500 hover:text-blue-600 text-xs font-black flex items-center gap-1"><Download className="w-3 h-3"/> تحميل</a>
                               </div>
@@ -515,7 +521,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
          {showProfileModal && <AccountSettingsModal user={user} displayFullName={displayFullName} displayPhoto={displayPhoto} onClose={() => setShowProfileModal(false)} theme={theme} />}
       </AnimatePresence>
 
-      <div className={`fixed bottom-3 left-1/2 -translate-x-1/2 text-[10px] font-black pointer-events-none z-[100] tracking-[0.2em] uppercase drop-shadow-md print:hidden ${theme === 'dark' ? 'text-slate-500/50' : 'text-slate-400/70'}`}>
+      <div className={`fixed bottom-3 left-1/2 -translate-x-1/2 text-[10px] font-black pointer-events-none z-[100] tracking-[0.2em] uppercase drop-shadow-md print:hidden text-slate-400/70 dark:text-slate-500/50`}>
          Designed by Haider Rahman
       </div>
     </div>
@@ -527,10 +533,8 @@ function NavItem({ href, icon, label, active, theme }: any) {
    return (
       <Link href={href} className={`flex items-center gap-3 px-4 py-3.5 rounded-xl transition-all font-bold text-sm whitespace-nowrap ${
          active 
-         ? 'bg-gradient-to-l from-cyan-600 to-blue-600 text-slate-800 dark:text-white shadow-md' 
-         : theme === 'dark' 
-             ? 'text-slate-400 hover:bg-slate-800 hover:text-slate-200 hover:-translate-x-1' 
-             : 'text-slate-600 hover:bg-slate-100 hover:text-cyan-700 hover:-translate-x-1'
+         ? 'bg-gradient-to-l from-cyan-600 to-blue-600 text-white shadow-md' 
+         : 'text-slate-600 hover:bg-slate-100 hover:text-cyan-700 hover:-translate-x-1 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200'
       }`}>
          <span className={active ? 'drop-shadow-[0_0_8px_rgba(255,255,255,0.4)]' : ''}>{icon}</span>
          <span className="whitespace-normal">{label}</span>
@@ -564,22 +568,22 @@ function AccountSettingsModal({ user, displayFullName, displayPhoto, onClose, th
 
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in">
-      <div className={`w-full max-w-md rounded-[2.5rem] shadow-2xl overflow-hidden border flex flex-col ${theme === 'dark' ? 'bg-slate-900/95 backdrop-blur-2xl border-slate-700' : 'bg-white/95 backdrop-blur-2xl border-slate-200'}`}>
-        <div className={`px-6 py-4 border-b flex justify-between items-center ${theme === 'dark' ? 'border-slate-800' : 'border-slate-200'}`}>
-           <h3 className={`text-xl font-black flex items-center gap-2 ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}><UserCircle className={`w-5 h-5 ${theme === 'dark' ? 'text-cyan-500' : 'text-cyan-600'}`}/> إعدادات الحساب</h3>
-           <button onClick={onClose} className={`p-2 rounded-xl transition-colors ${theme === 'dark' ? 'hover:bg-slate-800 text-slate-400 hover:text-rose-400' : 'hover:bg-slate-200 text-slate-500 hover:text-rose-500'}`}><X className="h-5 w-5" /></button>
+      <div className={`w-full max-w-md rounded-[2.5rem] shadow-2xl overflow-hidden border flex flex-col bg-white/95 backdrop-blur-2xl border-slate-200 dark:bg-slate-900/95 dark:border-slate-700`}>
+        <div className={`px-6 py-4 border-b flex justify-between items-center border-slate-200 dark:border-slate-800`}>
+           <h3 className={`text-xl font-black flex items-center gap-2 text-slate-800 dark:text-white`}><UserCircle className={`w-5 h-5 text-cyan-600 dark:text-cyan-500`}/> إعدادات الحساب</h3>
+           <button onClick={onClose} className={`p-2 rounded-xl transition-colors hover:bg-slate-200 text-slate-500 hover:text-rose-500 dark:hover:bg-slate-800 dark:text-slate-400 dark:hover:text-rose-400`}><X className="h-5 w-5" /></button>
         </div>
         <div className="p-6 space-y-6">
-           <div className={`flex flex-col items-center gap-3 border-b pb-6 ${theme === 'dark' ? 'border-slate-800' : 'border-slate-200'}`}>
-              <div className={`h-24 w-24 rounded-full border-4 shadow-lg flex items-center justify-center overflow-hidden relative group ${theme === 'dark' ? 'border-cyan-500/30' : 'border-cyan-600/30'}`}>
+           <div className={`flex flex-col items-center gap-3 border-b pb-6 border-slate-200 dark:border-slate-800`}>
+              <div className={`h-24 w-24 rounded-full border-4 shadow-lg flex items-center justify-center overflow-hidden relative group border-cyan-600/30 dark:border-cyan-500/30`}>
                  {photoUrl ? <img src={photoUrl} className="w-full h-full object-cover" alt="Profile" /> : <UserCircle className="w-full h-full text-slate-400" />}
                  <div className="absolute inset-0 bg-white/60 dark:bg-slate-900/60 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer" onClick={() => fileInputRef.current?.click()}><UploadCloud className="w-8 h-8 text-slate-800 dark:text-white"/></div>
               </div>
               <input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={(e:any) => processFileUpload(e, setPhotoUrl)} />
            </div>
            <form onSubmit={handleSave} className="space-y-4">
-              <h4 className={`font-bold text-sm flex items-center gap-2 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}><Key className="w-4 h-4"/> تغيير كلمة المرور (اختياري)</h4>
-              <input type="password" placeholder="أدخل كلمة المرور الجديدة" value={newPassword} onChange={(e) => setNewPassword(e.target.value.replace(/[^a-zA-Z0-9.]/g, ''))} className={`w-full rounded-2xl px-4 py-3 text-sm font-bold focus:border-cyan-500 focus:outline-none text-center tracking-widest shadow-inner border ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-700 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'}`} dir="ltr" lang="en" />
+              <h4 className={`font-bold text-sm flex items-center gap-2 text-slate-700 dark:text-slate-300`}><Key className="w-4 h-4"/> تغيير كلمة المرور (اختياري)</h4>
+              <input type="password" placeholder="أدخل كلمة المرور الجديدة" value={newPassword} onChange={(e) => setNewPassword(e.target.value.replace(/[^a-zA-Z0-9.]/g, ''))} className={`w-full rounded-2xl px-4 py-3 text-sm font-bold focus:border-cyan-500 focus:outline-none text-center tracking-widest shadow-inner border bg-slate-50 border-slate-300 text-slate-900 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-white`} dir="ltr" lang="en" />
               {message.text && ( <div className={`p-3 rounded-xl text-xs font-bold text-center border ${message.type === 'success' ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-500' : 'bg-rose-500/10 border-rose-500/30 text-rose-500'}`}>{message.text}</div> )}
               <button type="submit" disabled={loading} className="w-full py-3 rounded-2xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-slate-800 dark:text-white font-black transition-colors disabled:opacity-50 shadow-lg shadow-cyan-600/30">{loading ? 'جاري الحفظ...' : 'حفظ التعديلات'}</button>
            </form>
