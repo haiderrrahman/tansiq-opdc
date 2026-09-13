@@ -4,6 +4,7 @@ import React, { useState, useEffect, Suspense } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
+import BranchMailbox from '@/components/BranchMailbox';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, addDoc, serverTimestamp, query, orderBy, deleteDoc, doc, updateDoc } from 'firebase/firestore';
 import { Cpu, BookOpen, Megaphone, PenTool, Mail, ClipboardList, Plus, X, Search, Clock, FileText, Trash2, Send, Eye, Download } from 'lucide-react';
@@ -306,6 +307,9 @@ function AdminContent() {
                      {(isDeptManager || canView('admin_outgoing_mail')) && (
                         <HomeCard id="outgoing_mail" title="البريد الصادر" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-sky-400"/>} bg="bg-sky-500/20" borderC="border-sky-500/50" />
                      )}
+                     {(isDeptManager || canView('admin_incoming_mail')) && (
+                        <HomeCard id="admin_forwarded_mail" title="البريد المحول للإدارة" icon={<Send className="w-10 h-10 sm:w-12 sm:h-12 text-teal-400"/>} bg="bg-teal-500/20" borderC="border-teal-500/50" />
+                     )}
                      {isDeptManager && (
                          <HomeCard id="mail_tracking" title="متابعة إنجاز البريد" icon={<Clock className="w-10 h-10 sm:w-12 sm:h-12 text-indigo-400"/>} bg="bg-indigo-500/20" borderC="border-indigo-500/50" />
                      )}
@@ -314,6 +318,12 @@ function AdminContent() {
                      )}
                   </div>
                </div>
+            )}
+
+            {activeTab === 'admin_forwarded_mail' && (
+                <div className="space-y-6 animate-in fade-in duration-300">
+                    <BranchMailbox departmentName="الإدارة والحاسبة" />
+                </div>
             )}
 
             {activeTab === 'instructions_circulars' && !isDeptManager && (
@@ -530,6 +540,7 @@ function AdminContent() {
                <div className="mb-4 bg-white/80 dark:bg-[#0a0f1c]/80 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 p-4 max-h-48 overflow-y-auto custom-scrollbar">
                    <label className="block text-xs font-bold text-slate-500 mb-3">اختر الشعب والوحدات للتحويل (يمكن اختيار أكثر من واحدة):</label>
                    {[
+                       "الإدارة والحاسبة",
                        "شعبة المتابعة اللوجستية",
                        "المتابعة المركزية",
                        "متابعة الغربية وكركوك",
