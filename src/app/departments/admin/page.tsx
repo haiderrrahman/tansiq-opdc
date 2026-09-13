@@ -50,6 +50,12 @@ function AdminContent() {
   const currentRole = dbUserData?.role || profile?.role || user?.role;
   const isDeptManager = ['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole);
 
+  const canView = (module: string) => {
+     if (currentRole === 'admin' || profile?.uid === 'master') return true;
+     const perms = dbUserData?.permissions || profile?.permissions || {};
+     return perms[module] === 'view' || perms[module] === 'edit';
+  };
+
   useEffect(() => { if (!loading && !user) router.push('/auth/login'); }, [user, loading, router]);
 
   useEffect(() => {
@@ -233,25 +239,25 @@ function AdminContent() {
             {activeTab === 'home' && (
                <div className="space-y-8 animate-in fade-in duration-300">
                   <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 sm:gap-6 justify-center">
-                     {(isDeptManager || (dbUserData?.permissions?.['admin_instructions'] === 'view' || dbUserData?.permissions?.['admin_instructions'] === 'edit')) && (
+                     {(isDeptManager || canView('admin_instructions')) && (
                         <HomeCard id="instructions_circulars" title="التعليمات والتعاميم" icon={<BookOpen className="w-10 h-10 sm:w-12 sm:h-12 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />
                      )}
-                     {(isDeptManager || (dbUserData?.permissions?.['admin_forms'] === 'view' || dbUserData?.permissions?.['admin_forms'] === 'edit')) && (
+                     {(isDeptManager || canView('admin_forms')) && (
                         <HomeCard id="forms" title="ملء المعلومات" icon={<ClipboardList className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />
                      )}
-                     {(isDeptManager || (dbUserData?.permissions?.['admin_stationery'] === 'view' || dbUserData?.permissions?.['admin_stationery'] === 'edit')) && (
+                     {(isDeptManager || canView('admin_stationery')) && (
                         <HomeCard id="stationery" title="احتياجات القرطاسية" icon={<PenTool className="w-10 h-10 sm:w-12 sm:h-12 text-purple-400"/>} bg="bg-purple-500/20" borderC="border-purple-500/50" />
                      )}
-                     {(isDeptManager || (dbUserData?.permissions?.['admin_incoming_mail'] === 'view' || dbUserData?.permissions?.['admin_incoming_mail'] === 'edit')) && (
+                     {(isDeptManager || canView('admin_incoming_mail')) && (
                         <HomeCard id="incoming_mail" title="البريد الوارد" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
                      )}
-                     {(isDeptManager || (dbUserData?.permissions?.['admin_outgoing_mail'] === 'view' || dbUserData?.permissions?.['admin_outgoing_mail'] === 'edit')) && (
+                     {(isDeptManager || canView('admin_outgoing_mail')) && (
                         <HomeCard id="outgoing_mail" title="البريد الصادر" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-sky-400"/>} bg="bg-sky-500/20" borderC="border-sky-500/50" />
                      )}
                      {isDeptManager && (
                          <HomeCard id="mail_tracking" title="متابعة إنجاز البريد" icon={<Clock className="w-10 h-10 sm:w-12 sm:h-12 text-indigo-400"/>} bg="bg-indigo-500/20" borderC="border-indigo-500/50" />
                      )}
-                     {(isDeptManager || (dbUserData?.permissions?.['admin_inquiries'] === 'view' || dbUserData?.permissions?.['admin_inquiries'] === 'edit')) && (
+                     {(isDeptManager || canView('admin_inquiries')) && (
                         <HomeCard id="inquiries" title="متابعة الاستعلامات" icon={<Search className="w-10 h-10 sm:w-12 sm:h-12 text-indigo-400"/>} bg="bg-indigo-500/20" borderC="border-indigo-500/50" />
                      )}
                   </div>
