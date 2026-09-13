@@ -396,10 +396,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     <button onClick={() => { setIsSidebarOpen(!isSidebarOpen); setIsMobileMenuOpen(!isMobileMenuOpen); }} className={`p-2 rounded-xl transition-all flex items-center justify-center border bg-white border-slate-200 text-slate-600 hover:text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-400`}>
                         <Menu className="h-6 w-6" />
                     </button>
-                    <button onClick={() => {
-                        if (currentTab !== 'home') router.push(`${pathname}?tab=home`);
-                        else router.push('/');
-                    }} className={`p-2 rounded-xl transition-all flex items-center justify-center border bg-white border-slate-200 text-slate-600 hover:text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-400`} title="الرجوع">
+                    <button onClick={() => router.back()} className={`p-2 rounded-xl transition-all flex items-center justify-center border bg-white border-slate-200 text-slate-600 hover:text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-400`} title="الرجوع">
                         <ArrowRight className="h-5 w-5" />
                     </button>
                   </>
