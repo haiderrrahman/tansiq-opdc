@@ -123,6 +123,7 @@ function AdminContent() {
           await addDoc(collection(db, 'admin_inquiries'), {
               visitorName: form.elements.namedItem('visitorName').value,
               destination: form.elements.namedItem('destination').value,
+              detailedDestination: form.elements.namedItem('detailedDestination')?.value || '',
               date: form.elements.namedItem('date').value,
               actionTaken: form.elements.namedItem('actionTaken').value,
               notes: form.elements.namedItem('notes').value,
@@ -443,7 +444,29 @@ function AdminContent() {
          {showInquiryForm && (
             <BasicModal title="إضافة سجل استعلامات" icon={<Search className="w-5 h-5 text-indigo-400"/>} onClose={() => setShowInquiryForm(false)} onSubmit={handleAddInquiry} btnColor="indigo">
                <input name="visitorName" required placeholder="اسم المراجع" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-               <input name="destination" required placeholder="الجهة المراجع إليها" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
+               <select name="destination" required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 cursor-pointer">
+                  <option value="">اختر الجهة المراجع إليها...</option>
+                  <option value="هيأة الشؤون القانونية">هيأة الشؤون القانونية</option>
+                  <option value="هيأة الشؤون المالية">هيأة الشؤون المالية</option>
+                  <option value="هيأة التجهيز">هيأة التجهيز</option>
+                  <option value="هيأة الدراسات">هيأة الدراسات</option>
+                  <option value="هيأة ادارة وتنمية البشرية">هيأة ادارة وتنمية البشرية</option>
+                  <option value="هيأة المواد">هيأة المواد</option>
+                  <option value="قسم البحوث المركزي">قسم البحوث المركزي</option>
+                  <option value="قسم البيئة المركزي">قسم البيئة المركزي</option>
+                  <option value="قسم الخدمات">قسم الخدمات</option>
+                  <option value="قسم التنسيق والمتابعة المركزي">قسم التنسيق والمتابعة المركزي</option>
+                  <option value="قسم المطابقة المركزي">قسم المطابقة المركزي</option>
+                  <option value="مكتب المدير العام">مكتب المدير العام</option>
+                  <option value="مكتب المعاون الاول">مكتب المعاون الاول</option>
+                  <option value="مكتب المعاون الثاني">مكتب المعاون الثاني</option>
+               </select>
+               <input list="detailedDestinations" name="detailedDestination" placeholder="الجهة التفصيلية (قسم / شعبة / وحدة)" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
+               <datalist id="detailedDestinations">
+                  {Array.from(new Set(inquiries.filter(i => i.detailedDestination).map(i => i.detailedDestination))).map((opt: any, idx: number) => (
+                      <option key={idx} value={opt} />
+                  ))}
+               </datalist>
                <input type="date" name="date" required defaultValue={new Date().toISOString().split('T')[0]} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-500 dark:text-slate-400 focus:outline-none mb-4" />
                
                <div className="mb-4">
@@ -798,7 +821,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
                     ) : filteredInquiries.map((m, i) => (
                         <tr key={m.id || i} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50">
                             <td className="p-4">{m.visitorName}</td>
-                            <td className="p-4">{m.destination}</td>
+                            <td className="p-4">{m.destination}{m.detailedDestination ? ` - ${m.detailedDestination}` : ''}</td>
                             <td className="p-4 text-indigo-500" dir="ltr">{m.date}</td>
                             <td className="p-4"><span className={`px-2 py-1 rounded-md text-[10px] ${m.actionTaken === 'نعم' ? 'bg-emerald-500/20 text-emerald-500' : 'bg-rose-500/20 text-rose-500'}`}>{m.actionTaken}</span></td>
                             <td className="p-4 max-w-[200px] truncate" title={m.notes}>{m.notes || '-'}</td>

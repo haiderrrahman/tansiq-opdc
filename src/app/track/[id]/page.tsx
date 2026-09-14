@@ -101,7 +101,7 @@ export default function TrackInquiryPage({ params }: { params: { id: string } })
                         <div>
                             <h2 className="text-2xl font-black text-slate-800 dark:text-white mb-2">{inquiry.visitorName}</h2>
                             <p className="text-slate-500 dark:text-slate-400 font-bold text-sm flex flex-wrap items-center gap-2">
-                                <span>الجهة: {inquiry.destination}</span>
+                                <span>الجهة: {inquiry.destination}{inquiry.detailedDestination ? ` - ${inquiry.detailedDestination}` : ''}</span>
                                 <span>•</span>
                                 <span dir="ltr">{inquiry.date}</span>
                             </p>
