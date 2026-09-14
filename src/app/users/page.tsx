@@ -280,33 +280,33 @@ function UsersContent() {
                       <td className="p-4 text-slate-800 dark:text-white">{u.name || '-'}</td>
                       <td className="p-4 text-slate-400 font-mono text-xs">{u.username || u.email?.split('@')[0] || '-'}</td>
                       <td className="p-4">
-                        <span className={`px-2.5 py-1 rounded-lg text-xs font-black border ${u.role === 'admin' ? 'bg-amber-500/20 text-amber-400 border-amber-500/40' : ['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(u.role) ? 'bg-indigo-500/20 text-indigo-400 border-indigo-500/40' : u.role === 'manager' ? 'bg-blue-500/20 text-blue-400 border-blue-500/40' : 'bg-slate-600/40 text-slate-300 border-slate-300/60 dark:border-slate-600/60'}`}>
+                        <span className={`px-2.5 py-1 rounded-lg text-xs font-black border ${u.role === 'admin' ? 'bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-500/20 dark:text-amber-400 dark:border-amber-500/40' : ['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(u.role) ? 'bg-indigo-100 text-indigo-700 border-indigo-200 dark:bg-indigo-500/20 dark:text-indigo-400 dark:border-indigo-500/40' : u.role === 'manager' ? 'bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-500/20 dark:text-blue-400 dark:border-blue-500/40' : 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-600/40 dark:text-slate-300 dark:border-slate-300/60 dark:border-slate-600/60'}`}>
                           {ROLES.find(r => r.value === u.role)?.label || u.role || 'مشاهد'}
                         </span>
                       </td>
                       <td className="p-4 text-center">
-                        <button onClick={() => toggleActive(u)} className={`px-3 py-1 rounded-lg text-xs font-black border transition-all ${u.isActive !== false ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40 hover:bg-rose-500/20 hover:text-rose-400 hover:border-rose-500/40' : 'bg-rose-500/20 text-rose-400 border-rose-500/40 hover:bg-emerald-500/20 hover:text-emerald-400 hover:border-emerald-500/40'}`}>
+                        <button onClick={() => toggleActive(u)} className={`px-3 py-1 rounded-lg text-xs font-black border transition-all ${u.isActive !== false ? 'bg-emerald-100 text-emerald-700 border-emerald-200 hover:bg-rose-100 hover:text-rose-700 hover:border-rose-200 dark:bg-emerald-500/20 dark:text-emerald-400 dark:border-emerald-500/40 dark:hover:bg-rose-500/20 dark:hover:text-rose-400 dark:hover:border-rose-500/40' : 'bg-rose-100 text-rose-700 border-rose-200 hover:bg-emerald-100 hover:text-emerald-700 hover:border-emerald-200 dark:bg-rose-500/20 dark:text-rose-400 dark:border-rose-500/40 dark:hover:bg-emerald-500/20 dark:hover:text-emerald-400 dark:hover:border-emerald-500/40'}`}>
                           {u.isActive !== false ? 'نشط' : 'موقوف'}
                         </button>
                       </td>
                       <td className="p-4">
                         {u.role === 'admin' ? (
-                          <span className="text-amber-400 text-xs font-black">صلاحيات كاملة</span>
+                          <span className="text-amber-600 dark:text-amber-400 text-xs font-black">صلاحيات كاملة</span>
                         ) : (
                           <div className="flex flex-wrap gap-1 max-w-xs">
                             {ALL_PERMISSIONS.filter(p => u.permissions?.[p.key]).map(p => (
-                              <span key={p.key} className="px-2 py-0.5 bg-indigo-500/15 text-indigo-300 rounded text-[10px] font-bold border border-indigo-500/20">
+                              <span key={p.key} className="px-2 py-0.5 bg-indigo-100 text-indigo-700 border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 rounded text-[10px] font-bold border dark:border-indigo-500/20">
                                 {p.label}
                               </span>
                             ))}
-                            {!Object.keys(u.permissions || {}).length && <span className="text-slate-600 text-xs">لا صلاحيات</span>}
+                            {!Object.keys(u.permissions || {}).length && <span className="text-slate-600 dark:text-slate-400 text-xs">لا صلاحيات</span>}
                           </div>
                         )}
                       </td>
                       <td className="p-4">
                         <div className="flex justify-center gap-2">
-                          <button onClick={() => { setEditingUser(u); setShowModal(true); }} className="p-2 rounded-lg bg-blue-500/20 text-blue-400 hover:bg-blue-600 hover:text-white"><Edit className="w-4 h-4" /></button>
-                          <button onClick={() => handleDelete(u.id)} className="p-2 rounded-lg bg-rose-500/20 text-rose-400 hover:bg-rose-600 hover:text-white"><Trash2 className="w-4 h-4" /></button>
+                          <button onClick={() => { setEditingUser(u); setShowModal(true); }} className="p-2 rounded-lg bg-blue-100 text-blue-600 hover:bg-blue-600 hover:text-white dark:bg-blue-500/20 dark:text-blue-400 dark:hover:bg-blue-600"><Edit className="w-4 h-4" /></button>
+                          <button onClick={() => handleDelete(u.id)} className="p-2 rounded-lg bg-rose-100 text-rose-600 hover:bg-rose-600 hover:text-white dark:bg-rose-500/20 dark:text-rose-400 dark:hover:bg-rose-600"><Trash2 className="w-4 h-4" /></button>
                         </div>
                       </td>
                     </tr>
