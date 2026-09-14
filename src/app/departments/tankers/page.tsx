@@ -14,11 +14,20 @@ import BranchMailbox from '@/components/BranchMailbox';
 const formatDateSafe = (date: any) => { if (!date) return '-'; const d = date.toDate ? date.toDate() : new Date(date); return isNaN(d.getTime()) ? '-' : d.toLocaleString('ar-IQ'); };
 
 function TankersContent() {
-  const { user, loading } = useAuth() as any;
+  const { user, profile, loading } = useAuth() as any;
   const router = useRouter();
   const searchParams = useSearchParams();
   const activeTab = searchParams.get('tab') || 'home'; // تم تغيير التبويب الافتراضي إلى home
   const theme = 'rose';
+
+  const dbUser = profile || user || {};
+  const canView = dbUser?.role === 'admin' || dbUser?.permissions?.['tankers_follow_up'] === 'view' || dbUser?.permissions?.['tankers_follow_up'] === 'edit';
+
+  const canViewTab = (key: string) => {
+    if (dbUser?.role === 'admin') return true;
+    const p = dbUser?.permissions?.[key];
+    return p === 'view' || p === 'edit';
+  };
 
   const [messages, setMessages] = useState<any[]>([]);
   const [newMessage, setNewMessage] = useState('');
@@ -112,17 +121,17 @@ function TankersContent() {
                      </a>
 
                      {/* بطاقة الدردشة */}
-                     <HomeCard id="chat" title="مجموعة المشرفين (الطلبات)" icon={<MessageSquare className="w-12 h-12 sm:w-14 sm:h-14 text-fuchsia-400"/>} bg="bg-fuchsia-500/20" borderC="border-fuchsia-500/50" badge="نشط الآن" badgeColor="fuchsia" />
+                     {canViewTab('tankers_chat') && <HomeCard id="chat" title="مجموعة المشرفين (الطلبات)" icon={<MessageSquare className="w-12 h-12 sm:w-14 sm:h-14 text-fuchsia-400"/>} bg="bg-fuchsia-500/20" borderC="border-fuchsia-500/50" badge="نشط الآن" badgeColor="fuchsia" />}
                      
                      {/* بطاقة التصحيحات */}
-                     <HomeCard id="corrections" title="طلبات تصحيح المواقع" icon={<AlertTriangle className="w-12 h-12 sm:w-14 sm:h-14 text-amber-400"/>} bg="bg-amber-500/20" borderC="border-amber-500/50" badge="نماذج تفاعلية" badgeColor="amber" />
+                     {canViewTab('tankers_corrections') && <HomeCard id="corrections" title="طلبات تصحيح المواقع" icon={<AlertTriangle className="w-12 h-12 sm:w-14 sm:h-14 text-amber-400"/>} bg="bg-amber-500/20" borderC="border-amber-500/50" badge="نماذج تفاعلية" badgeColor="amber" />}
 
                   </div>
                </div>
             )}
 
             {/* تبويب دردشة المشرفين */}
-            {activeTab === 'chat' && (
+            {activeTab === 'chat' && canViewTab('tankers_chat') && (
                <div className="flex flex-col h-[65vh] animate-in fade-in duration-300">
                   <div className="flex justify-between items-center mb-6 pb-4 border-b border-slate-200/50 dark:border-slate-700/50">
                      <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><MessageSquare className="w-5 h-5 text-rose-400"/> مجموعة المشرفين</h3>
@@ -156,8 +165,8 @@ function TankersContent() {
                </div>
             )}
 
-            {/* تبويب طلبات التصحيح */}
-            {activeTab === 'corrections' && (
+            {/* تبويب التصحيحات */}
+            {activeTab === 'corrections' && canViewTab('tankers_corrections') && (
                <div className="space-y-6 animate-in fade-in duration-300">
                   <div className="flex justify-between items-center mb-6 pb-4 border-b border-slate-200/50 dark:border-slate-700/50">
                      <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><AlertTriangle className="w-5 h-5 text-rose-400"/> طلبات تصحيح المواقع والمستندات</h3>

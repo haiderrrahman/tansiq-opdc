@@ -33,19 +33,76 @@ const PERMISSION_GROUPS = [
     ]
   },
   {
-    title: 'أقسام المتابعة',
+    title: 'أقسام المتابعة (الجنوبية وواسط)',
     permissions: [
-      { key: 'southern_follow_up', label: 'متابعة الجنوبية وواسط', shortLabel: 'الجنوبية وواسط' },
-      { key: 'middle_euphrates_follow_up', label: 'متابعة الفرات الأوسط', shortLabel: 'الفرات الأوسط' },
-      { key: 'central_follow_up', label: 'متابعة المركزية', shortLabel: 'المركزية' },
-      { key: 'western_follow_up', label: 'متابعة الغربية', shortLabel: 'الغربية' },
-      { key: 'tankers_follow_up', label: 'متابعة الحوضيات', shortLabel: 'الحوضيات' },
+      { key: 'southern_follow_up', label: 'الرئيسية (الجنوبية)', shortLabel: 'الرئيسية' },
+      { key: 'southern_admin', label: 'الإدارية والأمنية (الجنوبية)', shortLabel: 'الإدارية والأمنية' },
+      { key: 'southern_products', label: 'حركة المنتجات (الجنوبية)', shortLabel: 'حركة المنتجات' },
+      { key: 'southern_factories', label: 'المعامل والدوائر (الجنوبية)', shortLabel: 'المعامل والدوائر' },
+      { key: 'southern_stations', label: 'المحطات والمولدات (الجنوبية)', shortLabel: 'المحطات والمولدات' },
     ]
   },
   {
-    title: 'أقسام أخرى',
+    title: 'أقسام المتابعة (الفرات الأوسط)',
     permissions: [
-      { key: 'private_transport', label: 'النقل الأهلي', shortLabel: 'النقل الأهلي' },
+      { key: 'middle_euphrates_follow_up', label: 'الرئيسية (الفرات الأوسط)', shortLabel: 'الرئيسية' },
+      { key: 'middle_euphrates_admin', label: 'الإدارية والأمنية (الفرات الأوسط)', shortLabel: 'الإدارية والأمنية' },
+      { key: 'middle_euphrates_products', label: 'حركة المنتجات (الفرات الأوسط)', shortLabel: 'حركة المنتجات' },
+      { key: 'middle_euphrates_factories', label: 'المعامل والدوائر (الفرات الأوسط)', shortLabel: 'المعامل والدوائر' },
+      { key: 'middle_euphrates_stations', label: 'المحطات والمولدات (الفرات الأوسط)', shortLabel: 'المحطات والمولدات' },
+    ]
+  },
+  {
+    title: 'أقسام المتابعة (المركزية)',
+    permissions: [
+      { key: 'central_follow_up', label: 'الرئيسية (المركزية)', shortLabel: 'الرئيسية' },
+      { key: 'central_admin', label: 'الإدارية والأمنية (المركزية)', shortLabel: 'الإدارية والأمنية' },
+      { key: 'central_products', label: 'حركة المنتجات (المركزية)', shortLabel: 'حركة المنتجات' },
+      { key: 'central_factories', label: 'المعامل والدوائر (المركزية)', shortLabel: 'المعامل والدوائر' },
+      { key: 'central_stations', label: 'المحطات والمولدات (المركزية)', shortLabel: 'المحطات والمولدات' },
+    ]
+  },
+  {
+    title: 'أقسام المتابعة (الغربية)',
+    permissions: [
+      { key: 'western_follow_up', label: 'الرئيسية (الغربية)', shortLabel: 'الرئيسية' },
+      { key: 'western_admin', label: 'الإدارية والأمنية (الغربية)', shortLabel: 'الإدارية والأمنية' },
+      { key: 'western_products', label: 'حركة المنتجات (الغربية)', shortLabel: 'حركة المنتجات' },
+      { key: 'western_factories', label: 'المعامل والدوائر (الغربية)', shortLabel: 'المعامل والدوائر' },
+      { key: 'western_stations', label: 'المحطات والمولدات (الغربية)', shortLabel: 'المحطات والمولدات' },
+    ]
+  },
+  {
+    title: 'شعبة متابعة الحوضيات',
+    permissions: [
+      { key: 'tankers_follow_up', label: 'الرئيسية (الحوضيات)', shortLabel: 'الرئيسية' },
+      { key: 'tankers_chat', label: 'مجموعة المشرفين / الطلبات (الحوضيات)', shortLabel: 'مجموعة المشرفين / الطلبات' },
+      { key: 'tankers_corrections', label: 'طلبات تصحيح المواقع (الحوضيات)', shortLabel: 'طلبات تصحيح المواقع' },
+    ]
+  },
+  {
+    title: 'شعبة متابعة النقل الأهلي',
+    permissions: [
+      { key: 'private_transport', label: 'الرئيسية (النقل الأهلي)', shortLabel: 'الرئيسية' },
+      { key: 'private_transport_drivers', label: 'موقف السواق الأهليين', shortLabel: 'موقف السواق الأهليين' },
+      { key: 'private_transport_reliability', label: 'موقف اعتمادية الحوضيات', shortLabel: 'اعتمادية الحوضيات' },
+      { key: 'private_transport_accreditation_stations', label: 'اعتمادية المحطات الأهلية', shortLabel: 'اعتمادية المحطات الأهلية' },
+      { key: 'private_transport_ban_lift', label: 'المنع ورفع المنع', shortLabel: 'المنع ورفع المنع' },
+      { key: 'private_transport_tanker_reports', label: 'الحوادث والمعوقات', shortLabel: 'الحوادث والمعوقات' },
+      { key: 'private_transport_admin_communications', label: 'المخاطبات الإدارية', shortLabel: 'المخاطبات الإدارية' },
+    ]
+  },
+  {
+    title: 'عقود الشركات الناقلة الأهلية',
+    permissions: [
+      { key: 'contracts_home', label: 'الرئيسية (عقود الشركات)', shortLabel: 'الرئيسية' },
+      { key: 'contracts_contracts', label: 'ملفات العقود', shortLabel: 'ملفات العقود' },
+      { key: 'contracts_companies', label: 'الشركات الناقلة', shortLabel: 'الشركات الناقلة' },
+    ]
+  },
+  {
+    title: 'وحدة تقييم الأداء',
+    permissions: [
       { key: 'performance_spss', label: 'وحدة تقييم الأداء SPSS', shortLabel: 'تقييم الأداء SPSS' },
     ]
   }

@@ -31,8 +31,15 @@ function ContractsContent() {
     return () => { u1(); u2(); };
   }, [user]);
 
-  const isAdmin = profile?.role === 'admin' || profile?.uid === 'master';
-  const canEdit = isAdmin || profile?.permissions?.transport_contracts === 'edit';
+  const dbUser = profile || user || {};
+  const isAdmin = dbUser?.role === 'admin' || dbUser?.uid === 'master';
+  const canEdit = isAdmin || dbUser?.permissions?.['contracts_contracts'] === 'edit'; // Using generic edit check for now, can be specific later
+
+  const canViewTab = (key: string) => {
+    if (isAdmin) return true;
+    const p = dbUser?.permissions?.[key];
+    return p === 'view' || p === 'edit';
+  };
   if (loading || !user) return null;
 
   const addContract = async (e: any) => {
@@ -58,11 +65,11 @@ function ContractsContent() {
     <div className="flex items-center gap-4 relative z-10"><div className="h-14 w-14 rounded-2xl bg-purple-500/20 border border-purple-500/50 flex items-center justify-center"><FileSignature className="w-7 h-7 text-purple-400" /></div><div><h2 className="text-3xl font-black text-slate-800 dark:text-white drop-shadow-md">شعبة متابعة عقود الشركات الناقلة الأهلية</h2><p className="text-sm font-bold text-slate-500 dark:text-slate-400 mt-1">متابعة الشركات، العقود، تواريخ النفاذ والانتهاء، والملاحظات.</p></div></div>
     <div className={`${card} p-6 sm:p-8 relative z-10 min-h-[60vh]`}>
       {activeTab === 'home' && <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <HomeCard href="/departments/contracts?tab=contracts" icon={<FileSignature className="w-10 h-10 text-purple-400"/>} title="ملفات العقود" desc="إضافة ومتابعة عقود الشركات الناقلة الأهلية وتواريخها وحالتها." />
-        <HomeCard href="/departments/contracts?tab=companies" icon={<Truck className="w-10 h-10 text-amber-400"/>} title="الشركات الناقلة" desc="قاعدة بيانات الشركات، المحافظات، عدد العجلات، ومعلومات الاتصال." />
+        {canViewTab('contracts_contracts') && <HomeCard href="/departments/contracts?tab=contracts" icon={<FileSignature className="w-10 h-10 text-purple-400"/>} title="ملفات العقود" desc="إضافة ومتابعة عقود الشركات الناقلة الأهلية وتواريخها وحالتها." />}
+        {canViewTab('contracts_companies') && <HomeCard href="/departments/contracts?tab=companies" icon={<Truck className="w-10 h-10 text-amber-400"/>} title="الشركات الناقلة" desc="قاعدة بيانات الشركات، المحافظات، عدد العجلات، ومعلومات الاتصال." />}
         <div className="p-5 rounded-2xl bg-white/50 dark:bg-[#0a0f1c]/50 border border-slate-200/50 dark:border-slate-700/50"><p className="text-slate-500 dark:text-slate-400 font-bold text-sm">العقود النافذة</p><p className="text-5xl font-black text-purple-400 mt-4">{contracts.filter(c=>c.status==='نافذ').length}</p><p className="mt-2 text-sm font-bold text-slate-600 dark:text-slate-300">من أصل {contracts.length} عقد</p></div>
       </div>}
-      {activeTab === 'contracts' && <div className="space-y-6"><div className="border-b border-slate-200/50 dark:border-slate-700/50 pb-4"><h3 className="text-xl font-black flex items-center gap-2"><FileSignature className="w-5 h-5 text-purple-400"/> ملفات العقود</h3></div>
+      {activeTab === 'contracts' && canViewTab('contracts_contracts') && <div className="space-y-6"><div className="border-b border-slate-200/50 dark:border-slate-700/50 pb-4"><h3 className="text-xl font-black flex items-center gap-2"><FileSignature className="w-5 h-5 text-purple-400"/> ملفات العقود</h3></div>
         {canEdit && <form onSubmit={addContract} className="grid grid-cols-1 md:grid-cols-4 gap-3 bg-white/40 dark:bg-[#0a0f1c]/40 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
           <input name="companyName" required placeholder="اسم الشركة الناقلة" className={input}/><input name="contractNo" required placeholder="رقم العقد" className={input}/><input name="contractSubject" placeholder="موضوع العقد" className={input}/><input name="governorate" placeholder="المحافظة" className={input}/>
           <input name="startDate" type="date" required className={input}/><input name="endDate" type="date" required className={input}/><input name="vehiclesCount" type="number" placeholder="عدد العجلات" className={input}/><input name="contractValue" type="number" placeholder="قيمة العقد" className={input}/>
@@ -70,7 +77,7 @@ function ContractsContent() {
         </form>}
         <DataTable rows={contracts} columns={[['companyName','الشركة'],['contractNo','رقم العقد'],['contractSubject','الموضوع'],['governorate','المحافظة'],['startDate','البداية'],['endDate','النهاية'],['vehiclesCount','العجلات'],['contractValue','القيمة'],['status','الحالة'],['notes','ملاحظات']]} collectionName="private_transport_contracts" canEdit={canEdit}/>
       </div>}
-      {activeTab === 'companies' && <div className="space-y-6"><div className="border-b border-slate-200/50 dark:border-slate-700/50 pb-4"><h3 className="text-xl font-black flex items-center gap-2"><Building2 className="w-5 h-5 text-amber-400"/> الشركات الناقلة</h3></div>
+      {activeTab === 'companies' && canViewTab('contracts_companies') && <div className="space-y-6"><div className="border-b border-slate-200/50 dark:border-slate-700/50 pb-4"><h3 className="text-xl font-black flex items-center gap-2"><Building2 className="w-5 h-5 text-amber-400"/> الشركات الناقلة</h3></div>
         {canEdit && <form onSubmit={addCompany} className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-white/40 dark:bg-[#0a0f1c]/40 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
           <input name="companyName" required placeholder="اسم الشركة" className={input}/><input name="ownerName" placeholder="اسم المدير / المخول" className={input}/><input name="phone" placeholder="رقم الهاتف" className={input}/><input name="governorate" placeholder="المحافظة" className={input}/><input name="vehiclesCount" type="number" placeholder="عدد العجلات" className={input}/><input name="notes" placeholder="ملاحظات" className={input}/><button className="md:col-span-3 rounded-xl bg-amber-600 text-white font-black py-2 flex items-center justify-center gap-2"><Plus className="w-4 h-4"/> حفظ الشركة</button>
         </form>}

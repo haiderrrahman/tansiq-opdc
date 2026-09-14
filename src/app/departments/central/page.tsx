@@ -40,6 +40,12 @@ function CentralContent() {
   const dbUser = profile || user || {};
   const canView = dbUser?.role === 'admin' || dbUser?.permissions?.[PERMISSION_KEY] === 'view' || dbUser?.permissions?.[PERMISSION_KEY] === 'edit';
 
+  const canViewTab = (key: string) => {
+    if (dbUser?.role === 'admin') return true;
+    const p = dbUser?.permissions?.[key];
+    return p === 'view' || p === 'edit';
+  };
+
   const handleDownloadAllEmpty = () => {
     exportAllEmptyReportsXlsx('الشعبة المركزية', BRANCH_REPORTS, DEPARTMENTS).catch(e => {
       console.error(e);
@@ -65,23 +71,23 @@ function CentralContent() {
 
         {activeTab === 'home' && <div className={`rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60`}>
           {canView ? <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 justify-center items-stretch">
-            <HomeCard href="/departments/central?tab=admin" theme={theme} title="الإدارة والأمن" desc="اللجان، الجولات، الكوادر" icon={<ShieldCheck className="w-12 h-12"/>} />
-            <HomeCard href="/departments/central?tab=products" theme={theme} title="حركة المنتجات" desc="الزيوت، الغاز، POS، النقل" icon={<Droplet className="w-12 h-12"/>} />
-            <HomeCard href="/departments/central?tab=factories" theme={theme} title="المعامل ودوائر الدولة" desc="المجهز للمعامل" icon={<Factory className="w-12 h-12"/>} />
-            <HomeCard href="/departments/central?tab=stations" theme={theme} title="المحطات والمولدات" desc="موقف تجهيز محطات الوقود" icon={<Zap className="w-12 h-12"/>} />
+            {canViewTab('central_admin') && <HomeCard href="/departments/central?tab=admin" theme={theme} title="الإدارة والأمن" desc="اللجان، الجولات، الكوادر" icon={<ShieldCheck className="w-12 h-12"/>} />}
+            {canViewTab('central_products') && <HomeCard href="/departments/central?tab=products" theme={theme} title="حركة المنتجات" desc="الزيوت، الغاز، POS، النقل" icon={<Droplet className="w-12 h-12"/>} />}
+            {canViewTab('central_factories') && <HomeCard href="/departments/central?tab=factories" theme={theme} title="المعامل ودوائر الدولة" desc="المجهز للمعامل" icon={<Factory className="w-12 h-12"/>} />}
+            {canViewTab('central_stations') && <HomeCard href="/departments/central?tab=stations" theme={theme} title="المحطات والمولدات" desc="موقف تجهيز محطات الوقود" icon={<Zap className="w-12 h-12"/>} />}
           </div> : <div className="text-center text-slate-400 font-black p-10">لا توجد صلاحية لعرض هذه الشعبة</div>}
         </div>}
 
         {activeTab === 'home' && canView && (
            <div className="mt-8">
-               <BranchMailbox departmentName="المتابعة المركزية" theme={theme} />
+               <BranchMailbox departmentName="متابعة المركزية" theme={theme} />
            </div>
         )}
 
-        {activeTab === 'admin' && <Panel theme={theme}><AdminSecurity dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey={PERMISSION_KEY} collectionPrefix={COLLECTION_PREFIX} /></Panel>}
-        {activeTab === 'products' && <Panel theme={theme}><ProductsMovement dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey={PERMISSION_KEY} collectionPrefix={COLLECTION_PREFIX} /></Panel>}
-        {activeTab === 'factories' && <Panel theme={theme}><FactoriesDepts dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey={PERMISSION_KEY} collectionPrefix={COLLECTION_PREFIX} /></Panel>}
-        {activeTab === 'stations' && <Panel theme={theme}><StationsGenerators dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey={PERMISSION_KEY} collectionPrefix={COLLECTION_PREFIX} /></Panel>}
+        {activeTab === 'admin' && canViewTab('central_admin') && <Panel theme={theme}><AdminSecurity dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="central_admin" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
+        {activeTab === 'products' && canViewTab('central_products') && <Panel theme={theme}><ProductsMovement dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="central_products" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
+        {activeTab === 'factories' && canViewTab('central_factories') && <Panel theme={theme}><FactoriesDepts dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="central_factories" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
+        {activeTab === 'stations' && canViewTab('central_stations') && <Panel theme={theme}><StationsGenerators dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="central_stations" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
       </div>
     </DashboardLayout>
   );
