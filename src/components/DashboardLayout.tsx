@@ -108,7 +108,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
   // ===== INBOX LOGIC =====
   const [inboxMail, setInboxMail] = useState<any[]>([]);
+  const [notifications, setNotifications] = useState<any[]>([]);
   const [showInbox, setShowInbox] = useState(false);
+  const [showNotifications, setShowNotifications] = useState(false);
   const [viewMailDetails, setViewMailDetails] = useState<any>(null);
 
   useEffect(() => {
@@ -140,6 +142,46 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 });
             });
             setInboxMail(incomingForMe);
+
+            // Generate Notifications
+            const notifs = [];
+            
+            if (incomingForMe.length > 0) {
+                notifs.push({
+                    id: 'mail',
+                    type: 'mail',
+                    title: 'بريد جديد',
+                    message: `لديك (${incomingForMe.length}) بريد محول إلى شعبتك بانتظار الإجراء.`,
+                });
+            }
+
+            const today = new Date();
+            const dayOfWeek = today.getDay(); // 0 = Sunday, 1 = Monday, 2 = Tuesday, 3 = Wednesday, 4 = Thursday, 5 = Friday, 6 = Saturday
+            const dayOfMonth = today.getDate();
+
+            if (dayOfWeek === 3 || dayOfWeek === 4) { // Wednesday or Thursday
+                userDepts.forEach(dept => {
+                    notifs.push({
+                        id: `weekly_${dept}`,
+                        type: 'weekly',
+                        title: 'تذكير: الموقف الأسبوعي',
+                        message: `حان موعد إعداد وتسليم الموقف الأسبوعي لـ (${dept}). يرجى رفعه لتجنب التأخير.`,
+                    });
+                });
+            }
+
+            if (dayOfMonth >= 25) { // 25th to end of month
+                userDepts.forEach(dept => {
+                    notifs.push({
+                        id: `monthly_${dept}`,
+                        type: 'monthly',
+                        title: 'تذكير: الموقف الشهري',
+                        message: `يرجى إكمال الموقف الشهري لـ (${dept}) بأقرب وقت.`,
+                    });
+                });
+            }
+
+            setNotifications(notifs);
         });
         return () => unsub();
     } catch (e) {}
@@ -407,9 +449,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               <button onClick={toggleTheme} className={`p-2.5 rounded-full transition-all flex items-center justify-center border shadow-sm bg-white border-slate-200 text-indigo-500 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-amber-400 dark:hover:bg-slate-700`}>
                   {theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
               </button>
-              <button onClick={() => setShowInbox(true)} className={`relative p-2.5 rounded-full transition-all flex items-center justify-center border shadow-sm bg-white border-slate-200 text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-cyan-400 dark:hover:bg-slate-700`}>
+              <button onClick={() => setShowNotifications(true)} className={`relative p-2.5 rounded-full transition-all flex items-center justify-center border shadow-sm bg-white border-slate-200 text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-cyan-400 dark:hover:bg-slate-700`}>
                   <Bell className="w-5 h-5" />
-                  {inboxMail.length > 0 && <span className="absolute -top-1 -right-1 bg-rose-500 text-white text-[10px] font-black w-5 h-5 flex items-center justify-center rounded-full animate-bounce">{inboxMail.length}</span>}
+                  {notifications.length > 0 && <span className="absolute -top-1 -right-1 bg-rose-500 text-white text-[10px] font-black w-5 h-5 flex items-center justify-center rounded-full animate-bounce">{notifications.length}</span>}
               </button>
               <div onClick={() => setShowProfileModal(true)} className={`flex items-center gap-2 p-1 pl-3 rounded-full border shadow-sm cursor-pointer transition-colors group bg-slate-50 border-slate-200 hover:bg-slate-100 dark:bg-[#0a0f1c]/60 dark:border-slate-600/60 dark:hover:bg-slate-800`}>
                  <div className={`h-9 w-9 rounded-full border-2 shadow-sm flex items-center justify-center overflow-hidden border-cyan-600 bg-white dark:border-cyan-500 dark:bg-slate-800`}>
@@ -442,6 +484,44 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       </div>
 
       <AnimatePresence>
+         {showNotifications && (
+            <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95">
+               <div className={`w-full max-w-lg max-h-[85vh] rounded-[2.5rem] shadow-2xl overflow-hidden border flex flex-col bg-slate-100/95 backdrop-blur-2xl border-slate-200 dark:bg-[#0a0f1c]/95 dark:border-slate-700`}>
+                  <div className={`px-6 py-4 border-b flex justify-between items-center border-slate-200 dark:border-slate-800 bg-white/50 dark:bg-slate-900/50`}>
+                     <h3 className={`text-xl font-black flex items-center gap-2 text-slate-800 dark:text-white`}><Bell className={`w-5 h-5 text-amber-500`}/> الإشعارات</h3>
+                     <button onClick={() => setShowNotifications(false)} className={`p-2 rounded-xl transition-colors hover:bg-rose-500/10 text-slate-500 hover:text-rose-500 dark:hover:bg-slate-800 dark:text-slate-400 dark:hover:text-rose-400`}><X className="h-5 w-5" /></button>
+                  </div>
+                  <div className="p-5 overflow-y-auto custom-scrollbar flex-1 space-y-3">
+                     {notifications.length === 0 ? (
+                        <div className="py-12 flex flex-col items-center justify-center gap-4">
+                            <div className="w-16 h-16 rounded-full bg-slate-200/50 dark:bg-slate-800/50 flex items-center justify-center"><Bell className="w-8 h-8 text-slate-400" /></div>
+                            <p className="font-bold text-slate-500 dark:text-slate-400 text-sm">لا توجد إشعارات حالياً.</p>
+                        </div>
+                     ) : (
+                         notifications.map((n, idx) => (
+                             <div key={idx} onClick={() => { 
+                                 setShowNotifications(false); 
+                                 if (n.type === 'mail') setShowInbox(true); 
+                             }} className={`p-4 rounded-2xl border shadow-sm flex items-start gap-4 transition-all cursor-pointer relative overflow-hidden group ${n.type === 'mail' ? 'bg-white border-rose-200/50 hover:bg-rose-50/50 dark:bg-slate-900 dark:border-rose-900/30 dark:hover:bg-slate-800' : n.type === 'weekly' ? 'bg-white border-indigo-200/50 hover:bg-indigo-50/50 dark:bg-slate-900 dark:border-indigo-900/30 dark:hover:bg-slate-800' : 'bg-white border-emerald-200/50 hover:bg-emerald-50/50 dark:bg-slate-900 dark:border-emerald-900/30 dark:hover:bg-slate-800'}`}>
+                                 <div className={`absolute top-0 right-0 w-1 h-full ${n.type === 'mail' ? 'bg-rose-500' : n.type === 'weekly' ? 'bg-indigo-500' : 'bg-emerald-500'}`}></div>
+                                 <div className={`p-3 rounded-full flex-shrink-0 z-10 ${n.type === 'mail' ? 'bg-rose-100/50 text-rose-500 dark:bg-rose-500/20 dark:text-rose-400' : n.type === 'weekly' ? 'bg-indigo-100/50 text-indigo-500 dark:bg-indigo-500/20 dark:text-indigo-400' : 'bg-emerald-100/50 text-emerald-500 dark:bg-emerald-500/20 dark:text-emerald-400'}`}>
+                                     {n.type === 'mail' ? <Mail className="w-6 h-6"/> : n.type === 'weekly' ? <FileText className="w-6 h-6"/> : <BarChart3 className="w-6 h-6"/>}
+                                 </div>
+                                 <div className="z-10 flex-1">
+                                     <h4 className={`font-black text-sm mb-1.5 ${n.type === 'mail' ? 'text-rose-700 dark:text-rose-300' : n.type === 'weekly' ? 'text-indigo-700 dark:text-indigo-300' : 'text-emerald-700 dark:text-emerald-300'}`}>{n.title}</h4>
+                                     <p className="text-xs font-bold text-slate-600 dark:text-slate-400 leading-relaxed">{n.message}</p>
+                                 </div>
+                                 <div className="absolute left-4 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                     <ArrowRight className={`w-4 h-4 ${n.type === 'mail' ? 'text-rose-400' : n.type === 'weekly' ? 'text-indigo-400' : 'text-emerald-400'}`} />
+                                 </div>
+                             </div>
+                         ))
+                     )}
+                  </div>
+               </div>
+            </div>
+         )}
+
          {showInbox && (
             <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95">
                <div className={`w-full max-w-4xl max-h-[90vh] rounded-[2.5rem] shadow-2xl overflow-hidden border flex flex-col bg-white/95 backdrop-blur-2xl border-slate-200 dark:bg-slate-900/95 dark:border-slate-700`}>
