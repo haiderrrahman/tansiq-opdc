@@ -7,12 +7,13 @@ import DashboardLayout from '@/components/DashboardLayout';
 import BranchMailbox from '@/components/BranchMailbox';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, addDoc, serverTimestamp, query, orderBy, deleteDoc, doc, updateDoc } from 'firebase/firestore';
-import { Cpu, BookOpen, Megaphone, PenTool, Mail, ClipboardList, Plus, X, Search, Clock, FileText, Trash2, Send, Eye, Download, CheckCircle } from 'lucide-react';
+import { Cpu, BookOpen, Megaphone, PenTool, Mail, ClipboardList, Plus, X, Search, Clock, FileText, Trash2, Send, Eye, Download, CheckCircle, QrCode, MessageSquare } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import Link from 'next/link';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 import MailTrackingTab from './components/MailTrackingTab';
+import { QRCodeSVG } from 'qrcode.react';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 const formatDateSafe = (date: any) => { if (!date) return '-'; const d = date.toDate ? date.toDate() : new Date(date); return isNaN(d.getTime()) ? '-' : d.toLocaleString('ar-IQ'); };
@@ -694,6 +695,8 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
     const [startDate, setStartDate] = useState('');
     const [endDate, setEndDate] = useState('');
     const [isExporting, setIsExporting] = useState(false);
+    const [viewQR, setViewQR] = useState<any>(null);
+    const [viewNotes, setViewNotes] = useState<any>(null);
 
     const filteredInquiries = inquiries.filter(item => {
         if (statusFilter !== 'all' && item.actionTaken !== statusFilter) return false;
@@ -799,7 +802,12 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
                             <td className="p-4 text-indigo-500" dir="ltr">{m.date}</td>
                             <td className="p-4"><span className={`px-2 py-1 rounded-md text-[10px] ${m.actionTaken === 'نعم' ? 'bg-emerald-500/20 text-emerald-500' : 'bg-rose-500/20 text-rose-500'}`}>{m.actionTaken}</span></td>
                             <td className="p-4 max-w-[200px] truncate" title={m.notes}>{m.notes || '-'}</td>
-                            {!isExporting && <td className="p-4 text-center" data-html2canvas-ignore="true">
+                            {!isExporting && <td className="p-4 flex items-center justify-center gap-2" data-html2canvas-ignore="true">
+                                <button onClick={() => setViewQR(m)} className="p-2 bg-indigo-500/20 text-indigo-400 rounded-xl hover:bg-indigo-600 hover:text-white" title="توليد QR Code"><QrCode className="w-4 h-4"/></button>
+                                <button onClick={() => setViewNotes(m)} className="p-2 bg-amber-500/20 text-amber-500 rounded-xl hover:bg-amber-600 hover:text-white relative" title="الملاحظات الخارجية">
+                                    <MessageSquare className="w-4 h-4"/>
+                                    {m.externalNotes && m.externalNotes.length > 0 && <span className="absolute -top-1 -right-1 flex h-3 w-3"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span><span className="relative inline-flex rounded-full h-3 w-3 bg-rose-500"></span></span>}
+                                </button>
                                 <button onClick={() => onDelete(m.id)} className="p-2 bg-rose-500/20 text-rose-400 rounded-xl hover:bg-rose-600 hover:text-white" title="حذف"><Trash2 className="w-4 h-4"/></button>
                             </td>}
                         </tr>
@@ -807,6 +815,53 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
                 </tbody>
                 </table>
             </div>
+
+            <AnimatePresence>
+                {viewQR && (
+                    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95">
+                        <div className="bg-slate-50/90 dark:bg-slate-800/90 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-sm overflow-hidden border border-slate-300/60 dark:border-slate-600/60">
+                            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40">
+                                <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2"><QrCode className="w-5 h-5 text-indigo-500"/> QR Code للمراجع</h3>
+                                <button onClick={() => setViewQR(null)} className="text-slate-500 hover:text-rose-400 p-2 hover:bg-slate-700 rounded-xl transition-all"><X className="w-5 h-5" /></button>
+                            </div>
+                            <div className="p-6 flex flex-col items-center justify-center space-y-4">
+                                <p className="text-sm font-bold text-slate-600 dark:text-slate-300 text-center">قم بمسح الرمز التالي بواسطة الهاتف لتتبع المعاملة وإضافة ملاحظات خارجية.</p>
+                                <div className="bg-white p-4 rounded-2xl shadow-lg border border-slate-200">
+                                    <QRCodeSVG value={`${window.location.origin}/track/${viewQR.id}`} size={200} level="H" />
+                                </div>
+                                <p className="text-xs font-black text-slate-500 dark:text-slate-400 text-center w-full break-all" dir="ltr">{`${window.location.origin}/track/${viewQR.id}`}</p>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {viewNotes && (
+                    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95">
+                        <div className="bg-slate-50/90 dark:bg-slate-800/90 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-lg overflow-hidden border border-slate-300/60 dark:border-slate-600/60">
+                            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40">
+                                <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2"><MessageSquare className="w-5 h-5 text-amber-500"/> الملاحظات الخارجية</h3>
+                                <button onClick={() => setViewNotes(null)} className="text-slate-500 hover:text-rose-400 p-2 hover:bg-slate-700 rounded-xl transition-all"><X className="w-5 h-5" /></button>
+                            </div>
+                            <div className="p-6 space-y-4 max-h-[60vh] overflow-y-auto custom-scrollbar">
+                                {!viewNotes.externalNotes || viewNotes.externalNotes.length === 0 ? (
+                                    <div className="text-center p-6 bg-slate-100/50 dark:bg-slate-900/50 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700">
+                                        <p className="text-sm font-bold text-slate-500 dark:text-slate-400">لا توجد ملاحظات خارجية حتى الآن لهذه المعاملة.</p>
+                                    </div>
+                                ) : (
+                                    viewNotes.externalNotes.map((note: any, index: number) => (
+                                        <div key={index} className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm relative">
+                                            <p className="text-sm font-bold text-slate-700 dark:text-slate-200 leading-relaxed pr-2">{note.text}</p>
+                                            <div className="mt-2 text-left">
+                                                <span className="text-[10px] font-black text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded-lg" dir="ltr">{new Date(note.timestamp).toLocaleString('ar-IQ')}</span>
+                                            </div>
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                )}
+            </AnimatePresence>
         </div>
     );
 }
