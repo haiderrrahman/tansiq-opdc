@@ -131,7 +131,7 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
       </div>
       <div className="overflow-x-auto custom-scrollbar bg-white/80 dark:bg-[#0a0f1c]/80 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-2xl">
          <table className="w-full text-right text-sm min-w-[1200px]">
-            <thead><tr className={`bg-white dark:bg-slate-900 text-${colorTheme}-400`}>
+            <thead><tr className={`bg-white dark:bg-slate-900 text-${colorTheme}-700 dark:text-${colorTheme}-400`}>
                <th className="p-3 border border-slate-200 dark:border-slate-700">الجهة / القسم</th>
                <th className="p-3 border border-slate-200 dark:border-slate-700">رقم وتاريخ الكتاب</th>
                <th className="p-3 border border-slate-200 dark:border-slate-700 w-1/4">الموضوع</th>

@@ -379,14 +379,14 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       {!!totals.length && <div className="grid grid-cols-2 md:grid-cols-4 gap-3 no-print">{totals.slice(0,8).map((t) => <div key={t.key} className="rounded-2xl bg-white/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 p-4"><p className="text-xs font-bold text-slate-500 dark:text-slate-400">{t.label}</p><p className="text-2xl font-black text-cyan-300 mt-1">{t.value.toLocaleString()}</p></div>)}</div>}
 
       <div className="bg-white/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-[2rem] overflow-hidden shadow-xl">
-        <div className="p-5 text-center border-b border-slate-200 dark:border-slate-700"><h2 className="text-2xl font-black text-slate-800 dark:text-white leading-10">{officialReportTitle}</h2><p className="font-bold text-cyan-300 mt-2">{divisionLabel} — {periodLabel}</p></div>
+        <div className="p-5 text-center border-b border-slate-200 dark:border-slate-700"><h2 className="text-2xl font-black text-slate-800 dark:text-white leading-10">{officialReportTitle}</h2><p className="font-bold text-cyan-700 dark:text-cyan-300 mt-2">{divisionLabel} — {periodLabel}</p></div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1100px] text-center text-sm">
-            <thead><tr className="bg-slate-50 dark:bg-slate-800 text-cyan-300"><th className="border border-slate-200 dark:border-slate-700 p-3">ت</th>{fields.map((f) => <th key={f.name} className="border border-slate-200 dark:border-slate-700 p-3">{f.label}</th>)}{canEdit && <th className="border border-slate-200 dark:border-slate-700 p-3 no-print">إجراءات</th>}</tr></thead>
+            <thead><tr className="bg-slate-50 dark:bg-slate-800 text-cyan-700 dark:text-cyan-300"><th className="border border-slate-200 dark:border-slate-700 p-3">ت</th>{fields.map((f) => <th key={f.name} className="border border-slate-200 dark:border-slate-700 p-3">{f.label}</th>)}{canEdit && <th className="border border-slate-200 dark:border-slate-700 p-3 no-print">إجراءات</th>}</tr></thead>
             <tbody>
               {(() => {
                 if (rows.length === 0) {
-                  return <tr><td colSpan={fields.length + (canEdit ? 2 : 1)} className="p-8 text-slate-400 font-bold">لا توجد بيانات للفترة المختارة</td></tr>;
+                  return <tr><td colSpan={fields.length + (canEdit ? 2 : 1)} className="p-8 text-slate-500 dark:text-slate-400 font-bold">لا توجد بيانات للفترة المختارة</td></tr>;
                 }
 
                 // If not weekly quantities, group by branch using rowSpan for the 'branch' column

@@ -117,7 +117,7 @@ export default function GeneratorsTab({ dbUser }: any) {
 
       <div className="overflow-x-auto custom-scrollbar bg-white/80 dark:bg-[#0a0f1c]/80 rounded-[2rem] border border-slate-300/60 dark:border-slate-600/60 shadow-2xl">
          <table className="w-full text-center text-sm min-w-[1000px]">
-            <thead><tr className="bg-white dark:bg-slate-900 text-emerald-400">
+            <thead><tr className="bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400">
                <th className="p-3 border border-slate-200 dark:border-slate-700">المحافظة / الفرع</th>
                <th className="p-3 border border-slate-200 dark:border-slate-700">المسجلة</th>
                <th className="p-3 border border-slate-200 dark:border-slate-700">المجهزة</th>

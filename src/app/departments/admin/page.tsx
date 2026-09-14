@@ -235,7 +235,7 @@ function AdminContent() {
           </div>
           <div className="overflow-x-auto custom-scrollbar bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-2xl">
               <table className="w-full text-right text-sm">
-              <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-rose-400">
+              <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-rose-700 dark:text-rose-400">
                   <tr>
                       <th className="p-4 font-black">النوع</th>
                       <th className="p-4 font-black">الجهة</th>
@@ -356,7 +356,7 @@ function AdminContent() {
                           </div>
                           <div className="overflow-x-auto custom-scrollbar bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl">
                              <table className="w-full text-right text-sm">
-                                <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-amber-400"><tr><th className="p-4 font-black">العنوان</th><th className="p-4 font-black">الجهة المصدرة</th><th className="p-4 font-black text-center">إدارة</th></tr></thead>
+                                <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-amber-700 dark:text-amber-400"><tr><th className="p-4 font-black">العنوان</th><th className="p-4 font-black">الجهة المصدرة</th><th className="p-4 font-black text-center">إدارة</th></tr></thead>
                                 <tbody className="text-slate-200 font-bold divide-y divide-slate-700/50">
                                    {circulars.map((circ, i) => (
                                       <tr key={i} className="hover:bg-slate-50/50 dark:bg-slate-800/50">
@@ -814,7 +814,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
                     </p>
                 </div>
                 <table className="w-full text-right text-sm">
-                <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-indigo-400"><tr><th className="p-4 font-black">الاسم</th><th className="p-4 font-black">الجهة</th><th className="p-4 font-black">تاريخ المراجعة</th><th className="p-4 font-black">الإجراء</th><th className="p-4 font-black">ملاحظات</th>{!isExporting && <th className="p-4 font-black text-center" data-html2canvas-ignore="true">إدارة</th>}</tr></thead>
+                <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-indigo-700 dark:text-indigo-400"><tr><th className="p-4 font-black">الاسم</th><th className="p-4 font-black">الجهة</th><th className="p-4 font-black">تاريخ المراجعة</th><th className="p-4 font-black">الإجراء</th><th className="p-4 font-black">ملاحظات</th>{!isExporting && <th className="p-4 font-black text-center" data-html2canvas-ignore="true">إدارة</th>}</tr></thead>
                 <tbody className="text-slate-600 dark:text-slate-200 font-bold divide-y divide-slate-200 dark:divide-slate-700/50">
                     {filteredInquiries.length === 0 ? (
                         <tr><td colSpan={6} className="p-8 text-center text-slate-400">لا توجد سجلات مطابقة.</td></tr>
@@ -971,7 +971,7 @@ function MailTrackingDashboard({ mail }: { mail: any[] }) {
 
             <div className="overflow-x-auto custom-scrollbar bg-white dark:bg-[#0a0f1c] rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl p-4">
                 <table className="w-full text-right text-sm">
-                    <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-indigo-400">
+                    <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-indigo-700 dark:text-indigo-400">
                         <tr>
                             <th className="p-4 font-black">رقم وتاريخ الكتاب</th>
                             <th className="p-4 font-black">الجهة / الموضوع</th>
