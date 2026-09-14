@@ -9,34 +9,49 @@ import { collection, onSnapshot, doc, updateDoc, setDoc, deleteDoc, serverTimest
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle } from 'lucide-react';
 
-const ALL_PERMISSIONS = [
-  // --- أقسام المتابعة الرئيسية ---
-  { key: 'southern_follow_up', label: 'متابعة الجنوبية وواسط' },
-  { key: 'middle_euphrates_follow_up', label: 'متابعة الفرات الأوسط' },
-  { key: 'central_follow_up', label: 'متابعة المركزية' },
-  { key: 'western_follow_up', label: 'متابعة الغربية' },
-  
-  // --- الشعبة اللوجستية وتفرعاتها ---
-  { key: 'archive', label: 'الصادر والوارد (الشعبة اللوجستية)' },
-  { key: 'committees', label: 'إدارة اللجان (الشعبة اللوجستية)' },
-  { key: 'generators', label: 'المولدات السكنية (الشعبة اللوجستية)' },
-  { key: 'minister', label: 'تقارير السيد الوزير (الشعبة اللوجستية)' },
-  { key: 'deputy', label: 'تقارير السيد الوكيل (الشعبة اللوجستية)' },
-  
-  // --- أقسام أخرى ---
-  { key: 'private_transport', label: 'النقل الأهلي' },
-  { key: 'performance_spss', label: 'وحدة تقييم الأداء SPSS' },
-  { key: 'tankers_follow_up', label: 'شعبة متابعة الحوضيات' },
-
-  // --- شعبة الإدارة والحاسبة ---
-  { key: 'admin_and_it', label: 'الادارة والحاسبة' },
-  { key: 'admin_instructions', label: 'التعليمات والتعاميم (الادارة)' },
-  { key: 'admin_forms', label: 'ملء المعلومات (الادارة)' },
-  { key: 'admin_stationery', label: 'القرطاسية (الادارة)' },
-  { key: 'admin_incoming_mail', label: 'البريد الوارد (الادارة)' },
-  { key: 'admin_outgoing_mail', label: 'البريد الصادر (الادارة)' },
-  { key: 'admin_inquiries', label: 'الاستعلامات (الادارة)' },
+const PERMISSION_GROUPS = [
+  {
+    title: 'شعبة الإدارة والحاسبة',
+    permissions: [
+      { key: 'admin_and_it', label: 'الرئيسية (الإدارة والحاسبة)', shortLabel: 'الرئيسية' },
+      { key: 'admin_incoming_mail', label: 'البريد الوارد (الإدارة)', shortLabel: 'البريد الوارد' },
+      { key: 'admin_outgoing_mail', label: 'البريد الصادر (الإدارة)', shortLabel: 'البريد الصادر' },
+      { key: 'admin_inquiries', label: 'الاستعلامات (الإدارة)', shortLabel: 'الاستعلامات' },
+      { key: 'admin_instructions', label: 'التعليمات والتعاميم (الإدارة)', shortLabel: 'التعليمات والتعاميم' },
+      { key: 'admin_forms', label: 'ملء المعلومات (الإدارة)', shortLabel: 'ملء المعلومات' },
+      { key: 'admin_stationery', label: 'القرطاسية (الإدارة)', shortLabel: 'القرطاسية' },
+    ]
+  },
+  {
+    title: 'الشعبة اللوجستية',
+    permissions: [
+      { key: 'archive', label: 'الصادر والوارد (الشعبة اللوجستية)', shortLabel: 'الصادر والوارد' },
+      { key: 'committees', label: 'إدارة اللجان (الشعبة اللوجستية)', shortLabel: 'إدارة اللجان' },
+      { key: 'generators', label: 'المولدات السكنية (الشعبة اللوجستية)', shortLabel: 'المولدات السكنية' },
+      { key: 'minister', label: 'تقارير السيد الوزير (الشعبة اللوجستية)', shortLabel: 'تقارير السيد الوزير' },
+      { key: 'deputy', label: 'تقارير السيد الوكيل (الشعبة اللوجستية)', shortLabel: 'تقارير السيد الوكيل' },
+    ]
+  },
+  {
+    title: 'أقسام المتابعة',
+    permissions: [
+      { key: 'southern_follow_up', label: 'متابعة الجنوبية وواسط', shortLabel: 'الجنوبية وواسط' },
+      { key: 'middle_euphrates_follow_up', label: 'متابعة الفرات الأوسط', shortLabel: 'الفرات الأوسط' },
+      { key: 'central_follow_up', label: 'متابعة المركزية', shortLabel: 'المركزية' },
+      { key: 'western_follow_up', label: 'متابعة الغربية', shortLabel: 'الغربية' },
+      { key: 'tankers_follow_up', label: 'متابعة الحوضيات', shortLabel: 'الحوضيات' },
+    ]
+  },
+  {
+    title: 'أقسام أخرى',
+    permissions: [
+      { key: 'private_transport', label: 'النقل الأهلي', shortLabel: 'النقل الأهلي' },
+      { key: 'performance_spss', label: 'وحدة تقييم الأداء SPSS', shortLabel: 'تقييم الأداء SPSS' },
+    ]
+  }
 ];
+
+const ALL_PERMISSIONS = PERMISSION_GROUPS.flatMap(g => g.permissions);
 
 const ROLES = [
   { value: 'admin', label: 'مدير النظام (صلاحيات كاملة)' },
@@ -375,17 +390,24 @@ function UsersContent() {
                 </div>
               </div>
 
-              <div className="border-t border-slate-800 pt-4">
-                <p className="text-sm font-black text-slate-300 mb-3">الصلاحيات التفصيلية</p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {ALL_PERMISSIONS.map(p => (
-                    <div key={p.key} className="flex items-center gap-2 bg-slate-50/50 dark:bg-slate-800/50 rounded-xl p-3">
-                      <span className="flex-1 text-xs font-bold text-slate-300">{p.label}</span>
-                      <select name={`perm_${p.key}`} defaultValue={editingUser?.permissions?.[p.key] || 'none'} className="bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-800 dark:text-white focus:outline-none">
-                        <option value="none">لا يوجد</option>
-                        <option value="view">عرض</option>
-                        <option value="edit">عرض + إضافة</option>
-                      </select>
+              <div className="border-t border-slate-200 dark:border-slate-800 pt-4">
+                <p className="text-sm font-black text-slate-800 dark:text-slate-300 mb-4">الصلاحيات التفصيلية</p>
+                <div className="space-y-4">
+                  {PERMISSION_GROUPS.map(group => (
+                    <div key={group.title} className="bg-slate-50/50 dark:bg-slate-800/30 rounded-2xl p-4 border border-slate-200 dark:border-slate-700/50">
+                      <h4 className="font-black text-indigo-600 dark:text-indigo-400 mb-3 text-sm">{group.title}</h4>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {group.permissions.map(p => (
+                          <div key={p.key} className="flex items-center justify-between gap-2 bg-white dark:bg-slate-800/80 rounded-xl p-3 border border-slate-200 dark:border-slate-700">
+                            <span className="flex-1 text-xs font-bold text-slate-700 dark:text-slate-300">{p.shortLabel}</span>
+                            <select name={`perm_${p.key}`} defaultValue={editingUser?.permissions?.[p.key] || 'none'} className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500">
+                              <option value="none">لا يوجد</option>
+                              <option value="view">عرض</option>
+                              <option value="edit">عرض + إضافة</option>
+                            </select>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   ))}
                 </div>
