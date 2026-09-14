@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import BranchMailbox from '@/components/BranchMailbox';
 import { db } from '@/lib/firebase';
-import { collection, onSnapshot, addDoc, serverTimestamp, query, orderBy, deleteDoc, doc, updateDoc } from 'firebase/firestore';
+import { collection, addDoc, onSnapshot, query, orderBy, deleteDoc, doc, updateDoc, serverTimestamp, where } from 'firebase/firestore';
 import { Cpu, BookOpen, Megaphone, PenTool, Mail, ClipboardList, Plus, X, Search, Clock, FileText, Trash2, Send, Eye, Download, CheckCircle, QrCode, MessageSquare } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import Link from 'next/link';
@@ -29,10 +29,12 @@ function AdminContent() {
   const [stationery, setStationery] = useState<any[]>([]);
   const [mail, setMail] = useState<any[]>([]);
   const [inquiries, setInquiries] = useState<any[]>([]);
+  const [forms, setForms] = useState<any[]>([]);
 
   const [showInstForm, setShowInstForm] = useState(false);
   const [showCircForm, setShowCircForm] = useState(false);
   const [showStatForm, setShowStatForm] = useState(false);
+  const [showFormModal, setShowFormModal] = useState(false);
   const [showInquiryForm, setShowInquiryForm] = useState(false);
   const [showMailForm, setShowMailForm] = useState<{show: boolean, type: 'وارد' | 'صادر'}>({show: false, type: 'وارد'});
   const [showForwardForm, setShowForwardForm] = useState<{show: boolean, mailId: string | null}>({show: false, mailId: null});
@@ -59,6 +61,12 @@ function AdminContent() {
      return perms[module] === 'view' || perms[module] === 'edit';
   };
 
+  const canEdit = (module: string) => {
+     if (currentRole === 'admin' || profile?.uid === 'master') return true;
+     const perms = dbUserData?.permissions || profile?.permissions || {};
+     return perms[module] === 'edit';
+  };
+
   const canForward = isDeptManager || currentRole === 'admin' || profile?.uid === 'master';
 
   useEffect(() => { if (!loading && !user) router.push('/auth/login'); }, [user, loading, router]);
@@ -68,12 +76,34 @@ function AdminContent() {
     try {
         const unsub1 = onSnapshot(query(collection(db, 'admin_instructions'), orderBy('timestamp', 'desc')), (s) => setInstructions(s.docs.map(d => ({ id: d.id, ...d.data() }))), (err) => console.warn("Firebase Warning:", err.message));
         const unsub2 = onSnapshot(query(collection(db, 'admin_circulars'), orderBy('timestamp', 'desc')), (s) => setCirculars(s.docs.map(d => ({ id: d.id, ...d.data() }))), (err) => console.warn("Firebase Warning:", err.message));
-        const unsub3 = onSnapshot(query(collection(db, 'admin_stationery'), orderBy('timestamp', 'desc')), (s) => setStationery(s.docs.map(d => ({ id: d.id, ...d.data() }))), (err) => console.warn("Firebase Warning:", err.message));
         const unsub4 = onSnapshot(query(collection(db, 'admin_mail'), orderBy('timestamp', 'desc')), (s) => setMail(s.docs.map(d => ({ id: d.id, ...d.data() }))), (err) => console.warn("Firebase Warning:", err.message));
         const unsub5 = onSnapshot(query(collection(db, 'admin_inquiries'), orderBy('timestamp', 'desc')), (s) => setInquiries(s.docs.map(d => ({ id: d.id, ...d.data() }))), (err) => console.warn("Firebase Warning:", err.message));
-        return () => { unsub1(); unsub2(); unsub3(); unsub4(); unsub5(); };
+        return () => { unsub1(); unsub2(); unsub4(); unsub5(); };
     } catch (e) { console.error(e); }
   }, [user]);
+
+  useEffect(() => {
+      if (!user) return;
+      if (currentRole !== 'admin' && profile?.uid !== 'master' && !dbUserData) return; // wait for dbUserData to load
+
+      const isStatEditor = currentRole === 'admin' || profile?.uid === 'master' || dbUserData?.permissions?.admin_stationery === 'edit';
+      const isFormEditor = currentRole === 'admin' || profile?.uid === 'master' || dbUserData?.permissions?.admin_forms === 'edit';
+
+      try {
+          const statQuery = isStatEditor 
+              ? query(collection(db, 'admin_stationery'), orderBy('timestamp', 'desc'))
+              : query(collection(db, 'admin_stationery'), where('userId', '==', user.uid), orderBy('timestamp', 'desc'));
+
+          const formsQuery = isFormEditor 
+              ? query(collection(db, 'admin_forms'), orderBy('timestamp', 'desc'))
+              : query(collection(db, 'admin_forms'), where('userId', '==', user.uid), orderBy('timestamp', 'desc'));
+
+          const unsubStat = onSnapshot(statQuery, (s) => setStationery(s.docs.map(d => ({ id: d.id, ...d.data() }))), (err) => console.warn(err.message));
+          const unsubForms = onSnapshot(formsQuery, (s) => setForms(s.docs.map(d => ({ id: d.id, ...d.data() }))), (err) => console.warn(err.message));
+
+          return () => { unsubStat(); unsubForms(); };
+      } catch (e) { console.error(e); }
+  }, [user, dbUserData, currentRole, profile]);
 
   const handleDelete = async (collectionName: string, id: string) => { 
       if(window.confirm('هل أنت متأكد من الحذف؟')) { 
@@ -111,8 +141,17 @@ function AdminContent() {
       e.preventDefault(); 
       try {
          const form = e.currentTarget;
-         await addDoc(collection(db, 'admin_stationery'), { item: form.elements.namedItem('item').value, quantity: form.elements.namedItem('qty').value, requester: user?.displayName || 'موظف', status: 'قيد التجهيز', timestamp: serverTimestamp() });
+         await addDoc(collection(db, 'admin_stationery'), { item: form.elements.namedItem('item').value, quantity: form.elements.namedItem('qty').value, requester: user?.displayName || 'موظف', userId: user?.uid, status: 'قيد التجهيز', timestamp: serverTimestamp() });
          setShowStatForm(false);
+      } catch(err) { alert("حدث خطأ، تأكد من صلاحيات الفايربيس"); }
+  };
+
+  const handleAddForm = async (e: any) => {
+      e.preventDefault(); 
+      try {
+         const form = e.currentTarget;
+         await addDoc(collection(db, 'admin_forms'), { title: form.elements.namedItem('title').value, details: form.elements.namedItem('details').value, requester: user?.displayName || 'موظف', userId: user?.uid, timestamp: serverTimestamp() });
+         setShowFormModal(false);
       } catch(err) { alert("حدث خطأ، تأكد من صلاحيات الفايربيس"); }
   };
 
@@ -295,6 +334,21 @@ function AdminContent() {
             {activeTab === 'home' && (
                <div className="space-y-8 animate-in fade-in duration-300">
                   <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 sm:gap-6 justify-center">
+                     {(isDeptManager || canView('admin_inquiries')) && (
+                        <HomeCard id="inquiries" title="متابعة الاستعلامات" icon={<Search className="w-10 h-10 sm:w-12 sm:h-12 text-indigo-400"/>} bg="bg-indigo-500/20" borderC="border-indigo-500/50" />
+                     )}
+                     {canTrackMail && (
+                         <HomeCard id="mail_tracking" title="متابعة إنجاز البريد" icon={<Clock className="w-10 h-10 sm:w-12 sm:h-12 text-indigo-400"/>} bg="bg-indigo-500/20" borderC="border-indigo-500/50" />
+                     )}
+                     {(isDeptManager || canView('admin_incoming_mail')) && ( // using incoming mail permission for forwarded mail as before
+                        <HomeCard id="admin_forwarded_mail" title="البريد المحول للإدارة" icon={<Send className="w-10 h-10 sm:w-12 sm:h-12 text-teal-400"/>} bg="bg-teal-500/20" borderC="border-teal-500/50" />
+                     )}
+                     {(isDeptManager || canView('admin_incoming_mail')) && (
+                        <HomeCard id="incoming_mail" title="البريد الوارد" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
+                     )}
+                     {(isDeptManager || canView('admin_outgoing_mail')) && (
+                        <HomeCard id="outgoing_mail" title="البريد الصادر" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-sky-400"/>} bg="bg-sky-500/20" borderC="border-sky-500/50" />
+                     )}
                      {(isDeptManager || canView('admin_instructions')) && (
                         <HomeCard id="instructions_circulars" title="التعليمات والتعاميم" icon={<BookOpen className="w-10 h-10 sm:w-12 sm:h-12 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />
                      )}
@@ -303,21 +357,6 @@ function AdminContent() {
                      )}
                      {(isDeptManager || canView('admin_stationery')) && (
                         <HomeCard id="stationery" title="احتياجات القرطاسية" icon={<PenTool className="w-10 h-10 sm:w-12 sm:h-12 text-purple-400"/>} bg="bg-purple-500/20" borderC="border-purple-500/50" />
-                     )}
-                     {(isDeptManager || canView('admin_incoming_mail')) && (
-                        <HomeCard id="incoming_mail" title="البريد الوارد" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
-                     )}
-                     {(isDeptManager || canView('admin_outgoing_mail')) && (
-                        <HomeCard id="outgoing_mail" title="البريد الصادر" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-sky-400"/>} bg="bg-sky-500/20" borderC="border-sky-500/50" />
-                     )}
-                     {(isDeptManager || canView('admin_incoming_mail')) && (
-                        <HomeCard id="admin_forwarded_mail" title="البريد المحول للإدارة" icon={<Send className="w-10 h-10 sm:w-12 sm:h-12 text-teal-400"/>} bg="bg-teal-500/20" borderC="border-teal-500/50" />
-                     )}
-                     {canTrackMail && (
-                         <HomeCard id="mail_tracking" title="متابعة إنجاز البريد" icon={<Clock className="w-10 h-10 sm:w-12 sm:h-12 text-indigo-400"/>} bg="bg-indigo-500/20" borderC="border-indigo-500/50" />
-                     )}
-                     {(isDeptManager || canView('admin_inquiries')) && (
-                        <HomeCard id="inquiries" title="متابعة الاستعلامات" icon={<Search className="w-10 h-10 sm:w-12 sm:h-12 text-indigo-400"/>} bg="bg-indigo-500/20" borderC="border-indigo-500/50" />
                      )}
                   </div>
                </div>
@@ -399,13 +438,32 @@ function AdminContent() {
             )}
 
             {activeTab === 'forms' && !isDeptManager && (
-               <div className="flex flex-col items-center justify-center flex-1 space-y-6 animate-in fade-in duration-300 py-10">
-                  <div className="w-24 h-24 bg-emerald-500/10 rounded-full flex items-center justify-center border border-emerald-500/30 animate-pulse shadow-[0_0_30px_rgba(16,185,129,0.2)]">
-                     <ClipboardList className="w-12 h-12 text-emerald-400" />
+               <div className="space-y-6 animate-in fade-in duration-300">
+                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6 pb-4 border-b border-slate-200/50 dark:border-slate-700/50">
+                     <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><ClipboardList className="w-5 h-5 text-emerald-400"/> ملء المعلومات</h3>
+                     <button onClick={() => setShowFormModal(true)} className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-black text-sm flex items-center gap-2 transition-colors"><Plus className="w-4 h-4"/> إضافة استمارة / معلومات</button>
                   </div>
-                  <h3 className="text-2xl font-black text-slate-800 dark:text-white">الاستمارات وملء المعلومات</h3>
-                  <p className="text-slate-400 font-bold max-w-md mx-auto text-center">هذا القسم مخصص لجمع البيانات وملء الاستمارات المطلوبة من قبل الموظفين.</p>
-                  <button className="px-8 py-4 bg-emerald-600 hover:bg-emerald-500 text-white font-black rounded-2xl shadow-lg shadow-emerald-500/30 transition-all">إنشاء استمارة جديدة</button>
+                  {forms.length === 0 ? (
+                      <div className="text-center py-10 bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-slate-300/60 dark:border-slate-700/50">
+                         <p className="text-slate-600 dark:text-slate-400 font-bold">لا توجد استمارات حالياً.</p>
+                      </div>
+                  ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                     {forms.map((f, i) => (
+                        <div key={f.id} className="bg-white/80 dark:bg-slate-800/80 p-5 rounded-2xl border border-slate-300/60 dark:border-slate-700/50 shadow-xl relative group">
+                           {(isDeptManager || canEdit('admin_forms')) && (
+                           <button onClick={() => handleDelete('admin_forms', f.id)} className="absolute top-2 left-2 p-1.5 text-slate-500 hover:text-rose-400 opacity-0 group-hover:opacity-100"><Trash2 className="w-4 h-4"/></button>
+                           )}
+                           <h4 className="font-black text-slate-800 dark:text-white mb-2 pr-2">{f.title}</h4>
+                           <p className="text-slate-600 dark:text-slate-300 text-sm font-bold pr-2 whitespace-pre-wrap leading-relaxed">{f.details}</p>
+                           <div className="mt-4 pt-3 border-t border-slate-300/60 dark:border-slate-700 flex justify-between items-center pr-2">
+                               <span className="text-xs font-bold text-slate-500 dark:text-slate-400">بواسطة: {f.requester}</span>
+                               <span className="text-xs text-slate-500 dark:text-slate-500">{f.timestamp?.toDate ? f.timestamp.toDate().toLocaleDateString('en-GB') : ''}</span>
+                           </div>
+                        </div>
+                     ))}
+                  </div>
+                  )}
                </div>
             )}
             
