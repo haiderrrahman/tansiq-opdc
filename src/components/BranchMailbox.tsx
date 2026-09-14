@@ -3,8 +3,9 @@
 import React, { useEffect, useState } from 'react';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, query, orderBy, doc, updateDoc } from 'firebase/firestore';
-import { Mail, Eye, X, CheckCircle, Clock, Download, FileText } from 'lucide-react';
+import { Mail, Eye, X, CheckCircle, Clock, Download, FileText, Send, AlertTriangle } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
+import { useAuth } from '@/modules/auth/AuthContext';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 
@@ -15,6 +16,12 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
     const [showCompleteForm, setShowCompleteForm] = useState(false);
     const [completionNote, setCompletionNote] = useState('');
     const [replyNumber, setReplyNumber] = useState('');
+    const { user, profile } = useAuth() as any;
+    
+    // States for Forwarding
+    const [showForwardForm, setShowForwardForm] = useState(false);
+    const [targetDept, setTargetDept] = useState('');
+    const [forwardDirective, setForwardDirective] = useState('');
 
     useEffect(() => {
         const q = query(collection(db, 'admin_mail'), orderBy('timestamp', 'desc'));
@@ -32,6 +39,34 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
         });
         return () => unsub();
     }, [departmentName]);
+
+    const handleViewMail = async (m: any) => {
+        setViewMail(m);
+        const forwards = safeArray(m.forwardedTo);
+        const myForwardIndex = forwards.findIndex(f => (typeof f === 'string' ? f : f.department) === departmentName);
+        
+        if (myForwardIndex !== -1) {
+            const myForward = forwards[myForwardIndex];
+            if (typeof myForward !== 'string' && !myForward.readAt) {
+                try {
+                    const updatedForwards = [...forwards];
+                    updatedForwards[myForwardIndex] = {
+                        ...myForward,
+                        readAt: new Date().toISOString(),
+                        readBy: profile?.name || user?.email || 'موظف'
+                    };
+                    
+                    await updateDoc(doc(db, 'admin_mail', m.id), {
+                        forwardedTo: updatedForwards
+                    });
+                    
+                    setViewMail({ ...m, forwardedTo: updatedForwards });
+                } catch (error) {
+                    console.error("Failed to mark mail as read", error);
+                }
+            }
+        }
+    };
 
     const handleCompleteMail = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -52,6 +87,21 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                 return f;
             });
 
+            // If the note is "تم تحويله حسب العائدية" and targetDept is set, add a new forward
+            if (completionNote === 'تم تحويله حسب العائدية' && targetDept) {
+                updatedForwards.push({
+                    department: targetDept,
+                    directive: forwardDirective || 'تم التحويل حسب العائدية للجهة المعنية.',
+                    timestamp: new Date().toISOString(),
+                    status: 'قيد الإنجاز',
+                    signature: {
+                        name: profile?.name || user?.email || 'موظف',
+                        title: 'مسؤول شعبة / تحويل',
+                        timestamp: new Date().toISOString()
+                    }
+                });
+            }
+
             await updateDoc(doc(db, 'admin_mail', viewMail.id), {
                 forwardedTo: updatedForwards
             });
@@ -60,6 +110,8 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
             setShowCompleteForm(false);
             setCompletionNote('');
             setReplyNumber('');
+            setTargetDept('');
+            setForwardDirective('');
         } catch (error) {
             alert('حدث خطأ أثناء تحديث حالة البريد');
         }
@@ -119,7 +171,7 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                                         </span>
                                     </td>
                                     <td className="p-4 text-center">
-                                        <button onClick={() => setViewMail(m)} className="p-2 bg-indigo-500/10 text-indigo-500 rounded-xl hover:bg-indigo-500 hover:text-white transition-colors" title="عرض التفاصيل">
+                                        <button onClick={() => handleViewMail(m)} className="p-2 bg-indigo-500/10 text-indigo-500 rounded-xl hover:bg-indigo-500 hover:text-white transition-colors" title="عرض التفاصيل">
                                             <Eye className="w-4 h-4"/>
                                         </button>
                                     </td>
@@ -220,10 +272,52 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                                                             <input type="text" value={replyNumber} onChange={e => setReplyNumber(e.target.value)} className="w-full h-10 rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500" placeholder="مثال: 1234/5" />
                                                         </div>
                                                         <div>
-                                                            <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">ملاحظات الإنجاز</label>
-                                                            <textarea required value={completionNote} onChange={e => setCompletionNote(e.target.value)} rows={3} className="w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 p-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500 resize-none" placeholder="اكتب الإجراء الذي تم اتخاذه..."></textarea>
+                                                            <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">الإجراء المتخذ (الملاحظة الرئيسية) *</label>
+                                                            <select required value={completionNote} onChange={e => setCompletionNote(e.target.value)} className="w-full h-10 rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500 appearance-none">
+                                                                <option value="">اختر الإجراء...</option>
+                                                                <option value="تم إعداد الكتاب">تم إعداد الكتاب</option>
+                                                                <option value="تم إعداد مسودة للمدير">تم إعداد مسودة للمدير</option>
+                                                                <option value="تم تحويله حسب العائدية">تم تحويله حسب العائدية</option>
+                                                                <option value="تم الحفظ لا يوجد إجراء">تم الحفظ لا يوجد إجراء</option>
+                                                                <option value="يتم التحقيق في الموضوع">يتم التحقيق في الموضوع</option>
+                                                                <option value="يتم جمع الأوليات">يتم جمع الأوليات</option>
+                                                                <option value="أخرى">أخرى (كتابة تفاصيل)</option>
+                                                            </select>
                                                         </div>
-                                                        <div className="flex justify-end gap-3 pt-2">
+                                                        
+                                                        {completionNote === 'تم تحويله حسب العائدية' && (
+                                                            <div className="bg-indigo-50 dark:bg-indigo-900/20 p-4 rounded-xl border border-indigo-200 dark:border-indigo-800/50 mt-4 space-y-4">
+                                                                <h6 className="text-xs font-black text-indigo-600 dark:text-indigo-400 flex items-center gap-2"><Send className="w-4 h-4"/> تحويل البريد إلى شعبة أخرى</h6>
+                                                                <div>
+                                                                    <label className="block text-xs font-bold text-indigo-500 dark:text-indigo-300 mb-1">الجهة المراد التحويل إليها *</label>
+                                                                    <select required value={targetDept} onChange={e => setTargetDept(e.target.value)} className="w-full h-10 rounded-xl border border-indigo-200 dark:border-indigo-700 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 appearance-none cursor-pointer">
+                                                                        <option value="">اختر الشعبة...</option>
+                                                                        <option value="الإدارة والحاسبة">الإدارة والحاسبة</option>
+                                                                        <option value="الفرع الجنوبي">الفرع الجنوبي</option>
+                                                                        <option value="فرع الفرات الأوسط">فرع الفرات الأوسط</option>
+                                                                        <option value="الفرع المركزي">الفرع المركزي</option>
+                                                                        <option value="الفرع الغربي">الفرع الغربي</option>
+                                                                        <option value="متابعة الحوضيات">متابعة الحوضيات</option>
+                                                                        <option value="متابعة النقل الأهلي">متابعة النقل الأهلي</option>
+                                                                        <option value="عقود الشركات الناقلة الأهلية">عقود الشركات الناقلة الأهلية</option>
+                                                                        <option value="القسم والأداء">قسم الأداء (الموظفين/اللجان)</option>
+                                                                    </select>
+                                                                </div>
+                                                                <div>
+                                                                    <label className="block text-xs font-bold text-indigo-500 dark:text-indigo-300 mb-1">توجيه / هامش التحويل (اختياري)</label>
+                                                                    <textarea value={forwardDirective} onChange={e => setForwardDirective(e.target.value)} rows={2} className="w-full rounded-xl border border-indigo-200 dark:border-indigo-700 bg-white dark:bg-slate-800 p-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 resize-none" placeholder="اكتب هامش التحويل للشعبة الأخرى..."></textarea>
+                                                                </div>
+                                                            </div>
+                                                        )}
+                                                        
+                                                        {completionNote === 'أخرى' && (
+                                                            <div>
+                                                                <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">تفاصيل الملاحظة الإضافية *</label>
+                                                                <textarea required value={replyNumber} onChange={e => setReplyNumber(e.target.value)} rows={3} className="w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 p-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500 resize-none" placeholder="اكتب الإجراء الذي تم اتخاذه..."></textarea>
+                                                            </div>
+                                                        )}
+                                                        
+                                                        <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
                                                             <button type="button" onClick={() => setShowCompleteForm(false)} className="px-4 py-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl font-bold transition-colors">إلغاء</button>
                                                             <button type="submit" className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-black rounded-xl shadow-lg shadow-emerald-500/30 transition-all flex items-center gap-2">
                                                                 <CheckCircle className="w-4 h-4"/> تأكيد الإنجاز

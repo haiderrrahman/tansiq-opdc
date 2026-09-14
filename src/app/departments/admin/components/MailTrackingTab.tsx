@@ -26,6 +26,8 @@ export default function MailTrackingTab({ mail }: { mail: any[] }) {
                 replyNumber: isObj ? f.replyNumber : null,
                 completionDate: isObj ? f.completionDate : null,
                 directive: isObj ? f.directive : null,
+                readAt: isObj ? f.readAt : null,
+                readBy: isObj ? f.readBy : null,
             };
         })
     );
@@ -160,6 +162,12 @@ export default function MailTrackingTab({ mail }: { mail: any[] }) {
                                             <span className="px-3 py-1.5 rounded-lg text-xs font-black bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400 flex items-center gap-1 w-max">
                                                 <Clock className="w-4 h-4"/> قيد الإنجاز
                                             </span>
+                                        )}
+                                        {item.readAt && (
+                                            <div className="mt-2 text-[10px] bg-slate-100 dark:bg-slate-700 p-2 rounded-lg text-slate-500 dark:text-slate-300 w-max">
+                                                <div className="font-black mb-1">تمت القراءة بواسطة: {item.readBy}</div>
+                                                <div className="font-mono text-slate-400 dark:text-slate-400">{new Date(item.readAt).toLocaleString('ar-IQ')}</div>
+                                            </div>
                                         )}
                                         {item.completionDate && (
                                             <div className="text-[10px] text-slate-400 mt-2 font-mono">
