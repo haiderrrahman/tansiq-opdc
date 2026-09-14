@@ -74,7 +74,7 @@ function PerformanceContent() {
 
   return <DashboardLayout>
     <div className="max-w-screen-2xl mx-auto space-y-6 pb-20">
-      <div className="flex items-center gap-4 relative z-10"><div className="h-14 w-14 rounded-2xl bg-yellow-500/20 border border-yellow-500/50 flex items-center justify-center"><TrendingUp className="w-7 h-7 text-yellow-400" /></div><div><h2 className="text-3xl font-black text-white">وحدة تقييم الأداء</h2><p className="text-sm font-bold text-slate-400 mt-1">ملفات SPSS وتقييم الأداء والجودة</p></div></div>
+      <div className="flex items-center gap-4 relative z-10"><div className="h-14 w-14 rounded-2xl bg-yellow-500/20 border border-yellow-500/50 flex items-center justify-center"><TrendingUp className="w-7 h-7 text-yellow-400" /></div><div><h2 className="text-3xl font-black text-slate-800 dark:text-white drop-shadow-md">وحدة تقييم الأداء</h2><p className="text-sm font-bold text-slate-500 dark:text-slate-400 mt-1">ملفات SPSS وتقييم الأداء والجودة</p></div></div>
       <div className={`${card} p-6 sm:p-8 relative z-10 min-h-[60vh]`}>
         {activeTab === 'home' && (
           <div className="space-y-6">
@@ -82,7 +82,7 @@ function PerformanceContent() {
               <HomeCard href="/departments/performance?tab=employees" icon={<Users className="w-10 h-10 text-indigo-400"/>} title="إدارة الموظفين" desc="بيانات الموظفين، اللجان، الدورات، المستمسكات، وتقييم الأداء الفردي." />
               <HomeCard href="/departments/performance?tab=spss" icon={<BarChart3 className="w-10 h-10 text-cyan-400"/>} title="ملف SPSS" desc="إدخال متغيرات ونتائج إحصائية قابلة للتصدير CSV واستيرادها في SPSS." />
               <HomeCard href="/departments/performance?tab=quality" icon={<ClipboardCheck className="w-10 h-10 text-emerald-400"/>} title="تقييم الأداء والجودة" desc="مؤشرات، أهداف، تحقق، وزن، درجة وتقييم نوعي." />
-              <div className="p-5 rounded-2xl bg-white/50 dark:bg-[#0a0f1c]/50 border border-slate-200/50 dark:border-slate-700/50"><p className="text-slate-500 dark:text-slate-400 font-bold text-sm">معدل الجودة العام</p><p className="text-5xl font-black text-yellow-400 mt-4">{avgQuality}%</p><p className="mt-2 text-sm font-bold text-slate-600 dark:text-slate-300">{scoreLevel(avgQuality)}</p></div>
+              <div className="p-5 rounded-2xl bg-white/50 dark:bg-[#0a0f1c]/50 border border-slate-200/50 dark:border-slate-700/50"><p className="text-slate-500 dark:text-slate-400 font-bold text-sm">معدل الجودة العام</p><p className="text-5xl font-black text-yellow-500 dark:text-yellow-400 mt-4">{avgQuality}%</p><p className="mt-2 text-sm font-bold text-slate-600 dark:text-slate-300">{scoreLevel(avgQuality)}</p></div>
             </div>
             <div className="mt-8">
               <BranchMailbox departmentName="وحدة تقييم الأداء" theme={theme} />

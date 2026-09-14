@@ -89,7 +89,7 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
 
             <div className="overflow-x-auto custom-scrollbar bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl">
                 <table className="w-full text-right text-sm">
-                    <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-indigo-400">
+                    <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-indigo-700 dark:text-indigo-400">
                         <tr>
                             <th className="p-4 font-black">رقم الكتاب</th>
                             <th className="p-4 font-black">التاريخ</th>
@@ -101,7 +101,7 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                     </thead>
                     <tbody className="text-slate-600 dark:text-slate-200 font-bold divide-y divide-slate-200 dark:divide-slate-700/50">
                         {mail.length === 0 ? (
-                            <tr><td colSpan={6} className="p-8 text-center text-slate-400">لا يوجد بريد محول.</td></tr>
+                            <tr><td colSpan={6} className="p-8 text-center text-slate-500 dark:text-slate-400 font-bold">لا يوجد بريد محول.</td></tr>
                         ) : mail.map(m => {
                             const myForward = safeArray(m.forwardedTo).find(f => (typeof f === 'string' ? f : f.department) === departmentName);
                             const isCompleted = myForward?.status === 'منجز';

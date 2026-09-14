@@ -55,7 +55,7 @@ function ContractsContent() {
   const input = `w-full rounded-xl px-3 py-2 text-sm font-bold border outline-none ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'}`;
 
   return <DashboardLayout><div className="max-w-screen-2xl mx-auto space-y-6 pb-20">
-    <div className="flex items-center gap-4 relative z-10"><div className="h-14 w-14 rounded-2xl bg-purple-500/20 border border-purple-500/50 flex items-center justify-center"><FileSignature className="w-7 h-7 text-purple-400" /></div><div><h2 className="text-3xl font-black text-white">شعبة متابعة عقود الشركات الناقلة الأهلية</h2><p className="text-sm font-bold text-slate-400 mt-1">متابعة الشركات، العقود، تواريخ النفاذ والانتهاء، والملاحظات.</p></div></div>
+    <div className="flex items-center gap-4 relative z-10"><div className="h-14 w-14 rounded-2xl bg-purple-500/20 border border-purple-500/50 flex items-center justify-center"><FileSignature className="w-7 h-7 text-purple-400" /></div><div><h2 className="text-3xl font-black text-slate-800 dark:text-white drop-shadow-md">شعبة متابعة عقود الشركات الناقلة الأهلية</h2><p className="text-sm font-bold text-slate-500 dark:text-slate-400 mt-1">متابعة الشركات، العقود، تواريخ النفاذ والانتهاء، والملاحظات.</p></div></div>
     <div className={`${card} p-6 sm:p-8 relative z-10 min-h-[60vh]`}>
       {activeTab === 'home' && <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <HomeCard href="/departments/contracts?tab=contracts" icon={<FileSignature className="w-10 h-10 text-purple-400"/>} title="ملفات العقود" desc="إضافة ومتابعة عقود الشركات الناقلة الأهلية وتواريخها وحالتها." />
