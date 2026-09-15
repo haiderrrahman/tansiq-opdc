@@ -10,6 +10,7 @@ export default function TrackInquiryPage({ params }: { params: { id: string } })
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [note, setNote] = useState('');
+    const [actionTakenInput, setActionTakenInput] = useState('');
     const [submitting, setSubmitting] = useState(false);
     const [theme, setTheme] = useState('light');
 
@@ -27,7 +28,9 @@ export default function TrackInquiryPage({ params }: { params: { id: string } })
                 const docRef = doc(db, 'inquiries', params.id);
                 const docSnap = await getDoc(docRef);
                 if (docSnap.exists()) {
-                    setInquiry({ id: docSnap.id, ...docSnap.data() });
+                    const data = docSnap.data();
+                    setInquiry({ id: docSnap.id, ...data });
+                    setActionTakenInput(data.actionTaken || 'لا');
                 } else {
                     setError('عذراً، لم يتم العثور على المعاملة.');
                 }
@@ -42,26 +45,44 @@ export default function TrackInquiryPage({ params }: { params: { id: string } })
 
     const handleAddNote = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!note.trim()) return;
+        if (!note.trim() && actionTakenInput === inquiry.actionTaken) return;
         setSubmitting(true);
         try {
-            const newNote = {
-                text: note.trim(),
-                timestamp: new Date().toISOString()
-            };
             const docRef = doc(db, 'inquiries', params.id);
-            await updateDoc(docRef, {
-                externalNotes: arrayUnion(newNote)
-            });
-            setInquiry((prev: any) => ({
-                ...prev,
-                externalNotes: [...(prev.externalNotes || []), newNote]
-            }));
-            setNote('');
-            alert('تم إضافة ملاحظتك بنجاح.');
+            const updates: any = {};
+            
+            if (actionTakenInput !== inquiry.actionTaken) {
+                updates.actionTaken = actionTakenInput;
+                if (actionTakenInput === 'نعم') {
+                    updates.actionTakenBy = 'المراجع (عبر QR)';
+                } else {
+                    updates.actionTakenBy = '';
+                }
+            }
+            
+            let newNote: any = null;
+            if (note.trim()) {
+                newNote = {
+                    text: note.trim(),
+                    timestamp: new Date().toISOString(),
+                    addedBy: 'المراجع (عبر QR)'
+                };
+                updates.externalNotes = arrayUnion(newNote);
+            }
+
+            if (Object.keys(updates).length > 0) {
+                await updateDoc(docRef, updates);
+                setInquiry((prev: any) => ({
+                    ...prev,
+                    actionTaken: updates.actionTaken || prev.actionTaken,
+                    externalNotes: newNote ? [...(prev.externalNotes || []), newNote] : prev.externalNotes
+                }));
+                setNote('');
+                alert('تم حفظ التحديثات بنجاح.');
+            }
         } catch (err) {
             console.error(err);
-            alert('حدث خطأ أثناء إرسال الملاحظة.');
+            alert('حدث خطأ أثناء إرسال التحديث.');
         }
         setSubmitting(false);
     };
@@ -134,14 +155,30 @@ export default function TrackInquiryPage({ params }: { params: { id: string } })
                         </div>
                     )}
 
-                    <form onSubmit={handleAddNote} className="space-y-4">
-                        <textarea
-                            value={note}
-                            onChange={(e) => setNote(e.target.value)}
-                            placeholder="أضف ملاحظتك هنا حول مراجعتك أو الجهة التي تراجعها..."
-                            className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 text-sm font-bold text-slate-800 dark:text-white resize-none h-32 focus:outline-none focus:border-indigo-500 transition-colors shadow-inner"
-                            required
-                        ></textarea>
+                    <form onSubmit={handleAddNote} className="space-y-6">
+                        <div className="bg-slate-50 dark:bg-slate-800 p-6 rounded-2xl border border-slate-200 dark:border-slate-700">
+                            <label className="block text-sm font-black text-slate-800 dark:text-white mb-4">هل تم الإجراء للمعاملة؟</label>
+                            <div className="flex gap-6">
+                                <label className="flex items-center gap-2 cursor-pointer">
+                                    <input type="radio" name="actionTakenInput" value="نعم" checked={actionTakenInput === 'نعم'} onChange={(e) => setActionTakenInput(e.target.value)} className="w-5 h-5 text-indigo-600 focus:ring-indigo-500 border-gray-300" />
+                                    <span className="text-sm font-bold text-slate-700 dark:text-slate-300">نعم، تم الإجراء</span>
+                                </label>
+                                <label className="flex items-center gap-2 cursor-pointer">
+                                    <input type="radio" name="actionTakenInput" value="لا" checked={actionTakenInput === 'لا'} onChange={(e) => setActionTakenInput(e.target.value)} className="w-5 h-5 text-indigo-600 focus:ring-indigo-500 border-gray-300" />
+                                    <span className="text-sm font-bold text-slate-700 dark:text-slate-300">لا، قيد الإجراء</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label className="block text-sm font-black text-slate-800 dark:text-white mb-2">إضافة ملاحظات (اختياري)</label>
+                            <textarea
+                                value={note}
+                                onChange={(e) => setNote(e.target.value)}
+                                placeholder="أضف ملاحظتك هنا حول مراجعتك أو الجهة التي تراجعها..."
+                                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 text-sm font-bold text-slate-800 dark:text-white resize-none h-32 focus:outline-none focus:border-indigo-500 transition-colors shadow-inner"
+                            ></textarea>
+                        </div>
                         <div className="flex justify-end">
                             <button
                                 type="submit"
@@ -149,7 +186,7 @@ export default function TrackInquiryPage({ params }: { params: { id: string } })
                                 className="px-6 py-3 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-indigo-500/30 transition-all disabled:opacity-50"
                             >
                                 {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                                إرسال الملاحظة
+                                حفظ والتحديث
                             </button>
                         </div>
                     </form>

@@ -14,6 +14,7 @@ import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 import MailTrackingTab from './components/MailTrackingTab';
 import { QRCodeSVG } from 'qrcode.react';
+import { User } from 'lucide-react';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 const formatDateSafe = (date: any) => { if (!date) return '-'; const d = date.toDate ? date.toDate() : new Date(date); return isNaN(d.getTime()) ? '-' : d.toLocaleString('ar-IQ'); };
@@ -159,13 +160,17 @@ function AdminContent() {
       e.preventDefault();
       try {
           const form = e.currentTarget;
+          const actionTakenVal = (form.elements.namedItem('actionTaken') as HTMLInputElement)?.value || 'لا';
           await addDoc(collection(db, 'admin_inquiries'), {
               visitorName: form.elements.namedItem('visitorName').value,
+              visitorPhone: (form.elements.namedItem('visitorPhone') as HTMLInputElement)?.value || '',
               destination: form.elements.namedItem('destination').value,
               detailedDestination: form.elements.namedItem('detailedDestination')?.value || '',
               date: form.elements.namedItem('date').value,
-              actionTaken: form.elements.namedItem('actionTaken').value,
-              notes: form.elements.namedItem('notes').value,
+              actionTaken: actionTakenVal,
+              actionTakenBy: actionTakenVal === 'نعم' ? (user?.displayName || 'موظف الاستعلامات') : '',
+              notes: (form.elements.namedItem('notes') as HTMLTextAreaElement)?.value || '',
+              createdBy: user?.displayName || 'موظف الاستعلامات',
               timestamp: serverTimestamp()
           });
           setShowInquiryForm(false);
@@ -526,20 +531,20 @@ function AdminContent() {
                   ))}
                </datalist>
                <input type="date" name="date" required defaultValue={new Date().toISOString().split('T')[0]} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-500 dark:text-slate-400 focus:outline-none mb-4" />
-               
+
                <div className="mb-4">
                   <label className="block text-xs font-bold text-slate-500 mb-2">هل تم الإجراء؟</label>
                   <div className="flex items-center gap-4">
                      <label className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-white">
-                        <input type="radio" name="actionTaken" value="نعم" defaultChecked className="w-4 h-4 text-indigo-600" /> نعم
+                        <input type="radio" name="actionTaken" value="نعم" className="w-4 h-4 text-indigo-600" /> نعم
                      </label>
                      <label className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-white">
-                        <input type="radio" name="actionTaken" value="لا" className="w-4 h-4 text-indigo-600" /> لا
+                        <input type="radio" name="actionTaken" value="لا" defaultChecked className="w-4 h-4 text-indigo-600" /> لا (قيد المراجعة)
                      </label>
                   </div>
                </div>
                
-               <textarea name="notes" rows={3} placeholder="الملاحظات..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none"></textarea>
+               <textarea name="notes" rows={3} placeholder="الملاحظات..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none mb-4"></textarea>
             </BasicModal>
          )}
          
@@ -878,10 +883,19 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
                         <tr><td colSpan={6} className="p-8 text-center text-slate-400">لا توجد سجلات مطابقة.</td></tr>
                     ) : filteredInquiries.map((m, i) => (
                         <tr key={m.id || i} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50">
-                            <td className="p-4">{m.visitorName}</td>
+                            <td className="p-4">
+                                <div className="font-bold">{m.visitorName}</div>
+                                {m.visitorPhone && <div className="text-xs text-slate-500 mt-1 font-mono" dir="ltr">{m.visitorPhone}</div>}
+                                {m.createdBy && <div className="text-[10px] text-indigo-500 mt-1 flex items-center gap-1 justify-end"><User className="w-3 h-3"/> {m.createdBy}</div>}
+                            </td>
                             <td className="p-4">{m.destination}{m.detailedDestination ? ` - ${m.detailedDestination}` : ''}</td>
                             <td className="p-4 text-indigo-500" dir="ltr">{m.date}</td>
-                            <td className="p-4"><span className={`px-2 py-1 rounded-md text-[10px] ${m.actionTaken === 'نعم' ? 'bg-emerald-500/20 text-emerald-500' : 'bg-rose-500/20 text-rose-500'}`}>{m.actionTaken}</span></td>
+                            <td className="p-4">
+                                <span className={`px-2 py-1 rounded-md text-[10px] ${m.actionTaken === 'نعم' ? 'bg-emerald-500/20 text-emerald-500' : 'bg-rose-500/20 text-rose-500'}`}>{m.actionTaken}</span>
+                                {m.actionTaken === 'نعم' && m.actionTakenBy && (
+                                    <div className="text-[10px] text-slate-500 mt-1 font-bold">بواسطة: {m.actionTakenBy}</div>
+                                )}
+                            </td>
                             <td className="p-4 max-w-[200px] truncate" title={m.notes}>{m.notes || '-'}</td>
                             {!isExporting && <td className="p-4 flex items-center justify-center gap-2" data-html2canvas-ignore="true">
                                 <button onClick={() => setViewQR(m)} className="p-2 bg-indigo-500/20 text-indigo-400 rounded-xl hover:bg-indigo-600 hover:text-white" title="توليد QR Code"><QrCode className="w-4 h-4"/></button>
@@ -932,7 +946,8 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
                                     viewNotes.externalNotes.map((note: any, index: number) => (
                                         <div key={index} className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm relative">
                                             <p className="text-sm font-bold text-slate-700 dark:text-slate-200 leading-relaxed pr-2">{note.text}</p>
-                                            <div className="mt-2 text-left">
+                                            <div className="mt-2 text-left flex justify-between items-center">
+                                                <span className="text-[10px] font-bold text-indigo-400">{note.addedBy || 'غير معروف'}</span>
                                                 <span className="text-[10px] font-black text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded-lg" dir="ltr">{new Date(note.timestamp).toLocaleString('ar-IQ')}</span>
                                             </div>
                                         </div>

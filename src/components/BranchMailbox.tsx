@@ -300,7 +300,7 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                                                                         <option value="متابعة الحوضيات">متابعة الحوضيات</option>
                                                                         <option value="متابعة النقل الأهلي">متابعة النقل الأهلي</option>
                                                                         <option value="عقود الشركات الناقلة الأهلية">عقود الشركات الناقلة الأهلية</option>
-                                                                        <option value="القسم والأداء">قسم الأداء (الموظفين/اللجان)</option>
+                                                                        <option value="وحدة تقييم الأداء">وحدة تقييم الأداء</option>
                                                                     </select>
                                                                 </div>
                                                                 <div>
