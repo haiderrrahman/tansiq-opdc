@@ -878,19 +878,23 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
                     </p>
                 </div>
                 <table className="w-full text-right text-sm">
-                <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-indigo-700 dark:text-indigo-400"><tr><th className="p-4 font-black">الاسم</th><th className="p-4 font-black">الجهة</th><th className="p-4 font-black">تاريخ المراجعة</th><th className="p-4 font-black">الإجراء</th><th className="p-4 font-black">ملاحظات</th>{!isExporting && <th className="p-4 font-black text-center" data-html2canvas-ignore="true">إدارة</th>}</tr></thead>
+                <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-indigo-700 dark:text-indigo-400"><tr><th className="p-4 font-black">الاسم</th><th className="p-4 font-black">رقم الهاتف</th><th className="p-4 font-black">الجهة</th><th className="p-4 font-black">تاريخ المراجعة</th><th className="p-4 font-black">المدخل</th><th className="p-4 font-black">الإجراء</th><th className="p-4 font-black">ملاحظات</th>{!isExporting && <th className="p-4 font-black text-center" data-html2canvas-ignore="true">إدارة</th>}</tr></thead>
                 <tbody className="text-slate-600 dark:text-slate-200 font-bold divide-y divide-slate-200 dark:divide-slate-700/50">
                     {filteredInquiries.length === 0 ? (
-                        <tr><td colSpan={6} className="p-8 text-center text-slate-400">لا توجد سجلات مطابقة.</td></tr>
+                        <tr><td colSpan={8} className="p-8 text-center text-slate-400">لا توجد سجلات مطابقة.</td></tr>
                     ) : filteredInquiries.map((m, i) => (
                         <tr key={m.id || i} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50">
                             <td className="p-4">
                                 <div className="font-bold">{m.visitorName}</div>
-                                {m.visitorPhone && <div className="text-xs text-slate-500 mt-1 font-mono" dir="ltr">{m.visitorPhone}</div>}
-                                {m.createdBy && <div className="text-[10px] text-indigo-500 mt-1 flex items-center gap-1 justify-end"><User className="w-3 h-3"/> {m.createdBy}</div>}
+                            </td>
+                            <td className="p-4">
+                                {m.visitorPhone ? <div className="text-sm text-slate-600 dark:text-slate-300 font-mono" dir="ltr">{m.visitorPhone}</div> : '-'}
                             </td>
                             <td className="p-4">{m.destination}{m.detailedDestination ? ` - ${m.detailedDestination}` : ''}</td>
                             <td className="p-4 text-indigo-500" dir="ltr">{m.date}</td>
+                            <td className="p-4">
+                                {m.createdBy ? <div className="text-xs text-indigo-600 dark:text-indigo-400 flex items-center gap-1"><User className="w-3 h-3"/> {m.createdBy}</div> : '-'}
+                            </td>
                             <td className="p-4">
                                 <span className={`px-2 py-1 rounded-md text-[10px] ${m.actionTaken === 'نعم' ? 'bg-emerald-500/20 text-emerald-500' : 'bg-rose-500/20 text-rose-500'}`}>{m.actionTaken}</span>
                                 {m.actionTaken === 'نعم' && m.actionTakenBy && (

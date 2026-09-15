@@ -25,7 +25,7 @@ export default function TrackInquiryPage({ params }: { params: { id: string } })
 
         const fetchInquiry = async () => {
             try {
-                const docRef = doc(db, 'inquiries', params.id);
+                const docRef = doc(db, 'admin_inquiries', params.id);
                 const docSnap = await getDoc(docRef);
                 if (docSnap.exists()) {
                     const data = docSnap.data();
@@ -48,7 +48,7 @@ export default function TrackInquiryPage({ params }: { params: { id: string } })
         if (!note.trim() && actionTakenInput === inquiry.actionTaken) return;
         setSubmitting(true);
         try {
-            const docRef = doc(db, 'inquiries', params.id);
+            const docRef = doc(db, 'admin_inquiries', params.id);
             const updates: any = {};
             
             if (actionTakenInput !== inquiry.actionTaken) {
