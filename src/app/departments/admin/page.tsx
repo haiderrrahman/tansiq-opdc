@@ -165,6 +165,7 @@ function AdminContent() {
               visitorPhone: (form.elements.namedItem('visitorPhone') as HTMLInputElement)?.value || '',
               destination: form.elements.namedItem('destination').value,
               detailedDestination: form.elements.namedItem('detailedDestination')?.value || '',
+              purpose: (form.elements.namedItem('purpose') as HTMLInputElement)?.value || '',
               date: form.elements.namedItem('date').value,
               actionTaken: 'لا',
               actionTakenBy: '',
@@ -530,6 +531,7 @@ function AdminContent() {
                       <option key={idx} value={opt} />
                   ))}
                </datalist>
+               <input name="purpose" required placeholder="الهدف من المراجعة" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
                <input type="date" name="date" required defaultValue={new Date().toISOString().split('T')[0]} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-500 dark:text-slate-400 focus:outline-none mb-4" />
             </BasicModal>
          )}
@@ -800,9 +802,17 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
     const exportToPDF = async () => {
         setIsExporting(true);
         try {
-            const tableElement = document.getElementById('inquiries-table-container');
+            const tableElement = document.getElementById('print-table-container');
             if (!tableElement) return;
+            
+            tableElement.classList.remove('hidden');
+            tableElement.style.display = 'block';
+            
             const canvas = await html2canvas(tableElement, { scale: 2, useCORS: true });
+            
+            tableElement.classList.add('hidden');
+            tableElement.style.display = 'none';
+            
             const imgData = canvas.toDataURL('image/png');
             
             const pdf = new jsPDF('p', 'mm', 'a4');
@@ -863,10 +873,10 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
                     </p>
                 </div>
                 <table className="w-full text-right text-sm">
-                <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-indigo-700 dark:text-indigo-400"><tr><th className="p-4 font-black">الاسم</th><th className="p-4 font-black">رقم الهاتف</th><th className="p-4 font-black">الجهة</th><th className="p-4 font-black">تاريخ المراجعة</th><th className="p-4 font-black">المدخل</th><th className="p-4 font-black">الإجراء</th><th className="p-4 font-black">ملاحظات</th>{!isExporting && <th className="p-4 font-black text-center" data-html2canvas-ignore="true">إدارة</th>}</tr></thead>
+                <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-indigo-700 dark:text-indigo-400"><tr><th className="p-4 font-black">الاسم</th><th className="p-4 font-black">رقم الهاتف</th><th className="p-4 font-black">الجهة</th><th className="p-4 font-black">الهدف من المراجعة</th><th className="p-4 font-black">تاريخ المراجعة</th><th className="p-4 font-black">المدخل</th><th className="p-4 font-black">الإجراء</th><th className="p-4 font-black">ملاحظات</th>{!isExporting && <th className="p-4 font-black text-center" data-html2canvas-ignore="true">إدارة</th>}</tr></thead>
                 <tbody className="text-slate-600 dark:text-slate-200 font-bold divide-y divide-slate-200 dark:divide-slate-700/50">
                     {filteredInquiries.length === 0 ? (
-                        <tr><td colSpan={8} className="p-8 text-center text-slate-400">لا توجد سجلات مطابقة.</td></tr>
+                        <tr><td colSpan={9} className="p-8 text-center text-slate-400">لا توجد سجلات مطابقة.</td></tr>
                     ) : filteredInquiries.map((m, i) => (
                         <tr key={m.id || i} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50">
                             <td className="p-4">
@@ -876,6 +886,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
                                 {m.visitorPhone ? <div className="text-sm text-slate-600 dark:text-slate-300 font-mono" dir="ltr">{m.visitorPhone}</div> : '-'}
                             </td>
                             <td className="p-4">{m.destination}{m.detailedDestination ? ` - ${m.detailedDestination}` : ''}</td>
+                            <td className="p-4">{m.purpose || '-'}</td>
                             <td className="p-4 text-indigo-500" dir="ltr">{m.date}</td>
                             <td className="p-4">
                                 {m.createdBy ? <div className="text-xs text-indigo-600 dark:text-indigo-400 flex items-center gap-1"><User className="w-3 h-3"/> {m.createdBy}</div> : '-'}
@@ -898,6 +909,51 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
                         </tr>
                     ))}
                 </tbody>
+                </table>
+            </div>
+
+            {/* Hidden Print Container */}
+            <div id="print-table-container" className="hidden fixed top-0 left-0 w-[1200px] z-[-50] bg-white text-black p-8" dir="rtl" style={{ fontFamily: "Arial, sans-serif" }}>
+                <div className="text-center mb-6 border-b-2 border-black pb-4">
+                    <h2 className="text-2xl font-bold mb-2">سجل متابعة الاستعلامات</h2>
+                    <p className="text-lg mb-2">وزارة النفط - شركة توزيع المنتجات النفطية</p>
+                    <p className="text-md font-bold">
+                        للفترة: {filterType === 'all' ? 'جميع السجلات' : filterType === 'daily' ? 'سجلات اليوم' : filterType === 'weekly' ? 'سجلات الأسبوع' : filterType === 'monthly' ? 'سجلات الشهر' : `من ${startDate} إلى ${endDate}`}
+                        {statusFilter === 'نعم' ? ' (تم الإجراء)' : statusFilter === 'لا' ? ' (لم يتم الإجراء)' : ''}
+                    </p>
+                </div>
+                <table className="w-full text-right text-sm border-collapse border border-black">
+                    <thead className="bg-gray-100">
+                        <tr>
+                            <th className="p-3 border border-black font-bold">الاسم</th>
+                            <th className="p-3 border border-black font-bold">رقم الهاتف</th>
+                            <th className="p-3 border border-black font-bold">الجهة</th>
+                            <th className="p-3 border border-black font-bold">الهدف من المراجعة</th>
+                            <th className="p-3 border border-black font-bold">تاريخ المراجعة</th>
+                            <th className="p-3 border border-black font-bold">المدخل</th>
+                            <th className="p-3 border border-black font-bold">الإجراء</th>
+                            <th className="p-3 border border-black font-bold">ملاحظات</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {filteredInquiries.length === 0 ? (
+                            <tr><td colSpan={8} className="p-4 text-center border border-black font-bold">لا توجد سجلات مطابقة.</td></tr>
+                        ) : filteredInquiries.map((m, i) => (
+                            <tr key={m.id || i}>
+                                <td className="p-3 border border-black font-bold">{m.visitorName}</td>
+                                <td className="p-3 border border-black font-mono" dir="ltr">{m.visitorPhone || '-'}</td>
+                                <td className="p-3 border border-black">{m.destination}{m.detailedDestination ? ` - ${m.detailedDestination}` : ''}</td>
+                                <td className="p-3 border border-black">{m.purpose || '-'}</td>
+                                <td className="p-3 border border-black" dir="ltr">{m.date}</td>
+                                <td className="p-3 border border-black">{m.createdBy || '-'}</td>
+                                <td className="p-3 border border-black">
+                                    {m.actionTaken}
+                                    {m.actionTaken === 'نعم' && m.actionTakenBy && ` (بواسطة: ${m.actionTakenBy})`}
+                                </td>
+                                <td className="p-3 border border-black">{m.notes || '-'}</td>
+                            </tr>
+                        ))}
+                    </tbody>
                 </table>
             </div>
 
