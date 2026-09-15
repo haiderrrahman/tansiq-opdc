@@ -160,16 +160,15 @@ function AdminContent() {
       e.preventDefault();
       try {
           const form = e.currentTarget;
-          const actionTakenVal = (form.elements.namedItem('actionTaken') as HTMLInputElement)?.value || 'لا';
           await addDoc(collection(db, 'admin_inquiries'), {
               visitorName: form.elements.namedItem('visitorName').value,
               visitorPhone: (form.elements.namedItem('visitorPhone') as HTMLInputElement)?.value || '',
               destination: form.elements.namedItem('destination').value,
               detailedDestination: form.elements.namedItem('detailedDestination')?.value || '',
               date: form.elements.namedItem('date').value,
-              actionTaken: actionTakenVal,
-              actionTakenBy: actionTakenVal === 'نعم' ? (user?.displayName || 'موظف الاستعلامات') : '',
-              notes: (form.elements.namedItem('notes') as HTMLTextAreaElement)?.value || '',
+              actionTaken: 'لا',
+              actionTakenBy: '',
+              notes: '',
               createdBy: user?.displayName || 'موظف الاستعلامات',
               timestamp: serverTimestamp()
           });
@@ -532,20 +531,6 @@ function AdminContent() {
                   ))}
                </datalist>
                <input type="date" name="date" required defaultValue={new Date().toISOString().split('T')[0]} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-500 dark:text-slate-400 focus:outline-none mb-4" />
-
-               <div className="mb-4">
-                  <label className="block text-xs font-bold text-slate-500 mb-2">هل تم الإجراء؟</label>
-                  <div className="flex items-center gap-4">
-                     <label className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-white">
-                        <input type="radio" name="actionTaken" value="نعم" className="w-4 h-4 text-indigo-600" /> نعم
-                     </label>
-                     <label className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-white">
-                        <input type="radio" name="actionTaken" value="لا" defaultChecked className="w-4 h-4 text-indigo-600" /> لا (قيد المراجعة)
-                     </label>
-                  </div>
-               </div>
-               
-               <textarea name="notes" rows={3} placeholder="الملاحظات..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none mb-4"></textarea>
             </BasicModal>
          )}
          
