@@ -1,10 +1,12 @@
 "use client";
+import { Send, Mail, PenTool, ClipboardList, BookOpen, ShieldCheck, Droplet, Factory, Zap, MapPin, FileDown } from 'lucide-react';
+
 
 import React, { Suspense, useEffect, useState } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
-import { ShieldCheck, Droplet, Factory, Zap, MapPin, Send, Mail, PenTool, ClipboardList, BookOpen } from 'lucide-react';
+
 import Link from 'next/link';
 import AdminSecurity from '../southern/components/AdminSecurity';
 import ProductsMovement from '../southern/components/ProductsMovement';
@@ -17,7 +19,7 @@ const COLLECTION_PREFIX = 'central';
 
 import { exportAllEmptyReportsXlsx } from '@/lib/xlsxReports';
 import { BRANCH_REPORTS } from '@/lib/branchReports';
-import { FileDown } from 'lucide-react';
+
 import BranchMailSystem from '@/components/BranchMailSystem';
 import BroadcastsComponent from '@/components/BroadcastsComponent';
 
@@ -26,6 +28,7 @@ function CentralContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const activeTab = searchParams.get('tab') || 'home';
+  const unauthorizedTab = false;
   const [theme, setTheme] = useState('dark');
 
   useEffect(() => {
@@ -57,6 +60,34 @@ function CentralContent() {
   return (
     <DashboardLayout>
       <div className="max-w-[1600px] mx-auto space-y-6 pb-20 animate-in fade-in duration-200">
+        {activeTab === 'home' && <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 relative z-10 no-print">
+          <div className="flex items-center gap-4">
+            <div className="h-14 w-14 rounded-2xl flex items-center justify-center border shadow-sm bg-cyan-500/20 border-cyan-500/50"><MapPin className="w-7 h-7 text-cyan-400" /></div>
+            <div><h2 className={`text-2xl font-black tracking-tight text-slate-900 dark:text-white`}>شعبة المتابعة المركزية</h2><p className={`text-sm font-bold mt-1 text-cyan-700 dark:text-cyan-400`}>بغداد</p></div>
+          </div>
+          {canView && (
+            <button onClick={handleDownloadAllEmpty} className="px-5 py-2.5 rounded-xl bg-green-600 hover:bg-green-500 text-white font-black flex items-center gap-2 shadow-lg transition-colors">
+              <FileDown className="w-5 h-5" />
+              تحميل المواقف الفارغة
+            </button>
+          )}
+        </div>}
+
+        {activeTab === 'home' && <div className={`rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60`}>
+          {canView ? <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 justify-center items-stretch">
+            {canViewTab('central_admin') && <HomeCard href="/departments/central?tab=admin" theme={theme} title="الإدارة والأمن" desc="اللجان، الجولات، الكوادر" icon={<ShieldCheck className="w-12 h-12"/>} />}
+            {canViewTab('central_products') && <HomeCard href="/departments/central?tab=products" theme={theme} title="حركة المنتجات" desc="الزيوت، الغاز، POS، النقل" icon={<Droplet className="w-12 h-12"/>} />}
+            {canViewTab('central_factories') && <HomeCard href="/departments/central?tab=factories" theme={theme} title="المعامل ودوائر الدولة" desc="المجهز للمعامل" icon={<Factory className="w-12 h-12"/>} />}
+            {canViewTab('central_stations') && <HomeCard href="/departments/central?tab=stations" theme={theme} title="المحطات والمولدات" desc="موقف تجهيز محطات الوقود" icon={<Zap className="w-12 h-12"/>} />}
+          
+            {<HomeCard href="/departments/central?tab=incoming_mail" theme={theme} title="البريد الوارد" desc="البريد المحول للشعبة" icon={<Mail className="w-12 h-12 text-rose-400"/>} />}
+            {<HomeCard href="/departments/central?tab=outgoing_mail" theme={theme} title="البريد الصادر" desc="إنشاء بريد صادر جديد" icon={<Send className="w-12 h-12 text-sky-400"/>} />}
+            {<HomeCard href="/departments/central?tab=stationery" theme={theme} title="احتياجات القرطاسية" desc="طلبات وتجهيز القرطاسية للشعبة" icon={<PenTool className="w-12 h-12 text-purple-400"/>} />}
+            {<HomeCard href="/departments/central?tab=forms" theme={theme} title="ملء المعلومات" desc="استمارات وطلبات المعلومات من الإدارة" icon={<ClipboardList className="w-12 h-12 text-emerald-400"/>} />}
+            {<HomeCard href="/departments/central?tab=instructions_circulars" theme={theme} title="التعليمات والتعاميم" desc="التعاميم والتعليمات الواردة من الإدارة" icon={<BookOpen className="w-12 h-12 text-blue-400"/>} />}
+          </div> : <div className="text-center text-slate-400 font-black p-10">لا توجد صلاحية لعرض هذه الشعبة</div>}
+        </div>}
+
         
 
         {activeTab === 'admin' && canViewTab('central_admin') && <Panel theme={theme}><AdminSecurity dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="central_admin" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
@@ -64,18 +95,18 @@ function CentralContent() {
         {activeTab === 'factories' && canViewTab('central_factories') && <Panel theme={theme}><FactoriesDepts dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="central_factories" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
         {activeTab === 'stations' && canViewTab('central_stations') && <Panel theme={theme}><StationsGenerators dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="central_stations" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
 
-        {['stationery', 'forms', 'instructions_circulars'].includes(activeTab) && (
+        {!unauthorizedTab && ['stationery', 'forms', 'instructions_circulars'].includes(activeTab) && (
             <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-white/40 dark:bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
                 <BroadcastsComponent departmentName="المتابعة المركزية" activeTab={activeTab} isAdmin={false} />
             </div>
         )}
 
-        {activeTab === 'incoming_mail' && (
+        {!unauthorizedTab && activeTab === 'incoming_mail' && (
             <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-white/40 dark:bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
                 <BranchMailSystem departmentName="المتابعة المركزية" mode="incoming" theme={theme} />
             </div>
         )}
-        {activeTab === 'outgoing_mail' && (
+        {!unauthorizedTab && activeTab === 'outgoing_mail' && (
             <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-white/40 dark:bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
                 <BranchMailSystem departmentName="المتابعة المركزية" mode="outgoing" theme={theme} />
             </div>

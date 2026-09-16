@@ -1,4 +1,6 @@
 "use client";
+import { Send, Mail, PenTool, ClipboardList, BookOpen, Users, Truck, ClipboardCheck, Plus, Trash2, Search, Building2, Ban, AlertTriangle, FileText } from 'lucide-react';
+
 
 import React, { Suspense, useEffect, useState } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
@@ -6,7 +8,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import { db } from '@/lib/firebase';
 import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp } from 'firebase/firestore';
-import { Users, Truck, ClipboardCheck, Plus, Trash2, Search, Building2, Ban, AlertTriangle, FileText, Send, Mail, PenTool, ClipboardList, BookOpen } from 'lucide-react';
+
 import Link from 'next/link';
 import BranchMailSystem from '@/components/BranchMailSystem';
 import BroadcastsComponent from '@/components/BroadcastsComponent';
@@ -19,6 +21,7 @@ function PrivateTransportContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const activeTab = searchParams.get('tab') || 'home';
+  const unauthorizedTab = false;
   const [theme, setTheme] = useState('dark');
   const [drivers, setDrivers] = useState<any[]>([]);
   const [tankers, setTankers] = useState<any[]>([]);
@@ -535,18 +538,18 @@ function PrivateTransportContent() {
         )}
 
 
-        {['stationery', 'forms', 'instructions_circulars'].includes(activeTab) && (
+        {!unauthorizedTab && ['stationery', 'forms', 'instructions_circulars'].includes(activeTab) && (
             <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-white/40 dark:bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
                 <BroadcastsComponent departmentName="شعبة متابعة النقل الأهلي" activeTab={activeTab} isAdmin={false} />
             </div>
         )}
 
-        {activeTab === 'incoming_mail' && (
+        {!unauthorizedTab && activeTab === 'incoming_mail' && (
             <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-white/40 dark:bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
                 <BranchMailSystem departmentName="شعبة متابعة النقل الأهلي" mode="incoming" theme={theme} />
             </div>
         )}
-        {activeTab === 'outgoing_mail' && (
+        {!unauthorizedTab && activeTab === 'outgoing_mail' && (
             <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-white/40 dark:bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
                 <BranchMailSystem departmentName="شعبة متابعة النقل الأهلي" mode="outgoing" theme={theme} />
             </div>
