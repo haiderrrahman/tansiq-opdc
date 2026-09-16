@@ -6,6 +6,7 @@
  */
 
 import { useState, useCallback, useEffect } from 'react';
+import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 
 const IDB_NAME = 'opdc_fs_handles';
 const IDB_VERSION = 1;
@@ -111,7 +112,7 @@ export function useLocalFolder(folderKey: string = 'scan_folder') {
 
   const selectFolder = useCallback(async () => {
     if (!('showDirectoryPicker' in window)) {
-      alert('المتصفح الحالي لا يدعم هذه الميزة.\n\nعلى Windows: استخدم Google Chrome أو Microsoft Edge (الإصدار 86 أو أحدث).\nعلى Mac: استخدم Google Chrome أو Safari 15.2+.\n\nلا تستخدم Firefox لأنه لا يدعم File System Access API.');
+      globalShowAlert('المتصفح الحالي لا يدعم هذه الميزة.\n\nعلى Windows: استخدم Google Chrome أو Microsoft Edge (الإصدار 86 أو أحدث).\nعلى Mac: استخدم Google Chrome أو Safari 15.2+.\n\nلا تستخدم Firefox لأنه لا يدعم File System Access API.');
       return;
     }
     try {
@@ -152,7 +153,7 @@ export function useLocalFolder(folderKey: string = 'scan_folder') {
       }
     } catch (e) {
       console.error('Cannot open file:', e);
-      alert('تعذر فتح الملف. يرجى إعادة اختيار المجلد.');
+      globalShowAlert('تعذر فتح الملف. يرجى إعادة اختيار المجلد.');
     }
   }, []);
 

@@ -1,3 +1,4 @@
+import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 export function generateInfographicHtml(
   productsList: any[],
   branchStationsMap: Map<string, any>,
@@ -532,7 +533,7 @@ export function printDetailedTablePdf(allRows: any[], periodText: string, title:
   const html = generateDetailedTablePdf(allRows, periodText, title);
   const printWindow = window.open('', '', 'width=1200,height=800');
   if (!printWindow) {
-    alert('يرجى السماح بالنوافذ المنبثقة للطباعة');
+    globalShowAlert('يرجى السماح بالنوافذ المنبثقة للطباعة');
     return;
   }
   printWindow.document.open();

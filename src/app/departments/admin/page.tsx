@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, Suspense } from 'react';
+import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
@@ -110,9 +111,9 @@ function AdminContent() {
   }, [user, dbUserData, currentRole, profile]);
 
   const handleDelete = async (collectionName: string, id: string) => { 
-      if(window.confirm('هل أنت متأكد من الحذف؟')) { 
-          try { await deleteDoc(doc(db, collectionName, id)); } catch(err) { alert("تأكد من الصلاحيات"); }
-      } 
+      globalShowConfirm('هل أنت متأكد من الحذف؟', async () => { 
+          try { await deleteDoc(doc(db, collectionName, id)); } catch(err) { globalShowAlert("تأكد من الصلاحيات", "error"); }
+      });
   };
 
   const handleFileUpload = (e: any, setBase64: any) => {
@@ -129,7 +130,7 @@ function AdminContent() {
          const form = e.currentTarget;
          await addDoc(collection(db, 'admin_instructions'), { title: form.elements.namedItem('title').value, details: form.elements.namedItem('details').value, timestamp: serverTimestamp() });
          setShowInstForm(false);
-      } catch(err) { alert("حدث خطأ، تأكد من صلاحيات الفايربيس"); }
+      } catch(err) { globalShowAlert("حدث خطأ، تأكد من صلاحيات الفايربيس", "error"); }
   };
 
   const handleAddCircular = async (e: any) => {
@@ -138,7 +139,7 @@ function AdminContent() {
          const form = e.currentTarget;
          await addDoc(collection(db, 'admin_circulars'), { title: form.elements.namedItem('title').value, source: form.elements.namedItem('source').value, date: form.elements.namedItem('date').value, timestamp: serverTimestamp() });
          setShowCircForm(false);
-      } catch(err) { alert("حدث خطأ، تأكد من صلاحيات الفايربيس"); }
+      } catch(err) { globalShowAlert("حدث خطأ، تأكد من صلاحيات الفايربيس", "error"); }
   };
 
   const handleAddStationery = async (e: any) => {
@@ -147,7 +148,7 @@ function AdminContent() {
          const form = e.currentTarget;
          await addDoc(collection(db, 'admin_stationery'), { item: form.elements.namedItem('item').value, quantity: form.elements.namedItem('qty').value, requester: user?.displayName || 'موظف', userId: user?.uid, status: 'قيد التجهيز', timestamp: serverTimestamp() });
          setShowStatForm(false);
-      } catch(err) { alert("حدث خطأ، تأكد من صلاحيات الفايربيس"); }
+      } catch(err) { globalShowAlert("حدث خطأ، تأكد من صلاحيات الفايربيس", "error"); }
   };
 
   const handleAddForm = async (e: any) => {
@@ -156,7 +157,7 @@ function AdminContent() {
          const form = e.currentTarget;
          await addDoc(collection(db, 'admin_forms'), { title: form.elements.namedItem('title').value, details: form.elements.namedItem('details').value, requester: user?.displayName || 'موظف', userId: user?.uid, timestamp: serverTimestamp() });
          setShowFormModal(false);
-      } catch(err) { alert("حدث خطأ، تأكد من صلاحيات الفايربيس"); }
+      } catch(err) { globalShowAlert("حدث خطأ، تأكد من صلاحيات الفايربيس", "error"); }
   };
 
   const handleAddInquiry = async (e: any) => {
@@ -193,7 +194,7 @@ function AdminContent() {
               timestamp: serverTimestamp()
           });
           setShowInquiryForm(false);
-      } catch(err) { alert("حدث خطأ، تأكد من صلاحيات الفايربيس"); }
+      } catch(err) { globalShowAlert("حدث خطأ، تأكد من صلاحيات الفايربيس", "error"); }
       setIsUploadingInquiry(false);
   };
 
@@ -220,7 +221,7 @@ function AdminContent() {
          });
          setShowMailForm({show: false, type: 'وارد'});
          setMailAttachment(null);
-      } catch(err) { alert("حدث خطأ، تأكد من صلاحيات الفايربيس"); }
+      } catch(err) { globalShowAlert("حدث خطأ، تأكد من صلاحيات الفايربيس", "error"); }
   };
 
   const handleForwardMail = async (e: any) => {
@@ -231,7 +232,7 @@ function AdminContent() {
          const formData = new FormData(form);
          const targetDepts = formData.getAll('targetDept') as string[];
          if (targetDepts.length === 0) {
-             alert("الرجاء اختيار شعبة واحدة على الأقل");
+             globalShowAlert("الرجاء اختيار شعبة واحدة على الأقل", "warning");
              return;
          }
          const directive = formData.get('directive') as string;
@@ -261,7 +262,7 @@ function AdminContent() {
              await updateDoc(doc(db, 'admin_mail', showForwardForm.mailId), { forwardedTo: updatedForwards });
          }
          setShowForwardForm({show: false, mailId: null});
-      } catch(err) { alert("حدث خطأ، تأكد من صلاحيات الفايربيس"); }
+      } catch(err) { globalShowAlert("حدث خطأ، تأكد من صلاحيات الفايربيس", "error"); }
   };
 
   if (loading || !user) return null;
@@ -744,19 +745,19 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
             }));
             setReplyText('');
         } catch (err) {
-            alert('حدث خطأ أثناء إرسال الرد.');
+            globalShowAlert("حدث خطأ أثناء إرسال الرد.", "error");
         }
     };
 
     const closeChat = async () => {
-        if(confirm("هل أنت متأكد من إغلاق المحادثة؟ لا يمكن للمراجع إضافة المزيد من الملاحظات.")){
+        globalShowConfirm("هل أنت متأكد من إغلاق المحادثة؟ لا يمكن للمراجع إضافة المزيد من الملاحظات.", async () => {
             try {
                 await updateDoc(doc(db, 'admin_inquiries', viewNotes.id), { chatClosed: true });
                 setViewNotes((prev: any) => ({ ...prev, chatClosed: true }));
             } catch (err) {
-                alert('حدث خطأ.');
+                globalShowAlert("حدث خطأ.", "error");
             }
-        }
+        });
     };
 
     const handleEditSubmit = async (e: any) => {
@@ -797,8 +798,8 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
             }
             await updateDoc(doc(db, 'admin_inquiries', editInquiry.id), updates);
             setEditInquiry(null);
-            alert("تم التعديل بنجاح");
-        } catch(err) { alert("حدث خطأ في التعديل"); }
+            globalShowAlert("تم التعديل بنجاح", "success");
+        } catch(err) { globalShowAlert("حدث خطأ في التعديل", "error"); }
         setIsUploadingEdit(false);
     };
 
@@ -854,7 +855,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
             pdf.save(`استعلامات_${new Date().toLocaleDateString('en-GB').replace(/\//g, '-')}.pdf`);
         } catch (error) {
             console.error("PDF Export Error", error);
-            alert("حدث خطأ أثناء تصدير الملف.");
+            globalShowAlert("حدث خطأ أثناء تصدير الملف.", "error");
         }
         setIsExporting(false);
     };

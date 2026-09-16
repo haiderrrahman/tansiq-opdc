@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { AuthProvider } from "@/modules/auth/AuthContext";
 import PwaInstaller from "@/components/PwaInstaller";
 import ClientRuntimeGuard from "@/components/ClientRuntimeGuard";
+import { UIProvider } from "@/components/UIProvider";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -53,11 +54,13 @@ export default function RootLayout({
       </head>
 
       <body className="antialiased bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
-        <AuthProvider>
-          <ClientRuntimeGuard />
-          {children}
-          <PwaInstaller />
-        </AuthProvider>
+        <UIProvider>
+          <AuthProvider>
+            <ClientRuntimeGuard />
+            {children}
+            <PwaInstaller />
+          </AuthProvider>
+        </UIProvider>
       </body>
     </html>
   );

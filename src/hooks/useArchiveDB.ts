@@ -5,7 +5,7 @@
  * - IndexedDB → مقابض الملفات المحلية (FileSystemFileHandle) فقط
  * - الملفات تبقى على جهاز المستخدم ولا تُرفع للسيرفر أبداً
  */
-
+import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { db } from '@/lib/firebase';
 import {
@@ -244,7 +244,7 @@ export function useArchiveDB() {
       }
     }
 
-    alert(`عذراً، المرفق "${lookupName || 'غير معروف'}" غير متوفر على هذا الجهاز.\nالمرفقات تُحفظ محلياً على الجهاز الذي رُفعت منه فقط لأسباب أمنية.\nإذا كنت على نفس الجهاز، يرجى ربط مجلد السكنر أولاً.`);
+    globalShowAlert(`عذراً، المرفق "${lookupName || 'غير معروف'}" غير متوفر على هذا الجهاز.\nالمرفقات تُحفظ محلياً على الجهاز الذي رُفعت منه فقط لأسباب أمنية.\nإذا كنت على نفس الجهاز، يرجى ربط مجلد السكنر أولاً.`);
   }, []);
 
   // ── Bulk import from Excel data (Smart Upsert) ──────────────────────────────
@@ -329,7 +329,7 @@ export function useArchiveDB() {
 // ── Helper ────────────────────────────────────────────────────────────────────
 function openInWindow(url: string, mimeType: string, name: string) {
   const win = window.open('', '_blank');
-  if (!win) { alert('يرجى السماح بالنوافذ المنبثقة.'); return; }
+  if (!win) { globalShowAlert('يرجى السماح بالنوافذ المنبثقة.'); return; }
   if (mimeType === 'application/pdf' || name.endsWith('.pdf')) {
     win.document.write(`<html><head><title>${name}</title></head><body style="margin:0">
       <embed src="${url}" type="application/pdf" width="100%" height="100%"/>

@@ -5,6 +5,7 @@ import { db } from '@/lib/firebase';
 import { collection, onSnapshot, addDoc, updateDoc, serverTimestamp, deleteDoc, doc, query, orderBy } from 'firebase/firestore';
 import { FileText, Plus, Trash2, Edit, X, Printer, Paperclip } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
+import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 const safeStringIncludes = (source: any, query: any) => { if (source == null) return false; if (query == null || query === '') return true; return String(source).toLowerCase().includes(String(query).toLowerCase()); };
@@ -31,7 +32,7 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
     return () => unsub();
   }, []);
 
-  const handleDelete = async (id: string) => { if(window.confirm('هل أنت متأكد من الحذف؟')) await deleteDoc(doc(db, 'official_reports', id)); };
+  const handleDelete = async (id: string) => { globalShowConfirm('هل أنت متأكد من الحذف؟', async () => { await deleteDoc(doc(db, 'official_reports', id)); }) };
   
   const printEscape = (value: any) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 

@@ -6,6 +6,7 @@ import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverT
 import { AlertCircle, ArrowRight, CheckCircle2, Download, FileDown, FileText, Plus, Printer, Save, Trash2, Upload, X } from 'lucide-react';
 import { DIVISION_LABELS, type BranchReportConfig, type ReportField } from '@/lib/branchReports';
 import { cellToFieldValue, exportReportXlsx, readReportWorkbook, sanitizeXlsxFileName } from '@/lib/xlsxReports';
+import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 
 type Toast = { message: string; type: 'success' | 'error' } | null;
 
@@ -207,15 +208,16 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   };
 
   const handleDelete = async (id: string) => {
-    if (!canEdit) return showToast('ليس لديك صلاحية الحذف', 'error');
-    if (!confirm('تأكيد حذف الإدخال؟')) return;
-    try {
-      await deleteDoc(doc(db, collectionName, id));
-      showToast('تم الحذف');
-    } catch (err) {
-      console.error(err);
-      showToast('تعذر الحذف', 'error');
-    }
+    if (!canEdit) return globalShowAlert('ليس لديك صلاحية الحذف', 'error');
+    globalShowConfirm('تأكيد حذف الإدخال؟', async () => {
+      try {
+        await deleteDoc(doc(db, collectionName, id));
+        globalShowAlert('تم الحذف', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('تعذر الحذف', 'error');
+      }
+    });
   };
 
   const handleSavePdf = () => openPdfPrintWindow({ title: officialReportTitle, meta: `${divisionLabel} — ${periodLabel}`, fields, rows });

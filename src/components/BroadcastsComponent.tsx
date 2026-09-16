@@ -5,6 +5,7 @@ import { db } from '@/lib/firebase';
 import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, doc, updateDoc, deleteDoc, getDocs, where } from 'firebase/firestore';
 import { Plus, Trash2, Clock, PenTool, ClipboardList, BookOpen, ChevronLeft, Save, Send, ShieldCheck, ChevronDown, ChevronUp, Users } from 'lucide-react';
 import { useAuth } from '@/modules/auth/AuthContext';
+import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 
 export default function BroadcastsComponent({ departmentName, activeTab, isAdmin }: { departmentName: string, activeTab: string, isAdmin: boolean }) {
     const { user } = useAuth() as any;
@@ -89,18 +90,19 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
 
     const handleDeleteBroadcast = async (e: React.MouseEvent, id: string) => {
         e.stopPropagation();
-        if (!confirm('هل أنت متأكد من الحذف؟ سيتم حذف جميع استجابات الأقسام أيضاً.')) return;
-        try {
-            await deleteDoc(doc(db, 'admin_broadcasts', id));
-            const resQ = query(collection(db, 'admin_broadcast_responses'), where('broadcastId', '==', id));
-            const snap = await getDocs(resQ);
-            snap.forEach(async (d) => {
-                await deleteDoc(doc(db, 'admin_broadcast_responses', d.id));
-            });
-            if (selectedBroadcast?.id === id) setSelectedBroadcast(null);
-        } catch (error) {
-            console.error("Error deleting broadcast", error);
-        }
+        globalShowConfirm('هل أنت متأكد من الحذف؟ سيتم حذف جميع استجابات الأقسام أيضاً.', async () => {
+            try {
+                await deleteDoc(doc(db, 'admin_broadcasts', id));
+                const resQ = query(collection(db, 'admin_broadcast_responses'), where('broadcastId', '==', id));
+                const snap = await getDocs(resQ);
+                snap.forEach(async (d) => {
+                    await deleteDoc(doc(db, 'admin_broadcast_responses', d.id));
+                });
+                if (selectedBroadcast?.id === id) setSelectedBroadcast(null);
+            } catch (error) {
+                console.error("Error deleting broadcast:", error);
+            }
+        });
     };
 
     const handleSubmitResponse = async (e: React.FormEvent) => {
@@ -126,10 +128,10 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
                     submittedBy: user?.displayName || user?.name || 'موظف'
                 });
             }
-            alert('تم حفظ البيانات بنجاح!');
+            globalShowAlert('تم حفظ البيانات بنجاح!');
         } catch (error) {
             console.error("Error saving response", error);
-            alert('حدث خطأ أثناء الحفظ.');
+            globalShowAlert('حدث خطأ أثناء الحفظ.');
         }
     };
 

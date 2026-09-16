@@ -6,6 +6,7 @@ import { collection, onSnapshot, query, orderBy, doc, updateDoc, addDoc, serverT
 import { Mail, Eye, X, CheckCircle, Clock, Download, FileText, Send, AlertTriangle, Plus, PenTool } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useAuth } from '@/modules/auth/AuthContext';
+import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 const ALL_DEPARTMENTS = [
@@ -137,7 +138,7 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
             setTargetDept('');
             setForwardDirective('');
         } catch (error) {
-            alert('حدث خطأ أثناء تحديث حالة البريد');
+            globalShowAlert('حدث خطأ أثناء تحديث حالة البريد');
         }
     };
 
@@ -174,10 +175,10 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
                     timestamp: new Date().toISOString()
                 }
             });
-            alert('تمت المصادقة على الكتاب بنجاح!');
+            globalShowAlert('تمت المصادقة على الكتاب بنجاح!');
         } catch (error) {
             console.error(error);
-            alert('حدث خطأ أثناء مصادقة الكتاب');
+            globalShowAlert('حدث خطأ أثناء مصادقة الكتاب');
         }
     };
 
@@ -235,10 +236,10 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
             setShowCreateForm(false);
             setNewMail({ subject: '', number: '', to: '' });
             setAttachment(null);
-            alert('تم تصدير الكتاب بنجاح!');
+            globalShowAlert('تم تصدير الكتاب بنجاح!');
         } catch (err) {
             console.error(err);
-            alert('حدث خطأ أثناء إنشاء الكتاب');
+            globalShowAlert('حدث خطأ أثناء إنشاء الكتاب');
         }
     };
 

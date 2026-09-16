@@ -6,6 +6,7 @@ import { collection, onSnapshot, query, orderBy, doc, updateDoc } from 'firebase
 import { Mail, Eye, X, CheckCircle, Clock, Download, FileText, Send, AlertTriangle } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useAuth } from '@/modules/auth/AuthContext';
+import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 
@@ -113,7 +114,7 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
             setTargetDept('');
             setForwardDirective('');
         } catch (error) {
-            alert('حدث خطأ أثناء تحديث حالة البريد');
+            globalShowAlert('حدث خطأ أثناء تحديث حالة البريد');
         }
     };
 

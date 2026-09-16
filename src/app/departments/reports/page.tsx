@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import { db } from '@/lib/firebase';
 import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc } from 'firebase/firestore';
+import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
@@ -160,13 +161,14 @@ function ReportsContent() {
         await addDoc(collection(db, 'official_letters'), { ...data, createdBy: user?.uid, timestamp: serverTimestamp() });
       }
       setShowForm(false); setEditingItem(null);
-    } catch { alert('خطأ في الحفظ'); }
+    } catch { globalShowAlert('خطأ في الحفظ'); }
   };
 
   const handleDelete = async (id: string) => {
     if (!canEdit) return;
-    if (!confirm('تأكيد الحذف؟')) return;
-    await deleteDoc(doc(db, 'official_letters', id));
+    globalShowConfirm('تأكيد الحذف؟', async () => {
+      await deleteDoc(doc(db, 'official_letters', id));
+    });
   };
 
   const printEscape = (value: any) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');

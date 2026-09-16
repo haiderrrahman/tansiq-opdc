@@ -14,6 +14,7 @@ import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverT
 
 import Link from 'next/link';
 import BranchMailSystem from '@/components/BranchMailSystem';
+import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 
 const fmt = (d: any) => { if (!d) return '-'; const x = d.toDate ? d.toDate() : new Date(d); return isNaN(x.getTime()) ? '-' : x.toLocaleDateString('ar-IQ'); };
 const num = (v: any) => { const n = Number(String(v || '').replace(/,/g, '')); return Number.isFinite(n) ? n : 0; };
@@ -291,7 +292,7 @@ function PrivateTransportContent() {
                         <td className="p-3 text-slate-400 text-xs">{fmt(d.timestamp)}</td>
                         {canEdit && (
                           <td className="p-3 text-center">
-                            <button onClick={() => { if (confirm('تأكيد الحذف؟')) deleteDoc(doc(db, 'private_transport_drivers', d.id)); }} className="p-2 rounded-lg bg-rose-500/20 text-rose-400 hover:bg-rose-600 hover:text-white"><Trash2 className="w-4 h-4" /></button>
+                            <button onClick={() => { globalShowConfirm('تأكيد الحذف؟', async () => { deleteDoc(doc(db, 'private_transport_drivers', d.id)); }) }} className="p-2 rounded-lg bg-rose-500/20 text-rose-400 hover:bg-rose-600 hover:text-white"><Trash2 className="w-4 h-4" /></button>
                           </td>
                         )}
                       </tr>
@@ -356,7 +357,7 @@ function PrivateTransportContent() {
                         <td className="p-3 text-rose-400">{t.cancelledCount || 0}</td>
                         {canEdit && (
                           <td className="p-3 text-center">
-                            <button onClick={() => { if (confirm('تأكيد الحذف؟')) deleteDoc(doc(db, 'private_transport_tankers_daily', t.id)); }} className="p-2 rounded-lg bg-rose-500/20 text-rose-400 hover:bg-rose-600 hover:text-white"><Trash2 className="w-4 h-4" /></button>
+                            <button onClick={() => { globalShowConfirm('تأكيد الحذف؟', async () => { deleteDoc(doc(db, 'private_transport_tankers_daily', t.id)); }) }} className="p-2 rounded-lg bg-rose-500/20 text-rose-400 hover:bg-rose-600 hover:text-white"><Trash2 className="w-4 h-4" /></button>
                           </td>
                         )}
                       </tr>
@@ -425,7 +426,7 @@ function PrivateTransportContent() {
                         <td className="p-3 text-emerald-400">{b.liftCount || 0}</td>
                         {canEdit && (
                           <td className="p-3 text-center">
-                            <button onClick={() => { if (confirm('تأكيد الحذف؟')) deleteDoc(doc(db, 'private_transport_ban_lifts', b.id)); }} className="p-2 rounded-lg bg-rose-500/20 text-rose-400 hover:bg-rose-600 hover:text-white"><Trash2 className="w-4 h-4" /></button>
+                            <button onClick={() => { globalShowConfirm('تأكيد الحذف؟', async () => { deleteDoc(doc(db, 'private_transport_ban_lifts', b.id)); }) }} className="p-2 rounded-lg bg-rose-500/20 text-rose-400 hover:bg-rose-600 hover:text-white"><Trash2 className="w-4 h-4" /></button>
                           </td>
                         )}
                       </tr>
@@ -487,7 +488,7 @@ function PrivateTransportContent() {
                         <td className="p-3 text-slate-400 truncate max-w-xs">{r.notes || '-'}</td>
                         {canEdit && (
                           <td className="p-3 text-center">
-                            <button onClick={() => { if (confirm('تأكيد الحذف؟')) deleteDoc(doc(db, 'private_transport_tanker_reports', r.id)); }} className="p-2 rounded-lg bg-rose-500/20 text-rose-400 hover:bg-rose-600 hover:text-white"><Trash2 className="w-4 h-4" /></button>
+                            <button onClick={() => { globalShowConfirm('تأكيد الحذف؟', async () => { deleteDoc(doc(db, 'private_transport_tanker_reports', r.id)); }) }} className="p-2 rounded-lg bg-rose-500/20 text-rose-400 hover:bg-rose-600 hover:text-white"><Trash2 className="w-4 h-4" /></button>
                           </td>
                         )}
                       </tr>

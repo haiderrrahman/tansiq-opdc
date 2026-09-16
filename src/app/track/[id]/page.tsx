@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { doc, getDoc, updateDoc, arrayUnion } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { MessageSquarePlus, Send, Loader2, CheckCircle2, XCircle, Search } from 'lucide-react';
+import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 
 export default function TrackInquiryPage({ params }: { params: { id: string } }) {
     const [inquiry, setInquiry] = useState<any>(null);
@@ -83,7 +84,7 @@ export default function TrackInquiryPage({ params }: { params: { id: string } })
             }
         } catch (err) {
             console.error(err);
-            alert('حدث خطأ أثناء إرسال التحديث.');
+            globalShowAlert('حدث خطأ أثناء إرسال التحديث.');
         }
         setSubmitting(false);
     };

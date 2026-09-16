@@ -1,5 +1,7 @@
 "use client";
 
+import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
+
 import React, {
   useState, useMemo, useRef, useCallback, useEffect
 } from 'react';
@@ -380,7 +382,7 @@ export default function ArchivesTab({ dbUser }: any) {
   // ── Handle file pick from folder ──
   const pickFromFolder = async (): Promise<FileSystemFileHandle | null> => {
     if (folder.files.length === 0) {
-      alert('لا توجد ملفات في المجلد. اختر مجلد السكنر أولاً.');
+      globalShowAlert('لا توجد ملفات في المجلد. اختر مجلد السكنر أولاً.');
       return null;
     }
     // Show a simple selection - for now return null and use the folder attachment flow
@@ -431,13 +433,14 @@ export default function ArchivesTab({ dbUser }: any) {
       setIncFile(null);
       setOutFile(null);
     } catch (err) {
-      alert('حدث خطأ أثناء الحفظ.');
+      globalShowAlert('حدث خطأ أثناء الحفظ.');
     }
   };
 
   const handleDelete = async (record: ArchiveRecord) => {
-    if (!window.confirm('هل أنت متأكد من حذف هذا السجل؟')) return;
-    await removeEntry(record);
+    globalShowConfirm('هل أنت متأكد من حذف هذا السجل؟', async () => {
+      await removeEntry(record);
+    });
   };
 
   // ── Attach file from folder to a record ──
@@ -452,7 +455,7 @@ export default function ArchivesTab({ dbUser }: any) {
       // progress
     });
     setShowExcelImport(false);
-    alert(`تم استيراد ${rows.length} سجل بنجاح! الملفات المرتبطة ستظهر تلقائياً عند ربط مجلد السكنر.`);
+    globalShowAlert(`تم استيراد ${rows.length} سجل بنجاح! الملفات المرتبطة ستظهر تلقائياً عند ربط مجلد السكنر.`);
   }, [bulkImport]);
 
   // Print function removed as per user request
@@ -745,10 +748,10 @@ export default function ArchivesTab({ dbUser }: any) {
                         attachType === 'incoming' ? f.handle : undefined,
                         attachType === 'outgoing' ? f.handle : undefined,
                       );
-                      alert(`تم ربط "${f.name}" بنجاح!`);
+                      globalShowAlert(`تم ربط "${f.name}" بنجاح!`);
                       setSelectedForAttach(null);
                     }
-                  } catch(e) { alert('خطأ في الربط'); }
+                  } catch(e) { globalShowAlert('خطأ في الربط'); }
                 }}
                 className="px-2 py-1.5 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-lg text-[10px] font-bold hover:bg-cyan-700 hover:text-slate-800 dark:text-white border border-slate-300/40 dark:border-slate-600/40 transition-all truncate max-w-[200px]">
                 📄 {f.name}

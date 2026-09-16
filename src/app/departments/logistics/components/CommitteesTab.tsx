@@ -6,6 +6,7 @@ import { collection, onSnapshot, addDoc, updateDoc, serverTimestamp, query, orde
 import { Users, Search, Trash2, Edit, CheckCircle2, AlertCircle, FileText, Plus, X, Printer, ChevronRight, ChevronLeft, BellRing, Layers, Zap, Archive, Download, Clock } from 'lucide-react';
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Legend } from 'recharts';
 import { AnimatePresence, motion } from 'motion/react';
+import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 const formatDateSafe = (dateStr: any) => { if (!dateStr) return '-'; const d = new Date(dateStr); return isNaN(d.getTime()) ? '-' : d.toLocaleDateString('ar-IQ'); };
@@ -705,7 +706,7 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
             <div className="space-y-4 print:hidden">
                {actions.length === 0 ? <p className="text-center text-slate-500 p-6">لا توجد جلسات مسجلة.</p> : actions.map((act: any) => (
                   <div key={act.id} className="bg-white/60 dark:bg-[#0a0f1c]/60 p-6 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 relative">
-                     {canEditComms && <button onClick={async () => { if(window.confirm('حذف الجلسة؟')) await deleteDoc(doc(db, `committees/${selectedCommittee.id}/actions`, act.id)); }} className="absolute top-4 left-4 p-2 bg-rose-500/20 text-rose-400 rounded-lg"><Trash2 className="w-4 h-4"/></button>}
+                     {canEditComms && <button onClick={async () => { globalShowConfirm('حذف الجلسة؟', async () => { await deleteDoc(doc(db, `committees/${selectedCommittee.id}/actions`, act.id)); }) }} className="absolute top-4 left-4 p-2 bg-rose-500/20 text-rose-400 rounded-lg"><Trash2 className="w-4 h-4"/></button>}
                      <h4 className="text-cyan-400 font-bold mb-2">الأمر: {act.issueAdminOrder}</h4>
                      <p className="text-sm text-slate-300 whitespace-pre-wrap mb-4"><span className="text-slate-500">القضايا:</span><br/>{act.issues}</p>
                      <p className="text-sm text-emerald-300 whitespace-pre-wrap border-t border-slate-200 dark:border-slate-700 pt-4"><span className="text-slate-500">آخر الإجراءات:</span><br/>{act.latestActions}</p>

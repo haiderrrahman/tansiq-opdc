@@ -5,6 +5,7 @@ import { db } from '@/lib/firebase';
 import { collection, onSnapshot, addDoc, updateDoc, serverTimestamp, deleteDoc, doc } from 'firebase/firestore';
 import { Zap, Plus, Trash2, Edit, Printer, X } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
+import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 const getThisMonthSafe = () => { try { return new Date().toISOString().slice(0, 7); } catch(e) { return '2026-01'; } };
@@ -29,7 +30,7 @@ export default function GeneratorsTab({ dbUser }: any) {
     return () => unsub();
   }, []);
 
-  const handleDelete = async (id: string) => { if(window.confirm('هل أنت متأكد من الحذف بشكل نهائي؟')) await deleteDoc(doc(db, 'generator_reports', id)); };
+  const handleDelete = async (id: string) => { globalShowConfirm('هل أنت متأكد من الحذف بشكل نهائي؟', async () => { await deleteDoc(doc(db, 'generator_reports', id)); }) };
   
   const printEscape = (value: any) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 

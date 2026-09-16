@@ -22,6 +22,7 @@ import { BRANCH_REPORTS } from '@/lib/branchReports';
 
 import BranchMailSystem from '@/components/BranchMailSystem';
 import BroadcastsComponent from '@/components/BroadcastsComponent';
+import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 
 function CentralContent() {
   const { user, profile, loading } = useAuth() as any;
@@ -53,7 +54,7 @@ function CentralContent() {
   const handleDownloadAllEmpty = () => {
     exportAllEmptyReportsXlsx('الشعبة المركزية', BRANCH_REPORTS, DEPARTMENTS).catch(e => {
       console.error(e);
-      alert('حدث خطأ أثناء تنزيل المواقف الفارغة.');
+      globalShowAlert('حدث خطأ أثناء تنزيل المواقف الفارغة.');
     });
   };
 

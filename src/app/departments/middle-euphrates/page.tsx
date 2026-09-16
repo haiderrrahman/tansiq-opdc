@@ -22,6 +22,7 @@ import { BRANCH_REPORTS } from '@/lib/branchReports';
 
 import BranchMailSystem from '@/components/BranchMailSystem';
 import BroadcastsComponent from '@/components/BroadcastsComponent';
+import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 
 function MiddleEuphratesContent() {
   const { user, profile, loading } = useAuth() as any;
@@ -53,7 +54,7 @@ function MiddleEuphratesContent() {
   const handleDownloadAllEmpty = () => {
     exportAllEmptyReportsXlsx('شعبة الفرات الأوسط', BRANCH_REPORTS, DEPARTMENTS).catch(e => {
       console.error(e);
-      alert('حدث خطأ أثناء تنزيل المواقف الفارغة.');
+      globalShowAlert('حدث خطأ أثناء تنزيل المواقف الفارغة.');
     });
   };
 

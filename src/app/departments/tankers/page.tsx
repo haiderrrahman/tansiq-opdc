@@ -15,6 +15,7 @@ import { AnimatePresence } from 'motion/react';
 import Link from 'next/link';
 import BranchMailSystem from '@/components/BranchMailSystem';
 import BroadcastsComponent from '@/components/BroadcastsComponent';
+import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 
 const formatDateSafe = (date: any) => { if (!date) return '-'; const d = date.toDate ? date.toDate() : new Date(date); return isNaN(d.getTime()) ? '-' : d.toLocaleString('ar-IQ'); };
 
@@ -72,7 +73,7 @@ function TankersContent() {
           });
           setNewMessage('');
       } catch (err: any) {
-          alert("خطأ في الإرسال: تأكد من صلاحيات قاعدة البيانات");
+          globalShowAlert("خطأ في الإرسال: تأكد من صلاحيات قاعدة البيانات");
       }
   };
 
@@ -89,7 +90,7 @@ function TankersContent() {
           });
           setShowReqForm(false);
       } catch (err: any) {
-          alert("خطأ في الإرسال: تأكد من صلاحيات قاعدة البيانات");
+          globalShowAlert("خطأ في الإرسال: تأكد من صلاحيات قاعدة البيانات");
       }
   };
 

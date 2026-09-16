@@ -5,6 +5,7 @@ import { db } from '@/lib/firebase';
 import { collection, doc, onSnapshot, addDoc, updateDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
 import { Users, Plus, Search, FileText, Printer, Trash2, Edit, CheckCircle2, Clock, AlertCircle, Paperclip, X, ChevronRight } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 
 // --- دوال مساعدة ---
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
@@ -67,10 +68,10 @@ export default function CommitteesManager({ user, profile, canEdit }: any) {
   }), [committees, searchQuery, filterStatus]);
 
   const handleDeleteCommittee = async (id: string) => {
-      if (confirm('هل أنت متأكد من حذف هذه اللجنة؟')) {
+      globalShowConfirm('هل أنت متأكد من حذف هذه اللجنة؟', async () => {
           await deleteDoc(doc(db, `committees/${id}`));
           setSelectedCommittee(null);
-      }
+      });
   };
 
   const printEscape = (value: any) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
