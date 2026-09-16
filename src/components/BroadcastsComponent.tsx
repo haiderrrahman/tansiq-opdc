@@ -132,7 +132,7 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
     };
     
     const titles: any = {
-        'stationery': 'طلبات واحتياجات القرطاسية',
+        'stationery': 'طلبات واحتياجات الشعبة (قرطاسية، أثاث، وحاسبات)',
         'form': 'ملء المعلومات والاستمارات',
         'instruction': 'التعليمات والتعاميم المركزية'
     };
@@ -206,7 +206,7 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
                                         value={myResponseText}
                                         onChange={(e) => setMyResponseText(e.target.value)}
                                         required
-                                        placeholder={currentType === 'stationery' ? "مثال: أقلام جاف أزرق (50)، أوراق A4 (100 رزمة)..." : "قم بملء البيانات المطلوبة هنا..."}
+                                        placeholder={currentType === 'stationery' ? "مثال: أقلام جاف أزرق (50)، أوراق A4 (100 رزمة)، حاسبة مكتبية (1)..." : "قم بملء البيانات المطلوبة هنا..."}
                                         className="w-full h-32 p-4 rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all text-sm font-bold resize-none"
                                     />
                                 </div>
@@ -263,12 +263,12 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
                 <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95">
                     <form onSubmit={handleCreateBroadcast} className="w-full max-w-lg bg-white dark:bg-[#0a0f1c] p-6 sm:p-8 rounded-[2.5rem] shadow-2xl border border-slate-200 dark:border-slate-800">
                         <div className="flex justify-between items-center mb-6">
-                            <h3 className="text-2xl font-black text-slate-800 dark:text-white">إضافة {titles[currentType].replace('طلبات واحتياجات', 'طلب')} جديد</h3>
+                            <h3 className="text-2xl font-black text-slate-800 dark:text-white">{currentType === 'stationery' ? 'إضافة طلب احتياجات جديد' : `إضافة ${titles[currentType].replace('طلبات واحتياجات', 'طلب')} جديد`}</h3>
                             <button type="button" onClick={() => setShowCreateModal(false)} className="p-2 bg-rose-50 dark:bg-rose-500/10 text-rose-500 rounded-full hover:bg-rose-100 dark:hover:bg-rose-500/20"><Trash2 className="w-5 h-5"/></button>
                         </div>
                         <input 
                             required 
-                            placeholder="العنوان (مثال: طلب احتياجات القرطاسية لشهر أكتوبر)" 
+                            placeholder={currentType === 'stationery' ? "العنوان (مثال: طلب احتياجات لشهر أكتوبر)" : "العنوان..."}
                             value={newTitle} onChange={(e) => setNewTitle(e.target.value)} 
                             className="w-full h-12 rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-blue-500 mb-4" 
                         />
