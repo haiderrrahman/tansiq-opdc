@@ -349,12 +349,7 @@ function AdminContent() {
                      {(isDeptManager || canView('admin_incoming_mail')) && ( // using incoming mail permission for forwarded mail as before
                         <HomeCard id="admin_forwarded_mail" title="البريد المحول للإدارة" icon={<Send className="w-10 h-10 sm:w-12 sm:h-12 text-teal-400"/>} bg="bg-teal-500/20" borderC="border-teal-500/50" />
                      )}
-                     {(isDeptManager || canView('admin_incoming_mail')) && (
-                        <HomeCard id="incoming_mail" title="البريد الوارد" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
-                     )}
-                     {(isDeptManager || canView('admin_outgoing_mail')) && (
-                        <HomeCard id="outgoing_mail" title="البريد الصادر" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-sky-400"/>} bg="bg-sky-500/20" borderC="border-sky-500/50" />
-                     )}
+
                      {(isDeptManager || canView('admin_instructions')) && (
                         <HomeCard id="instructions_circulars" title="التعليمات والتعاميم" icon={<BookOpen className="w-10 h-10 sm:w-12 sm:h-12 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />
                      )}
@@ -374,17 +369,7 @@ function AdminContent() {
                 </div>
             )}
 
-            {activeTab === 'incoming_mail' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
-                    <BranchMailSystem departmentName="الإدارة والحاسبة" mode="incoming" />
-                </div>
-            )}
 
-            {activeTab === 'outgoing_mail' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
-                    <BranchMailSystem departmentName="الإدارة والحاسبة" mode="outgoing" />
-                </div>
-            )}
 
             {['instructions_circulars', 'stationery', 'forms'].includes(activeTab) && !isDeptManager && (
                 <BroadcastsComponent departmentName="الإدارة والحاسبة" activeTab={activeTab} isAdmin={true} />
