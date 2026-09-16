@@ -16,7 +16,6 @@ import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 import MailTrackingTab from './components/MailTrackingTab';
 import { QRCodeSVG } from 'qrcode.react';
-import { User } from 'lucide-react';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 const formatDateSafe = (date: any) => { if (!date) return '-'; const d = date.toDate ? date.toDate() : new Date(date); return isNaN(d.getTime()) ? '-' : d.toLocaleString('ar-IQ'); };

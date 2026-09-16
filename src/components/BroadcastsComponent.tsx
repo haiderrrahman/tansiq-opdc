@@ -49,7 +49,7 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
             // Auto-populate my response if exists
             const myRes = data.find((r: any) => r.department === departmentName);
             if (myRes) {
-                setMyResponseText(myRes.content || '');
+                setMyResponseText((myRes as any).content || '');
             } else {
                 setMyResponseText('');
             }

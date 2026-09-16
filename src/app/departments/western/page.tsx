@@ -1,10 +1,10 @@
 "use client";
 
 import React, { Suspense, useEffect, useState } from 'react';
-import { Send, Mail, PenTool, ClipboardList, BookOpen, useAuth } from '@/modules/auth/AuthContext';
+import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
-import { ShieldCheck, Droplet, Factory, Zap, MapPin } from 'lucide-react';
+import { ShieldCheck, Droplet, Factory, Zap, MapPin, Send, Mail, PenTool, ClipboardList, BookOpen } from 'lucide-react';
 import Link from 'next/link';
 import AdminSecurity from '../southern/components/AdminSecurity';
 import ProductsMovement from '../southern/components/ProductsMovement';
@@ -57,51 +57,25 @@ function WesternContent() {
   return (
     <DashboardLayout>
       <div className="max-w-[1600px] mx-auto space-y-6 pb-20 animate-in fade-in duration-200">
-        {activeTab === 'home' && <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 relative z-10 no-print">
-          <div className="flex items-center gap-4">
-            <div className="h-14 w-14 rounded-2xl flex items-center justify-center border shadow-sm bg-cyan-500/20 border-cyan-500/50"><MapPin className="w-7 h-7 text-cyan-400" /></div>
-            <div><h2 className={`text-2xl font-black tracking-tight text-slate-900 dark:text-white`}>شعبة متابعة الغربية وكركوك</h2><p className={`text-sm font-bold mt-1 text-cyan-700 dark:text-cyan-400`}>الأنبار، نينوى، صلاح الدين، كركوك، ديالى</p></div>
-          </div>
-          {canView && (
-            <button onClick={handleDownloadAllEmpty} className="px-5 py-2.5 rounded-xl bg-green-600 hover:bg-green-500 text-white font-black flex items-center gap-2 shadow-lg transition-colors">
-              <FileDown className="w-5 h-5" />
-              تحميل المواقف الفارغة
-            </button>
-          )}
-        </div>}
-
-        {activeTab === 'home' && <div className={`rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60`}>
-          {canView ? <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 justify-center items-stretch">
-            {canViewTab('western_admin') && <HomeCard href="/departments/western?tab=admin" theme={theme} title="الإدارة والأمن" desc="اللجان، الجولات، الكوادر" icon={<ShieldCheck className="w-12 h-12"/>} />}
-            {canViewTab('western_products') && <HomeCard href="/departments/western?tab=products" theme={theme} title="حركة المنتجات" desc="الزيوت، الغاز، POS، النقل" icon={<Droplet className="w-12 h-12"/>} />}
-            {canViewTab('western_factories') && <HomeCard href="/departments/western?tab=factories" theme={theme} title="المعامل ودوائر الدولة" desc="المجهز للمعامل" icon={<Factory className="w-12 h-12"/>} />}
-            {canViewTab('western_stations') && <HomeCard href="/departments/western?tab=stations" theme={theme} title="المحطات والمولدات" desc="موقف تجهيز محطات الوقود" icon={<Zap className="w-12 h-12"/>} />}
-          </div> : <div className="text-center text-slate-400 font-black p-10">لا توجد صلاحية لعرض هذه الشعبة</div>}
-        </div>}
-
-        {activeTab === 'home' && canView && (
-           <div className="mt-8">
-               <BranchMailbox departmentName="متابعة الغربية" theme={theme} />
-           </div>
-        )}
+        
 
         {activeTab === 'admin' && canViewTab('western_admin') && <Panel theme={theme}><AdminSecurity dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="western_admin" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
         {activeTab === 'products' && canViewTab('western_products') && <Panel theme={theme}><ProductsMovement dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="western_products" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
         {activeTab === 'factories' && canViewTab('western_factories') && <Panel theme={theme}><FactoriesDepts dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="western_factories" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
         {activeTab === 'stations' && canViewTab('western_stations') && <Panel theme={theme}><StationsGenerators dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="western_stations" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
 
-        {!unauthorizedTab && ['stationery', 'forms', 'instructions_circulars'].includes(activeTab) && (
+        {['stationery', 'forms', 'instructions_circulars'].includes(activeTab) && (
             <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-white/40 dark:bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
                 <BroadcastsComponent departmentName="متابعة الغربية وكركوك" activeTab={activeTab} isAdmin={false} />
             </div>
         )}
 
-        {!unauthorizedTab && activeTab === 'incoming_mail' && (
+        {activeTab === 'incoming_mail' && (
             <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-white/40 dark:bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
                 <BranchMailSystem departmentName="متابعة الغربية وكركوك" mode="incoming" theme={theme} />
             </div>
         )}
-        {!unauthorizedTab && activeTab === 'outgoing_mail' && (
+        {activeTab === 'outgoing_mail' && (
             <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-white/40 dark:bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
                 <BranchMailSystem departmentName="متابعة الغربية وكركوك" mode="outgoing" theme={theme} />
             </div>
