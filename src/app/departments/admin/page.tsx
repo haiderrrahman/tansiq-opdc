@@ -911,46 +911,66 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
                         {statusFilter === 'نعم' ? ' (تم الإجراء)' : statusFilter === 'لا' ? ' (لم يتم الإجراء)' : ''}
                     </p>
                 </div>
-                <table className="w-full text-right text-sm whitespace-nowrap">
-                <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-indigo-700 dark:text-indigo-400"><tr><th className="p-4 font-black">الاسم</th><th className="p-4 font-black">رقم الهوية</th><th className="p-4 font-black">رقم الهاتف</th><th className="p-4 font-black">الجهة</th><th className="p-4 font-black">الهدف من المراجعة</th><th className="p-4 font-black">تاريخ المراجعة</th><th className="p-4 font-black">المدخل</th><th className="p-4 font-black">الإجراء</th><th className="p-4 font-black max-w-[150px]">ملاحظات</th>{!isExporting && <th className="p-4 font-black text-center" data-html2canvas-ignore="true">إدارة</th>}</tr></thead>
-                <tbody className="text-slate-600 dark:text-slate-200 font-bold divide-y divide-slate-200 dark:divide-slate-700/50">
+                <table className="w-full text-right text-sm block lg:table">
+                <thead className="hidden lg:table-header-group bg-slate-50/80 dark:bg-slate-800/80 text-indigo-700 dark:text-indigo-400"><tr><th className="p-4 font-black">الاسم</th><th className="p-4 font-black">رقم الهوية</th><th className="p-4 font-black">رقم الهاتف</th><th className="p-4 font-black">الجهة</th><th className="p-4 font-black">الهدف من المراجعة</th><th className="p-4 font-black">تاريخ المراجعة</th><th className="p-4 font-black">المدخل</th><th className="p-4 font-black">الإجراء</th><th className="p-4 font-black lg:max-w-[150px]">ملاحظات</th>{!isExporting && <th className="p-4 font-black text-center" data-html2canvas-ignore="true">إدارة</th>}</tr></thead>
+                <tbody className="block lg:table-row-group text-slate-600 dark:text-slate-200 font-bold divide-y divide-slate-200 dark:divide-slate-700/50">
                     {filteredInquiries.length === 0 ? (
-                        <tr><td colSpan={10} className="p-8 text-center text-slate-400">لا توجد سجلات مطابقة.</td></tr>
+                        <tr className="block lg:table-row"><td colSpan={10} className="block lg:table-cell p-8 text-center text-slate-400">لا توجد سجلات مطابقة.</td></tr>
                     ) : filteredInquiries.map((m, i) => (
-                        <tr key={m.id || i} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50">
-                            <td className="p-4">
+                        <tr key={m.id || i} className="block lg:table-row hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border border-slate-200 dark:border-slate-700 lg:border-none mb-4 lg:mb-0 rounded-2xl lg:rounded-none p-4 lg:p-0 bg-white/40 dark:bg-[#0a0f1c]/40 lg:bg-transparent">
+                            <td className="block lg:table-cell p-3 lg:p-4 border-b border-slate-100 dark:border-slate-800 lg:border-none">
+                                <span className="lg:hidden font-black text-indigo-500 block mb-1">الاسم:</span>
                                 <div className="font-bold">{m.visitorName}</div>
                             </td>
-                            <td className="p-4">
+                            <td className="block lg:table-cell p-3 lg:p-4 border-b border-slate-100 dark:border-slate-800 lg:border-none">
+                                <span className="lg:hidden font-black text-indigo-500 block mb-1">رقم الهوية:</span>
                                 {m.visitorId ? <div className="text-xs text-slate-600 dark:text-slate-300 font-mono" dir="ltr">{m.visitorId}</div> : '-'}
                             </td>
-                            <td className="p-4">
+                            <td className="block lg:table-cell p-3 lg:p-4 border-b border-slate-100 dark:border-slate-800 lg:border-none">
+                                <span className="lg:hidden font-black text-indigo-500 block mb-1">رقم الهاتف:</span>
                                 {m.visitorPhone ? <div className="text-sm text-slate-600 dark:text-slate-300 font-mono" dir="ltr">{m.visitorPhone}</div> : '-'}
                             </td>
-                            <td className="p-4">{m.destination}{m.detailedDestination ? ` - ${m.detailedDestination}` : ''}</td>
-                            <td className="p-4">{m.purpose || '-'}</td>
-                            <td className="p-4 text-indigo-500" dir="ltr">{m.date}</td>
-                            <td className="p-4">
-                                {m.createdBy ? <div className="text-xs text-indigo-600 dark:text-indigo-400 flex items-center gap-1"><User className="w-3 h-3"/> {m.createdBy}</div> : '-'}
+                            <td className="block lg:table-cell p-3 lg:p-4 border-b border-slate-100 dark:border-slate-800 lg:border-none">
+                                <span className="lg:hidden font-black text-indigo-500 block mb-1">الجهة:</span>
+                                {m.destination}{m.detailedDestination ? ` - ${m.detailedDestination}` : ''}
                             </td>
-                            <td className="p-4">
+                            <td className="block lg:table-cell p-3 lg:p-4 border-b border-slate-100 dark:border-slate-800 lg:border-none">
+                                <span className="lg:hidden font-black text-indigo-500 block mb-1">الهدف من المراجعة:</span>
+                                {m.purpose || '-'}
+                            </td>
+                            <td className="block lg:table-cell p-3 lg:p-4 border-b border-slate-100 dark:border-slate-800 lg:border-none text-indigo-500" dir="ltr">
+                                <span className="lg:hidden font-black text-indigo-500 block mb-1 text-right">تاريخ المراجعة:</span>
+                                {m.date}
+                            </td>
+                            <td className="block lg:table-cell p-3 lg:p-4 border-b border-slate-100 dark:border-slate-800 lg:border-none">
+                                <span className="lg:hidden font-black text-indigo-500 block mb-1">المدخل:</span>
+                                {m.createdBy ? <div className="text-xs text-indigo-600 dark:text-indigo-400 flex items-center lg:justify-start justify-end gap-1"><User className="w-3 h-3"/> {m.createdBy}</div> : '-'}
+                            </td>
+                            <td className="block lg:table-cell p-3 lg:p-4 border-b border-slate-100 dark:border-slate-800 lg:border-none">
+                                <span className="lg:hidden font-black text-indigo-500 block mb-2">الإجراء:</span>
                                 <span className={`px-2 py-1 rounded-md text-[10px] ${m.actionTaken === 'نعم' ? 'bg-emerald-500/20 text-emerald-500' : 'bg-rose-500/20 text-rose-500'}`}>{m.actionTaken}</span>
                                 {m.actionTaken === 'نعم' && m.actionTakenBy && (
-                                    <div className="text-[10px] text-slate-500 mt-1 font-bold">بواسطة: {m.actionTakenBy}</div>
+                                    <div className="text-[10px] text-slate-500 mt-2 lg:mt-1 font-bold">بواسطة: {m.actionTakenBy}</div>
                                 )}
                                 {m.actionTaken === 'نعم' && m.actionTakenDate && (
                                     <div className="text-[10px] text-indigo-500 mt-1 font-bold" dir="ltr">{m.actionTakenDate}</div>
                                 )}
                             </td>
-                            <td className="p-4 max-w-[200px] truncate" title={m.notes}>{m.notes || '-'}</td>
-                            {!isExporting && <td className="p-4 flex items-center justify-center gap-2" data-html2canvas-ignore="true">
-                                <button onClick={() => setViewQR(m)} className="p-2 bg-indigo-500/20 text-indigo-400 rounded-xl hover:bg-indigo-600 hover:text-white" title="توليد QR Code"><QrCode className="w-4 h-4"/></button>
-                                <button onClick={() => openNotes(m)} className="p-2 bg-amber-500/20 text-amber-500 rounded-xl hover:bg-amber-600 hover:text-white relative" title="الملاحظات الخارجية">
-                                    <MessageSquare className="w-4 h-4"/>
-                                    {m.hasUnreadNotes && <span className="absolute -top-1 -right-1 flex h-3 w-3"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span><span className="relative inline-flex rounded-full h-3 w-3 bg-rose-500"></span></span>}
-                                </button>
-                                {m.actionTaken === 'لا' && <button onClick={() => setEditInquiry(m)} className="p-2 bg-teal-500/20 text-teal-500 rounded-xl hover:bg-teal-600 hover:text-white" title="تعديل"><PenTool className="w-4 h-4"/></button>}
-                                <button onClick={() => onDelete(m.id)} className="p-2 bg-rose-500/20 text-rose-400 rounded-xl hover:bg-rose-600 hover:text-white" title="حذف"><Trash2 className="w-4 h-4"/></button>
+                            <td className="block lg:table-cell p-3 lg:p-4 border-b border-slate-100 dark:border-slate-800 lg:border-none lg:max-w-[200px] lg:truncate" title={m.notes}>
+                                <span className="lg:hidden font-black text-indigo-500 block mb-1">ملاحظات:</span>
+                                {m.notes || '-'}
+                            </td>
+                            {!isExporting && <td className="block lg:table-cell p-3 lg:p-4" data-html2canvas-ignore="true">
+                                <span className="lg:hidden font-black text-indigo-500 block mb-2">إدارة السجل:</span>
+                                <div className="flex items-center lg:justify-center justify-start gap-2">
+                                    <button onClick={() => setViewQR(m)} className="p-2 bg-indigo-500/20 text-indigo-400 rounded-xl hover:bg-indigo-600 hover:text-white" title="توليد QR Code"><QrCode className="w-4 h-4"/></button>
+                                    <button onClick={() => openNotes(m)} className="p-2 bg-amber-500/20 text-amber-500 rounded-xl hover:bg-amber-600 hover:text-white relative" title="الملاحظات الخارجية">
+                                        <MessageSquare className="w-4 h-4"/>
+                                        {m.hasUnreadNotes && <span className="absolute -top-1 -right-1 flex h-3 w-3"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span><span className="relative inline-flex rounded-full h-3 w-3 bg-rose-500"></span></span>}
+                                    </button>
+                                    {m.actionTaken === 'لا' && <button onClick={() => setEditInquiry(m)} className="p-2 bg-teal-500/20 text-teal-500 rounded-xl hover:bg-teal-600 hover:text-white" title="تعديل"><PenTool className="w-4 h-4"/></button>}
+                                    <button onClick={() => onDelete(m.id)} className="p-2 bg-rose-500/20 text-rose-400 rounded-xl hover:bg-rose-600 hover:text-white" title="حذف"><Trash2 className="w-4 h-4"/></button>
+                                </div>
                             </td>}
                         </tr>
                     ))}
