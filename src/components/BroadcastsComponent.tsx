@@ -30,7 +30,16 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
 
     useEffect(() => {
         if (!currentType) return;
-        const q = query(collection(db, 'admin_broadcasts'), where('type', '==', currentType));
+        let q;
+        if (currentType === 'stationery') {
+            if (isAdmin) {
+                q = query(collection(db, 'admin_broadcasts'), where('type', '==', currentType));
+            } else {
+                q = query(collection(db, 'admin_broadcasts'), where('type', '==', currentType), where('department', '==', departmentName));
+            }
+        } else {
+            q = query(collection(db, 'admin_broadcasts'), where('type', '==', currentType));
+        }
         const unsub = onSnapshot(q, (snap) => {
             let data = snap.docs.map(d => ({ id: d.id, ...d.data() }));
             data.sort((a: any, b: any) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0));
@@ -67,7 +76,8 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
                 type: currentType,
                 timestamp: serverTimestamp(),
                 createdBy: user?.displayName || user?.name || 'مدير النظام',
-                creatorId: user?.uid
+                creatorId: user?.uid,
+                department: departmentName
             });
             setShowCreateModal(false);
             setNewTitle('');
@@ -145,7 +155,7 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
                     {icons[currentType]}
                     <h3 className="text-xl font-black text-slate-800 dark:text-white">{titles[currentType]}</h3>
                 </div>
-                {isAdmin && (
+                {(isAdmin || currentType === 'stationery') && (
                     <button onClick={() => setShowCreateModal(true)} className="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-blue-500/30">
                         <Plus className="w-4 h-4"/> إضافة جديد
                     </button>
@@ -160,12 +170,13 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
                         <div className="py-10 text-center text-slate-500 font-bold bg-white/40 dark:bg-[#0a0f1c]/40 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">لا توجد سجلات حالياً.</div>
                     ) : broadcasts.map((b, i) => (
                         <div key={b.id} onClick={() => setSelectedBroadcast(b)} className="bg-white/60 dark:bg-[#0a0f1c]/60 p-5 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-lg relative group cursor-pointer hover:bg-blue-50/50 dark:hover:bg-slate-800/50 transition-all flex justify-between items-center">
-                            {isAdmin && (
+                            {(isAdmin || b.department === departmentName) && (
                                 <button onClick={(e) => handleDeleteBroadcast(e, b.id)} className="absolute top-3 left-3 p-1.5 bg-rose-500/20 text-rose-400 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity z-10"><Trash2 className="w-4 h-4"/></button>
                             )}
                             <div className="flex-1">
                                 <h4 className="font-black text-slate-800 dark:text-white mb-2 text-lg flex items-center gap-2">
                                     {b.title}
+                                    {isAdmin && currentType === 'stationery' && b.department && <span className="text-[10px] bg-emerald-500/20 text-emerald-500 px-2 py-0.5 rounded-full font-bold">{b.department}</span>}
                                     {b.timestamp && <span className="text-[10px] bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400 px-2 py-0.5 rounded-full font-bold">{new Date(b.timestamp.seconds * 1000).toLocaleDateString('en-GB')}</span>}
                                 </h4>
                                 <p className="text-sm text-slate-500 dark:text-slate-400 line-clamp-1">{b.details}</p>
@@ -194,7 +205,7 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
                     </div>
 
                     {/* Section: My Department's Response */}
-                    {currentType !== 'instruction' && (
+                    {currentType !== 'instruction' && currentType !== 'stationery' && !isAdmin && (
                         <div className="bg-white/80 dark:bg-[#0a0f1c]/80 p-6 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl">
                             <h3 className="text-lg font-black text-slate-800 dark:text-white mb-4 flex items-center gap-2">
                                 <ShieldCheck className="w-5 h-5 text-emerald-500"/> بيانات ورد شعبتك ({departmentName})
@@ -220,7 +231,7 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
                     )}
 
                     {/* Section: Admin View Responses */}
-                    {isAdmin && currentType !== 'instruction' && (
+                    {isAdmin && currentType !== 'instruction' && currentType !== 'stationery' && (
                         <div className="bg-white/80 dark:bg-[#0a0f1c]/80 p-6 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl mt-8">
                             <h3 className="text-lg font-black text-slate-800 dark:text-white mb-6 flex items-center gap-2 border-b border-slate-200 dark:border-slate-700 pb-4">
                                 <Users className="w-5 h-5 text-indigo-500"/> استجابات جميع الشعب والوحدات ({responses.length})
@@ -274,12 +285,12 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
                         />
                         <textarea 
                             required 
-                            placeholder="التفاصيل والتعليمات الإضافية..." 
+                            placeholder={currentType === 'stationery' ? "اكتب الاحتياجات هنا (مثال: أقلام جاف أزرق 50، أوراق A4 100 رزمة، حاسبة مكتبية 1)..." : "التفاصيل والتعليمات الإضافية..."} 
                             value={newDetails} onChange={(e) => setNewDetails(e.target.value)} 
                             className="w-full h-32 rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-blue-500 mb-6 resize-none" 
                         />
                         <button type="submit" className="w-full h-12 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-black text-base flex justify-center items-center gap-2 shadow-xl shadow-blue-500/30 transition-all hover:-translate-y-1">
-                            <Send className="w-5 h-5"/> تعميم ونشر
+                            <Send className="w-5 h-5"/> {currentType === 'stationery' ? 'إرسال الطلب' : 'تعميم ونشر'}
                         </button>
                     </form>
                 </div>
