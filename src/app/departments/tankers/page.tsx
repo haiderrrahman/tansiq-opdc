@@ -132,11 +132,11 @@ function TankersContent() {
                      {/* بطاقة التصحيحات */}
                      {canViewTab('tankers_corrections') && <HomeCard id="corrections" title="طلبات تصحيح المواقع" icon={<AlertTriangle className="w-12 h-12 sm:w-14 sm:h-14 text-amber-400"/>} bg="bg-amber-500/20" borderC="border-amber-500/50" badge="نماذج تفاعلية" badgeColor="amber" />}
 
-                     <HomeCard id="incoming_mail" title="البريد الوارد" icon={<Mail className="w-12 h-12 sm:w-14 sm:h-14 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
-                     <HomeCard id="outgoing_mail" title="البريد الصادر" icon={<Send className="w-12 h-12 sm:w-14 sm:h-14 text-sky-400"/>} bg="bg-sky-500/20" borderC="border-sky-500/50" />
-                     <HomeCard id="stationery" title="احتياجات القرطاسية" icon={<PenTool className="w-12 h-12 sm:w-14 sm:h-14 text-purple-400"/>} bg="bg-purple-500/20" borderC="border-purple-500/50" />
-                     <HomeCard id="forms" title="ملء المعلومات" icon={<ClipboardList className="w-12 h-12 sm:w-14 sm:h-14 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />
-                     <HomeCard id="instructions_circulars" title="التعليمات والتعاميم" icon={<BookOpen className="w-12 h-12 sm:w-14 sm:h-14 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />
+                     {canViewTab('tankers_incoming_mail') && <HomeCard id="incoming_mail" title="البريد الوارد" icon={<Mail className="w-12 h-12 sm:w-14 sm:h-14 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />}
+                     {canViewTab('tankers_outgoing_mail') && <HomeCard id="outgoing_mail" title="البريد الصادر" icon={<Send className="w-12 h-12 sm:w-14 sm:h-14 text-sky-400"/>} bg="bg-sky-500/20" borderC="border-sky-500/50" />}
+                     {canViewTab('tankers_stationery') && <HomeCard id="stationery" title="احتياجات القرطاسية" icon={<PenTool className="w-12 h-12 sm:w-14 sm:h-14 text-purple-400"/>} bg="bg-purple-500/20" borderC="border-purple-500/50" />}
+                     {canViewTab('tankers_forms') && <HomeCard id="forms" title="ملء المعلومات" icon={<ClipboardList className="w-12 h-12 sm:w-14 sm:h-14 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />}
+                     {canViewTab('tankers_instructions_circulars') && <HomeCard id="instructions_circulars" title="التعليمات والتعاميم" icon={<BookOpen className="w-12 h-12 sm:w-14 sm:h-14 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />}
                   </div>
                </div>
             )}
@@ -239,10 +239,10 @@ function TankersContent() {
 
     
         
-        {activeTab === 'incoming_mail' && (
+        {activeTab === 'incoming_mail' && canViewTab('tankers_incoming_mail') && (
            <BranchMailSystem departmentName="شعبة متابعة الحوضيات" mode="incoming" theme="rose" />
         )}
-        {activeTab === 'outgoing_mail' && (
+        {activeTab === 'outgoing_mail' && canViewTab('tankers_outgoing_mail') && (
            <BranchMailSystem departmentName="شعبة متابعة الحوضيات" mode="outgoing" theme="rose" />
         )}
         <BroadcastsComponent departmentName="شعبة متابعة الحوضيات" activeTab={activeTab} isAdmin={false} />

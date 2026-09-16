@@ -577,18 +577,18 @@ function PrivateTransportContent() {
         )}
 
 
-        {!unauthorizedTab && ['stationery', 'forms', 'instructions_circulars'].includes(activeTab) && (
+        {!unauthorizedTab && ['stationery', 'forms', 'instructions_circulars'].includes(activeTab) && canViewTab(`private_transport_${activeTab}`) && (
             <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-white/40 dark:bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
                 <BroadcastsComponent departmentName="شعبة متابعة النقل الأهلي" activeTab={activeTab} isAdmin={false} />
             </div>
         )}
 
-        {!unauthorizedTab && activeTab === 'incoming_mail' && (
+        {!unauthorizedTab && activeTab === 'incoming_mail' && canViewTab('private_transport_incoming_mail') && (
             <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-white/40 dark:bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
                 <BranchMailSystem departmentName="شعبة متابعة النقل الأهلي" mode="incoming" theme={theme} />
             </div>
         )}
-        {!unauthorizedTab && activeTab === 'outgoing_mail' && (
+        {!unauthorizedTab && activeTab === 'outgoing_mail' && canViewTab('private_transport_outgoing_mail') && (
             <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-white/40 dark:bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
                 <BranchMailSystem departmentName="شعبة متابعة النقل الأهلي" mode="outgoing" theme={theme} />
             </div>

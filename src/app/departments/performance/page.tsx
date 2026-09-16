@@ -38,6 +38,11 @@ function PerformanceContent() {
 
   const isAdmin = profile?.role === 'admin' || profile?.uid === 'master';
   const canEdit = isAdmin || profile?.permissions?.performance_spss === 'edit';
+  const canViewTab = (key: string) => {
+    if (isAdmin) return true;
+    const p = profile?.permissions?.[key];
+    return p === 'view' || p === 'edit';
+  };
   const avgQuality = useMemo(() => qualityRows.length ? Math.round(qualityRows.reduce((a, r) => a + num(r.score), 0) / qualityRows.length) : 0, [qualityRows]);
   if (loading || !user) return null;
 
@@ -83,12 +88,12 @@ function PerformanceContent() {
               <HomeCard href="/departments/performance?tab=employees" icon={<Users className="w-10 h-10 text-indigo-400"/>} title="إدارة الموظفين" desc="بيانات الموظفين، اللجان، الدورات، المستمسكات، وتقييم الأداء الفردي." />
               <HomeCard href="/departments/performance?tab=spss" icon={<BarChart3 className="w-10 h-10 text-cyan-400"/>} title="ملف SPSS" desc="إدخال متغيرات ونتائج إحصائية قابلة للتصدير CSV واستيرادها في SPSS." />
               <HomeCard href="/departments/performance?tab=quality" icon={<ClipboardCheck className="w-10 h-10 text-emerald-400"/>} title="تقييم الأداء والجودة" desc="مؤشرات، أهداف، تحقق، وزن، درجة وتقييم نوعي." />
-              <HomeCard href="/departments/performance?tab=stationery" icon={<PenTool className="w-10 h-10 text-rose-400"/>} title="طلب قرطاسية" desc="تقديم طلبات احتياج القرطاسية والمستلزمات." />
-              <HomeCard href="/departments/performance?tab=forms" icon={<ClipboardList className="w-10 h-10 text-fuchsia-400"/>} title="ملء معلومات (إحصائيات)" desc="إدخال وتحديث البيانات الإحصائية المطلوبة." />
-              <HomeCard href="/departments/performance?tab=instructions_circulars" icon={<BookOpen className="w-10 h-10 text-cyan-400"/>} title="التعليمات والضوابط" desc="استعراض وتأكيد قراءة التعليمات والضوابط المعممة." />
+              {canViewTab('performance_stationery') && <HomeCard href="/departments/performance?tab=stationery" icon={<PenTool className="w-10 h-10 text-rose-400"/>} title="طلب قرطاسية" desc="تقديم طلبات احتياج القرطاسية والمستلزمات." />}
+              {canViewTab('performance_forms') && <HomeCard href="/departments/performance?tab=forms" icon={<ClipboardList className="w-10 h-10 text-fuchsia-400"/>} title="ملء معلومات (إحصائيات)" desc="إدخال وتحديث البيانات الإحصائية المطلوبة." />}
+              {canViewTab('performance_instructions_circulars') && <HomeCard href="/departments/performance?tab=instructions_circulars" icon={<BookOpen className="w-10 h-10 text-cyan-400"/>} title="التعليمات والضوابط" desc="استعراض وتأكيد قراءة التعليمات والضوابط المعممة." />}
               
-              <HomeCard href="/departments/performance?tab=incoming_mail" icon={<Mail className="w-10 h-10 text-rose-400"/>} title="البريد الوارد" desc="البريد المحول للشعبة" />
-              <HomeCard href="/departments/performance?tab=outgoing_mail" icon={<Send className="w-10 h-10 text-sky-400"/>} title="البريد الصادر" desc="إنشاء بريد صادر جديد" />
+              {canViewTab('performance_incoming_mail') && <HomeCard href="/departments/performance?tab=incoming_mail" icon={<Mail className="w-10 h-10 text-rose-400"/>} title="البريد الوارد" desc="البريد المحول للشعبة" />}
+              {canViewTab('performance_outgoing_mail') && <HomeCard href="/departments/performance?tab=outgoing_mail" icon={<Send className="w-10 h-10 text-sky-400"/>} title="البريد الصادر" desc="إنشاء بريد صادر جديد" />}
               <div className="p-5 rounded-2xl bg-white/50 dark:bg-[#0a0f1c]/50 border border-slate-200/50 dark:border-slate-700/50"><p className="text-slate-500 dark:text-slate-400 font-bold text-sm">معدل الجودة العام</p><p className="text-5xl font-black text-yellow-500 dark:text-yellow-400 mt-4">{avgQuality}%</p><p className="mt-2 text-sm font-bold text-slate-600 dark:text-slate-300">{scoreLevel(avgQuality)}</p></div>
             </div>
           </div>

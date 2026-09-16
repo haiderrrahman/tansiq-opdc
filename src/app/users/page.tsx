@@ -30,6 +30,11 @@ const PERMISSION_GROUPS = [
       { key: 'generators', label: 'المولدات السكنية (الشعبة اللوجستية)', shortLabel: 'المولدات السكنية' },
       { key: 'minister', label: 'تقارير السيد الوزير (الشعبة اللوجستية)', shortLabel: 'تقارير السيد الوزير' },
       { key: 'deputy', label: 'تقارير السيد الوكيل (الشعبة اللوجستية)', shortLabel: 'تقارير السيد الوكيل' },
+      { key: 'logistics_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد' },
+      { key: 'logistics_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر' },
+      { key: 'logistics_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم' },
+      { key: 'logistics_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات' },
+      { key: 'logistics_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية' },
     ]
   },
   {
@@ -40,6 +45,11 @@ const PERMISSION_GROUPS = [
       { key: 'southern_products', label: 'حركة المنتجات (الجنوبية)', shortLabel: 'حركة المنتجات' },
       { key: 'southern_factories', label: 'المعامل والدوائر (الجنوبية)', shortLabel: 'المعامل والدوائر' },
       { key: 'southern_stations', label: 'المحطات والمولدات (الجنوبية)', shortLabel: 'المحطات والمولدات' },
+      { key: 'southern_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد' },
+      { key: 'southern_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر' },
+      { key: 'southern_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم' },
+      { key: 'southern_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات' },
+      { key: 'southern_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية' },
     ]
   },
   {
@@ -50,6 +60,11 @@ const PERMISSION_GROUPS = [
       { key: 'middle_euphrates_products', label: 'حركة المنتجات (الفرات الأوسط)', shortLabel: 'حركة المنتجات' },
       { key: 'middle_euphrates_factories', label: 'المعامل والدوائر (الفرات الأوسط)', shortLabel: 'المعامل والدوائر' },
       { key: 'middle_euphrates_stations', label: 'المحطات والمولدات (الفرات الأوسط)', shortLabel: 'المحطات والمولدات' },
+      { key: 'middle_euphrates_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد' },
+      { key: 'middle_euphrates_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر' },
+      { key: 'middle_euphrates_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم' },
+      { key: 'middle_euphrates_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات' },
+      { key: 'middle_euphrates_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية' },
     ]
   },
   {
@@ -60,6 +75,11 @@ const PERMISSION_GROUPS = [
       { key: 'central_products', label: 'حركة المنتجات (المركزية)', shortLabel: 'حركة المنتجات' },
       { key: 'central_factories', label: 'المعامل والدوائر (المركزية)', shortLabel: 'المعامل والدوائر' },
       { key: 'central_stations', label: 'المحطات والمولدات (المركزية)', shortLabel: 'المحطات والمولدات' },
+      { key: 'central_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد' },
+      { key: 'central_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر' },
+      { key: 'central_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم' },
+      { key: 'central_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات' },
+      { key: 'central_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية' },
     ]
   },
   {
@@ -70,6 +90,11 @@ const PERMISSION_GROUPS = [
       { key: 'western_products', label: 'حركة المنتجات (الغربية)', shortLabel: 'حركة المنتجات' },
       { key: 'western_factories', label: 'المعامل والدوائر (الغربية)', shortLabel: 'المعامل والدوائر' },
       { key: 'western_stations', label: 'المحطات والمولدات (الغربية)', shortLabel: 'المحطات والمولدات' },
+      { key: 'western_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد' },
+      { key: 'western_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر' },
+      { key: 'western_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم' },
+      { key: 'western_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات' },
+      { key: 'western_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية' },
     ]
   },
   {
@@ -78,6 +103,11 @@ const PERMISSION_GROUPS = [
       { key: 'tankers_follow_up', label: 'الرئيسية (الحوضيات)', shortLabel: 'الرئيسية' },
       { key: 'tankers_chat', label: 'مجموعة المشرفين / الطلبات (الحوضيات)', shortLabel: 'مجموعة المشرفين / الطلبات' },
       { key: 'tankers_corrections', label: 'طلبات تصحيح المواقع (الحوضيات)', shortLabel: 'طلبات تصحيح المواقع' },
+      { key: 'tankers_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد' },
+      { key: 'tankers_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر' },
+      { key: 'tankers_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم' },
+      { key: 'tankers_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات' },
+      { key: 'tankers_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية' },
     ]
   },
   {
@@ -90,20 +120,22 @@ const PERMISSION_GROUPS = [
       { key: 'private_transport_ban_lift', label: 'المنع ورفع المنع', shortLabel: 'المنع ورفع المنع' },
       { key: 'private_transport_tanker_reports', label: 'الحوادث والمعوقات', shortLabel: 'الحوادث والمعوقات' },
       { key: 'private_transport_admin_communications', label: 'المخاطبات الإدارية', shortLabel: 'المخاطبات الإدارية' },
-    ]
-  },
-  {
-    title: 'عقود الشركات الناقلة الأهلية',
-    permissions: [
-      { key: 'contracts_home', label: 'الرئيسية (عقود الشركات)', shortLabel: 'الرئيسية' },
-      { key: 'contracts_contracts', label: 'ملفات العقود', shortLabel: 'ملفات العقود' },
-      { key: 'contracts_companies', label: 'الشركات الناقلة', shortLabel: 'الشركات الناقلة' },
+      { key: 'private_transport_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد' },
+      { key: 'private_transport_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر' },
+      { key: 'private_transport_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم' },
+      { key: 'private_transport_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات' },
+      { key: 'private_transport_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية' },
     ]
   },
   {
     title: 'وحدة تقييم الأداء',
     permissions: [
       { key: 'performance_spss', label: 'وحدة تقييم الأداء SPSS', shortLabel: 'تقييم الأداء SPSS' },
+      { key: 'performance_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد' },
+      { key: 'performance_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر' },
+      { key: 'performance_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم' },
+      { key: 'performance_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات' },
+      { key: 'performance_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية' },
     ]
   }
 ];

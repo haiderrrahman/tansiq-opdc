@@ -46,6 +46,7 @@ function LogisticsContent() {
   if (loading || !user || !dbUser) return null;
 
   const canView = (module: string) => dbUser?.role === 'admin' || dbUser?.permissions?.[module] === 'view' || dbUser?.permissions?.[module] === 'edit';
+  const canViewTab = canView;
   const visibleCards = [
     { id: 'committees', perm: 'committees', title: 'إدارة اللجان', desc: 'متابعة اللجان التحقيقية والدائمية', icon: <Users className="w-12 h-12 text-cyan-400"/>, bg: theme === 'dark' ? 'bg-cyan-500/20' : 'bg-cyan-50', borderC: theme === 'dark' ? 'border-cyan-500/50' : 'border-cyan-200' },
     { id: 'generators', perm: 'generators', title: 'المولدات السكنية', desc: 'مواقف وتجهيز المولدات الأهلية', icon: <Zap className="w-12 h-12 text-amber-400"/>, bg: theme === 'dark' ? 'bg-amber-500/20' : 'bg-amber-50', borderC: theme === 'dark' ? 'border-amber-500/50' : 'border-amber-200' },
@@ -53,12 +54,12 @@ function LogisticsContent() {
     { id: 'deputy', perm: 'deputy', title: 'تقارير السيد الوكيل', desc: 'المواقف المرفوعة إلى مكتب السيد الوكيل', icon: <FileText className="w-12 h-12 text-fuchsia-400"/>, bg: theme === 'dark' ? 'bg-fuchsia-500/20' : 'bg-fuchsia-50', borderC: theme === 'dark' ? 'border-fuchsia-500/50' : 'border-fuchsia-200' },
     { id: 'archive', perm: 'archive', title: 'الصادر والوارد', desc: 'أرشفة الكتب والمخاطبات الرسمية', icon: <Archive className="w-12 h-12 text-emerald-400"/>, bg: theme === 'dark' ? 'bg-emerald-500/20' : 'bg-emerald-50', borderC: theme === 'dark' ? 'border-emerald-500/50' : 'border-emerald-200' },
   
-    { id: 'stationery', perm: 'always_true', title: 'احتياجات القرطاسية', desc: 'طلبات وتجهيز القرطاسية للشعبة', icon: <PenTool className="w-12 h-12 text-purple-400"/>, bg: theme === 'dark' ? 'bg-purple-500/20' : 'bg-purple-50', borderC: theme === 'dark' ? 'border-purple-500/50' : 'border-purple-200' },
-    { id: 'forms', perm: 'always_true', title: 'ملء المعلومات', desc: 'استمارات وطلبات المعلومات من الإدارة', icon: <ClipboardList className="w-12 h-12 text-emerald-400"/>, bg: theme === 'dark' ? 'bg-emerald-500/20' : 'bg-emerald-50', borderC: theme === 'dark' ? 'border-emerald-500/50' : 'border-emerald-200' },
-    { id: 'instructions_circulars', perm: 'always_true', title: 'التعليمات والتعاميم', desc: 'التعاميم والتعليمات الواردة من الإدارة', icon: <BookOpen className="w-12 h-12 text-blue-400"/>, bg: theme === 'dark' ? 'bg-blue-500/20' : 'bg-blue-50', borderC: theme === 'dark' ? 'border-blue-500/50' : 'border-blue-200' },
+    { id: 'stationery', perm: 'logistics_stationery', title: 'احتياجات القرطاسية', desc: 'طلبات وتجهيز القرطاسية للشعبة', icon: <PenTool className="w-12 h-12 text-purple-400"/>, bg: theme === 'dark' ? 'bg-purple-500/20' : 'bg-purple-50', borderC: theme === 'dark' ? 'border-purple-500/50' : 'border-purple-200' },
+    { id: 'forms', perm: 'logistics_forms', title: 'ملء المعلومات', desc: 'استمارات وطلبات المعلومات من الإدارة', icon: <ClipboardList className="w-12 h-12 text-emerald-400"/>, bg: theme === 'dark' ? 'bg-emerald-500/20' : 'bg-emerald-50', borderC: theme === 'dark' ? 'border-emerald-500/50' : 'border-emerald-200' },
+    { id: 'instructions_circulars', perm: 'logistics_instructions_circulars', title: 'التعليمات والتعاميم', desc: 'التعاميم والتعليمات الواردة من الإدارة', icon: <BookOpen className="w-12 h-12 text-blue-400"/>, bg: theme === 'dark' ? 'bg-blue-500/20' : 'bg-blue-50', borderC: theme === 'dark' ? 'border-blue-500/50' : 'border-blue-200' },
   
-    { id: 'incoming_mail', perm: 'always_true', title: 'البريد الوارد', desc: 'البريد المحول للشعبة', icon: <Mail className="w-12 h-12 text-rose-400"/>, bg: theme === 'dark' ? 'bg-rose-500/20' : 'bg-rose-50', borderC: theme === 'dark' ? 'border-rose-500/50' : 'border-rose-200' },
-    { id: 'outgoing_mail', perm: 'always_true', title: 'البريد الصادر', desc: 'البريد الصادر من الشعبة', icon: <Send className="w-12 h-12 text-sky-400"/>, bg: theme === 'dark' ? 'bg-sky-500/20' : 'bg-sky-50', borderC: theme === 'dark' ? 'border-sky-500/50' : 'border-sky-200' },
+    { id: 'incoming_mail', perm: 'logistics_incoming_mail', title: 'البريد الوارد', desc: 'البريد المحول للشعبة', icon: <Mail className="w-12 h-12 text-rose-400"/>, bg: theme === 'dark' ? 'bg-rose-500/20' : 'bg-rose-50', borderC: theme === 'dark' ? 'border-rose-500/50' : 'border-rose-200' },
+    { id: 'outgoing_mail', perm: 'logistics_outgoing_mail', title: 'البريد الصادر', desc: 'إنشاء بريد صادر جديد', icon: <Send className="w-12 h-12 text-sky-400"/>, bg: theme === 'dark' ? 'bg-sky-500/20' : 'bg-sky-50', borderC: theme === 'dark' ? 'border-sky-500/50' : 'border-sky-200' },
   ].filter((card) => card.perm === 'always_true' || canView(card.perm));
   const activeRequiresPerm: Record<string, string> = { committees: 'committees', generators: 'generators', minister: 'minister', deputy: 'deputy', archive: 'archive' };
   const unauthorizedTab = activeTab !== 'home' && activeRequiresPerm[activeTab] && !canView(activeRequiresPerm[activeTab]);
@@ -102,18 +103,18 @@ function LogisticsContent() {
         {!unauthorizedTab && activeTab === 'archive' && <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-white/40 dark:bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}><ArchivesTab dbUser={dbUser} /></div>}
 
 
-        {!unauthorizedTab && ['stationery', 'forms', 'instructions_circulars'].includes(activeTab) && (
+        {!unauthorizedTab && ['stationery', 'forms', 'instructions_circulars'].includes(activeTab) && canViewTab(`logistics_${activeTab}`) && (
             <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-white/40 dark:bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
                 <BroadcastsComponent departmentName="شعبة المتابعة اللوجستية" activeTab={activeTab} isAdmin={false} />
             </div>
         )}
 
-        {!unauthorizedTab && activeTab === 'incoming_mail' && (
+        {!unauthorizedTab && activeTab === 'incoming_mail' && canViewTab('logistics_incoming_mail') && (
             <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-white/40 dark:bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
                 <BranchMailSystem departmentName="شعبة المتابعة اللوجستية" mode="incoming" theme={theme} />
             </div>
         )}
-        {!unauthorizedTab && activeTab === 'outgoing_mail' && (
+        {!unauthorizedTab && activeTab === 'outgoing_mail' && canViewTab('logistics_outgoing_mail') && (
             <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-white/40 dark:bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
                 <BranchMailSystem departmentName="شعبة المتابعة اللوجستية" mode="outgoing" theme={theme} />
             </div>
