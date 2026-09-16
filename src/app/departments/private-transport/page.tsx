@@ -197,8 +197,8 @@ function PrivateTransportContent() {
                   <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700`}>
                     <PenTool className="w-12 h-12 text-purple-400" />
                   </div>
-                  <h3 className={`text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>احتياجات القرطاسية</h3>
-                  <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>طلبات وتجهيز القرطاسية للشعبة</p>
+                  <h3 className={`text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>احتياجات الشعبة</h3>
+                  <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>قرطاسية وأثاث وحاسبات</p>
                 </Link>
                 <Link href="/departments/private-transport?tab=forms" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50`}>
                   <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700`}>
