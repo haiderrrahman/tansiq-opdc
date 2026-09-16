@@ -13,6 +13,20 @@ import { AnimatePresence } from 'motion/react';
 import { logActivity } from '@/lib/activityLog';
 import { BRANCH_REPORTS, CATEGORY_TITLES } from '@/lib/branchReports';
 
+const getDeptRoute = (dept: string) => {
+    switch(dept) {
+        case 'شعبة المتابعة اللوجستية': return '/departments/logistics';
+        case 'المتابعة المركزية': return '/departments/central';
+        case 'متابعة الغربية وكركوك': return '/departments/western';
+        case 'متابعة الفرات الاوسط': return '/departments/middle-euphrates';
+        case 'متابعة الجنوبية وواسط': return '/departments/southern';
+        case 'شعبة متابعة النقل الأهلي': return '/departments/private-transport';
+        case 'متابعة الحوضيات': return '/departments/tankers';
+        case 'وحدة تقييم الأداء': return '/departments/performance';
+        default: return '/';
+    }
+};
+
 const processFileUpload = (e: React.ChangeEvent<HTMLInputElement>, callback: (base64: string) => void) => { 
   const file = e.target.files?.[0]; 
   if (!file) return;
@@ -112,6 +126,23 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const [showInbox, setShowInbox] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [viewMailDetails, setViewMailDetails] = useState<any>(null);
+  const [readNotifs, setReadNotifs] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+        const stored = localStorage.getItem('readNotifs');
+        if (stored) setReadNotifs(JSON.parse(stored));
+    }
+  }, []);
+
+  const markAsRead = (id: string) => {
+      setReadNotifs(prev => {
+          if (prev.includes(id)) return prev;
+          const newRead = [...prev, id];
+          localStorage.setItem('readNotifs', JSON.stringify(newRead));
+          return newRead;
+      });
+  };
 
   useEffect(() => {
     if (!user) return;
@@ -148,7 +179,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             
             if (incomingForMe.length > 0) {
                 notifs.push({
-                    id: 'mail',
+                    id: `mail_${incomingForMe[0]?.id || incomingForMe.length}`,
                     type: 'mail',
                     title: 'بريد جديد',
                     message: `لديك (${incomingForMe.length}) بريد محول إلى شعبتك بانتظار الإجراء.`,
@@ -158,12 +189,14 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             const today = new Date();
             const dayOfWeek = today.getDay(); // 0 = Sunday, 1 = Monday, 2 = Tuesday, 3 = Wednesday, 4 = Thursday, 5 = Friday, 6 = Saturday
             const dayOfMonth = today.getDate();
+            const currentWeek = Math.ceil(today.getDate() / 7);
 
             if (dayOfWeek === 3 || dayOfWeek === 4) { // Wednesday or Thursday
                 userDepts.forEach(dept => {
                     notifs.push({
-                        id: `weekly_${dept}`,
+                        id: `weekly_${dept}_${today.getFullYear()}_${today.getMonth()}_${currentWeek}`,
                         type: 'weekly',
+                        dept: dept,
                         title: 'تذكير: الموقف الأسبوعي',
                         message: `حان موعد إعداد وتسليم الموقف الأسبوعي لـ (${dept}). يرجى رفعه لتجنب التأخير.`,
                     });
@@ -173,8 +206,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             if (dayOfMonth >= 25) { // 25th to end of month
                 userDepts.forEach(dept => {
                     notifs.push({
-                        id: `monthly_${dept}`,
+                        id: `monthly_${dept}_${today.getFullYear()}_${today.getMonth()}`,
                         type: 'monthly',
+                        dept: dept,
                         title: 'تذكير: الموقف الشهري',
                         message: `يرجى إكمال الموقف الشهري لـ (${dept}) بأقرب وقت.`,
                     });
@@ -242,6 +276,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
      const perms = dbUserData?.permissions || profile?.permissions || {};
      return perms[module] === 'view' || perms[module] === 'edit';
   };
+
+  const unreadNotifs = notifications.filter(n => !readNotifs.includes(n.id));
 
   return (
     <div className={`flex h-screen font-sans overflow-hidden relative antialiased transition-colors duration-300 print:h-auto print:overflow-visible print:bg-white bg-slate-50 text-slate-800 dark:bg-[#050810] dark:text-slate-200`} dir="rtl">
@@ -451,7 +487,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               </button>
               <button onClick={() => setShowNotifications(true)} className={`relative p-2.5 rounded-full transition-all flex items-center justify-center border shadow-sm bg-white border-slate-200 text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-cyan-400 dark:hover:bg-slate-700`}>
                   <Bell className="w-5 h-5" />
-                  {notifications.length > 0 && <span className="absolute -top-1 -right-1 bg-rose-500 text-white text-[10px] font-black w-5 h-5 flex items-center justify-center rounded-full animate-bounce">{notifications.length}</span>}
+                  {unreadNotifs.length > 0 && <span className="absolute -top-1 -right-1 bg-rose-500 text-white text-[10px] font-black w-5 h-5 flex items-center justify-center rounded-full animate-bounce">{unreadNotifs.length}</span>}
               </button>
               <div onClick={() => setShowProfileModal(true)} className={`flex items-center gap-2 p-1 pl-3 rounded-full border shadow-sm cursor-pointer transition-colors group bg-slate-50 border-slate-200 hover:bg-slate-100 dark:bg-[#0a0f1c]/60 dark:border-slate-600/60 dark:hover:bg-slate-800`}>
                  <div className={`h-9 w-9 rounded-full border-2 shadow-sm flex items-center justify-center overflow-hidden border-cyan-600 bg-white dark:border-cyan-500 dark:bg-slate-800`}>
@@ -492,16 +528,18 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                      <button onClick={() => setShowNotifications(false)} className={`p-2 rounded-xl transition-colors hover:bg-rose-500/10 text-slate-500 hover:text-rose-500 dark:hover:bg-slate-800 dark:text-slate-400 dark:hover:text-rose-400`}><X className="h-5 w-5" /></button>
                   </div>
                   <div className="p-5 overflow-y-auto custom-scrollbar flex-1 space-y-3">
-                     {notifications.length === 0 ? (
+                     {unreadNotifs.length === 0 ? (
                         <div className="py-12 flex flex-col items-center justify-center gap-4">
                             <div className="w-16 h-16 rounded-full bg-slate-200/50 dark:bg-slate-800/50 flex items-center justify-center"><Bell className="w-8 h-8 text-slate-400" /></div>
                             <p className="font-bold text-slate-500 dark:text-slate-400 text-sm">لا توجد إشعارات حالياً.</p>
                         </div>
                      ) : (
-                         notifications.map((n, idx) => (
+                         unreadNotifs.map((n, idx) => (
                              <div key={idx} onClick={() => { 
                                  setShowNotifications(false); 
+                                 markAsRead(n.id);
                                  if (n.type === 'mail') setShowInbox(true); 
+                                 else if (n.type === 'weekly' || n.type === 'monthly') router.push(getDeptRoute(n.dept));
                              }} className={`p-4 rounded-2xl border shadow-sm flex items-start gap-4 transition-all cursor-pointer relative overflow-hidden group ${n.type === 'mail' ? 'bg-white border-rose-200/50 hover:bg-rose-50/50 dark:bg-slate-900 dark:border-rose-900/30 dark:hover:bg-slate-800' : n.type === 'weekly' ? 'bg-white border-indigo-200/50 hover:bg-indigo-50/50 dark:bg-slate-900 dark:border-indigo-900/30 dark:hover:bg-slate-800' : 'bg-white border-emerald-200/50 hover:bg-emerald-50/50 dark:bg-slate-900 dark:border-emerald-900/30 dark:hover:bg-slate-800'}`}>
                                  <div className={`absolute top-0 right-0 w-1 h-full ${n.type === 'mail' ? 'bg-rose-500' : n.type === 'weekly' ? 'bg-indigo-500' : 'bg-emerald-500'}`}></div>
                                  <div className={`p-3 rounded-full flex-shrink-0 z-10 ${n.type === 'mail' ? 'bg-rose-100/50 text-rose-500 dark:bg-rose-500/20 dark:text-rose-400' : n.type === 'weekly' ? 'bg-indigo-100/50 text-indigo-500 dark:bg-indigo-500/20 dark:text-indigo-400' : 'bg-emerald-100/50 text-emerald-500 dark:bg-emerald-500/20 dark:text-emerald-400'}`}>
