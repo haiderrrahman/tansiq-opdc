@@ -1,7 +1,7 @@
 "use client";
 
 import React, { Suspense, useEffect, useState } from 'react';
-import { useAuth } from '@/modules/auth/AuthContext';
+import { Send, Mail, PenTool, ClipboardList, BookOpen, useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import { ShieldCheck, Droplet, Factory, Zap, MapPin } from 'lucide-react';
@@ -18,7 +18,8 @@ const COLLECTION_PREFIX = 'south';
 import { exportAllEmptyReportsXlsx } from '@/lib/xlsxReports';
 import { BRANCH_REPORTS } from '@/lib/branchReports';
 import { FileDown } from 'lucide-react';
-import BranchMailbox from '@/components/BranchMailbox';
+import BranchMailSystem from '@/components/BranchMailSystem';
+import BroadcastsComponent from '@/components/BroadcastsComponent';
 
 function SouthernContent() {
   const { user, profile, loading } = useAuth() as any;
@@ -88,6 +89,23 @@ function SouthernContent() {
         {activeTab === 'products' && canViewTab('southern_products') && <Panel theme={theme}><ProductsMovement dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="southern_products" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
         {activeTab === 'factories' && canViewTab('southern_factories') && <Panel theme={theme}><FactoriesDepts dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="southern_factories" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
         {activeTab === 'stations' && canViewTab('southern_stations') && <Panel theme={theme}><StationsGenerators dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="southern_stations" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
+
+        {!unauthorizedTab && ['stationery', 'forms', 'instructions_circulars'].includes(activeTab) && (
+            <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-white/40 dark:bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
+                <BroadcastsComponent departmentName="متابعة الجنوبية وواسط" activeTab={activeTab} isAdmin={false} />
+            </div>
+        )}
+
+        {!unauthorizedTab && activeTab === 'incoming_mail' && (
+            <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-white/40 dark:bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
+                <BranchMailSystem departmentName="متابعة الجنوبية وواسط" mode="incoming" theme={theme} />
+            </div>
+        )}
+        {!unauthorizedTab && activeTab === 'outgoing_mail' && (
+            <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-white/40 dark:bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
+                <BranchMailSystem departmentName="متابعة الجنوبية وواسط" mode="outgoing" theme={theme} />
+            </div>
+        )}
       </div>
     </DashboardLayout>
   );

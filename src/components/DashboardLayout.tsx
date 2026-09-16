@@ -122,7 +122,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
   // ===== INBOX LOGIC =====
   const [inboxMail, setInboxMail] = useState<any[]>([]);
-  const [notifications, setNotifications] = useState<any[]>([]);
+  const [mailAndScheduleNotifs, setMailAndScheduleNotifs] = useState<any[]>([]);
+  const [broadcastNotifs, setBroadcastNotifs] = useState<any[]>([]);
+  const notifications = [...mailAndScheduleNotifs, ...broadcastNotifs].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
   const [showInbox, setShowInbox] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [viewMailDetails, setViewMailDetails] = useState<any>(null);
@@ -215,11 +217,43 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 });
             }
 
-            setNotifications(notifs);
+            setMailAndScheduleNotifs(notifs);
         });
         return () => unsub();
     } catch (e) {}
   }, [user, dbUserData, profile, currentRole]);
+
+  useEffect(() => {
+    if (!user) return;
+    try {
+        const qBroadcast = query(collection(db, 'admin_broadcasts'), orderBy('timestamp', 'desc'));
+        const unsub = onSnapshot(qBroadcast, (snap) => {
+            const allBroadcasts = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            const recent = allBroadcasts.filter((b: any) => {
+                if (!b.timestamp) return false;
+                const bDate = new Date(b.timestamp.seconds * 1000);
+                const diff = new Date().getTime() - bDate.getTime();
+                return diff < 7 * 24 * 60 * 60 * 1000; // 7 days
+            });
+            
+            const bNotifs = recent.map((b: any) => {
+                const typeName = b.type === 'stationery' ? 'قرطاسية' : b.type === 'form' ? 'معلومات' : 'تعميم';
+                const tabName = b.type === 'stationery' ? 'stationery' : b.type === 'form' ? 'forms' : 'instructions_circulars';
+                return {
+                    id: `broadcast_${b.id}`,
+                    type: 'broadcast',
+                    tab: tabName,
+                    title: `إعلان إدارة جديد (${typeName})`,
+                    message: `تم نشر: ${b.title}`,
+                    timestamp: b.timestamp?.seconds || 0
+                };
+            });
+            setBroadcastNotifs(bNotifs);
+        });
+        return () => unsub();
+    } catch (e) {}
+  }, [user]);
+
   // ===== INBOX LOGIC =====
 
   if (loading || authStatus === 'loading') {
@@ -322,6 +356,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  <>
                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-cyan-700 border-slate-200 dark:text-cyan-400 dark:border-slate-800`}><Layers className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">شعبة المتابعة اللوجستية</h3></div>
                     <NavItem theme={theme} href="/departments/logistics?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية للشعبة" active={currentTab === 'home'} />
+                    <NavItem theme={theme} href="/departments/logistics?tab=incoming_mail" icon={<Mail className="w-5 h-5 text-rose-400"/>} label="البريد الوارد" active={currentTab === 'incoming_mail'} />
+                    <NavItem theme={theme} href="/departments/logistics?tab=outgoing_mail" icon={<Send className="w-5 h-5 text-sky-400"/>} label="البريد الصادر" active={currentTab === 'outgoing_mail'} />
                     {canView('committees') && <NavItem theme={theme} href="/departments/logistics?tab=committees" icon={<Users className="w-5 h-5"/>} label="إدارة اللجان" active={currentTab === 'committees'} />}
                     {canView('generators') && <NavItem theme={theme} href="/departments/logistics?tab=generators" icon={<Zap className="w-5 h-5"/>} label="المولدات السكنية" active={currentTab === 'generators'} />}
                     {canView('minister') && <NavItem theme={theme} href="/departments/logistics?tab=minister" icon={<FileText className="w-5 h-5"/>} label="تقارير السيد الوزير" active={currentTab === 'minister'} />}
@@ -343,6 +379,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  <>
                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 ${divisionConfig.color}`}><MapPin className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">{divisionConfig.title}</h3></div>
                     <NavItem theme={theme} href={`${divisionConfig.path}?tab=home`} icon={<Home className="w-5 h-5"/>} label="الرئيسية للشعبة" active={currentTab === 'home'} />
+                    <NavItem theme={theme} href={`${divisionConfig.path}?tab=incoming_mail`} icon={<Mail className="w-5 h-5 text-rose-400"/>} label="البريد الوارد" active={currentTab === 'incoming_mail'} />
+                    <NavItem theme={theme} href={`${divisionConfig.path}?tab=outgoing_mail`} icon={<Send className="w-5 h-5 text-sky-400"/>} label="البريد الصادر" active={currentTab === 'outgoing_mail'} />
                     {canView(divisionConfig.permission) && (
                        <>
                            <NavItem theme={theme} href={`${divisionConfig.path}?tab=admin`} icon={<ShieldCheck className="w-5 h-5"/>} label="الإدارة والأمن" active={currentTab === 'admin'} />
@@ -391,6 +429,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  <>
                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-yellow-700 border-slate-200 dark:text-yellow-400 dark:border-slate-800`}><TrendingUp className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">وحدة تقييم الأداء</h3></div>
                     <NavItem theme={theme} href="/departments/performance?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home'} />
+                    <NavItem theme={theme} href="/departments/performance?tab=incoming_mail" icon={<Mail className="w-5 h-5 text-rose-400"/>} label="البريد الوارد" active={currentTab === 'incoming_mail'} />
+                    <NavItem theme={theme} href="/departments/performance?tab=outgoing_mail" icon={<Send className="w-5 h-5 text-sky-400"/>} label="البريد الصادر" active={currentTab === 'outgoing_mail'} />
                     <NavItem theme={theme} href="/departments/performance?tab=employees" icon={<Users className="w-5 h-5"/>} label="إدارة الموظفين" active={currentTab === 'employees'} />
                     <NavItem theme={theme} href="/departments/performance?tab=spss" icon={<BarChart3 className="w-5 h-5"/>} label="ملف SPSS" active={currentTab === 'spss'} />
                     <NavItem theme={theme} href="/departments/performance?tab=quality" icon={<ClipboardCheck className="w-5 h-5"/>} label="تقييم الأداء والجودة" active={currentTab === 'quality'} />
@@ -402,6 +442,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  <>
                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-purple-700 border-slate-200 dark:text-purple-400 dark:border-slate-800`}><FileSignature className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">شعبة متابعة النقل الأهلي</h3></div>
                     <NavItem theme={theme} href='/departments/private-transport?tab=home' icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home'} />
+                    <NavItem theme={theme} href="/departments/private-transport?tab=incoming_mail" icon={<Mail className="w-5 h-5 text-rose-400"/>} label="البريد الوارد" active={currentTab === 'incoming_mail'} />
+                    <NavItem theme={theme} href="/departments/private-transport?tab=outgoing_mail" icon={<Send className="w-5 h-5 text-sky-400"/>} label="البريد الصادر" active={currentTab === 'outgoing_mail'} />
                     <NavItem theme={theme} href='/departments/private-transport?tab=drivers' icon={<Users className="w-5 h-5"/>} label="موقف السواق الأهليين" active={currentTab === 'drivers'} />
                     <NavItem theme={theme} href='/departments/private-transport?tab=reliability' icon={<ClipboardCheck className="w-5 h-5"/>} label="موقف اعتمادية الحوضيات" active={currentTab === 'reliability'} />
                     <NavItem theme={theme} href='/departments/private-transport?tab=accreditation_stations' icon={<Building2 className="w-5 h-5"/>} label="اعتمادية المحطات الأهلية" active={currentTab === 'accreditation_stations'} />
@@ -450,6 +492,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  <>
                      <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-rose-700 border-slate-200 dark:text-rose-400 dark:border-slate-800`}><Truck className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">شعبة متابعة الحوضيات</h3></div>
                      <NavItem theme={theme} href="/departments/tankers?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home'} />
+                     <NavItem theme={theme} href="/departments/tankers?tab=incoming_mail" icon={<Mail className="w-5 h-5 text-rose-400"/>} label="البريد الوارد" active={currentTab === 'incoming_mail'} />
+                     <NavItem theme={theme} href="/departments/tankers?tab=outgoing_mail" icon={<Send className="w-5 h-5 text-sky-400"/>} label="البريد الصادر" active={currentTab === 'outgoing_mail'} />
                      <NavItem theme={theme} href="/departments/tankers?tab=chat" icon={<Zap className="w-5 h-5"/>} label="مجموعة المشرفين" active={currentTab === 'chat'} />
                      <NavItem theme={theme} href="/departments/tankers?tab=corrections" icon={<Archive className="w-5 h-5"/>} label="طلبات التصحيح" active={currentTab === 'corrections'} />
                  </>
@@ -540,17 +584,30 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                                  markAsRead(n.id);
                                  if (n.type === 'mail') setShowInbox(true); 
                                  else if (n.type === 'weekly' || n.type === 'monthly') router.push(getDeptRoute(n.dept));
-                             }} className={`p-4 rounded-2xl border shadow-sm flex items-start gap-4 transition-all cursor-pointer relative overflow-hidden group ${n.type === 'mail' ? 'bg-white border-rose-200/50 hover:bg-rose-50/50 dark:bg-slate-900 dark:border-rose-900/30 dark:hover:bg-slate-800' : n.type === 'weekly' ? 'bg-white border-indigo-200/50 hover:bg-indigo-50/50 dark:bg-slate-900 dark:border-indigo-900/30 dark:hover:bg-slate-800' : 'bg-white border-emerald-200/50 hover:bg-emerald-50/50 dark:bg-slate-900 dark:border-emerald-900/30 dark:hover:bg-slate-800'}`}>
-                                 <div className={`absolute top-0 right-0 w-1 h-full ${n.type === 'mail' ? 'bg-rose-500' : n.type === 'weekly' ? 'bg-indigo-500' : 'bg-emerald-500'}`}></div>
-                                 <div className={`p-3 rounded-full flex-shrink-0 z-10 ${n.type === 'mail' ? 'bg-rose-100/50 text-rose-500 dark:bg-rose-500/20 dark:text-rose-400' : n.type === 'weekly' ? 'bg-indigo-100/50 text-indigo-500 dark:bg-indigo-500/20 dark:text-indigo-400' : 'bg-emerald-100/50 text-emerald-500 dark:bg-emerald-500/20 dark:text-emerald-400'}`}>
-                                     {n.type === 'mail' ? <Mail className="w-6 h-6"/> : n.type === 'weekly' ? <FileText className="w-6 h-6"/> : <BarChart3 className="w-6 h-6"/>}
+                                 else if (n.type === 'broadcast') {
+                                     let dest = '/';
+                                     if (currentRole === 'admin' || profile?.uid === 'master') dest = '/departments/admin';
+                                     else if (dbUserData?.permissions?.['archive']) dest = '/departments/logistics';
+                                     else if (dbUserData?.permissions?.['central_follow_up']) dest = '/departments/central';
+                                     else if (dbUserData?.permissions?.['western_follow_up']) dest = '/departments/western';
+                                     else if (dbUserData?.permissions?.['middle_euphrates_follow_up']) dest = '/departments/middle-euphrates';
+                                     else if (dbUserData?.permissions?.['southern_follow_up']) dest = '/departments/southern';
+                                     else if (dbUserData?.permissions?.['private_transport']) dest = '/departments/private-transport';
+                                     else if (dbUserData?.permissions?.['tankers_follow_up']) dest = '/departments/tankers';
+                                     else if (dbUserData?.permissions?.['performance_spss']) dest = '/departments/performance';
+                                     router.push(`${dest}?tab=${n.tab}`);
+                                 }
+                             }} className={`p-4 rounded-2xl border shadow-sm flex items-start gap-4 transition-all cursor-pointer relative overflow-hidden group ${n.type === 'mail' ? 'bg-white border-rose-200/50 hover:bg-rose-50/50 dark:bg-slate-900 dark:border-rose-900/30 dark:hover:bg-slate-800' : n.type === 'weekly' ? 'bg-white border-indigo-200/50 hover:bg-indigo-50/50 dark:bg-slate-900 dark:border-indigo-900/30 dark:hover:bg-slate-800' : n.type === 'broadcast' ? 'bg-white border-amber-200/50 hover:bg-amber-50/50 dark:bg-slate-900 dark:border-amber-900/30 dark:hover:bg-slate-800' : 'bg-white border-emerald-200/50 hover:bg-emerald-50/50 dark:bg-slate-900 dark:border-emerald-900/30 dark:hover:bg-slate-800'}`}>
+                                 <div className={`absolute top-0 right-0 w-1 h-full ${n.type === 'mail' ? 'bg-rose-500' : n.type === 'weekly' ? 'bg-indigo-500' : n.type === 'broadcast' ? 'bg-amber-500' : 'bg-emerald-500'}`}></div>
+                                 <div className={`p-3 rounded-full flex-shrink-0 z-10 ${n.type === 'mail' ? 'bg-rose-100/50 text-rose-500 dark:bg-rose-500/20 dark:text-rose-400' : n.type === 'weekly' ? 'bg-indigo-100/50 text-indigo-500 dark:bg-indigo-500/20 dark:text-indigo-400' : n.type === 'broadcast' ? 'bg-amber-100/50 text-amber-500 dark:bg-amber-500/20 dark:text-amber-400' : 'bg-emerald-100/50 text-emerald-500 dark:bg-emerald-500/20 dark:text-emerald-400'}`}>
+                                     {n.type === 'mail' ? <Mail className="w-6 h-6"/> : n.type === 'weekly' ? <FileText className="w-6 h-6"/> : n.type === 'broadcast' ? <Megaphone className="w-6 h-6"/> : <BarChart3 className="w-6 h-6"/>}
                                  </div>
                                  <div className="z-10 flex-1">
-                                     <h4 className={`font-black text-sm mb-1.5 ${n.type === 'mail' ? 'text-rose-700 dark:text-rose-300' : n.type === 'weekly' ? 'text-indigo-700 dark:text-indigo-300' : 'text-emerald-700 dark:text-emerald-300'}`}>{n.title}</h4>
+                                     <h4 className={`font-black text-sm mb-1.5 ${n.type === 'mail' ? 'text-rose-700 dark:text-rose-300' : n.type === 'weekly' ? 'text-indigo-700 dark:text-indigo-300' : n.type === 'broadcast' ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-300'}`}>{n.title}</h4>
                                      <p className="text-xs font-bold text-slate-600 dark:text-slate-400 leading-relaxed">{n.message}</p>
                                  </div>
                                  <div className="absolute left-4 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                     <ArrowRight className={`w-4 h-4 ${n.type === 'mail' ? 'text-rose-400' : n.type === 'weekly' ? 'text-indigo-400' : 'text-emerald-400'}`} />
+                                     <ArrowRight className={`w-4 h-4 ${n.type === 'mail' ? 'text-rose-400' : n.type === 'weekly' ? 'text-indigo-400' : n.type === 'broadcast' ? 'text-amber-400' : 'text-emerald-400'}`} />
                                  </div>
                              </div>
                          ))

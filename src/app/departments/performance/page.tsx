@@ -2,13 +2,14 @@
 
 import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import DashboardLayout from '@/components/DashboardLayout';
-import { useAuth } from '@/modules/auth/AuthContext';
+import { Send, Mail, PenTool, ClipboardList, BookOpen, useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { db } from '@/lib/firebase';
 import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { BarChart3, ClipboardCheck, Download, Home, Plus, Trash2, TrendingUp, Users, UserPlus, FolderOpen, Award, FileBadge, GraduationCap, X, CheckCircle, UploadCloud } from 'lucide-react';
 import Link from 'next/link';
-import BranchMailbox from '@/components/BranchMailbox';
+import BranchMailSystem from '@/components/BranchMailSystem';
+import BroadcastsComponent from '@/components/BroadcastsComponent';
 
 const fmt = (d: any) => { if (!d) return '-'; const x = d.toDate ? d.toDate() : new Date(d); return isNaN(x.getTime()) ? '-' : x.toLocaleString('ar-IQ'); };
 const num = (v: any) => { const n = Number(String(v || '').replace(/,/g, '')); return Number.isFinite(n) ? n : 0; };

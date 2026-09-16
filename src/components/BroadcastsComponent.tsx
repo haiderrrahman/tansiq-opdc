@@ -1,0 +1,289 @@
+"use client";
+
+import React, { useState, useEffect } from 'react';
+import { db } from '@/lib/firebase';
+import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, doc, updateDoc, deleteDoc, getDocs, where } from 'firebase/firestore';
+import { Plus, Trash2, Clock, PenTool, ClipboardList, BookOpen, ChevronLeft, Save, Send, ShieldCheck, ChevronDown, ChevronUp, Users } from 'lucide-react';
+import { useAuth } from '@/modules/auth/AuthContext';
+
+export default function BroadcastsComponent({ departmentName, activeTab, isAdmin }: { departmentName: string, activeTab: string, isAdmin: boolean }) {
+    const { user } = useAuth() as any;
+    const [broadcasts, setBroadcasts] = useState<any[]>([]);
+    const [responses, setResponses] = useState<any[]>([]);
+    const [selectedBroadcast, setSelectedBroadcast] = useState<any>(null);
+    
+    // Forms
+    const [showCreateModal, setShowCreateModal] = useState(false);
+    const [newTitle, setNewTitle] = useState('');
+    const [newDetails, setNewDetails] = useState('');
+    
+    const [myResponseText, setMyResponseText] = useState('');
+    const [expandedDept, setExpandedDept] = useState<string | null>(null);
+
+    const typeMapping: any = {
+        'stationery': 'stationery',
+        'forms': 'form',
+        'instructions_circulars': 'instruction'
+    };
+
+    const currentType = typeMapping[activeTab];
+
+    useEffect(() => {
+        if (!currentType) return;
+        const q = query(collection(db, 'admin_broadcasts'), where('type', '==', currentType));
+        const unsub = onSnapshot(q, (snap) => {
+            let data = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            data.sort((a: any, b: any) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0));
+            setBroadcasts(data);
+        });
+        return () => unsub();
+    }, [currentType]);
+
+    useEffect(() => {
+        if (!selectedBroadcast) return;
+        const q = query(collection(db, 'admin_broadcast_responses'), where('broadcastId', '==', selectedBroadcast.id));
+        const unsub = onSnapshot(q, (snap) => {
+            const data = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            setResponses(data);
+            
+            // Auto-populate my response if exists
+            const myRes = data.find((r: any) => r.department === departmentName);
+            if (myRes) {
+                setMyResponseText(myRes.content || '');
+            } else {
+                setMyResponseText('');
+            }
+        });
+        return () => unsub();
+    }, [selectedBroadcast, departmentName]);
+
+    const handleCreateBroadcast = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!newTitle.trim()) return;
+        try {
+            await addDoc(collection(db, 'admin_broadcasts'), {
+                title: newTitle,
+                details: newDetails,
+                type: currentType,
+                timestamp: serverTimestamp(),
+                createdBy: user?.displayName || user?.name || 'مدير النظام',
+                creatorId: user?.uid
+            });
+            setShowCreateModal(false);
+            setNewTitle('');
+            setNewDetails('');
+        } catch (error) {
+            console.error("Error creating broadcast", error);
+        }
+    };
+
+    const handleDeleteBroadcast = async (e: React.MouseEvent, id: string) => {
+        e.stopPropagation();
+        if (!confirm('هل أنت متأكد من الحذف؟ سيتم حذف جميع استجابات الأقسام أيضاً.')) return;
+        try {
+            await deleteDoc(doc(db, 'admin_broadcasts', id));
+            const resQ = query(collection(db, 'admin_broadcast_responses'), where('broadcastId', '==', id));
+            const snap = await getDocs(resQ);
+            snap.forEach(async (d) => {
+                await deleteDoc(doc(db, 'admin_broadcast_responses', d.id));
+            });
+            if (selectedBroadcast?.id === id) setSelectedBroadcast(null);
+        } catch (error) {
+            console.error("Error deleting broadcast", error);
+        }
+    };
+
+    const handleSubmitResponse = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!myResponseText.trim() || !selectedBroadcast) return;
+        
+        try {
+            const myRes = responses.find((r: any) => r.department === departmentName);
+            if (myRes) {
+                // Update
+                await updateDoc(doc(db, 'admin_broadcast_responses', myRes.id), {
+                    content: myResponseText,
+                    updatedAt: serverTimestamp(),
+                    updatedBy: user?.displayName || user?.name || 'موظف'
+                });
+            } else {
+                // Create
+                await addDoc(collection(db, 'admin_broadcast_responses'), {
+                    broadcastId: selectedBroadcast.id,
+                    department: departmentName,
+                    content: myResponseText,
+                    timestamp: serverTimestamp(),
+                    submittedBy: user?.displayName || user?.name || 'موظف'
+                });
+            }
+            alert('تم حفظ البيانات بنجاح!');
+        } catch (error) {
+            console.error("Error saving response", error);
+            alert('حدث خطأ أثناء الحفظ.');
+        }
+    };
+
+    if (!currentType) return null;
+
+    const icons: any = {
+        'stationery': <PenTool className="w-6 h-6 text-purple-400"/>,
+        'form': <ClipboardList className="w-6 h-6 text-emerald-400"/>,
+        'instruction': <BookOpen className="w-6 h-6 text-blue-400"/>
+    };
+    
+    const titles: any = {
+        'stationery': 'طلبات واحتياجات القرطاسية',
+        'form': 'ملء المعلومات والاستمارات',
+        'instruction': 'التعليمات والتعاميم المركزية'
+    };
+
+    return (
+        <div className="space-y-6 animate-in fade-in duration-300">
+            {/* Header */}
+            <div className="flex justify-between items-center pb-4 border-b border-slate-200/50 dark:border-slate-700/50">
+                <div className="flex items-center gap-3">
+                    {icons[currentType]}
+                    <h3 className="text-xl font-black text-slate-800 dark:text-white">{titles[currentType]}</h3>
+                </div>
+                {isAdmin && (
+                    <button onClick={() => setShowCreateModal(true)} className="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-blue-500/30">
+                        <Plus className="w-4 h-4"/> إضافة جديد
+                    </button>
+                )}
+            </div>
+
+            {/* Main Content */}
+            {!selectedBroadcast ? (
+                // List View
+                <div className="space-y-4">
+                    {broadcasts.length === 0 ? (
+                        <div className="py-10 text-center text-slate-500 font-bold bg-white/40 dark:bg-[#0a0f1c]/40 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">لا توجد سجلات حالياً.</div>
+                    ) : broadcasts.map((b, i) => (
+                        <div key={b.id} onClick={() => setSelectedBroadcast(b)} className="bg-white/60 dark:bg-[#0a0f1c]/60 p-5 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-lg relative group cursor-pointer hover:bg-blue-50/50 dark:hover:bg-slate-800/50 transition-all flex justify-between items-center">
+                            {isAdmin && (
+                                <button onClick={(e) => handleDeleteBroadcast(e, b.id)} className="absolute top-3 left-3 p-1.5 bg-rose-500/20 text-rose-400 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity z-10"><Trash2 className="w-4 h-4"/></button>
+                            )}
+                            <div className="flex-1">
+                                <h4 className="font-black text-slate-800 dark:text-white mb-2 text-lg flex items-center gap-2">
+                                    {b.title}
+                                    {b.timestamp && <span className="text-[10px] bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400 px-2 py-0.5 rounded-full font-bold">{new Date(b.timestamp.seconds * 1000).toLocaleDateString('en-GB')}</span>}
+                                </h4>
+                                <p className="text-sm text-slate-500 dark:text-slate-400 line-clamp-1">{b.details}</p>
+                            </div>
+                            <div className="flex-shrink-0 mr-4">
+                                <ChevronLeft className="w-5 h-5 text-slate-400" />
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            ) : (
+                // Detail View
+                <div className="space-y-6">
+                    <button onClick={() => setSelectedBroadcast(null)} className="flex items-center gap-2 text-slate-500 hover:text-blue-500 transition-colors font-bold text-sm">
+                        <ChevronLeft className="w-4 h-4 rotate-180" /> العودة للقائمة
+                    </button>
+                    
+                    <div className="bg-white/80 dark:bg-[#0a0f1c]/80 p-6 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl">
+                        <h2 className="text-2xl font-black text-slate-900 dark:text-white mb-4">{selectedBroadcast.title}</h2>
+                        <div className="text-slate-700 dark:text-slate-300 whitespace-pre-wrap leading-relaxed text-sm p-4 bg-slate-50 dark:bg-slate-900 rounded-xl mb-4 border border-slate-100 dark:border-slate-800">
+                            {selectedBroadcast.details || 'لا توجد تفاصيل.'}
+                        </div>
+                        <div className="text-xs text-slate-400 font-bold flex items-center gap-1">
+                            <Clock className="w-3 h-3"/> بواسطة {selectedBroadcast.createdBy}
+                        </div>
+                    </div>
+
+                    {/* Section: My Department's Response */}
+                    {currentType !== 'instruction' && (
+                        <div className="bg-white/80 dark:bg-[#0a0f1c]/80 p-6 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl">
+                            <h3 className="text-lg font-black text-slate-800 dark:text-white mb-4 flex items-center gap-2">
+                                <ShieldCheck className="w-5 h-5 text-emerald-500"/> بيانات ورد شعبتك ({departmentName})
+                            </h3>
+                            <form onSubmit={handleSubmitResponse} className="space-y-4">
+                                <div>
+                                    <label className="block text-sm font-bold text-slate-600 dark:text-slate-400 mb-2">أدخل البيانات المطلوبة أو الاحتياجات هنا:</label>
+                                    <textarea 
+                                        value={myResponseText}
+                                        onChange={(e) => setMyResponseText(e.target.value)}
+                                        required
+                                        placeholder={currentType === 'stationery' ? "مثال: أقلام جاف أزرق (50)، أوراق A4 (100 رزمة)..." : "قم بملء البيانات المطلوبة هنا..."}
+                                        className="w-full h-32 p-4 rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all text-sm font-bold resize-none"
+                                    />
+                                </div>
+                                <div className="flex justify-end">
+                                    <button type="submit" className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-emerald-500/30">
+                                        <Save className="w-4 h-4"/> حفظ وإرسال البيانات
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    )}
+
+                    {/* Section: Admin View Responses */}
+                    {isAdmin && currentType !== 'instruction' && (
+                        <div className="bg-white/80 dark:bg-[#0a0f1c]/80 p-6 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl mt-8">
+                            <h3 className="text-lg font-black text-slate-800 dark:text-white mb-6 flex items-center gap-2 border-b border-slate-200 dark:border-slate-700 pb-4">
+                                <Users className="w-5 h-5 text-indigo-500"/> استجابات جميع الشعب والوحدات ({responses.length})
+                            </h3>
+                            
+                            <div className="space-y-4">
+                                {responses.length === 0 ? (
+                                    <div className="text-center text-slate-500 font-bold p-8">لم تقم أي شعبة بالرد حتى الآن.</div>
+                                ) : responses.map((r, i) => (
+                                    <div key={r.id} className="border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">
+                                        <button 
+                                            onClick={() => setExpandedDept(expandedDept === r.department ? null : r.department)}
+                                            className="w-full bg-slate-50 dark:bg-slate-800/80 p-4 flex justify-between items-center hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+                                        >
+                                            <div className="flex items-center gap-2">
+                                                <div className="w-2 h-2 rounded-full bg-emerald-500"></div>
+                                                <span className="font-black text-slate-800 dark:text-white">{r.department}</span>
+                                            </div>
+                                            <div className="flex items-center gap-4 text-sm text-slate-500">
+                                                <span>بواسطة: {r.submittedBy}</span>
+                                                {expandedDept === r.department ? <ChevronUp className="w-4 h-4"/> : <ChevronDown className="w-4 h-4"/>}
+                                            </div>
+                                        </button>
+                                        
+                                        {expandedDept === r.department && (
+                                            <div className="p-4 bg-white dark:bg-[#0a0f1c] text-slate-700 dark:text-slate-300 whitespace-pre-wrap text-sm leading-relaxed border-t border-slate-200 dark:border-slate-700">
+                                                {r.content}
+                                            </div>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+                </div>
+            )}
+
+            {/* Create Modal */}
+            {showCreateModal && (
+                <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95">
+                    <form onSubmit={handleCreateBroadcast} className="w-full max-w-lg bg-white dark:bg-[#0a0f1c] p-6 sm:p-8 rounded-[2.5rem] shadow-2xl border border-slate-200 dark:border-slate-800">
+                        <div className="flex justify-between items-center mb-6">
+                            <h3 className="text-2xl font-black text-slate-800 dark:text-white">إضافة {titles[currentType].replace('طلبات واحتياجات', 'طلب')} جديد</h3>
+                            <button type="button" onClick={() => setShowCreateModal(false)} className="p-2 bg-rose-50 dark:bg-rose-500/10 text-rose-500 rounded-full hover:bg-rose-100 dark:hover:bg-rose-500/20"><Trash2 className="w-5 h-5"/></button>
+                        </div>
+                        <input 
+                            required 
+                            placeholder="العنوان (مثال: طلب احتياجات القرطاسية لشهر أكتوبر)" 
+                            value={newTitle} onChange={(e) => setNewTitle(e.target.value)} 
+                            className="w-full h-12 rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-blue-500 mb-4" 
+                        />
+                        <textarea 
+                            required 
+                            placeholder="التفاصيل والتعليمات الإضافية..." 
+                            value={newDetails} onChange={(e) => setNewDetails(e.target.value)} 
+                            className="w-full h-32 rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-blue-500 mb-6 resize-none" 
+                        />
+                        <button type="submit" className="w-full h-12 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-black text-base flex justify-center items-center gap-2 shadow-xl shadow-blue-500/30 transition-all hover:-translate-y-1">
+                            <Send className="w-5 h-5"/> تعميم ونشر
+                        </button>
+                    </form>
+                </div>
+            )}
+        </div>
+    );
+}

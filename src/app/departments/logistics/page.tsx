@@ -1,14 +1,15 @@
 "use client";
 
 import React, { useState, useEffect, Suspense } from 'react';
-import { useAuth } from '@/modules/auth/AuthContext';
+import { Send, Mail, PenTool, ClipboardList, BookOpen, useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import { db } from '@/lib/firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { Layers, Users, Zap, FileText, Archive, Home } from 'lucide-react';
 import Link from 'next/link';
-import BranchMailbox from '@/components/BranchMailbox';
+import BranchMailSystem from '@/components/BranchMailSystem';
+import BroadcastsComponent from '@/components/BroadcastsComponent';
 
 // استدعاء مكونات اللوجستية (تأكد من صحة المسارات لديك)
 import CommitteesTab from './components/CommitteesTab';
@@ -51,7 +52,14 @@ function LogisticsContent() {
     { id: 'minister', perm: 'minister', title: 'تقارير السيد الوزير', desc: 'المواقف المرفوعة إلى مكتب السيد الوزير', icon: <FileText className="w-12 h-12 text-blue-400"/>, bg: theme === 'dark' ? 'bg-blue-500/20' : 'bg-blue-50', borderC: theme === 'dark' ? 'border-blue-500/50' : 'border-blue-200' },
     { id: 'deputy', perm: 'deputy', title: 'تقارير السيد الوكيل', desc: 'المواقف المرفوعة إلى مكتب السيد الوكيل', icon: <FileText className="w-12 h-12 text-fuchsia-400"/>, bg: theme === 'dark' ? 'bg-fuchsia-500/20' : 'bg-fuchsia-50', borderC: theme === 'dark' ? 'border-fuchsia-500/50' : 'border-fuchsia-200' },
     { id: 'archive', perm: 'archive', title: 'الصادر والوارد', desc: 'أرشفة الكتب والمخاطبات الرسمية', icon: <Archive className="w-12 h-12 text-emerald-400"/>, bg: theme === 'dark' ? 'bg-emerald-500/20' : 'bg-emerald-50', borderC: theme === 'dark' ? 'border-emerald-500/50' : 'border-emerald-200' },
-  ].filter((card) => canView(card.perm));
+  
+    { id: 'stationery', perm: 'always_true', title: 'احتياجات القرطاسية', desc: 'طلبات وتجهيز القرطاسية للشعبة', icon: <PenTool className="w-12 h-12 text-purple-400"/>, bg: theme === 'dark' ? 'bg-purple-500/20' : 'bg-purple-50', borderC: theme === 'dark' ? 'border-purple-500/50' : 'border-purple-200' },
+    { id: 'forms', perm: 'always_true', title: 'ملء المعلومات', desc: 'استمارات وطلبات المعلومات من الإدارة', icon: <ClipboardList className="w-12 h-12 text-emerald-400"/>, bg: theme === 'dark' ? 'bg-emerald-500/20' : 'bg-emerald-50', borderC: theme === 'dark' ? 'border-emerald-500/50' : 'border-emerald-200' },
+    { id: 'instructions_circulars', perm: 'always_true', title: 'التعليمات والتعاميم', desc: 'التعاميم والتعليمات الواردة من الإدارة', icon: <BookOpen className="w-12 h-12 text-blue-400"/>, bg: theme === 'dark' ? 'bg-blue-500/20' : 'bg-blue-50', borderC: theme === 'dark' ? 'border-blue-500/50' : 'border-blue-200' },
+  
+    { id: 'incoming_mail', perm: 'always_true', title: 'البريد الوارد', desc: 'البريد المحول للشعبة', icon: <Mail className="w-12 h-12 text-rose-400"/>, bg: theme === 'dark' ? 'bg-rose-500/20' : 'bg-rose-50', borderC: theme === 'dark' ? 'border-rose-500/50' : 'border-rose-200' },
+    { id: 'outgoing_mail', perm: 'always_true', title: 'البريد الصادر', desc: 'البريد الصادر من الشعبة', icon: <Send className="w-12 h-12 text-sky-400"/>, bg: theme === 'dark' ? 'bg-sky-500/20' : 'bg-sky-50', borderC: theme === 'dark' ? 'border-sky-500/50' : 'border-sky-200' },
+  ].filter((card) => card.perm === 'always_true' || canView(card.perm));
   const activeRequiresPerm: Record<string, string> = { committees: 'committees', generators: 'generators', minister: 'minister', deputy: 'deputy', archive: 'archive' };
   const unauthorizedTab = activeTab !== 'home' && activeRequiresPerm[activeTab] && !canView(activeRequiresPerm[activeTab]);
 
@@ -83,11 +91,7 @@ function LogisticsContent() {
            </div>
         )}
 
-        {activeTab === 'home' && (
-           <div className="mt-8">
-               <BranchMailbox departmentName="شعبة المتابعة اللوجستية" theme={theme} />
-           </div>
-        )}
+        
 
         {/* عرض المحتوى */}
         {unauthorizedTab && <div className={`rounded-3xl p-8 text-center font-black border ${theme === 'dark' ? 'bg-rose-500/10 border-rose-500/30 text-rose-200' : 'bg-rose-50 border-rose-200 text-rose-700'}`}>ليست لديك صلاحية لفتح هذه الواجهة.</div>}
@@ -97,6 +101,23 @@ function LogisticsContent() {
         {!unauthorizedTab && activeTab === 'deputy' && <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-white/40 dark:bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}><ReportsTab dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} type="deputy" /></div>}
         {!unauthorizedTab && activeTab === 'archive' && <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-white/40 dark:bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}><ArchivesTab dbUser={dbUser} /></div>}
 
+
+        {!unauthorizedTab && ['stationery', 'forms', 'instructions_circulars'].includes(activeTab) && (
+            <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-white/40 dark:bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
+                <BroadcastsComponent departmentName="شعبة المتابعة اللوجستية" activeTab={activeTab} isAdmin={false} />
+            </div>
+        )}
+
+        {!unauthorizedTab && activeTab === 'incoming_mail' && (
+            <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-white/40 dark:bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
+                <BranchMailSystem departmentName="شعبة المتابعة اللوجستية" mode="incoming" theme={theme} />
+            </div>
+        )}
+        {!unauthorizedTab && activeTab === 'outgoing_mail' && (
+            <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-white/40 dark:bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
+                <BranchMailSystem departmentName="شعبة المتابعة اللوجستية" mode="outgoing" theme={theme} />
+            </div>
+        )}
       </div>
     </DashboardLayout>
   );
