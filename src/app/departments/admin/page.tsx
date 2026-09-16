@@ -7,8 +7,9 @@ import DashboardLayout from '@/components/DashboardLayout';
 import BranchMailbox from '@/components/BranchMailbox';
 import BranchMailSystem from '@/components/BranchMailSystem';
 import BroadcastsComponent from '@/components/BroadcastsComponent';
-import { db } from '@/lib/firebase';
+import { db, storage } from '@/lib/firebase';
 import { collection, addDoc, onSnapshot, query, orderBy, deleteDoc, doc, updateDoc, serverTimestamp, where, arrayUnion } from 'firebase/firestore';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { Cpu, BookOpen, Megaphone, PenTool, Mail, ClipboardList, Plus, X, Search, Clock, FileText, Trash2, Send, Eye, Download, CheckCircle, QrCode, MessageSquare, User } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import Link from 'next/link';
@@ -38,6 +39,7 @@ function AdminContent() {
   const [showStatForm, setShowStatForm] = useState(false);
   const [showFormModal, setShowFormModal] = useState(false);
   const [showInquiryForm, setShowInquiryForm] = useState(false);
+  const [isUploadingInquiry, setIsUploadingInquiry] = useState(false);
   const [showMailForm, setShowMailForm] = useState<{show: boolean, type: 'وارد' | 'صادر'}>({show: false, type: 'وارد'});
   const [showForwardForm, setShowForwardForm] = useState<{show: boolean, mailId: string | null}>({show: false, mailId: null});
   const [mailAttachment, setMailAttachment] = useState<string | null>(null);
@@ -159,26 +161,40 @@ function AdminContent() {
 
   const handleAddInquiry = async (e: any) => {
       e.preventDefault();
+      setIsUploadingInquiry(true);
       try {
           const form = e.currentTarget;
+          let imageUrl = '';
+          const imageFile = (form.elements.namedItem('visitorIdImage') as HTMLInputElement)?.files?.[0];
+          if (imageFile) {
+              const fileRef = ref(storage, `inquiries_ids/${Date.now()}_${imageFile.name}`);
+              await uploadBytes(fileRef, imageFile);
+              imageUrl = await getDownloadURL(fileRef);
+          }
+          const baghdadTime = new Date().toLocaleString('ar-IQ', { timeZone: 'Asia/Baghdad' });
+
           await addDoc(collection(db, 'admin_inquiries'), {
               visitorName: form.elements.namedItem('visitorName').value,
+              visitorIdType: (form.elements.namedItem('visitorIdType') as HTMLSelectElement)?.value || 'هوية موحدة',
               visitorId: (form.elements.namedItem('visitorId') as HTMLInputElement)?.value || '',
+              visitorIdImage: imageUrl,
               visitorPhone: (form.elements.namedItem('visitorPhone') as HTMLInputElement)?.value || '',
               destination: form.elements.namedItem('destination').value,
               detailedDestination: form.elements.namedItem('detailedDestination')?.value || '',
               purpose: (form.elements.namedItem('purpose') as HTMLTextAreaElement)?.value || '',
-              date: form.elements.namedItem('date').value,
+              date: baghdadTime,
               actionTaken: 'لا',
               actionTakenBy: '',
+              actionTakenDate: '',
               notes: (form.elements.namedItem('notes') as HTMLTextAreaElement)?.value || '',
-              createdBy: user?.displayName || (user?.email ? user.email.split('@')[0] : 'موظف الاستعلامات'),
+              createdBy: user?.displayName || 'موظف الاستعلامات',
               hasUnreadNotes: false,
               chatClosed: false,
               timestamp: serverTimestamp()
           });
           setShowInquiryForm(false);
       } catch(err) { alert("حدث خطأ، تأكد من صلاحيات الفايربيس"); }
+      setIsUploadingInquiry(false);
   };
 
   const handleAddMail = async (e: any) => {
@@ -419,7 +435,17 @@ function AdminContent() {
          {showInquiryForm && (
             <BasicModal title="إضافة سجل استعلامات" icon={<Search className="w-5 h-5 text-indigo-400"/>} onClose={() => setShowInquiryForm(false)} onSubmit={handleAddInquiry} btnColor="indigo">
                <input name="visitorName" required placeholder="اسم المراجع" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-               <input name="visitorId" placeholder="رقم الهوية الموحدة أو هوية الموظف (اختياري)" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
+               <div className="flex gap-4 mb-4">
+                   <select name="visitorIdType" className="w-1/3 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none cursor-pointer">
+                      <option value="هوية موحدة">هوية موحدة</option>
+                      <option value="هوية موظف">هوية موظف</option>
+                   </select>
+                   <input name="visitorId" placeholder="رقم الهوية (اختياري)" className="flex-1 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" />
+               </div>
+               <div className="mb-4">
+                   <label className="block text-xs font-bold text-slate-500 mb-1">صورة الهوية (اختياري)</label>
+                   <input type="file" name="visitorIdImage" accept="image/*" capture="environment" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-black file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100" />
+               </div>
                <input name="visitorPhone" required type="tel" placeholder="رقم الهاتف" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" dir="ltr" />
                <select name="destination" required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 cursor-pointer">
                   <option value="">اختر الجهة المراجع إليها...</option>
@@ -446,7 +472,7 @@ function AdminContent() {
                </datalist>
                <textarea name="purpose" required placeholder="الهدف من المراجعة" className="w-full h-20 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 resize-none" />
                <textarea name="notes" placeholder="ملاحظات (اختياري)" className="w-full h-20 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 resize-none" />
-               <input type="date" name="date" required defaultValue={new Date().toISOString().split('T')[0]} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-500 dark:text-slate-400 focus:outline-none mb-4" />
+               {isUploadingInquiry && <p className="text-sm font-bold text-indigo-500 mb-2">جاري رفع البيانات...</p>}
             </BasicModal>
          )}
          
@@ -687,6 +713,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
     const [viewNotes, setViewNotes] = useState<any>(null);
     const [replyText, setReplyText] = useState('');
     const [editInquiry, setEditInquiry] = useState<any>(null);
+    const [isUploadingEdit, setIsUploadingEdit] = useState(false);
     const [destinationFilter, setDestinationFilter] = useState('all');
     const uniqueDestinations = Array.from(new Set(inquiries.map(item => item.destination))).filter(Boolean);
 
@@ -734,12 +761,24 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
 
     const handleEditSubmit = async (e: any) => {
         e.preventDefault();
+        setIsUploadingEdit(true);
         try {
             const form = e.currentTarget;
             const newStatus = form.elements.namedItem('actionTakenInput').value;
+            
+            let imageUrl = editInquiry.visitorIdImage || '';
+            const imageFile = (form.elements.namedItem('visitorIdImage') as HTMLInputElement)?.files?.[0];
+            if (imageFile) {
+                const fileRef = ref(storage, `inquiries_ids/${Date.now()}_${imageFile.name}`);
+                await uploadBytes(fileRef, imageFile);
+                imageUrl = await getDownloadURL(fileRef);
+            }
+
             const updates: any = {
                 visitorName: form.elements.namedItem('visitorName').value,
+                visitorIdType: (form.elements.namedItem('visitorIdType') as HTMLSelectElement)?.value || 'هوية موحدة',
                 visitorId: form.elements.namedItem('visitorId').value || '',
+                visitorIdImage: imageUrl,
                 visitorPhone: form.elements.namedItem('visitorPhone').value,
                 destination: form.elements.namedItem('destination').value,
                 detailedDestination: form.elements.namedItem('detailedDestination')?.value || '',
@@ -749,18 +788,18 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
             if (newStatus !== editInquiry.actionTaken) {
                 updates.actionTaken = newStatus;
                 if (newStatus === 'نعم') {
-                    // Update: user? won't exist directly inside InquiriesTracker without props, let's use a generic Admin or pass user down.
-                    // Oh wait, `user` isn't accessible here, I need to fetch it or use a default. Let's use 'موظف الإدارة' or similar. 
-                    // Wait, we can pass `user` from parent `AdminDepartment` down to `InquiriesTracker`, but for now I'll just use 'موظف الاستعلامات' for actionTakenBy.
                     updates.actionTakenBy = 'موظف الاستعلامات (الإدارة)';
+                    updates.actionTakenDate = new Date().toLocaleString('ar-IQ', { timeZone: 'Asia/Baghdad' });
                 } else {
                     updates.actionTakenBy = '';
+                    updates.actionTakenDate = '';
                 }
             }
             await updateDoc(doc(db, 'admin_inquiries', editInquiry.id), updates);
             setEditInquiry(null);
             alert("تم التعديل بنجاح");
         } catch(err) { alert("حدث خطأ في التعديل"); }
+        setIsUploadingEdit(false);
     };
 
     const filteredInquiries = inquiries.filter(item => {
@@ -872,8 +911,8 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
                         {statusFilter === 'نعم' ? ' (تم الإجراء)' : statusFilter === 'لا' ? ' (لم يتم الإجراء)' : ''}
                     </p>
                 </div>
-                <table className="w-full text-right text-sm">
-                <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-indigo-700 dark:text-indigo-400"><tr><th className="p-4 font-black">الاسم</th><th className="p-4 font-black">رقم الهوية</th><th className="p-4 font-black">رقم الهاتف</th><th className="p-4 font-black">الجهة</th><th className="p-4 font-black">الهدف من المراجعة</th><th className="p-4 font-black">تاريخ المراجعة</th><th className="p-4 font-black">المدخل</th><th className="p-4 font-black">الإجراء</th><th className="p-4 font-black">ملاحظات</th>{!isExporting && <th className="p-4 font-black text-center" data-html2canvas-ignore="true">إدارة</th>}</tr></thead>
+                <table className="w-full text-right text-sm whitespace-nowrap">
+                <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-indigo-700 dark:text-indigo-400"><tr><th className="p-4 font-black">الاسم</th><th className="p-4 font-black">رقم الهوية</th><th className="p-4 font-black">رقم الهاتف</th><th className="p-4 font-black">الجهة</th><th className="p-4 font-black">الهدف من المراجعة</th><th className="p-4 font-black">تاريخ المراجعة</th><th className="p-4 font-black">المدخل</th><th className="p-4 font-black">الإجراء</th><th className="p-4 font-black max-w-[150px]">ملاحظات</th>{!isExporting && <th className="p-4 font-black text-center" data-html2canvas-ignore="true">إدارة</th>}</tr></thead>
                 <tbody className="text-slate-600 dark:text-slate-200 font-bold divide-y divide-slate-200 dark:divide-slate-700/50">
                     {filteredInquiries.length === 0 ? (
                         <tr><td colSpan={10} className="p-8 text-center text-slate-400">لا توجد سجلات مطابقة.</td></tr>
@@ -898,6 +937,9 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
                                 <span className={`px-2 py-1 rounded-md text-[10px] ${m.actionTaken === 'نعم' ? 'bg-emerald-500/20 text-emerald-500' : 'bg-rose-500/20 text-rose-500'}`}>{m.actionTaken}</span>
                                 {m.actionTaken === 'نعم' && m.actionTakenBy && (
                                     <div className="text-[10px] text-slate-500 mt-1 font-bold">بواسطة: {m.actionTakenBy}</div>
+                                )}
+                                {m.actionTaken === 'نعم' && m.actionTakenDate && (
+                                    <div className="text-[10px] text-indigo-500 mt-1 font-bold" dir="ltr">{m.actionTakenDate}</div>
                                 )}
                             </td>
                             <td className="p-4 max-w-[200px] truncate" title={m.notes}>{m.notes || '-'}</td>
@@ -964,7 +1006,20 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
             {editInquiry && (
                 <BasicModal title="تعديل السجل" icon={<PenTool className="w-5 h-5 text-teal-400"/>} onClose={() => setEditInquiry(null)} onSubmit={handleEditSubmit} btnColor="teal">
                    <input name="visitorName" required defaultValue={editInquiry.visitorName} placeholder="اسم المراجع" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-                   <input name="visitorId" defaultValue={editInquiry.visitorId || ''} placeholder="رقم الهوية الموحدة أو هوية الموظف (اختياري)" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
+                   <div className="flex gap-4 mb-4">
+                       <select name="visitorIdType" defaultValue={editInquiry.visitorIdType || 'هوية موحدة'} className="w-1/3 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none cursor-pointer">
+                          <option value="هوية موحدة">هوية موحدة</option>
+                          <option value="هوية موظف">هوية موظف</option>
+                       </select>
+                       <input name="visitorId" defaultValue={editInquiry.visitorId || ''} placeholder="رقم الهوية (اختياري)" className="flex-1 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" />
+                   </div>
+                   <div className="mb-4">
+                       <label className="block text-xs font-bold text-slate-500 mb-1">صورة الهوية (اختياري)</label>
+                       {editInquiry.visitorIdImage && (
+                           <a href={editInquiry.visitorIdImage} target="_blank" rel="noreferrer" className="text-xs text-indigo-500 underline mb-2 inline-block">عرض الصورة الحالية</a>
+                       )}
+                       <input type="file" name="visitorIdImage" accept="image/*" capture="environment" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-black file:bg-teal-50 file:text-teal-700 hover:file:bg-teal-100" />
+                   </div>
                    <input name="visitorPhone" required type="tel" defaultValue={editInquiry.visitorPhone} placeholder="رقم الهاتف" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" dir="ltr" />
                    <select name="destination" required defaultValue={editInquiry.destination} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 cursor-pointer">
                       <option value="هيأة الشؤون القانونية">هيأة الشؤون القانونية</option>
@@ -997,6 +1052,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
                             <span className="text-sm font-bold text-slate-700 dark:text-slate-300">قيد الإجراء</span>
                         </label>
                    </div>
+                   {isUploadingEdit && <p className="text-sm font-bold text-teal-500 mt-2">جاري التعديل ورفع البيانات...</p>}
                 </BasicModal>
             )}
 
@@ -1033,12 +1089,13 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
                                             const pngFile = canvasEl.toDataURL("image/png");
                                             const downloadLink = document.createElement("a");
                                             downloadLink.download = `QR_${viewQR.visitorName}.png`;
-                                            downloadLink.href = `${pngFile}`;
+                                            downloadLink.href = pngFile;
                                             downloadLink.click();
                                         };
                                         img.src = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svgData)));
                                     }
-                                }} className="w-full h-12 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-sm flex justify-center items-center gap-2 shadow-lg shadow-indigo-500/30 transition-all mt-4"><Download className="w-4 h-4"/> حفظ كصورة للطباعة</button>
+                                }} className="w-full h-12 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-sm flex justify-center items-center gap-2 shadow-lg shadow-indigo-500/30 transition-all mt-4"><Download className="w-4 h-4"/> حفظ الصورة (للحاسوب والاستوديو)</button>
+                                <p className="text-[10px] text-slate-400 text-center">في حال استخدام الآيفون ولم يعمل الزر، يمكنك الضغط مطولاً على الصورة أعلاه لحفظها في الاستوديو.</p>
                             </div>
                         </div>
                     </div>
