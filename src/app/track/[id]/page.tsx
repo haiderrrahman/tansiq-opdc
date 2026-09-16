@@ -45,13 +45,14 @@ export default function TrackInquiryPage({ params }: { params: { id: string } })
 
     const handleAddNote = async (e: React.FormEvent) => {
         e.preventDefault();
+        const isComplete = inquiry.actionTaken === 'نعم';
         if (!note.trim() && actionTakenInput === inquiry.actionTaken) return;
         setSubmitting(true);
         try {
             const docRef = doc(db, 'admin_inquiries', params.id);
             const updates: any = {};
             
-            if (actionTakenInput !== inquiry.actionTaken) {
+            if (!isComplete && actionTakenInput !== inquiry.actionTaken) {
                 updates.actionTaken = actionTakenInput;
                 if (actionTakenInput === 'نعم') {
                     updates.actionTakenBy = 'المراجع (عبر QR)';
@@ -68,6 +69,7 @@ export default function TrackInquiryPage({ params }: { params: { id: string } })
                     addedBy: 'المراجع (عبر QR)'
                 };
                 updates.externalNotes = arrayUnion(newNote);
+                updates.hasUnreadNotes = true;
             }
 
             if (Object.keys(updates).length > 0) {
@@ -78,7 +80,6 @@ export default function TrackInquiryPage({ params }: { params: { id: string } })
                     externalNotes: newNote ? [...(prev.externalNotes || []), newNote] : prev.externalNotes
                 }));
                 setNote('');
-                alert('تم حفظ التحديثات بنجاح.');
             }
         } catch (err) {
             console.error(err);
@@ -106,90 +107,120 @@ export default function TrackInquiryPage({ params }: { params: { id: string } })
     const isComplete = inquiry.actionTaken === 'نعم';
 
     return (
-        <div className={`min-h-screen ${theme === 'dark' ? 'dark bg-[#0f172a]' : 'bg-slate-50'} flex flex-col`} dir="rtl">
-            <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-6 py-4 flex items-center justify-center sticky top-0 z-50 shadow-sm">
-                <h1 className="text-lg md:text-xl font-black text-indigo-600 dark:text-indigo-400 flex items-center gap-2">
-                    <Search className="w-5 h-5 md:w-6 md:h-6" />
-                    تتبع الاستعلامات
+        <div className={`min-h-screen ${theme === 'dark' ? 'dark bg-[#0f172a]' : 'bg-slate-50'} flex flex-col font-sans`} dir="rtl">
+            <header className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border-b border-slate-200 dark:border-slate-800 px-6 py-4 flex items-center justify-center sticky top-0 z-50 shadow-sm">
+                <h1 className="text-xl md:text-2xl font-black text-transparent bg-clip-text bg-gradient-to-l from-indigo-600 to-purple-600 dark:from-indigo-400 dark:to-purple-400 flex items-center gap-3">
+                    <Search className="w-6 h-6 text-indigo-500" />
+                    بوابة المراجع الإلكترونية
                 </h1>
             </header>
 
-            <main className="flex-1 p-4 md:p-8 max-w-3xl w-full mx-auto space-y-6">
-                <div className="bg-white dark:bg-slate-900 rounded-[2rem] p-6 md:p-8 shadow-xl shadow-slate-200/50 dark:shadow-none border border-slate-200 dark:border-slate-800 relative overflow-hidden">
-                    <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-500/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2"></div>
-                    
-                    <div className="relative z-10 flex flex-col md:flex-row gap-6 items-start md:items-center justify-between">
-                        <div>
-                            <h2 className="text-2xl font-black text-slate-800 dark:text-white mb-2">{inquiry.visitorName}</h2>
-                            <p className="text-slate-500 dark:text-slate-400 font-bold text-sm flex flex-wrap items-center gap-2">
-                                <span>الجهة: {inquiry.destination}{inquiry.detailedDestination ? ` - ${inquiry.detailedDestination}` : ''}</span>
-                                <span>•</span>
-                                <span dir="ltr">{inquiry.date}</span>
-                            </p>
+            <main className="flex-1 p-4 md:p-8 max-w-4xl w-full mx-auto grid grid-cols-1 lg:grid-cols-3 gap-6">
+                
+                {/* Right Column: Info & QR */}
+                <div className="space-y-6 lg:col-span-1">
+                    <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-xl shadow-slate-200/50 dark:shadow-none border border-slate-200 dark:border-slate-800 relative overflow-hidden group">
+                        <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-500/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2 transition-transform group-hover:scale-150"></div>
+                        <div className="relative z-10">
+                            <h3 className="text-sm font-black text-indigo-500 mb-1">تفاصيل المراجعة</h3>
+                            <h2 className="text-xl font-black text-slate-800 dark:text-white mb-4 leading-tight">{inquiry.visitorName}</h2>
+                            <div className="space-y-3">
+                                <div className="bg-slate-50 dark:bg-slate-800 p-3 rounded-xl border border-slate-100 dark:border-slate-700">
+                                    <p className="text-[10px] font-bold text-slate-400">الجهة المقصودة</p>
+                                    <p className="text-sm font-bold text-slate-700 dark:text-slate-300">{inquiry.destination}{inquiry.detailedDestination ? ` - ${inquiry.detailedDestination}` : ''}</p>
+                                </div>
+                                <div className="bg-slate-50 dark:bg-slate-800 p-3 rounded-xl border border-slate-100 dark:border-slate-700">
+                                    <p className="text-[10px] font-bold text-slate-400">الهدف من المراجعة</p>
+                                    <p className="text-sm font-bold text-slate-700 dark:text-slate-300">{inquiry.purpose || '-'}</p>
+                                </div>
+                                <div className="bg-slate-50 dark:bg-slate-800 p-3 rounded-xl border border-slate-100 dark:border-slate-700">
+                                    <p className="text-[10px] font-bold text-slate-400">تاريخ الدخول</p>
+                                    <p className="text-sm font-bold text-slate-700 dark:text-slate-300" dir="ltr">{inquiry.date}</p>
+                                </div>
+                            </div>
                         </div>
-                        <div className={`flex items-center gap-2 px-6 py-3 rounded-2xl border font-black text-lg shadow-sm ${isComplete ? 'bg-emerald-50 text-emerald-600 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20' : 'bg-amber-50 text-amber-600 border-amber-200 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/20'}`}>
-                            {isComplete ? <CheckCircle2 className="w-6 h-6" /> : <Loader2 className="w-6 h-6" />}
-                            {isComplete ? 'تم الإجراء' : 'قيد الإجراء'}
+                    </div>
+
+                    <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-xl shadow-slate-200/50 dark:shadow-none border border-slate-200 dark:border-slate-800 text-center">
+                        <h3 className="text-sm font-black text-slate-500 dark:text-slate-400 mb-4">رمز التتبع (QR Code)</h3>
+                        <div className="bg-white p-4 rounded-2xl shadow-inner border border-slate-100 mx-auto w-fit mb-4">
+                            <img src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(window.location.href)}`} alt="QR Code" className="w-[150px] h-[150px]" />
                         </div>
+                        <button onClick={() => window.print()} className="w-full py-3 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl font-black text-sm transition-all shadow-sm">
+                            طباعة / حفظ الرمز
+                        </button>
                     </div>
                 </div>
 
-                <div className="bg-white dark:bg-slate-900 rounded-[2rem] p-6 md:p-8 shadow-xl shadow-slate-200/50 dark:shadow-none border border-slate-200 dark:border-slate-800 space-y-6">
-                    <h3 className="text-lg font-black text-slate-800 dark:text-white flex items-center gap-2 mb-4">
-                        <MessageSquarePlus className="w-5 h-5 text-indigo-500" />
-                        الملاحظات الخارجية
-                    </h3>
+                {/* Left Column: Chat & Status */}
+                <div className="lg:col-span-2 flex flex-col h-[80vh] bg-white dark:bg-slate-900 rounded-3xl shadow-xl shadow-slate-200/50 dark:shadow-none border border-slate-200 dark:border-slate-800 overflow-hidden relative">
+                    
+                    {/* Status Banner */}
+                    <div className={`p-4 flex items-center justify-center gap-2 font-black text-lg shadow-sm z-10 ${isComplete ? 'bg-emerald-500 text-white' : 'bg-amber-500 text-white'}`}>
+                        {isComplete ? <CheckCircle2 className="w-6 h-6" /> : <Loader2 className="w-6 h-6 animate-spin" />}
+                        {isComplete ? 'المعاملة مكتملة - تم الإجراء' : 'المعاملة قيد الإجراء'}
+                    </div>
 
-                    {inquiry.externalNotes && inquiry.externalNotes.length > 0 ? (
-                        <div className="space-y-4 mb-6 max-h-64 overflow-y-auto custom-scrollbar pr-2">
-                            {inquiry.externalNotes.map((n: any, i: number) => (
-                                <div key={i} className="bg-slate-50 dark:bg-slate-800 p-4 rounded-2xl border border-slate-100 dark:border-slate-700">
-                                    <p className="text-slate-700 dark:text-slate-300 font-bold text-sm leading-relaxed">{n.text}</p>
-                                    <p className="text-[10px] text-slate-400 mt-2 font-bold" dir="ltr">{new Date(n.timestamp).toLocaleString('ar-IQ')}</p>
-                                </div>
-                            ))}
+                    {/* Chat Area */}
+                    <div className="flex-1 overflow-y-auto p-6 bg-slate-50 dark:bg-slate-900/50 space-y-4 custom-scrollbar">
+                        <div className="text-center">
+                            <span className="text-[10px] font-bold text-slate-400 bg-slate-200 dark:bg-slate-800 px-3 py-1 rounded-full">بداية المحادثة</span>
                         </div>
-                    ) : (
-                        <div className="text-center p-6 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 mb-6">
-                            <p className="text-sm font-bold text-slate-500 dark:text-slate-400">لا توجد ملاحظات سابقة.</p>
-                        </div>
-                    )}
-
-                    <form onSubmit={handleAddNote} className="space-y-6">
-                        <div className="bg-slate-50 dark:bg-slate-800 p-6 rounded-2xl border border-slate-200 dark:border-slate-700">
-                            <label className="block text-sm font-black text-slate-800 dark:text-white mb-4">هل تم الإجراء للمعاملة؟</label>
-                            <div className="flex gap-6">
-                                <label className="flex items-center gap-2 cursor-pointer">
-                                    <input type="radio" name="actionTakenInput" value="نعم" checked={actionTakenInput === 'نعم'} onChange={(e) => setActionTakenInput(e.target.value)} className="w-5 h-5 text-indigo-600 focus:ring-indigo-500 border-gray-300" />
-                                    <span className="text-sm font-bold text-slate-700 dark:text-slate-300">نعم، تم الإجراء</span>
-                                </label>
-                                <label className="flex items-center gap-2 cursor-pointer">
-                                    <input type="radio" name="actionTakenInput" value="لا" checked={actionTakenInput === 'لا'} onChange={(e) => setActionTakenInput(e.target.value)} className="w-5 h-5 text-indigo-600 focus:ring-indigo-500 border-gray-300" />
-                                    <span className="text-sm font-bold text-slate-700 dark:text-slate-300">لا، قيد الإجراء</span>
-                                </label>
+                        
+                        {inquiry.externalNotes && inquiry.externalNotes.length > 0 ? (
+                            inquiry.externalNotes.map((n: any, i: number) => {
+                                const isVisitor = n.addedBy === 'المراجع (عبر QR)';
+                                return (
+                                    <div key={i} className={`flex flex-col w-full ${isVisitor ? 'items-start' : 'items-end'}`}>
+                                        <div className={`max-w-[85%] p-4 rounded-2xl shadow-sm ${isVisitor ? 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-tr-sm' : 'bg-indigo-600 text-white rounded-tl-sm'}`}>
+                                            <p className={`text-sm font-bold leading-relaxed ${isVisitor ? 'text-slate-700 dark:text-slate-200' : 'text-white'}`}>{n.text}</p>
+                                        </div>
+                                        <div className="flex items-center gap-2 mt-1 px-1">
+                                            <span className="text-[10px] font-black text-slate-400">{isVisitor ? 'أنت' : 'موظف الاستعلامات'}</span>
+                                            <span className="text-[10px] font-bold text-slate-300 dark:text-slate-600" dir="ltr">{new Date(n.timestamp).toLocaleString('ar-IQ', { hour: '2-digit', minute: '2-digit' })}</span>
+                                        </div>
+                                    </div>
+                                );
+                            })
+                        ) : (
+                            <div className="h-full flex flex-col items-center justify-center text-slate-400 space-y-4 opacity-50">
+                                <MessageSquarePlus className="w-12 h-12" />
+                                <p className="font-bold text-sm">يمكنك كتابة استفسارك أو ملاحظتك هنا...</p>
                             </div>
-                        </div>
+                        )}
+                    </div>
 
-                        <div>
-                            <label className="block text-sm font-black text-slate-800 dark:text-white mb-2">إضافة ملاحظات (اختياري)</label>
-                            <textarea
-                                value={note}
-                                onChange={(e) => setNote(e.target.value)}
-                                placeholder="أضف ملاحظتك هنا حول مراجعتك أو الجهة التي تراجعها..."
-                                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 text-sm font-bold text-slate-800 dark:text-white resize-none h-32 focus:outline-none focus:border-indigo-500 transition-colors shadow-inner"
-                            ></textarea>
-                        </div>
-                        <div className="flex justify-end">
-                            <button
-                                type="submit"
-                                disabled={submitting}
-                                className="px-6 py-3 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-indigo-500/30 transition-all disabled:opacity-50"
-                            >
-                                {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                                حفظ والتحديث
-                            </button>
-                        </div>
-                    </form>
+                    {/* Input Area */}
+                    <div className="p-4 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 z-10">
+                        <form onSubmit={handleAddNote} className="space-y-4">
+                            {!isComplete && (
+                                <div className="flex items-center gap-4 bg-amber-50 dark:bg-amber-900/10 p-3 rounded-xl border border-amber-200 dark:border-amber-900/30">
+                                    <span className="text-sm font-black text-amber-700 dark:text-amber-500">هل اكتملت المراجعة؟</span>
+                                    <label className="flex items-center gap-2 cursor-pointer bg-white dark:bg-slate-800 px-3 py-1.5 rounded-lg shadow-sm border border-slate-200 dark:border-slate-700">
+                                        <input type="radio" name="actionTakenInput" value="نعم" checked={actionTakenInput === 'نعم'} onChange={(e) => setActionTakenInput(e.target.value)} className="w-4 h-4 text-emerald-600" />
+                                        <span className="text-xs font-bold text-slate-700 dark:text-slate-300">نعم، تم إنجازها</span>
+                                    </label>
+                                </div>
+                            )}
+
+                            <div className="flex gap-2">
+                                <input
+                                    value={note}
+                                    onChange={(e) => setNote(e.target.value)}
+                                    placeholder="اكتب رسالتك أو ملاحظتك هنا..."
+                                    className="flex-1 h-14 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-6 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 transition-colors shadow-inner"
+                                />
+                                <button
+                                    type="submit"
+                                    disabled={submitting || (!note.trim() && actionTakenInput === inquiry.actionTaken)}
+                                    className="w-14 h-14 bg-indigo-600 hover:bg-indigo-500 text-white rounded-2xl flex justify-center items-center shadow-lg shadow-indigo-500/30 transition-all disabled:opacity-50 disabled:hover:bg-indigo-600"
+                                >
+                                    {submitting ? <Loader2 className="w-5 h-5 animate-spin" /> : <Send className="w-5 h-5 rtl:-scale-x-100" />}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
                 </div>
             </main>
         </div>

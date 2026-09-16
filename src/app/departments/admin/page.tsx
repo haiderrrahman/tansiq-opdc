@@ -166,12 +166,13 @@ function AdminContent() {
               visitorPhone: (form.elements.namedItem('visitorPhone') as HTMLInputElement)?.value || '',
               destination: form.elements.namedItem('destination').value,
               detailedDestination: form.elements.namedItem('detailedDestination')?.value || '',
-              purpose: (form.elements.namedItem('purpose') as HTMLInputElement)?.value || '',
+              purpose: (form.elements.namedItem('purpose') as HTMLTextAreaElement)?.value || '',
               date: form.elements.namedItem('date').value,
               actionTaken: 'لا',
               actionTakenBy: '',
-              notes: '',
-              createdBy: user?.displayName || 'موظف الاستعلامات',
+              notes: (form.elements.namedItem('notes') as HTMLTextAreaElement)?.value || '',
+              createdBy: user?.displayName || (user?.email ? user.email.split('@')[0] : 'موظف الاستعلامات'),
+              hasUnreadNotes: false,
               timestamp: serverTimestamp()
           });
           setShowInquiryForm(false);
@@ -440,7 +441,8 @@ function AdminContent() {
                       <option key={idx} value={opt} />
                   ))}
                </datalist>
-               <input name="purpose" required placeholder="الهدف من المراجعة" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
+               <textarea name="purpose" required placeholder="الهدف من المراجعة" className="w-full h-20 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 resize-none" />
+               <textarea name="notes" placeholder="ملاحظات (اختياري)" className="w-full h-20 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 resize-none" />
                <input type="date" name="date" required defaultValue={new Date().toISOString().split('T')[0]} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-500 dark:text-slate-400 focus:outline-none mb-4" />
             </BasicModal>
          )}
@@ -680,6 +682,38 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
     const [isExporting, setIsExporting] = useState(false);
     const [viewQR, setViewQR] = useState<any>(null);
     const [viewNotes, setViewNotes] = useState<any>(null);
+    const [replyText, setReplyText] = useState('');
+
+    const openNotes = async (m: any) => {
+        setViewNotes(m);
+        if (m.hasUnreadNotes) {
+            try {
+                await updateDoc(doc(db, 'admin_inquiries', m.id), { hasUnreadNotes: false });
+            } catch(e) {}
+        }
+    };
+
+    const handleReply = async () => {
+        if (!replyText.trim()) return;
+        try {
+            const newNote = {
+                text: replyText.trim(),
+                timestamp: new Date().toISOString(),
+                addedBy: 'موظف الاستعلامات'
+            };
+            const docRef = doc(db, 'admin_inquiries', viewNotes.id);
+            await updateDoc(docRef, {
+                externalNotes: arrayUnion(newNote)
+            });
+            setViewNotes((prev: any) => ({
+                ...prev,
+                externalNotes: [...(prev.externalNotes || []), newNote]
+            }));
+            setReplyText('');
+        } catch (err) {
+            alert('حدث خطأ أثناء إرسال الرد.');
+        }
+    };
 
     const filteredInquiries = inquiries.filter(item => {
         if (statusFilter !== 'all' && item.actionTaken !== statusFilter) return false;
@@ -809,9 +843,9 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
                             <td className="p-4 max-w-[200px] truncate" title={m.notes}>{m.notes || '-'}</td>
                             {!isExporting && <td className="p-4 flex items-center justify-center gap-2" data-html2canvas-ignore="true">
                                 <button onClick={() => setViewQR(m)} className="p-2 bg-indigo-500/20 text-indigo-400 rounded-xl hover:bg-indigo-600 hover:text-white" title="توليد QR Code"><QrCode className="w-4 h-4"/></button>
-                                <button onClick={() => setViewNotes(m)} className="p-2 bg-amber-500/20 text-amber-500 rounded-xl hover:bg-amber-600 hover:text-white relative" title="الملاحظات الخارجية">
+                                <button onClick={() => openNotes(m)} className="p-2 bg-amber-500/20 text-amber-500 rounded-xl hover:bg-amber-600 hover:text-white relative" title="الملاحظات الخارجية">
                                     <MessageSquare className="w-4 h-4"/>
-                                    {m.externalNotes && m.externalNotes.length > 0 && <span className="absolute -top-1 -right-1 flex h-3 w-3"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span><span className="relative inline-flex rounded-full h-3 w-3 bg-rose-500"></span></span>}
+                                    {m.hasUnreadNotes && <span className="absolute -top-1 -right-1 flex h-3 w-3"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span><span className="relative inline-flex rounded-full h-3 w-3 bg-rose-500"></span></span>}
                                 </button>
                                 <button onClick={() => onDelete(m.id)} className="p-2 bg-rose-500/20 text-rose-400 rounded-xl hover:bg-rose-600 hover:text-white" title="حذف"><Trash2 className="w-4 h-4"/></button>
                             </td>}
@@ -876,10 +910,35 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
                             </div>
                             <div className="p-6 flex flex-col items-center justify-center space-y-4">
                                 <p className="text-sm font-bold text-slate-600 dark:text-slate-300 text-center">قم بمسح الرمز التالي بواسطة الهاتف لتتبع المعاملة وإضافة ملاحظات خارجية.</p>
-                                <div className="bg-white p-4 rounded-2xl shadow-lg border border-slate-200">
+                                <div className="bg-white p-4 rounded-2xl shadow-lg border border-slate-200" id={`qr-container-${viewQR.id}`}>
                                     <QRCodeSVG value={`${window.location.origin}/track/${viewQR.id}`} size={200} level="H" />
                                 </div>
                                 <p className="text-xs font-black text-slate-500 dark:text-slate-400 text-center w-full break-all" dir="ltr">{`${window.location.origin}/track/${viewQR.id}`}</p>
+                                
+                                <button onClick={() => {
+                                    const svgEl = document.querySelector(`#qr-container-${viewQR.id} svg`);
+                                    if (svgEl) {
+                                        const svgData = new XMLSerializer().serializeToString(svgEl);
+                                        const canvasEl = document.createElement("canvas");
+                                        const ctx = canvasEl.getContext("2d");
+                                        const img = new Image();
+                                        img.onload = () => {
+                                            canvasEl.width = img.width + 40;
+                                            canvasEl.height = img.height + 40;
+                                            if (ctx) {
+                                                ctx.fillStyle = "white";
+                                                ctx.fillRect(0, 0, canvasEl.width, canvasEl.height);
+                                                ctx.drawImage(img, 20, 20);
+                                            }
+                                            const pngFile = canvasEl.toDataURL("image/png");
+                                            const downloadLink = document.createElement("a");
+                                            downloadLink.download = `QR_${viewQR.visitorName}.png`;
+                                            downloadLink.href = `${pngFile}`;
+                                            downloadLink.click();
+                                        };
+                                        img.src = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svgData)));
+                                    }
+                                }} className="w-full h-12 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-sm flex justify-center items-center gap-2 shadow-lg shadow-indigo-500/30 transition-all mt-4"><Download className="w-4 h-4"/> حفظ كصورة للطباعة</button>
                             </div>
                         </div>
                     </div>
@@ -899,15 +958,19 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
                                     </div>
                                 ) : (
                                     viewNotes.externalNotes.map((note: any, index: number) => (
-                                        <div key={index} className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm relative">
+                                        <div key={index} className={`p-4 rounded-2xl border shadow-sm relative ${note.addedBy === 'المراجع (عبر QR)' ? 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 ml-8' : 'bg-indigo-50/50 dark:bg-indigo-900/20 border-indigo-100 dark:border-indigo-800/50 mr-8'}`}>
                                             <p className="text-sm font-bold text-slate-700 dark:text-slate-200 leading-relaxed pr-2">{note.text}</p>
                                             <div className="mt-2 text-left flex justify-between items-center">
-                                                <span className="text-[10px] font-bold text-indigo-400">{note.addedBy || 'غير معروف'}</span>
+                                                <span className={`text-[10px] font-bold ${note.addedBy === 'المراجع (عبر QR)' ? 'text-slate-500' : 'text-indigo-500'}`}>{note.addedBy || 'غير معروف'}</span>
                                                 <span className="text-[10px] font-black text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded-lg" dir="ltr">{new Date(note.timestamp).toLocaleString('ar-IQ')}</span>
                                             </div>
                                         </div>
                                     ))
                                 )}
+                            </div>
+                            <div className="p-4 border-t border-slate-200/50 dark:border-slate-700/50 bg-white/50 dark:bg-[#0a0f1c]/50 flex gap-2">
+                                <input value={replyText} onChange={(e) => setReplyText(e.target.value)} placeholder="اكتب ردك هنا..." className="flex-1 h-12 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-4 text-sm font-bold focus:outline-none" onKeyDown={(e) => e.key === 'Enter' && handleReply()} />
+                                <button onClick={handleReply} className="px-6 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-sm flex justify-center items-center gap-2 shadow-lg shadow-indigo-500/30 transition-all"><Send className="w-4 h-4"/></button>
                             </div>
                         </div>
                     </div>
