@@ -163,6 +163,7 @@ function AdminContent() {
           const form = e.currentTarget;
           await addDoc(collection(db, 'admin_inquiries'), {
               visitorName: form.elements.namedItem('visitorName').value,
+              visitorId: (form.elements.namedItem('visitorId') as HTMLInputElement)?.value || '',
               visitorPhone: (form.elements.namedItem('visitorPhone') as HTMLInputElement)?.value || '',
               destination: form.elements.namedItem('destination').value,
               detailedDestination: form.elements.namedItem('detailedDestination')?.value || '',
@@ -418,6 +419,7 @@ function AdminContent() {
          {showInquiryForm && (
             <BasicModal title="إضافة سجل استعلامات" icon={<Search className="w-5 h-5 text-indigo-400"/>} onClose={() => setShowInquiryForm(false)} onSubmit={handleAddInquiry} btnColor="indigo">
                <input name="visitorName" required placeholder="اسم المراجع" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
+               <input name="visitorId" placeholder="رقم الهوية الموحدة أو هوية الموظف (اختياري)" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
                <input name="visitorPhone" required type="tel" placeholder="رقم الهاتف" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" dir="ltr" />
                <select name="destination" required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 cursor-pointer">
                   <option value="">اختر الجهة المراجع إليها...</option>
@@ -737,6 +739,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
             const newStatus = form.elements.namedItem('actionTakenInput').value;
             const updates: any = {
                 visitorName: form.elements.namedItem('visitorName').value,
+                visitorId: form.elements.namedItem('visitorId').value || '',
                 visitorPhone: form.elements.namedItem('visitorPhone').value,
                 destination: form.elements.namedItem('destination').value,
                 detailedDestination: form.elements.namedItem('detailedDestination')?.value || '',
@@ -870,14 +873,17 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
                     </p>
                 </div>
                 <table className="w-full text-right text-sm">
-                <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-indigo-700 dark:text-indigo-400"><tr><th className="p-4 font-black">الاسم</th><th className="p-4 font-black">رقم الهاتف</th><th className="p-4 font-black">الجهة</th><th className="p-4 font-black">الهدف من المراجعة</th><th className="p-4 font-black">تاريخ المراجعة</th><th className="p-4 font-black">المدخل</th><th className="p-4 font-black">الإجراء</th><th className="p-4 font-black">ملاحظات</th>{!isExporting && <th className="p-4 font-black text-center" data-html2canvas-ignore="true">إدارة</th>}</tr></thead>
+                <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-indigo-700 dark:text-indigo-400"><tr><th className="p-4 font-black">الاسم</th><th className="p-4 font-black">رقم الهوية</th><th className="p-4 font-black">رقم الهاتف</th><th className="p-4 font-black">الجهة</th><th className="p-4 font-black">الهدف من المراجعة</th><th className="p-4 font-black">تاريخ المراجعة</th><th className="p-4 font-black">المدخل</th><th className="p-4 font-black">الإجراء</th><th className="p-4 font-black">ملاحظات</th>{!isExporting && <th className="p-4 font-black text-center" data-html2canvas-ignore="true">إدارة</th>}</tr></thead>
                 <tbody className="text-slate-600 dark:text-slate-200 font-bold divide-y divide-slate-200 dark:divide-slate-700/50">
                     {filteredInquiries.length === 0 ? (
-                        <tr><td colSpan={9} className="p-8 text-center text-slate-400">لا توجد سجلات مطابقة.</td></tr>
+                        <tr><td colSpan={10} className="p-8 text-center text-slate-400">لا توجد سجلات مطابقة.</td></tr>
                     ) : filteredInquiries.map((m, i) => (
                         <tr key={m.id || i} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50">
                             <td className="p-4">
                                 <div className="font-bold">{m.visitorName}</div>
+                            </td>
+                            <td className="p-4">
+                                {m.visitorId ? <div className="text-xs text-slate-600 dark:text-slate-300 font-mono" dir="ltr">{m.visitorId}</div> : '-'}
                             </td>
                             <td className="p-4">
                                 {m.visitorPhone ? <div className="text-sm text-slate-600 dark:text-slate-300 font-mono" dir="ltr">{m.visitorPhone}</div> : '-'}
@@ -958,6 +964,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
             {editInquiry && (
                 <BasicModal title="تعديل السجل" icon={<PenTool className="w-5 h-5 text-teal-400"/>} onClose={() => setEditInquiry(null)} onSubmit={handleEditSubmit} btnColor="teal">
                    <input name="visitorName" required defaultValue={editInquiry.visitorName} placeholder="اسم المراجع" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
+                   <input name="visitorId" defaultValue={editInquiry.visitorId || ''} placeholder="رقم الهوية الموحدة أو هوية الموظف (اختياري)" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
                    <input name="visitorPhone" required type="tel" defaultValue={editInquiry.visitorPhone} placeholder="رقم الهاتف" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" dir="ltr" />
                    <select name="destination" required defaultValue={editInquiry.destination} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 cursor-pointer">
                       <option value="هيأة الشؤون القانونية">هيأة الشؤون القانونية</option>
