@@ -572,13 +572,15 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                      <button onClick={() => setShowNotifications(false)} className={`p-2 rounded-xl transition-colors hover:bg-rose-500/10 text-slate-500 hover:text-rose-500 dark:hover:bg-slate-800 dark:text-slate-400 dark:hover:text-rose-400`}><X className="h-5 w-5" /></button>
                   </div>
                   <div className="p-5 overflow-y-auto custom-scrollbar flex-1 space-y-3">
-                     {unreadNotifs.length === 0 ? (
+                     {notifications.length === 0 ? (
                         <div className="py-12 flex flex-col items-center justify-center gap-4">
                             <div className="w-16 h-16 rounded-full bg-slate-200/50 dark:bg-slate-800/50 flex items-center justify-center"><Bell className="w-8 h-8 text-slate-400" /></div>
                             <p className="font-bold text-slate-500 dark:text-slate-400 text-sm">لا توجد إشعارات حالياً.</p>
                         </div>
                      ) : (
-                         unreadNotifs.map((n, idx) => (
+                         notifications.map((n, idx) => {
+                             const isRead = readNotifs.includes(n.id);
+                             return (
                              <div key={idx} onClick={() => { 
                                  setShowNotifications(false); 
                                  markAsRead(n.id);
@@ -597,8 +599,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                                      else if (dbUserData?.permissions?.['performance_spss']) dest = '/departments/performance';
                                      router.push(`${dest}?tab=${n.tab}`);
                                  }
-                             }} className={`p-4 rounded-2xl border shadow-sm flex items-start gap-4 transition-all cursor-pointer relative overflow-hidden group ${n.type === 'mail' ? 'bg-white border-rose-200/50 hover:bg-rose-50/50 dark:bg-slate-900 dark:border-rose-900/30 dark:hover:bg-slate-800' : n.type === 'weekly' ? 'bg-white border-indigo-200/50 hover:bg-indigo-50/50 dark:bg-slate-900 dark:border-indigo-900/30 dark:hover:bg-slate-800' : n.type === 'broadcast' ? 'bg-white border-amber-200/50 hover:bg-amber-50/50 dark:bg-slate-900 dark:border-amber-900/30 dark:hover:bg-slate-800' : 'bg-white border-emerald-200/50 hover:bg-emerald-50/50 dark:bg-slate-900 dark:border-emerald-900/30 dark:hover:bg-slate-800'}`}>
-                                 <div className={`absolute top-0 right-0 w-1 h-full ${n.type === 'mail' ? 'bg-rose-500' : n.type === 'weekly' ? 'bg-indigo-500' : n.type === 'broadcast' ? 'bg-amber-500' : 'bg-emerald-500'}`}></div>
+                             }} className={`p-4 rounded-2xl border shadow-sm flex items-start gap-4 transition-all cursor-pointer relative overflow-hidden group ${isRead ? 'opacity-60 bg-slate-50 border-slate-200 dark:bg-slate-800 dark:border-slate-700' : n.type === 'mail' ? 'bg-white border-rose-200/50 hover:bg-rose-50/50 dark:bg-slate-900 dark:border-rose-900/30 dark:hover:bg-slate-800' : n.type === 'weekly' ? 'bg-white border-indigo-200/50 hover:bg-indigo-50/50 dark:bg-slate-900 dark:border-indigo-900/30 dark:hover:bg-slate-800' : n.type === 'broadcast' ? 'bg-white border-amber-200/50 hover:bg-amber-50/50 dark:bg-slate-900 dark:border-amber-900/30 dark:hover:bg-slate-800' : 'bg-white border-emerald-200/50 hover:bg-emerald-50/50 dark:bg-slate-900 dark:border-emerald-900/30 dark:hover:bg-slate-800'}`}>
+                                 {!isRead && <div className={`absolute top-0 right-0 w-1 h-full ${n.type === 'mail' ? 'bg-rose-500' : n.type === 'weekly' ? 'bg-indigo-500' : n.type === 'broadcast' ? 'bg-amber-500' : 'bg-emerald-500'}`}></div>}
                                  <div className={`p-3 rounded-full flex-shrink-0 z-10 ${n.type === 'mail' ? 'bg-rose-100/50 text-rose-500 dark:bg-rose-500/20 dark:text-rose-400' : n.type === 'weekly' ? 'bg-indigo-100/50 text-indigo-500 dark:bg-indigo-500/20 dark:text-indigo-400' : n.type === 'broadcast' ? 'bg-amber-100/50 text-amber-500 dark:bg-amber-500/20 dark:text-amber-400' : 'bg-emerald-100/50 text-emerald-500 dark:bg-emerald-500/20 dark:text-emerald-400'}`}>
                                      {n.type === 'mail' ? <Mail className="w-6 h-6"/> : n.type === 'weekly' ? <FileText className="w-6 h-6"/> : n.type === 'broadcast' ? <Megaphone className="w-6 h-6"/> : <BarChart3 className="w-6 h-6"/>}
                                  </div>
@@ -610,7 +612,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                                      <ArrowRight className={`w-4 h-4 ${n.type === 'mail' ? 'text-rose-400' : n.type === 'weekly' ? 'text-indigo-400' : n.type === 'broadcast' ? 'text-amber-400' : 'text-emerald-400'}`} />
                                  </div>
                              </div>
-                         ))
+                             );
+                         })
                      )}
                   </div>
                </div>
