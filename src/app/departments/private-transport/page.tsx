@@ -29,7 +29,6 @@ function PrivateTransportContent() {
   const [tankers, setTankers] = useState<any[]>([]);
   const [banLifts, setBanLifts] = useState<any[]>([]);
   const [tankerReports, setTankerReports] = useState<any[]>([]);
-  const [adminComms, setAdminComms] = useState<any[]>([]);
   const [searchDrivers, setSearchDrivers] = useState('');
 
   useEffect(() => {
@@ -44,8 +43,7 @@ function PrivateTransportContent() {
     const u2 = onSnapshot(query(collection(db, 'private_transport_tankers_daily'), orderBy('timestamp', 'desc')), s => setTankers(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => setTankers([]));
     const u3 = onSnapshot(query(collection(db, 'private_transport_ban_lifts'), orderBy('timestamp', 'desc')), s => setBanLifts(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => setBanLifts([]));
     const u4 = onSnapshot(query(collection(db, 'private_transport_tanker_reports'), orderBy('timestamp', 'desc')), s => setTankerReports(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => setTankerReports([]));
-    const u5 = onSnapshot(query(collection(db, 'private_transport_admin_comms'), orderBy('timestamp', 'desc')), s => setAdminComms(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => setAdminComms([]));
-    return () => { u1(); u2(); u3(); u4(); u5(); };
+    return () => { u1(); u2(); u3(); u4(); };
   }, [user]);
 
   const dbUser = profile || user || {};
@@ -113,17 +111,7 @@ function PrivateTransportContent() {
     f.reset();
   };
 
-  const addAdminComm = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const f = e.currentTarget;
-    await addDoc(collection(db, 'private_transport_admin_comms'), {
-      date: (f.elements.namedItem('date') as any).value,
-      incomingCount: num((f.elements.namedItem('incomingCount') as any).value),
-      outgoingCount: num((f.elements.namedItem('outgoingCount') as any).value),
-      createdBy: user?.uid, timestamp: serverTimestamp()
-    });
-    f.reset();
-  };
+
 
   const card = "rounded-[2.5rem] border shadow-xl transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60";
   const input = "w-full rounded-xl px-3 py-2 text-sm font-bold border outline-none bg-slate-50 border-slate-200 text-slate-900 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-white";
@@ -189,28 +177,22 @@ function PrivateTransportContent() {
                   <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>تقارير خاصة بالحوضيات الناقلة</p>
                 </Link>}
 
-                {canViewTab('private_transport_admin_communications') && <Link href="/departments/private-transport?tab=admin_communications" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-blue-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-blue-500/50`}>
-                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-blue-600 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-blue-400`}>
-                    <FileText className="w-12 h-12" />
-                  </div>
-                  <h3 className={`text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>المخاطبات الإدارية</h3>
-                  <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>الأعمال الإدارية والمخاطبات الأخرى</p>
-                </Link>}
 
-                <Link href="/departments/private-transport?tab=incoming_mail" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50`}>
+
+                {canViewTab('private_transport_incoming_mail') && <Link href="/departments/private-transport?tab=incoming_mail" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50`}>
                   <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700`}>
                     <Mail className="w-12 h-12 text-rose-400" />
                   </div>
                   <h3 className={`text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>البريد الوارد</h3>
                   <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>البريد المحول للشعبة</p>
-                </Link>
-                <Link href="/departments/private-transport?tab=outgoing_mail" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50`}>
+                </Link>}
+                {canViewTab('private_transport_outgoing_mail') && <Link href="/departments/private-transport?tab=outgoing_mail" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50`}>
                   <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700`}>
                     <Send className="w-12 h-12 text-sky-400" />
                   </div>
                   <h3 className={`text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>البريد الصادر</h3>
                   <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>إنشاء بريد صادر جديد</p>
-                </Link>
+                </Link>}
                 <Link href="/departments/private-transport?tab=stationery" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50`}>
                   <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700`}>
                     <PenTool className="w-12 h-12 text-purple-400" />
@@ -517,64 +499,6 @@ function PrivateTransportContent() {
           </div>
         )}
 
-        {activeTab === 'admin_communications' && canViewTab('private_transport_admin_communications') && (
-          <div className="space-y-6">
-            <div className="flex items-center gap-4">
-              <div className="h-14 w-14 rounded-2xl bg-blue-500/20 border border-blue-500/50 flex items-center justify-center">
-                <FileText className="w-7 h-7 text-blue-400" />
-              </div>
-              <div>
-                <h2 className={`text-2xl font-black text-slate-900 dark:text-white`}>المخاطبات الإدارية والأعمال الأخرى</h2>
-                <p className="text-sm text-slate-400 font-bold mt-1">الموقف اليومي للمخاطبات</p>
-              </div>
-            </div>
-
-            {canEdit && (
-              <div className={`${card} p-5`}>
-                <h3 className={`text-base font-black mb-4 flex items-center gap-2 text-slate-900 dark:text-white`}><Plus className="w-4 h-4 text-blue-400" /> إضافة موقف يومي</h3>
-                <form onSubmit={addAdminComm} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <input name="date" type="date" required className={input} />
-                  <input name="incomingCount" type="number" required placeholder="عدد الكتب الواردة" className={input} />
-                  <input name="outgoingCount" type="number" required placeholder="عدد الكتب الصادرة" className={input} />
-                  <button type="submit" className="sm:col-span-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black py-2.5 flex items-center justify-center gap-2">
-                    <Plus className="w-4 h-4" /> حفظ الموقف
-                  </button>
-                </form>
-              </div>
-            )}
-
-            <div className={`${card} overflow-hidden`}>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm text-right">
-                  <thead className="bg-slate-100 text-blue-700 dark:bg-slate-800/80 dark:text-blue-300">
-                    <tr>
-                      <th className="p-3 font-black">التاريخ</th>
-                      <th className="p-3 font-black">الكتب الواردة</th>
-                      <th className="p-3 font-black">الكتب الصادرة</th>
-                      {canEdit && <th className="p-3 font-black text-center">حذف</th>}
-                    </tr>
-                  </thead>
-                  <tbody className={`divide-y font-bold text-slate-700 divide-slate-100 dark:text-slate-200 dark:divide-slate-700/50`}>
-                    {adminComms.length === 0 ? (
-                      <tr><td colSpan={canEdit ? 4 : 3} className="p-10 text-center text-slate-500">لا توجد بيانات.</td></tr>
-                    ) : adminComms.map(c => (
-                      <tr key={c.id} className="hover:bg-slate-50 dark:hover:bg-slate-700/30">
-                        <td className="p-3 text-blue-400 font-black">{c.date || '-'}</td>
-                        <td className="p-3 text-slate-300">{c.incomingCount || 0}</td>
-                        <td className="p-3 text-slate-300">{c.outgoingCount || 0}</td>
-                        {canEdit && (
-                          <td className="p-3 text-center">
-                            <button onClick={() => { if (confirm('تأكيد الحذف؟')) deleteDoc(doc(db, 'private_transport_admin_comms', c.id)); }} className="p-2 rounded-lg bg-rose-500/20 text-rose-400 hover:bg-rose-600 hover:text-white"><Trash2 className="w-4 h-4" /></button>
-                          </td>
-                        )}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        )}
 
 
         {!unauthorizedTab && ['stationery', 'forms', 'instructions_circulars'].includes(activeTab) && canViewTab(`private_transport_${activeTab}`) && (
