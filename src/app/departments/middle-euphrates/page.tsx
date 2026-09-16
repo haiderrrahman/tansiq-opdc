@@ -83,8 +83,8 @@ function MiddleEuphratesContent() {
             {canViewTab('middle_euphrates_incoming_mail') && <HomeCard href="/departments/middle-euphrates?tab=incoming_mail" theme={theme} title="البريد الوارد" desc="البريد المحول للشعبة" icon={<Mail className="w-12 h-12 text-rose-400"/>} />}
             {canViewTab('middle_euphrates_outgoing_mail') && <HomeCard href="/departments/middle-euphrates?tab=outgoing_mail" theme={theme} title="البريد الصادر" desc="إنشاء بريد صادر جديد" icon={<Send className="w-12 h-12 text-sky-400"/>} />}
             {canViewTab('middle_euphrates_stationery') && <HomeCard href="/departments/middle-euphrates?tab=stationery" theme={theme} title="احتياجات القرطاسية" desc="طلبات وتجهيز القرطاسية للشعبة" icon={<PenTool className="w-12 h-12 text-purple-400"/>} />}
-            {canViewTab('middle_euphrates_forms') && <HomeCard href="/departments/middle-euphrates?tab=forms" theme={theme} title="ملء المعلومات" desc="استمارات وطلبات المعلومات من الإدارة" icon={<ClipboardList className="w-12 h-12 text-emerald-400"/>} />}
-            {canViewTab('middle_euphrates_instructions_circulars') && <HomeCard href="/departments/middle-euphrates?tab=instructions_circulars" theme={theme} title="التعليمات والتعاميم" desc="التعاميم والتعليمات الواردة من الإدارة" icon={<BookOpen className="w-12 h-12 text-blue-400"/>} />}
+            {canViewTab('middle_euphrates_forms') && <HomeCard href="/departments/middle-euphrates?tab=forms" theme={theme} title="ملء المعلومات" desc="استمارات ونماذج الشعبة" icon={<ClipboardList className="w-12 h-12 text-emerald-400"/>} />}
+            {canViewTab('middle_euphrates_instructions_circulars') && <HomeCard href="/departments/middle-euphrates?tab=instructions_circulars" theme={theme} title="التعليمات والتعاميم" desc="استعراض التعليمات الإدارية" icon={<BookOpen className="w-12 h-12 text-blue-400"/>} />}
           </div> : <div className="text-center text-slate-400 font-black p-10">لا توجد صلاحية لعرض هذه الشعبة</div>}
         </div>}
 
@@ -96,18 +96,22 @@ function MiddleEuphratesContent() {
         {activeTab === 'stations' && canViewTab('middle_euphrates_stations') && <Panel theme={theme}><StationsGenerators dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="middle_euphrates_stations" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
 
         {!unauthorizedTab && ['stationery', 'forms', 'instructions_circulars'].includes(activeTab) && canViewTab(`middle_euphrates_${activeTab}`) && (
-            <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-white/40 dark:bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
-                <BroadcastsComponent departmentName="متابعة الفرات الاوسط" activeTab={activeTab} isAdmin={false} />
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+                {['stationery', 'forms', 'instructions_circulars'].includes(activeTab) && canViewTab(`middle_euphrates_${activeTab}`) && (
+           <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+               <BroadcastsComponent departmentName="متابعة الفرات الاوسط" activeTab={activeTab} isAdmin={false} />
+           </div>
+        )}
             </div>
         )}
 
         {!unauthorizedTab && activeTab === 'incoming_mail' && canViewTab('middle_euphrates_incoming_mail') && (
-            <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-white/40 dark:bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
                 <BranchMailSystem departmentName="متابعة الفرات الاوسط" mode="incoming" theme={theme} />
             </div>
         )}
         {!unauthorizedTab && activeTab === 'outgoing_mail' && canViewTab('middle_euphrates_outgoing_mail') && (
-            <div className={`rounded-3xl p-6 shadow-xl border ${theme === 'dark' ? 'bg-white/40 dark:bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
                 <BranchMailSystem departmentName="متابعة الفرات الاوسط" mode="outgoing" theme={theme} />
             </div>
         )}

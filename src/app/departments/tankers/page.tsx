@@ -132,11 +132,11 @@ function TankersContent() {
                      {/* بطاقة التصحيحات */}
                      {canViewTab('tankers_corrections') && <HomeCard id="corrections" title="طلبات تصحيح المواقع" icon={<AlertTriangle className="w-12 h-12 sm:w-14 sm:h-14 text-amber-400"/>} bg="bg-amber-500/20" borderC="border-amber-500/50" badge="نماذج تفاعلية" badgeColor="amber" />}
 
-                     {canViewTab('tankers_incoming_mail') && <HomeCard id="incoming_mail" title="البريد الوارد" icon={<Mail className="w-12 h-12 sm:w-14 sm:h-14 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />}
-                     {canViewTab('tankers_outgoing_mail') && <HomeCard id="outgoing_mail" title="البريد الصادر" icon={<Send className="w-12 h-12 sm:w-14 sm:h-14 text-sky-400"/>} bg="bg-sky-500/20" borderC="border-sky-500/50" />}
-                     {canViewTab('tankers_stationery') && <HomeCard id="stationery" title="احتياجات القرطاسية" icon={<PenTool className="w-12 h-12 sm:w-14 sm:h-14 text-purple-400"/>} bg="bg-purple-500/20" borderC="border-purple-500/50" />}
-                     {canViewTab('tankers_forms') && <HomeCard id="forms" title="ملء المعلومات" icon={<ClipboardList className="w-12 h-12 sm:w-14 sm:h-14 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />}
-                     {canViewTab('tankers_instructions_circulars') && <HomeCard id="instructions_circulars" title="التعليمات والتعاميم" icon={<BookOpen className="w-12 h-12 sm:w-14 sm:h-14 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />}
+                     {canViewTab('tankers_incoming_mail') && <HomeCard id="incoming_mail" title="البريد الوارد" desc="البريد المحول للشعبة" icon={<Mail className="w-12 h-12 sm:w-14 sm:h-14 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />}
+                     {canViewTab('tankers_outgoing_mail') && <HomeCard id="outgoing_mail" title="البريد الصادر" desc="إنشاء بريد صادر جديد" icon={<Send className="w-12 h-12 sm:w-14 sm:h-14 text-sky-400"/>} bg="bg-sky-500/20" borderC="border-sky-500/50" />}
+                     {canViewTab('tankers_stationery') && <HomeCard id="stationery" title="احتياجات القرطاسية" desc="طلبات وتجهيز القرطاسية للشعبة" icon={<PenTool className="w-12 h-12 sm:w-14 sm:h-14 text-purple-400"/>} bg="bg-purple-500/20" borderC="border-purple-500/50" />}
+                     {canViewTab('tankers_forms') && <HomeCard id="forms" title="ملء المعلومات" desc="استمارات ونماذج الشعبة" icon={<ClipboardList className="w-12 h-12 sm:w-14 sm:h-14 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />}
+                     {canViewTab('tankers_instructions_circulars') && <HomeCard id="instructions_circulars" title="التعليمات والتعاميم" desc="استعراض التعليمات الإدارية" icon={<BookOpen className="w-12 h-12 sm:w-14 sm:h-14 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />}
                   </div>
                </div>
             )}
@@ -240,12 +240,20 @@ function TankersContent() {
     
         
         {activeTab === 'incoming_mail' && canViewTab('tankers_incoming_mail') && (
-           <BranchMailSystem departmentName="شعبة متابعة الحوضيات" mode="incoming" theme="rose" />
+           <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+               <BranchMailSystem departmentName="شعبة متابعة الحوضيات" mode="incoming" theme="rose" />
+           </div>
         )}
         {activeTab === 'outgoing_mail' && canViewTab('tankers_outgoing_mail') && (
-           <BranchMailSystem departmentName="شعبة متابعة الحوضيات" mode="outgoing" theme="rose" />
+           <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+               <BranchMailSystem departmentName="شعبة متابعة الحوضيات" mode="outgoing" theme="rose" />
+           </div>
         )}
-        <BroadcastsComponent departmentName="شعبة متابعة الحوضيات" activeTab={activeTab} isAdmin={false} />
+        {['stationery', 'forms', 'instructions_circulars'].includes(activeTab) && canViewTab(`tankers_${activeTab}`) && (
+           <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+               <BroadcastsComponent departmentName="شعبة متابعة الحوضيات" activeTab={activeTab} isAdmin={false} />
+           </div>
+        )}
         
         
     </DashboardLayout>
@@ -253,22 +261,15 @@ function TankersContent() {
 }
 
 // مكون البطاقة المصغرة لضمان توحيد التصميم
-function HomeCard({ id, title, icon, bg, borderC, badge, badgeColor }: any) {
+function HomeCard({ id, title, icon, bg, borderC, badge, badgeColor, desc }: any) {
   return (
-    <Link href={`/departments/tankers?tab=${id}`}>
-      <div className={`group relative ${bg} backdrop-blur-xl p-5 sm:p-6 rounded-[2rem] border ${borderC} shadow-[0_8px_30px_rgb(0,0,0,0.2)] transition-all duration-300 hover:-translate-y-2 hover:shadow-[0_15px_40px_rgba(6,182,212,0.15)] overflow-hidden text-center flex flex-col items-center h-full`}>
-         <div className={`absolute top-0 right-0 w-32 h-32 opacity-0 group-hover:opacity-30 rounded-full blur-3xl transition-opacity duration-500 -translate-y-1/2 translate-x-1/2 bg-white dark:bg-slate-900`}></div>
-         <div className="relative z-10 flex flex-col items-center space-y-4">
-            <div className="p-4 rounded-2xl bg-white/80 dark:bg-[#0a0f1c]/80 border border-slate-200 dark:border-slate-700 shadow-xl group-hover:scale-110 transition-transform duration-300">{icon}</div>
-            <h3 className="text-sm sm:text-base font-black text-slate-800 dark:text-white leading-snug drop-shadow-md">{title}</h3>
-            {badge && (
-                <span className={`px-4 py-1.5 bg-${badgeColor}-900/50 text-${badgeColor}-300 text-[10px] sm:text-xs font-bold rounded-full border border-${badgeColor}-500/30 flex items-center justify-center gap-1.5 shadow-sm mt-2`}>
-                   {badge === 'نشط الآن' && <div className={`w-1.5 h-1.5 rounded-full bg-${badgeColor}-400 animate-pulse`}></div>}
-                   {badge}
-                </span>
-            )}
-         </div>
-      </div>
+    <Link href={`?tab=${id}`} className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50`}>
+        <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 ${bg} ${borderC} dark:bg-[#0a0f1c]/80 dark:border-slate-700`}>
+           {icon}
+        </div>
+        <h3 className={`text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>{title}</h3>
+        {desc && <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>{desc}</p>}
+        {badge && <span className={`px-4 py-1.5 bg-${badgeColor}-900/50 text-${badgeColor}-300 text-[10px] sm:text-xs font-bold rounded-full border border-${badgeColor}-500/30 flex items-center justify-center gap-1.5 shadow-sm mt-2`}>{badge}</span>}
     </Link>
   );
 }

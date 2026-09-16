@@ -461,7 +461,6 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     <NavItem theme={theme} href='/departments/private-transport?tab=accreditation_stations' icon={<Building2 className="w-5 h-5"/>} label="اعتمادية المحطات الأهلية" active={currentTab === 'accreditation_stations'} />
                     <NavItem theme={theme} href='/departments/private-transport?tab=ban_lift' icon={<Ban className="w-5 h-5"/>} label="المنع ورفع المنع" active={currentTab === 'ban_lift'} />
                     <NavItem theme={theme} href='/departments/private-transport?tab=tanker_reports' icon={<AlertTriangle className="w-5 h-5"/>} label="تقارير الحوادث والمعوقات" active={currentTab === 'tanker_reports'} />
-                    <NavItem theme={theme} href='/departments/private-transport?tab=admin_communications' icon={<FileText className="w-5 h-5"/>} label="المخاطبات الإدارية" active={currentTab === 'admin_communications'} />
                  </>
               )}
 
