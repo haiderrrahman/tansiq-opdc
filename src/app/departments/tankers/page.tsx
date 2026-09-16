@@ -104,8 +104,9 @@ function TankersContent() {
            <div><h2 className="text-2xl sm:text-3xl font-black text-slate-800 dark:text-white tracking-tight drop-shadow-md">شعبة متابعة الحوضيات</h2><p className="text-sm font-bold text-rose-400 mt-1">إدارة الدخول، طلبات الواجهة، وتصحيح المواقع والمستندات</p></div>
         </div>
 
-        <div className="bg-slate-50/60 dark:bg-slate-800/60 backdrop-blur-2xl rounded-[2.5rem] border border-slate-300/60 dark:border-slate-600/60 p-6 sm:p-10 shadow-[0_8px_30px_rgb(0,0,0,0.4)] min-h-[60vh] relative z-10 flex flex-col">
-            
+        {['home', 'chat', 'corrections'].includes(activeTab) && (
+            <div className="bg-slate-50/60 dark:bg-slate-800/60 backdrop-blur-2xl rounded-[2.5rem] border border-slate-300/60 dark:border-slate-600/60 p-6 sm:p-10 shadow-[0_8px_30px_rgb(0,0,0,0.4)] min-h-[60vh] relative z-10 flex flex-col">
+
             {/* التبويب الرئيسي: البطاقات والأيقونات */}
             {activeTab === 'home' && (
                <div className="space-y-8 animate-in fade-in duration-300">
@@ -208,6 +209,7 @@ function TankersContent() {
             )}
 
         </div>
+        )}
       </div>
 
       <AnimatePresence>
