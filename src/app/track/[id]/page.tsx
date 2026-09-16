@@ -140,16 +140,6 @@ export default function TrackInquiryPage({ params }: { params: { id: string } })
                             </div>
                         </div>
                     </div>
-
-                    <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-xl shadow-slate-200/50 dark:shadow-none border border-slate-200 dark:border-slate-800 text-center">
-                        <h3 className="text-sm font-black text-slate-500 dark:text-slate-400 mb-4">رمز التتبع (QR Code)</h3>
-                        <div className="bg-white p-4 rounded-2xl shadow-inner border border-slate-100 mx-auto w-fit mb-4">
-                            <img src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(window.location.href)}`} alt="QR Code" className="w-[150px] h-[150px]" />
-                        </div>
-                        <button onClick={() => window.print()} className="w-full py-3 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl font-black text-sm transition-all shadow-sm">
-                            طباعة / حفظ الرمز
-                        </button>
-                    </div>
                 </div>
 
                 {/* Left Column: Chat & Status */}
@@ -191,35 +181,41 @@ export default function TrackInquiryPage({ params }: { params: { id: string } })
                     </div>
 
                     {/* Input Area */}
-                    <div className="p-4 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 z-10">
-                        <form onSubmit={handleAddNote} className="space-y-4">
-                            {!isComplete && (
-                                <div className="flex items-center gap-4 bg-amber-50 dark:bg-amber-900/10 p-3 rounded-xl border border-amber-200 dark:border-amber-900/30">
-                                    <span className="text-sm font-black text-amber-700 dark:text-amber-500">هل اكتملت المراجعة؟</span>
-                                    <label className="flex items-center gap-2 cursor-pointer bg-white dark:bg-slate-800 px-3 py-1.5 rounded-lg shadow-sm border border-slate-200 dark:border-slate-700">
-                                        <input type="radio" name="actionTakenInput" value="نعم" checked={actionTakenInput === 'نعم'} onChange={(e) => setActionTakenInput(e.target.value)} className="w-4 h-4 text-emerald-600" />
-                                        <span className="text-xs font-bold text-slate-700 dark:text-slate-300">نعم، تم إنجازها</span>
-                                    </label>
-                                </div>
-                            )}
+                    {!inquiry.chatClosed ? (
+                        <div className="p-4 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 z-10">
+                            <form onSubmit={handleAddNote} className="space-y-4">
+                                {!isComplete && (
+                                    <div className="flex items-center gap-4 bg-amber-50 dark:bg-amber-900/10 p-3 rounded-xl border border-amber-200 dark:border-amber-900/30">
+                                        <span className="text-sm font-black text-amber-700 dark:text-amber-500">هل اكتملت المراجعة؟</span>
+                                        <label className="flex items-center gap-2 cursor-pointer bg-white dark:bg-slate-800 px-3 py-1.5 rounded-lg shadow-sm border border-slate-200 dark:border-slate-700">
+                                            <input type="radio" name="actionTakenInput" value="نعم" checked={actionTakenInput === 'نعم'} onChange={(e) => setActionTakenInput(e.target.value)} className="w-4 h-4 text-emerald-600" />
+                                            <span className="text-xs font-bold text-slate-700 dark:text-slate-300">نعم، تم إنجازها</span>
+                                        </label>
+                                    </div>
+                                )}
 
-                            <div className="flex gap-2">
-                                <input
-                                    value={note}
-                                    onChange={(e) => setNote(e.target.value)}
-                                    placeholder="اكتب رسالتك أو ملاحظتك هنا..."
-                                    className="flex-1 h-14 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-6 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 transition-colors shadow-inner"
-                                />
-                                <button
-                                    type="submit"
-                                    disabled={submitting || (!note.trim() && actionTakenInput === inquiry.actionTaken)}
-                                    className="w-14 h-14 bg-indigo-600 hover:bg-indigo-500 text-white rounded-2xl flex justify-center items-center shadow-lg shadow-indigo-500/30 transition-all disabled:opacity-50 disabled:hover:bg-indigo-600"
-                                >
-                                    {submitting ? <Loader2 className="w-5 h-5 animate-spin" /> : <Send className="w-5 h-5 rtl:-scale-x-100" />}
-                                </button>
-                            </div>
-                        </form>
-                    </div>
+                                <div className="flex gap-2">
+                                    <input
+                                        value={note}
+                                        onChange={(e) => setNote(e.target.value)}
+                                        placeholder="اكتب رسالتك أو ملاحظتك هنا..."
+                                        className="flex-1 h-14 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-6 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 transition-colors shadow-inner"
+                                    />
+                                    <button
+                                        type="submit"
+                                        disabled={submitting || (!note.trim() && actionTakenInput === inquiry.actionTaken)}
+                                        className="w-14 h-14 bg-indigo-600 hover:bg-indigo-500 text-white rounded-2xl flex justify-center items-center shadow-lg shadow-indigo-500/30 transition-all disabled:opacity-50 disabled:hover:bg-indigo-600"
+                                    >
+                                        {submitting ? <Loader2 className="w-5 h-5 animate-spin" /> : <Send className="w-5 h-5 rtl:-scale-x-100" />}
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    ) : (
+                        <div className="p-4 bg-rose-50 dark:bg-rose-900/10 border-t border-rose-200 dark:border-rose-900/30 z-10 text-center">
+                            <p className="text-sm font-bold text-rose-500">تم إغلاق المحادثة بواسطة الموظف. لا يمكنك إضافة المزيد من الملاحظات.</p>
+                        </div>
+                    )}
 
                 </div>
             </main>

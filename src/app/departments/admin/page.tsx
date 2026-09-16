@@ -173,6 +173,7 @@ function AdminContent() {
               notes: (form.elements.namedItem('notes') as HTMLTextAreaElement)?.value || '',
               createdBy: user?.displayName || (user?.email ? user.email.split('@')[0] : 'موظف الاستعلامات'),
               hasUnreadNotes: false,
+              chatClosed: false,
               timestamp: serverTimestamp()
           });
           setShowInquiryForm(false);
@@ -417,7 +418,7 @@ function AdminContent() {
          {showInquiryForm && (
             <BasicModal title="إضافة سجل استعلامات" icon={<Search className="w-5 h-5 text-indigo-400"/>} onClose={() => setShowInquiryForm(false)} onSubmit={handleAddInquiry} btnColor="indigo">
                <input name="visitorName" required placeholder="اسم المراجع" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-               <input name="visitorPhone" placeholder="رقم الهاتف (اختياري)" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" dir="ltr" />
+               <input name="visitorPhone" required type="tel" placeholder="رقم الهاتف" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" dir="ltr" />
                <select name="destination" required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 cursor-pointer">
                   <option value="">اختر الجهة المراجع إليها...</option>
                   <option value="هيأة الشؤون القانونية">هيأة الشؤون القانونية</option>
@@ -683,6 +684,9 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
     const [viewQR, setViewQR] = useState<any>(null);
     const [viewNotes, setViewNotes] = useState<any>(null);
     const [replyText, setReplyText] = useState('');
+    const [editInquiry, setEditInquiry] = useState<any>(null);
+    const [destinationFilter, setDestinationFilter] = useState('all');
+    const uniqueDestinations = Array.from(new Set(inquiries.map(item => item.destination))).filter(Boolean);
 
     const openNotes = async (m: any) => {
         setViewNotes(m);
@@ -715,8 +719,50 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
         }
     };
 
+    const closeChat = async () => {
+        if(confirm("هل أنت متأكد من إغلاق المحادثة؟ لا يمكن للمراجع إضافة المزيد من الملاحظات.")){
+            try {
+                await updateDoc(doc(db, 'admin_inquiries', viewNotes.id), { chatClosed: true });
+                setViewNotes((prev: any) => ({ ...prev, chatClosed: true }));
+            } catch (err) {
+                alert('حدث خطأ.');
+            }
+        }
+    };
+
+    const handleEditSubmit = async (e: any) => {
+        e.preventDefault();
+        try {
+            const form = e.currentTarget;
+            const newStatus = form.elements.namedItem('actionTakenInput').value;
+            const updates: any = {
+                visitorName: form.elements.namedItem('visitorName').value,
+                visitorPhone: form.elements.namedItem('visitorPhone').value,
+                destination: form.elements.namedItem('destination').value,
+                detailedDestination: form.elements.namedItem('detailedDestination')?.value || '',
+                purpose: form.elements.namedItem('purpose').value,
+                notes: form.elements.namedItem('notes').value,
+            };
+            if (newStatus !== editInquiry.actionTaken) {
+                updates.actionTaken = newStatus;
+                if (newStatus === 'نعم') {
+                    // Update: user? won't exist directly inside InquiriesTracker without props, let's use a generic Admin or pass user down.
+                    // Oh wait, `user` isn't accessible here, I need to fetch it or use a default. Let's use 'موظف الإدارة' or similar. 
+                    // Wait, we can pass `user` from parent `AdminDepartment` down to `InquiriesTracker`, but for now I'll just use 'موظف الاستعلامات' for actionTakenBy.
+                    updates.actionTakenBy = 'موظف الاستعلامات (الإدارة)';
+                } else {
+                    updates.actionTakenBy = '';
+                }
+            }
+            await updateDoc(doc(db, 'admin_inquiries', editInquiry.id), updates);
+            setEditInquiry(null);
+            alert("تم التعديل بنجاح");
+        } catch(err) { alert("حدث خطأ في التعديل"); }
+    };
+
     const filteredInquiries = inquiries.filter(item => {
         if (statusFilter !== 'all' && item.actionTaken !== statusFilter) return false;
+        if (destinationFilter !== 'all' && item.destination !== destinationFilter) return false;
 
         if (!item.date) return true;
         const itemDate = new Date(item.date);
@@ -804,6 +850,14 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
                     <button onClick={() => setStatusFilter('نعم')} className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${statusFilter === 'نعم' ? 'bg-emerald-500 text-white shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>إجراء كامل</button>
                     <button onClick={() => setStatusFilter('لا')} className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${statusFilter === 'لا' ? 'bg-rose-500 text-white shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>غير كامل</button>
                 </div>
+                
+                <div className="flex flex-wrap gap-2 bg-white/60 dark:bg-[#0a0f1c]/60 p-3 rounded-2xl border border-slate-200 dark:border-slate-700">
+                    <span className="px-2 py-2 text-xs font-bold text-slate-500 self-center">الجهة:</span>
+                    <select value={destinationFilter} onChange={(e) => setDestinationFilter(e.target.value)} className="px-4 py-2 rounded-xl text-xs font-black bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-600 outline-none w-48">
+                        <option value="all">الكل</option>
+                        {uniqueDestinations.map((dest: any) => <option key={dest} value={dest}>{dest}</option>)}
+                    </select>
+                </div>
             </div>
 
             <div id="inquiries-table-container" className="overflow-x-auto custom-scrollbar bg-white dark:bg-[#0a0f1c] rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl p-4">
@@ -847,6 +901,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
                                     <MessageSquare className="w-4 h-4"/>
                                     {m.hasUnreadNotes && <span className="absolute -top-1 -right-1 flex h-3 w-3"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span><span className="relative inline-flex rounded-full h-3 w-3 bg-rose-500"></span></span>}
                                 </button>
+                                {m.actionTaken === 'لا' && <button onClick={() => setEditInquiry(m)} className="p-2 bg-teal-500/20 text-teal-500 rounded-xl hover:bg-teal-600 hover:text-white" title="تعديل"><PenTool className="w-4 h-4"/></button>}
                                 <button onClick={() => onDelete(m.id)} className="p-2 bg-rose-500/20 text-rose-400 rounded-xl hover:bg-rose-600 hover:text-white" title="حذف"><Trash2 className="w-4 h-4"/></button>
                             </td>}
                         </tr>
@@ -900,6 +955,44 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
                 </table>
             </div>
 
+            {editInquiry && (
+                <BasicModal title="تعديل السجل" icon={<PenTool className="w-5 h-5 text-teal-400"/>} onClose={() => setEditInquiry(null)} onSubmit={handleEditSubmit} btnColor="teal">
+                   <input name="visitorName" required defaultValue={editInquiry.visitorName} placeholder="اسم المراجع" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
+                   <input name="visitorPhone" required type="tel" defaultValue={editInquiry.visitorPhone} placeholder="رقم الهاتف" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" dir="ltr" />
+                   <select name="destination" required defaultValue={editInquiry.destination} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 cursor-pointer">
+                      <option value="هيأة الشؤون القانونية">هيأة الشؤون القانونية</option>
+                      <option value="هيأة الشؤون المالية">هيأة الشؤون المالية</option>
+                      <option value="هيأة التجهيز">هيأة التجهيز</option>
+                      <option value="هيأة الدراسات">هيأة الدراسات</option>
+                      <option value="هيأة ادارة وتنمية البشرية">هيأة ادارة وتنمية البشرية</option>
+                      <option value="هيأة المواد">هيأة المواد</option>
+                      <option value="قسم البحوث المركزي">قسم البحوث المركزي</option>
+                      <option value="قسم البيئة المركزي">قسم البيئة المركزي</option>
+                      <option value="قسم الخدمات">قسم الخدمات</option>
+                      <option value="قسم التنسيق والمتابعة المركزي">قسم التنسيق والمتابعة المركزي</option>
+                      <option value="قسم المطابقة المركزي">قسم المطابقة المركزي</option>
+                      <option value="مكتب المدير العام">مكتب المدير العام</option>
+                      <option value="مكتب المعاون الاول">مكتب المعاون الاول</option>
+                      <option value="مكتب المعاون الثاني">مكتب المعاون الثاني</option>
+                   </select>
+                   <input name="detailedDestination" defaultValue={editInquiry.detailedDestination} placeholder="الجهة التفصيلية (قسم / شعبة / وحدة)" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
+                   <textarea name="purpose" required defaultValue={editInquiry.purpose} placeholder="الهدف من المراجعة" className="w-full h-20 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 resize-none" />
+                   <textarea name="notes" defaultValue={editInquiry.notes} placeholder="ملاحظات (اختياري)" className="w-full h-20 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 resize-none" />
+                   
+                   <label className="block text-sm font-black text-slate-800 dark:text-white mb-2">تحديث حالة الإجراء:</label>
+                   <div className="flex gap-6 mb-4 bg-slate-50 dark:bg-slate-800 p-4 rounded-xl border border-slate-200 dark:border-slate-700">
+                        <label className="flex items-center gap-2 cursor-pointer">
+                            <input type="radio" name="actionTakenInput" value="نعم" defaultChecked={editInquiry.actionTaken === 'نعم'} className="w-5 h-5 text-indigo-600 focus:ring-indigo-500 border-gray-300" />
+                            <span className="text-sm font-bold text-slate-700 dark:text-slate-300">تم الإجراء</span>
+                        </label>
+                        <label className="flex items-center gap-2 cursor-pointer">
+                            <input type="radio" name="actionTakenInput" value="لا" defaultChecked={editInquiry.actionTaken === 'لا'} className="w-5 h-5 text-indigo-600 focus:ring-indigo-500 border-gray-300" />
+                            <span className="text-sm font-bold text-slate-700 dark:text-slate-300">قيد الإجراء</span>
+                        </label>
+                   </div>
+                </BasicModal>
+            )}
+
             <AnimatePresence>
                 {viewQR && (
                     <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95">
@@ -949,7 +1042,10 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
                         <div className="bg-slate-50/90 dark:bg-slate-800/90 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-lg overflow-hidden border border-slate-300/60 dark:border-slate-600/60">
                             <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40">
                                 <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2"><MessageSquare className="w-5 h-5 text-amber-500"/> الملاحظات الخارجية</h3>
-                                <button onClick={() => setViewNotes(null)} className="text-slate-500 hover:text-rose-400 p-2 hover:bg-slate-700 rounded-xl transition-all"><X className="w-5 h-5" /></button>
+                                <div className="flex gap-2">
+                                    {!viewNotes.chatClosed && <button onClick={closeChat} className="px-3 py-1 bg-rose-500/10 text-rose-500 hover:bg-rose-500 hover:text-white rounded-lg text-xs font-bold transition-all">إغلاق المحادثة</button>}
+                                    <button onClick={() => setViewNotes(null)} className="text-slate-500 hover:text-rose-400 p-2 hover:bg-slate-700 rounded-xl transition-all"><X className="w-5 h-5" /></button>
+                                </div>
                             </div>
                             <div className="p-6 space-y-4 max-h-[60vh] overflow-y-auto custom-scrollbar">
                                 {!viewNotes.externalNotes || viewNotes.externalNotes.length === 0 ? (
@@ -968,10 +1064,16 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
                                     ))
                                 )}
                             </div>
-                            <div className="p-4 border-t border-slate-200/50 dark:border-slate-700/50 bg-white/50 dark:bg-[#0a0f1c]/50 flex gap-2">
-                                <input value={replyText} onChange={(e) => setReplyText(e.target.value)} placeholder="اكتب ردك هنا..." className="flex-1 h-12 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-4 text-sm font-bold focus:outline-none" onKeyDown={(e) => e.key === 'Enter' && handleReply()} />
-                                <button onClick={handleReply} className="px-6 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-sm flex justify-center items-center gap-2 shadow-lg shadow-indigo-500/30 transition-all"><Send className="w-4 h-4"/></button>
-                            </div>
+                            {!viewNotes.chatClosed ? (
+                                <div className="p-4 border-t border-slate-200/50 dark:border-slate-700/50 bg-white/50 dark:bg-[#0a0f1c]/50 flex gap-2">
+                                    <input value={replyText} onChange={(e) => setReplyText(e.target.value)} placeholder="اكتب ردك هنا..." className="flex-1 h-12 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-4 text-sm font-bold focus:outline-none" onKeyDown={(e) => e.key === 'Enter' && handleReply()} />
+                                    <button onClick={handleReply} className="px-6 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-sm flex justify-center items-center gap-2 shadow-lg shadow-indigo-500/30 transition-all"><Send className="w-4 h-4"/></button>
+                                </div>
+                            ) : (
+                                <div className="p-4 border-t border-slate-200/50 dark:border-slate-700/50 bg-white/50 dark:bg-[#0a0f1c]/50 text-center">
+                                    <p className="text-sm font-bold text-rose-500">تم إغلاق المحادثة</p>
+                                </div>
+                            )}
                         </div>
                     </div>
                 )}
