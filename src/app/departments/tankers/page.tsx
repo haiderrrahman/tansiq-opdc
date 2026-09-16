@@ -114,12 +114,7 @@ function TankersContent() {
                      {/* بطاقة رابط النظام الخارجي */}
                      <a href="https://tankers.e-iraq.net/" target="_blank" rel="noopener noreferrer" className="group relative bg-rose-500/20 backdrop-blur-xl p-5 sm:p-6 rounded-[2rem] border border-rose-500/50 shadow-[0_8px_30px_rgb(0,0,0,0.2)] transition-all duration-300 hover:-translate-y-2 hover:shadow-[0_15px_40px_rgba(244,63,94,0.25)] overflow-hidden text-center flex flex-col items-center">
                         <div className="absolute top-0 right-0 w-32 h-32 opacity-0 group-hover:opacity-30 rounded-full blur-3xl transition-opacity duration-500 -translate-y-1/2 translate-x-1/2 bg-white dark:bg-slate-900">
-                     <HomeCard id="incoming_mail" title="البريد الوارد" icon={<Mail className="w-12 h-12 sm:w-14 sm:h-14 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
-                     <HomeCard id="outgoing_mail" title="البريد الصادر" icon={<Send className="w-12 h-12 sm:w-14 sm:h-14 text-sky-400"/>} bg="bg-sky-500/20" borderC="border-sky-500/50" />
-                     <HomeCard id="stationery" title="احتياجات القرطاسية" icon={<PenTool className="w-12 h-12 sm:w-14 sm:h-14 text-purple-400"/>} bg="bg-purple-500/20" borderC="border-purple-500/50" />
-                     <HomeCard id="forms" title="ملء المعلومات" icon={<ClipboardList className="w-12 h-12 sm:w-14 sm:h-14 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />
-                     <HomeCard id="instructions_circulars" title="التعليمات والتعاميم" icon={<BookOpen className="w-12 h-12 sm:w-14 sm:h-14 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />
-                  </div>
+                        </div>
                         <div className="relative z-10 flex flex-col items-center space-y-4">
                            <div className="p-4 rounded-2xl bg-white/80 dark:bg-[#0a0f1c]/80 border border-slate-200 dark:border-slate-700 shadow-xl group-hover:scale-110 transition-transform duration-300 text-rose-400">
                               <Monitor className="w-12 h-12 sm:w-14 sm:h-14" />
@@ -137,6 +132,11 @@ function TankersContent() {
                      {/* بطاقة التصحيحات */}
                      {canViewTab('tankers_corrections') && <HomeCard id="corrections" title="طلبات تصحيح المواقع" icon={<AlertTriangle className="w-12 h-12 sm:w-14 sm:h-14 text-amber-400"/>} bg="bg-amber-500/20" borderC="border-amber-500/50" badge="نماذج تفاعلية" badgeColor="amber" />}
 
+                     <HomeCard id="incoming_mail" title="البريد الوارد" icon={<Mail className="w-12 h-12 sm:w-14 sm:h-14 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
+                     <HomeCard id="outgoing_mail" title="البريد الصادر" icon={<Send className="w-12 h-12 sm:w-14 sm:h-14 text-sky-400"/>} bg="bg-sky-500/20" borderC="border-sky-500/50" />
+                     <HomeCard id="stationery" title="احتياجات القرطاسية" icon={<PenTool className="w-12 h-12 sm:w-14 sm:h-14 text-purple-400"/>} bg="bg-purple-500/20" borderC="border-purple-500/50" />
+                     <HomeCard id="forms" title="ملء المعلومات" icon={<ClipboardList className="w-12 h-12 sm:w-14 sm:h-14 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />
+                     <HomeCard id="instructions_circulars" title="التعليمات والتعاميم" icon={<BookOpen className="w-12 h-12 sm:w-14 sm:h-14 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />
                   </div>
                </div>
             )}
