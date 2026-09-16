@@ -6,12 +6,14 @@ import React, { Suspense, useEffect, useState } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
+
+import BroadcastsComponent from '@/components/BroadcastsComponent';
+
 import { db } from '@/lib/firebase';
 import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp } from 'firebase/firestore';
 
 import Link from 'next/link';
 import BranchMailSystem from '@/components/BranchMailSystem';
-import BroadcastsComponent from '@/components/BroadcastsComponent';
 
 const fmt = (d: any) => { if (!d) return '-'; const x = d.toDate ? d.toDate() : new Date(d); return isNaN(x.getTime()) ? '-' : x.toLocaleDateString('ar-IQ'); };
 const num = (v: any) => { const n = Number(String(v || '').replace(/,/g, '')); return Number.isFinite(n) ? n : 0; };
@@ -149,7 +151,43 @@ function PrivateTransportContent() {
                 {canViewTab('private_transport_drivers') && <Link href="/departments/private-transport?tab=drivers" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-purple-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-purple-500/50`}>
                   <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-purple-600 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-purple-400`}>
                     <Users className="w-12 h-12" />
+                  
+                {<Link href="/departments/private-transport?tab=incoming_mail" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50`}>
+                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700`}>
+                    <Mail className="w-12 h-12 text-rose-400" />
                   </div>
+                  <h3 className={`text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>البريد الوارد</h3>
+                  <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>البريد المحول للشعبة</p>
+                </Link>}
+                {<Link href="/departments/private-transport?tab=outgoing_mail" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50`}>
+                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700`}>
+                    <Send className="w-12 h-12 text-sky-400" />
+                  </div>
+                  <h3 className={`text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>البريد الصادر</h3>
+                  <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>إنشاء بريد صادر جديد</p>
+                </Link>}
+                {<Link href="/departments/private-transport?tab=stationery" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50`}>
+                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700`}>
+                    <PenTool className="w-12 h-12 text-purple-400" />
+                  </div>
+                  <h3 className={`text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>احتياجات القرطاسية</h3>
+                  <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>طلبات وتجهيز القرطاسية للشعبة</p>
+                </Link>}
+                {<Link href="/departments/private-transport?tab=forms" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50`}>
+                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700`}>
+                    <ClipboardList className="w-12 h-12 text-emerald-400" />
+                  </div>
+                  <h3 className={`text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>ملء المعلومات</h3>
+                  <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>استمارات وطلبات المعلومات</p>
+                </Link>}
+                {<Link href="/departments/private-transport?tab=instructions_circulars" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50`}>
+                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700`}>
+                    <BookOpen className="w-12 h-12 text-blue-400" />
+                  </div>
+                  <h3 className={`text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>التعليمات والتعاميم</h3>
+                  <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>التعاميم والتعليمات الواردة</p>
+                </Link>}
+              </div>
                   <h3 className={`text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>موقف السواق الأهليين</h3>
                   <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>إدارة بيانات السائقين والمركبات</p>
                   <span className="mt-3 px-3 py-1 rounded-full bg-purple-500/20 text-purple-400 text-xs font-black border border-purple-500/30">{drivers.length} سائق مسجل</span>
