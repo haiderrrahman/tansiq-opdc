@@ -99,7 +99,7 @@ function SouthernContent() {
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
                 {['stationery', 'forms', 'instructions_circulars'].includes(activeTab) && canViewTab(`southern_${activeTab}`) && (
            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-               <BroadcastsComponent departmentName="متابعة الجنوبية وواسط" activeTab={activeTab} isAdmin={false} />
+               <BroadcastsComponent departmentName="شعبة متابعة الجنوبية وواسط" activeTab={activeTab} isAdmin={false} />
            </div>
         )}
             </div>
@@ -107,12 +107,12 @@ function SouthernContent() {
 
         {!unauthorizedTab && activeTab === 'incoming_mail' && canViewTab('southern_incoming_mail') && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-                <BranchMailSystem departmentName="متابعة الجنوبية وواسط" mode="incoming" theme={theme} />
+                <BranchMailSystem departmentName="شعبة متابعة الجنوبية وواسط" mode="incoming" theme={theme} />
             </div>
         )}
         {!unauthorizedTab && activeTab === 'outgoing_mail' && canViewTab('southern_outgoing_mail') && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-                <BranchMailSystem departmentName="متابعة الجنوبية وواسط" mode="outgoing" theme={theme} />
+                <BranchMailSystem departmentName="شعبة متابعة الجنوبية وواسط" mode="outgoing" theme={theme} />
             </div>
         )}
       </div>

@@ -99,7 +99,7 @@ function MiddleEuphratesContent() {
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
                 {['stationery', 'forms', 'instructions_circulars'].includes(activeTab) && canViewTab(`middle_euphrates_${activeTab}`) && (
            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-               <BroadcastsComponent departmentName="متابعة الفرات الاوسط" activeTab={activeTab} isAdmin={false} />
+               <BroadcastsComponent departmentName="شعبة متابعة الفرات الاوسط" activeTab={activeTab} isAdmin={false} />
            </div>
         )}
             </div>
@@ -107,12 +107,12 @@ function MiddleEuphratesContent() {
 
         {!unauthorizedTab && activeTab === 'incoming_mail' && canViewTab('middle_euphrates_incoming_mail') && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-                <BranchMailSystem departmentName="متابعة الفرات الاوسط" mode="incoming" theme={theme} />
+                <BranchMailSystem departmentName="شعبة متابعة الفرات الاوسط" mode="incoming" theme={theme} />
             </div>
         )}
         {!unauthorizedTab && activeTab === 'outgoing_mail' && canViewTab('middle_euphrates_outgoing_mail') && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-                <BranchMailSystem departmentName="متابعة الفرات الاوسط" mode="outgoing" theme={theme} />
+                <BranchMailSystem departmentName="شعبة متابعة الفرات الاوسط" mode="outgoing" theme={theme} />
             </div>
         )}
       </div>

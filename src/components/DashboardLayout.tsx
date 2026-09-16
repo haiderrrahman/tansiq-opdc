@@ -16,12 +16,12 @@ import { BRANCH_REPORTS, CATEGORY_TITLES } from '@/lib/branchReports';
 const getDeptRoute = (dept: string) => {
     switch(dept) {
         case 'شعبة المتابعة اللوجستية': return '/departments/logistics';
-        case 'المتابعة المركزية': return '/departments/central';
-        case 'متابعة الغربية وكركوك': return '/departments/western';
-        case 'متابعة الفرات الاوسط': return '/departments/middle-euphrates';
-        case 'متابعة الجنوبية وواسط': return '/departments/southern';
+        case 'شعبة المتابعة المركزية': return '/departments/central';
+        case 'شعبة متابعة الغربية وكركوك': return '/departments/western';
+        case 'شعبة متابعة الفرات الاوسط': return '/departments/middle-euphrates';
+        case 'شعبة متابعة الجنوبية وواسط': return '/departments/southern';
         case 'شعبة متابعة النقل الأهلي': return '/departments/private-transport';
-        case 'متابعة الحوضيات': return '/departments/tankers';
+        case 'شعبة متابعة الحوضيات': return '/departments/tankers';
         case 'وحدة تقييم الأداء': return '/departments/performance';
         default: return '/';
     }
@@ -154,16 +154,16 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             const allMail = snap.docs.map(d => ({ id: d.id, ...d.data() }));
             const userDepts: string[] = [];
             if (currentRole === 'admin' || profile?.uid === 'master') {
-                userDepts.push('شعبة المتابعة اللوجستية', 'المتابعة المركزية', 'متابعة الغربية وكركوك', 'متابعة الفرات الاوسط', 'متابعة الجنوبية وواسط', 'شعبة متابعة النقل الأهلي', 'متابعة الحوضيات', 'وحدة تقييم الأداء');
+                userDepts.push('شعبة المتابعة اللوجستية', 'شعبة المتابعة المركزية', 'شعبة متابعة الغربية وكركوك', 'شعبة متابعة الفرات الاوسط', 'شعبة متابعة الجنوبية وواسط', 'شعبة متابعة النقل الأهلي', 'شعبة متابعة الحوضيات', 'وحدة تقييم الأداء');
             } else {
                 const perms = dbUserData?.permissions || profile?.permissions || {};
                 if (perms['archive']) userDepts.push('شعبة المتابعة اللوجستية');
-                if (perms['central_follow_up']) userDepts.push('المتابعة المركزية');
-                if (perms['western_follow_up']) userDepts.push('متابعة الغربية وكركوك');
-                if (perms['middle_euphrates_follow_up']) userDepts.push('متابعة الفرات الاوسط');
-                if (perms['southern_follow_up']) userDepts.push('متابعة الجنوبية وواسط');
+                if (perms['central_follow_up']) userDepts.push('شعبة المتابعة المركزية');
+                if (perms['western_follow_up']) userDepts.push('شعبة متابعة الغربية وكركوك');
+                if (perms['middle_euphrates_follow_up']) userDepts.push('شعبة متابعة الفرات الاوسط');
+                if (perms['southern_follow_up']) userDepts.push('شعبة متابعة الجنوبية وواسط');
                 if (perms['private_transport']) userDepts.push('شعبة متابعة النقل الأهلي');
-                if (perms['tankers_follow_up']) userDepts.push('متابعة الحوضيات');
+                if (perms['tankers_follow_up']) userDepts.push('شعبة متابعة الحوضيات');
                 if (perms['performance_spss']) userDepts.push('وحدة تقييم الأداء');
             }
 
@@ -372,7 +372,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               {/* القوائم الجانبية للشعب الإقليمية */}
               {(isSouthern || isMiddleEuphrates || isCentral || isWestern) && (() => {
                  const divisionConfig = isSouthern
-                   ? { path: '/departments/southern', title: 'متابعة الجنوبية وواسط', permission: 'southern_follow_up', color: 'text-emerald-700 border-slate-200 dark:text-emerald-400 dark:border-slate-800' }
+                   ? { path: '/departments/southern', title: 'شعبة متابعة الجنوبية وواسط', permission: 'southern_follow_up', color: 'text-emerald-700 border-slate-200 dark:text-emerald-400 dark:border-slate-800' }
                    : isMiddleEuphrates
                    ? { path: '/departments/middle-euphrates', title: 'متابعة الفرات الأوسط', permission: 'middle_euphrates_follow_up', color: 'text-teal-700 border-slate-200 dark:text-teal-400 dark:border-slate-800' }
                    : isCentral
