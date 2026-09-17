@@ -845,6 +845,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                 if (newStatus === 'نعم') {
                     updates.actionTakenBy = displayFullName;
                     updates.actionTakenDate = new Date().toLocaleString('ar-IQ', { timeZone: 'Asia/Baghdad' });
+                    updates.actionTakenTimestamp = Date.now();
                 } else {
                     updates.actionTakenBy = '';
                     updates.actionTakenDate = '';
@@ -1171,7 +1172,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                                         const canvasEl = document.createElement("canvas");
                                         const ctx = canvasEl.getContext("2d");
                                         const img = new Image();
-                                        img.onload = () => {
+                                        img.onload = async () => {
                                             canvasEl.width = img.width + 40;
                                             canvasEl.height = img.height + 40;
                                             if (ctx) {
@@ -1238,14 +1239,17 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                                     ))
                                 )}
                             </div>
-                            {!viewNotes.chatClosed ? (
+                            {!(viewNotes.chatClosed || (viewNotes.actionTaken === 'نعم' && viewNotes.actionTakenTimestamp && (Date.now() - viewNotes.actionTakenTimestamp > 24 * 60 * 60 * 1000))) ? (
                                 <div className="p-4 border-t border-slate-200/50 dark:border-slate-700/50 bg-white/50 dark:bg-[#0a0f1c]/50 flex gap-2">
                                     <input value={replyText} onChange={(e) => setReplyText(e.target.value)} placeholder="اكتب ردك هنا..." className="flex-1 h-12 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-4 text-sm font-bold focus:outline-none" onKeyDown={(e) => e.key === 'Enter' && handleReply()} />
                                     <button onClick={handleReply} className="px-6 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-sm flex justify-center items-center gap-2 shadow-lg shadow-indigo-500/30 transition-all"><Send className="w-4 h-4"/></button>
                                 </div>
                             ) : (
-                                <div className="p-4 border-t border-slate-200/50 dark:border-slate-700/50 bg-white/50 dark:bg-[#0a0f1c]/50 text-center">
-                                    <p className="text-sm font-bold text-rose-500">تم إغلاق المحادثة</p>
+                                <div className="p-4 border-t border-slate-200/50 dark:border-slate-700/50 bg-slate-50 dark:bg-slate-800 text-center">
+                                    <p className="text-xs font-bold text-slate-500 flex items-center justify-center gap-2">
+                                        <CheckCircle className="w-4 h-4 text-emerald-500" />
+                                        {(viewNotes.actionTaken === 'نعم' && viewNotes.actionTakenTimestamp && (Date.now() - viewNotes.actionTakenTimestamp > 24 * 60 * 60 * 1000)) ? 'تم الاجراء ولا يحتاج للمتابعة والمحادثة' : 'تم إغلاق المحادثة'}
+                                    </p>
                                 </div>
                             )}
                         </div>

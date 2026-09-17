@@ -106,6 +106,8 @@ export default function TrackInquiryPage({ params }: { params: { id: string } })
     }
 
     const isComplete = inquiry.actionTaken === 'نعم';
+    const isAutoClosed = isComplete && inquiry.actionTakenTimestamp && (Date.now() - inquiry.actionTakenTimestamp > 24 * 60 * 60 * 1000);
+    const isEffectivelyClosed = inquiry.chatClosed || isAutoClosed;
 
     return (
         <div className={`min-h-screen ${theme === 'dark' ? 'dark bg-[#0f172a]' : 'bg-slate-50'} flex flex-col font-sans`} dir="rtl">
@@ -182,7 +184,7 @@ export default function TrackInquiryPage({ params }: { params: { id: string } })
                     </div>
 
                     {/* Input Area */}
-                    {!inquiry.chatClosed ? (
+                    {!isEffectivelyClosed ? (
                         <div className="p-4 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 z-10">
                             <form onSubmit={handleAddNote} className="space-y-4">
                                 {!isComplete && (
@@ -213,8 +215,11 @@ export default function TrackInquiryPage({ params }: { params: { id: string } })
                             </form>
                         </div>
                     ) : (
-                        <div className="p-4 bg-rose-50 dark:bg-rose-900/10 border-t border-rose-200 dark:border-rose-900/30 z-10 text-center">
-                            <p className="text-sm font-bold text-rose-500">تم إغلاق المحادثة بواسطة الموظف. لا يمكنك إضافة المزيد من الملاحظات.</p>
+                        <div className="p-4 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-200 dark:border-slate-700 text-center z-10">
+                            <p className="text-xs font-bold text-slate-500 flex items-center justify-center gap-2">
+                                <CheckCircle className="w-5 h-5 text-emerald-500" />
+                                {isAutoClosed ? 'تم الاجراء ولا يحتاج للمتابعة والمحادثة' : 'تم إغلاق المحادثة بواسطة الموظف.'}
+                            </p>
                         </div>
                     )}
 
