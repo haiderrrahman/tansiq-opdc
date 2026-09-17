@@ -12,7 +12,6 @@ import { db, storage } from '@/lib/firebase';
 import { collection, addDoc, onSnapshot, query, orderBy, deleteDoc, doc, updateDoc, serverTimestamp, where, arrayUnion } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { Cpu, BookOpen, Megaphone, PenTool, Mail, ClipboardList, Plus, X, Search, Clock, FileText, Trash2, Send, Eye, Download, CheckCircle, QrCode, MessageSquare, User } from 'lucide-react';
-import imageCompression from 'browser-image-compression';
 import { AnimatePresence } from 'motion/react';
 import Link from 'next/link';
 import jsPDF from 'jspdf';
@@ -22,6 +21,33 @@ import { QRCodeSVG } from 'qrcode.react';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 const formatDateSafe = (date: any) => { if (!date) return '-'; const d = date.toDate ? date.toDate() : new Date(date); return isNaN(d.getTime()) ? '-' : d.toLocaleString('ar-IQ'); };
+
+const compressImage = async (file: File, maxWidth = 1024, maxHeight = 1024, quality = 0.7): Promise<File> => {
+    return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.readAsDataURL(file);
+        reader.onload = (event) => {
+            const img = new Image();
+            img.src = event.target?.result as string;
+            img.onload = () => {
+                const canvas = document.createElement('canvas');
+                let width = img.width;
+                let height = img.height;
+                if (width > height) { if (width > maxWidth) { height *= maxWidth / width; width = maxWidth; } }
+                else { if (height > maxHeight) { width *= maxHeight / height; height = maxHeight; } }
+                canvas.width = width;
+                canvas.height = height;
+                const ctx = canvas.getContext('2d');
+                ctx?.drawImage(img, 0, 0, width, height);
+                canvas.toBlob((blob) => {
+                    resolve(blob ? new File([blob], file.name, { type: 'image/jpeg' }) : file);
+                }, 'image/jpeg', quality);
+            };
+            img.onerror = () => resolve(file);
+        };
+        reader.onerror = () => resolve(file);
+    });
+};
 
 function AdminContent() {
   const { user, profile, loading } = useAuth() as any;
@@ -95,8 +121,6 @@ function AdminContent() {
      const perms = dbUserData?.permissions || profile?.permissions || {};
      return perms[module] === 'edit';
   };
-
-  const canDelete = currentRole === 'admin' || profile?.uid === 'master';
 
   const canForward = isDeptManager || currentRole === 'admin' || profile?.uid === 'master';
 
@@ -192,12 +216,11 @@ function AdminContent() {
       try {
           const form = e.currentTarget;
           let imageUrl = '';
-          const imageFile = (form.elements.namedItem('visitorIdImage') as HTMLInputElement)?.files?.[0];
-          if (imageFile) {
-              const options = { maxSizeMB: 0.3, maxWidthOrHeight: 1200, useWebWorker: true };
-              const compressedFile = await imageCompression(imageFile, options);
-              const fileRef = ref(storage, `inquiries_ids/${Date.now()}_${compressedFile.name}`);
-              await uploadBytes(fileRef, compressedFile);
+          const rawFile = (form.elements.namedItem('visitorIdImage') as HTMLInputElement)?.files?.[0];
+          if (rawFile) {
+              const imageFile = await compressImage(rawFile);
+              const fileRef = ref(storage, `inquiries_ids/${Date.now()}_${imageFile.name}`);
+              await uploadBytes(fileRef, imageFile);
               imageUrl = await getDownloadURL(fileRef);
           }
           const baghdadTime = new Date().toLocaleString('ar-IQ', { timeZone: 'Asia/Baghdad' });
@@ -436,7 +459,6 @@ function AdminContent() {
                     onDelete={(id: string) => handleDelete('admin_inquiries', id)} 
                     displayFullName={displayFullName}
                     resolveUserName={resolveUserName}
-                    canDelete={canDelete}
                 />
             )}
 
@@ -735,7 +757,7 @@ function AdminContent() {
   );
 }
 
-function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolveUserName, canDelete = false }: { inquiries: any[], onAdd: () => void, onDelete: (id: string) => void, displayFullName: string, resolveUserName: (s: string) => string, canDelete?: boolean }) {
+function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolveUserName }: { inquiries: any[], onAdd: () => void, onDelete: (id: string) => void, displayFullName: string, resolveUserName: (s: string) => string }) {
     const [filterType, setFilterType] = useState<'all' | 'daily' | 'weekly' | 'monthly' | 'custom'>('all');
     const [statusFilter, setStatusFilter] = useState<'all' | 'نعم' | 'لا'>('all');
     const [startDate, setStartDate] = useState('');
@@ -799,12 +821,11 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
             const newStatus = form.elements.namedItem('actionTakenInput').value;
             
             let imageUrl = editInquiry.visitorIdImage || '';
-            const imageFile = (form.elements.namedItem('visitorIdImage') as HTMLInputElement)?.files?.[0];
-            if (imageFile) {
-                const options = { maxSizeMB: 0.3, maxWidthOrHeight: 1200, useWebWorker: true };
-                const compressedFile = await imageCompression(imageFile, options);
-                const fileRef = ref(storage, `inquiries_ids/${Date.now()}_${compressedFile.name}`);
-                await uploadBytes(fileRef, compressedFile);
+            const rawFile = (form.elements.namedItem('visitorIdImage') as HTMLInputElement)?.files?.[0];
+            if (rawFile) {
+                const imageFile = await compressImage(rawFile);
+                const fileRef = ref(storage, `inquiries_ids/${Date.now()}_${imageFile.name}`);
+                await uploadBytes(fileRef, imageFile);
                 imageUrl = await getDownloadURL(fileRef);
             }
 
@@ -937,16 +958,16 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
             </div>
 
             <div id="inquiries-table-container" className="overflow-x-auto custom-scrollbar bg-white dark:bg-[#0a0f1c] rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl p-4">
-                <div className="text-center mb-6 hidden print:block" style={{ display: isExporting ? 'block' : 'none' }}>
-                    <p className="text-sm font-bold text-slate-800 dark:text-white leading-relaxed">
-                        وزارة النفط / شركة توزيع المنتجات النفطية<br/>
-                        قسم التنسيق والمتابعة المركزي<br/>
-                        سجل بالمراجعين في الاستعلامات<br/>
-                        تاريخ ({new Date().toLocaleDateString('ar-IQ')})
+                <div className="text-center mb-4 hidden print:block" style={{ display: isExporting ? 'block' : 'none' }}>
+                    <h2 className="text-xl font-black text-slate-800 dark:text-white">جدول الاستعلامات والمراجعين</h2>
+                    <p className="text-sm font-bold text-slate-500 mb-2">وزارة النفط - شركة توزيع المنتجات النفطية</p>
+                    <p className="text-sm font-bold text-indigo-500">
+                        {filterType === 'all' ? 'جميع السجلات' : filterType === 'daily' ? 'سجلات اليوم' : filterType === 'weekly' ? 'سجلات الأسبوع' : filterType === 'monthly' ? 'سجلات الشهر' : `من ${startDate} إلى ${endDate}`}
+                        {statusFilter === 'نعم' ? ' (تم الإجراء)' : statusFilter === 'لا' ? ' (لم يتم الإجراء)' : ''}
                     </p>
                 </div>
                 <table className="w-full text-right text-sm block lg:table">
-                <thead className="hidden lg:table-header-group bg-slate-50/80 dark:bg-slate-800/80 text-indigo-700 dark:text-indigo-400"><tr><th className="p-4 font-black">الاسم</th><th className="p-4 font-black">رقم الهوية</th><th className="p-4 font-black">رقم الهاتف</th><th className="p-4 font-black">الجهة</th><th className="p-4 font-black">الهدف من المراجعة</th><th className="p-4 font-black">تاريخ المراجعة</th><th className="p-4 font-black">المدخل</th><th className="p-4 font-black">الإجراء</th><th className="p-4 font-black lg:max-w-[150px]">ملاحظات</th>{!isExporting && <th className="p-4 font-black text-center" data-html2canvas-ignore="true">إدارة</th>}</tr></thead>
+                <thead className="hidden lg:table-header-group bg-slate-50/80 dark:bg-slate-800/80 text-indigo-700 dark:text-indigo-400"><tr><th className="p-4 font-black">الاسم</th><th className="p-4 font-black">رقم الهوية</th><th className="p-4 font-black" data-html2canvas-ignore="true">صورة الهوية</th><th className="p-4 font-black">رقم الهاتف</th><th className="p-4 font-black">الجهة</th><th className="p-4 font-black">الهدف من المراجعة</th><th className="p-4 font-black">تاريخ المراجعة</th><th className="p-4 font-black">المدخل</th><th className="p-4 font-black">الإجراء</th><th className="p-4 font-black lg:max-w-[150px]">ملاحظات</th>{!isExporting && <th className="p-4 font-black text-center" data-html2canvas-ignore="true">إدارة</th>}</tr></thead>
                 <tbody className="block lg:table-row-group text-slate-600 dark:text-slate-200 font-bold divide-y divide-slate-200 dark:divide-slate-700/50">
                     {filteredInquiries.length === 0 ? (
                         <tr className="block lg:table-row"><td colSpan={10} className="block lg:table-cell p-8 text-center text-slate-400">لا توجد سجلات مطابقة.</td></tr>
@@ -958,14 +979,11 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                             </td>
                             <td className="block lg:table-cell p-3 lg:p-4 border-b border-slate-100 dark:border-slate-800 lg:border-none">
                                 <span className="lg:hidden font-black text-indigo-500 block mb-1">رقم الهوية:</span>
-                                <div className="flex items-center gap-2 lg:justify-start justify-end">
-                                    {m.visitorId ? <span className="text-xs text-slate-600 dark:text-slate-300 font-mono" dir="ltr">{m.visitorId}</span> : '-'}
-                                    {m.visitorIdImage && (
-                                        <a href={m.visitorIdImage} target="_blank" rel="noreferrer" data-html2canvas-ignore="true" className="p-1 bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 rounded hover:bg-indigo-200 dark:hover:bg-indigo-800/50 transition-colors" title="عرض الهوية المرفقة">
-                                            <Eye className="w-4 h-4"/>
-                                        </a>
-                                    )}
-                                </div>
+                                {m.visitorId ? <div className="text-xs text-slate-600 dark:text-slate-300 font-mono" dir="ltr">{m.visitorId}</div> : '-'}
+                            </td>
+                            <td className="block lg:table-cell p-3 lg:p-4 border-b border-slate-100 dark:border-slate-800 lg:border-none" data-html2canvas-ignore="true">
+                                <span className="lg:hidden font-black text-indigo-500 block mb-1">صورة الهوية:</span>
+                                {m.visitorIdImage ? <a href={m.visitorIdImage} target="_blank" rel="noreferrer" className="text-xs text-indigo-500 hover:underline flex items-center lg:justify-start justify-end gap-1"><Eye className="w-3 h-3"/> عرض</a> : '-'}
                             </td>
                             <td className="block lg:table-cell p-3 lg:p-4 border-b border-slate-100 dark:border-slate-800 lg:border-none">
                                 <span className="lg:hidden font-black text-indigo-500 block mb-1">رقم الهاتف:</span>
@@ -1009,8 +1027,8 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                                         <MessageSquare className="w-4 h-4"/>
                                         {m.hasUnreadNotes && <span className="absolute -top-1 -right-1 flex h-3 w-3"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span><span className="relative inline-flex rounded-full h-3 w-3 bg-rose-500"></span></span>}
                                     </button>
-                                    <button onClick={() => setEditInquiry(m)} className="p-2 bg-teal-500/20 text-teal-500 rounded-xl hover:bg-teal-600 hover:text-white" title="تعديل"><PenTool className="w-4 h-4"/></button>
-                                    {canDelete && <button onClick={() => onDelete(m.id)} className="p-2 bg-rose-500/20 text-rose-400 rounded-xl hover:bg-rose-600 hover:text-white" title="حذف"><Trash2 className="w-4 h-4"/></button>}
+                                    {m.actionTaken === 'لا' && <button onClick={() => setEditInquiry(m)} className="p-2 bg-teal-500/20 text-teal-500 rounded-xl hover:bg-teal-600 hover:text-white" title="تعديل"><PenTool className="w-4 h-4"/></button>}
+                                    <button onClick={() => onDelete(m.id)} className="p-2 bg-rose-500/20 text-rose-400 rounded-xl hover:bg-rose-600 hover:text-white" title="حذف"><Trash2 className="w-4 h-4"/></button>
                                 </div>
                             </td>}
                         </tr>
@@ -1022,9 +1040,13 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
             {/* Hidden Print Container */}
             <div id="print-table-container" className="hidden fixed top-0 left-0 w-[1200px] z-[-50] bg-white text-black p-8" dir="rtl" style={{ fontFamily: "Arial, sans-serif" }}>
                 <div className="text-center mb-6 border-b-2 border-black pb-4">
-                    <h2 className="text-2xl font-bold mb-2">سجل متابعة الاستعلامات</h2>
-                    <p className="text-lg mb-2">وزارة النفط - شركة توزيع المنتجات النفطية</p>
-                    <p className="text-md font-bold">
+                    <h2 className="text-xl font-bold mb-1">وزارة النفط / شركة توزيع المنتجات النفطية</h2>
+                    <h3 className="text-lg font-bold mb-1">قسم التنسيق والمتابعة المركزي</h3>
+                    <h3 className="text-lg font-bold mb-1">سجل بالمراجعين في الاستعلامات</h3>
+                    <p className="text-md font-bold mt-2">
+                        تاريخ ({new Date().toLocaleDateString('ar-IQ')})
+                    </p>
+                    <p className="text-md font-bold mt-1">
                         للفترة: {filterType === 'all' ? 'جميع السجلات' : filterType === 'daily' ? 'سجلات اليوم' : filterType === 'weekly' ? 'سجلات الأسبوع' : filterType === 'monthly' ? 'سجلات الشهر' : `من ${startDate} إلى ${endDate}`}
                         {statusFilter === 'نعم' ? ' (تم الإجراء)' : statusFilter === 'لا' ? ' (لم يتم الإجراء)' : ''}
                     </p>
@@ -1074,13 +1096,6 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                        </select>
                        <input name="visitorId" defaultValue={editInquiry.visitorId || ''} placeholder="رقم الهوية (اختياري)" className="flex-1 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" />
                    </div>
-                   <div className="mb-4">
-                       <label className="block text-xs font-bold text-slate-500 mb-1">صورة الهوية (اختياري)</label>
-                       {editInquiry.visitorIdImage && (
-                           <a href={editInquiry.visitorIdImage} target="_blank" rel="noreferrer" className="text-xs text-indigo-500 underline mb-2 inline-block">عرض الصورة الحالية</a>
-                       )}
-                       <input type="file" name="visitorIdImage" accept="image/*" capture="environment" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-black file:bg-teal-50 file:text-teal-700 hover:file:bg-teal-100" />
-                   </div>
                    <input name="visitorPhone" required type="tel" defaultValue={editInquiry.visitorPhone} placeholder="رقم الهاتف" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" dir="ltr" />
                    <select name="destination" required defaultValue={editInquiry.destination} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 cursor-pointer">
                       <option value="هيأة الشؤون القانونية">هيأة الشؤون القانونية</option>
@@ -1102,21 +1117,32 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                    <textarea name="purpose" required defaultValue={editInquiry.purpose} placeholder="الهدف من المراجعة" className="w-full h-20 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 resize-none" />
                    <textarea name="notes" defaultValue={editInquiry.notes} placeholder="ملاحظات (اختياري)" className="w-full h-20 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 resize-none" />
                    
-                    {editInquiry.actionTaken !== 'نعم' && (
-                        <>
-                            <label className="block text-sm font-black text-slate-800 dark:text-white mb-2">تحديث حالة الإجراء:</label>
-                            <div className="flex gap-6 mb-4 bg-slate-50 dark:bg-slate-800 p-4 rounded-xl border border-slate-200 dark:border-slate-700">
-                                <label className="flex items-center gap-2 cursor-pointer">
-                                    <input type="radio" name="actionTakenInput" value="نعم" defaultChecked={editInquiry.actionTaken === 'نعم'} className="w-5 h-5 text-indigo-600 focus:ring-indigo-500 border-gray-300" />
-                                    <span className="text-sm font-bold text-slate-700 dark:text-slate-300">تم الإجراء</span>
-                                </label>
-                                <label className="flex items-center gap-2 cursor-pointer">
-                                    <input type="radio" name="actionTakenInput" value="لا" defaultChecked={editInquiry.actionTaken === 'لا'} className="w-5 h-5 text-indigo-600 focus:ring-indigo-500 border-gray-300" />
-                                    <span className="text-sm font-bold text-slate-700 dark:text-slate-300">قيد الإجراء</span>
-                                </label>
-                            </div>
-                        </>
-                    )}
+                   <div className="mb-4">
+                       <label className="block text-xs font-bold text-slate-500 mb-1">صورة الهوية (اختياري)</label>
+                       {editInquiry.visitorIdImage && (
+                           <a href={editInquiry.visitorIdImage} target="_blank" rel="noreferrer" className="text-xs text-indigo-500 hover:underline mb-2 flex items-center gap-1"><Eye className="w-3 h-3"/> عرض الصورة الحالية</a>
+                       )}
+                       <input type="file" name="visitorIdImage" accept="image/*" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-black file:bg-teal-50 file:text-teal-700 hover:file:bg-teal-100" />
+                   </div>
+                   
+                   {editInquiry.actionTaken !== 'نعم' && (
+                       <>
+                           <label className="block text-sm font-black text-slate-800 dark:text-white mb-2">تحديث حالة الإجراء:</label>
+                           <div className="flex gap-6 mb-4 bg-slate-50 dark:bg-slate-800 p-4 rounded-xl border border-slate-200 dark:border-slate-700">
+                               <label className="flex items-center gap-2 cursor-pointer">
+                                   <input type="radio" name="actionTakenInput" value="نعم" defaultChecked={editInquiry.actionTaken === 'نعم'} className="w-5 h-5 text-indigo-600 focus:ring-indigo-500 border-gray-300" />
+                                   <span className="text-sm font-bold text-slate-700 dark:text-slate-300">تم الإجراء</span>
+                               </label>
+                               <label className="flex items-center gap-2 cursor-pointer">
+                                   <input type="radio" name="actionTakenInput" value="لا" defaultChecked={editInquiry.actionTaken === 'لا'} className="w-5 h-5 text-indigo-600 focus:ring-indigo-500 border-gray-300" />
+                                   <span className="text-sm font-bold text-slate-700 dark:text-slate-300">قيد الإجراء</span>
+                               </label>
+                           </div>
+                       </>
+                   )}
+                   {editInquiry.actionTaken === 'نعم' && (
+                       <input type="hidden" name="actionTakenInput" value="نعم" />
+                   )}
                    {isUploadingEdit && <p className="text-sm font-bold text-teal-500 mt-2">جاري التعديل ورفع البيانات...</p>}
                 </BasicModal>
             )}
