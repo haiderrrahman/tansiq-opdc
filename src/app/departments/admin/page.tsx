@@ -34,6 +34,7 @@ function AdminContent() {
   const [mail, setMail] = useState<any[]>([]);
   const [inquiries, setInquiries] = useState<any[]>([]);
   const [forms, setForms] = useState<any[]>([]);
+  const [usersMap, setUsersMap] = useState<Record<string, string>>({});
 
   const [showInstForm, setShowInstForm] = useState(false);
   const [showCircForm, setShowCircForm] = useState(false);
@@ -53,11 +54,33 @@ function AdminContent() {
     const unsub = onSnapshot(doc(db, 'users_login', user.uid), (snap) => {
       if (snap.exists()) setDbUserData(snap.data());
     });
-    return () => unsub();
+    
+    // Fetch all users to map usernames/uids to real names
+    const unsubUsers = onSnapshot(collection(db, 'users_login'), (snap) => {
+        const map: Record<string, string> = {};
+        snap.forEach(d => {
+            const data = d.data();
+            if (data.name) {
+                if (data.username) map[data.username] = data.name;
+                map[d.id] = data.name;
+                if (data.email) map[data.email] = data.name;
+            }
+        });
+        setUsersMap(map);
+    });
+
+    return () => { unsub(); unsubUsers(); };
   }, [user?.uid]);
+
+  const resolveUserName = (savedName: string) => {
+      if (!savedName) return '-';
+      // If the saved string matches a key in usersMap (like username or uid), return the real name
+      return usersMap[savedName] || savedName;
+  };
 
   const currentRole = dbUserData?.role || profile?.role || user?.role;
   const isDeptManager = ['department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole);
+  const displayFullName = dbUserData?.name || profile?.name || user?.displayName || user?.name || 'مستخدم';
   const canTrackMail = isDeptManager || currentRole === 'admin' || profile?.uid === 'master';
 
   const canView = (module: string) => {
@@ -188,7 +211,7 @@ function AdminContent() {
               actionTakenBy: '',
               actionTakenDate: '',
               notes: (form.elements.namedItem('notes') as HTMLTextAreaElement)?.value || '',
-              createdBy: user?.displayName || 'موظف الاستعلامات',
+              createdBy: displayFullName,
               hasUnreadNotes: false,
               chatClosed: false,
               timestamp: serverTimestamp()
@@ -406,6 +429,8 @@ function AdminContent() {
                     inquiries={inquiries} 
                     onAdd={() => setShowInquiryForm(true)} 
                     onDelete={(id: string) => handleDelete('admin_inquiries', id)} 
+                    displayFullName={displayFullName}
+                    resolveUserName={resolveUserName}
                 />
             )}
 
@@ -704,7 +729,7 @@ function AdminContent() {
   );
 }
 
-function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], onAdd: () => void, onDelete: (id: string) => void }) {
+function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolveUserName }: { inquiries: any[], onAdd: () => void, onDelete: (id: string) => void, displayFullName: string, resolveUserName: (s: string) => string }) {
     const [filterType, setFilterType] = useState<'all' | 'daily' | 'weekly' | 'monthly' | 'custom'>('all');
     const [statusFilter, setStatusFilter] = useState<'all' | 'نعم' | 'لا'>('all');
     const [startDate, setStartDate] = useState('');
@@ -789,7 +814,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
             if (newStatus !== editInquiry.actionTaken) {
                 updates.actionTaken = newStatus;
                 if (newStatus === 'نعم') {
-                    updates.actionTakenBy = 'موظف الاستعلامات (الإدارة)';
+                    updates.actionTakenBy = displayFullName;
                     updates.actionTakenDate = new Date().toLocaleString('ar-IQ', { timeZone: 'Asia/Baghdad' });
                 } else {
                     updates.actionTakenBy = '';
@@ -945,13 +970,13 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
                             </td>
                             <td className="block lg:table-cell p-3 lg:p-4 border-b border-slate-100 dark:border-slate-800 lg:border-none">
                                 <span className="lg:hidden font-black text-indigo-500 block mb-1">المدخل:</span>
-                                {m.createdBy ? <div className="text-xs text-indigo-600 dark:text-indigo-400 flex items-center lg:justify-start justify-end gap-1"><User className="w-3 h-3"/> {m.createdBy}</div> : '-'}
+                                {m.createdBy ? <div className="text-xs text-indigo-600 dark:text-indigo-400 flex items-center lg:justify-start justify-end gap-1"><User className="w-3 h-3"/> {resolveUserName(m.createdBy)}</div> : '-'}
                             </td>
                             <td className="block lg:table-cell p-3 lg:p-4 border-b border-slate-100 dark:border-slate-800 lg:border-none">
                                 <span className="lg:hidden font-black text-indigo-500 block mb-2">الإجراء:</span>
                                 <span className={`px-2 py-1 rounded-md text-[10px] ${m.actionTaken === 'نعم' ? 'bg-emerald-500/20 text-emerald-500' : 'bg-rose-500/20 text-rose-500'}`}>{m.actionTaken}</span>
                                 {m.actionTaken === 'نعم' && m.actionTakenBy && (
-                                    <div className="text-[10px] text-slate-500 mt-2 lg:mt-1 font-bold">بواسطة: {m.actionTakenBy}</div>
+                                    <div className="text-[10px] text-slate-500 mt-2 lg:mt-1 font-bold">بواسطة: {resolveUserName(m.actionTakenBy)}</div>
                                 )}
                                 {m.actionTaken === 'نعم' && m.actionTakenDate && (
                                     <div className="text-[10px] text-indigo-500 mt-1 font-bold" dir="ltr">{m.actionTakenDate}</div>
@@ -1012,10 +1037,10 @@ function InquiriesTracker({ inquiries, onAdd, onDelete }: { inquiries: any[], on
                                 <td className="p-3 border border-black">{m.destination}{m.detailedDestination ? ` - ${m.detailedDestination}` : ''}</td>
                                 <td className="p-3 border border-black">{m.purpose || '-'}</td>
                                 <td className="p-3 border border-black" dir="ltr">{m.date}</td>
-                                <td className="p-3 border border-black">{m.createdBy || '-'}</td>
+                                <td className="p-3 border border-black">{resolveUserName(m.createdBy)}</td>
                                 <td className="p-3 border border-black">
                                     {m.actionTaken}
-                                    {m.actionTaken === 'نعم' && m.actionTakenBy && ` (بواسطة: ${m.actionTakenBy})`}
+                                    {m.actionTaken === 'نعم' && m.actionTakenBy && ` (بواسطة: ${resolveUserName(m.actionTakenBy)})`}
                                 </td>
                                 <td className="p-3 border border-black">{m.notes || '-'}</td>
                             </tr>
