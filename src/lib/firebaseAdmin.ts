@@ -25,7 +25,7 @@ export function getAdminApp() {
         clientEmail,
         privateKey,
       }),
-      storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || "logsty.appspot.com",
+      storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || "logsty.firebasestorage.app",
     });
   }
   return getApps()[0];
