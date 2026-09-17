@@ -95,6 +95,8 @@ function AdminContent() {
      return perms[module] === 'edit';
   };
 
+  const canDelete = currentRole === 'admin' || profile?.uid === 'master';
+
   const canForward = isDeptManager || currentRole === 'admin' || profile?.uid === 'master';
 
   useEffect(() => { if (!loading && !user) router.push('/auth/login'); }, [user, loading, router]);
@@ -431,6 +433,7 @@ function AdminContent() {
                     onDelete={(id: string) => handleDelete('admin_inquiries', id)} 
                     displayFullName={displayFullName}
                     resolveUserName={resolveUserName}
+                    canDelete={canDelete}
                 />
             )}
 
@@ -729,7 +732,7 @@ function AdminContent() {
   );
 }
 
-function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolveUserName }: { inquiries: any[], onAdd: () => void, onDelete: (id: string) => void, displayFullName: string, resolveUserName: (s: string) => string }) {
+function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolveUserName, canDelete = false }: { inquiries: any[], onAdd: () => void, onDelete: (id: string) => void, displayFullName: string, resolveUserName: (s: string) => string, canDelete?: boolean }) {
     const [filterType, setFilterType] = useState<'all' | 'daily' | 'weekly' | 'monthly' | 'custom'>('all');
     const [statusFilter, setStatusFilter] = useState<'all' | 'نعم' | 'لا'>('all');
     const [startDate, setStartDate] = useState('');
@@ -1002,7 +1005,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                                         {m.hasUnreadNotes && <span className="absolute -top-1 -right-1 flex h-3 w-3"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span><span className="relative inline-flex rounded-full h-3 w-3 bg-rose-500"></span></span>}
                                     </button>
                                     <button onClick={() => setEditInquiry(m)} className="p-2 bg-teal-500/20 text-teal-500 rounded-xl hover:bg-teal-600 hover:text-white" title="تعديل"><PenTool className="w-4 h-4"/></button>
-                                    <button onClick={() => onDelete(m.id)} className="p-2 bg-rose-500/20 text-rose-400 rounded-xl hover:bg-rose-600 hover:text-white" title="حذف"><Trash2 className="w-4 h-4"/></button>
+                                    {canDelete && <button onClick={() => onDelete(m.id)} className="p-2 bg-rose-500/20 text-rose-400 rounded-xl hover:bg-rose-600 hover:text-white" title="حذف"><Trash2 className="w-4 h-4"/></button>}
                                 </div>
                             </td>}
                         </tr>
