@@ -22,7 +22,7 @@ import { QRCodeSVG } from 'qrcode.react';
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 const formatDateSafe = (date: any) => { if (!date) return '-'; const d = date.toDate ? date.toDate() : new Date(date); return isNaN(d.getTime()) ? '-' : d.toLocaleString('ar-IQ'); };
 
-const compressImageAsBase64 = async (file: File, maxWidth = 1024, maxHeight = 1024, quality = 0.7): Promise<string> => {
+const compressImageAsBase64 = async (file: File, maxWidth = 800, maxHeight = 800, quality = 0.5): Promise<string> => {
     return new Promise((resolve, reject) => {
         const timeoutId = setTimeout(() => reject(new Error("انتهى وقت معالجة الصورة")), 8000);
 
@@ -291,21 +291,7 @@ function AdminContent() {
           let imageUrl = '';
           const rawFile = (form.elements.namedItem('visitorIdImage') as HTMLInputElement)?.files?.[0];
           if (rawFile) {
-              const base64Image = await compressImageAsBase64(rawFile);
-              const path = `inquiries_ids/${Date.now()}.jpg`;
-              
-              const res = await fetch('/api/upload-image', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ base64: base64Image, path })
-              });
-              
-              if (!res.ok) {
-                  const errorData = await res.json();
-                  throw new Error(errorData.error || 'Failed to upload image via API');
-              }
-              const data = await res.json();
-              imageUrl = data.url;
+              imageUrl = await compressImageAsBase64(rawFile);
           }
           const baghdadTime = new Date().toLocaleString('ar-IQ', { timeZone: 'Asia/Baghdad' });
 
@@ -849,6 +835,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
     const [viewNotes, setViewNotes] = useState<any>(null);
     const [replyText, setReplyText] = useState('');
     const [editInquiry, setEditInquiry] = useState<any>(null);
+    const [viewImage, setViewImage] = useState<string | null>(null);
     const [isUploadingEdit, setIsUploadingEdit] = useState(false);
     const [destinationFilter, setDestinationFilter] = useState('all');
     const uniqueDestinations = Array.from(new Set(inquiries.map(item => item.destination))).filter(Boolean);
@@ -905,21 +892,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
             let imageUrl = editInquiry.visitorIdImage || '';
             const rawFile = (form.elements.namedItem('visitorIdImage') as HTMLInputElement)?.files?.[0];
             if (rawFile) {
-                const base64Image = await compressImageAsBase64(rawFile);
-                const path = `inquiries_ids/${Date.now()}.jpg`;
-                
-                const res = await fetch('/api/upload-image', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ base64: base64Image, path })
-                });
-                
-                if (!res.ok) {
-                    const errorData = await res.json();
-                    throw new Error(errorData.error || 'Failed to upload image via API');
-                }
-                const data = await res.json();
-                imageUrl = data.url;
+                imageUrl = await compressImageAsBase64(rawFile);
             }
 
             const updates: any = {
@@ -1080,7 +1053,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                             </td>
                             <td className="block lg:table-cell p-3 lg:p-4 border-b border-slate-100 dark:border-slate-800 lg:border-none" data-html2canvas-ignore="true">
                                 <span className="lg:hidden font-black text-indigo-500 block mb-1">صورة الهوية:</span>
-                                {m.visitorIdImage ? <a href={m.visitorIdImage} target="_blank" rel="noreferrer" className="text-xs text-indigo-500 hover:underline flex items-center lg:justify-start justify-end gap-1"><Eye className="w-3 h-3"/> عرض</a> : '-'}
+                                {m.visitorIdImage ? <button onClick={(e) => { e.preventDefault(); setViewImage(m.visitorIdImage); }} className="text-xs text-indigo-500 hover:underline flex items-center lg:justify-start justify-end gap-1"><Eye className="w-3 h-3"/> عرض</button> : '-'}
                             </td>
                             <td className="block lg:table-cell p-3 lg:p-4 border-b border-slate-100 dark:border-slate-800 lg:border-none">
                                 <span className="lg:hidden font-black text-indigo-500 block mb-1">رقم الهاتف:</span>
@@ -1219,7 +1192,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                    <div className="mb-4">
                        <label className="block text-xs font-bold text-slate-500 mb-1">صورة الهوية (اختياري)</label>
                        {editInquiry.visitorIdImage && (
-                           <a href={editInquiry.visitorIdImage} target="_blank" rel="noreferrer" className="text-xs text-indigo-500 hover:underline mb-2 flex items-center gap-1"><Eye className="w-3 h-3"/> عرض الصورة الحالية</a>
+                           <button onClick={(e) => { e.preventDefault(); setViewImage(editInquiry.visitorIdImage); }} className="text-xs text-indigo-500 hover:underline mb-2 flex items-center gap-1"><Eye className="w-3 h-3"/> عرض الصورة الحالية</button>
                        )}
                        <input type="file" name="visitorIdImage" accept="image/*" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-black file:bg-teal-50 file:text-teal-700 hover:file:bg-teal-100" />
                    </div>
@@ -1350,6 +1323,36 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                             )}
                         </div>
                     </div>
+                )}
+            </AnimatePresence>
+
+            {/* Image Viewer Modal */}
+            <AnimatePresence>
+                {viewImage && (
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4"
+                        onClick={() => setViewImage(null)}
+                    >
+                        <motion.div
+                            initial={{ scale: 0.95 }}
+                            animate={{ scale: 1 }}
+                            exit={{ scale: 0.95 }}
+                            className="relative max-w-4xl w-full max-h-[90vh] flex flex-col items-center justify-center"
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            <button
+                                onClick={() => setViewImage(null)}
+                                className="absolute -top-12 right-0 bg-white/10 hover:bg-white/20 text-white rounded-full p-2 backdrop-blur-sm transition-all"
+                            >
+                                <X className="w-6 h-6" />
+                            </button>
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={viewImage} alt="صورة الهوية" className="max-w-full max-h-[85vh] object-contain rounded-xl shadow-2xl" />
+                        </motion.div>
+                    </motion.div>
                 )}
             </AnimatePresence>
         </div>
