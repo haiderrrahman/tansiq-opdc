@@ -22,7 +22,7 @@ import { QRCodeSVG } from 'qrcode.react';
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 const formatDateSafe = (date: any) => { if (!date) return '-'; const d = date.toDate ? date.toDate() : new Date(date); return isNaN(d.getTime()) ? '-' : d.toLocaleString('ar-IQ'); };
 
-const compressImage = async (file: File, maxWidth = 1024, maxHeight = 1024, quality = 0.7): Promise<File> => {
+const compressImage = async (file: File, maxWidth = 1024, maxHeight = 1024, quality = 0.7): Promise<Blob | File> => {
     return new Promise((resolve) => {
         const reader = new FileReader();
         reader.readAsDataURL(file);
@@ -40,7 +40,7 @@ const compressImage = async (file: File, maxWidth = 1024, maxHeight = 1024, qual
                 const ctx = canvas.getContext('2d');
                 ctx?.drawImage(img, 0, 0, width, height);
                 canvas.toBlob((blob) => {
-                    resolve(blob ? new File([blob], file.name, { type: 'image/jpeg' }) : file);
+                    resolve(blob || file);
                 }, 'image/jpeg', quality);
             };
             img.onerror = () => resolve(file);
@@ -218,9 +218,9 @@ function AdminContent() {
           let imageUrl = '';
           const rawFile = (form.elements.namedItem('visitorIdImage') as HTMLInputElement)?.files?.[0];
           if (rawFile) {
-              const imageFile = await compressImage(rawFile);
-              const fileRef = ref(storage, `inquiries_ids/${Date.now()}_${imageFile.name}`);
-              await uploadBytes(fileRef, imageFile);
+              const compressedBlob = await compressImage(rawFile);
+              const fileRef = ref(storage, `inquiries_ids/${Date.now()}_${rawFile.name}`);
+              await uploadBytes(fileRef, compressedBlob);
               imageUrl = await getDownloadURL(fileRef);
           }
           const baghdadTime = new Date().toLocaleString('ar-IQ', { timeZone: 'Asia/Baghdad' });
@@ -823,9 +823,9 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
             let imageUrl = editInquiry.visitorIdImage || '';
             const rawFile = (form.elements.namedItem('visitorIdImage') as HTMLInputElement)?.files?.[0];
             if (rawFile) {
-                const imageFile = await compressImage(rawFile);
-                const fileRef = ref(storage, `inquiries_ids/${Date.now()}_${imageFile.name}`);
-                await uploadBytes(fileRef, imageFile);
+                const compressedBlob = await compressImage(rawFile);
+                const fileRef = ref(storage, `inquiries_ids/${Date.now()}_${rawFile.name}`);
+                await uploadBytes(fileRef, compressedBlob);
                 imageUrl = await getDownloadURL(fileRef);
             }
 
@@ -1055,6 +1055,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                     <thead className="bg-gray-100">
                         <tr>
                             <th className="p-3 border border-black font-bold">الاسم</th>
+                            <th className="p-3 border border-black font-bold">رقم الهوية</th>
                             <th className="p-3 border border-black font-bold">رقم الهاتف</th>
                             <th className="p-3 border border-black font-bold">الجهة</th>
                             <th className="p-3 border border-black font-bold">الهدف من المراجعة</th>
@@ -1070,6 +1071,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                         ) : filteredInquiries.map((m, i) => (
                             <tr key={m.id || i}>
                                 <td className="p-3 border border-black font-bold">{m.visitorName}</td>
+                                <td className="p-3 border border-black font-mono" dir="ltr">{m.visitorId || '-'}</td>
                                 <td className="p-3 border border-black font-mono" dir="ltr">{m.visitorPhone || '-'}</td>
                                 <td className="p-3 border border-black">{m.destination}{m.detailedDestination ? ` - ${m.detailedDestination}` : ''}</td>
                                 <td className="p-3 border border-black">{m.purpose || '-'}</td>
@@ -1178,6 +1180,23 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                                                 ctx.drawImage(img, 20, 20);
                                             }
                                             const pngFile = canvasEl.toDataURL("image/png");
+                                            
+                                            try {
+                                                const res = await fetch(pngFile);
+                                                const blob = await res.blob();
+                                                const file = new File([blob], `QR_${viewQR.visitorName}.png`, { type: 'image/png' });
+                                                
+                                                if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+                                                    await navigator.share({
+                                                        files: [file],
+                                                        title: 'مشاركة QR Code',
+                                                    });
+                                                    return;
+                                                }
+                                            } catch (err) {
+                                                console.error("Web Share API failed", err);
+                                            }
+                                            
                                             const downloadLink = document.createElement("a");
                                             downloadLink.download = `QR_${viewQR.visitorName}.png`;
                                             downloadLink.href = pngFile;
@@ -1185,8 +1204,8 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                                         };
                                         img.src = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svgData)));
                                     }
-                                }} className="w-full h-12 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-sm flex justify-center items-center gap-2 shadow-lg shadow-indigo-500/30 transition-all mt-4"><Download className="w-4 h-4"/> حفظ الصورة (للحاسوب والاستوديو)</button>
-                                <p className="text-[10px] text-slate-400 text-center">في حال استخدام الآيفون ولم يعمل الزر، يمكنك الضغط مطولاً على الصورة أعلاه لحفظها في الاستوديو.</p>
+                                }} className="w-full h-12 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-sm flex justify-center items-center gap-2 shadow-lg shadow-indigo-500/30 transition-all mt-4"><Download className="w-4 h-4"/> مشاركة / حفظ الصورة</button>
+                                <p className="text-[10px] text-slate-400 text-center">في حال استخدام الآيفون، سيتم فتح نافذة المشاركة لحفظ الصورة أو إرسالها.</p>
                             </div>
                         </div>
                     </div>
