@@ -49,6 +49,61 @@ const compressImage = async (file: File, maxWidth = 1024, maxHeight = 1024, qual
     });
 };
 
+function SmartInput({ name, placeholder, defaultValue, type = 'text', options = [], className, required = false, dir }: any) {
+    const [value, setValue] = useState(defaultValue || '');
+    const [showSuggestions, setShowSuggestions] = useState(false);
+    const [filteredOptions, setFilteredOptions] = useState<string[]>([]);
+    
+    useEffect(() => {
+        if (value.trim().length > 0) {
+            const filtered = options.filter((o: string) => o && typeof o === 'string' && o.toLowerCase().includes(value.toLowerCase()) && o !== value);
+            setFilteredOptions(Array.from(new Set(filtered)).slice(0, 5));
+            setShowSuggestions(filtered.length > 0);
+        } else {
+            setShowSuggestions(false);
+        }
+    }, [value, options]);
+
+    const hasMb4 = className?.includes('mb-4');
+    const wrapperClass = `relative ${className?.includes('flex-1') ? 'flex-1' : 'w-full'} ${hasMb4 ? 'mb-4' : ''} z-50`;
+    const inputClass = className ? className.replace('mb-4', '').trim() : '';
+
+    return (
+        <div className={wrapperClass}>
+            <input 
+                name={name} 
+                type={type} 
+                required={required} 
+                placeholder={placeholder} 
+                className={inputClass}
+                dir={dir}
+                value={value} 
+                onChange={(e) => setValue(e.target.value)} 
+                onFocus={() => { if(value.trim().length > 0 && filteredOptions.length > 0) setShowSuggestions(true); }}
+                onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
+                autoComplete="off"
+            />
+            {showSuggestions && filteredOptions.length > 0 && (
+                <div className="absolute top-full left-0 right-0 mt-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl overflow-hidden max-h-48 overflow-y-auto">
+                    {filteredOptions.map((opt, i) => (
+                        <div 
+                            key={i} 
+                            className="px-4 py-3 text-sm font-bold text-slate-700 dark:text-slate-300 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 cursor-pointer border-b border-slate-100 dark:border-slate-700/50 last:border-0 transition-colors"
+                            onMouseDown={(e) => {
+                                e.preventDefault();
+                                setValue(opt);
+                                setShowSuggestions(false);
+                            }}
+                        >
+                            {opt}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+}
+
 function AdminContent() {
   const { user, profile, loading } = useAuth() as any;
   const router = useRouter();
@@ -245,7 +300,7 @@ function AdminContent() {
               timestamp: serverTimestamp()
           });
           setShowInquiryForm(false);
-      } catch(err) { globalShowAlert("حدث خطأ، تأكد من صلاحيات الفايربيس", "error"); }
+      } catch(err: any) { globalShowAlert("خطأ: " + err.message, "error"); }
       setIsUploadingInquiry(false);
   };
 
@@ -488,19 +543,19 @@ function AdminContent() {
          
          {showInquiryForm && (
             <BasicModal title="إضافة سجل استعلامات" icon={<Search className="w-5 h-5 text-indigo-400"/>} onClose={() => setShowInquiryForm(false)} onSubmit={handleAddInquiry} btnColor="indigo">
-               <input name="visitorName" required placeholder="اسم المراجع" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
+               <SmartInput name="visitorName" required placeholder="اسم المراجع" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" options={Array.from(new Set(inquiries.map(i => i.visitorName)))} />
                <div className="flex gap-4 mb-4">
                    <select name="visitorIdType" className="w-1/3 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none cursor-pointer">
                       <option value="هوية موحدة">هوية موحدة</option>
                       <option value="هوية موظف">هوية موظف</option>
                    </select>
-                   <input name="visitorId" placeholder="رقم الهوية (اختياري)" className="flex-1 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" />
+                   <SmartInput name="visitorId" placeholder="رقم الهوية (اختياري)" className="flex-1 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" options={Array.from(new Set(inquiries.map(i => i.visitorId)))} />
                </div>
                <div className="mb-4">
                    <label className="block text-xs font-bold text-slate-500 mb-1">صورة الهوية (اختياري)</label>
                    <input type="file" name="visitorIdImage" accept="image/*" capture="environment" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-black file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100" />
                </div>
-               <input name="visitorPhone" required type="tel" placeholder="رقم الهاتف" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" dir="ltr" />
+               <SmartInput name="visitorPhone" required type="tel" placeholder="رقم الهاتف" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" dir="ltr" options={Array.from(new Set(inquiries.map(i => i.visitorPhone)))} />
                <select name="destination" required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 cursor-pointer">
                   <option value="">اختر الجهة المراجع إليها...</option>
                   <option value="هيأة الشؤون القانونية">هيأة الشؤون القانونية</option>
@@ -518,12 +573,7 @@ function AdminContent() {
                   <option value="مكتب المعاون الاول">مكتب المعاون الاول</option>
                   <option value="مكتب المعاون الثاني">مكتب المعاون الثاني</option>
                </select>
-               <input list="detailedDestinations" name="detailedDestination" placeholder="الجهة التفصيلية (قسم / شعبة / وحدة)" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-               <datalist id="detailedDestinations">
-                  {Array.from(new Set(inquiries.filter(i => i.detailedDestination).map(i => i.detailedDestination))).map((opt: any, idx: number) => (
-                      <option key={idx} value={opt} />
-                  ))}
-               </datalist>
+               <SmartInput name="detailedDestination" placeholder="الجهة التفصيلية (قسم / شعبة / وحدة)" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" options={Array.from(new Set(inquiries.map(i => i.detailedDestination)))} />
                <textarea name="purpose" required placeholder="الهدف من المراجعة" className="w-full h-20 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 resize-none" />
                <textarea name="notes" placeholder="ملاحظات (اختياري)" className="w-full h-20 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 resize-none" />
                {isUploadingInquiry && <p className="text-sm font-bold text-indigo-500 mb-2">جاري رفع البيانات...</p>}
@@ -854,7 +904,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
             await updateDoc(doc(db, 'admin_inquiries', editInquiry.id), updates);
             setEditInquiry(null);
             globalShowAlert("تم التعديل بنجاح", "success");
-        } catch(err) { globalShowAlert("حدث خطأ في التعديل", "error"); }
+        } catch(err: any) { globalShowAlert("خطأ في التعديل: " + err.message, "error"); }
         setIsUploadingEdit(false);
     };
 
@@ -1091,15 +1141,15 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
 
             {editInquiry && (
                 <BasicModal title="تعديل السجل" icon={<PenTool className="w-5 h-5 text-teal-400"/>} onClose={() => setEditInquiry(null)} onSubmit={handleEditSubmit} btnColor="teal">
-                   <input name="visitorName" required defaultValue={editInquiry.visitorName} placeholder="اسم المراجع" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
+                   <SmartInput name="visitorName" required defaultValue={editInquiry.visitorName} placeholder="اسم المراجع" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" options={Array.from(new Set(inquiries.map(i => i.visitorName)))} />
                    <div className="flex gap-4 mb-4">
                        <select name="visitorIdType" defaultValue={editInquiry.visitorIdType || 'هوية موحدة'} className="w-1/3 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none cursor-pointer">
                           <option value="هوية موحدة">هوية موحدة</option>
                           <option value="هوية موظف">هوية موظف</option>
                        </select>
-                       <input name="visitorId" defaultValue={editInquiry.visitorId || ''} placeholder="رقم الهوية (اختياري)" className="flex-1 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" />
+                       <SmartInput name="visitorId" defaultValue={editInquiry.visitorId || ''} placeholder="رقم الهوية (اختياري)" className="flex-1 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" options={Array.from(new Set(inquiries.map(i => i.visitorId)))} />
                    </div>
-                   <input name="visitorPhone" required type="tel" defaultValue={editInquiry.visitorPhone} placeholder="رقم الهاتف" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" dir="ltr" />
+                   <SmartInput name="visitorPhone" required type="tel" defaultValue={editInquiry.visitorPhone} placeholder="رقم الهاتف" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" dir="ltr" options={Array.from(new Set(inquiries.map(i => i.visitorPhone)))} />
                    <select name="destination" required defaultValue={editInquiry.destination} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 cursor-pointer">
                       <option value="هيأة الشؤون القانونية">هيأة الشؤون القانونية</option>
                       <option value="هيأة الشؤون المالية">هيأة الشؤون المالية</option>
@@ -1116,7 +1166,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                       <option value="مكتب المعاون الاول">مكتب المعاون الاول</option>
                       <option value="مكتب المعاون الثاني">مكتب المعاون الثاني</option>
                    </select>
-                   <input name="detailedDestination" defaultValue={editInquiry.detailedDestination} placeholder="الجهة التفصيلية (قسم / شعبة / وحدة)" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
+                   <SmartInput name="detailedDestination" defaultValue={editInquiry.detailedDestination} placeholder="الجهة التفصيلية (قسم / شعبة / وحدة)" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" options={Array.from(new Set(inquiries.map(i => i.detailedDestination)))} />
                    <textarea name="purpose" required defaultValue={editInquiry.purpose} placeholder="الهدف من المراجعة" className="w-full h-20 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 resize-none" />
                    <textarea name="notes" defaultValue={editInquiry.notes} placeholder="ملاحظات (اختياري)" className="w-full h-20 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 resize-none" />
                    
