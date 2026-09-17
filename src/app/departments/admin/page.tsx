@@ -929,12 +929,12 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
             </div>
 
             <div id="inquiries-table-container" className="overflow-x-auto custom-scrollbar bg-white dark:bg-[#0a0f1c] rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl p-4">
-                <div className="text-center mb-4 hidden print:block" style={{ display: isExporting ? 'block' : 'none' }}>
-                    <h2 className="text-xl font-black text-slate-800 dark:text-white">جدول الاستعلامات والمراجعين</h2>
-                    <p className="text-sm font-bold text-slate-500 mb-2">وزارة النفط - شركة توزيع المنتجات النفطية</p>
-                    <p className="text-sm font-bold text-indigo-500">
-                        {filterType === 'all' ? 'جميع السجلات' : filterType === 'daily' ? 'سجلات اليوم' : filterType === 'weekly' ? 'سجلات الأسبوع' : filterType === 'monthly' ? 'سجلات الشهر' : `من ${startDate} إلى ${endDate}`}
-                        {statusFilter === 'نعم' ? ' (تم الإجراء)' : statusFilter === 'لا' ? ' (لم يتم الإجراء)' : ''}
+                <div className="text-center mb-6 hidden print:block" style={{ display: isExporting ? 'block' : 'none' }}>
+                    <p className="text-sm font-bold text-slate-800 dark:text-white leading-relaxed">
+                        وزارة النفط / شركة توزيع المنتجات النفطية<br/>
+                        قسم التنسيق والمتابعة المركزي<br/>
+                        سجل بالمراجعين في الاستعلامات<br/>
+                        تاريخ ({new Date().toLocaleDateString('ar-IQ')})
                     </p>
                 </div>
                 <table className="w-full text-right text-sm block lg:table">
@@ -950,7 +950,14 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                             </td>
                             <td className="block lg:table-cell p-3 lg:p-4 border-b border-slate-100 dark:border-slate-800 lg:border-none">
                                 <span className="lg:hidden font-black text-indigo-500 block mb-1">رقم الهوية:</span>
-                                {m.visitorId ? <div className="text-xs text-slate-600 dark:text-slate-300 font-mono" dir="ltr">{m.visitorId}</div> : '-'}
+                                <div className="flex items-center gap-2 lg:justify-start justify-end">
+                                    {m.visitorId ? <span className="text-xs text-slate-600 dark:text-slate-300 font-mono" dir="ltr">{m.visitorId}</span> : '-'}
+                                    {m.visitorIdImage && (
+                                        <a href={m.visitorIdImage} target="_blank" rel="noreferrer" data-html2canvas-ignore="true" className="p-1 bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 rounded hover:bg-indigo-200 dark:hover:bg-indigo-800/50 transition-colors" title="عرض الهوية المرفقة">
+                                            <Eye className="w-4 h-4"/>
+                                        </a>
+                                    )}
+                                </div>
                             </td>
                             <td className="block lg:table-cell p-3 lg:p-4 border-b border-slate-100 dark:border-slate-800 lg:border-none">
                                 <span className="lg:hidden font-black text-indigo-500 block mb-1">رقم الهاتف:</span>
@@ -994,7 +1001,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                                         <MessageSquare className="w-4 h-4"/>
                                         {m.hasUnreadNotes && <span className="absolute -top-1 -right-1 flex h-3 w-3"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span><span className="relative inline-flex rounded-full h-3 w-3 bg-rose-500"></span></span>}
                                     </button>
-                                    {m.actionTaken === 'لا' && <button onClick={() => setEditInquiry(m)} className="p-2 bg-teal-500/20 text-teal-500 rounded-xl hover:bg-teal-600 hover:text-white" title="تعديل"><PenTool className="w-4 h-4"/></button>}
+                                    <button onClick={() => setEditInquiry(m)} className="p-2 bg-teal-500/20 text-teal-500 rounded-xl hover:bg-teal-600 hover:text-white" title="تعديل"><PenTool className="w-4 h-4"/></button>
                                     <button onClick={() => onDelete(m.id)} className="p-2 bg-rose-500/20 text-rose-400 rounded-xl hover:bg-rose-600 hover:text-white" title="حذف"><Trash2 className="w-4 h-4"/></button>
                                 </div>
                             </td>}
@@ -1087,17 +1094,21 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                    <textarea name="purpose" required defaultValue={editInquiry.purpose} placeholder="الهدف من المراجعة" className="w-full h-20 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 resize-none" />
                    <textarea name="notes" defaultValue={editInquiry.notes} placeholder="ملاحظات (اختياري)" className="w-full h-20 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 resize-none" />
                    
-                   <label className="block text-sm font-black text-slate-800 dark:text-white mb-2">تحديث حالة الإجراء:</label>
-                   <div className="flex gap-6 mb-4 bg-slate-50 dark:bg-slate-800 p-4 rounded-xl border border-slate-200 dark:border-slate-700">
-                        <label className="flex items-center gap-2 cursor-pointer">
-                            <input type="radio" name="actionTakenInput" value="نعم" defaultChecked={editInquiry.actionTaken === 'نعم'} className="w-5 h-5 text-indigo-600 focus:ring-indigo-500 border-gray-300" />
-                            <span className="text-sm font-bold text-slate-700 dark:text-slate-300">تم الإجراء</span>
-                        </label>
-                        <label className="flex items-center gap-2 cursor-pointer">
-                            <input type="radio" name="actionTakenInput" value="لا" defaultChecked={editInquiry.actionTaken === 'لا'} className="w-5 h-5 text-indigo-600 focus:ring-indigo-500 border-gray-300" />
-                            <span className="text-sm font-bold text-slate-700 dark:text-slate-300">قيد الإجراء</span>
-                        </label>
-                   </div>
+                    {editInquiry.actionTaken !== 'نعم' && (
+                        <>
+                            <label className="block text-sm font-black text-slate-800 dark:text-white mb-2">تحديث حالة الإجراء:</label>
+                            <div className="flex gap-6 mb-4 bg-slate-50 dark:bg-slate-800 p-4 rounded-xl border border-slate-200 dark:border-slate-700">
+                                <label className="flex items-center gap-2 cursor-pointer">
+                                    <input type="radio" name="actionTakenInput" value="نعم" defaultChecked={editInquiry.actionTaken === 'نعم'} className="w-5 h-5 text-indigo-600 focus:ring-indigo-500 border-gray-300" />
+                                    <span className="text-sm font-bold text-slate-700 dark:text-slate-300">تم الإجراء</span>
+                                </label>
+                                <label className="flex items-center gap-2 cursor-pointer">
+                                    <input type="radio" name="actionTakenInput" value="لا" defaultChecked={editInquiry.actionTaken === 'لا'} className="w-5 h-5 text-indigo-600 focus:ring-indigo-500 border-gray-300" />
+                                    <span className="text-sm font-bold text-slate-700 dark:text-slate-300">قيد الإجراء</span>
+                                </label>
+                            </div>
+                        </>
+                    )}
                    {isUploadingEdit && <p className="text-sm font-bold text-teal-500 mt-2">جاري التعديل ورفع البيانات...</p>}
                 </BasicModal>
             )}
