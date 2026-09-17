@@ -76,7 +76,7 @@ function SmartInput({ name, placeholder, defaultValue, type = 'text', options = 
     useEffect(() => {
         if (value.trim().length > 0) {
             const filtered = options.filter((o: string) => o && typeof o === 'string' && o.toLowerCase().includes(value.toLowerCase()) && o !== value);
-            setFilteredOptions(Array.from(new Set(filtered)).slice(0, 5));
+            setFilteredOptions((Array.from(new Set(filtered)) as string[]).slice(0, 5));
             setShowSuggestions(filtered.length > 0);
         } else {
             setShowSuggestions(false);
