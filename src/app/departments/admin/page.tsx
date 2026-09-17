@@ -12,6 +12,7 @@ import { db, storage } from '@/lib/firebase';
 import { collection, addDoc, onSnapshot, query, orderBy, deleteDoc, doc, updateDoc, serverTimestamp, where, arrayUnion } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { Cpu, BookOpen, Megaphone, PenTool, Mail, ClipboardList, Plus, X, Search, Clock, FileText, Trash2, Send, Eye, Download, CheckCircle, QrCode, MessageSquare, User } from 'lucide-react';
+import imageCompression from 'browser-image-compression';
 import { AnimatePresence } from 'motion/react';
 import Link from 'next/link';
 import jsPDF from 'jspdf';
@@ -193,8 +194,10 @@ function AdminContent() {
           let imageUrl = '';
           const imageFile = (form.elements.namedItem('visitorIdImage') as HTMLInputElement)?.files?.[0];
           if (imageFile) {
-              const fileRef = ref(storage, `inquiries_ids/${Date.now()}_${imageFile.name}`);
-              await uploadBytes(fileRef, imageFile);
+              const options = { maxSizeMB: 0.3, maxWidthOrHeight: 1200, useWebWorker: true };
+              const compressedFile = await imageCompression(imageFile, options);
+              const fileRef = ref(storage, `inquiries_ids/${Date.now()}_${compressedFile.name}`);
+              await uploadBytes(fileRef, compressedFile);
               imageUrl = await getDownloadURL(fileRef);
           }
           const baghdadTime = new Date().toLocaleString('ar-IQ', { timeZone: 'Asia/Baghdad' });
@@ -793,14 +796,15 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
         setIsUploadingEdit(true);
         try {
             const form = e.currentTarget;
-            const actionTakenElement = form.elements.namedItem('actionTakenInput') as HTMLInputElement | RadioNodeList | null;
-            const newStatus = actionTakenElement ? actionTakenElement.value : editInquiry.actionTaken;
+            const newStatus = form.elements.namedItem('actionTakenInput').value;
             
             let imageUrl = editInquiry.visitorIdImage || '';
             const imageFile = (form.elements.namedItem('visitorIdImage') as HTMLInputElement)?.files?.[0];
             if (imageFile) {
-                const fileRef = ref(storage, `inquiries_ids/${Date.now()}_${imageFile.name}`);
-                await uploadBytes(fileRef, imageFile);
+                const options = { maxSizeMB: 0.3, maxWidthOrHeight: 1200, useWebWorker: true };
+                const compressedFile = await imageCompression(imageFile, options);
+                const fileRef = ref(storage, `inquiries_ids/${Date.now()}_${compressedFile.name}`);
+                await uploadBytes(fileRef, compressedFile);
                 imageUrl = await getDownloadURL(fileRef);
             }
 
