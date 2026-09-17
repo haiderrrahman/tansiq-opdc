@@ -10,7 +10,7 @@ import BranchMailSystem from '@/components/BranchMailSystem';
 import BroadcastsComponent from '@/components/BroadcastsComponent';
 import { db, storage } from '@/lib/firebase';
 import { collection, addDoc, onSnapshot, query, orderBy, deleteDoc, doc, updateDoc, serverTimestamp, where, arrayUnion } from 'firebase/firestore';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { ref, uploadBytes, uploadString, getDownloadURL } from 'firebase/storage';
 import { Cpu, BookOpen, Megaphone, PenTool, Mail, ClipboardList, Plus, X, Search, Clock, FileText, Trash2, Send, Eye, Download, CheckCircle, QrCode, MessageSquare, User } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import Link from 'next/link';
@@ -22,9 +22,9 @@ import { QRCodeSVG } from 'qrcode.react';
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 const formatDateSafe = (date: any) => { if (!date) return '-'; const d = date.toDate ? date.toDate() : new Date(date); return isNaN(d.getTime()) ? '-' : d.toLocaleString('ar-IQ'); };
 
-const compressImage = async (file: File, maxWidth = 1024, maxHeight = 1024, quality = 0.7): Promise<Blob | File> => {
-    return new Promise((resolve) => {
-        const timeoutId = setTimeout(() => resolve(file), 5000); // 5s timeout fallback
+const compressImageAsBase64 = async (file: File, maxWidth = 1024, maxHeight = 1024, quality = 0.7): Promise<string> => {
+    return new Promise((resolve, reject) => {
+        const timeoutId = setTimeout(() => reject(new Error("انتهى وقت معالجة الصورة")), 8000);
 
         try {
             const reader = new FileReader();
@@ -43,27 +43,26 @@ const compressImage = async (file: File, maxWidth = 1024, maxHeight = 1024, qual
                         canvas.height = height;
                         const ctx = canvas.getContext('2d');
                         ctx?.drawImage(img, 0, 0, width, height);
-                        canvas.toBlob((blob) => {
-                            clearTimeout(timeoutId);
-                            resolve(blob || file);
-                        }, 'image/jpeg', quality);
+                        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+                        clearTimeout(timeoutId);
+                        resolve(dataUrl);
                     } catch (e) {
                         clearTimeout(timeoutId);
-                        resolve(file);
+                        resolve(event.target?.result as string);
                     }
                 };
                 img.onerror = () => {
                     clearTimeout(timeoutId);
-                    resolve(file);
+                    resolve(event.target?.result as string);
                 };
             };
             reader.onerror = () => {
                 clearTimeout(timeoutId);
-                resolve(file);
+                reject(new Error("حدث خطأ أثناء قراءة الملف"));
             };
         } catch (e) {
             clearTimeout(timeoutId);
-            resolve(file);
+            reject(new Error("تعذر معالجة الملف المرفق"));
         }
     });
 };
@@ -292,9 +291,9 @@ function AdminContent() {
           let imageUrl = '';
           const rawFile = (form.elements.namedItem('visitorIdImage') as HTMLInputElement)?.files?.[0];
           if (rawFile) {
-              const compressedBlob = await compressImage(rawFile);
-              const fileRef = ref(storage, `inquiries_ids/${Date.now()}_${rawFile.name}`);
-              await uploadBytes(fileRef, compressedBlob);
+              const base64Image = await compressImageAsBase64(rawFile);
+              const fileRef = ref(storage, `inquiries_ids/${Date.now()}.jpg`);
+              await uploadString(fileRef, base64Image, 'data_url');
               imageUrl = await getDownloadURL(fileRef);
           }
           const baghdadTime = new Date().toLocaleString('ar-IQ', { timeZone: 'Asia/Baghdad' });
@@ -895,9 +894,9 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
             let imageUrl = editInquiry.visitorIdImage || '';
             const rawFile = (form.elements.namedItem('visitorIdImage') as HTMLInputElement)?.files?.[0];
             if (rawFile) {
-                const compressedBlob = await compressImage(rawFile);
-                const fileRef = ref(storage, `inquiries_ids/${Date.now()}_${rawFile.name}`);
-                await uploadBytes(fileRef, compressedBlob);
+                const base64Image = await compressImageAsBase64(rawFile);
+                const fileRef = ref(storage, `inquiries_ids/${Date.now()}.jpg`);
+                await uploadString(fileRef, base64Image, 'data_url');
                 imageUrl = await getDownloadURL(fileRef);
             }
 
