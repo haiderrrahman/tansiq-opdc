@@ -793,7 +793,8 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
         setIsUploadingEdit(true);
         try {
             const form = e.currentTarget;
-            const newStatus = form.elements.namedItem('actionTakenInput').value;
+            const actionTakenElement = form.elements.namedItem('actionTakenInput') as HTMLInputElement | RadioNodeList | null;
+            const newStatus = actionTakenElement ? actionTakenElement.value : editInquiry.actionTaken;
             
             let imageUrl = editInquiry.visitorIdImage || '';
             const imageFile = (form.elements.namedItem('visitorIdImage') as HTMLInputElement)?.files?.[0];
