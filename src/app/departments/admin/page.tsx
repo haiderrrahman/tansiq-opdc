@@ -24,28 +24,47 @@ const formatDateSafe = (date: any) => { if (!date) return '-'; const d = date.to
 
 const compressImage = async (file: File, maxWidth = 1024, maxHeight = 1024, quality = 0.7): Promise<Blob | File> => {
     return new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.readAsDataURL(file);
-        reader.onload = (event) => {
-            const img = new Image();
-            img.src = event.target?.result as string;
-            img.onload = () => {
-                const canvas = document.createElement('canvas');
-                let width = img.width;
-                let height = img.height;
-                if (width > height) { if (width > maxWidth) { height *= maxWidth / width; width = maxWidth; } }
-                else { if (height > maxHeight) { width *= maxHeight / height; height = maxHeight; } }
-                canvas.width = width;
-                canvas.height = height;
-                const ctx = canvas.getContext('2d');
-                ctx?.drawImage(img, 0, 0, width, height);
-                canvas.toBlob((blob) => {
-                    resolve(blob || file);
-                }, 'image/jpeg', quality);
+        const timeoutId = setTimeout(() => resolve(file), 5000); // 5s timeout fallback
+
+        try {
+            const reader = new FileReader();
+            reader.readAsDataURL(file);
+            reader.onload = (event) => {
+                const img = new Image();
+                img.src = event.target?.result as string;
+                img.onload = () => {
+                    try {
+                        const canvas = document.createElement('canvas');
+                        let width = img.width;
+                        let height = img.height;
+                        if (width > height) { if (width > maxWidth) { height *= maxWidth / width; width = maxWidth; } }
+                        else { if (height > maxHeight) { width *= maxHeight / height; height = maxHeight; } }
+                        canvas.width = width;
+                        canvas.height = height;
+                        const ctx = canvas.getContext('2d');
+                        ctx?.drawImage(img, 0, 0, width, height);
+                        canvas.toBlob((blob) => {
+                            clearTimeout(timeoutId);
+                            resolve(blob || file);
+                        }, 'image/jpeg', quality);
+                    } catch (e) {
+                        clearTimeout(timeoutId);
+                        resolve(file);
+                    }
+                };
+                img.onerror = () => {
+                    clearTimeout(timeoutId);
+                    resolve(file);
+                };
             };
-            img.onerror = () => resolve(file);
-        };
-        reader.onerror = () => resolve(file);
+            reader.onerror = () => {
+                clearTimeout(timeoutId);
+                resolve(file);
+            };
+        } catch (e) {
+            clearTimeout(timeoutId);
+            resolve(file);
+        }
     });
 };
 
@@ -300,7 +319,10 @@ function AdminContent() {
               timestamp: serverTimestamp()
           });
           setShowInquiryForm(false);
-      } catch(err: any) { globalShowAlert("خطأ: " + err.message, "error"); }
+      } catch(err: any) { 
+          console.error(err);
+          globalShowAlert("خطأ: " + (err?.message || String(err)), "error"); 
+      }
       setIsUploadingInquiry(false);
   };
 
@@ -904,7 +926,10 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
             await updateDoc(doc(db, 'admin_inquiries', editInquiry.id), updates);
             setEditInquiry(null);
             globalShowAlert("تم التعديل بنجاح", "success");
-        } catch(err: any) { globalShowAlert("خطأ في التعديل: " + err.message, "error"); }
+        } catch(err: any) { 
+            console.error(err);
+            globalShowAlert("خطأ في التعديل: " + (err?.message || String(err)), "error"); 
+        }
         setIsUploadingEdit(false);
     };
 
