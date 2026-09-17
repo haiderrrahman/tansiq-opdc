@@ -292,9 +292,20 @@ function AdminContent() {
           const rawFile = (form.elements.namedItem('visitorIdImage') as HTMLInputElement)?.files?.[0];
           if (rawFile) {
               const base64Image = await compressImageAsBase64(rawFile);
-              const fileRef = ref(storage, `inquiries_ids/${Date.now()}.jpg`);
-              await uploadString(fileRef, base64Image, 'data_url');
-              imageUrl = await getDownloadURL(fileRef);
+              const path = `inquiries_ids/${Date.now()}.jpg`;
+              
+              const res = await fetch('/api/upload-image', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ base64: base64Image, path })
+              });
+              
+              if (!res.ok) {
+                  const errorData = await res.json();
+                  throw new Error(errorData.error || 'Failed to upload image via API');
+              }
+              const data = await res.json();
+              imageUrl = data.url;
           }
           const baghdadTime = new Date().toLocaleString('ar-IQ', { timeZone: 'Asia/Baghdad' });
 
@@ -895,9 +906,20 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
             const rawFile = (form.elements.namedItem('visitorIdImage') as HTMLInputElement)?.files?.[0];
             if (rawFile) {
                 const base64Image = await compressImageAsBase64(rawFile);
-                const fileRef = ref(storage, `inquiries_ids/${Date.now()}.jpg`);
-                await uploadString(fileRef, base64Image, 'data_url');
-                imageUrl = await getDownloadURL(fileRef);
+                const path = `inquiries_ids/${Date.now()}.jpg`;
+                
+                const res = await fetch('/api/upload-image', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ base64: base64Image, path })
+                });
+                
+                if (!res.ok) {
+                    const errorData = await res.json();
+                    throw new Error(errorData.error || 'Failed to upload image via API');
+                }
+                const data = await res.json();
+                imageUrl = data.url;
             }
 
             const updates: any = {
