@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { doc, getDoc, updateDoc, arrayUnion } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
-import { MessageSquarePlus, Send, Loader2, CheckCircle2, XCircle, Search } from 'lucide-react';
+import { MessageSquarePlus, Send, Loader2, CheckCircle, CheckCircle2, XCircle, Search } from 'lucide-react';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 
 export default function TrackInquiryPage({ params }: { params: { id: string } }) {
