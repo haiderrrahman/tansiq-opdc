@@ -21,6 +21,18 @@ const ALL_DEPARTMENTS = [
     'شعبة المتابعة اللوجستية'
 ];
 
+const DEPT_INCOMING_PERMISSION_MAP: Record<string, string> = {
+    'الإدارة والحاسبة': 'admin_incoming_mail',
+    'الفرع الجنوبي': 'southern_incoming_mail',
+    'فرع الفرات الأوسط': 'middle_euphrates_incoming_mail',
+    'الفرع المركزي': 'central_incoming_mail',
+    'الفرع الغربي': 'western_incoming_mail',
+    'متابعة الحوضيات': 'tankers_incoming_mail',
+    'متابعة النقل الأهلي': 'private_transport_incoming_mail',
+    'وحدة تقييم الأداء': 'performance_incoming_mail',
+    'شعبة المتابعة اللوجستية': 'logistics_incoming_mail'
+};
+
 export default function BranchMailSystem({ departmentName, mode = 'incoming', theme = 'dark' }: { departmentName: string, mode: 'incoming' | 'outgoing', theme?: string }) {
     const [mail, setMail] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
@@ -28,6 +40,7 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
     const [showCompleteForm, setShowCompleteForm] = useState(false);
     const [completionNote, setCompletionNote] = useState('');
     const [replyNumber, setReplyNumber] = useState('');
+    const [showRerouteForm, setShowRerouteForm] = useState(false);
     const { user, profile } = useAuth() as any;
     
     // States for Forwarding / Creating Outgoing
@@ -38,7 +51,22 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
     const [attachment, setAttachment] = useState<string | null>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
+    const [branchUsers, setBranchUsers] = useState<any[]>([]);
+    const [showAssignForm, setShowAssignForm] = useState(false);
+    const [assignUserUid, setAssignUserUid] = useState('');
+    const [assignDirective, setAssignDirective] = useState('');
+
     useEffect(() => {
+        const qUsers = query(collection(db, 'users_login'), where('department', '==', departmentName), where('isActive', '==', true));
+        const unsubUsers = onSnapshot(qUsers, (snap) => setBranchUsers(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
+        return () => unsubUsers();
+    }, [departmentName]);
+
+    useEffect(() => {
+        if (!profile?.role && !user) return;
+        const currentRole = profile?.role || user?.role;
+        const uid = profile?.uid || user?.uid;
+        
         const q = query(collection(db, 'admin_mail'), orderBy('timestamp', 'desc'));
         const unsub = onSnapshot(q, (snap) => {
             const allMail = snap.docs.map(d => ({ id: d.id, ...d.data() } as any));
@@ -47,7 +75,18 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
             if (mode === 'incoming') {
                 filteredMail = allMail.filter(m => {
                     const forwards = safeArray(m.forwardedTo);
-                    return forwards.some(f => (typeof f === 'string' ? f : f.department) === departmentName);
+                    const myForward = forwards.find(f => (typeof f === 'string' ? f : f.department) === departmentName);
+                    if (!myForward) return false;
+                    
+                    const hasIncomingPermission = profile?.permissions?.includes(DEPT_INCOMING_PERMISSION_MAP[departmentName]);
+                    const canViewAllBranchMail = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'branch_manager', 'deputy_branch_manager', 'unit_manager'].includes(currentRole) || hasIncomingPermission;
+                    
+                    if (!canViewAllBranchMail) {
+                        const assignments = safeArray(myForward.assignments);
+                        return assignments.some(a => a.assignedToUid === uid);
+                    }
+                    
+                    return true;
                 });
             } else {
                 // Outgoing mail created by this department
@@ -61,7 +100,7 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
             setLoading(false);
         });
         return () => unsub();
-    }, [departmentName, mode]);
+    }, [departmentName, mode, profile, user]);
 
     const handleViewMail = async (m: any) => {
         setViewMail(m);
@@ -99,33 +138,40 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
         if (!viewMail) return;
         
         try {
+            const currentRole = profile?.role || user?.role;
+            const hasIncomingPermission = profile?.permissions?.includes(DEPT_INCOMING_PERMISSION_MAP[departmentName]);
+            const canManageBranchMail = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'branch_manager', 'deputy_branch_manager'].includes(currentRole) || hasIncomingPermission;
+            const uid = profile?.uid || user?.uid;
+            const userName = profile?.name || user?.email || 'موظف';
+
             const updatedForwards = safeArray(viewMail.forwardedTo).map(f => {
                 const fDept = typeof f === 'string' ? f : f.department;
                 if (fDept === departmentName) {
-                    return {
-                        ...f,
-                        status: 'منجز',
-                        completionNote: completionNote,
-                        replyNumber: replyNumber,
-                        completionDate: new Date().toISOString()
-                    };
+                    if (canManageBranchMail) {
+                        return {
+                            ...f,
+                            status: 'منجز',
+                            completionNote: completionNote,
+                            replyNumber: replyNumber,
+                            completionDate: new Date().toISOString()
+                        };
+                    } else {
+                        const updatedAssignments = safeArray(f.assignments).map((a: any) => {
+                            if (a.assignedToUid === uid) {
+                                return {
+                                    ...a,
+                                    status: 'منجز',
+                                    actionTaken: completionNote + (replyNumber ? ` (كتاب رقم: ${replyNumber})` : ''),
+                                    completionDate: new Date().toISOString()
+                                };
+                            }
+                            return a;
+                        });
+                        return { ...f, assignments: updatedAssignments };
+                    }
                 }
                 return f;
             });
-
-            if (completionNote === 'تم تحويله حسب العائدية' && targetDept) {
-                updatedForwards.push({
-                    department: targetDept,
-                    directive: forwardDirective || 'تم التحويل حسب العائدية للجهة المعنية.',
-                    timestamp: new Date().toISOString(),
-                    status: 'قيد الإنجاز',
-                    signature: {
-                        name: profile?.name || user?.email || 'موظف',
-                        title: 'مسؤول شعبة / تحويل',
-                        timestamp: new Date().toISOString()
-                    }
-                });
-            }
 
             await updateDoc(doc(db, 'admin_mail', viewMail.id), {
                 forwardedTo: updatedForwards
@@ -135,10 +181,92 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
             setShowCompleteForm(false);
             setCompletionNote('');
             setReplyNumber('');
-            setTargetDept('');
-            setForwardDirective('');
         } catch (error) {
             globalShowAlert('حدث خطأ أثناء تحديث حالة البريد');
+        }
+    };
+
+    const handleAssignToEmployee = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!viewMail || !assignUserUid) return;
+
+        try {
+            const assignedUser = branchUsers.find(u => u.id === assignUserUid);
+            const updatedForwards = safeArray(viewMail.forwardedTo).map(f => {
+                const fDept = typeof f === 'string' ? f : f.department;
+                if (fDept === departmentName) {
+                    const currentAssignments = safeArray(f.assignments);
+                    return {
+                        ...f,
+                        assignments: [...currentAssignments, {
+                            assignedToUid: assignedUser.id,
+                            assignedToName: assignedUser.name || assignedUser.email,
+                            assignedToRole: assignedUser.role,
+                            directive: assignDirective || 'يرجى الاطلاع واتخاذ اللازم.',
+                            status: 'قيد الإنجاز',
+                            timestamp: new Date().toISOString()
+                        }]
+                    };
+                }
+                return f;
+            });
+
+            await updateDoc(doc(db, 'admin_mail', viewMail.id), {
+                forwardedTo: updatedForwards
+            });
+
+            setViewMail({ ...viewMail, forwardedTo: updatedForwards });
+            setShowAssignForm(false);
+            setAssignUserUid('');
+            setAssignDirective('');
+            globalShowAlert('تم إحالة البريد للموظف بنجاح', 'success');
+        } catch(error) {
+            globalShowAlert('حدث خطأ أثناء إحالة البريد');
+        }
+    };
+
+    const handleRerouteMail = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!viewMail || !targetDept) return;
+        
+        try {
+            const updatedForwards = safeArray(viewMail.forwardedTo).map(f => {
+                const fDept = typeof f === 'string' ? f : f.department;
+                if (fDept === departmentName) {
+                    return {
+                        ...f,
+                        status: 'منجز',
+                        completionNote: 'تمت إعادة التوجيه لشعبة أخرى',
+                        completionDate: new Date().toISOString()
+                    };
+                }
+                return f;
+            });
+
+            updatedForwards.push({
+                department: targetDept,
+                directive: forwardDirective || 'تم إعادة التوجيه للجهة المعنية.',
+                timestamp: new Date().toISOString(),
+                status: 'قيد الإنجاز',
+                reroutedFrom: departmentName,
+                signature: {
+                    name: profile?.name || user?.email || 'موظف',
+                    title: 'مسؤول شعبة / إعادة توجيه',
+                    timestamp: new Date().toISOString()
+                }
+            });
+
+            await updateDoc(doc(db, 'admin_mail', viewMail.id), {
+                forwardedTo: updatedForwards
+            });
+
+            setViewMail({ ...viewMail, forwardedTo: updatedForwards });
+            setShowRerouteForm(false);
+            setTargetDept('');
+            setForwardDirective('');
+            globalShowAlert('تمت إعادة توجيه البريد بنجاح', 'success');
+        } catch (error) {
+            globalShowAlert('حدث خطأ أثناء إعادة توجيه البريد');
         }
     };
 
@@ -302,8 +430,25 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
 
                             if (mode === 'incoming') {
                                 const myForward = safeArray(m.forwardedTo).find(f => (typeof f === 'string' ? f : f.department) === departmentName);
-                                isCompleted = myForward?.status === 'منجز';
-                                statusText = isCompleted ? 'منجز' : 'قيد الإنجاز';
+                                const currentRole = profile?.role || user?.role;
+                                const hasIncomingPermission = profile?.permissions?.includes(DEPT_INCOMING_PERMISSION_MAP[departmentName]);
+                                const canManageBranchMail = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'branch_manager', 'deputy_branch_manager'].includes(currentRole) || hasIncomingPermission;
+                                
+                                if (canManageBranchMail) {
+                                    isCompleted = myForward?.status === 'منجز';
+                                    statusText = isCompleted ? 'منجز' : 'قيد الإنجاز';
+                                } else {
+                                    const uid = profile?.uid || user?.uid;
+                                    const assignments = safeArray(myForward?.assignments);
+                                    const myAssignments = assignments.filter((a: any) => a.assignedToUid === uid);
+                                    if (myAssignments.length > 0) {
+                                        isCompleted = myAssignments.every((a: any) => a.status === 'منجز');
+                                        statusText = isCompleted ? 'منجز (تم التنفيذ)' : 'مطلوب إنجازه';
+                                    } else {
+                                        isCompleted = myForward?.status === 'منجز';
+                                        statusText = isCompleted ? 'منجز' : 'قيد الإنجاز';
+                                    }
+                                }
                             } else {
                                 // For outgoing, status depends on destination
                                 if (m.isExternal) {
@@ -417,7 +562,7 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
                         <div className="bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-3xl overflow-hidden border border-slate-300/60 dark:border-slate-700 flex flex-col max-h-[90vh]">
                             <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40">
                                 <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2"><FileText className={`w-5 h-5 ${mode === 'incoming' ? 'text-indigo-400' : 'text-sky-400'}`}/> {mode === 'incoming' ? 'تفاصيل البريد الوارد' : 'تفاصيل البريد الصادر'}</h3>
-                                <button type="button" onClick={() => { setViewMail(null); setShowCompleteForm(false); }} className="text-slate-500 hover:text-rose-400 p-2 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-xl transition-all"><X className="w-5 h-5" /></button>
+                                <button type="button" onClick={() => { setViewMail(null); setShowCompleteForm(false); setShowRerouteForm(false); setShowAssignForm(false); }} className="text-slate-500 hover:text-rose-400 p-2 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-xl transition-all"><X className="w-5 h-5" /></button>
                             </div>
                             
                             <div className="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-6">
@@ -447,7 +592,23 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
                                     const myForward = safeArray(viewMail.forwardedTo).find(f => (typeof f === 'string' ? f : f.department) === departmentName);
                                     if (!myForward || typeof myForward === 'string') return null;
                                     
-                                    const isCompleted = myForward.status === 'منجز';
+                                    const currentRole = profile?.role || user?.role;
+                                    const hasIncomingPermission = profile?.permissions?.includes(DEPT_INCOMING_PERMISSION_MAP[departmentName]);
+                                    const canManageBranchMail = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'branch_manager', 'deputy_branch_manager'].includes(currentRole) || hasIncomingPermission;
+                                    const uid = profile?.uid || user?.uid;
+                                    
+                                    let isCompleted = false;
+                                    if (canManageBranchMail) {
+                                        isCompleted = myForward.status === 'منجز';
+                                    } else {
+                                        const assignments = safeArray(myForward.assignments);
+                                        const myAssignments = assignments.filter((a: any) => a.assignedToUid === uid);
+                                        if (myAssignments.length > 0) {
+                                            isCompleted = myAssignments.every((a: any) => a.status === 'منجز');
+                                        } else {
+                                            isCompleted = myForward.status === 'منجز';
+                                        }
+                                    }
                                     
                                     return (
                                         <div className="bg-indigo-50 dark:bg-indigo-900/10 p-5 rounded-2xl border border-indigo-200 dark:border-indigo-800/30">
@@ -475,6 +636,31 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
                                                 </div>
                                             )}
 
+                                            {myForward.assignments && myForward.assignments.length > 0 && (
+                                                <div className="mt-6">
+                                                    <h5 className="text-sm font-black text-purple-600 dark:text-purple-400 mb-3 flex items-center gap-2"><Eye className="w-4 h-4"/> إحالات الموظفين</h5>
+                                                    <div className="space-y-3">
+                                                        {myForward.assignments.map((assignment: any, idx: number) => (
+                                                            <div key={idx} className="bg-white/60 dark:bg-slate-800/60 p-4 rounded-xl border border-purple-100 dark:border-purple-800/30">
+                                                                <div className="flex justify-between items-center mb-2">
+                                                                    <p className="font-bold text-slate-800 dark:text-white text-sm">{assignment.assignedToName} <span className="text-xs text-slate-500">({assignment.assignedToRole})</span></p>
+                                                                    <span className={`px-2 py-1 rounded text-[10px] font-black ${assignment.status === 'منجز' ? 'bg-emerald-100 text-emerald-600' : 'bg-amber-100 text-amber-600'}`}>
+                                                                        {assignment.status}
+                                                                    </span>
+                                                                </div>
+                                                                <p className="text-xs text-slate-600 dark:text-slate-300 font-bold bg-purple-50 dark:bg-purple-900/10 p-2 rounded-lg mb-2">التوجيه: {assignment.directive}</p>
+                                                                {assignment.status === 'منجز' && (
+                                                                    <div className="bg-emerald-50 dark:bg-emerald-900/10 p-2 rounded-lg border border-emerald-100 dark:border-emerald-800/20">
+                                                                        <p className="text-xs font-bold text-slate-700 dark:text-slate-300">الإجراء المتخذ: {assignment.actionTaken}</p>
+                                                                        <p className="text-[10px] text-slate-500 mt-1 font-mono">{new Date(assignment.completionDate).toLocaleString('ar-IQ')}</p>
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            )}
+
                                             {isCompleted && (
                                                 <div className="mt-6 pt-4 border-t border-indigo-200/50 dark:border-indigo-800/30">
                                                     <h5 className="text-sm font-black text-emerald-600 dark:text-emerald-400 mb-2">معلومات الإنجاز:</h5>
@@ -486,21 +672,69 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
                                                 </div>
                                             )}
 
-                                            {!isCompleted && !showCompleteForm && (
-                                                <div className="mt-6 flex justify-end gap-3">
-                                                    {myForward.directive.includes('توقيع ومصادقة مدير القسم') && (
-                                                        <button onClick={handleManagerSign} className="px-6 py-3 bg-sky-600 hover:bg-sky-500 text-white font-black rounded-xl shadow-lg shadow-sky-500/30 transition-all flex items-center gap-2">
-                                                            <PenTool className="w-5 h-5"/> مصادقة وتوقيع
+                                            {!isCompleted && !showCompleteForm && !showRerouteForm && !showAssignForm && (() => {
+                                                const currentRole = profile?.role || user?.role;
+                                                const hasIncomingPermission = profile?.permissions?.includes(DEPT_INCOMING_PERMISSION_MAP[departmentName]);
+                                                const canManageBranchMail = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'branch_manager', 'deputy_branch_manager'].includes(currentRole) || hasIncomingPermission;
+                                                const uid = profile?.uid || user?.uid;
+                                                const assignments = safeArray(myForward.assignments);
+                                                const isAssignedToMe = assignments.some(a => a.assignedToUid === uid);
+                                                
+                                                if (!canManageBranchMail && !isAssignedToMe) return null;
+
+                                                return (
+                                                    <div className="mt-6 flex flex-wrap justify-end gap-3">
+                                                        {myForward.directive.includes('توقيع ومصادقة مدير القسم') && canManageBranchMail && (
+                                                            <button onClick={handleManagerSign} className="px-6 py-3 bg-sky-600 hover:bg-sky-500 text-white font-black rounded-xl shadow-lg shadow-sky-500/30 transition-all flex items-center gap-2">
+                                                                <PenTool className="w-5 h-5"/> مصادقة وتوقيع
+                                                            </button>
+                                                        )}
+                                                        {canManageBranchMail && (
+                                                            <button onClick={() => setShowAssignForm(true)} className="px-5 py-3 bg-purple-600 hover:bg-purple-500 text-white font-black rounded-xl shadow-lg shadow-purple-500/30 transition-all flex items-center gap-2">
+                                                                <Plus className="w-5 h-5"/> إحالة لموظف
+                                                            </button>
+                                                        )}
+                                                        {canManageBranchMail && (
+                                                            <button onClick={() => setShowRerouteForm(true)} className="px-5 py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-black rounded-xl shadow-lg shadow-indigo-500/30 transition-all flex items-center gap-2">
+                                                                <Send className="w-5 h-5"/> إعادة توجيه (لشعبة أخرى)
+                                                            </button>
+                                                        )}
+                                                        <button onClick={() => setShowCompleteForm(true)} className="px-6 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-black rounded-xl shadow-lg shadow-emerald-500/30 transition-all flex items-center gap-2">
+                                                            <CheckCircle className="w-5 h-5"/> إنجاز الموقف
                                                         </button>
-                                                    )}
-                                                    <button onClick={() => setShowCompleteForm(true)} className="px-6 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-black rounded-xl shadow-lg shadow-emerald-500/30 transition-all flex items-center gap-2">
-                                                        <CheckCircle className="w-5 h-5"/> إنجاز الموقف
-                                                    </button>
-                                                </div>
+                                                    </div>
+                                                );
+                                            })()}
+
+                                            {showAssignForm && (
+                                                <form onSubmit={handleAssignToEmployee} className="mt-6 bg-white dark:bg-slate-800 p-5 rounded-2xl border border-purple-200 dark:border-purple-800/50 shadow-inner animate-in fade-in slide-in-from-top-4 duration-300">
+                                                    <h5 className="text-sm font-black text-purple-600 dark:text-purple-400 mb-4 flex items-center gap-2"><Plus className="w-4 h-4"/> إحالة البريد إلى موظف</h5>
+                                                    <div className="space-y-4">
+                                                        <div>
+                                                            <label className="block text-xs font-bold text-purple-500 dark:text-purple-300 mb-1">الموظف المعني *</label>
+                                                            <select required value={assignUserUid} onChange={e => setAssignUserUid(e.target.value)} className="w-full h-10 rounded-xl border border-purple-200 dark:border-purple-700 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-purple-500 appearance-none cursor-pointer">
+                                                                <option value="">اختر الموظف...</option>
+                                                                {branchUsers.map(u => (
+                                                                    <option key={u.id} value={u.id}>{u.name || u.email} {u.unit ? `(${u.unit} - ${u.role})` : `(${u.role})`}</option>
+                                                                ))}
+                                                            </select>
+                                                        </div>
+                                                        <div>
+                                                            <label className="block text-xs font-bold text-purple-500 dark:text-purple-300 mb-1">هامش الإحالة (التوجيه) *</label>
+                                                            <input type="text" required value={assignDirective} onChange={e => setAssignDirective(e.target.value)} className="w-full h-10 rounded-xl border border-purple-200 dark:border-purple-700 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-purple-500" placeholder="مثال: يرجى الاطلاع وإعداد كتاب..." />
+                                                        </div>
+                                                        <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
+                                                            <button type="button" onClick={() => setShowAssignForm(false)} className="px-4 py-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl font-bold transition-colors">إلغاء</button>
+                                                            <button type="submit" className="px-5 py-2 bg-purple-600 hover:bg-purple-500 text-white font-black rounded-xl shadow-lg shadow-purple-500/30 transition-all flex items-center gap-2">
+                                                                <CheckCircle className="w-4 h-4"/> تأكيد الإحالة
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                </form>
                                             )}
 
                                             {showCompleteForm && (
-                                                <form onSubmit={handleCompleteMail} className="mt-6 bg-white dark:bg-slate-800 p-5 rounded-2xl border border-emerald-200 dark:border-emerald-800/50 shadow-inner">
+                                                <form onSubmit={handleCompleteMail} className="mt-6 bg-white dark:bg-slate-800 p-5 rounded-2xl border border-emerald-200 dark:border-emerald-800/50 shadow-inner animate-in fade-in slide-in-from-top-4 duration-300">
                                                     <h5 className="text-sm font-black text-emerald-600 dark:text-emerald-400 mb-4">إدخال تفاصيل الإنجاز</h5>
                                                     <div className="space-y-4">
                                                         <div>
@@ -512,31 +746,11 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
                                                             <select required value={completionNote} onChange={e => setCompletionNote(e.target.value)} className="w-full h-10 rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500 appearance-none">
                                                                 <option value="">اختر الإجراء...</option>
                                                                 <option value="تم إعداد الكتاب">تم إعداد الكتاب</option>
-                                                                <option value="تم تحويله حسب العائدية">تم تحويله حسب العائدية</option>
                                                                 <option value="تم الحفظ لا يوجد إجراء">تم الحفظ لا يوجد إجراء</option>
                                                                 <option value="يتم جمع الأوليات">يتم جمع الأوليات</option>
                                                                 <option value="أخرى">أخرى (كتابة تفاصيل)</option>
                                                             </select>
                                                         </div>
-                                                        
-                                                        {completionNote === 'تم تحويله حسب العائدية' && (
-                                                            <div className="bg-indigo-50 dark:bg-indigo-900/20 p-4 rounded-xl border border-indigo-200 dark:border-indigo-800/50 mt-4 space-y-4">
-                                                                <h6 className="text-xs font-black text-indigo-600 dark:text-indigo-400 flex items-center gap-2"><Send className="w-4 h-4"/> تحويل البريد إلى شعبة أخرى</h6>
-                                                                <div>
-                                                                    <label className="block text-xs font-bold text-indigo-500 dark:text-indigo-300 mb-1">الجهة المراد التحويل إليها *</label>
-                                                                    <select required value={targetDept} onChange={e => setTargetDept(e.target.value)} className="w-full h-10 rounded-xl border border-indigo-200 dark:border-indigo-700 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 appearance-none cursor-pointer">
-                                                                        <option value="">اختر الشعبة...</option>
-                                                                        {ALL_DEPARTMENTS.map(d => (
-                                                                            <option key={d} value={d}>{d}</option>
-                                                                        ))}
-                                                                    </select>
-                                                                </div>
-                                                                <div>
-                                                                    <label className="block text-xs font-bold text-indigo-500 dark:text-indigo-300 mb-1">توجيه / هامش التحويل (اختياري)</label>
-                                                                    <textarea value={forwardDirective} onChange={e => setForwardDirective(e.target.value)} rows={2} className="w-full rounded-xl border border-indigo-200 dark:border-indigo-700 bg-white dark:bg-slate-800 p-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 resize-none" placeholder="اكتب هامش التحويل للشعبة الأخرى..."></textarea>
-                                                                </div>
-                                                            </div>
-                                                        )}
                                                         
                                                         {completionNote === 'أخرى' && (
                                                             <div>
@@ -549,6 +763,33 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
                                                             <button type="button" onClick={() => setShowCompleteForm(false)} className="px-4 py-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl font-bold transition-colors">إلغاء</button>
                                                             <button type="submit" className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-black rounded-xl shadow-lg shadow-emerald-500/30 transition-all flex items-center gap-2">
                                                                 <CheckCircle className="w-4 h-4"/> تأكيد الإنجاز
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                </form>
+                                            )}
+
+                                            {showRerouteForm && (
+                                                <form onSubmit={handleRerouteMail} className="mt-6 bg-white dark:bg-slate-800 p-5 rounded-2xl border border-indigo-200 dark:border-indigo-800/50 shadow-inner animate-in fade-in slide-in-from-top-4 duration-300">
+                                                    <h5 className="text-sm font-black text-indigo-600 dark:text-indigo-400 mb-4 flex items-center gap-2"><Send className="w-4 h-4"/> إعادة توجيه لشعبة أخرى</h5>
+                                                    <div className="space-y-4">
+                                                        <div>
+                                                            <label className="block text-xs font-bold text-indigo-500 dark:text-indigo-300 mb-1">الجهة المراد التحويل إليها *</label>
+                                                            <select required value={targetDept} onChange={e => setTargetDept(e.target.value)} className="w-full h-10 rounded-xl border border-indigo-200 dark:border-indigo-700 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 appearance-none cursor-pointer">
+                                                                <option value="">اختر الشعبة...</option>
+                                                                {ALL_DEPARTMENTS.map(d => (
+                                                                    <option key={d} value={d}>{d}</option>
+                                                                ))}
+                                                            </select>
+                                                        </div>
+                                                        <div>
+                                                            <label className="block text-xs font-bold text-indigo-500 dark:text-indigo-300 mb-1">توجيه / هامش التحويل (اختياري)</label>
+                                                            <textarea value={forwardDirective} onChange={e => setForwardDirective(e.target.value)} rows={2} className="w-full rounded-xl border border-indigo-200 dark:border-indigo-700 bg-white dark:bg-slate-800 p-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 resize-none" placeholder="اكتب هامش التحويل للشعبة الأخرى، ليطلع عليه مدير القسم..."></textarea>
+                                                        </div>
+                                                        <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
+                                                            <button type="button" onClick={() => setShowRerouteForm(false)} className="px-4 py-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl font-bold transition-colors">إلغاء</button>
+                                                            <button type="submit" className="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-black rounded-xl shadow-lg shadow-indigo-500/30 transition-all flex items-center gap-2">
+                                                                <Send className="w-4 h-4"/> إرسال للشعبة
                                                             </button>
                                                         </div>
                                                     </div>

@@ -17,6 +17,7 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
     const [showCompleteForm, setShowCompleteForm] = useState(false);
     const [completionNote, setCompletionNote] = useState('');
     const [replyNumber, setReplyNumber] = useState('');
+    const [showRerouteForm, setShowRerouteForm] = useState(false);
     const { user, profile } = useAuth() as any;
     
     // States for Forwarding
@@ -88,16 +89,17 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                 return f;
             });
 
-            // If the note is "تم تحويله حسب العائدية" and targetDept is set, add a new forward
+            // If the note is "تم تحويله حسب العائدية" and targetDept is set, add a new forward (Backward Compatibility)
             if (completionNote === 'تم تحويله حسب العائدية' && targetDept) {
                 updatedForwards.push({
                     department: targetDept,
                     directive: forwardDirective || 'تم التحويل حسب العائدية للجهة المعنية.',
                     timestamp: new Date().toISOString(),
                     status: 'قيد الإنجاز',
+                    reroutedFrom: departmentName,
                     signature: {
                         name: profile?.name || user?.email || 'موظف',
-                        title: 'مسؤول شعبة / تحويل',
+                        title: 'مسؤول شعبة / إعادة توجيه',
                         timestamp: new Date().toISOString()
                     }
                 });
@@ -115,6 +117,51 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
             setForwardDirective('');
         } catch (error) {
             globalShowAlert('حدث خطأ أثناء تحديث حالة البريد');
+        }
+    };
+
+    const handleRerouteMail = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!viewMail || !targetDept) return;
+        
+        try {
+            const updatedForwards = safeArray(viewMail.forwardedTo).map(f => {
+                const fDept = typeof f === 'string' ? f : f.department;
+                if (fDept === departmentName) {
+                    return {
+                        ...f,
+                        status: 'منجز',
+                        completionNote: 'تمت إعادة التوجيه لشعبة أخرى',
+                        completionDate: new Date().toISOString()
+                    };
+                }
+                return f;
+            });
+
+            updatedForwards.push({
+                department: targetDept,
+                directive: forwardDirective || 'تم إعادة التوجيه للجهة المعنية.',
+                timestamp: new Date().toISOString(),
+                status: 'قيد الإنجاز',
+                reroutedFrom: departmentName,
+                signature: {
+                    name: profile?.name || user?.email || 'موظف',
+                    title: 'مسؤول شعبة / إعادة توجيه',
+                    timestamp: new Date().toISOString()
+                }
+            });
+
+            await updateDoc(doc(db, 'admin_mail', viewMail.id), {
+                forwardedTo: updatedForwards
+            });
+
+            setViewMail({ ...viewMail, forwardedTo: updatedForwards });
+            setShowRerouteForm(false);
+            setTargetDept('');
+            setForwardDirective('');
+            globalShowAlert('تمت إعادة توجيه البريد بنجاح', 'success');
+        } catch (error) {
+            globalShowAlert('حدث خطأ أثناء إعادة توجيه البريد');
         }
     };
 
@@ -189,7 +236,7 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                         <div className="bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-3xl overflow-hidden border border-slate-300/60 dark:border-slate-700 flex flex-col max-h-[90vh]">
                             <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40">
                                 <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2"><FileText className="w-5 h-5 text-indigo-400"/> تفاصيل البريد المحول</h3>
-                                <button type="button" onClick={() => { setViewMail(null); setShowCompleteForm(false); }} className="text-slate-500 hover:text-rose-400 p-2 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-xl transition-all"><X className="w-5 h-5" /></button>
+                                <button type="button" onClick={() => { setViewMail(null); setShowCompleteForm(false); setShowRerouteForm(false); }} className="text-slate-500 hover:text-rose-400 p-2 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-xl transition-all"><X className="w-5 h-5" /></button>
                             </div>
                             
                             <div className="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-6">
@@ -256,8 +303,11 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                                                 </div>
                                             )}
 
-                                            {!isCompleted && !showCompleteForm && (
-                                                <div className="mt-6 flex justify-end">
+                                            {!isCompleted && !showCompleteForm && !showRerouteForm && (
+                                                <div className="mt-6 flex justify-end gap-3">
+                                                    <button onClick={() => setShowRerouteForm(true)} className="px-5 py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-black rounded-xl shadow-lg shadow-indigo-500/30 transition-all flex items-center gap-2">
+                                                        <Send className="w-5 h-5"/> إعادة توجيه (لشعبة أخرى)
+                                                    </button>
                                                     <button onClick={() => setShowCompleteForm(true)} className="px-6 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-black rounded-xl shadow-lg shadow-emerald-500/30 transition-all flex items-center gap-2">
                                                         <CheckCircle className="w-5 h-5"/> إنجاز الموقف
                                                     </button>
@@ -265,7 +315,7 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                                             )}
 
                                             {showCompleteForm && (
-                                                <form onSubmit={handleCompleteMail} className="mt-6 bg-white dark:bg-slate-800 p-5 rounded-2xl border border-emerald-200 dark:border-emerald-800/50 shadow-inner">
+                                                <form onSubmit={handleCompleteMail} className="mt-6 bg-white dark:bg-slate-800 p-5 rounded-2xl border border-emerald-200 dark:border-emerald-800/50 shadow-inner animate-in fade-in slide-in-from-top-4 duration-300">
                                                     <h5 className="text-sm font-black text-emerald-600 dark:text-emerald-400 mb-4">إدخال تفاصيل الإنجاز</h5>
                                                     <div className="space-y-4">
                                                         <div>
@@ -278,37 +328,12 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                                                                 <option value="">اختر الإجراء...</option>
                                                                 <option value="تم إعداد الكتاب">تم إعداد الكتاب</option>
                                                                 <option value="تم إعداد مسودة للمدير">تم إعداد مسودة للمدير</option>
-                                                                <option value="تم تحويله حسب العائدية">تم تحويله حسب العائدية</option>
                                                                 <option value="تم الحفظ لا يوجد إجراء">تم الحفظ لا يوجد إجراء</option>
                                                                 <option value="يتم التحقيق في الموضوع">يتم التحقيق في الموضوع</option>
                                                                 <option value="يتم جمع الأوليات">يتم جمع الأوليات</option>
                                                                 <option value="أخرى">أخرى (كتابة تفاصيل)</option>
                                                             </select>
                                                         </div>
-                                                        
-                                                        {completionNote === 'تم تحويله حسب العائدية' && (
-                                                            <div className="bg-indigo-50 dark:bg-indigo-900/20 p-4 rounded-xl border border-indigo-200 dark:border-indigo-800/50 mt-4 space-y-4">
-                                                                <h6 className="text-xs font-black text-indigo-600 dark:text-indigo-400 flex items-center gap-2"><Send className="w-4 h-4"/> تحويل البريد إلى شعبة أخرى</h6>
-                                                                <div>
-                                                                    <label className="block text-xs font-bold text-indigo-500 dark:text-indigo-300 mb-1">الجهة المراد التحويل إليها *</label>
-                                                                    <select required value={targetDept} onChange={e => setTargetDept(e.target.value)} className="w-full h-10 rounded-xl border border-indigo-200 dark:border-indigo-700 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 appearance-none cursor-pointer">
-                                                                        <option value="">اختر الشعبة...</option>
-                                                                        <option value="الإدارة والحاسبة">الإدارة والحاسبة</option>
-                                                                        <option value="الفرع الجنوبي">الفرع الجنوبي</option>
-                                                                        <option value="فرع الفرات الأوسط">فرع الفرات الأوسط</option>
-                                                                        <option value="الفرع المركزي">الفرع المركزي</option>
-                                                                        <option value="الفرع الغربي">الفرع الغربي</option>
-                                                                        <option value="متابعة الحوضيات">متابعة الحوضيات</option>
-                                                                        <option value="متابعة النقل الأهلي">متابعة النقل الأهلي</option>
-                                                                        <option value="وحدة تقييم الأداء">وحدة تقييم الأداء</option>
-                                                                    </select>
-                                                                </div>
-                                                                <div>
-                                                                    <label className="block text-xs font-bold text-indigo-500 dark:text-indigo-300 mb-1">توجيه / هامش التحويل (اختياري)</label>
-                                                                    <textarea value={forwardDirective} onChange={e => setForwardDirective(e.target.value)} rows={2} className="w-full rounded-xl border border-indigo-200 dark:border-indigo-700 bg-white dark:bg-slate-800 p-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 resize-none" placeholder="اكتب هامش التحويل للشعبة الأخرى..."></textarea>
-                                                                </div>
-                                                            </div>
-                                                        )}
                                                         
                                                         {completionNote === 'أخرى' && (
                                                             <div>
@@ -321,6 +346,38 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                                                             <button type="button" onClick={() => setShowCompleteForm(false)} className="px-4 py-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl font-bold transition-colors">إلغاء</button>
                                                             <button type="submit" className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-black rounded-xl shadow-lg shadow-emerald-500/30 transition-all flex items-center gap-2">
                                                                 <CheckCircle className="w-4 h-4"/> تأكيد الإنجاز
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                </form>
+                                            )}
+
+                                            {showRerouteForm && (
+                                                <form onSubmit={handleRerouteMail} className="mt-6 bg-white dark:bg-slate-800 p-5 rounded-2xl border border-indigo-200 dark:border-indigo-800/50 shadow-inner animate-in fade-in slide-in-from-top-4 duration-300">
+                                                    <h5 className="text-sm font-black text-indigo-600 dark:text-indigo-400 mb-4 flex items-center gap-2"><Send className="w-4 h-4"/> إعادة توجيه لشعبة أخرى</h5>
+                                                    <div className="space-y-4">
+                                                        <div>
+                                                            <label className="block text-xs font-bold text-indigo-500 dark:text-indigo-300 mb-1">الجهة المراد التحويل إليها *</label>
+                                                            <select required value={targetDept} onChange={e => setTargetDept(e.target.value)} className="w-full h-10 rounded-xl border border-indigo-200 dark:border-indigo-700 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 appearance-none cursor-pointer">
+                                                                <option value="">اختر الشعبة...</option>
+                                                                <option value="الإدارة والحاسبة">الإدارة والحاسبة</option>
+                                                                <option value="الفرع الجنوبي">الفرع الجنوبي</option>
+                                                                <option value="فرع الفرات الأوسط">فرع الفرات الأوسط</option>
+                                                                <option value="الفرع المركزي">الفرع المركزي</option>
+                                                                <option value="الفرع الغربي">الفرع الغربي</option>
+                                                                <option value="متابعة الحوضيات">متابعة الحوضيات</option>
+                                                                <option value="متابعة النقل الأهلي">متابعة النقل الأهلي</option>
+                                                                <option value="وحدة تقييم الأداء">وحدة تقييم الأداء</option>
+                                                            </select>
+                                                        </div>
+                                                        <div>
+                                                            <label className="block text-xs font-bold text-indigo-500 dark:text-indigo-300 mb-1">توجيه / هامش التحويل (اختياري)</label>
+                                                            <textarea value={forwardDirective} onChange={e => setForwardDirective(e.target.value)} rows={2} className="w-full rounded-xl border border-indigo-200 dark:border-indigo-700 bg-white dark:bg-slate-800 p-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 resize-none" placeholder="اكتب هامش التحويل للشعبة الأخرى، ليطلع عليه مدير القسم..."></textarea>
+                                                        </div>
+                                                        <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
+                                                            <button type="button" onClick={() => setShowRerouteForm(false)} className="px-4 py-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl font-bold transition-colors">إلغاء</button>
+                                                            <button type="submit" className="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-black rounded-xl shadow-lg shadow-indigo-500/30 transition-all flex items-center gap-2">
+                                                                <Send className="w-4 h-4"/> إرسال للشعبة
                                                             </button>
                                                         </div>
                                                     </div>

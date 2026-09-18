@@ -20,24 +20,46 @@ service cloud.firestore {
       return isActiveUser() && myProfile().data.role == 'admin';
     }
 
+    function isDepartmentManager() {
+      return isActiveUser() && (myProfile().data.role == 'department_manager' || myProfile().data.role == 'deputy_manager_1' || myProfile().data.role == 'deputy_manager_2');
+    }
+
+    function isBranchManager() {
+      return isActiveUser() && (myProfile().data.role == 'branch_manager' || myProfile().data.role == 'deputy_branch_manager');
+    }
+
+    // Manager in general (any level above employee/viewer)
+    function isManager() {
+      return isDepartmentManager() || isBranchManager() || (isActiveUser() && myProfile().data.role == 'unit_manager');
+    }
+
+    // Has specific permission OR is department manager/admin (since they see/control everything)
     function hasPerm(perm) {
-      return isActiveUser() && myProfile().data.permissions != null && (
-        myProfile().data.permissions[perm] == 'view' || 
-        myProfile().data.permissions[perm] == 'edit' || 
-        myProfile().data.permissions[perm] == 'manager'
+      return isActiveUser() && (
+        isAdmin() || isDepartmentManager() || (
+          myProfile().data.permissions != null && (
+            myProfile().data.permissions[perm] == 'view' || 
+            myProfile().data.permissions[perm] == 'edit' || 
+            myProfile().data.permissions[perm] == 'manager'
+          )
+        )
       );
     }
 
     function canEditPerm(perm) {
-      return isActiveUser() && myProfile().data.permissions != null && (
-        myProfile().data.permissions[perm] == 'edit' || 
-        myProfile().data.permissions[perm] == 'manager'
+      return isActiveUser() && (
+        isAdmin() || isDepartmentManager() || (
+          myProfile().data.permissions != null && (
+            myProfile().data.permissions[perm] == 'edit' || 
+            myProfile().data.permissions[perm] == 'manager'
+          )
+        )
       );
     }
 
     // المستخدمين
     match /users_login/{userId} {
-      allow read: if isAdmin() || (isActiveUser() && request.auth.uid == userId);
+      allow read: if isAdmin() || isDepartmentManager() || (isActiveUser() && request.auth.uid == userId);
       allow create, delete: if isAdmin();
       allow update: if isAdmin()
         || (isActiveUser() && request.auth.uid == userId
@@ -46,7 +68,7 @@ service cloud.firestore {
 
     // سجل النشاطات
     match /activity_logs/{logId} {
-      allow read: if isAdmin();
+      allow read: if isAdmin() || isDepartmentManager();
       allow create: if isActiveUser() && request.resource.data.uid == request.auth.uid 
         && request.resource.data.keys().hasAll(['action', 'timestamp'])
         && request.resource.data.action is string;
@@ -54,11 +76,11 @@ service cloud.firestore {
     }
 
     // إدارة النظام
-    match /admin_circulars/{docId} { allow read: if isActiveUser(); allow write: if isAdmin(); }
-    match /admin_instructions/{docId} { allow read: if isActiveUser(); allow write: if isAdmin(); }
-    match /admin_mail/{docId} { allow read: if isActiveUser(); allow write: if isAdmin(); }
-    match /admin_stationery/{docId} { allow read: if isActiveUser(); allow write: if isAdmin(); }
-    match /official_letters/{docId} { allow read: if isActiveUser(); allow write: if isAdmin(); }
+    match /admin_circulars/{docId} { allow read: if isActiveUser(); allow write: if isAdmin() || isDepartmentManager(); }
+    match /admin_instructions/{docId} { allow read: if isActiveUser(); allow write: if isAdmin() || isDepartmentManager(); }
+    match /admin_mail/{docId} { allow read: if isActiveUser(); allow write: if isAdmin() || isDepartmentManager(); }
+    match /admin_stationery/{docId} { allow read: if isActiveUser(); allow write: if isAdmin() || isDepartmentManager(); }
+    match /official_letters/{docId} { allow read: if isActiveUser(); allow write: if isAdmin() || isDepartmentManager(); }
 
     // الحوضيات
     match /tankers_chat/{msgId} {

@@ -28,6 +28,8 @@ export default function MailTrackingTab({ mail }: { mail: any[] }) {
                 directive: isObj ? f.directive : null,
                 readAt: isObj ? f.readAt : null,
                 readBy: isObj ? f.readBy : null,
+                reroutedFrom: isObj ? f.reroutedFrom : null,
+                assignments: isObj ? safeArray(f.assignments) : [],
             };
         })
     );
@@ -163,6 +165,11 @@ export default function MailTrackingTab({ mail }: { mail: any[] }) {
                                                 <Clock className="w-4 h-4"/> قيد الإنجاز
                                             </span>
                                         )}
+                                        {item.reroutedFrom && (
+                                            <div className="mt-2 text-[10px] bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-200 dark:border-indigo-800/50 p-2 rounded-lg text-indigo-700 dark:text-indigo-400 font-bold w-max">
+                                                تمت إعادة توجيهه من: {item.reroutedFrom}
+                                            </div>
+                                        )}
                                         {item.readAt && (
                                             <div className="mt-2 text-[10px] bg-slate-100 dark:bg-slate-700 p-2 rounded-lg text-slate-500 dark:text-slate-300 w-max">
                                                 <div className="font-black mb-1">تمت القراءة بواسطة: {item.readBy}</div>
@@ -184,6 +191,29 @@ export default function MailTrackingTab({ mail }: { mail: any[] }) {
                                         ) : (
                                             <div className="text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-900/50 p-3 rounded-xl">
                                                 {item.directive ? <><span className="font-black">التوجيه:</span> {item.directive}</> : 'لا يوجد توجيه'}
+                                            </div>
+                                        )}
+                                        {item.assignments && item.assignments.length > 0 && (
+                                            <div className="mt-3 bg-purple-50 dark:bg-purple-900/10 p-3 rounded-xl border border-purple-100 dark:border-purple-800/30">
+                                                <h5 className="text-xs font-black text-purple-600 dark:text-purple-400 mb-2">إحالات الموظفين:</h5>
+                                                <div className="space-y-2">
+                                                    {item.assignments.map((assignment: any, aIdx: number) => (
+                                                        <div key={aIdx} className="bg-white/60 dark:bg-slate-800/60 p-2 rounded-lg border border-purple-100 dark:border-purple-800/20">
+                                                            <div className="flex justify-between items-center mb-1">
+                                                                <p className="font-bold text-slate-800 dark:text-white text-[10px]">{assignment.assignedToName}</p>
+                                                                <span className={`px-1.5 py-0.5 rounded text-[9px] font-black ${assignment.status === 'منجز' ? 'bg-emerald-100 text-emerald-600' : 'bg-amber-100 text-amber-600'}`}>
+                                                                    {assignment.status}
+                                                                </span>
+                                                            </div>
+                                                            <p className="text-[10px] text-slate-600 dark:text-slate-400 font-bold mb-1">التوجيه: {assignment.directive}</p>
+                                                            {assignment.status === 'منجز' && (
+                                                                <div className="bg-emerald-50 dark:bg-emerald-900/10 p-1.5 rounded text-[10px] text-emerald-700 dark:text-emerald-400 mt-1 font-bold">
+                                                                    الإجراء: {assignment.actionTaken}
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    ))}
+                                                </div>
                                             </div>
                                         )}
                                     </td>

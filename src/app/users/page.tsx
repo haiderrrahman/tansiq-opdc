@@ -143,12 +143,14 @@ const PERMISSION_GROUPS = [
 const ALL_PERMISSIONS = PERMISSION_GROUPS.flatMap(g => g.permissions);
 
 const ROLES = [
-  { value: 'admin', label: 'مدير النظام (صلاحيات كاملة)' },
-  { value: 'department_manager', label: 'مدير القسم' },
-  { value: 'deputy_manager_1', label: 'وكيل مدير القسم الأول' },
-  { value: 'deputy_manager_2', label: 'وكيل مدير القسم الثاني' },
-  { value: 'manager', label: 'مدير (عرض + إضافة)' },
-  { value: 'viewer', label: 'مشاهد (عرض فقط)' },
+  { value: 'admin', label: 'المبرمج (مدير النظام - صلاحيات كاملة)' },
+  { value: 'department_manager', label: 'مدير قسم (إدارة عليا)' },
+  { value: 'deputy_manager_1', label: 'وكيل مدير قسم أول' },
+  { value: 'deputy_manager_2', label: 'وكيل مدير قسم ثاني' },
+  { value: 'branch_manager', label: 'مسؤول شعبة' },
+  { value: 'deputy_branch_manager', label: 'وكيل مسؤول شعبة' },
+  { value: 'unit_manager', label: 'مسؤول وحدة' },
+  { value: 'employee', label: 'موظف' },
 ];
 
 function UsersContent() {
@@ -222,6 +224,8 @@ function UsersContent() {
       const username = rawUsername ? rawUsername.toLowerCase().trim() : (editingUser?.username || '');
       const password = fd.get('password') as string;
       const role = fd.get('role') as string;
+      const department = fd.get('department') as string;
+      const unit = fd.get('unit') as string;
       const isActive = fd.get('isActive') === 'true';
 
       // بناء الصلاحيات
@@ -242,7 +246,7 @@ function UsersContent() {
           body: JSON.stringify({
             action: 'update',
             uid: editingUser.id,
-            name, username, role, isActive, permissions
+            name, username, role, department, unit, isActive, permissions
           })
         });
         const data = await res.json();
@@ -256,7 +260,7 @@ function UsersContent() {
           headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
           body: JSON.stringify({
             action: 'create',
-            name, username, password, role, isActive, permissions
+            name, username, password, role, department, unit, isActive, permissions
           })
         });
         const data = await res.json();
@@ -381,11 +385,14 @@ function UsersContent() {
                     <tr><td colSpan={6} className="p-10 text-center text-slate-500">لا يوجد مستخدمون.</td></tr>
                   ) : filtered.map(u => (
                     <tr key={u.id} className="hover:bg-slate-700/30 transition-colors">
-                      <td className="p-4 text-slate-800 dark:text-white">{u.name || '-'}</td>
+                      <td className="p-4">
+                        <div className="text-slate-800 dark:text-white">{u.name || '-'}</div>
+                        {u.department && <div className="text-[10px] font-bold text-sky-500 mt-1">{u.department}{u.unit ? ` - ${u.unit}` : ''}</div>}
+                      </td>
                       <td className="p-4 text-slate-400 font-mono text-xs">{u.username || u.email?.split('@')[0] || '-'}</td>
                       <td className="p-4">
-                        <span className={`px-2.5 py-1 rounded-lg text-xs font-black border ${u.role === 'admin' ? 'bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-500/20 dark:text-amber-400 dark:border-amber-500/40' : ['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(u.role) ? 'bg-indigo-100 text-indigo-700 border-indigo-200 dark:bg-indigo-500/20 dark:text-indigo-400 dark:border-indigo-500/40' : u.role === 'manager' ? 'bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-500/20 dark:text-blue-400 dark:border-blue-500/40' : 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-600/40 dark:text-slate-300 dark:border-slate-300/60 dark:border-slate-600/60'}`}>
-                          {ROLES.find(r => r.value === u.role)?.label || u.role || 'مشاهد'}
+                        <span className={`px-2.5 py-1 rounded-lg text-xs font-black border ${u.role === 'admin' ? 'bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-500/20 dark:text-amber-400 dark:border-amber-500/40' : ['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(u.role) ? 'bg-indigo-100 text-indigo-700 border-indigo-200 dark:bg-indigo-500/20 dark:text-indigo-400 dark:border-indigo-500/40' : ['branch_manager', 'deputy_branch_manager'].includes(u.role) ? 'bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-500/20 dark:text-blue-400 dark:border-blue-500/40' : ['unit_manager'].includes(u.role) ? 'bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-400 dark:border-emerald-500/40' : 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-600/40 dark:text-slate-300 dark:border-slate-300/60 dark:border-slate-600/60'}`}>
+                          {ROLES.find(r => r.value === u.role)?.label || u.role || 'موظف / مشاهد'}
                         </span>
                       </td>
                       <td className="p-4 text-center">
@@ -465,10 +472,29 @@ function UsersContent() {
                   </div>
                 )}
                 <div>
-                  <label className="block text-xs font-black text-slate-400 mb-1">الدور</label>
-                  <select name="role" defaultValue={editingUser?.role || 'viewer'} className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500">
+                  <label className="block text-xs font-black text-slate-400 mb-1">المنصب / الصلاحية</label>
+                  <select name="role" required defaultValue={editingUser?.role || 'employee'} className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500">
                     {ROLES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
                   </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-black text-slate-400 mb-1">الشعبة التابع لها</label>
+                  <select name="department" defaultValue={editingUser?.department || ''} className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500">
+                    <option value="">بدون شعبة (أو إدارة عليا)</option>
+                    <option value="الإدارة والحاسبة">شعبة الإدارة والحاسبة</option>
+                    <option value="الشعبة اللوجستية">الشعبة اللوجستية</option>
+                    <option value="أقسام المتابعة (الجنوبية وواسط)">أقسام المتابعة (الجنوبية وواسط)</option>
+                    <option value="أقسام المتابعة (الفرات الأوسط)">أقسام المتابعة (الفرات الأوسط)</option>
+                    <option value="أقسام المتابعة (المركزية)">أقسام المتابعة (المركزية)</option>
+                    <option value="أقسام المتابعة (الغربية)">أقسام المتابعة (الغربية)</option>
+                    <option value="شعبة متابعة الحوضيات">شعبة متابعة الحوضيات</option>
+                    <option value="شعبة متابعة النقل الأهلي">شعبة متابعة النقل الأهلي</option>
+                    <option value="وحدة تقييم الأداء">وحدة تقييم الأداء</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-black text-slate-400 mb-1">الوحدة التابع لها (اختياري)</label>
+                  <input name="unit" defaultValue={editingUser?.unit || ''} className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" placeholder="مثال: وحدة المتابعة المركزية" />
                 </div>
                 <div>
                   <label className="block text-xs font-black text-slate-400 mb-1">حالة الحساب</label>

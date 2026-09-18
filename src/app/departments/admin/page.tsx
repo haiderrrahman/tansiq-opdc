@@ -400,6 +400,23 @@ function AdminContent() {
       } catch(err) { globalShowAlert("حدث خطأ، تأكد من صلاحيات الفايربيس", "error"); }
   };
 
+  const handleManagerSign = async (mailId: string) => {
+      globalShowConfirm("هل أنت متأكد من مصادقة هذا الكتاب؟", async () => {
+          try {
+              const roleLabels: any = { department_manager: 'مدير القسم', deputy_manager_1: 'وكيل مدير القسم الأول', deputy_manager_2: 'وكيل مدير القسم الثاني', director: 'المدير' };
+              const signature = {
+                  name: displayFullName,
+                  title: roleLabels[currentRole] || 'مدير قسم',
+                  timestamp: new Date().toISOString()
+              };
+              await updateDoc(doc(db, 'admin_mail', mailId), { managerSignature: signature });
+              globalShowAlert("تمت المصادقة بنجاح", "success");
+          } catch(err) { 
+              globalShowAlert("حدث خطأ", "error"); 
+          }
+      });
+  };
+
   if (loading || !user) return null;
 
   const incomingMail = mail.filter(m => m.type === 'وارد');
@@ -463,6 +480,9 @@ function AdminContent() {
                               <span className={`px-2 py-1 rounded text-xs ${m.status === 'منجز' ? 'bg-emerald-500/20 text-emerald-500' : 'bg-amber-500/20 text-amber-500'}`}>{m.status || 'قيد الإجراء'}</span>
                           </td>
                           <td className="p-4 text-center flex items-center justify-center gap-2">
+                              {m.type === 'صادر' && isDeptManager && !m.managerSignature && (
+                                  <button onClick={() => handleManagerSign(m.id)} className="p-2 bg-sky-500/20 text-sky-400 rounded-xl hover:bg-sky-600 hover:text-white" title="مصادقة المدير"><CheckCircle className="w-4 h-4"/></button>
+                              )}
                               <button onClick={() => setViewMailModal(m)} className="p-2 bg-slate-500/20 text-slate-400 rounded-xl hover:bg-slate-600 hover:text-white" title="عرض التفاصيل"><Eye className="w-4 h-4"/></button>
                               {canForward && (
                                   <button onClick={() => setShowForwardForm({show: true, mailId: m.id})} className="p-2 bg-indigo-500/20 text-indigo-400 rounded-xl hover:bg-indigo-600 hover:text-white" title="تحويل / هامش"><Send className="w-4 h-4"/></button>
@@ -839,6 +859,34 @@ function AdminContent() {
                                               <div className="mt-3 flex justify-between items-center text-xs font-bold">
                                                   <span className={`px-2 py-1 rounded-md ${f.status === 'منجز' ? 'bg-emerald-500/20 text-emerald-500' : 'bg-amber-500/20 text-amber-500'}`}>{f.status}</span>
                                                   {f.branchNotes && <span className="text-slate-500 dark:text-slate-400 italic">ملاحظة: {f.branchNotes}</span>}
+                                              </div>
+                                          )}
+                                          {typeof f !== 'string' && safeArray(f.assignments).length > 0 && (
+                                              <div className="mt-4 bg-purple-500/10 p-4 rounded-xl border border-purple-500/20 shadow-sm">
+                                                  <h5 className="text-xs font-black text-purple-400 mb-3 flex items-center gap-1">
+                                                      <Eye className="w-3 h-3"/> إحالات الموظفين الداخلية
+                                                  </h5>
+                                                  <div className="space-y-3">
+                                                      {safeArray(f.assignments).map((assignment: any, aIdx: number) => (
+                                                          <div key={aIdx} className="bg-white/60 dark:bg-[#0a0f1c]/60 p-3 rounded-lg border border-purple-500/10">
+                                                              <div className="flex justify-between items-center mb-2">
+                                                                  <p className="font-bold text-slate-800 dark:text-white text-xs">{assignment.assignedToName} <span className="text-[10px] text-slate-500">({assignment.assignedToRole})</span></p>
+                                                                  <span className={`px-2 py-0.5 rounded text-[10px] font-black ${assignment.status === 'منجز' ? 'bg-emerald-500/20 text-emerald-500' : 'bg-amber-500/20 text-amber-500'}`}>
+                                                                      {assignment.status}
+                                                                  </span>
+                                                              </div>
+                                                              <p className="text-[11px] text-slate-600 dark:text-slate-400 font-bold bg-purple-50 dark:bg-purple-900/10 p-2 rounded-md mb-1">
+                                                                  التوجيه: {assignment.directive}
+                                                              </p>
+                                                              {assignment.status === 'منجز' && (
+                                                                  <div className="bg-emerald-50 dark:bg-emerald-900/10 p-2 rounded-md mt-2">
+                                                                      <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">الإجراء: {assignment.actionTaken}</p>
+                                                                      <p className="text-[9px] text-slate-500 mt-1 font-mono">{new Date(assignment.completionDate).toLocaleString('ar-IQ')}</p>
+                                                                  </div>
+                                                              )}
+                                                          </div>
+                                                      ))}
+                                                  </div>
                                               </div>
                                           )}
                                       </div>
