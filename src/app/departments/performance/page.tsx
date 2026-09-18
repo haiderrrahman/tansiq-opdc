@@ -10,6 +10,7 @@ import { BarChart3, ClipboardCheck, Download, Home, Plus, Trash2, TrendingUp, Us
 import Link from 'next/link';
 import BranchMailSystem from '@/components/BranchMailSystem';
 import BroadcastsComponent from '@/components/BroadcastsComponent';
+import CommitteesManager from '@/components/CommitteesManager';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 
 const fmt = (d: any) => { if (!d) return '-'; const x = d.toDate ? d.toDate() : new Date(d); return isNaN(x.getTime()) ? '-' : x.toLocaleString('ar-IQ'); };
@@ -95,6 +96,7 @@ function PerformanceContent() {
               
               {canViewTab('performance_incoming_mail') && <HomeCard href="/departments/performance?tab=incoming_mail" icon={<Mail className="w-10 h-10 text-rose-400"/>} title="البريد الوارد" desc="البريد المحول للشعبة" />}
               {canViewTab('performance_outgoing_mail') && <HomeCard href="/departments/performance?tab=outgoing_mail" icon={<Send className="w-10 h-10 text-sky-400"/>} title="البريد الصادر" desc="إنشاء بريد صادر جديد" />}
+              <HomeCard href="/departments/performance?tab=committees" icon={<Users className="w-10 h-10 text-teal-400"/>} title="الموقف الشهري للجان" desc="متابعة وتحديث مواقف اللجان وتقاريرها الدورية." />
               <div className="p-5 rounded-2xl bg-white/50 dark:bg-[#0a0f1c]/50 border border-slate-200/50 dark:border-slate-700/50"><p className="text-slate-500 dark:text-slate-400 font-bold text-sm">معدل الجودة العام</p><p className="text-5xl font-black text-yellow-500 dark:text-yellow-400 mt-4">{avgQuality}%</p><p className="mt-2 text-sm font-bold text-slate-600 dark:text-slate-300">{scoreLevel(avgQuality)}</p></div>
             </div>
           </div>
@@ -122,6 +124,12 @@ function PerformanceContent() {
 
         {activeTab === 'employees' && (
           <EmployeesTab employees={employeesRows} canEdit={canEdit} user={user} profile={profile} />
+        )}
+
+        {activeTab === 'committees' && (
+          <div className="animate-in fade-in duration-300">
+            <CommitteesManager user={user} profile={profile} canEdit={canEdit} />
+          </div>
         )}
       </div>
     </div>

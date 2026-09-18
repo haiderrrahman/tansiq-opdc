@@ -1248,7 +1248,7 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
             </button>
           ))}
         </div>
-        <button onClick={printDashboard} className="px-6 py-3 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-slate-800 dark:text-white font-black flex items-center gap-2 shadow-xl transition-all hover:scale-105">
+        <button onClick={printDashboard} className="px-6 py-3 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-black flex items-center gap-2 shadow-xl transition-all hover:scale-105">
           <Printer className="w-5 h-5" />
           طباعة التقرير الشامل (A4)
         </button>

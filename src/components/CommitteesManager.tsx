@@ -179,7 +179,7 @@ export default function CommitteesManager({ user, profile, canEdit }: any) {
 
             <div className="flex justify-between items-center mb-6">
                 <h4 className="text-xl font-black text-slate-800 dark:text-white">إجراءات التحقيق والعمل (الجلسات)</h4>
-                {canEdit && <button onClick={() => setShowActionForm(true)} className="px-5 py-2 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-slate-800 dark:text-white rounded-xl font-black shadow-lg shadow-cyan-500/30 flex items-center gap-2"><Plus className="w-4 h-4"/> إضافة إجراء جديد</button>}
+                {canEdit && <button onClick={() => setShowActionForm(true)} className="px-5 py-2 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white rounded-xl font-black shadow-lg shadow-cyan-500/30 flex items-center gap-2"><Plus className="w-4 h-4"/> إضافة إجراء جديد</button>}
             </div>
 
             <div className="space-y-4">
@@ -220,7 +220,7 @@ export default function CommitteesManager({ user, profile, canEdit }: any) {
                         <Printer className="w-4 h-4"/> سحب التقرير الشهري
                     </button>
                     {canEdit && (
-                        <button onClick={() => { setIsEditing(false); setShowCommitteeForm(true); }} className="px-5 py-2.5 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-slate-800 dark:text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-cyan-500/30 transition-all">
+                        <button onClick={() => { setIsEditing(false); setShowCommitteeForm(true); }} className="px-5 py-2.5 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-cyan-500/30 transition-all">
                             <Plus className="w-4 h-4"/> إضافة لجنة جديدة
                         </button>
                     )}
@@ -365,7 +365,7 @@ export default function CommitteesManager({ user, profile, canEdit }: any) {
                      </div>
                      <div className="flex justify-end gap-3 mt-6">
                         <button type="button" onClick={() => setShowCommitteeForm(false)} className="px-6 py-3 bg-white/50 dark:bg-[#0a0f1c]/50 text-slate-600 dark:text-slate-300 font-bold border border-slate-300 dark:border-slate-600 rounded-2xl hover:bg-slate-700 transition-all">إلغاء</button>
-                        <button type="submit" className="px-8 py-3 bg-gradient-to-r from-cyan-600 to-blue-600 text-slate-800 dark:text-white font-black rounded-2xl shadow-lg shadow-cyan-500/30 hover:from-cyan-500 hover:to-blue-500 transition-all">حفظ بيانات اللجنة</button>
+                        <button type="submit" className="px-8 py-3 bg-gradient-to-r from-cyan-600 to-blue-600 text-white font-black rounded-2xl shadow-lg shadow-cyan-500/30 hover:from-cyan-500 hover:to-blue-500 transition-all">حفظ بيانات اللجنة</button>
                      </div>
                   </form>
                </div>
@@ -422,7 +422,7 @@ export default function CommitteesManager({ user, profile, canEdit }: any) {
                      </div>
                      <div className="flex justify-end gap-3 mt-6">
                         <button type="button" onClick={() => setShowActionForm(false)} className="px-6 py-3 bg-white/50 dark:bg-[#0a0f1c]/50 text-slate-600 dark:text-slate-300 font-bold border border-slate-300 dark:border-slate-600 rounded-2xl hover:bg-slate-700 transition-all">إلغاء</button>
-                        <button type="submit" className="px-8 py-3 bg-gradient-to-r from-purple-600 to-indigo-600 text-slate-800 dark:text-white font-black rounded-2xl shadow-lg shadow-purple-500/30 hover:from-purple-500 hover:to-indigo-500 transition-all">حفظ الإجراء وتحديث الموقف</button>
+                        <button type="submit" className="px-8 py-3 bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-black rounded-2xl shadow-lg shadow-purple-500/30 hover:from-purple-500 hover:to-indigo-500 transition-all">حفظ الإجراء وتحديث الموقف</button>
                      </div>
                   </form>
                </div>

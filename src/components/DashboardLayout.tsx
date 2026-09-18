@@ -525,6 +525,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                      {canView('performance_forms') && <NavItem theme={theme} href="/departments/performance?tab=forms" icon={<ClipboardList className="w-5 h-5 text-emerald-400"/>} label="ملء المعلومات" active={currentTab === 'forms'} />}
                      {canView('performance_stationery') && <NavItem theme={theme} href="/departments/performance?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الشعبة" active={currentTab === 'stationery'} />}
                     <NavItem theme={theme} href="/departments/performance?tab=employees" icon={<Users className="w-5 h-5"/>} label="إدارة الموظفين" active={currentTab === 'employees'} />
+                    <NavItem theme={theme} href="/departments/performance?tab=committees" icon={<Users className="w-5 h-5"/>} label="الموقف الشهري للجان" active={currentTab === 'committees'} />
                     <NavItem theme={theme} href="/departments/performance?tab=spss" icon={<BarChart3 className="w-5 h-5"/>} label="ملف SPSS" active={currentTab === 'spss'} />
                     <NavItem theme={theme} href="/departments/performance?tab=quality" icon={<ClipboardCheck className="w-5 h-5"/>} label="تقييم الأداء والجودة" active={currentTab === 'quality'} />
                  </>
@@ -869,7 +870,7 @@ function AccountSettingsModal({ user, displayFullName, displayPhoto, onClose, th
               <h4 className={`font-bold text-sm flex items-center gap-2 text-slate-700 dark:text-slate-300`}><Key className="w-4 h-4"/> تغيير كلمة المرور (اختياري)</h4>
               <input type="password" placeholder="أدخل كلمة المرور الجديدة" value={newPassword} onChange={(e) => setNewPassword(e.target.value.replace(/[^a-zA-Z0-9.]/g, ''))} className={`w-full rounded-2xl px-4 py-3 text-sm font-bold focus:border-cyan-500 focus:outline-none text-center tracking-widest shadow-inner border bg-slate-50 border-slate-300 text-slate-900 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-white`} dir="ltr" lang="en" />
               {message.text && ( <div className={`p-3 rounded-xl text-xs font-bold text-center border ${message.type === 'success' ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-500' : 'bg-rose-500/10 border-rose-500/30 text-rose-500'}`}>{message.text}</div> )}
-              <button type="submit" disabled={loading} className="w-full py-3 rounded-2xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-slate-800 dark:text-white font-black transition-colors disabled:opacity-50 shadow-lg shadow-cyan-600/30">{loading ? 'جاري الحفظ...' : 'حفظ التعديلات'}</button>
+              <button type="submit" disabled={loading} className="w-full py-3 rounded-2xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-black transition-colors disabled:opacity-50 shadow-lg shadow-cyan-600/30">{loading ? 'جاري الحفظ...' : 'حفظ التعديلات'}</button>
            </form>
         </div>
       </div>

@@ -24,6 +24,14 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       setAuthStatus('loading');
       setLoading(true);
 
+      if (firebaseUser.isAnonymous) {
+        const guestName = typeof window !== 'undefined' ? localStorage.getItem('tankers_guest_name') || 'ضيف' : 'ضيف';
+        const guestPhone = typeof window !== 'undefined' ? localStorage.getItem('tankers_guest_phone') || '' : '';
+        const guestUser = { uid: firebaseUser.uid, isAnonymous: true, name: guestName, phone: guestPhone, role: 'guest', displayName: guestName };
+        setUser(guestUser); setProfile(guestUser); setAuthStatus('authenticated'); setLoading(false);
+        return;
+      }
+
       const baseUser = { uid: firebaseUser.uid, email: firebaseUser.email, displayName: firebaseUser.displayName };
       const cachedRaw = typeof window !== 'undefined' ? localStorage.getItem(`opdc_profile_${firebaseUser.uid}`) : null;
       if (cachedRaw) {

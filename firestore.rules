@@ -84,8 +84,8 @@ service cloud.firestore {
 
     // الحوضيات
     match /tankers_chat/{msgId} {
-      allow read: if isAdmin() || (isActiveUser() && myProfile().data.get('workplace', []).hasAny(['tankers', 'الحوضيات']));
-      allow create: if isActiveUser() && request.resource.data.senderId == request.auth.uid;
+      allow read: if isAdmin() || (isActiveUser() && myProfile().data.get('workplace', []).hasAny(['tankers', 'الحوضيات'])) || (request.auth != null && request.auth.token.firebase.sign_in_provider == 'anonymous');
+      allow create: if (isActiveUser() && request.resource.data.senderId == request.auth.uid) || (request.auth != null && request.auth.token.firebase.sign_in_provider == 'anonymous');
       allow update, delete: if isAdmin();
     }
     match /tankers_requests/{reqId} {

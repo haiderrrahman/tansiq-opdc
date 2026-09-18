@@ -69,7 +69,7 @@ function TankersContent() {
       if (!newMessage.trim()) return;
       try {
           await addDoc(collection(db, 'tankers_chat'), {
-              text: newMessage, senderName: user?.displayName || user?.name || 'مشرف', senderId: user?.uid, timestamp: serverTimestamp()
+              text: newMessage, senderName: user?.displayName || user?.name || 'مشرف', senderId: user?.uid, isAdmin: true, timestamp: serverTimestamp()
           });
           setNewMessage('');
       } catch (err: any) {
@@ -105,14 +105,34 @@ function TankersContent() {
            <div><h2 className="text-2xl sm:text-3xl font-black text-slate-800 dark:text-white tracking-tight drop-shadow-md">شعبة متابعة الحوضيات</h2><p className="text-sm font-bold text-rose-400 mt-1">إدارة الدخول، طلبات الواجهة، وتصحيح المواقع والمستندات</p></div>
         </div>
 
-        {['home', 'chat', 'corrections'].includes(activeTab) && (
+        {['home', 'tankers_system_folder', 'chat', 'corrections'].includes(activeTab) && (
             <div className="bg-slate-50/60 dark:bg-slate-800/60 backdrop-blur-2xl rounded-[2.5rem] border border-slate-300/60 dark:border-slate-600/60 p-6 sm:p-10 shadow-[0_8px_30px_rgb(0,0,0,0.4)] min-h-[60vh] relative z-10 flex flex-col">
 
             {/* التبويب الرئيسي: البطاقات والأيقونات */}
             {activeTab === 'home' && (
                <div className="space-y-8 animate-in fade-in duration-300">
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 justify-center">
-                     
+                     {/* المجلد الرئيسي لنظام الحوضيات */}
+                     {(canViewTab('tankers_chat') || canViewTab('tankers_corrections')) && (
+                        <HomeCard id="tankers_system_folder" title="نظام متابعة الحوضيات" desc="المشرفين، الطلبات، ورابط النظام" icon={<Truck className="w-12 h-12 sm:w-14 sm:h-14 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
+                     )}
+
+                     {canViewTab('tankers_incoming_mail') && <HomeCard id="incoming_mail" title="البريد الوارد" desc="البريد المحول للشعبة" icon={<Mail className="w-12 h-12 sm:w-14 sm:h-14 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />}
+                     {canViewTab('tankers_outgoing_mail') && <HomeCard id="outgoing_mail" title="البريد الصادر" desc="إنشاء بريد صادر جديد" icon={<Send className="w-12 h-12 sm:w-14 sm:h-14 text-sky-400"/>} bg="bg-sky-500/20" borderC="border-sky-500/50" />}
+                     {canViewTab('tankers_stationery') && <HomeCard id="stationery" title="احتياجات الشعبة" desc="قرطاسية وأثاث وحاسبات" icon={<PenTool className="w-12 h-12 sm:w-14 sm:h-14 text-purple-400"/>} bg="bg-purple-500/20" borderC="border-purple-500/50" />}
+                     {canViewTab('tankers_forms') && <HomeCard id="forms" title="ملء المعلومات" desc="استمارات ونماذج الشعبة" icon={<ClipboardList className="w-12 h-12 sm:w-14 sm:h-14 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />}
+                     {canViewTab('tankers_instructions_circulars') && <HomeCard id="instructions_circulars" title="التعليمات والتعاميم" desc="استعراض التعليمات الإدارية" icon={<BookOpen className="w-12 h-12 sm:w-14 sm:h-14 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />}
+                  </div>
+               </div>
+            )}
+
+            {/* مجلد نظام الحوضيات الداخلي */}
+            {activeTab === 'tankers_system_folder' && (
+               <div className="space-y-8 animate-in fade-in duration-300">
+                  <div className="flex items-center gap-3 mb-4">
+                     <button onClick={() => router.push('?tab=home')} className="px-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition font-bold text-sm border border-slate-300 dark:border-slate-600">عودة للصفحة الرئيسية</button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 justify-center">
                      {/* بطاقة رابط النظام الخارجي */}
                      <a href="https://tankers.e-iraq.net/" target="_blank" rel="noopener noreferrer" className="group relative bg-rose-500/20 backdrop-blur-xl p-5 sm:p-6 rounded-[2rem] border border-rose-500/50 shadow-[0_8px_30px_rgb(0,0,0,0.2)] transition-all duration-300 hover:-translate-y-2 hover:shadow-[0_15px_40px_rgba(244,63,94,0.25)] overflow-hidden text-center flex flex-col items-center">
                         <div className="absolute top-0 right-0 w-32 h-32 opacity-0 group-hover:opacity-30 rounded-full blur-3xl transition-opacity duration-500 -translate-y-1/2 translate-x-1/2 bg-white dark:bg-slate-900">
@@ -129,16 +149,10 @@ function TankersContent() {
                      </a>
 
                      {/* بطاقة الدردشة */}
-                     {canViewTab('tankers_chat') && <HomeCard id="chat" title="مجموعة المشرفين (الطلبات)" icon={<MessageSquare className="w-12 h-12 sm:w-14 sm:h-14 text-fuchsia-400"/>} bg="bg-fuchsia-500/20" borderC="border-fuchsia-500/50" badge="نشط الآن" badgeColor="fuchsia" />}
+                     {canViewTab('tankers_chat') && <HomeCard id="chat" title="مجموعة المشرفين" icon={<MessageSquare className="w-12 h-12 sm:w-14 sm:h-14 text-fuchsia-400"/>} bg="bg-fuchsia-500/20" borderC="border-fuchsia-500/50" badge="نشط الآن" badgeColor="fuchsia" />}
                      
                      {/* بطاقة التصحيحات */}
                      {canViewTab('tankers_corrections') && <HomeCard id="corrections" title="طلبات تصحيح المواقع" icon={<AlertTriangle className="w-12 h-12 sm:w-14 sm:h-14 text-amber-400"/>} bg="bg-amber-500/20" borderC="border-amber-500/50" badge="نماذج تفاعلية" badgeColor="amber" />}
-
-                     {canViewTab('tankers_incoming_mail') && <HomeCard id="incoming_mail" title="البريد الوارد" desc="البريد المحول للشعبة" icon={<Mail className="w-12 h-12 sm:w-14 sm:h-14 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />}
-                     {canViewTab('tankers_outgoing_mail') && <HomeCard id="outgoing_mail" title="البريد الصادر" desc="إنشاء بريد صادر جديد" icon={<Send className="w-12 h-12 sm:w-14 sm:h-14 text-sky-400"/>} bg="bg-sky-500/20" borderC="border-sky-500/50" />}
-                     {canViewTab('tankers_stationery') && <HomeCard id="stationery" title="احتياجات الشعبة" desc="قرطاسية وأثاث وحاسبات" icon={<PenTool className="w-12 h-12 sm:w-14 sm:h-14 text-purple-400"/>} bg="bg-purple-500/20" borderC="border-purple-500/50" />}
-                     {canViewTab('tankers_forms') && <HomeCard id="forms" title="ملء المعلومات" desc="استمارات ونماذج الشعبة" icon={<ClipboardList className="w-12 h-12 sm:w-14 sm:h-14 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />}
-                     {canViewTab('tankers_instructions_circulars') && <HomeCard id="instructions_circulars" title="التعليمات والتعاميم" desc="استعراض التعليمات الإدارية" icon={<BookOpen className="w-12 h-12 sm:w-14 sm:h-14 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />}
                   </div>
                </div>
             )}
@@ -148,7 +162,15 @@ function TankersContent() {
                <div className="flex flex-col h-[65vh] animate-in fade-in duration-300">
                   <div className="flex justify-between items-center mb-6 pb-4 border-b border-slate-200/50 dark:border-slate-700/50">
                      <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><MessageSquare className="w-5 h-5 text-rose-400"/> مجموعة المشرفين</h3>
-                     <span className="px-3 py-1 bg-rose-500/10 text-rose-400 text-xs font-bold rounded-full border border-rose-500/30 flex items-center gap-2"><div className="w-2 h-2 rounded-full bg-rose-400 animate-pulse"></div> مباشر</span>
+                     <div className="flex items-center gap-3">
+                        <button onClick={() => {
+                           navigator.clipboard.writeText(window.location.origin + '/public/tankers-chat');
+                           globalShowAlert('تم نسخ رابط المشاركة بنجاح، يمكنك إرساله للموظفين الخارجيين.');
+                        }} className="px-4 py-2 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 rounded-xl text-xs font-bold transition flex items-center gap-2 border border-slate-300 dark:border-slate-500 text-slate-800 dark:text-white">
+                           نسخ رابط المشاركة
+                        </button>
+                        <span className="px-3 py-1 bg-rose-500/10 text-rose-400 text-xs font-bold rounded-full border border-rose-500/30 flex items-center gap-2"><div className="w-2 h-2 rounded-full bg-rose-400 animate-pulse"></div> مباشر</span>
+                     </div>
                   </div>
 
                   <div className="flex-1 overflow-y-auto custom-scrollbar p-4 space-y-4 bg-white/40 dark:bg-[#0a0f1c]/40 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-inner mb-4">
@@ -160,7 +182,13 @@ function TankersContent() {
                              return (
                                  <div key={i} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
                                      <div className={`max-w-[75%] rounded-2xl p-4 shadow-md ${isMe ? 'bg-rose-600 text-white rounded-br-sm' : 'bg-slate-700/80 text-slate-100 rounded-bl-sm'}`}>
-                                         {!isMe && <p className="text-[10px] font-black text-rose-300 mb-1">{msg.senderName}</p>}
+                                         {!isMe && (
+                                            <div className="flex items-center gap-2 mb-1">
+                                               <p className="text-[10px] font-black text-rose-300">{msg.senderName}</p>
+                                               {msg.isAdmin && <span className="text-[8px] bg-rose-500/20 text-rose-200 px-1.5 py-0.5 rounded border border-rose-500/30">أدمن</span>}
+                                               {msg.isGuest && msg.phone && <span className="text-[8px] bg-slate-500/30 text-slate-300 px-1.5 py-0.5 rounded border border-slate-500/50">{msg.phone}</span>}
+                                            </div>
+                                         )}
                                          <p className="text-sm font-bold leading-relaxed">{msg.text}</p>
                                          <p className={`text-[9px] mt-2 text-right ${isMe ? 'text-rose-200' : 'text-slate-400'}`}>{formatDateSafe(msg.timestamp)}</p>
                                      </div>

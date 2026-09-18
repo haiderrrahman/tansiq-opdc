@@ -22,7 +22,7 @@ import { QRCodeSVG } from 'qrcode.react';
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 const formatDateSafe = (date: any) => { if (!date) return '-'; const d = date.toDate ? date.toDate() : new Date(date); return isNaN(d.getTime()) ? '-' : d.toLocaleString('ar-IQ'); };
 
-const compressImageAsBase64 = async (file: File, maxWidth = 800, maxHeight = 800, quality = 0.5): Promise<string> => {
+const compressImageAsBase64 = async (file: File, maxWidth = 600, maxHeight = 600, quality = 0.4): Promise<string> => {
     return new Promise((resolve, reject) => {
         const timeoutId = setTimeout(() => reject(new Error("انتهى وقت معالجة الصورة")), 8000);
 
@@ -45,15 +45,29 @@ const compressImageAsBase64 = async (file: File, maxWidth = 800, maxHeight = 800
                         ctx?.drawImage(img, 0, 0, width, height);
                         const dataUrl = canvas.toDataURL('image/jpeg', quality);
                         clearTimeout(timeoutId);
-                        resolve(dataUrl);
+                        if (dataUrl.length > 900000) {
+                            reject(new Error("حجم الصورة كبير جداً. الرجاء اختيار صورة أصغر."));
+                        } else {
+                            resolve(dataUrl);
+                        }
                     } catch (e) {
                         clearTimeout(timeoutId);
-                        resolve(event.target?.result as string);
+                        const result = event.target?.result as string;
+                        if (result && result.length > 900000) {
+                            reject(new Error("حجم الصورة كبير جداً. الرجاء اختيار صورة أصغر."));
+                        } else {
+                            resolve(result);
+                        }
                     }
                 };
                 img.onerror = () => {
                     clearTimeout(timeoutId);
-                    resolve(event.target?.result as string);
+                    const result = event.target?.result as string;
+                    if (result && result.length > 900000) {
+                        reject(new Error("حجم الصورة كبير جداً ولا يمكن قراءتها. الرجاء اختيار صورة أصغر."));
+                    } else {
+                        resolve(result);
+                    }
                 };
             };
             reader.onerror = () => {
