@@ -7,7 +7,7 @@ import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { Home, Users, Zap, Archive, LogOut, Menu, FileText, UserCircle, Key, UploadCloud, X, ShieldCheck, Layers, MapPin, Sun, Moon, Factory, Droplet, Target, Truck, Bus, Map, Droplets, Globe, Cpu, BarChart3, FileSignature, TrendingUp, ClipboardCheck, ClipboardList, Building2, MapPinned, Fuel, Flame, Wheat, Store, Ban, CreditCard, PackageCheck, Banknote, BookOpen, Megaphone, PenTool, Mail, Send, Search, Bell, Download, Eye, AlertTriangle, ArrowRight, RefreshCcw } from 'lucide-react';
 import { auth, db } from '@/lib/firebase';
 import { signOut, updatePassword, updateProfile } from 'firebase/auth';
-import { doc, onSnapshot, updateDoc, collection, query, orderBy } from 'firebase/firestore';
+import { doc, onSnapshot, updateDoc, collection, query, orderBy, where, limit } from 'firebase/firestore';
 import Link from 'next/link';
 import { AnimatePresence } from 'motion/react';
 import { logActivity } from '@/lib/activityLog';
@@ -180,7 +180,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             setInboxMail(incomingForMe);
 
             // Generate Notifications
-            const notifs = [];
+            const notifs: any[] = [];
             
             incomingForMe.forEach((m: any) => {
                 notifs.push({
@@ -242,7 +242,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     if (!user) return;
     try {
         const qBroadcast = query(collection(db, 'admin_broadcasts'), orderBy('timestamp', 'desc'));
-        const unsub = onSnapshot(qBroadcast, (snap) => {
+        const unsubBroadcast = onSnapshot(qBroadcast, (snap) => {
             const allBroadcasts = snap.docs.map(d => ({ id: d.id, ...d.data() }));
             const recent = allBroadcasts.filter((b: any) => {
                 if (!b.timestamp) return false;
