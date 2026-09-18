@@ -465,12 +465,12 @@ function UsersContent() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-black text-slate-400 mb-1">الاسم الكامل</label>
-                  <input name="name" required defaultValue={editingUser?.name || ''} className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" />
+                  <input name="name" required defaultValue={editingUser?.name || ''} autoComplete="off" className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" />
                 </div>
                 {!editingUser && (
                   <div>
                     <label className="block text-xs font-black text-slate-400 mb-1">اسم المستخدم (لاتيني)</label>
-                    <input name="username" required defaultValue="" pattern="[a-z0-9_.]+" title="أحرف لاتينية صغيرة وأرقام وشرطة سفلية فقط" className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 font-mono" dir="ltr" />
+                    <input name="username" required defaultValue="" autoComplete="off" pattern="[a-z0-9_.]+" title="أحرف لاتينية صغيرة وأرقام وشرطة سفلية فقط" className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 font-mono" dir="ltr" />
                   </div>
                 )}
                 {!editingUser && (
@@ -507,7 +507,7 @@ function UsersContent() {
                 </div>
                 <div>
                   <label className="block text-xs font-black text-slate-400 mb-1">الوحدة التابع لها (اختياري)</label>
-                  <input name="unit" defaultValue={editingUser?.unit || ''} className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" placeholder="مثال: وحدة المتابعة المركزية" />
+                  <input name="unit" defaultValue={editingUser?.unit || ''} autoComplete="off" className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" placeholder="مثال: وحدة المتابعة المركزية" />
                 </div>
                 <div>
                   <label className="block text-xs font-black text-slate-400 mb-1">حالة الحساب</label>
