@@ -429,8 +429,7 @@ function UsersContent() {
                       </td>
                       <td className="p-4">
                         <div className="flex justify-center gap-2">
-                          <button onClick={() => { setEditingUser(u); setShowModal(true); }} className="p-2 rounded-lg bg-blue-100 text-blue-600 hover:bg-blue-600 hover:text-white dark:bg-blue-500/20 dark:text-blue-400 dark:hover:bg-blue-600"><Edit className="w-4 h-4" /></button>
-                          <button onClick={() => handleDelete(u.id)} className="p-2 rounded-lg bg-rose-100 text-rose-600 hover:bg-rose-600 hover:text-white dark:bg-rose-500/20 dark:text-rose-400 dark:hover:bg-rose-600"><Trash2 className="w-4 h-4" /></button>
+                          <button onClick={() => { setEditingUser(u); setShowModal(true); }} className="p-2 rounded-lg bg-blue-100 text-blue-600 hover:bg-blue-600 hover:text-white dark:bg-blue-500/20 dark:text-blue-400 dark:hover:bg-blue-600" title="تعديل الحساب"><Edit className="w-4 h-4" /></button>
                         </div>
                       </td>
                     </tr>
