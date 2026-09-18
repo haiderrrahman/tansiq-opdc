@@ -124,7 +124,10 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const [inboxMail, setInboxMail] = useState<any[]>([]);
   const [mailAndScheduleNotifs, setMailAndScheduleNotifs] = useState<any[]>([]);
   const [broadcastNotifs, setBroadcastNotifs] = useState<any[]>([]);
-  const notifications = [...mailAndScheduleNotifs, ...broadcastNotifs].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+  const [inquiryNotifs, setInquiryNotifs] = useState<any[]>([]);
+  const [banLiftNotifs, setBanLiftNotifs] = useState<any[]>([]);
+
+  const notifications = [...mailAndScheduleNotifs, ...broadcastNotifs, ...inquiryNotifs, ...banLiftNotifs].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
   const [showInbox, setShowInbox] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [viewMailDetails, setViewMailDetails] = useState<any>(null);
@@ -179,41 +182,53 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             // Generate Notifications
             const notifs = [];
             
-            if (incomingForMe.length > 0) {
+            incomingForMe.forEach((m: any) => {
                 notifs.push({
-                    id: `mail_${incomingForMe[0]?.id || incomingForMe.length}`,
+                    id: `mail_${m.id}`,
                     type: 'mail',
-                    title: 'بريد جديد',
-                    message: `لديك (${incomingForMe.length}) بريد محول إلى شعبتك بانتظار الإجراء.`,
+                    title: 'بريد محول جديد',
+                    message: `تم تحويل كتاب إلى شعبتك (${m.subject || 'بدون عنوان'}) بانتظار الإجراء.`,
+                    timestamp: m.timestamp?.seconds ? m.timestamp.seconds * 1000 : Date.now()
                 });
-            }
+            });
 
             const today = new Date();
             const dayOfWeek = today.getDay(); // 0 = Sunday, 1 = Monday, 2 = Tuesday, 3 = Wednesday, 4 = Thursday, 5 = Friday, 6 = Saturday
             const dayOfMonth = today.getDate();
             const currentWeek = Math.ceil(today.getDate() / 7);
 
+            const reportBranches = [
+                'شعبة المتابعة المركزية',
+                'شعبة متابعة الغربية وكركوك',
+                'شعبة متابعة الفرات الاوسط',
+                'شعبة متابعة الجنوبية وواسط'
+            ];
+
             if (dayOfWeek === 3 || dayOfWeek === 4) { // Wednesday or Thursday
                 userDepts.forEach(dept => {
-                    notifs.push({
-                        id: `weekly_${dept}_${today.getFullYear()}_${today.getMonth()}_${currentWeek}`,
-                        type: 'weekly',
-                        dept: dept,
-                        title: 'تذكير: الموقف الأسبوعي',
-                        message: `حان موعد إعداد وتسليم الموقف الأسبوعي لـ (${dept}). يرجى رفعه لتجنب التأخير.`,
-                    });
+                    if (reportBranches.includes(dept)) {
+                        notifs.push({
+                            id: `weekly_${dept}_${today.getFullYear()}_${today.getMonth()}_${currentWeek}`,
+                            type: 'weekly',
+                            dept: dept,
+                            title: 'تذكير: الموقف الأسبوعي',
+                            message: `حان موعد إعداد وتسليم الموقف الأسبوعي لـ (${dept}). يرجى رفعه لتجنب التأخير.`,
+                        });
+                    }
                 });
             }
 
             if (dayOfMonth >= 25) { // 25th to end of month
                 userDepts.forEach(dept => {
-                    notifs.push({
-                        id: `monthly_${dept}_${today.getFullYear()}_${today.getMonth()}`,
-                        type: 'monthly',
-                        dept: dept,
-                        title: 'تذكير: الموقف الشهري',
-                        message: `يرجى إكمال الموقف الشهري لـ (${dept}) بأقرب وقت.`,
-                    });
+                    if (reportBranches.includes(dept)) {
+                        notifs.push({
+                            id: `monthly_${dept}_${today.getFullYear()}_${today.getMonth()}`,
+                            type: 'monthly',
+                            dept: dept,
+                            title: 'تذكير: الموقف الشهري',
+                            message: `يرجى إكمال الموقف الشهري لـ (${dept}) بأقرب وقت.`,
+                        });
+                    }
                 });
             }
 
@@ -233,24 +248,93 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 if (!b.timestamp) return false;
                 const bDate = new Date(b.timestamp.seconds * 1000);
                 const diff = new Date().getTime() - bDate.getTime();
-                return diff < 7 * 24 * 60 * 60 * 1000; // 7 days
+                if (diff >= 7 * 24 * 60 * 60 * 1000) return false; // Older than 7 days
+
+                // Filter by department
+                if (currentRole === 'admin' || profile?.uid === 'master') return true;
+                if (!b.department || b.department === 'الكل') return true;
+                
+                const userDepts: string[] = [];
+                const perms = dbUserData?.permissions || profile?.permissions || {};
+                if (perms['archive']) userDepts.push('شعبة المتابعة اللوجستية');
+                if (perms['central_follow_up']) userDepts.push('شعبة المتابعة المركزية');
+                if (perms['western_follow_up']) userDepts.push('شعبة متابعة الغربية وكركوك');
+                if (perms['middle_euphrates_follow_up']) userDepts.push('شعبة متابعة الفرات الاوسط');
+                if (perms['southern_follow_up']) userDepts.push('شعبة متابعة الجنوبية وواسط');
+                if (perms['private_transport']) userDepts.push('شعبة متابعة النقل الأهلي');
+                if (perms['tankers_follow_up']) userDepts.push('شعبة متابعة الحوضيات');
+                if (perms['performance_spss']) userDepts.push('وحدة تقييم الأداء');
+                
+                return userDepts.includes(b.department);
             });
             
             const bNotifs = recent.map((b: any) => {
-                const typeName = b.type === 'stationery' ? 'قرطاسية' : b.type === 'form' ? 'معلومات' : 'تعميم';
+                const typeName = b.type === 'stationery' ? 'طلب احتياجات (قرطاسية)' : b.type === 'form' ? 'طلب ملء معلومات' : 'تعميم إداري';
                 const tabName = b.type === 'stationery' ? 'stationery' : b.type === 'form' ? 'forms' : 'instructions_circulars';
                 return {
                     id: `broadcast_${b.id}`,
                     type: 'broadcast',
                     tab: tabName,
-                    title: `إعلان إدارة جديد (${typeName})`,
-                    message: `تم نشر: ${b.title}`,
-                    timestamp: b.timestamp?.seconds || 0
+                    title: `إعلان جديد: ${typeName}`,
+                    message: `${b.title}`,
+                    timestamp: b.timestamp?.seconds ? b.timestamp.seconds * 1000 : Date.now()
                 };
             });
             setBroadcastNotifs(bNotifs);
         });
-        return () => unsub();
+
+        // Listen for Inquiries (استعلامات) Unread Notes
+        const qInquiries = query(collection(db, 'admin_inquiries'), where('hasUnreadNotes', '==', true));
+        const unsubInquiries = onSnapshot(qInquiries, (snap) => {
+            const hasInqPerm = currentRole === 'admin' || profile?.uid === 'master' || dbUserData?.permissions?.['admin_inquiries'] || profile?.permissions?.['admin_inquiries'];
+            if (!hasInqPerm) {
+                setInquiryNotifs([]);
+                return;
+            }
+            
+            const inqNotifs = snap.docs.map((d: any) => {
+                const inq = d.data();
+                return {
+                    id: `inq_${d.id}`,
+                    type: 'inquiry',
+                    title: 'رسالة استعلامات جديدة',
+                    message: `تم استقبال رسالة/ملاحظة جديدة بخصوص المراجع: ${inq.visitorName || 'غير معروف'}`,
+                    timestamp: Date.now()
+                };
+            });
+            setInquiryNotifs(inqNotifs);
+        });
+
+        // Listen for Ban/Lift Ban (منع ورفع منع) Recent Entries
+        const qBanLifts = query(collection(db, 'private_transport_ban_lifts'), orderBy('timestamp', 'desc'), limit(5));
+        const unsubBanLifts = onSnapshot(qBanLifts, (snap) => {
+            const hasBanLiftPerm = currentRole === 'admin' || profile?.uid === 'master' || dbUserData?.permissions?.['private_transport_ban_lift'] || profile?.permissions?.['private_transport_ban_lift'] || dbUserData?.permissions?.['private_transport'] || profile?.permissions?.['private_transport'];
+            if (!hasBanLiftPerm) {
+                setBanLiftNotifs([]);
+                return;
+            }
+
+            const recentBans = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter((b: any) => {
+                if (!b.timestamp) return false;
+                const diff = Date.now() - (b.timestamp.seconds * 1000);
+                return diff < 3 * 24 * 60 * 60 * 1000; // Only show as notif for 3 days
+            });
+
+            const banNotifs = recentBans.map((b: any) => ({
+                id: `banlift_${b.id}`,
+                type: 'ban_lift',
+                title: 'موقف جديد (منع ورفع المنع)',
+                message: `تم ورود موقف من المراجع بتاريخ ${b.date || 'غير محدد'}. المنع: ${b.banCount} | الرفع: ${b.liftCount}`,
+                timestamp: b.timestamp?.seconds ? b.timestamp.seconds * 1000 : Date.now()
+            }));
+            setBanLiftNotifs(banNotifs);
+        });
+
+        return () => {
+            unsubBroadcast();
+            unsubInquiries();
+            unsubBanLifts();
+        };
     } catch (e) {}
   }, [user]);
 

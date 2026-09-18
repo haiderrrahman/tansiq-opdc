@@ -67,10 +67,16 @@ const compressImageAsBase64 = async (file: File, maxWidth = 800, maxHeight = 800
     });
 };
 
-function SmartInput({ name, placeholder, defaultValue, type = 'text', options = [], className, required = false, dir }: any) {
+function SmartInput({ name, placeholder, defaultValue, type = 'text', options = [], className, required = false, dir, onSelect }: any) {
     const [value, setValue] = useState(defaultValue || '');
     const [showSuggestions, setShowSuggestions] = useState(false);
     const [filteredOptions, setFilteredOptions] = useState<string[]>([]);
+    
+    useEffect(() => {
+        if (defaultValue !== undefined) {
+            setValue(defaultValue);
+        }
+    }, [defaultValue]);
     
     useEffect(() => {
         if (value.trim().length > 0) {
@@ -111,6 +117,7 @@ function SmartInput({ name, placeholder, defaultValue, type = 'text', options = 
                                 e.preventDefault();
                                 setValue(opt);
                                 setShowSuggestions(false);
+                                if (onSelect) onSelect(opt);
                             }}
                         >
                             {opt}
@@ -141,6 +148,7 @@ function AdminContent() {
   const [showStatForm, setShowStatForm] = useState(false);
   const [showFormModal, setShowFormModal] = useState(false);
   const [showInquiryForm, setShowInquiryForm] = useState(false);
+  const [inquiryAutofill, setInquiryAutofill] = useState<any>(null);
   const [isUploadingInquiry, setIsUploadingInquiry] = useState(false);
   const [showMailForm, setShowMailForm] = useState<{show: boolean, type: 'وارد' | 'صادر'}>({show: false, type: 'وارد'});
   const [showForwardForm, setShowForwardForm] = useState<{show: boolean, mailId: string | null}>({show: false, mailId: null});
@@ -292,6 +300,9 @@ function AdminContent() {
           const rawFile = (form.elements.namedItem('visitorIdImage') as HTMLInputElement)?.files?.[0];
           if (rawFile) {
               imageUrl = await compressImageAsBase64(rawFile);
+          } else {
+              const oldImage = (form.elements.namedItem('oldVisitorIdImage') as HTMLInputElement)?.value;
+              if (oldImage) imageUrl = oldImage;
           }
           const baghdadTime = new Date().toLocaleString('ar-IQ', { timeZone: 'Asia/Baghdad' });
 
@@ -519,7 +530,23 @@ function AdminContent() {
                 </div>
             )}
 
+            {activeTab === 'incoming_mail' && (
+                <div className="space-y-6 animate-in fade-in duration-300">
+                    <BranchMailSystem departmentName="الإدارة والحاسبة" mode="incoming" />
+                </div>
+            )}
 
+            {activeTab === 'outgoing_mail' && (
+                <div className="space-y-6 animate-in fade-in duration-300">
+                    <BranchMailSystem departmentName="الإدارة والحاسبة" mode="outgoing" />
+                </div>
+            )}
+
+            {activeTab === 'mail_tracking' && canTrackMail && (
+                <div className="space-y-6 animate-in fade-in duration-300">
+                    <MailTrackingTab mail={mail} />
+                </div>
+            )}
 
             {['instructions_circulars', 'stationery', 'forms'].includes(activeTab) && !isDeptManager && (
                 <BroadcastsComponent departmentName="الإدارة والحاسبة" activeTab={activeTab} isAdmin={true} />
@@ -560,20 +587,40 @@ function AdminContent() {
          )}
          
          {showInquiryForm && (
-            <BasicModal title="إضافة سجل استعلامات" icon={<Search className="w-5 h-5 text-indigo-400"/>} onClose={() => setShowInquiryForm(false)} onSubmit={handleAddInquiry} btnColor="indigo">
-               <SmartInput name="visitorName" required placeholder="اسم المراجع" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" options={Array.from(new Set(inquiries.map(i => i.visitorName)))} />
+            <BasicModal title="إضافة سجل استعلامات" icon={<Search className="w-5 h-5 text-indigo-400"/>} onClose={() => { setShowInquiryForm(false); setInquiryAutofill(null); }} onSubmit={handleAddInquiry} btnColor="indigo">
+               <SmartInput 
+                  name="visitorName" 
+                  required 
+                  placeholder="اسم المراجع" 
+                  className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" 
+                  options={Array.from(new Set(inquiries.map(i => i.visitorName)))} 
+                  onSelect={(selectedName: string) => {
+                      const found = [...inquiries].sort((a,b) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0)).find(i => i.visitorName === selectedName);
+                      if (found) {
+                          setInquiryAutofill(found);
+                      }
+                  }}
+               />
                <div className="flex gap-4 mb-4">
-                   <select name="visitorIdType" className="w-1/3 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none cursor-pointer">
+                   <select name="visitorIdType" value={inquiryAutofill?.visitorIdType || 'هوية موحدة'} onChange={(e) => setInquiryAutofill((prev: any) => ({...prev, visitorIdType: e.target.value}))} className="w-1/3 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none cursor-pointer">
                       <option value="هوية موحدة">هوية موحدة</option>
                       <option value="هوية موظف">هوية موظف</option>
                    </select>
-                   <SmartInput name="visitorId" placeholder="رقم الهوية (اختياري)" className="flex-1 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" options={Array.from(new Set(inquiries.map(i => i.visitorId)))} />
+                   <SmartInput name="visitorId" defaultValue={inquiryAutofill?.visitorId || ''} placeholder="رقم الهوية (اختياري)" className="flex-1 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" options={Array.from(new Set(inquiries.map(i => i.visitorId)))} />
                </div>
                <div className="mb-4">
                    <label className="block text-xs font-bold text-slate-500 mb-1">صورة الهوية (اختياري)</label>
+                   {inquiryAutofill?.visitorIdImage && (
+                       <div className="mb-2">
+                           <span className="text-[10px] sm:text-xs text-emerald-500 font-bold flex items-center gap-1">
+                               <CheckCircle className="w-3 h-3 flex-shrink-0" /> تم سحب صورة الهوية القديمة تلقائياً (يمكنك رفع صورة جديدة لاستبدالها)
+                           </span>
+                           <input type="hidden" name="oldVisitorIdImage" value={inquiryAutofill.visitorIdImage} />
+                       </div>
+                   )}
                    <input type="file" name="visitorIdImage" accept="image/*" capture="environment" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-black file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100" />
                </div>
-               <SmartInput name="visitorPhone" required type="tel" placeholder="رقم الهاتف" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" dir="ltr" options={Array.from(new Set(inquiries.map(i => i.visitorPhone)))} />
+               <SmartInput name="visitorPhone" defaultValue={inquiryAutofill?.visitorPhone || ''} required type="tel" placeholder="رقم الهاتف" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" dir="ltr" options={Array.from(new Set(inquiries.map(i => i.visitorPhone)))} />
                <select name="destination" required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 cursor-pointer">
                   <option value="">اختر الجهة المراجع إليها...</option>
                   <option value="هيأة الشؤون القانونية">هيأة الشؤون القانونية</option>
