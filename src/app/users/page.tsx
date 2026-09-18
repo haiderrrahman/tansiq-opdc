@@ -403,16 +403,29 @@ function UsersContent() {
                       <td className="p-4">
                         {u.role === 'admin' ? (
                           <span className="text-amber-600 dark:text-amber-400 text-xs font-black">صلاحيات كاملة</span>
-                        ) : (
-                          <div className="flex flex-wrap gap-1 max-w-xs">
-                            {ALL_PERMISSIONS.filter(p => u.permissions?.[p.key]).map(p => (
-                              <span key={p.key} className="px-2 py-0.5 bg-indigo-100 text-indigo-700 border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 rounded text-[10px] font-bold border dark:border-indigo-500/20">
-                                {p.label}
-                              </span>
-                            ))}
-                            {!Object.keys(u.permissions || {}).length && <span className="text-slate-600 dark:text-slate-400 text-xs">لا صلاحيات</span>}
-                          </div>
-                        )}
+                        ) : (() => {
+                          const userPerms = ALL_PERMISSIONS.filter(p => u.permissions?.[p.key]);
+                          if (userPerms.length === 0) return <span className="text-slate-600 dark:text-slate-400 text-xs">لا صلاحيات</span>;
+                          
+                          const visiblePerms = userPerms.slice(0, 2);
+                          const hiddenCount = userPerms.length - 2;
+                          const tooltipText = userPerms.map(p => p.label).join('\n');
+                          
+                          return (
+                            <div className="flex flex-wrap gap-1 max-w-[250px]" title={tooltipText}>
+                              {visiblePerms.map(p => (
+                                <span key={p.key} className="px-2 py-0.5 bg-indigo-100 text-indigo-700 border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 rounded text-[10px] font-bold border dark:border-indigo-500/20">
+                                  {p.label}
+                                </span>
+                              ))}
+                              {hiddenCount > 0 && (
+                                <span className="px-2 py-0.5 bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-700/50 dark:text-slate-300 rounded text-[10px] font-black border dark:border-slate-600 cursor-help">
+                                  +{hiddenCount} أكثر
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </td>
                       <td className="p-4">
                         <div className="flex justify-center gap-2">
