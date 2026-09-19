@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, query, orderBy, doc, updateDoc, addDoc, serverTimestamp, where } from 'firebase/firestore';
-import { Mail, Eye, X, CheckCircle, Clock, Download, FileText, Send, AlertTriangle, Plus, PenTool, BookOpen } from 'lucide-react';
+import { Mail, Eye, X, CheckCircle, Clock, Download, FileText, Send, AlertTriangle, Plus, PenTool, BookOpen, Printer } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
@@ -47,6 +47,8 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
     const [showCreateForm, setShowCreateForm] = useState(false);
     const [targetDept, setTargetDept] = useState('');
     const [forwardDirective, setForwardDirective] = useState('');
+    const [showIncomingMailForm, setShowIncomingMailForm] = useState(false);
+    const [incomingMailData, setIncomingMailData] = useState({ number: '', date: '', party: '', subject: '' });
     const [newMail, setNewMail] = useState({ subject: '', number: '', to: '' });
     const [attachment, setAttachment] = useState<string | null>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -425,6 +427,56 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
         reader.readAsDataURL(file);
     };
 
+    const handleScanner = async () => {
+        globalShowAlert('جاري الاتصال بالسكنر المحلي...', 'success');
+        try {
+            // Attempt to connect to local scanner service
+            const response = await fetch('http://127.0.0.1:8000/scan');
+            if (!response.ok) throw new Error('Scanner service failed');
+            
+            const data = await response.json();
+            if (data && data.image) {
+                setAttachment(data.image); // Expecting base64 data URI
+                globalShowAlert('تم سحب المستند بنجاح', 'success');
+            } else {
+                throw new Error('Invalid response format');
+            }
+        } catch (error) {
+            console.error(error);
+            globalShowAlert('تعذر الاتصال بالسكنر! يرجى التأكد من تشغيل برنامج scanner_service.exe على الحاسبة، أو يمكنك إرفاق الملف يدوياً.', 'error');
+        }
+    };
+
+    const handleAddIncomingMail = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!incomingMailData.subject || !incomingMailData.party) return;
+        
+        const dateStr = incomingMailData.date || new Date().toISOString().split('T')[0];
+
+        try {
+            await addDoc(collection(db, 'admin_mail'), {
+                number: incomingMailData.number || 'بلا',
+                date: dateStr,
+                party: incomingMailData.party,
+                subject: incomingMailData.subject,
+                type: 'وارد',
+                attachment: attachment,
+                timestamp: serverTimestamp(),
+                forwardedTo: [],
+                sourceDepartment: 'الإدارة والحاسبة',
+                isExternal: true, // Incoming mail is inherently external to the central system's flow usually
+                requiresManagerSignature: true // The manager must direct it
+            });
+            setShowIncomingMailForm(false);
+            setIncomingMailData({ subject: '', number: '', date: '', party: '' });
+            setAttachment(null);
+            globalShowAlert('تم إضافة البريد الوارد بنجاح!');
+        } catch (err) {
+            console.error(err);
+            globalShowAlert('حدث خطأ أثناء إضافة البريد الوارد');
+        }
+    };
+
     if (loading) {
         return <div className="p-10 flex justify-center"><div className="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div></div>;
     }
@@ -446,6 +498,11 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
                         <span className="px-4 py-2 bg-rose-500/10 border border-rose-500/20 text-rose-500 rounded-xl text-sm font-black animate-pulse">
                             يوجد {uncompletedCount} بريد قيد الإنجاز
                         </span>
+                    )}
+                    {mode === 'incoming' && departmentName === 'الإدارة والحاسبة' && (['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'branch_manager', 'deputy_branch_manager'].includes(profile?.role || user?.role) || (profile?.permissions || []).includes('admin_incoming_mail')) && (
+                        <button onClick={() => setShowIncomingMailForm(true)} className="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-indigo-500/30">
+                            <Plus className="w-4 h-4"/> إضافة بريد وارد
+                        </button>
                     )}
                     {mode === 'outgoing' && (
                         <button onClick={() => setShowCreateForm(true)} className="px-5 py-2.5 bg-sky-600 hover:bg-sky-500 text-white font-black rounded-xl shadow-lg shadow-sky-500/30 transition-all flex items-center gap-2">
@@ -880,6 +937,65 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
                                     </div>
                                 )}
                             </div>
+                        </div>
+                    </div>
+                )}
+
+                {showIncomingMailForm && (
+                    <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95 font-sans" dir="rtl">
+                        <div className="bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-xl overflow-hidden border border-slate-300/60 dark:border-slate-700">
+                            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40">
+                                <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2"><Mail className="w-5 h-5 text-indigo-400"/> إدخال بريد وارد جديد</h3>
+                                <button type="button" onClick={() => setShowIncomingMailForm(false)} className="text-slate-500 hover:text-rose-400 p-2 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-xl transition-all"><X className="w-5 h-5" /></button>
+                            </div>
+                            
+                            <form onSubmit={handleAddIncomingMail} className="p-6 space-y-4">
+                                <div className="grid grid-cols-2 gap-4">
+                                    <div>
+                                        <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5">رقم الكتاب</label>
+                                        <input type="text" value={incomingMailData.number} onChange={e => setIncomingMailData({...incomingMailData, number: e.target.value})} className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" placeholder="مثال: 1234/5" />
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5">تاريخ الكتاب</label>
+                                        <input type="date" value={incomingMailData.date} onChange={e => setIncomingMailData({...incomingMailData, date: e.target.value})} className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" />
+                                    </div>
+                                </div>
+                                
+                                <div>
+                                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5">الجهة الوارد منها *</label>
+                                    <input required type="text" value={incomingMailData.party} onChange={e => setIncomingMailData({...incomingMailData, party: e.target.value})} className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" placeholder="مثال: وزارة النفط / الدائرة الإدارية" />
+                                </div>
+                                
+                                <div>
+                                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5">الموضوع *</label>
+                                    <input required type="text" value={incomingMailData.subject} onChange={e => setIncomingMailData({...incomingMailData, subject: e.target.value})} className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" placeholder="مثال: تعليمات الدوام الرسمي..." />
+                                </div>
+
+                                <div className="mt-4">
+                                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">المرفقات (السكنر)</label>
+                                    <div className="flex gap-3">
+                                        <button type="button" onClick={handleScanner} className="flex-1 h-12 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:hover:bg-indigo-900/50 dark:text-indigo-300 rounded-xl font-black text-sm flex justify-center items-center gap-2 border border-indigo-200 dark:border-indigo-800 transition-colors">
+                                            <Printer className="w-5 h-5"/> سحب من السكنر
+                                        </button>
+                                        <input type="file" ref={fileInputRef} onChange={handleFileUpload} accept="image/*,.pdf" className="hidden" />
+                                        <button type="button" onClick={() => fileInputRef.current?.click()} className="flex-1 h-12 bg-slate-50 hover:bg-slate-100 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 rounded-xl font-black text-sm flex justify-center items-center gap-2 border border-slate-200 dark:border-slate-700 transition-colors">
+                                            إرفاق ملف يدوياً
+                                        </button>
+                                    </div>
+                                    {attachment && (
+                                        <div className="mt-3 text-center">
+                                            <span className="text-emerald-500 font-bold flex justify-center items-center gap-2"><CheckCircle className="w-5 h-5"/> تم إرفاق المستند بنجاح</span>
+                                        </div>
+                                    )}
+                                </div>
+
+                                <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700 mt-6">
+                                    <button type="button" onClick={() => setShowIncomingMailForm(false)} className="px-5 py-2.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl font-bold transition-colors">إلغاء</button>
+                                    <button type="submit" className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-black rounded-xl shadow-lg shadow-indigo-500/30 transition-all flex items-center gap-2">
+                                        <Mail className="w-4 h-4"/> حفظ في البريد الوارد
+                                    </button>
+                                </div>
+                            </form>
                         </div>
                     </div>
                 )}
