@@ -49,6 +49,7 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
     const [targetDept, setTargetDept] = useState('');
     const [forwardDirective, setForwardDirective] = useState('');
     const [showIncomingMailForm, setShowIncomingMailForm] = useState(false);
+    const [showScannerInstallDialog, setShowScannerInstallDialog] = useState(false);
     const [incomingMailData, setIncomingMailData] = useState({ number: '', date: '', party: '', subject: '' });
     const [newMail, setNewMail] = useState({ subject: '', number: '', to: '' });
     const [attachment, setAttachment] = useState<string | null>(null);
@@ -429,18 +430,14 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
     };
 
     const handleScanner = async () => {
-        globalShowAlert('جاري الاتصال بالسكنر المحلي...', 'success');
+        globalShowAlert('جاري الاتصال بالسكنر...', 'success');
         try {
-            // Attempt to connect to local scanner service
-            const response = await fetch('http://127.0.0.1:8000/scan');
-            if (!response.ok) throw new Error('Scanner service failed');
-            
+            const response = await fetch('http://127.0.0.1:8000/scan', { signal: AbortSignal.timeout(5000) });
+            if (!response.ok) throw new Error('Scanner service error');
             const data = await response.json();
             if (data && data.image) {
-                setAttachment(data.image); // Expecting base64 data URI
-                globalShowAlert('تم سحب المستند بنجاح. جاري فحص رمز الـ QR...', 'success');
-                
-                // Decode QR Code
+                setAttachment(data.image);
+                globalShowAlert('تم سحب المستند. جاري فحص رمز QR...', 'success');
                 const img = new Image();
                 img.onload = () => {
                     const canvas = document.createElement('canvas');
@@ -448,11 +445,9 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
                     canvas.height = img.height;
                     const ctx = canvas.getContext('2d');
                     if (!ctx) return;
-                    
                     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
                     const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
                     const code = jsQR(imageData.data, imageData.width, imageData.height);
-                    
                     if (code) {
                         try {
                             const parsedData = JSON.parse(code.data);
@@ -463,26 +458,20 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
                                 party: parsedData.party || prev.party,
                                 subject: parsedData.subject || prev.subject
                             }));
-                            globalShowAlert('تم قراءة البيانات من الـ QR تلقائياً للسرعة والدقة!', 'success');
+                            globalShowAlert('تم قراءة بيانات QR وتعبئة الحقول تلقائياً!', 'success');
                         } catch (e) {
-                            console.warn('QR Data is not standard JSON', code.data);
-                            // Fallback if not JSON but has some data, maybe just log it or handle custom string
+                            console.warn('QR not JSON:', code.data);
                         }
                     }
                 };
                 img.src = data.image;
-
             } else {
-                throw new Error('Invalid response format');
+                throw new Error('Invalid response');
             }
         } catch (error) {
             console.error(error);
-            // Construct a custom alert with an HTML string or just plain text with instructions
-            const downloadUrl = '/scanner_service.exe'; // Assuming it's in public folder
-            globalShowAlert(
-                `تعذر الاتصال بالسكنر! يرجى التأكد من تشغيل البرنامج على الحاسبة لتوافق ويندوز 10/11.\n\nإذا لم تقم بتنصيب البرنامج بعد، قم بتحميله من الرابط أدناه:\n${window.location.origin}${downloadUrl}\n\nأو يمكنك إرفاق الملف يدوياً كخيار بديل.`,
-                'error'
-            );
+            // Show custom install dialog instead of a plain alert
+            setShowScannerInstallDialog(true);
         }
     };
 
@@ -1039,6 +1028,82 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
                     </div>
                 )}
             </AnimatePresence>
+
+            {/* ── Scanner Install Dialog ── */}
+            {showScannerInstallDialog && (
+                <div className="fixed inset-0 z-[500] flex items-center justify-center bg-black/70 backdrop-blur-md p-4 animate-in fade-in zoom-in-95 font-sans" dir="rtl">
+                    <div className="bg-slate-900/95 backdrop-blur-2xl rounded-[2rem] shadow-[0_20px_60px_rgb(0,0,0,0.6)] w-full max-w-md overflow-hidden border border-slate-700/60">
+                        {/* Header */}
+                        <div className="px-6 py-5 bg-gradient-to-r from-indigo-900/50 to-slate-800/50 border-b border-slate-700/50 flex items-center gap-4">
+                            <div className="w-12 h-12 rounded-2xl bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center flex-shrink-0">
+                                <Printer className="w-6 h-6 text-indigo-400"/>
+                            </div>
+                            <div>
+                                <h3 className="text-lg font-black text-white">برنامج ربط السكنر غير مفعل</h3>
+                                <p className="text-sm text-slate-400 mt-0.5">OPDC Scanner Bridge</p>
+                            </div>
+                        </div>
+
+                        {/* Body */}
+                        <div className="px-6 py-5 space-y-4">
+                            <p className="text-slate-300 text-sm leading-7">
+                                لم يتم العثور على برنامج <span className="text-indigo-400 font-bold">OPDC Scanner Bridge</span> على هذه الحاسبة.
+                                هذا البرنامج يربط المتصفح مع السكنر المنصب على ويندوز 10/11.
+                            </p>
+
+                            <div className="bg-slate-800/60 rounded-xl p-4 border border-slate-700/50 space-y-2">
+                                <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">خطوات التثبيت</p>
+                                <div className="flex items-start gap-2 text-sm text-slate-300">
+                                    <span className="w-5 h-5 rounded-full bg-indigo-600 text-white text-xs font-black flex items-center justify-center flex-shrink-0 mt-0.5">1</span>
+                                    <span>حمّل البرنامج بالضغط على زر التحميل أدناه</span>
+                                </div>
+                                <div className="flex items-start gap-2 text-sm text-slate-300">
+                                    <span className="w-5 h-5 rounded-full bg-indigo-600 text-white text-xs font-black flex items-center justify-center flex-shrink-0 mt-0.5">2</span>
+                                    <span>افتح الملف وثبّته (انقر Next / موافق)</span>
+                                </div>
+                                <div className="flex items-start gap-2 text-sm text-slate-300">
+                                    <span className="w-5 h-5 rounded-full bg-indigo-600 text-white text-xs font-black flex items-center justify-center flex-shrink-0 mt-0.5">3</span>
+                                    <span>سيبدأ البرنامج تلقائياً ويظهر في شريط المهام</span>
+                                </div>
+                                <div className="flex items-start gap-2 text-sm text-slate-300">
+                                    <span className="w-5 h-5 rounded-full bg-emerald-600 text-white text-xs font-black flex items-center justify-center flex-shrink-0 mt-0.5">4</span>
+                                     <span>اضغط &quot;تجربة الاتصال مجدداً&quot; في هذه النافذة</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Footer Actions */}
+                        <div className="px-6 pb-6 flex flex-col gap-3">
+                            <a
+                                href="/OPDCScannerBridge_Setup.exe"
+                                download
+                                onClick={() => {
+                                    globalShowAlert('جاري تحميل البرنامج... ثبّته ثم اضغط "تجربة الاتصال مجدداً"', 'success');
+                                }}
+                                className="w-full py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-black rounded-xl shadow-lg shadow-indigo-500/30 transition-all flex items-center justify-center gap-2 text-sm"
+                            >
+                                <Download className="w-5 h-5"/> تحميل OPDC Scanner Bridge
+                            </a>
+                            <button
+                                onClick={async () => {
+                                    setShowScannerInstallDialog(false);
+                                    await new Promise(r => setTimeout(r, 300));
+                                    handleScanner();
+                                }}
+                                className="w-full py-3 bg-emerald-700 hover:bg-emerald-600 text-white font-black rounded-xl transition-all flex items-center justify-center gap-2 text-sm"
+                            >
+                                <CheckCircle className="w-5 h-5"/> تجربة الاتصال مجدداً
+                            </button>
+                            <button
+                                onClick={() => setShowScannerInstallDialog(false)}
+                                className="w-full py-2.5 text-slate-400 hover:text-slate-200 font-bold text-sm transition-colors"
+                            >
+                                إرفاق الملف يدوياً بدلاً من ذلك
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

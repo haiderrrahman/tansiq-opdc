@@ -1,0 +1,7 @@
+flask>=3.0.0
+flask-cors>=4.0.0
+Pillow>=10.0.0
+pyinstaller>=6.0.0
+# Windows-only (install manually on Windows build machine):
+# pywin32>=306
+# pystray>=0.19.5
