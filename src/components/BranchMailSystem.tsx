@@ -7,6 +7,7 @@ import { Mail, Eye, X, CheckCircle, Clock, Download, FileText, Send, AlertTriang
 import { AnimatePresence } from 'motion/react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
+import jsQR from 'jsqr';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 const ALL_DEPARTMENTS = [
@@ -437,13 +438,51 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
             const data = await response.json();
             if (data && data.image) {
                 setAttachment(data.image); // Expecting base64 data URI
-                globalShowAlert('تم سحب المستند بنجاح', 'success');
+                globalShowAlert('تم سحب المستند بنجاح. جاري فحص رمز الـ QR...', 'success');
+                
+                // Decode QR Code
+                const img = new Image();
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = img.width;
+                    canvas.height = img.height;
+                    const ctx = canvas.getContext('2d');
+                    if (!ctx) return;
+                    
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                    const code = jsQR(imageData.data, imageData.width, imageData.height);
+                    
+                    if (code) {
+                        try {
+                            const parsedData = JSON.parse(code.data);
+                            setIncomingMailData(prev => ({
+                                ...prev,
+                                number: parsedData.number || prev.number,
+                                date: parsedData.date || prev.date,
+                                party: parsedData.party || prev.party,
+                                subject: parsedData.subject || prev.subject
+                            }));
+                            globalShowAlert('تم قراءة البيانات من الـ QR تلقائياً للسرعة والدقة!', 'success');
+                        } catch (e) {
+                            console.warn('QR Data is not standard JSON', code.data);
+                            // Fallback if not JSON but has some data, maybe just log it or handle custom string
+                        }
+                    }
+                };
+                img.src = data.image;
+
             } else {
                 throw new Error('Invalid response format');
             }
         } catch (error) {
             console.error(error);
-            globalShowAlert('تعذر الاتصال بالسكنر! يرجى التأكد من تشغيل برنامج scanner_service.exe على الحاسبة، أو يمكنك إرفاق الملف يدوياً.', 'error');
+            // Construct a custom alert with an HTML string or just plain text with instructions
+            const downloadUrl = '/scanner_service.exe'; // Assuming it's in public folder
+            globalShowAlert(
+                `تعذر الاتصال بالسكنر! يرجى التأكد من تشغيل البرنامج على الحاسبة لتوافق ويندوز 10/11.\n\nإذا لم تقم بتنصيب البرنامج بعد، قم بتحميله من الرابط أدناه:\n${window.location.origin}${downloadUrl}\n\nأو يمكنك إرفاق الملف يدوياً كخيار بديل.`,
+                'error'
+            );
         }
     };
 
