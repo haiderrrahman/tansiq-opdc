@@ -471,7 +471,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                      {canView(`${divisionConfig.permission.replace('_follow_up', '')}_instructions_circulars`) && <NavItem theme={theme} href={`${divisionConfig.path}?tab=instructions_circulars`} icon={<BookOpen className="w-5 h-5 text-blue-400"/>} label="التعليمات والتعاميم" active={currentTab === 'instructions_circulars'} />}
                      {canView(`${divisionConfig.permission.replace('_follow_up', '')}_forms`) && <NavItem theme={theme} href={`${divisionConfig.path}?tab=forms`} icon={<ClipboardList className="w-5 h-5 text-emerald-400"/>} label="ملء المعلومات" active={currentTab === 'forms'} />}
                      {canView(`${divisionConfig.permission.replace('_follow_up', '')}_stationery`) && <NavItem theme={theme} href={`${divisionConfig.path}?tab=stationery`} icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الشعبة" active={currentTab === 'stationery'} />}
-                    {canView(divisionConfig.permission) && (
+                    {canView(divisionConfig.permission.replace('_follow_up', '_positions')) && (
                        <>
                            <NavItem theme={theme} href={`${divisionConfig.path}?tab=positions`} icon={<FileSpreadsheet className="w-5 h-5"/>} label="المواقف" active={currentTab === 'positions' || ['admin', 'products', 'factories', 'stations'].includes(currentTab)} />
                        </>

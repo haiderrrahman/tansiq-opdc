@@ -81,7 +81,7 @@ function WesternContent() {
             {canViewTab('western_instructions_circulars') && <HomeCard href="/departments/western?tab=instructions_circulars" theme={theme} title="التعليمات والتعاميم" desc="استعراض التعليمات الإدارية" icon={<BookOpen className="w-12 h-12 text-blue-400"/>} />}
           </div> : <div className="text-center text-slate-400 font-black p-10">لا توجد صلاحية لعرض هذه الشعبة</div>}
         </div>}
-        {activeTab === 'positions' && (
+        {activeTab === 'positions' && canViewTab('western_positions') && (
           <div className={`rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60`}>
              <div className="flex items-center justify-between mb-6 flex-wrap gap-4">
                 <div className="flex items-center gap-3">

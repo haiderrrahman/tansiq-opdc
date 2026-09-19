@@ -41,6 +41,7 @@ const PERMISSION_GROUPS = [
     title: 'أقسام المتابعة (الجنوبية وواسط)',
     permissions: [
       { key: 'southern_follow_up', label: 'الرئيسية (الجنوبية)', shortLabel: 'الرئيسية' },
+      { key: 'southern_positions', label: 'المواقف (الجنوبية)', shortLabel: 'المواقف' },
       { key: 'southern_admin', label: 'الإدارية والأمنية (الجنوبية)', shortLabel: 'الإدارية والأمنية' },
       { key: 'southern_products', label: 'حركة المنتجات (الجنوبية)', shortLabel: 'حركة المنتجات' },
       { key: 'southern_factories', label: 'المعامل والدوائر (الجنوبية)', shortLabel: 'المعامل والدوائر' },
@@ -56,6 +57,7 @@ const PERMISSION_GROUPS = [
     title: 'أقسام المتابعة (الفرات الأوسط)',
     permissions: [
       { key: 'middle_euphrates_follow_up', label: 'الرئيسية (الفرات الأوسط)', shortLabel: 'الرئيسية' },
+      { key: 'middle_euphrates_positions', label: 'المواقف (الفرات الأوسط)', shortLabel: 'المواقف' },
       { key: 'middle_euphrates_admin', label: 'الإدارية والأمنية (الفرات الأوسط)', shortLabel: 'الإدارية والأمنية' },
       { key: 'middle_euphrates_products', label: 'حركة المنتجات (الفرات الأوسط)', shortLabel: 'حركة المنتجات' },
       { key: 'middle_euphrates_factories', label: 'المعامل والدوائر (الفرات الأوسط)', shortLabel: 'المعامل والدوائر' },
@@ -71,6 +73,7 @@ const PERMISSION_GROUPS = [
     title: 'أقسام المتابعة (المركزية)',
     permissions: [
       { key: 'central_follow_up', label: 'الرئيسية (المركزية)', shortLabel: 'الرئيسية' },
+      { key: 'central_positions', label: 'المواقف (المركزية)', shortLabel: 'المواقف' },
       { key: 'central_admin', label: 'الإدارية والأمنية (المركزية)', shortLabel: 'الإدارية والأمنية' },
       { key: 'central_products', label: 'حركة المنتجات (المركزية)', shortLabel: 'حركة المنتجات' },
       { key: 'central_factories', label: 'المعامل والدوائر (المركزية)', shortLabel: 'المعامل والدوائر' },
@@ -86,6 +89,7 @@ const PERMISSION_GROUPS = [
     title: 'أقسام المتابعة (الغربية)',
     permissions: [
       { key: 'western_follow_up', label: 'الرئيسية (الغربية)', shortLabel: 'الرئيسية' },
+      { key: 'western_positions', label: 'المواقف (الغربية)', shortLabel: 'المواقف' },
       { key: 'western_admin', label: 'الإدارية والأمنية (الغربية)', shortLabel: 'الإدارية والأمنية' },
       { key: 'western_products', label: 'حركة المنتجات (الغربية)', shortLabel: 'حركة المنتجات' },
       { key: 'western_factories', label: 'المعامل والدوائر (الغربية)', shortLabel: 'المعامل والدوائر' },
