@@ -137,6 +137,12 @@ const PERMISSION_GROUPS = [
       { key: 'performance_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات' },
       { key: 'performance_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية' },
     ]
+  },
+  {
+    title: 'الموقف الكلي للشعب',
+    permissions: [
+      { key: 'national_center_reports', label: 'الموقف الكلي للشعب', shortLabel: 'الموقف الكلي للشعب' },
+    ]
   }
 ];
 

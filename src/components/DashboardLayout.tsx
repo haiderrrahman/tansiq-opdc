@@ -4,7 +4,7 @@
 import React, { useState, Suspense, useRef, useEffect } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { Home, Users, Zap, Archive, LogOut, Menu, FileText, UserCircle, Key, UploadCloud, X, ShieldCheck, Layers, MapPin, Sun, Moon, Factory, Droplet, Target, Truck, Bus, Map, Droplets, Globe, Cpu, BarChart3, FileSignature, TrendingUp, ClipboardCheck, ClipboardList, Building2, MapPinned, Fuel, Flame, Wheat, Store, Ban, CreditCard, PackageCheck, Banknote, BookOpen, Megaphone, PenTool, Mail, Send, Search, Bell, Download, Eye, AlertTriangle, ArrowRight, RefreshCcw } from 'lucide-react';
+import { Home, Users, Zap, Archive, LogOut, Menu, FileText, UserCircle, Key, UploadCloud, X, ShieldCheck, Layers, MapPin, Sun, Moon, Factory, Droplet, Target, Truck, Bus, Map, Droplets, Globe, Cpu, BarChart3, FileSignature, TrendingUp, ClipboardCheck, ClipboardList, Building2, MapPinned, Fuel, Flame, Wheat, Store, Ban, CreditCard, PackageCheck, Banknote, BookOpen, Megaphone, PenTool, Mail, Send, Search, Bell, Download, Eye, AlertTriangle, ArrowRight, RefreshCcw, FileSpreadsheet } from 'lucide-react';
 import { auth, db } from '@/lib/firebase';
 import { signOut, updatePassword, updateProfile } from 'firebase/auth';
 import { doc, onSnapshot, updateDoc, collection, query, orderBy, where, limit } from 'firebase/firestore';
@@ -473,10 +473,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                      {canView(`${divisionConfig.permission.replace('_follow_up', '')}_stationery`) && <NavItem theme={theme} href={`${divisionConfig.path}?tab=stationery`} icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الشعبة" active={currentTab === 'stationery'} />}
                     {canView(divisionConfig.permission) && (
                        <>
-                           <NavItem theme={theme} href={`${divisionConfig.path}?tab=admin`} icon={<ShieldCheck className="w-5 h-5"/>} label="الإدارة والأمن" active={currentTab === 'admin'} />
-                           <NavItem theme={theme} href={`${divisionConfig.path}?tab=products`} icon={<Droplet className="w-5 h-5"/>} label="حركة المنتجات" active={currentTab === 'products'} />
-                           <NavItem theme={theme} href={`${divisionConfig.path}?tab=factories`} icon={<Factory className="w-5 h-5"/>} label="المعامل ودوائر الدولة" active={currentTab === 'factories'} />
-                           <NavItem theme={theme} href={`${divisionConfig.path}?tab=stations`} icon={<Zap className="w-5 h-5"/>} label="المحطات والمولدات" active={currentTab === 'stations'} />
+                           <NavItem theme={theme} href={`${divisionConfig.path}?tab=positions`} icon={<FileSpreadsheet className="w-5 h-5"/>} label="المواقف" active={currentTab === 'positions' || ['admin', 'products', 'factories', 'stations'].includes(currentTab)} />
                        </>
                     )}
                  </>);

@@ -46,7 +46,7 @@ export default function MainPortal() {
   const canAccessAdmin = isAdmin || ['department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(profile?.role);
   const canAccessTankers = isAdmin;
   const canAccessPrivateTrans = isAdmin || perms['private_transport'] === 'view' || perms['private_transport'] === 'edit';
-  const canAccessNational = isAdmin || ['department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(profile?.role);
+  const canAccessNational = isAdmin || ['department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(profile?.role) || perms['national_center_reports'] === 'view' || perms['national_center_reports'] === 'edit';
   const canAccessPerformance = isAdmin || perms['performance_spss'] === 'view' || perms['performance_spss'] === 'edit';
 
   const divisions = [

@@ -1,5 +1,5 @@
 "use client";
-import { Send, Mail, PenTool, ClipboardList, BookOpen, ShieldCheck, Droplet, Factory, Zap, MapPin, FileDown } from 'lucide-react';
+import { Send, Mail, PenTool, ClipboardList, BookOpen, ShieldCheck, Droplet, Factory, Zap, MapPin, FileDown, FileSpreadsheet } from 'lucide-react';
 
 
 import React, { Suspense, useEffect, useState } from 'react';
@@ -66,20 +66,13 @@ function SouthernContent() {
             <div className="h-14 w-14 rounded-2xl flex items-center justify-center border shadow-sm bg-cyan-500/20 border-cyan-500/50"><MapPin className="w-7 h-7 text-cyan-400" /></div>
             <div><h2 className={`text-2xl font-black tracking-tight text-slate-900 dark:text-white`}>شعبة متابعة الجنوبية</h2><p className={`text-sm font-bold mt-1 text-cyan-700 dark:text-cyan-400`}>البصرة، ميسان، ذي قار، واسط</p></div>
           </div>
-          {canView && (
-            <button onClick={handleDownloadAllEmpty} className="px-5 py-2.5 rounded-xl bg-green-600 hover:bg-green-500 text-white font-black flex items-center gap-2 shadow-lg transition-colors">
-              <FileDown className="w-5 h-5" />
-              تحميل المواقف الفارغة
-            </button>
-          )}
         </div>}
 
         {activeTab === 'home' && <div className={`rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60`}>
           {canView ? <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 justify-center items-stretch">
-            {canViewTab('southern_admin') && <HomeCard href="/departments/southern?tab=admin" theme={theme} title="الإدارة والأمن" desc="اللجان، الجولات، الكوادر" icon={<ShieldCheck className="w-12 h-12"/>} />}
-            {canViewTab('southern_products') && <HomeCard href="/departments/southern?tab=products" theme={theme} title="حركة المنتجات" desc="الزيوت، الغاز، POS، النقل" icon={<Droplet className="w-12 h-12"/>} />}
-            {canViewTab('southern_factories') && <HomeCard href="/departments/southern?tab=factories" theme={theme} title="المعامل ودوائر الدولة" desc="المجهز للمعامل" icon={<Factory className="w-12 h-12"/>} />}
-            {canViewTab('southern_stations') && <HomeCard href="/departments/southern?tab=stations" theme={theme} title="المحطات والمولدات" desc="موقف تجهيز محطات الوقود" icon={<Zap className="w-12 h-12"/>} />}
+            {(canViewTab('southern_admin') || canViewTab('southern_products') || canViewTab('southern_factories') || canViewTab('southern_stations')) && (
+                <HomeCard href="/departments/southern?tab=positions" theme={theme} title="المواقف" desc="الإدارة والأمن، حركة المنتجات، المعامل، المحطات" icon={<FileSpreadsheet className="w-12 h-12 text-teal-400"/>} />
+            )}
           
             {canViewTab('southern_incoming_mail') && <HomeCard href="/departments/southern?tab=incoming_mail" theme={theme} title="البريد الوارد" desc="البريد المحول للشعبة" icon={<Mail className="w-12 h-12 text-rose-400"/>} />}
             {canViewTab('southern_outgoing_mail') && <HomeCard href="/departments/southern?tab=outgoing_mail" theme={theme} title="البريد الصادر" desc="إنشاء بريد صادر جديد" icon={<Send className="w-12 h-12 text-sky-400"/>} />}
@@ -88,6 +81,30 @@ function SouthernContent() {
             {canViewTab('southern_instructions_circulars') && <HomeCard href="/departments/southern?tab=instructions_circulars" theme={theme} title="التعليمات والتعاميم" desc="استعراض التعليمات الإدارية" icon={<BookOpen className="w-12 h-12 text-blue-400"/>} />}
           </div> : <div className="text-center text-slate-400 font-black p-10">لا توجد صلاحية لعرض هذه الشعبة</div>}
         </div>}
+        {activeTab === 'positions' && (
+          <div className={`rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60`}>
+             <div className="flex items-center justify-between mb-6 flex-wrap gap-4">
+                <div className="flex items-center gap-3">
+                   <div className="w-10 h-10 rounded-xl bg-teal-500/20 flex items-center justify-center">
+                       <FileSpreadsheet className="w-5 h-5 text-teal-400"/>
+                   </div>
+                   <h3 className="text-xl font-black text-slate-800 dark:text-white">المواقف</h3>
+                </div>
+                {canView && (
+                  <button onClick={handleDownloadAllEmpty} className="px-5 py-2.5 rounded-xl bg-green-600 hover:bg-green-500 text-white font-black flex items-center gap-2 shadow-lg transition-colors">
+                    <FileDown className="w-5 h-5" />
+                    تحميل المواقف الفارغة
+                  </button>
+                )}
+             </div>
+             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 justify-center items-stretch">
+                {canViewTab('southern_admin') && <HomeCard href="/departments/southern?tab=admin" theme={theme} title="الإدارة والأمن" desc="اللجان، الجولات، الكوادر" icon={<ShieldCheck className="w-12 h-12"/>} />}
+                {canViewTab('southern_products') && <HomeCard href="/departments/southern?tab=products" theme={theme} title="حركة المنتجات" desc="الزيوت، الغاز، POS، النقل" icon={<Droplet className="w-12 h-12"/>} />}
+                {canViewTab('southern_factories') && <HomeCard href="/departments/southern?tab=factories" theme={theme} title="المعامل ودوائر الدولة" desc="المجهز للمعامل" icon={<Factory className="w-12 h-12"/>} />}
+                {canViewTab('southern_stations') && <HomeCard href="/departments/southern?tab=stations" theme={theme} title="المحطات والمولدات" desc="موقف تجهيز محطات الوقود" icon={<Zap className="w-12 h-12"/>} />}
+             </div>
+          </div>
+        )}
 
         
 
