@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, query, orderBy, doc, updateDoc, addDoc, serverTimestamp, where } from 'firebase/firestore';
-import { Mail, Eye, X, CheckCircle, Clock, Download, FileText, Send, AlertTriangle, Plus, PenTool } from 'lucide-react';
+import { Mail, Eye, X, CheckCircle, Clock, Download, FileText, Send, AlertTriangle, Plus, PenTool, BookOpen } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
@@ -270,6 +270,52 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
         }
     };
 
+    const handleForwardAsCircular = async () => {
+        if (!viewMail) return;
+        
+        globalShowConfirm('هل أنت متأكد من تحويل هذا البريد كتعميم مركزي ليعمم على الشعب؟', async () => {
+            try {
+                // Add to admin_broadcasts
+                await addDoc(collection(db, 'admin_broadcasts'), {
+                    title: viewMail.subject,
+                    details: `تعميم محول من الإدارة:\nرقم الكتاب: ${viewMail.number}\nتاريخ الكتاب: ${viewMail.date}\nالجهة الوارد منها: ${viewMail.party || '-'}`,
+                    type: 'instruction',
+                    timestamp: serverTimestamp(),
+                    createdBy: profile?.name || user?.email || 'مدير القسم',
+                    creatorId: profile?.uid || user?.uid,
+                    department: 'الإدارة والحاسبة',
+                    status: 'pending_admin',
+                    attachment: viewMail.attachment || null,
+                    mailId: viewMail.id
+                });
+                
+                const updatedForwards = safeArray(viewMail.forwardedTo).map(f => {
+                    const fDept = typeof f === 'string' ? f : f.department;
+                    if (fDept === departmentName) {
+                        return {
+                            ...f,
+                            status: 'منجز',
+                            completionNote: 'تم تحويله كتعميم مركزي',
+                            completionDate: new Date().toISOString()
+                        };
+                    }
+                    return f;
+                });
+
+                await updateDoc(doc(db, 'admin_mail', viewMail.id), {
+                    forwardedTo: updatedForwards
+                });
+                
+                setViewMail({ ...viewMail, forwardedTo: updatedForwards });
+                setShowCompleteForm(false);
+                setShowRerouteForm(false);
+                globalShowAlert('تم تحويل الكتاب كتعميم بنجاح', 'success');
+            } catch (error) {
+                console.error(error);
+                globalShowAlert('حدث خطأ أثناء تحويل البريد كتعميم');
+            }
+        });
+    };
     const handleManagerSign = async () => {
         if (!viewMail) return;
         
@@ -697,6 +743,11 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
                                                         {canManageBranchMail && (
                                                             <button onClick={() => setShowRerouteForm(true)} className="px-5 py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-black rounded-xl shadow-lg shadow-indigo-500/30 transition-all flex items-center gap-2">
                                                                 <Send className="w-5 h-5"/> إعادة توجيه (لشعبة أخرى)
+                                                            </button>
+                                                        )}
+                                                        {canManageBranchMail && (
+                                                            <button onClick={handleForwardAsCircular} className="px-5 py-3 bg-fuchsia-600 hover:bg-fuchsia-500 text-white font-black rounded-xl shadow-lg shadow-fuchsia-500/30 transition-all flex items-center gap-2">
+                                                                <BookOpen className="w-5 h-5"/> تحويل كتعميم
                                                             </button>
                                                         )}
                                                         <button onClick={() => setShowCompleteForm(true)} className="px-6 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-black rounded-xl shadow-lg shadow-emerald-500/30 transition-all flex items-center gap-2">
