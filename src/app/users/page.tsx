@@ -74,6 +74,7 @@ const PERMISSION_GROUPS = [
     permissions: [
       { key: 'central_follow_up', label: 'الرئيسية (المركزية)', shortLabel: 'الرئيسية' },
       { key: 'central_positions', label: 'المواقف (المركزية)', shortLabel: 'المواقف' },
+      { key: 'admin_inquiries', label: 'متابعة الاستعلامات (المركزية)', shortLabel: 'متابعة الاستعلامات' },
       { key: 'central_admin', label: 'الإدارية والأمنية (المركزية)', shortLabel: 'الإدارية والأمنية' },
       { key: 'central_products', label: 'حركة المنتجات (المركزية)', shortLabel: 'حركة المنتجات' },
       { key: 'central_factories', label: 'المعامل والدوائر (المركزية)', shortLabel: 'المعامل والدوائر' },
