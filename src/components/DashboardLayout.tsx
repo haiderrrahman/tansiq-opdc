@@ -684,6 +684,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                                  setShowNotifications(false); 
                                  markAsRead(n.id);
                                  if (n.type === 'mail') setShowInbox(true); 
+                                 else if (n.type === 'inquiry') router.push('/departments/central?tab=inquiries');
                                  else if (n.type === 'weekly' || n.type === 'monthly') router.push(getDeptRoute(n.dept));
                                  else if (n.type === 'broadcast') {
                                      let dest = '/';

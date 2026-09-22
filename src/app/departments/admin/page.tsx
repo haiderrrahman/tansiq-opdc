@@ -154,7 +154,6 @@ function AdminContent() {
   const [circulars, setCirculars] = useState<any[]>([]);
   const [stationery, setStationery] = useState<any[]>([]);
   const [mail, setMail] = useState<any[]>([]);
-  const [inquiries, setInquiries] = useState<any[]>([]);
   const [forms, setForms] = useState<any[]>([]);
   const [usersMap, setUsersMap] = useState<Record<string, string>>({});
 
@@ -230,8 +229,6 @@ function AdminContent() {
         const unsub1 = onSnapshot(query(collection(db, 'admin_instructions'), orderBy('timestamp', 'desc')), (s) => setInstructions(s.docs.map(d => ({ id: d.id, ...d.data() }))), (err) => console.warn("Firebase Warning:", err.message));
         const unsub2 = onSnapshot(query(collection(db, 'admin_circulars'), orderBy('timestamp', 'desc')), (s) => setCirculars(s.docs.map(d => ({ id: d.id, ...d.data() }))), (err) => console.warn("Firebase Warning:", err.message));
         const unsub4 = onSnapshot(query(collection(db, 'admin_mail'), orderBy('timestamp', 'desc')), (s) => setMail(s.docs.map(d => ({ id: d.id, ...d.data() }))), (err) => console.warn("Firebase Warning:", err.message));
-        const unsub5 = onSnapshot(query(collection(db, 'admin_inquiries'), orderBy('timestamp', 'desc')), (s) => setInquiries(s.docs.map(d => ({ id: d.id, ...d.data() }))), (err) => console.warn("Firebase Warning:", err.message));
-        return () => { unsub1(); unsub2(); unsub4(); unsub5(); };
     } catch (e) { console.error(e); }
   }, [user]);
 
