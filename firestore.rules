@@ -126,9 +126,10 @@ service cloud.firestore {
     }
 
     match /admin_inquiries/{docId} {
-      allow read:   if isAdmin() || isDepartmentManager() || hasPerm('admin_inquiries');
+      allow get:    if true;
+      allow list:   if isAdmin() || isDepartmentManager() || hasPerm('admin_inquiries') || hasPerm('central_follow_up');
       allow create: if isActiveUser();
-      allow update: if isAdmin() || isDepartmentManager() || hasPerm('admin_inquiries');
+      allow update: if true;
       allow delete: if isAdmin();
     }
 
