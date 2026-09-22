@@ -7,6 +7,7 @@ import { AlertCircle, ArrowRight, CheckCircle2, Download, FileDown, FileText, Pl
 import { DIVISION_LABELS, type BranchReportConfig, type ReportField } from '@/lib/branchReports';
 import { cellToFieldValue, exportReportXlsx, readReportWorkbook, sanitizeXlsxFileName } from '@/lib/xlsxReports';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
+import { logActivity } from '@/lib/activityLog';
 
 type Toast = { message: string; type: 'success' | 'error' } | null;
 
@@ -196,8 +197,13 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       payload[field.name] = field.type === 'number' ? toNumber(value) : String(value);
     });
     try {
-      if (editingItem?.id) await updateDoc(doc(db, collectionName, editingItem.id), payload);
-      else await addDoc(collection(db, collectionName), payload);
+      if (editingItem?.id) {
+        await updateDoc(doc(db, collectionName, editingItem.id), payload);
+        await logActivity(dbUser, 'تعديل بيانات', `تم تعديل إدخال في تقرير: ${report.title}`);
+      } else {
+        await addDoc(collection(db, collectionName), payload);
+        await logActivity(dbUser, 'إضافة بيانات', `تمت إضافة إدخال في تقرير: ${report.title}`);
+      }
       setShowForm(false);
       setEditingItem(null);
       showToast(editingItem ? 'تم تعديل الإدخال' : 'تمت إضافة الإدخال');
@@ -212,6 +218,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     globalShowConfirm('تأكيد حذف الإدخال؟', async () => {
       try {
         await deleteDoc(doc(db, collectionName, id));
+        await logActivity(dbUser, 'حذف بيانات', `تم حذف إدخال من تقرير: ${report.title}`);
         globalShowAlert('تم الحذف', 'success');
       } catch (err) {
         console.error(err);
@@ -268,6 +275,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         totals: onlyTemplate ? [{ key: 'dummy', value: '' }] : totals,
         templateRows: 0,
       });
+      await logActivity(dbUser, 'تصدير إكسل', `تم تصدير تقرير: ${report.title}`);
       showToast(onlyTemplate ? 'تم تنزيل نموذج Excel فارغ' : 'تم حفظ ملف Excel');
     } catch (error) {
       console.error(error);

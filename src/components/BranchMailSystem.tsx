@@ -888,7 +888,7 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
                                                             <select required value={assignUserUid} onChange={e => setAssignUserUid(e.target.value)} className="w-full h-10 rounded-xl border border-purple-200 dark:border-purple-700 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-purple-500 appearance-none cursor-pointer">
                                                                 <option value="">اختر الموظف...</option>
                                                                 {branchUsers.map(u => (
-                                                                    <option key={u.id} value={u.id}>{u.name || u.email} {u.unit ? `(${u.unit} - ${u.role})` : `(${u.role})`}</option>
+                                                                    <option key={u.id} value={u.id}>{u.name || u.email} {u.unit ? `(${u.unit} - ${u.jobTitle || u.role})` : `(${u.jobTitle || u.role})`}</option>
                                                                 ))}
                                                             </select>
                                                         </div>

@@ -13,6 +13,8 @@ import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis
 import { BRANCH_REPORTS, CATEGORY_TITLES, DIVISION_LABELS, DIVISION_PREFIXES, DIVISION_PROVINCES, getCollectionName, type BranchReportConfig, type ReportField } from '@/lib/branchReports';
 import { exportReportXlsx, sanitizeXlsxFileName } from '@/lib/xlsxReports';
 import { printDetailedTablePdf } from '@/lib/generateInfographicPdf';
+import { logActivity } from '@/lib/activityLog';
+import { useAuth } from '@/modules/auth/AuthContext';
 
 const todayMonth = () => {
   const d = new Date();
@@ -38,6 +40,7 @@ const isWeeklyReport = (report?: BranchReportConfig | null) => report?.period ==
 const printEscape = (value: any) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 function FuelReportsContent() {
+  const { user } = useAuth() as any;
   const searchParams = useSearchParams();
   const activeReportKey = searchParams.get('report') || '';
   const activeReport = BRANCH_REPORTS.find((r) => r.key === activeReportKey) || null;
@@ -166,6 +169,7 @@ function FuelReportsContent() {
       rows: getExportRows(activeTotal),
       totals: [],
     });
+    await logActivity(user, 'تصدير إكسل (مواقف موحدة)', `تم تصدير الموقف الموحد: ${activeTotal.report.title}`);
   };
 
   const printTotalPdf = () => {

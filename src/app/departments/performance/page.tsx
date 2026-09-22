@@ -6,11 +6,13 @@ import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { db } from '@/lib/firebase';
 import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc } from 'firebase/firestore';
-import { BarChart3, ClipboardCheck, Download, Home, Plus, Trash2, TrendingUp, Users, UserPlus, FolderOpen, Award, FileBadge, GraduationCap, X, CheckCircle, UploadCloud, Send, Mail, PenTool, ClipboardList, BookOpen } from 'lucide-react';
+import { BarChart3, ClipboardCheck, Download, Home, Plus, Trash2, TrendingUp, Users, UserPlus, FolderOpen, Award, FileBadge, GraduationCap, X, CheckCircle, UploadCloud, Send, Mail, PenTool, ClipboardList, BookOpen, Network, Table2 } from 'lucide-react';
 import Link from 'next/link';
 import BranchMailSystem from '@/components/BranchMailSystem';
 import BroadcastsComponent from '@/components/BroadcastsComponent';
 import CommitteesManager from '@/components/CommitteesManager';
+import OrgChart from '@/components/OrgChart';
+import StaffTable from '@/components/StaffTable';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 
 const fmt = (d: any) => { if (!d) return '-'; const x = d.toDate ? d.toDate() : new Date(d); return isNaN(x.getTime()) ? '-' : x.toLocaleString('ar-IQ'); };
@@ -97,6 +99,8 @@ function PerformanceContent() {
               {canViewTab('performance_incoming_mail') && <HomeCard href="/departments/performance?tab=incoming_mail" icon={<Mail className="w-10 h-10 text-rose-400"/>} title="البريد الوارد" desc="البريد المحول للشعبة" />}
               {canViewTab('performance_outgoing_mail') && <HomeCard href="/departments/performance?tab=outgoing_mail" icon={<Send className="w-10 h-10 text-sky-400"/>} title="البريد الصادر" desc="إنشاء بريد صادر جديد" />}
               <HomeCard href="/departments/performance?tab=committees" icon={<Users className="w-10 h-10 text-teal-400"/>} title="الموقف الشهري للجان" desc="متابعة وتحديث مواقف اللجان وتقاريرها الدورية." />
+              <HomeCard href="/departments/performance?tab=org_chart" icon={<Network className="w-10 h-10 text-violet-400"/>} title="هيكلية القسم" desc="مخطط هيكلية قسم التنسيق والمتابعة المركزي والشعب والوحدات." />
+              <HomeCard href="/departments/performance?tab=staff_directory" icon={<Table2 className="w-10 h-10 text-orange-400"/>} title="جدول ملاك ومنتسبي القسم" desc="جدول بأسماء جميع منتسبي قسم التنسيق والمتابعة المركزي وعناوينهم." />
               <div className="p-5 rounded-2xl bg-white/50 dark:bg-[#0a0f1c]/50 border border-slate-200/50 dark:border-slate-700/50"><p className="text-slate-500 dark:text-slate-400 font-bold text-sm">معدل الجودة العام</p><p className="text-5xl font-black text-yellow-500 dark:text-yellow-400 mt-4">{avgQuality}%</p><p className="mt-2 text-sm font-bold text-slate-600 dark:text-slate-300">{scoreLevel(avgQuality)}</p></div>
             </div>
           </div>
@@ -129,6 +133,40 @@ function PerformanceContent() {
         {activeTab === 'committees' && (
           <div className="animate-in fade-in duration-300">
             <CommitteesManager user={user} profile={profile} canEdit={canEdit} />
+          </div>
+        )}
+
+        {activeTab === 'incoming_mail' && canViewTab('performance_incoming_mail') && (
+          <div className="space-y-6">
+            <h2 className="text-2xl font-black text-indigo-900 dark:text-indigo-100 flex items-center gap-3">
+              <Mail className="w-8 h-8 text-indigo-600 dark:text-indigo-400" />
+              البريد الوارد
+            </h2>
+            <BranchMailSystem departmentName="وحدة تقييم الأداء" mode="incoming" />
+          </div>
+        )}
+
+        {activeTab === 'org_chart' && (
+          <div className="space-y-6">
+            <div className="flex items-center gap-3 mb-6">
+              <Network className="w-8 h-8 text-violet-600 dark:text-violet-400" />
+              <h2 className="text-2xl font-black text-slate-800 dark:text-white">
+                مخطط هيكلية قسم التنسيق والمتابعة المركزي
+              </h2>
+            </div>
+            <OrgChart />
+          </div>
+        )}
+
+        {activeTab === 'staff_directory' && (
+          <div className="space-y-6">
+            <div className="flex items-center gap-3 mb-6">
+              <Table2 className="w-8 h-8 text-orange-600 dark:text-orange-400" />
+              <h2 className="text-2xl font-black text-slate-800 dark:text-white">
+                جدول ملاك ومنتسبي وعقود القسم
+              </h2>
+            </div>
+            <StaffTable />
           </div>
         )}
       </div>

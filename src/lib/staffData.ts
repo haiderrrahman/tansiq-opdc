@@ -1,0 +1,105 @@
+export interface StaffMember {
+  id: string;
+  name: string;
+  jobTitle: string;
+  position: string;
+  education: string;
+  department: string;
+  unit: string;
+  role: string;
+}
+
+export const STAFF_DATA: StaffMember[] = [
+  // 1. مكتب مدير القسم
+  { id: "ali_sabah", name: "علي صباح حسن", jobTitle: "رئيس مهندسين اقدم", position: "مدير قسم التنسيق والمتابعة المركزي", education: "بكالوريوس", department: "مكتب مدير القسم", unit: "", role: "department_manager" },
+  { id: "mahmoud_turki", name: "محمود تركي دباش", jobTitle: "مدير", position: "", education: "دبلوم", department: "مكتب مدير القسم", unit: "", role: "employee" },
+  { id: "qais_riyadh", name: "قيس رياض حسن", jobTitle: "محاسب", position: "", education: "بكالوريوس", department: "مكتب مدير القسم", unit: "", role: "employee" },
+  { id: "nazar_sabar", name: "نزار صبار غالي", jobTitle: "رئيس ملاحظين", position: "", education: "دبلوم", department: "مكتب مدير القسم", unit: "", role: "employee" },
+
+  // 2. شعبة الادارة والحاسبة
+  { id: "manar_yahya", name: "منار يحيى كاظم", jobTitle: "مشاور قانوني", position: "مسؤول شعبة الادارة والحاسبة", education: "ماجستير", department: "الإدارة والحاسبة", unit: "", role: "branch_manager" },
+  { id: "dhiaa_abdulali", name: "ضياء عبد علي سيد", jobTitle: "معاون رئيس مهندسين", position: "وكيل مسؤول الشعبة / مسؤول وحدة الاوراق", education: "بكالوريوس", department: "الإدارة والحاسبة", unit: "وحدة الاوراق", role: "deputy_branch_manager" },
+  { id: "zainab_hattab", name: "زينب حطاب جبار", jobTitle: "معاون رئيس مهندسين", position: "", education: "ماجستير", department: "الإدارة والحاسبة", unit: "", role: "employee" },
+  { id: "mustafa_alaa", name: "مصطفى علاء عبد الكريم", jobTitle: "معاون رئيس مهندسين", position: "مسؤول وحدة البصمة", education: "بكالوريوس", department: "الإدارة والحاسبة", unit: "وحدة البصمة", role: "unit_manager" },
+  { id: "khansaa_ghazi", name: "خنساء غازي شنتة", jobTitle: "معاون مدير", position: "بانتظار اصدار امر تولي مهام مسؤولية وحدة الارشفة", education: "اعدادية", department: "الإدارة والحاسبة", unit: "وحدة الارشفة", role: "unit_manager" },
+  { id: "marwa_adil", name: "مروة عادل عبدالله", jobTitle: "رئيس حرفيين اقدم اول", position: "مسؤول وحدة الوارد", education: "ابتدائية", department: "الإدارة والحاسبة", unit: "وحدة الوارد", role: "unit_manager" },
+  { id: "salima_khidhir", name: "سليمة خضر جسام", jobTitle: "معاون ملاحظ", position: "", education: "اعدادية", department: "الإدارة والحاسبة", unit: "", role: "employee" },
+  { id: "aliaa_jalil", name: "علياء جليل علي", jobTitle: "مدير اقدم اول", position: "", education: "بكالوريوس", department: "الإدارة والحاسبة", unit: "", role: "employee" },
+  { id: "adil_abdulzahra", name: "عادل عبد الزهرة عسكر", jobTitle: "رئيس حرفيين", position: "", education: "ابتدائية", department: "الإدارة والحاسبة", unit: "", role: "employee" },
+  { id: "ashour_hathia", name: "عاشور حذية مصحب", jobTitle: "رئيس حرفيين اقدم اول", position: "", education: "ابتدائية", department: "الإدارة والحاسبة", unit: "", role: "employee" },
+  { id: "rabah_ghayib", name: "رباح غايب فياض", jobTitle: "رئيس سواق اقدم", position: "", education: "متوسطة", department: "الإدارة والحاسبة", unit: "", role: "employee" },
+  { id: "mohammed_qasim_matar", name: "محمد قاسم مطر", jobTitle: "رئيس سواق اقدم", position: "", education: "ابتدائية", department: "الإدارة والحاسبة", unit: "", role: "employee" },
+  { id: "wathiq_abduladhim", name: "واثق عبد العظيم بداي", jobTitle: "رئيس سواق اقدم اول", position: "", education: "بكالوريوس", department: "الإدارة والحاسبة", unit: "", role: "employee" },
+  { id: "noorallah_ahmed", name: "نور الله احمد يونس", jobTitle: "مهندس اقدم", position: "اجازة امومة", education: "اعدادية", department: "الإدارة والحاسبة", unit: "", role: "employee" },
+  { id: "oday_hamoud", name: "عدي حمود حسن", jobTitle: "رئيس ملاحظين", position: "اجازة مرضية ستة اشهر", education: "بكالوريوس", department: "الإدارة والحاسبة", unit: "", role: "employee" },
+  { id: "arkan_abdulhassan", name: "اركان عبد الحسن كرم", jobTitle: "رئيس سواق اقدم", position: "منسب الى قسم التصاريح الامنية", education: "دون الابتدائية", department: "الإدارة والحاسبة", unit: "", role: "employee" },
+  { id: "manal_falah", name: "منال فلاح محمد", jobTitle: "رئيس مبرمجين اقدم اول", position: "منسب الى شركة الخطوط", education: "بكالوريوس", department: "الإدارة والحاسبة", unit: "", role: "employee" },
+  { id: "qasim_yahya", name: "قاسم يحيى كاظم", jobTitle: "مدير", position: "", education: "اعدادية", department: "الإدارة والحاسبة", unit: "", role: "employee" },
+  { id: "sajjad_mohammed", name: "سجاد محمد عبدالاله", jobTitle: "معاون رئيس حرفيين", position: "منسب الى قسم التصاريح الامنية", education: "متوسطة", department: "الإدارة والحاسبة", unit: "", role: "employee" },
+
+  // 3. شعبة متابعة المنطقة الجنوبية وفرع واسط
+  { id: "mohammed_ridha", name: "محمد رضى فاضل", jobTitle: "رئيس مهندسين اقدم", position: "مسؤول شعبة متابعة المنطقة الجنوبية وفرع واسط", education: "بكالوريوس", department: "أقسام المتابعة (الجنوبية وواسط)", unit: "", role: "branch_manager" },
+  { id: "ban_waleed", name: "بان وليد غني", jobTitle: "رئيس فيزياويين", position: "وكيل مسؤول الشعبة / مسؤول وحدة متابعة المستودعات", education: "بكالوريوس", department: "أقسام المتابعة (الجنوبية وواسط)", unit: "وحدة متابعة المستودعات", role: "deputy_branch_manager" },
+  { id: "luay_shayie", name: "لؤي شايع شبرم", jobTitle: "رئيس مهندسين", position: "مسؤول وحدة المتابعة الفنية للمنطقة الجنوبية وفرع واسط", education: "بكالوريوس", department: "أقسام المتابعة (الجنوبية وواسط)", unit: "وحدة المتابعة الفنية", role: "unit_manager" },
+  { id: "hameed_obaid", name: "حميد عبيد حمود", jobTitle: "مدير اقدم", position: "", education: "دبلوم", department: "أقسام المتابعة (الجنوبية وواسط)", unit: "", role: "employee" },
+  { id: "murtadha_niema", name: "مرتضى نعمه ناصر", jobTitle: "رئيس فيزياويين اقدم", position: "", education: "بكالوريوس", department: "أقسام المتابعة (الجنوبية وواسط)", unit: "", role: "employee" },
+  { id: "ahmed_sami", name: "احمد سامي دويج", jobTitle: "مهندس اقدم", position: "", education: "بكالوريوس", department: "أقسام المتابعة (الجنوبية وواسط)", unit: "", role: "employee" },
+
+  // 4. شعبة متابعة فروع الفرات الاوسط
+  { id: "mohammed_mohsin", name: "محمد محسن هاشم", jobTitle: "مدير", position: "وكيل مدير قسم اول / مسؤول شعبة الفرات الاوسط", education: "بكالوريوس", department: "أقسام المتابعة (الفرات الأوسط)", unit: "", role: "deputy_manager_1" },
+  { id: "omar_abdulhafidh", name: "عمر عبد الحافظ جميل", jobTitle: "مهندس اقدم", position: "وكيل مسؤول الشعبة", education: "بكالوريوس", department: "أقسام المتابعة (الفرات الأوسط)", unit: "", role: "deputy_branch_manager" },
+  { id: "ali_hameed", name: "علي حميد جاسم", jobTitle: "رئيس مهندسين", position: "مسؤول وحدة متابعة المستودعات", education: "بكالوريوس", department: "أقسام المتابعة (الفرات الأوسط)", unit: "وحدة متابعة المستودعات", role: "unit_manager" },
+  { id: "haider_hassan", name: "حيدر حسن محمد", jobTitle: "معاون مدير", position: "مسؤول وحدة المتابعة الفنية لهيأة توزيع الفرات الاوسط", education: "اعدادية", department: "أقسام المتابعة (الفرات الأوسط)", unit: "وحدة المتابعة الفنية", role: "unit_manager" },
+
+  // 5. شعبة متابعة الحوضيات
+  { id: "mohammed_ahmed_kadhim", name: "محمد احمد كاظم", jobTitle: "معاون مهندس", position: "مسؤول شعبة متابعة الحوضيات", education: "بكالوريوس", department: "شعبة متابعة الحوضيات", unit: "", role: "branch_manager" },
+  { id: "mohammed_qasim_jabr", name: "محمد قاسم جبر", jobTitle: "معاون مهندس", position: "وكيل مسؤول الشعبة / مسؤول وحدة متابعة الحوضيات (بغداد - كركوك - ديالى - واسط)", education: "بكالوريوس", department: "شعبة متابعة الحوضيات", unit: "وحدة متابعة الحوضيات بغداد", role: "deputy_branch_manager" },
+  { id: "abduladhim_raheem", name: "عبد العظيم رحيم صلف", jobTitle: "رئيس مهندسين اقدم", position: "مسؤول وحدة ادارة المنع", education: "بكالوريوس", department: "شعبة متابعة الحوضيات", unit: "وحدة وضع ورفع القيد", role: "unit_manager" },
+  { id: "ahmed_abdulrazzaq", name: "احمد عبدالرزاق عجيل", jobTitle: "معاون رئيس مهندسين", position: "مسؤول وحدة متابعة الحوضيات / المنطقة الغربية", education: "بكالوريوس", department: "شعبة متابعة الحوضيات", unit: "وحدة متابعة الحوضيات الغربية", role: "unit_manager" },
+  { id: "zainab_hassan", name: "زينب حسن مجيد", jobTitle: "معاون مهندس", position: "مسؤول وحدة متابعة الحوضيات / الفرات الاوسط", education: "بكالوريوس", department: "شعبة متابعة الحوضيات", unit: "وحدة متابعة الحوضيات الفرات الاوسط", role: "unit_manager" },
+  { id: "mukhallad_adnan", name: "مخلد عدنان سبع", jobTitle: "معاون قانوني", position: "مسؤول وحدة متابعة الحوضيات / المنطقة الجنوبية", education: "بكالوريوس", department: "شعبة متابعة الحوضيات", unit: "وحدة متابعة الحوضيات الجنوبية", role: "unit_manager" },
+  { id: "ahmed_salah", name: "احمد صلاح احمد", jobTitle: "رئيس حرفيين اقدم", position: "", education: "متوسطة", department: "شعبة متابعة الحوضيات", unit: "", role: "employee" },
+
+  // 6. شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد
+  { id: "hazim_aamir", name: "حازم عامر جعفر", jobTitle: "معاون رئيس مبرمجين انظمة", position: "وكيل مدير قسم ثاني / مسؤول شعبة المتابعة المركزية", education: "بكالوريوس", department: "أقسام المتابعة (المركزية)", unit: "", role: "deputy_manager_2" },
+  { id: "ali_jasim", name: "علي جاسم محمد", jobTitle: "رئيس مهندسين اقدم", position: "وكيل مسؤول الشعبة / مسؤول وحدة المتابعة الفنية في مقر الشركة", education: "بكالوريوس", department: "أقسام المتابعة (المركزية)", unit: "وحدة المتابعة الفنية", role: "deputy_branch_manager" },
+  { id: "warqaa_ali", name: "ورقاء علي عبد الحسن", jobTitle: "رئيس مهندسين", position: "بانتظار اصدار امر تولي مهام مسؤولية وحدة المتابعة الفنية لهيأة توزيع بغداد", education: "بكالوريوس", department: "أقسام المتابعة (المركزية)", unit: "وحدة المتابعة الفنية هيأة بغداد", role: "unit_manager" },
+  { id: "wisam_hamdi", name: "وسام حمدي هارون", jobTitle: "معاون مهندس", position: "مسؤول وحدة متابعة نشاط النقل الثقيل", education: "بكالوريوس", department: "أقسام المتابعة (المركزية)", unit: "وحدة متابعة نشاط النقل الثقيل", role: "unit_manager" },
+  { id: "ali_muayed", name: "علي مؤيد كاظم", jobTitle: "رئيس ملاحظين", position: "", education: "دبلوم", department: "أقسام المتابعة (المركزية)", unit: "", role: "employee" },
+  { id: "noori_sabah", name: "نوري صباح جعفر", jobTitle: "معاون مدير", position: "", education: "اعدادية", department: "أقسام المتابعة (المركزية)", unit: "", role: "employee" },
+  { id: "alaa_shaboot", name: "علاء شبوط كاظم", jobTitle: "معاون مدير", position: "بانتظار اصدار امر تولي مهام وحدة متابعة المستودعات والشركات الناقلة الاهلية", education: "اعدادية", department: "أقسام المتابعة (المركزية)", unit: "وحدة متابعة المستودعات", role: "unit_manager" },
+  { id: "rasha_fadhil", name: "رشا فاضل حريز", jobTitle: "معاون مدير", position: "مسؤول وحدة المتابعة العامة المركزية", education: "بكالوريوس", department: "أقسام المتابعة (المركزية)", unit: "وحدة المتابعة الفنية", role: "unit_manager" },
+  { id: "anwar_subhi", name: "انور صبحي خلف", jobTitle: "مدير تدقيق", position: "منسب من شركة تعبئة الغاز", education: "دبلوم", department: "أقسام المتابعة (المركزية)", unit: "", role: "employee" },
+
+  // 7. شعبة متابعة النقل الاهلي
+  { id: "yasser_mahdi", name: "ياسر مهدي صادق", jobTitle: "رئيس ملاحظين", position: "مسؤول شعبة النقل الاهلي", education: "بكالوريوس", department: "شعبة متابعة النقل الأهلي", unit: "", role: "branch_manager" },
+  { id: "alaa_mohsin", name: "علاء محسن علي", jobTitle: "معاون مدير", position: "وكيل مسؤول الشعبة / مسؤول وحدة متابعة مواقع التحميل", education: "دبلوم", department: "شعبة متابعة النقل الأهلي", unit: "وحدة متابعة مواقع التحميل والتفريغ", role: "deputy_branch_manager" },
+  { id: "ahmed_riyadh", name: "احمد رياض قاسم", jobTitle: "مبرمج", position: "مسؤول وحدة المنع ورفع المنع", education: "بكالوريوس", department: "شعبة متابعة النقل الأهلي", unit: "وحدة المنع ورفع المنع", role: "unit_manager" },
+  { id: "intisar_jabr", name: "انتصار جبر شريف", jobTitle: "مدير", position: "مسؤول وحدة الادارة", education: "دبلوم", department: "شعبة متابعة النقل الأهلي", unit: "وحدة الادارة", role: "unit_manager" },
+  { id: "bahaa_qasim", name: "بهاء قاسم سعيد", jobTitle: "مهندس", position: "", education: "بكالوريوس", department: "شعبة متابعة النقل الأهلي", unit: "", role: "employee" },
+  { id: "qasim_ali", name: "قاسم علي حسن", jobTitle: "مستشار قانوني مساعد", position: "", education: "بكالوريوس", department: "شعبة متابعة النقل الأهلي", unit: "", role: "employee" },
+  { id: "asaad_abdulKhadim", name: "اسعد عبد الكاظم سلطان", jobTitle: "موظف عقد", position: "مسؤول وحدة الاحصائية", education: "بكالوريوس", department: "شعبة متابعة النقل الأهلي", unit: "وحدة الاحصائية", role: "unit_manager" },
+  { id: "mais_hashim", name: "ميس هاشم كمر", jobTitle: "موظفة عقد", position: "", education: "بكالوريوس", department: "شعبة متابعة النقل الأهلي", unit: "", role: "employee" },
+  { id: "jaafar_adil", name: "جعفر عادل فرمان", jobTitle: "موظف عقد", position: "", education: "اعدادية", department: "شعبة متابعة النقل الأهلي", unit: "", role: "employee" },
+  { id: "zainab_taha", name: "زينب طه جبر", jobTitle: "موظفة عقد", position: "", education: "ماجستير", department: "شعبة متابعة النقل الأهلي", unit: "", role: "employee" },
+
+  // 8. شعبة متابعة المنطقة الغربية وفرع كركوك وديالى
+  { id: "ali_jabbar", name: "علي جبار سلمان", jobTitle: "رئيس مهندسين", position: "مسؤول شعبة متابعة المنطقة الغربية وفرع كركوك وديالى", education: "بكالوريوس", department: "أقسام المتابعة (الغربية)", unit: "", role: "branch_manager" },
+  { id: "sadiq_kadhim", name: "صادق كاظم حسن", jobTitle: "مدير اقدم", position: "وكيل مسؤول الشعبة / مسؤول وحدة متابعة المستودعات في المنطقة الغربية", education: "دبلوم", department: "أقسام المتابعة (الغربية)", unit: "وحدة المستردات", role: "deputy_branch_manager" },
+  { id: "haider_hadi", name: "حيدر هادي طعمه", jobTitle: "معاون رئيس مهندسين", position: "مسؤول وحدة المتابعة الفنية", education: "بكالوريوس", department: "أقسام المتابعة (الغربية)", unit: "وحدة المتابعة الفنية", role: "unit_manager" },
+  { id: "salah_ejbari", name: "صلاح اجباري صافي", jobTitle: "رئيس مهندسين", position: "", education: "بكالوريوس", department: "أقسام المتابعة (الغربية)", unit: "", role: "employee" },
+  { id: "mohammed_sharif", name: "محمد شريف نعاس", jobTitle: "معاون مدير", position: "", education: "اعدادية", department: "أقسام المتابعة (الغربية)", unit: "", role: "employee" },
+  { id: "wisam_salih", name: "وسام صالح محسن", jobTitle: "مدير", position: "", education: "دبلوم", department: "أقسام المتابعة (الغربية)", unit: "", role: "employee" },
+
+  // 9. شعبة المتابعة اللوجستية
+  { id: "haider_rahman", name: "حيدر رحمن خليف", jobTitle: "معاون رئيس مهندسين", position: "مسؤول شعبة المتابعة اللوجستية", education: "بكالوريوس", department: "الشعبة اللوجستية", unit: "", role: "branch_manager" },
+  { id: "raad_majeed", name: "رعد مجيد كزار", jobTitle: "مستشار قانوني مساعد", position: "وكيل مسؤول الشعبة / مسؤول وحدة متابعة اللجان التحقيقية", education: "ماجستير", department: "الشعبة اللوجستية", unit: "وحدة متابعة اللجان", role: "deputy_branch_manager" },
+  { id: "tariq_naji", name: "طارق ناجي سعيد", jobTitle: "معاون رئيس مهندسين", position: "مسؤول وحدة المتابعة الفنية / نقل الانظمة والبرامج الخاصة بالحوضيات", education: "بكالوريوس", department: "الشعبة اللوجستية", unit: "وحدة المتابعة التدقيقية", role: "unit_manager" },
+  { id: "hanan_zuhair", name: "حنان زهير جواد", jobTitle: "ملاحظ", position: "مسؤول وحدة اجابات المراسلات", education: "دبلوم", department: "الشعبة اللوجستية", unit: "وحدة متابعة اجابات المراسلات", role: "unit_manager" },
+  { id: "omar_qahtan", name: "عمر قحطان رشيد", jobTitle: "معاون رئيس حرفيين", position: "", education: "ابتدائية", department: "الشعبة اللوجستية", unit: "", role: "employee" },
+
+  // 10. وحدة الجودة وتقييم الاداء المؤسسي
+  { id: "mohammed_khalid", name: "محمد خالد هلال", jobTitle: "مهندس اقدم", position: "مسؤول وحدة الجودة وتقييم الاداء المؤسسي", education: "بكالوريوس", department: "وحدة تقييم الأداء", unit: "", role: "unit_manager" },
+  { id: "bushra_tahir", name: "بشرى طاهر عبدالله", jobTitle: "مدير", position: "", education: "بكالوريوس", department: "وحدة تقييم الأداء", unit: "", role: "employee" },
+  { id: "ohoud_hafidh", name: "عهود حافظ عباس", jobTitle: "رئيس حرفيين اقدم اول", position: "", education: "ابتدائية", department: "وحدة تقييم الأداء", unit: "", role: "employee" }
+];

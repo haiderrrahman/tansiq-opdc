@@ -7,7 +7,7 @@ import DashboardLayout from '@/components/DashboardLayout';
 import { db, auth } from '@/lib/firebase';
 import { collection, onSnapshot, doc, updateDoc, setDoc, deleteDoc, serverTimestamp, query, orderBy } from 'firebase/firestore';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
-import { Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History } from 'lucide-react';
 
 const PERMISSION_GROUPS = [
   {
@@ -168,6 +168,10 @@ function UsersContent() {
   const { user, profile, loading } = useAuth() as any;
   const router = useRouter();
   const [users, setUsers] = useState<any[]>([]);
+  const [showLogsModal, setShowLogsModal] = useState(false);
+  const [viewingLogsUser, setViewingLogsUser] = useState<any>(null);
+  const [userLogs, setUserLogs] = useState<any[]>([]);
+  const [logsLoading, setLogsLoading] = useState(false);
   const [dbUserData, setDbUserData] = useState<any>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [showModal, setShowModal] = useState(false);
@@ -192,6 +196,27 @@ function UsersContent() {
     profile?.role === 'admin' || 
     user?.role === 'admin';
 
+  useEffect(() => {
+    if (!viewingLogsUser) {
+      setUserLogs([]);
+      return;
+    }
+    setLogsLoading(true);
+    const q = query(
+      collection(db, 'activity_logs'),
+      orderBy('timestamp', 'desc')
+    );
+    const unsub = onSnapshot(q, (snap) => {
+      const logs = snap.docs.map(d => ({ id: d.id, ...d.data() as any }))
+        .filter(log => log.uid === viewingLogsUser.id || log.userId === viewingLogsUser.id);
+      setUserLogs(logs);
+      setLogsLoading(false);
+    }, (err) => {
+      console.error(err);
+      setLogsLoading(false);
+    });
+    return () => unsub();
+  }, [viewingLogsUser]);
 
   useEffect(() => { if (!loading && !user) router.push('/auth/login'); }, [user, loading, router]);
   useEffect(() => {
@@ -237,6 +262,8 @@ function UsersContent() {
       const role = fd.get('role') as string;
       const department = fd.get('department') as string;
       const unit = fd.get('unit') as string;
+      const jobTitle = fd.get('jobTitle') as string;
+      const education = fd.get('education') as string;
       const isActive = fd.get('isActive') === 'true';
 
       // بناء الصلاحيات
@@ -257,7 +284,7 @@ function UsersContent() {
           body: JSON.stringify({
             action: 'update',
             uid: editingUser.id,
-            name, username, role, department, unit, isActive, permissions
+            name, username, role, department, unit, jobTitle, education, isActive, permissions
           })
         });
         const data = await res.json();
@@ -271,7 +298,7 @@ function UsersContent() {
           headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
           body: JSON.stringify({
             action: 'create',
-            name, username, password, role, department, unit, isActive, permissions
+            name, username, password, role, department, unit, jobTitle, education, isActive, permissions
           })
         });
         const data = await res.json();
@@ -345,9 +372,26 @@ function UsersContent() {
             <p className="text-sm font-bold text-slate-400 mt-1">إدارة حسابات المستخدمين وتحديد صلاحيات الوصول</p>
           </div>
           {isAdmin && (
-            <button onClick={() => { setEditingUser(null); setShowModal(true); }} className="mr-auto px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black flex items-center gap-2 shadow-lg shadow-indigo-500/30">
-              <Plus className="w-4 h-4" /> إضافة مستخدم
-            </button>
+            <div className="mr-auto flex items-center gap-3">
+              <button onClick={async () => {
+                if (window.confirm('هل أنت متأكد من رغبتك في توليد حسابات ملاك القسم؟ سيتم إنشاء الحسابات الناقصة وتحديث الموجودة.')) {
+                  setSaving(true);
+                  try {
+                    const token = await auth.currentUser?.getIdToken();
+                    const res = await fetch('/api/admin/seed-staff', { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
+                    const data = await res.json();
+                    if (data.ok) alert(`تمت العملية بنجاح. تم إنشاء ${data.createdCount} وتم تحديث ${data.updatedCount}.`);
+                    else alert('خطأ: ' + data.message);
+                  } catch (e: any) { alert(e.message); }
+                  setSaving(false);
+                }
+              }} className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-black flex items-center gap-2 shadow-lg shadow-emerald-500/30">
+                <Users className="w-4 h-4" /> توليد حسابات המلاك
+              </button>
+              <button onClick={() => { setEditingUser(null); setShowModal(true); }} className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black flex items-center gap-2 shadow-lg shadow-indigo-500/30">
+                <Plus className="w-4 h-4" /> إضافة مستخدم
+              </button>
+            </div>
           )}
         </div>
 
@@ -385,6 +429,7 @@ function UsersContent() {
                   <tr>
                     <th className="p-4 font-black">الاسم</th>
                     <th className="p-4 font-black">اسم المستخدم</th>
+                    <th className="p-4 font-black">العنوان الوظيفي / التحصيل</th>
                     <th className="p-4 font-black">الدور</th>
                     <th className="p-4 font-black text-center">الحالة</th>
                     <th className="p-4 font-black">الصلاحيات</th>
@@ -401,6 +446,10 @@ function UsersContent() {
                         {u.department && <div className="text-[10px] font-bold text-sky-500 mt-1">{u.department}{u.unit ? ` - ${u.unit}` : ''}</div>}
                       </td>
                       <td className="p-4 text-slate-400 font-mono text-xs">{u.username || u.email?.split('@')[0] || '-'}</td>
+                      <td className="p-4">
+                        <div className="text-slate-800 dark:text-white text-xs">{u.jobTitle || '-'}</div>
+                        <div className="text-[10px] text-slate-500">{u.education || '-'}</div>
+                      </td>
                       <td className="p-4">
                         <span className={`px-2.5 py-1 rounded-lg text-xs font-black border ${u.role === 'admin' ? 'bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-500/20 dark:text-amber-400 dark:border-amber-500/40' : ['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(u.role) ? 'bg-indigo-100 text-indigo-700 border-indigo-200 dark:bg-indigo-500/20 dark:text-indigo-400 dark:border-indigo-500/40' : ['branch_manager', 'deputy_branch_manager'].includes(u.role) ? 'bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-500/20 dark:text-blue-400 dark:border-blue-500/40' : ['unit_manager'].includes(u.role) ? 'bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-400 dark:border-emerald-500/40' : 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-600/40 dark:text-slate-300 dark:border-slate-300/60 dark:border-slate-600/60'}`}>
                           {ROLES.find(r => r.value === u.role)?.label || u.role || 'موظف / مشاهد'}
@@ -440,6 +489,7 @@ function UsersContent() {
                       </td>
                       <td className="p-4">
                         <div className="flex justify-center gap-2">
+                          <button onClick={() => { setViewingLogsUser(u); setShowLogsModal(true); }} className="p-2 rounded-lg bg-emerald-100 text-emerald-600 hover:bg-emerald-600 hover:text-white dark:bg-emerald-500/20 dark:text-emerald-400 dark:hover:bg-emerald-600" title="سجل العمليات"><Activity className="w-4 h-4" /></button>
                           <button onClick={() => { setEditingUser(u); setShowModal(true); }} className="p-2 rounded-lg bg-blue-100 text-blue-600 hover:bg-blue-600 hover:text-white dark:bg-blue-500/20 dark:text-blue-400 dark:hover:bg-blue-600" title="تعديل الحساب"><Edit className="w-4 h-4" /></button>
                         </div>
                       </td>
@@ -520,6 +570,14 @@ function UsersContent() {
                   <input name="unit" defaultValue={editingUser?.unit || ''} autoComplete="off" className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" placeholder="مثال: وحدة المتابعة المركزية" />
                 </div>
                 <div>
+                  <label className="block text-xs font-black text-slate-400 mb-1">العنوان الوظيفي</label>
+                  <input name="jobTitle" defaultValue={editingUser?.jobTitle || ''} autoComplete="off" className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" placeholder="مثال: رئيس مهندسين اقدم" />
+                </div>
+                <div>
+                  <label className="block text-xs font-black text-slate-400 mb-1">التحصيل الدراسي</label>
+                  <input name="education" defaultValue={editingUser?.education || ''} autoComplete="off" className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" placeholder="مثال: بكالوريوس" />
+                </div>
+                <div>
                   <label className="block text-xs font-black text-slate-400 mb-1">حالة الحساب</label>
                   <select name="isActive" defaultValue={editingUser?.isActive !== false ? 'true' : 'false'} className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500">
                     <option value="true">نشط</option>
@@ -558,6 +616,60 @@ function UsersContent() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Logs Modal */}
+      {showLogsModal && viewingLogsUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6" dir="rtl">
+          <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={() => setShowLogsModal(false)}></div>
+          <div className="relative w-full max-w-4xl bg-white dark:bg-slate-900 rounded-[2rem] shadow-2xl border border-slate-200 dark:border-slate-700 flex flex-col max-h-[90vh]">
+            <div className="flex items-center justify-between p-6 border-b border-slate-200 dark:border-slate-800 flex-shrink-0">
+              <div className="flex items-center gap-4">
+                <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400 flex items-center justify-center shadow-inner">
+                  <History className="w-6 h-6" />
+                </div>
+                <div>
+                  <h3 className="text-xl font-black text-slate-800 dark:text-white">سجل العمليات</h3>
+                  <p className="text-sm font-bold text-slate-500 dark:text-slate-400 mt-1">المستخدم: {viewingLogsUser.name || viewingLogsUser.username || 'غير معروف'}</p>
+                </div>
+              </div>
+              <button onClick={() => setShowLogsModal(false)} className="p-2 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors">
+                <X className="w-6 h-6" />
+              </button>
+            </div>
+
+            <div className="p-6 overflow-y-auto flex-1">
+              {logsLoading ? (
+                <div className="flex justify-center items-center py-12">
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-500"></div>
+                </div>
+              ) : userLogs.length === 0 ? (
+                <div className="text-center py-12 text-slate-500 font-bold">لا يوجد أي نشاط مسجل لهذا المستخدم.</div>
+              ) : (
+                <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-700">
+                  <table className="w-full text-sm text-right">
+                    <thead className="bg-slate-50 dark:bg-slate-800/50 text-slate-600 dark:text-slate-300">
+                      <tr>
+                        <th className="p-4 font-black">نوع العملية</th>
+                        <th className="p-4 font-black">التفاصيل</th>
+                        <th className="p-4 font-black" dir="ltr">التاريخ والوقت</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-700 font-bold text-slate-700 dark:text-slate-300">
+                      {userLogs.map(log => (
+                        <tr key={log.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/30">
+                          <td className="p-4"><span className="px-2.5 py-1 rounded-lg text-xs font-black bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700">{log.action || '-'}</span></td>
+                          <td className="p-4 text-xs whitespace-pre-wrap">{log.details || '-'}</td>
+                          <td className="p-4 text-xs" dir="ltr">{log.timestamp?.toDate ? log.timestamp.toDate().toLocaleString('en-GB') : new Date(log.createdAt).toLocaleString('en-GB')}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}

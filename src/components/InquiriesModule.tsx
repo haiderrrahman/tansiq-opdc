@@ -10,6 +10,8 @@ import { QRCodeSVG } from 'qrcode.react';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
+import { logActivity } from '@/lib/activityLog';
+import { useAuth } from '@/modules/auth/AuthContext';
 
 
 const compressImageAsBase64 = (file: File, maxWidth = 1024, maxHeight = 1024, quality = 0.7): Promise<string> => {
@@ -678,6 +680,7 @@ function BasicModal({ title, icon, onClose, onSubmit, btnColor, children }: any)
 }
 
 export default function InquiriesModule({ displayFullName, resolveUserName }: { displayFullName: string, resolveUserName: (s: string) => string }) {
+    const { user } = useAuth() as any;
     const [inquiries, setInquiries] = useState<any[]>([]);
     const [showInquiryForm, setShowInquiryForm] = useState(false);
     const [inquiryAutofill, setInquiryAutofill] = useState<any>(null);
@@ -692,6 +695,7 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
         globalShowConfirm("هل أنت متأكد من حذف هذا العنصر؟", async () => {
             try {
                 await deleteDoc(doc(db, collectionName, id));
+                await logActivity(user, 'حذف معاملة', 'تم حذف معاملة في قسم المتابعة والاستعلامات');
                 globalShowAlert("تم الحذف بنجاح", "success");
             } catch(err) { globalShowAlert("خطأ في الحذف", "error"); }
         });
@@ -729,9 +733,13 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
                 createdBy: displayFullName,
                 hasUnreadNotes: false,
                 chatClosed: false,
+                history: [],
                 timestamp: serverTimestamp()
             });
+            await logActivity(user, 'إضافة معاملة', `تمت إضافة معاملة جديدة باسم: ${form.elements.namedItem('visitorName').value}`);
             setShowInquiryForm(false);
+            setInquiryAutofill(null);
+            globalShowAlert("تمت الإضافة بنجاح", "success");
         } catch(err: any) { 
             globalShowAlert("خطأ في الإضافة: " + (err?.message || String(err)), "error"); 
         } finally { setIsUploadingInquiry(false); }
