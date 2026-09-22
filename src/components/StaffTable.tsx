@@ -207,7 +207,7 @@ export default function StaffTable({ canEdit = true }: { canEdit?: boolean }) {
                     <td className="p-4 text-center text-slate-400">{idx + 1}</td>
                     <td className="p-4">
                       <div className="font-black text-slate-900 dark:text-white text-base flex items-center gap-2">
-                        {staffMember.isActive === false && <UserX className="w-4 h-4 text-rose-500" title="مطفأ" />}
+                        {staffMember.isActive === false && <span title="مطفأ"><UserX className="w-4 h-4 text-rose-500" /></span>}
                         {staffMember.name}
                       </div>
                     </td>
