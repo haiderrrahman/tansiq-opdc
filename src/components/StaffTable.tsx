@@ -7,7 +7,7 @@ import { STAFF_DATA } from '@/lib/staffData';
 import { Search, GraduationCap, Briefcase, ChevronDown, Plus, Edit, Trash2, UserX, UserCheck } from 'lucide-react';
 import { globalShowConfirm } from '@/components/UIProvider';
 
-export default function StaffTable({ canEdit = true }: { canEdit?: boolean }) {
+export default function StaffTable({ canEdit = true, canDelete = true }: { canEdit?: boolean, canDelete?: boolean }) {
   const [staff, setStaff] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -254,9 +254,11 @@ export default function StaffTable({ canEdit = true }: { canEdit?: boolean }) {
                           <button onClick={() => handleOpenModal(staffMember)} className="p-2 bg-slate-100 dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/30 rounded-lg transition-colors">
                             <Edit className="w-4 h-4" />
                           </button>
-                          <button onClick={() => handleDelete(staffMember.id)} className="p-2 bg-slate-100 dark:bg-slate-800 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/30 rounded-lg transition-colors">
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          {canDelete && (
+                            <button onClick={() => handleDelete(staffMember.id)} className="p-2 bg-slate-100 dark:bg-slate-800 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/30 rounded-lg transition-colors">
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
                         </div>
                       </td>
                     )}

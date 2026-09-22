@@ -161,7 +161,7 @@ function PerformanceContent() {
                 جدول ملاك ومنتسبي وعقود القسم
               </h2>
             </div>
-            <StaffTable />
+            <StaffTable canEdit={canEdit} canDelete={isAdmin} />
           </div>
         )}
       </div>
