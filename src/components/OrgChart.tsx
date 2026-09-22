@@ -4,7 +4,9 @@ import React, { useState, useEffect } from 'react';
 import { db } from '@/lib/firebase';
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { motion, AnimatePresence } from 'motion/react';
-import { Building, GitBranch, Users, ChevronDown, ChevronUp, Plus, Edit, Trash2, Save, X } from 'lucide-react';
+import { Building, GitBranch, Users, ChevronDown, ChevronUp, Plus, Edit, Trash2, Save, X, Download } from 'lucide-react';
+import html2canvas from 'html2canvas';
+import jsPDF from 'jspdf';
 import { globalShowConfirm } from '@/components/UIProvider';
 
 export interface OrgNode {
@@ -326,20 +328,50 @@ export default function OrgChart({ canEdit = true }: { canEdit?: boolean }) {
     setEditModal({ isOpen: false, mode: 'edit' });
   };
 
+  const exportPDF = () => {
+    const chart = document.getElementById('org-chart-container');
+    if (!chart) return;
+    
+    // Temporarily add some padding and make sure it has white background for the PDF
+    const originalStyle = chart.style.cssText;
+    chart.style.backgroundColor = '#ffffff';
+    chart.style.padding = '40px';
+    chart.style.borderRadius = '0';
+    
+    html2canvas(chart, { scale: 2, useCORS: true, backgroundColor: '#ffffff' }).then((canvas) => {
+      chart.style.cssText = originalStyle;
+      const imgData = canvas.toDataURL('image/png');
+      const pdf = new jsPDF({
+        orientation: canvas.width > canvas.height ? 'landscape' : 'portrait',
+        unit: 'px',
+        format: [canvas.width, canvas.height]
+      });
+      pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height);
+      pdf.save('هيكلية_القسم.pdf');
+    });
+  };
+
   if (loading || !structure) return <div className="p-10 text-center text-slate-500 font-bold">جاري تحميل الهيكلية...</div>;
 
   return (
     <div className="relative">
-      <div className="w-full bg-slate-50/50 dark:bg-slate-900/50 rounded-[2rem] border border-slate-200 dark:border-slate-800 p-8 overflow-x-auto overflow-y-hidden min-h-[600px] flex justify-center" dir="rtl">
-        <div className="py-10 pb-20 w-max min-w-full flex justify-center">
-          <OrgNodeComponent 
-            node={structure} 
-            defaultOpen={true} 
-            canEdit={canEdit}
-            onEdit={handleEditNode}
-            onAddChild={handleAddChild}
-            onDelete={handleDeleteNode}
-          />
+      <div className="w-full bg-slate-50/50 dark:bg-slate-900/50 rounded-[2rem] border border-slate-200 dark:border-slate-800 p-8 flex flex-col items-center" dir="rtl">
+        <div className="w-full flex justify-end mb-4">
+          <button onClick={exportPDF} className="px-4 py-2 bg-slate-800 dark:bg-slate-700 text-white font-bold rounded-xl shadow-lg hover:bg-slate-700 dark:hover:bg-slate-600 transition-colors flex items-center gap-2">
+            <Download className="w-4 h-4" /> تصدير PDF
+          </button>
+        </div>
+        <div id="org-chart-container" className="overflow-x-auto overflow-y-hidden min-h-[600px] w-full flex justify-center py-10 pb-20">
+          <div className="w-max min-w-full flex justify-center">
+            <OrgNodeComponent 
+              node={structure} 
+              defaultOpen={true} 
+              canEdit={canEdit}
+              onEdit={handleEditNode}
+              onAddChild={handleAddChild}
+              onDelete={handleDeleteNode}
+            />
+          </div>
         </div>
       </div>
 
