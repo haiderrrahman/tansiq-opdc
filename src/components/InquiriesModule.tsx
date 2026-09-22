@@ -4,14 +4,15 @@
 import React, { useState, useEffect } from 'react';
 import { db } from '@/lib/firebase';
 import { collection, addDoc, onSnapshot, query, orderBy, doc, updateDoc, serverTimestamp, deleteDoc, arrayUnion } from 'firebase/firestore';
-import { Search, Plus, Trash2, Send, Download, Image as ImageIcon, QrCode, Lock, Edit2, CheckCircle2, MessageCircle, X } from 'lucide-react';
+import { Search, Plus, Trash2, Send, Download, Image as ImageIcon, QrCode, Lock, Edit2, CheckCircle2, MessageCircle, X, Eye, User, MessageSquare, PenTool } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { QRCodeSVG } from 'qrcode.react';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 
-const compressImageAsBase64 = async (file: File, maxWidth = 600, maxHeight = 600, quality = 0.4): Promise<string> => {
+
+const compressImageAsBase64 = (file: File, maxWidth = 1024, maxHeight = 1024, quality = 0.7): Promise<string> => {
     return new Promise((resolve, reject) => {
         const timeoutId = setTimeout(() => reject(new Error("انتهى وقت معالجة الصورة")), 8000);
 
@@ -41,14 +42,25 @@ const compressImageAsBase64 = async (file: File, maxWidth = 600, maxHeight = 600
                         }
                     } catch (e) {
                         clearTimeout(timeoutId);
-                        const result = event.target?.result as string;
-                        if (result && result.length > 900000) {
-                            reject(new Error("حجم الصورة كبير جداً. الرجاء اختيار صورة أصغر."));
-                        } else {
-                            resolve(result);
-                        }
+                        resolve(event.target?.result as string);
                     }
                 };
+                img.onerror = () => {
+                    clearTimeout(timeoutId);
+                    resolve(event.target?.result as string);
+                };
+            };
+            reader.onerror = () => {
+                clearTimeout(timeoutId);
+                reject(new Error("فشل قراءة الملف"));
+            };
+        } catch (e) {
+            clearTimeout(timeoutId);
+            reject(new Error("خطأ غير متوقع في معالجة الصورة"));
+        }
+    });
+};
+
 
 function SmartInput({ name, placeholder, defaultValue, type = 'text', options = [], className, required = false, dir, onSelect }: any) {
     const [value, setValue] = useState(defaultValue || '');
@@ -605,7 +617,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                             ) : (
                                 <div className="p-4 border-t border-slate-200/50 dark:border-slate-700/50 bg-slate-50 dark:bg-slate-800 text-center">
                                     <p className="text-xs font-bold text-slate-500 flex items-center justify-center gap-2">
-                                        <CheckCircle className="w-4 h-4 text-emerald-500" />
+                                        <CheckCircle2 className="w-4 h-4 text-emerald-500" />
                                         {(viewNotes.actionTaken === 'نعم' && viewNotes.actionTakenTimestamp && (Date.now() - viewNotes.actionTakenTimestamp > 24 * 60 * 60 * 1000)) ? 'تم الاجراء ولا يحتاج للمتابعة والمحادثة' : 'تم إغلاق المحادثة'}
                                     </p>
                                 </div>
@@ -663,126 +675,6 @@ function BasicModal({ title, icon, onClose, onSubmit, btnColor, children }: any)
          </div>
       </div>
    )
-}
-
-function HomeCard({ id, title, icon, bg, borderC }: any) {
-  return (
-    <Link href={`/departments/admin?tab=${id}`}>
-      <div className={`group relative ${bg} backdrop-blur-xl p-5 sm:p-6 rounded-[2rem] border ${borderC} shadow-[0_8px_30px_rgb(0,0,0,0.2)] transition-all duration-300 hover:-translate-y-2 hover:shadow-[0_15px_40px_rgba(6,182,212,0.15)] overflow-hidden text-center flex flex-col items-center h-full`}>
-         <div className={`absolute top-0 right-0 w-32 h-32 opacity-0 group-hover:opacity-30 rounded-full blur-3xl transition-opacity duration-500 -translate-y-1/2 translate-x-1/2 bg-white dark:bg-slate-900`}></div>
-         <div className="relative z-10 flex flex-col items-center space-y-4">
-            <div className="p-4 rounded-2xl bg-white/80 dark:bg-[#0a0f1c]/80 border border-slate-200 dark:border-slate-700 shadow-xl group-hover:scale-110 transition-transform duration-300">{icon}</div>
-            <h3 className="text-sm sm:text-base font-black text-slate-800 dark:text-white leading-snug drop-shadow-md">{title}</h3>
-         </div>
-      </div>
-    </Link>
-  );
-}
-
-export default function AdminPage() {
-  return <Suspense fallback={<div className="h-screen bg-slate-50 dark:bg-[#0f172a]" />}><AdminContent /></Suspense>;
-}
-
-function MailTrackingDashboard({ mail }: { mail: any[] }) {
-    const forwardedMails = mail.filter(m => m.forwardedTo && Array.isArray(m.forwardedTo) && m.forwardedTo.length > 0);
-    
-    let totalForwards = 0;
-    let completedForwards = 0;
-    
-    forwardedMails.forEach(m => {
-        m.forwardedTo.forEach((f: any) => {
-            totalForwards++;
-            if (f.status === 'منجز') completedForwards++;
-        });
-    });
-    
-    const pendingForwards = totalForwards - completedForwards;
-
-    return (
-        <div className="space-y-6 animate-in fade-in duration-300 w-full">
-            <div className="flex flex-col sm:flex-row justify-between items-center gap-4 mb-6 pb-4 border-b border-slate-200/50 dark:border-slate-700/50">
-                <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><Clock className="w-6 h-6 text-indigo-400"/> لوحة متابعة إنجاز البريد</h3>
-            </div>
-            
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-                <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-xl bg-indigo-500/10 flex items-center justify-center"><Send className="w-6 h-6 text-indigo-500"/></div>
-                    <div>
-                        <p className="text-xs font-bold text-slate-500 dark:text-slate-400">إجمالي التحويلات</p>
-                        <p className="text-2xl font-black text-slate-800 dark:text-white">{totalForwards}</p>
-                    </div>
-                </div>
-                <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-xl bg-emerald-500/10 flex items-center justify-center"><CheckCircle className="w-6 h-6 text-emerald-500"/></div>
-                    <div>
-                        <p className="text-xs font-bold text-slate-500 dark:text-slate-400">التحويلات المنجزة</p>
-                        <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400">{completedForwards}</p>
-                    </div>
-                </div>
-                <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-xl bg-amber-500/10 flex items-center justify-center"><Clock className="w-6 h-6 text-amber-500"/></div>
-                    <div>
-                        <p className="text-xs font-bold text-slate-500 dark:text-slate-400">التحويلات قيد الإنجاز</p>
-                        <p className="text-2xl font-black text-amber-600 dark:text-amber-400">{pendingForwards}</p>
-                    </div>
-                </div>
-            </div>
-
-            <div className="overflow-x-auto custom-scrollbar bg-white dark:bg-[#0a0f1c] rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl p-4">
-                <table className="w-full text-right text-sm">
-                    <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-indigo-700 dark:text-indigo-400">
-                        <tr>
-                            <th className="p-4 font-black">رقم وتاريخ الكتاب</th>
-                            <th className="p-4 font-black">الجهة / الموضوع</th>
-                            <th className="p-4 font-black">تفاصيل الإنجاز لدى الشعب</th>
-                        </tr>
-                    </thead>
-                    <tbody className="text-slate-600 dark:text-slate-200 font-bold divide-y divide-slate-200 dark:divide-slate-700/50">
-                        {forwardedMails.length === 0 ? (
-                            <tr><td colSpan={3} className="p-8 text-center text-slate-400">لا يوجد بريد محول حالياً.</td></tr>
-                        ) : forwardedMails.map((m, i) => (
-                            <tr key={m.id || i} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 align-top">
-                                <td className="p-4">
-                                    <div className="font-mono text-indigo-600 dark:text-indigo-400 mb-1">{m.number}</div>
-                                    <div className="text-xs text-slate-500">{m.date}</div>
-                                </td>
-                                <td className="p-4">
-                                    <div className="font-black text-slate-800 dark:text-white mb-1">{m.party || '-'}</div>
-                                    <div className="text-xs text-slate-500 max-w-[200px] truncate" title={m.subject}>{m.subject}</div>
-                                </td>
-                                <td className="p-4">
-                                    <div className="flex flex-col gap-2">
-                                        {m.forwardedTo.map((f: any, idx: number) => {
-                                            const deptName = typeof f === 'string' ? f : f.department;
-                                            const isCompleted = f.status === 'منجز';
-                                            return (
-                                                <div key={idx} className={`p-3 rounded-xl border ${isCompleted ? 'bg-emerald-50/50 border-emerald-200 dark:bg-emerald-900/10 dark:border-emerald-800/30' : 'bg-amber-50/50 border-amber-200 dark:bg-amber-900/10 dark:border-amber-800/30'}`}>
-                                                    <div className="flex justify-between items-start mb-2">
-                                                        <span className="font-black text-sm text-slate-800 dark:text-white">{deptName}</span>
-                                                        <span className={`px-2 py-1 rounded-md text-[10px] flex items-center gap-1 ${isCompleted ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400' : 'bg-amber-500/20 text-amber-600 dark:text-amber-400'}`}>
-                                                            {isCompleted ? <CheckCircle className="w-3 h-3"/> : <Clock className="w-3 h-3"/>}
-                                                            {isCompleted ? 'منجز' : 'قيد الإنجاز'}
-                                                        </span>
-                                                    </div>
-                                                    {isCompleted && (
-                                                        <div className="text-xs space-y-1 mt-2 pt-2 border-t border-emerald-200/50 dark:border-emerald-800/50">
-                                                            {f.replyNumber && <p className="text-slate-600 dark:text-slate-300"><span className="text-emerald-600 dark:text-emerald-500">كتاب الرد:</span> {f.replyNumber}</p>}
-                                                            {f.completionNote && <p className="text-slate-600 dark:text-slate-300"><span className="text-emerald-600 dark:text-emerald-500">الملاحظات:</span> {f.completionNote}</p>}
-                                                            {f.completionDate && <p className="text-[10px] text-slate-400 font-mono mt-1">{new Date(f.completionDate).toLocaleString('ar-IQ')}</p>}
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    );
 }
 
 export default function InquiriesModule({ displayFullName, resolveUserName }: { displayFullName: string, resolveUserName: (s: string) => string }) {

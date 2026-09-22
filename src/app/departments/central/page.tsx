@@ -1,5 +1,5 @@
 "use client";
-import { Send, Mail, PenTool, ClipboardList, BookOpen, ShieldCheck, Droplet, Factory, Zap, MapPin, FileDown, FileSpreadsheet } from 'lucide-react';
+import { Search, Send, Mail, PenTool, ClipboardList, BookOpen, ShieldCheck, Droplet, Factory, Zap, MapPin, FileDown, FileSpreadsheet } from 'lucide-react';
 
 
 import React, { Suspense, useEffect, useState } from 'react';
@@ -27,11 +27,15 @@ import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 
 function CentralContent() {
   const { user, profile, loading } = useAuth() as any;
+  const dbUser = profile || user || {};
   const router = useRouter();
   const searchParams = useSearchParams();
   const activeTab = searchParams.get('tab') || 'home';
-  const unauthorizedTab = false;
+  const [unauthorizedTab, setUnauthorizedTab] = useState(false);
   const [theme, setTheme] = useState('dark');
+
+  const displayFullName = dbUser?.name || user?.displayName || user?.name || 'مستخدم';
+  const resolveUserName = (s: string) => s;
 
   useEffect(() => {
     const currentTheme = localStorage.getItem('opdc_theme') || 'dark';
@@ -43,7 +47,6 @@ function CentralContent() {
 
   useEffect(() => { if (!loading && !user) router.replace('/auth/login'); }, [user, loading, router]);
 
-  const dbUser = profile || user || {};
   const canView = dbUser?.role === 'admin' || dbUser?.permissions?.[PERMISSION_KEY] === 'view' || dbUser?.permissions?.[PERMISSION_KEY] === 'edit';
 
   const canViewTab = (key: string) => {
