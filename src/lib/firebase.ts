@@ -14,10 +14,17 @@ const firebaseConfig = {
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 
-// تفعيل Offline Persistence للعمل دون اتصال بالإنترنت والمزامنة لاحقاً
-export const db = initializeFirestore(app, {
-  localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
-});
+const initDB = () => {
+  try {
+    return initializeFirestore(app, {
+      localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+    });
+  } catch (error) {
+    return getFirestore(app);
+  }
+};
+
+export const db = initDB();
 
 export const auth = getAuth(app);
 export const storage = getStorage(app);
