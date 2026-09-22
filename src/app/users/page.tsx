@@ -16,7 +16,7 @@ const PERMISSION_GROUPS = [
       { key: 'admin_and_it', label: 'الرئيسية (الإدارة والحاسبة)', shortLabel: 'الرئيسية' },
       { key: 'admin_incoming_mail', label: 'البريد الوارد (الإدارة)', shortLabel: 'البريد الوارد' },
       { key: 'admin_outgoing_mail', label: 'البريد الصادر (الإدارة)', shortLabel: 'البريد الصادر' },
-      { key: 'admin_inquiries', label: 'الاستعلامات (الإدارة)', shortLabel: 'الاستعلامات' },
+
       { key: 'admin_instructions', label: 'التعليمات والتعاميم (الإدارة)', shortLabel: 'التعليمات والتعاميم' },
       { key: 'admin_forms', label: 'ملء المعلومات (الإدارة)', shortLabel: 'ملء المعلومات' },
       { key: 'admin_stationery', label: 'القرطاسية (الإدارة)', shortLabel: 'القرطاسية' },

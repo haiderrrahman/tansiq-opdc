@@ -21,27 +21,36 @@ service cloud.firestore {
     }
 
     function isDepartmentManager() {
-      return isActiveUser() && (myProfile().data.role == 'department_manager' || myProfile().data.role == 'deputy_manager_1' || myProfile().data.role == 'deputy_manager_2');
+      return isActiveUser() && (
+        myProfile().data.role == 'department_manager' ||
+        myProfile().data.role == 'deputy_manager_1'   ||
+        myProfile().data.role == 'deputy_manager_2'   ||
+        myProfile().data.role == 'director'            // ✅ أُضيف: مطابق للواجهة
+      );
     }
 
     function isBranchManager() {
-      return isActiveUser() && (myProfile().data.role == 'branch_manager' || myProfile().data.role == 'deputy_branch_manager');
+      return isActiveUser() && (
+        myProfile().data.role == 'branch_manager' ||
+        myProfile().data.role == 'deputy_branch_manager'
+      );
     }
 
     // Manager in general (any level above employee/viewer)
     function isManager() {
-      return isDepartmentManager() || isBranchManager() || (isActiveUser() && myProfile().data.role == 'unit_manager');
+      return isDepartmentManager() || isBranchManager() ||
+        (isActiveUser() && myProfile().data.role == 'unit_manager');
     }
 
-    // Has specific permission OR is department manager/admin (since they see/control everything)
+    // ✅ Permissions stored as Map: permissions.key == 'view'|'edit'|'manager'
     function hasPerm(perm) {
       return isActiveUser() && (
         isAdmin() || isDepartmentManager() || (
-          myProfile().data.permissions != null && (
-            myProfile().data.permissions[perm] == 'view' || 
-            myProfile().data.permissions[perm] == 'edit' || 
-            myProfile().data.permissions[perm] == 'manager'
-          )
+          myProfile().data.permissions != null &&
+          myProfile().data.permissions[perm] != null &&
+          (myProfile().data.permissions[perm] == 'view' ||
+           myProfile().data.permissions[perm] == 'edit' ||
+           myProfile().data.permissions[perm] == 'manager')
         )
       );
     }
@@ -49,109 +58,176 @@ service cloud.firestore {
     function canEditPerm(perm) {
       return isActiveUser() && (
         isAdmin() || isDepartmentManager() || (
-          myProfile().data.permissions != null && (
-            myProfile().data.permissions[perm] == 'edit' || 
-            myProfile().data.permissions[perm] == 'manager'
-          )
+          myProfile().data.permissions != null &&
+          myProfile().data.permissions[perm] != null &&
+          (myProfile().data.permissions[perm] == 'edit' ||
+           myProfile().data.permissions[perm] == 'manager')
         )
       );
     }
 
-    // المستخدمين
+    // ─── المستخدمين ───────────────────────────────────────────────────────────
     match /users_login/{userId} {
-      allow read: if isAdmin() || isDepartmentManager() || (isActiveUser() && request.auth.uid == userId);
-      allow create, delete: if isAdmin();
+      allow read:   if isAdmin() || isDepartmentManager() || (isActiveUser() && request.auth.uid == userId);
+      allow create: if isAdmin();
+      allow delete: if isAdmin();
       allow update: if isAdmin()
         || (isActiveUser() && request.auth.uid == userId
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photoURL']));
     }
 
-    // سجل النشاطات
+    // ─── سجل النشاطات (append-only) ──────────────────────────────────────────
     match /activity_logs/{logId} {
-      allow read: if isAdmin() || isDepartmentManager();
-      allow create: if isActiveUser() && request.resource.data.uid == request.auth.uid 
+      allow read:          if isAdmin() || isDepartmentManager();
+      allow create:        if isActiveUser()
+        && request.resource.data.uid == request.auth.uid
         && request.resource.data.keys().hasAll(['action', 'timestamp'])
         && request.resource.data.action is string;
-      allow update, delete: if false;
+      allow update, delete: if false;  // لا حذف ولا تعديل للسجلات أبداً
     }
 
-    // إدارة النظام
-    match /admin_circulars/{docId} { allow read: if isActiveUser(); allow write: if isAdmin() || isDepartmentManager(); }
-    match /admin_instructions/{docId} { allow read: if isActiveUser(); allow write: if isAdmin() || isDepartmentManager(); }
-    match /admin_mail/{docId} { allow read: if isActiveUser(); allow write: if isAdmin() || isDepartmentManager(); }
-    match /admin_stationery/{docId} { allow read: if isActiveUser(); allow write: if isAdmin() || isDepartmentManager(); }
-    match /official_letters/{docId} { allow read: if isActiveUser(); allow write: if isAdmin() || isDepartmentManager(); }
+    // ─── إدارة النظام (البريد والتعاميم والتعليمات) ──────────────────────────
+    match /admin_circulars/{docId} {
+      allow read:   if isActiveUser();
+      allow create: if isAdmin() || isDepartmentManager();
+      allow update: if isAdmin() || isDepartmentManager();
+      allow delete: if isAdmin();  // ✅ الحذف للـ Admin فقط
+    }
 
-    // الحوضيات
+    match /admin_instructions/{docId} {
+      allow read:   if isActiveUser();
+      allow create: if isAdmin() || isDepartmentManager();
+      allow update: if isAdmin() || isDepartmentManager();
+      allow delete: if isAdmin();
+    }
+
+    // ✅ admin_mail: فصل create/update/delete بدقة
+    match /admin_mail/{docId} {
+      allow read:   if isActiveUser();
+      allow create: if isAdmin() || isDepartmentManager() || isBranchManager() || isActiveUser();
+      // update: المدير يعدّل أي حقل، الموظف النشط يعدّل forwardedTo فقط
+      allow update: if isAdmin() || isDepartmentManager() || isBranchManager() ||
+        (isActiveUser() &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['forwardedTo', 'managerSignature']));
+      allow delete: if isAdmin();  // ✅ الحذف للـ Admin فقط
+    }
+
+    match /admin_stationery/{docId} {
+      allow read:   if isActiveUser();
+      allow create: if isActiveUser();
+      allow update: if isAdmin() || isDepartmentManager();
+      allow delete: if isAdmin() || isDepartmentManager();
+    }
+
+    match /official_letters/{docId} {
+      allow read:   if isActiveUser();
+      allow write:  if isAdmin() || isDepartmentManager();
+    }
+
+    match /admin_inquiries/{docId} {
+      allow read:   if isAdmin() || isDepartmentManager() || hasPerm('admin_inquiries');
+      allow create: if isActiveUser();
+      allow update: if isAdmin() || isDepartmentManager() || hasPerm('admin_inquiries');
+      allow delete: if isAdmin();
+    }
+
+    match /admin_forms/{docId} {
+      allow read:   if isAdmin() || isDepartmentManager() || hasPerm('admin_forms') ||
+        (isActiveUser() && resource.data.userId == request.auth.uid);
+      allow create: if isActiveUser();
+      allow update: if isAdmin() || isDepartmentManager();
+      allow delete: if isAdmin();
+    }
+
+    match /admin_broadcasts/{docId} {
+      allow read:   if isActiveUser();
+      allow create: if isAdmin() || isDepartmentManager();
+      allow update: if isAdmin() || isDepartmentManager();
+      allow delete: if isAdmin();
+    }
+
+    // ─── الحوضيات ─────────────────────────────────────────────────────────────
     match /tankers_chat/{msgId} {
-      allow read: if isAdmin() || (isActiveUser() && myProfile().data.get('workplace', []).hasAny(['tankers', 'الحوضيات'])) || (request.auth != null && request.auth.token.firebase.sign_in_provider == 'anonymous');
-      allow create: if (isActiveUser() && request.resource.data.senderId == request.auth.uid) || (request.auth != null && request.auth.token.firebase.sign_in_provider == 'anonymous');
-      allow update, delete: if isAdmin();
-    }
-    match /tankers_requests/{reqId} {
-      allow read: if isAdmin() || (isActiveUser() && myProfile().data.get('workplace', []).hasAny(['tankers', 'الحوضيات'])) || resource.data.uid == request.auth.uid;
-      allow create: if isActiveUser() && request.resource.data.uid == request.auth.uid;
+      allow read:          if isAdmin() ||
+        (isActiveUser() && myProfile().data.get('workplace', []).hasAny(['tankers', 'الحوضيات'])) ||
+        (request.auth != null && request.auth.token.firebase.sign_in_provider == 'anonymous');
+      allow create:        if
+        (isActiveUser() && request.resource.data.senderId == request.auth.uid) ||
+        (request.auth != null && request.auth.token.firebase.sign_in_provider == 'anonymous');
       allow update, delete: if isAdmin();
     }
 
-    // الأقسام التفصيلية
+    match /tankers_requests/{reqId} {
+      allow read:          if isAdmin() ||
+        (isActiveUser() && myProfile().data.get('workplace', []).hasAny(['tankers', 'الحوضيات'])) ||
+        resource.data.uid == request.auth.uid;
+      allow create:        if isActiveUser() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+
+    // ─── الأقسام التفصيلية ────────────────────────────────────────────────────
     match /committees/{docId} {
-      allow read: if isAdmin() || hasPerm('committees');
+      allow read:  if isAdmin() || hasPerm('committees');
       allow write: if isAdmin() || canEditPerm('committees');
     }
     match /committees/{docId}/actions/{actId} {
-      allow read: if isAdmin() || hasPerm('committees');
+      allow read:  if isAdmin() || hasPerm('committees');
       allow write: if isAdmin() || canEditPerm('committees');
     }
     match /generator_reports/{docId} {
-      allow read: if isAdmin() || hasPerm('generators');
+      allow read:  if isAdmin() || hasPerm('generators');
       allow write: if isAdmin() || canEditPerm('generators');
     }
     match /official_reports/{docId} {
-      allow read: if isAdmin() || hasPerm('archive');
+      allow read:  if isAdmin() || hasPerm('archive');
       allow write: if isAdmin() || canEditPerm('archive');
     }
     match /logistics_archives/{docId} {
-      allow read: if isAdmin() || hasPerm('archive');
+      allow read:  if isAdmin() || hasPerm('archive');
       allow write: if isAdmin() || canEditPerm('archive');
     }
     match /performance_quality_evaluations/{docId} {
-      allow read: if isAdmin() || hasPerm('performance_spss');
+      allow read:  if isAdmin() || hasPerm('performance_spss');
       allow write: if isAdmin() || canEditPerm('performance_spss');
     }
     match /performance_spss_files/{docId} {
-      allow read: if isAdmin() || hasPerm('performance_spss');
+      allow read:  if isAdmin() || hasPerm('performance_spss');
+      allow write: if isAdmin() || canEditPerm('performance_spss');
+    }
+    match /performance_employees/{docId} {
+      allow read:  if isAdmin() || hasPerm('performance_spss');
       allow write: if isAdmin() || canEditPerm('performance_spss');
     }
     match /private_transport_companies/{docId} {
-      allow read: if isAdmin() || hasPerm('transport_contracts');
+      allow read:  if isAdmin() || hasPerm('transport_contracts');
       allow write: if isAdmin() || canEditPerm('transport_contracts');
     }
     match /private_transport_contracts/{docId} {
-      allow read: if isAdmin() || hasPerm('transport_contracts');
+      allow read:  if isAdmin() || hasPerm('transport_contracts');
       allow write: if isAdmin() || canEditPerm('transport_contracts');
     }
     match /private_transport_drivers/{docId} {
-      allow read: if isAdmin() || hasPerm('private_transport');
+      allow read:  if isAdmin() || hasPerm('private_transport');
       allow write: if isAdmin() || canEditPerm('private_transport');
     }
     match /private_transport_tankers/{docId} {
-      allow read: if isAdmin() || hasPerm('private_transport');
+      allow read:  if isAdmin() || hasPerm('private_transport');
       allow write: if isAdmin() || canEditPerm('private_transport');
     }
 
-    // مجموعات الفروع
+    // ─── مجموعات الفروع (branch collections by prefix) ───────────────────────
     match /{colId}/{docId} {
       allow read: if isAdmin() ||
-        (colId.matches('^central_.*') && hasPerm('central_follow_up')) ||
-        (colId.matches('^south_.*') && hasPerm('southern_follow_up')) ||
-        (colId.matches('^middle_.*') && hasPerm('middle_euphrates_follow_up')) ||
+        (colId.matches('^central_.*') && hasPerm('central_follow_up'))     ||
+        (colId.matches('^south_.*')   && hasPerm('southern_follow_up'))    ||
+        (colId.matches('^middle_.*')  && hasPerm('middle_euphrates_follow_up')) ||
         (colId.matches('^western_.*') && hasPerm('western_follow_up'));
 
       allow write: if isAdmin() ||
-        (colId.matches('^central_.*') && canEditPerm('central_follow_up')) ||
-        (colId.matches('^south_.*') && canEditPerm('southern_follow_up')) ||
-        (colId.matches('^middle_.*') && canEditPerm('middle_euphrates_follow_up')) ||
+        (colId.matches('^central_.*') && canEditPerm('central_follow_up'))     ||
+        (colId.matches('^south_.*')   && canEditPerm('southern_follow_up'))    ||
+        (colId.matches('^middle_.*')  && canEditPerm('middle_euphrates_follow_up')) ||
         (colId.matches('^western_.*') && canEditPerm('western_follow_up'));
     }
 

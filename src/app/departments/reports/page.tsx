@@ -117,7 +117,7 @@ function ReportsContent() {
     return () => unsub();
   }, [user]);
 
-  const isAdmin = profile?.role === 'admin' || profile?.uid === 'master';
+  const isAdmin = profile?.role === 'admin';
   const canEdit = isAdmin;
 
   const filtered = useMemo(() => safeArray(docs).filter(d => {

@@ -63,7 +63,14 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           return;
         }
         const fullUser = { ...baseUser, ...data };
-        localStorage.setItem(`opdc_profile_${firebaseUser.uid}`, JSON.stringify(data));
+        // ✅ نخزّن الحد الأدنى فقط — الصلاحيات تُجلب دائماً من Firestore
+        const safeCache = {
+          uid: data.uid || firebaseUser.uid,
+          name: data.name || '',
+          photoURL: data.photoURL || '',
+          department: data.department || '',
+        };
+        localStorage.setItem(`opdc_profile_${firebaseUser.uid}`, JSON.stringify(safeCache));
         if (data.name) localStorage.setItem('opdc_cached_name', data.name);
         if (data.photoURL) localStorage.setItem('opdc_cached_photo', data.photoURL);
         setUser(fullUser); setProfile(fullUser); 

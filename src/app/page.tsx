@@ -34,7 +34,7 @@ export default function MainPortal() {
       try { router.prefetch(href); } catch {}
     });
   }, [user, router]);
-  const isAdmin = profile?.role === 'admin' || profile?.uid === 'master';
+  const isAdmin = profile?.role === 'admin';
   const perms = profile?.permissions || {};
 
   const canAccessLogistics = isAdmin || ['committees', 'generators', 'minister', 'deputy', 'archive'].some(k => perms[k] === 'view' || perms[k] === 'edit');

@@ -10,28 +10,45 @@ import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import jsQR from 'jsqr';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
+
+// ✅ الأسماء الدقيقة المستخدمة عبر جميع الصفحات - لا تعدّل دون تحديث الصفحات المقابلة
 const ALL_DEPARTMENTS = [
-    'الإدارة والحاسبة',
-    'الفرع الجنوبي',
-    'فرع الفرات الأوسط',
-    'الفرع المركزي',
-    'الفرع الغربي',
-    'متابعة الحوضيات',
-    'متابعة النقل الأهلي',
-    'وحدة تقييم الأداء',
-    'شعبة المتابعة اللوجستية'
+    'الإدارة والحاسبة',                    // admin/page.tsx
+    'شعبة متابعة الجنوبية وواسط',          // southern/page.tsx
+    'شعبة متابعة الفرات الاوسط',           // middle-euphrates/page.tsx
+    'المتابعة المركزية',                   // central/page.tsx
+    'متابعة الغربية وكركوك',               // western/page.tsx
+    'شعبة متابعة الحوضيات',               // tankers/page.tsx
+    'شعبة متابعة النقل الأهلي',            // private-transport/page.tsx
+    'وحدة تقييم الأداء',                   // performance/page.tsx
+    'شعبة المتابعة اللوجستية'              // logistics/page.tsx
 ];
 
 const DEPT_INCOMING_PERMISSION_MAP: Record<string, string> = {
-    'الإدارة والحاسبة': 'admin_incoming_mail',
-    'الفرع الجنوبي': 'southern_incoming_mail',
-    'فرع الفرات الأوسط': 'middle_euphrates_incoming_mail',
-    'الفرع المركزي': 'central_incoming_mail',
-    'الفرع الغربي': 'western_incoming_mail',
-    'متابعة الحوضيات': 'tankers_incoming_mail',
-    'متابعة النقل الأهلي': 'private_transport_incoming_mail',
-    'وحدة تقييم الأداء': 'performance_incoming_mail',
-    'شعبة المتابعة اللوجستية': 'logistics_incoming_mail'
+    'الإدارة والحاسبة':               'admin_incoming_mail',
+    'شعبة متابعة الجنوبية وواسط':     'southern_incoming_mail',
+    'شعبة متابعة الفرات الاوسط':      'middle_euphrates_incoming_mail',
+    'المتابعة المركزية':              'central_incoming_mail',
+    'متابعة الغربية وكركوك':          'western_incoming_mail',
+    'شعبة متابعة الحوضيات':          'tankers_incoming_mail',
+    'شعبة متابعة النقل الأهلي':       'private_transport_incoming_mail',
+    'وحدة تقييم الأداء':              'performance_incoming_mail',
+    'شعبة المتابعة اللوجستية':        'logistics_incoming_mail'
+};
+
+/**
+ * ✅ hasPerm: يفحص صلاحية بغض النظر عن شكل permissions
+ * - Object (الشكل المعتمد): { admin_incoming_mail: 'view'|'edit' }
+ * - Array (legacy):         ['admin_incoming_mail', ...]
+ */
+const hasPerm = (permissions: any, permKey: string): boolean => {
+    if (!permissions || !permKey) return false;
+    if (Array.isArray(permissions)) return permissions.includes(permKey);
+    if (typeof permissions === 'object') {
+        const val = permissions[permKey];
+        return val === 'view' || val === 'edit' || val === 'manager';
+    }
+    return false;
 };
 
 export default function BranchMailSystem({ departmentName, mode = 'incoming', theme = 'dark' }: { departmentName: string, mode: 'incoming' | 'outgoing', theme?: string }) {
@@ -82,7 +99,7 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
                     const myForward = forwards.find(f => (typeof f === 'string' ? f : f.department) === departmentName);
                     if (!myForward) return false;
                     
-                    const hasIncomingPermission = profile?.permissions?.includes(DEPT_INCOMING_PERMISSION_MAP[departmentName]);
+                    const hasIncomingPermission = hasPerm(profile?.permissions, DEPT_INCOMING_PERMISSION_MAP[departmentName]);
                     const canViewAllBranchMail = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'branch_manager', 'deputy_branch_manager', 'unit_manager'].includes(currentRole) || hasIncomingPermission;
                     
                     if (!canViewAllBranchMail) {
@@ -143,7 +160,7 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
         
         try {
             const currentRole = profile?.role || user?.role;
-            const hasIncomingPermission = profile?.permissions?.includes(DEPT_INCOMING_PERMISSION_MAP[departmentName]);
+            const hasIncomingPermission = hasPerm(profile?.permissions, DEPT_INCOMING_PERMISSION_MAP[departmentName]);
             const canManageBranchMail = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'branch_manager', 'deputy_branch_manager'].includes(currentRole) || hasIncomingPermission;
             const uid = profile?.uid || user?.uid;
             const userName = profile?.name || user?.email || 'موظف';
@@ -451,12 +468,26 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
                     if (code) {
                         try {
                             const parsedData = JSON.parse(code.data);
+                            // ✅ Sanitize: strip HTML tags and limit field lengths
+                            const sanitize = (val: any, maxLen = 200) =>
+                                typeof val === 'string'
+                                    ? val.replace(/<[^>]*>/g, '').replace(/[<>"']/g, '').trim().slice(0, maxLen)
+                                    : '';
+                            const safeNumber  = sanitize(parsedData.number,  50);
+                            const safeDate    = sanitize(parsedData.date,    20);
+                            const safeParty   = sanitize(parsedData.party,   150);
+                            const safeSubject = sanitize(parsedData.subject, 300);
                             setIncomingMailData(prev => ({
                                 ...prev,
-                                number: parsedData.number || prev.number,
-                                date: parsedData.date || prev.date,
-                                party: parsedData.party || prev.party,
-                                subject: parsedData.subject || prev.subject
+                                number:  safeNumber  || prev.number,
+                                date:    safeDate    || prev.date,
+                                party:   safeParty   || prev.party,
+                                subject: safeSubject || prev.subject
+                            }));
+                            setNewMail(prev => ({
+                                ...prev,
+                                number:  safeNumber  || prev.number,
+                                subject: safeSubject || prev.subject
                             }));
                             globalShowAlert('تم قراءة بيانات QR وتعبئة الحقول تلقائياً!', 'success');
                         } catch (e) {
@@ -491,7 +522,7 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
                 attachment: attachment,
                 timestamp: serverTimestamp(),
                 forwardedTo: [],
-                sourceDepartment: 'الإدارة والحاسبة',
+                sourceDepartment: departmentName,
                 isExternal: true, // Incoming mail is inherently external to the central system's flow usually
                 requiresManagerSignature: true // The manager must direct it
             });
@@ -527,7 +558,7 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
                             يوجد {uncompletedCount} بريد قيد الإنجاز
                         </span>
                     )}
-                    {mode === 'incoming' && departmentName === 'الإدارة والحاسبة' && (['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'branch_manager', 'deputy_branch_manager'].includes(profile?.role || user?.role) || (profile?.permissions || []).includes('admin_incoming_mail')) && (
+                    {mode === 'incoming' && (['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(profile?.role || user?.role) || hasPerm(profile?.permissions, DEPT_INCOMING_PERMISSION_MAP[departmentName])) && (
                         <button onClick={() => setShowIncomingMailForm(true)} className="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-indigo-500/30">
                             <Plus className="w-4 h-4"/> إضافة بريد وارد
                         </button>
@@ -562,7 +593,7 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
                             if (mode === 'incoming') {
                                 const myForward = safeArray(m.forwardedTo).find(f => (typeof f === 'string' ? f : f.department) === departmentName);
                                 const currentRole = profile?.role || user?.role;
-                                const hasIncomingPermission = profile?.permissions?.includes(DEPT_INCOMING_PERMISSION_MAP[departmentName]);
+                                const hasIncomingPermission = hasPerm(profile?.permissions, DEPT_INCOMING_PERMISSION_MAP[departmentName]);
                                 const canManageBranchMail = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'branch_manager', 'deputy_branch_manager'].includes(currentRole) || hasIncomingPermission;
                                 
                                 if (canManageBranchMail) {
@@ -662,16 +693,22 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
                                     </div>
                                 </div>
 
-                                <div>
-                                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5">المرفق (صورة أو PDF)</label>
-                                    <input type="file" ref={fileInputRef} onChange={handleFileUpload} accept="image/*,.pdf" className="hidden" />
-                                    <div onClick={() => fileInputRef.current?.click()} className="w-full border-2 border-dashed border-slate-300 dark:border-slate-600 rounded-xl p-4 text-center cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
-                                        {attachment ? (
-                                            <span className="text-emerald-500 font-bold flex justify-center items-center gap-2"><CheckCircle className="w-5 h-5"/> تم إرفاق الملف بنجاح</span>
-                                        ) : (
-                                            <span className="text-slate-500 dark:text-slate-400 font-bold text-sm">اضغط هنا لإرفاق ملف الكتاب</span>
-                                        )}
+                                <div className="mt-4">
+                                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">المرفقات (السكنر)</label>
+                                    <div className="flex gap-3">
+                                        <button type="button" onClick={handleScanner} className="flex-1 h-12 bg-sky-50 hover:bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:hover:bg-sky-900/50 dark:text-sky-300 rounded-xl font-black text-sm flex justify-center items-center gap-2 border border-sky-200 dark:border-sky-800 transition-colors">
+                                            <Printer className="w-5 h-5"/> سحب من السكنر
+                                        </button>
+                                        <input type="file" ref={fileInputRef} onChange={handleFileUpload} accept="image/*,.pdf" className="hidden" />
+                                        <button type="button" onClick={() => fileInputRef.current?.click()} className="flex-1 h-12 bg-slate-50 hover:bg-slate-100 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 rounded-xl font-black text-sm flex justify-center items-center gap-2 border border-slate-200 dark:border-slate-700 transition-colors">
+                                            إرفاق ملف يدوياً
+                                        </button>
                                     </div>
+                                    {attachment && (
+                                        <div className="mt-3 text-center">
+                                            <span className="text-emerald-500 font-bold flex justify-center items-center gap-2"><CheckCircle className="w-5 h-5"/> تم إرفاق المستند بنجاح</span>
+                                        </div>
+                                    )}
                                 </div>
 
                                 <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700 mt-6">
@@ -724,7 +761,7 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
                                     if (!myForward || typeof myForward === 'string') return null;
                                     
                                     const currentRole = profile?.role || user?.role;
-                                    const hasIncomingPermission = profile?.permissions?.includes(DEPT_INCOMING_PERMISSION_MAP[departmentName]);
+                                    const hasIncomingPermission = hasPerm(profile?.permissions, DEPT_INCOMING_PERMISSION_MAP[departmentName]);
                                     const canManageBranchMail = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'branch_manager', 'deputy_branch_manager'].includes(currentRole) || hasIncomingPermission;
                                     const uid = profile?.uid || user?.uid;
                                     
@@ -805,7 +842,7 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
 
                                             {!isCompleted && !showCompleteForm && !showRerouteForm && !showAssignForm && (() => {
                                                 const currentRole = profile?.role || user?.role;
-                                                const hasIncomingPermission = profile?.permissions?.includes(DEPT_INCOMING_PERMISSION_MAP[departmentName]);
+                                                const hasIncomingPermission = hasPerm(profile?.permissions, DEPT_INCOMING_PERMISSION_MAP[departmentName]);
                                                 const canManageBranchMail = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'branch_manager', 'deputy_branch_manager'].includes(currentRole) || hasIncomingPermission;
                                                 const uid = profile?.uid || user?.uid;
                                                 const assignments = safeArray(myForward.assignments);

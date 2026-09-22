@@ -38,7 +38,7 @@ function PerformanceContent() {
     return () => { u1(); u2(); u3(); };
   }, [user]);
 
-  const isAdmin = profile?.role === 'admin' || profile?.uid === 'master';
+  const isAdmin = profile?.role === 'admin';
   const canEdit = isAdmin || profile?.permissions?.performance_spss === 'edit';
   const canViewTab = (key: string) => {
     if (isAdmin) return true;

@@ -15,14 +15,15 @@ import { BRANCH_REPORTS, CATEGORY_TITLES } from '@/lib/branchReports';
 
 const getDeptRoute = (dept: string) => {
     switch(dept) {
-        case 'شعبة المتابعة اللوجستية': return '/departments/logistics';
-        case 'شعبة المتابعة المركزية': return '/departments/central';
-        case 'شعبة متابعة الغربية وكركوك': return '/departments/western';
-        case 'شعبة متابعة الفرات الاوسط': return '/departments/middle-euphrates';
-        case 'شعبة متابعة الجنوبية وواسط': return '/departments/southern';
-        case 'شعبة متابعة النقل الأهلي': return '/departments/private-transport';
-        case 'شعبة متابعة الحوضيات': return '/departments/tankers';
-        case 'وحدة تقييم الأداء': return '/departments/performance';
+        case 'شعبة المتابعة اللوجستية':      return '/departments/logistics';
+        case 'المتابعة المركزية':             return '/departments/central';
+        case 'متابعة الغربية وكركوك':         return '/departments/western';
+        case 'شعبة متابعة الفرات الاوسط':    return '/departments/middle-euphrates';
+        case 'شعبة متابعة الجنوبية وواسط':   return '/departments/southern';
+        case 'شعبة متابعة النقل الأهلي':     return '/departments/private-transport';
+        case 'شعبة متابعة الحوضيات':         return '/departments/tankers';
+        case 'وحدة تقييم الأداء':            return '/departments/performance';
+        case 'الإدارة والحاسبة':             return '/departments/admin';
         default: return '/';
     }
 };
@@ -156,13 +157,14 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         const unsub = onSnapshot(q, (snap) => {
             const allMail = snap.docs.map(d => ({ id: d.id, ...d.data() }));
             const userDepts: string[] = [];
-            if (currentRole === 'admin' || profile?.uid === 'master') {
-                userDepts.push('شعبة المتابعة اللوجستية', 'شعبة المتابعة المركزية', 'شعبة متابعة الغربية وكركوك', 'شعبة متابعة الفرات الاوسط', 'شعبة متابعة الجنوبية وواسط', 'شعبة متابعة النقل الأهلي', 'شعبة متابعة الحوضيات', 'وحدة تقييم الأداء');
+            if (currentRole === 'admin') {
+                // ✅ الأسماء مطابقة لما يُخزّن في Firestore (sourceDepartment)
+                userDepts.push('شعبة المتابعة اللوجستية', 'المتابعة المركزية', 'متابعة الغربية وكركوك', 'شعبة متابعة الفرات الاوسط', 'شعبة متابعة الجنوبية وواسط', 'شعبة متابعة النقل الأهلي', 'شعبة متابعة الحوضيات', 'وحدة تقييم الأداء', 'الإدارة والحاسبة');
             } else {
                 const perms = dbUserData?.permissions || profile?.permissions || {};
                 if (perms['archive']) userDepts.push('شعبة المتابعة اللوجستية');
-                if (perms['central_follow_up']) userDepts.push('شعبة المتابعة المركزية');
-                if (perms['western_follow_up']) userDepts.push('شعبة متابعة الغربية وكركوك');
+                if (perms['central_follow_up']) userDepts.push('المتابعة المركزية');
+                if (perms['western_follow_up']) userDepts.push('متابعة الغربية وكركوك');
                 if (perms['middle_euphrates_follow_up']) userDepts.push('شعبة متابعة الفرات الاوسط');
                 if (perms['southern_follow_up']) userDepts.push('شعبة متابعة الجنوبية وواسط');
                 if (perms['private_transport']) userDepts.push('شعبة متابعة النقل الأهلي');
@@ -198,8 +200,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             const currentWeek = Math.ceil(today.getDate() / 7);
 
             const reportBranches = [
-                'شعبة المتابعة المركزية',
-                'شعبة متابعة الغربية وكركوك',
+                'المتابعة المركزية',
+                'متابعة الغربية وكركوك',
                 'شعبة متابعة الفرات الاوسط',
                 'شعبة متابعة الجنوبية وواسط'
             ];
@@ -251,14 +253,14 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 if (diff >= 7 * 24 * 60 * 60 * 1000) return false; // Older than 7 days
 
                 // Filter by department
-                if (currentRole === 'admin' || profile?.uid === 'master') return true;
+                if (currentRole === 'admin') return true;
                 if (!b.department || b.department === 'الكل') return true;
                 
                 const userDepts: string[] = [];
                 const perms = dbUserData?.permissions || profile?.permissions || {};
                 if (perms['archive']) userDepts.push('شعبة المتابعة اللوجستية');
-                if (perms['central_follow_up']) userDepts.push('شعبة المتابعة المركزية');
-                if (perms['western_follow_up']) userDepts.push('شعبة متابعة الغربية وكركوك');
+                if (perms['central_follow_up']) userDepts.push('المتابعة المركزية');
+                if (perms['western_follow_up']) userDepts.push('متابعة الغربية وكركوك');
                 if (perms['middle_euphrates_follow_up']) userDepts.push('شعبة متابعة الفرات الاوسط');
                 if (perms['southern_follow_up']) userDepts.push('شعبة متابعة الجنوبية وواسط');
                 if (perms['private_transport']) userDepts.push('شعبة متابعة النقل الأهلي');
@@ -286,7 +288,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         // Listen for Inquiries (استعلامات) Unread Notes
         const qInquiries = query(collection(db, 'admin_inquiries'), where('hasUnreadNotes', '==', true));
         const unsubInquiries = onSnapshot(qInquiries, (snap) => {
-            const hasInqPerm = currentRole === 'admin' || profile?.uid === 'master' || dbUserData?.permissions?.['admin_inquiries'] || profile?.permissions?.['admin_inquiries'];
+            const hasInqPerm = currentRole === 'admin' || dbUserData?.permissions?.['central_follow_up'] || profile?.permissions?.['central_follow_up'];
             if (!hasInqPerm) {
                 setInquiryNotifs([]);
                 return;
@@ -308,7 +310,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         // Listen for Ban/Lift Ban (منع ورفع منع) Recent Entries
         const qBanLifts = query(collection(db, 'private_transport_ban_lifts'), orderBy('timestamp', 'desc'), limit(5));
         const unsubBanLifts = onSnapshot(qBanLifts, (snap) => {
-            const hasBanLiftPerm = currentRole === 'admin' || profile?.uid === 'master' || dbUserData?.permissions?.['private_transport_ban_lift'] || profile?.permissions?.['private_transport_ban_lift'] || dbUserData?.permissions?.['private_transport'] || profile?.permissions?.['private_transport'];
+            const hasBanLiftPerm = currentRole === 'admin' || dbUserData?.permissions?.['private_transport_ban_lift'] || profile?.permissions?.['private_transport_ban_lift'] || dbUserData?.permissions?.['private_transport'] || profile?.permissions?.['private_transport'];
             if (!hasBanLiftPerm) {
                 setBanLiftNotifs([]);
                 return;
@@ -390,7 +392,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
   // دالة فحص الصلاحيات المحدثة لضمان عرض الأقسام بشكل صحيح
   const canView = (module: string) => {
-     if (currentRole === 'admin' || profile?.uid === 'master') return true;
+     if (currentRole === 'admin') return true;
      const perms = dbUserData?.permissions || profile?.permissions || {};
      return perms[module] === 'view' || perms[module] === 'edit';
   };
@@ -471,6 +473,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                      {canView(`${divisionConfig.permission.replace('_follow_up', '')}_instructions_circulars`) && <NavItem theme={theme} href={`${divisionConfig.path}?tab=instructions_circulars`} icon={<BookOpen className="w-5 h-5 text-blue-400"/>} label="التعليمات والتعاميم" active={currentTab === 'instructions_circulars'} />}
                      {canView(`${divisionConfig.permission.replace('_follow_up', '')}_forms`) && <NavItem theme={theme} href={`${divisionConfig.path}?tab=forms`} icon={<ClipboardList className="w-5 h-5 text-emerald-400"/>} label="ملء المعلومات" active={currentTab === 'forms'} />}
                      {canView(`${divisionConfig.permission.replace('_follow_up', '')}_stationery`) && <NavItem theme={theme} href={`${divisionConfig.path}?tab=stationery`} icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الشعبة" active={currentTab === 'stationery'} />}
+                     {divisionConfig.path === '/departments/central' && (
+                        <NavItem theme={theme} href="/departments/central?tab=inquiries" icon={<Search className="w-5 h-5 text-indigo-400"/>} label="متابعة الاستعلامات" active={currentTab === 'inquiries'} />
+                     )}
                     {canView(divisionConfig.permission.replace('_follow_up', '_positions')) && (
                        <>
                            <NavItem theme={theme} href={`${divisionConfig.path}?tab=positions`} icon={<FileSpreadsheet className="w-5 h-5"/>} label="المواقف" active={currentTab === 'positions' || ['admin', 'products', 'factories', 'stations'].includes(currentTab)} />
@@ -574,9 +579,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                      {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('admin_outgoing_mail')) && (
                         <NavItem theme={theme} href="/departments/admin?tab=outgoing_mail" icon={<Mail className="w-5 h-5"/>} label="البريد الصادر" active={currentTab === 'outgoing_mail'} />
                      )}
-                     {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('admin_inquiries')) && (
-                        <NavItem theme={theme} href="/departments/admin?tab=inquiries" icon={<Search className="w-5 h-5"/>} label="متابعة الاستعلامات" active={currentTab === 'inquiries'} />
-                     )}
+
                  </>
               )}
 
@@ -684,7 +687,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                                  else if (n.type === 'weekly' || n.type === 'monthly') router.push(getDeptRoute(n.dept));
                                  else if (n.type === 'broadcast') {
                                      let dest = '/';
-                                     if (currentRole === 'admin' || profile?.uid === 'master') dest = '/departments/admin';
+                                     if (currentRole === 'admin') dest = '/departments/admin';
                                      else if (dbUserData?.permissions?.['archive']) dest = '/departments/logistics';
                                      else if (dbUserData?.permissions?.['central_follow_up']) dest = '/departments/central';
                                      else if (dbUserData?.permissions?.['western_follow_up']) dest = '/departments/western';

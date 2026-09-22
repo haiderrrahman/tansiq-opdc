@@ -22,6 +22,7 @@ import { BRANCH_REPORTS } from '@/lib/branchReports';
 
 import BranchMailSystem from '@/components/BranchMailSystem';
 import BroadcastsComponent from '@/components/BroadcastsComponent';
+import InquiriesModule from '@/components/InquiriesModule';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 
 function CentralContent() {
@@ -79,6 +80,7 @@ function CentralContent() {
             {canViewTab('central_stationery') && <HomeCard href="/departments/central?tab=stationery" theme={theme} title="احتياجات الشعبة" desc="قرطاسية وأثاث وحاسبات" icon={<PenTool className="w-12 h-12 text-purple-400"/>} />}
             {canViewTab('central_forms') && <HomeCard href="/departments/central?tab=forms" theme={theme} title="ملء المعلومات" desc="استمارات ونماذج الشعبة" icon={<ClipboardList className="w-12 h-12 text-emerald-400"/>} />}
             {canViewTab('central_instructions_circulars') && <HomeCard href="/departments/central?tab=instructions_circulars" theme={theme} title="التعليمات والتعاميم" desc="استعراض التعليمات الإدارية" icon={<BookOpen className="w-12 h-12 text-blue-400"/>} />}
+            <HomeCard href="/departments/central?tab=inquiries" theme={theme} title="متابعة الاستعلامات" desc="طلبات مراجعي الشعبة" icon={<Search className="w-12 h-12 text-indigo-400"/>} />
           </div> : <div className="text-center text-slate-400 font-black p-10">لا توجد صلاحية لعرض هذه الشعبة</div>}
         </div>}
         {activeTab === 'positions' && canViewTab('central_positions') && (
@@ -131,6 +133,12 @@ function CentralContent() {
         {!unauthorizedTab && activeTab === 'outgoing_mail' && canViewTab('central_outgoing_mail') && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
                 <BranchMailSystem departmentName="المتابعة المركزية" mode="outgoing" theme={theme} />
+            </div>
+        )}
+        
+        {!unauthorizedTab && activeTab === 'inquiries' && (
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+                <InquiriesModule displayFullName={displayFullName} resolveUserName={resolveUserName} />
             </div>
         )}
       </div>

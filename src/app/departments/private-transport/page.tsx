@@ -48,7 +48,7 @@ function PrivateTransportContent() {
   }, [user]);
 
   const dbUser = profile || user || {};
-  const isAdmin = dbUser?.role === 'admin' || dbUser?.uid === 'master';
+  const isAdmin = dbUser?.role === 'admin';
   const canEdit = isAdmin || dbUser?.permissions?.transport_contracts === 'edit';
 
   const canViewTab = (key: string) => {

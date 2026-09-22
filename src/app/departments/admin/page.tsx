@@ -18,6 +18,7 @@ import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 import MailTrackingTab from './components/MailTrackingTab';
 import { QRCodeSVG } from 'qrcode.react';
+import { logActivity } from '@/lib/activityLog';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 const formatDateSafe = (date: any) => { if (!date) return '-'; const d = date.toDate ? date.toDate() : new Date(date); return isNaN(d.getTime()) ? '-' : d.toLocaleString('ar-IQ'); };
@@ -203,21 +204,23 @@ function AdminContent() {
   const currentRole = dbUserData?.role || profile?.role || user?.role;
   const isDeptManager = ['department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole);
   const displayFullName = dbUserData?.name || profile?.name || user?.displayName || user?.name || 'مستخدم';
-  const canTrackMail = isDeptManager || currentRole === 'admin' || profile?.uid === 'master';
+  // ✅ إزالة uid==='master' — الصلاحيات تعتمد فقط على role
+  const isAdminRole = currentRole === 'admin';
+  const canTrackMail = isDeptManager || isAdminRole;
 
   const canView = (module: string) => {
-     if (currentRole === 'admin' || profile?.uid === 'master') return true;
+     if (isAdminRole || isDeptManager) return true;
      const perms = dbUserData?.permissions || profile?.permissions || {};
      return perms[module] === 'view' || perms[module] === 'edit';
   };
 
   const canEdit = (module: string) => {
-     if (currentRole === 'admin' || profile?.uid === 'master') return true;
+     if (isAdminRole || isDeptManager) return true;
      const perms = dbUserData?.permissions || profile?.permissions || {};
      return perms[module] === 'edit';
   };
 
-  const canForward = isDeptManager || currentRole === 'admin' || profile?.uid === 'master';
+  const canForward = isDeptManager || isAdminRole;
 
   useEffect(() => { if (!loading && !user) router.push('/auth/login'); }, [user, loading, router]);
 
@@ -234,10 +237,10 @@ function AdminContent() {
 
   useEffect(() => {
       if (!user) return;
-      if (currentRole !== 'admin' && profile?.uid !== 'master' && !dbUserData) return; // wait for dbUserData to load
+      if (!isAdminRole && !isDeptManager && !dbUserData) return; // wait for dbUserData to load
 
-      const isStatEditor = currentRole === 'admin' || profile?.uid === 'master' || dbUserData?.permissions?.admin_stationery === 'edit';
-      const isFormEditor = currentRole === 'admin' || profile?.uid === 'master' || dbUserData?.permissions?.admin_forms === 'edit';
+      const isStatEditor = isAdminRole || isDeptManager || dbUserData?.permissions?.admin_stationery === 'edit';
+      const isFormEditor = isAdminRole || isDeptManager || dbUserData?.permissions?.admin_forms === 'edit';
 
       try {
           const statQuery = isStatEditor 
@@ -255,9 +258,13 @@ function AdminContent() {
       } catch (e) { console.error(e); }
   }, [user, dbUserData, currentRole, profile]);
 
-  const handleDelete = async (collectionName: string, id: string) => { 
-      globalShowConfirm('هل أنت متأكد من الحذف؟', async () => { 
-          try { await deleteDoc(doc(db, collectionName, id)); } catch(err) { globalShowAlert("تأكد من الصلاحيات", "error"); }
+  const handleDelete = async (collectionName: string, id: string, itemDescription?: string) => { 
+      globalShowConfirm('هل أنت متأكد من الحذف؟ لا يمكن التراجع عن هذا الإجراء.', async () => { 
+          try {
+              await deleteDoc(doc(db, collectionName, id));
+              // ✅ تسجيل عملية الحذف في سجل النشاطات
+              await logActivity(profile || user, 'حذف مستند', `حُذف مستند ${itemDescription || id} من مجموعة ${collectionName}`, { collectionName, documentId: id });
+          } catch(err) { globalShowAlert("تأكد من الصلاحيات — الحذف مقيّد لمسؤول النظام فقط", "error"); }
       });
   };
 
@@ -529,9 +536,7 @@ function AdminContent() {
             {activeTab === 'home' && (
                <div className="space-y-8 animate-in fade-in duration-300">
                   <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 sm:gap-6 justify-center">
-                     {(isDeptManager || canView('admin_inquiries')) && (
-                        <HomeCard id="inquiries" title="متابعة الاستعلامات" icon={<Search className="w-10 h-10 sm:w-12 sm:h-12 text-indigo-400"/>} bg="bg-indigo-500/20" borderC="border-indigo-500/50" />
-                     )}
+
                      {canTrackMail && (
                          <HomeCard id="mail_tracking" title="متابعة إنجاز البريد" icon={<Clock className="w-10 h-10 sm:w-12 sm:h-12 text-indigo-400"/>} bg="bg-indigo-500/20" borderC="border-indigo-500/50" />
                      )}
@@ -586,15 +591,7 @@ function AdminContent() {
                 <BroadcastsComponent departmentName="الإدارة والحاسبة" activeTab={activeTab} isAdmin={true} />
             )}
             
-            {activeTab === 'inquiries' && !isDeptManager && (
-                <InquiriesTracker 
-                    inquiries={inquiries} 
-                    onAdd={() => setShowInquiryForm(true)} 
-                    onDelete={(id: string) => handleDelete('admin_inquiries', id)} 
-                    displayFullName={displayFullName}
-                    resolveUserName={resolveUserName}
-                />
-            )}
+
 
         </div>
       </div>
