@@ -1,15 +1,20 @@
-import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { ChevronDown, ChevronUp, Users, Building, GitBranch } from 'lucide-react';
+"use client";
 
-interface OrgNode {
+import React, { useState, useEffect } from 'react';
+import { db } from '@/lib/firebase';
+import { doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { motion, AnimatePresence } from 'motion/react';
+import { Building, GitBranch, Users, ChevronDown, ChevronUp, Plus, Edit, Trash2, Save, X } from 'lucide-react';
+import { globalShowConfirm } from '@/components/UIProvider';
+
+export interface OrgNode {
   id: string;
   label: string;
   type: 'department' | 'branch' | 'unit' | 'independent_unit';
   children?: OrgNode[];
 }
 
-const ORG_STRUCTURE: OrgNode = {
+const DEFAULT_ORG_STRUCTURE: OrgNode = {
   id: 'dept_central',
   label: 'قسم التنسيق والمتابعة المركزي',
   type: 'department',
@@ -105,7 +110,62 @@ const ORG_STRUCTURE: OrgNode = {
   ]
 };
 
-function OrgNodeComponent({ node, defaultOpen = false }: { node: OrgNode, defaultOpen?: boolean }) {
+let uniqueIdCounter = 1;
+const generateId = () => `node_${Date.now()}_${uniqueIdCounter++}`;
+
+function cloneTree(node: OrgNode): OrgNode {
+  return {
+    ...node,
+    children: node.children ? node.children.map(cloneTree) : undefined
+  };
+}
+
+function updateNodeInTree(tree: OrgNode, id: string, newData: Partial<OrgNode>): OrgNode {
+  if (tree.id === id) {
+    return { ...tree, ...newData };
+  }
+  if (tree.children) {
+    return { ...tree, children: tree.children.map(c => updateNodeInTree(c, id, newData)) };
+  }
+  return tree;
+}
+
+function removeNodeFromTree(tree: OrgNode, id: string): OrgNode {
+  if (tree.children) {
+    const filtered = tree.children.filter(c => c.id !== id);
+    return {
+      ...tree,
+      children: filtered.map(c => removeNodeFromTree(c, id))
+    };
+  }
+  return tree;
+}
+
+function addChildToTree(tree: OrgNode, parentId: string, child: OrgNode): OrgNode {
+  if (tree.id === parentId) {
+    return { ...tree, children: [...(tree.children || []), child] };
+  }
+  if (tree.children) {
+    return { ...tree, children: tree.children.map(c => addChildToTree(c, parentId, child)) };
+  }
+  return tree;
+}
+
+function OrgNodeComponent({ 
+  node, 
+  defaultOpen = false, 
+  canEdit, 
+  onEdit, 
+  onAddChild, 
+  onDelete 
+}: { 
+  node: OrgNode, 
+  defaultOpen?: boolean,
+  canEdit?: boolean,
+  onEdit: (node: OrgNode) => void,
+  onAddChild: (parentId: string) => void,
+  onDelete: (id: string) => void
+}) {
   const [isOpen, setIsOpen] = useState(defaultOpen);
   const hasChildren = node.children && node.children.length > 0;
 
@@ -125,23 +185,43 @@ function OrgNodeComponent({ node, defaultOpen = false }: { node: OrgNode, defaul
 
   return (
     <div className="flex flex-col items-center">
-      <div 
-        className={`relative z-10 flex flex-col items-center justify-center p-4 rounded-2xl shadow-lg transition-transform hover:scale-105 cursor-pointer max-w-[200px] text-center
-          ${bgColors[node.type]} ${textColors[node.type]}
-          ${node.type === 'department' ? 'w-64 h-24' : 'w-48 min-h-[80px]'}
-        `}
-        onClick={() => hasChildren && setIsOpen(!isOpen)}
-      >
-        {node.type === 'department' && <Building className="w-6 h-6 mb-2 opacity-80" />}
-        {node.type === 'branch' && <GitBranch className="w-5 h-5 mb-2 opacity-80" />}
-        {node.type === 'independent_unit' && <Users className="w-5 h-5 mb-2 opacity-80" />}
-        <span className={`font-bold leading-tight ${node.type === 'department' ? 'text-lg' : 'text-sm'}`}>
-          {node.label}
-        </span>
-        
-        {hasChildren && (
-          <div className="absolute -bottom-3 bg-white dark:bg-slate-900 rounded-full p-1 shadow-md border border-slate-200 dark:border-slate-700 text-slate-500">
-            {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+      <div className="relative group">
+        <div 
+          className={`relative z-10 flex flex-col items-center justify-center p-4 rounded-2xl shadow-lg transition-transform hover:scale-105 cursor-pointer max-w-[200px] text-center
+            ${bgColors[node.type]} ${textColors[node.type]}
+            ${node.type === 'department' ? 'w-64 h-24' : 'w-48 min-h-[80px]'}
+          `}
+          onClick={() => hasChildren && setIsOpen(!isOpen)}
+        >
+          {node.type === 'department' && <Building className="w-6 h-6 mb-2 opacity-80" />}
+          {node.type === 'branch' && <GitBranch className="w-5 h-5 mb-2 opacity-80" />}
+          {node.type === 'independent_unit' && <Users className="w-5 h-5 mb-2 opacity-80" />}
+          {node.type === 'unit' && <Users className="w-4 h-4 mb-2 opacity-80" />}
+          <span className={`font-bold leading-tight ${node.type === 'department' ? 'text-lg' : 'text-sm'}`}>
+            {node.label}
+          </span>
+          
+          {hasChildren && (
+            <div className="absolute -bottom-3 bg-white dark:bg-slate-900 rounded-full p-1 shadow-md border border-slate-200 dark:border-slate-700 text-slate-500">
+              {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            </div>
+          )}
+        </div>
+
+        {/* Edit Controls */}
+        {canEdit && (
+          <div className="absolute -top-3 -right-3 hidden group-hover:flex bg-white dark:bg-slate-800 rounded-lg shadow-xl border border-slate-200 dark:border-slate-700 p-1 z-20">
+            <button onClick={(e) => { e.stopPropagation(); onEdit(node); }} className="p-1.5 text-indigo-500 hover:bg-indigo-50 dark:hover:bg-slate-700 rounded-md" title="تعديل">
+              <Edit className="w-4 h-4"/>
+            </button>
+            <button onClick={(e) => { e.stopPropagation(); onAddChild(node.id); }} className="p-1.5 text-emerald-500 hover:bg-emerald-50 dark:hover:bg-slate-700 rounded-md" title="إضافة فرع/وحدة">
+              <Plus className="w-4 h-4"/>
+            </button>
+            {node.type !== 'department' && (
+              <button onClick={(e) => { e.stopPropagation(); onDelete(node.id); }} className="p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-slate-700 rounded-md" title="حذف">
+                <Trash2 className="w-4 h-4"/>
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -156,10 +236,16 @@ function OrgNodeComponent({ node, defaultOpen = false }: { node: OrgNode, defaul
           >
             <div className="w-px h-6 bg-slate-300 dark:bg-slate-700 -mt-6"></div>
             <div className="flex flex-wrap justify-center gap-6 relative pt-4 border-t-2 border-slate-300 dark:border-slate-700 w-full px-4">
-              {node.children!.map((child, idx) => (
+              {node.children!.map((child) => (
                 <div key={child.id} className="relative flex flex-col items-center">
                   <div className="absolute -top-4 w-px h-4 bg-slate-300 dark:bg-slate-700"></div>
-                  <OrgNodeComponent node={child} />
+                  <OrgNodeComponent 
+                    node={child} 
+                    canEdit={canEdit} 
+                    onEdit={onEdit} 
+                    onAddChild={onAddChild} 
+                    onDelete={onDelete} 
+                  />
                 </div>
               ))}
             </div>
@@ -170,12 +256,128 @@ function OrgNodeComponent({ node, defaultOpen = false }: { node: OrgNode, defaul
   );
 }
 
-export default function OrgChart() {
+export default function OrgChart({ canEdit = true }: { canEdit?: boolean }) {
+  const [structure, setStructure] = useState<OrgNode | null>(null);
+  const [loading, setLoading] = useState(true);
+  
+  const [editModal, setEditModal] = useState<{ isOpen: boolean, mode: 'edit' | 'add', node?: OrgNode, parentId?: string }>({ isOpen: false, mode: 'edit' });
+  const [formData, setFormData] = useState({ label: '', type: 'unit' });
+
+  useEffect(() => {
+    const unsub = onSnapshot(doc(db, 'performance_org_chart', 'structure'), async (docSnap) => {
+      if (docSnap.exists() && docSnap.data().data) {
+        setStructure(docSnap.data().data as OrgNode);
+      } else {
+        if (!docSnap.metadata.fromCache) {
+          const seeded = localStorage.getItem('org_chart_seeded');
+          if (!seeded) {
+            localStorage.setItem('org_chart_seeded', 'true');
+            await setDoc(doc(db, 'performance_org_chart', 'structure'), { data: DEFAULT_ORG_STRUCTURE });
+          }
+        }
+        setStructure(DEFAULT_ORG_STRUCTURE);
+      }
+      setLoading(false);
+    });
+    return () => unsub();
+  }, []);
+
+  const saveStructure = async (newTree: OrgNode) => {
+    setStructure(newTree); // Optimistic UI update
+    await setDoc(doc(db, 'performance_org_chart', 'structure'), { data: newTree });
+  };
+
+  const handleEditNode = (node: OrgNode) => {
+    setFormData({ label: node.label, type: node.type });
+    setEditModal({ isOpen: true, mode: 'edit', node });
+  };
+
+  const handleAddChild = (parentId: string) => {
+    setFormData({ label: '', type: 'unit' });
+    setEditModal({ isOpen: true, mode: 'add', parentId });
+  };
+
+  const handleDeleteNode = (id: string) => {
+    globalShowConfirm('هل أنت متأكد من حذف هذا الجزء؟ سيتم حذف جميع الفروع والوحدات المرتبطة به أيضاً.', async () => {
+      if (!structure) return;
+      const newTree = removeNodeFromTree(cloneTree(structure), id);
+      await saveStructure(newTree);
+    });
+  };
+
+  const handleSubmitModal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!structure) return;
+    let newTree = cloneTree(structure);
+    
+    if (editModal.mode === 'edit' && editModal.node) {
+      newTree = updateNodeInTree(newTree, editModal.node.id, { label: formData.label, type: formData.type as any });
+    } else if (editModal.mode === 'add' && editModal.parentId) {
+      const newNode: OrgNode = {
+        id: generateId(),
+        label: formData.label,
+        type: formData.type as any,
+        children: []
+      };
+      newTree = addChildToTree(newTree, editModal.parentId, newNode);
+    }
+    
+    await saveStructure(newTree);
+    setEditModal({ isOpen: false, mode: 'edit' });
+  };
+
+  if (loading || !structure) return <div className="p-10 text-center text-slate-500 font-bold">جاري تحميل الهيكلية...</div>;
+
   return (
-    <div className="w-full bg-slate-50/50 dark:bg-slate-900/50 rounded-[2rem] border border-slate-200 dark:border-slate-800 p-8 overflow-x-auto overflow-y-hidden min-h-[600px] flex justify-center" dir="rtl">
-      <div className="py-10 pb-20 w-max min-w-full flex justify-center">
-        <OrgNodeComponent node={ORG_STRUCTURE} defaultOpen={true} />
+    <div className="relative">
+      <div className="w-full bg-slate-50/50 dark:bg-slate-900/50 rounded-[2rem] border border-slate-200 dark:border-slate-800 p-8 overflow-x-auto overflow-y-hidden min-h-[600px] flex justify-center" dir="rtl">
+        <div className="py-10 pb-20 w-max min-w-full flex justify-center">
+          <OrgNodeComponent 
+            node={structure} 
+            defaultOpen={true} 
+            canEdit={canEdit}
+            onEdit={handleEditNode}
+            onAddChild={handleAddChild}
+            onDelete={handleDeleteNode}
+          />
+        </div>
       </div>
+
+      {editModal.isOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm" dir="rtl">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 w-full max-w-md border border-slate-200 dark:border-slate-800 shadow-2xl animate-in fade-in zoom-in duration-200">
+            <h3 className="text-xl font-black text-slate-800 dark:text-white mb-6 border-b border-slate-200 dark:border-slate-800 pb-4">
+              {editModal.mode === 'edit' ? 'تعديل البيانات' : 'إضافة فرع / وحدة جديدة'}
+            </h3>
+            <form onSubmit={handleSubmitModal} className="space-y-4">
+              <div>
+                <label className="block text-slate-500 font-bold mb-2">اسم التشكيل (شعبة، وحدة...)</label>
+                <input required type="text" value={formData.label} onChange={e => setFormData({...formData, label: e.target.value})} className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 font-bold focus:outline-none focus:border-indigo-500" placeholder="مثال: وحدة الأفراد" />
+              </div>
+              
+              {!(editModal.mode === 'edit' && editModal.node?.type === 'department') && (
+                <div>
+                  <label className="block text-slate-500 font-bold mb-2">نوع التشكيل</label>
+                  <select value={formData.type} onChange={e => setFormData({...formData, type: e.target.value})} className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 font-bold focus:outline-none focus:border-indigo-500">
+                    <option value="branch">شعبة</option>
+                    <option value="unit">وحدة تابعة لشعبة</option>
+                    <option value="independent_unit">وحدة مستقلة</option>
+                  </select>
+                </div>
+              )}
+
+              <div className="flex justify-end gap-3 mt-8 pt-4 border-t border-slate-200 dark:border-slate-800">
+                <button type="button" onClick={() => setEditModal({ isOpen: false, mode: 'edit' })} className="px-6 py-2 rounded-xl font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                  إلغاء
+                </button>
+                <button type="submit" className="px-6 py-2 rounded-xl font-black bg-indigo-600 text-white hover:bg-indigo-500 transition-colors shadow-lg shadow-indigo-500/20 flex items-center gap-2">
+                  <Save className="w-4 h-4"/> حفظ
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
