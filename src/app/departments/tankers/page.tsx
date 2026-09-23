@@ -135,6 +135,7 @@ function TankersContent() {
                      {canViewTab('tankers_forms') && <HomeCard id="forms" title="ملء المعلومات" desc="استمارات ونماذج الشعبة" icon={<ClipboardList className="w-12 h-12 sm:w-14 sm:h-14 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />}
                      {canViewTab('tankers_instructions_circulars') && <HomeCard id="instructions_circulars" title="التعليمات والتعاميم" desc="استعراض التعليمات الإدارية" icon={<BookOpen className="w-12 h-12 sm:w-14 sm:h-14 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />}
                   </div>
+                  </div>
                </div>
             )}
 

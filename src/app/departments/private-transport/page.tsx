@@ -242,6 +242,7 @@ function PrivateTransportContent() {
 
               </div>
               </div>
+              </div>
             </div>
           </>
         )}
