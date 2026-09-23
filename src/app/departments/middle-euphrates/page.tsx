@@ -1,5 +1,5 @@
 "use client";
-import { Send, Mail, PenTool, ClipboardList, BookOpen, ShieldCheck, Droplet, Factory, Zap, MapPin, FileDown, FileSpreadsheet } from 'lucide-react';
+import { Send, Mail, PenTool, ClipboardList, BookOpen, ShieldCheck, Droplet, Factory, Zap, MapPin, FileDown, FileSpreadsheet, Warehouse, Wrench } from 'lucide-react';
 
 
 import React, { Suspense, useEffect, useState } from 'react';
@@ -29,7 +29,6 @@ function MiddleEuphratesContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const activeTab = searchParams.get('tab') || 'home';
-  const activeUnit = searchParams.get('unit') || null;
   const unauthorizedTab = false;
   const [theme, setTheme] = useState('dark');
 
@@ -69,30 +68,28 @@ function MiddleEuphratesContent() {
           </div>
         </div>}
 
-        {!activeUnit && activeTab === 'home' && <div className={`rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60`}>
-          {canView ? <div className="grid grid-cols-1 md:grid-cols-2 gap-6 justify-center items-stretch max-w-4xl mx-auto">
-            <HomeCard href="?unit=warehouses" theme={theme} title="وحدة متابعة المستودعات" icon={<Factory className="w-12 h-12 text-purple-400"/>} />
-            <HomeCard href="?unit=tech_middle" theme={theme} title="وحدة المتابعة الفنية / الفرات الأوسط" icon={<Zap className="w-12 h-12 text-teal-400"/>} />
-          </div> : <div className="text-center text-slate-400 font-black p-10">لا توجد صلاحية لعرض هذه الشعبة</div>}
-        </div>}
-
-        {activeUnit && activeTab === 'home' && <div className={`rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60`}>
-          {canView ? <div className="space-y-6">
-            <div className="flex justify-start">
-               <button onClick={() => router.push('?')} className="px-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition font-bold text-sm border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300">العودة للوحدات</button>
+        {activeTab === 'home' && <div className={`rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60`}>
+          {canView ? <div className="space-y-8 w-full">
+            <div className="w-full">
+                <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700">وحدات الشعبة</h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 justify-center items-stretch">
+                    <HomeCard href="#" theme={theme} title="وحدة متابعة المستودعات" icon={<Warehouse className="w-12 h-12 text-slate-400"/>} desc="" />
+                    <HomeCard href="#" theme={theme} title="وحدة المتابعة الفنية لهيأة توزيع الفرات الأوسط" icon={<Wrench className="w-12 h-12 text-slate-400"/>} desc="" />
+                </div>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 justify-center items-stretch">
+            <div className="w-full">
+                <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700 mt-8">الخدمات والعمليات</h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 justify-center items-stretch">
             {(canViewTab('middle_euphrates_admin') || canViewTab('middle_euphrates_products') || canViewTab('middle_euphrates_factories') || canViewTab('middle_euphrates_stations')) && (
-                <HomeCard href={`/departments/middle-euphrates?unit=${activeUnit}&tab=positions`} theme={theme} title="المواقف" desc="الإدارة والأمن، حركة المنتجات، المعامل، المحطات" icon={<FileSpreadsheet className="w-12 h-12 text-teal-400"/>} />
+                <HomeCard href="/departments/middle-euphrates?tab=positions" theme={theme} title="المواقف" desc="الإدارة والأمن، حركة المنتجات، المعامل، المحطات" icon={<FileSpreadsheet className="w-12 h-12 text-teal-400"/>} />
             )}
           
-            {canViewTab('middle_euphrates_incoming_mail') && <HomeCard href={`/departments/middle-euphrates?unit=${activeUnit}&tab=incoming_mail`} theme={theme} title="البريد الوارد" desc="البريد المحول للشعبة" icon={<Mail className="w-12 h-12 text-rose-400"/>} />}
-            {canViewTab('middle_euphrates_outgoing_mail') && <HomeCard href={`/departments/middle-euphrates?unit=${activeUnit}&tab=outgoing_mail`} theme={theme} title="البريد الصادر" desc="إنشاء بريد صادر جديد" icon={<Send className="w-12 h-12 text-sky-400"/>} />}
-            {canViewTab('middle_euphrates_stationery') && <HomeCard href={`/departments/middle-euphrates?unit=${activeUnit}&tab=stationery`} theme={theme} title="احتياجات الشعبة" desc="قرطاسية وأثاث وحاسبات" icon={<PenTool className="w-12 h-12 text-purple-400"/>} />}
-            {canViewTab('middle_euphrates_forms') && <HomeCard href={`/departments/middle-euphrates?unit=${activeUnit}&tab=forms`} theme={theme} title="ملء المعلومات" desc="استمارات ونماذج الشعبة" icon={<ClipboardList className="w-12 h-12 text-emerald-400"/>} />}
-            {canViewTab('middle_euphrates_instructions_circulars') && <HomeCard href={`/departments/middle-euphrates?unit=${activeUnit}&tab=instructions_circulars`} theme={theme} title="التعليمات والتعاميم" desc="استعراض التعليمات الإدارية" icon={<BookOpen className="w-12 h-12 text-blue-400"/>} />}
-          </div>
-          </div> : <div className="text-center text-slate-400 font-black p-10">لا توجد صلاحية لعرض هذه الشعبة</div>}
+            {canViewTab('middle_euphrates_incoming_mail') && <HomeCard href="/departments/middle-euphrates?tab=incoming_mail" theme={theme} title="البريد الوارد" desc="البريد المحول للشعبة" icon={<Mail className="w-12 h-12 text-rose-400"/>} />}
+            {canViewTab('middle_euphrates_outgoing_mail') && <HomeCard href="/departments/middle-euphrates?tab=outgoing_mail" theme={theme} title="البريد الصادر" desc="إنشاء بريد صادر جديد" icon={<Send className="w-12 h-12 text-sky-400"/>} />}
+            {canViewTab('middle_euphrates_stationery') && <HomeCard href="/departments/middle-euphrates?tab=stationery" theme={theme} title="احتياجات الشعبة" desc="قرطاسية وأثاث وحاسبات" icon={<PenTool className="w-12 h-12 text-purple-400"/>} />}
+            {canViewTab('middle_euphrates_forms') && <HomeCard href="/departments/middle-euphrates?tab=forms" theme={theme} title="ملء المعلومات" desc="استمارات ونماذج الشعبة" icon={<ClipboardList className="w-12 h-12 text-emerald-400"/>} />}
+            {canViewTab('middle_euphrates_instructions_circulars') && <HomeCard href="/departments/middle-euphrates?tab=instructions_circulars" theme={theme} title="التعليمات والتعاميم" desc="استعراض التعليمات الإدارية" icon={<BookOpen className="w-12 h-12 text-blue-400"/>} />}
+          </div></div></div> : <div className="text-center text-slate-400 font-black p-10">لا توجد صلاحية لعرض هذه الشعبة</div>}
         </div>}
         {activeTab === 'positions' && canViewTab('middle_euphrates_positions') && (
           <div className={`rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60`}>

@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import { db } from '@/lib/firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { Layers, Users, Zap, FileText, Archive, Home, Send, Mail, PenTool, ClipboardList, BookOpen, Factory } from 'lucide-react';
+import { Layers, Users, Zap, FileText, Archive, Home, Send, Mail, PenTool, ClipboardList, BookOpen, UserCog, Calculator } from 'lucide-react';
 import Link from 'next/link';
 import BranchMailSystem from '@/components/BranchMailSystem';
 import BroadcastsComponent from '@/components/BroadcastsComponent';
@@ -24,7 +24,6 @@ function LogisticsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const activeTab = searchParams.get('tab') || 'home';
-  const activeUnit = searchParams.get('unit') || null;
 
   const [dbUser, setDbUser] = useState<any>(null);
   const [theme, setTheme] = useState('dark');
@@ -83,29 +82,25 @@ function LogisticsContent() {
         )}
 
         {/* البطاقات الملونة */}
-        {!activeUnit && activeTab === 'home' && (
+        {activeTab === 'home' && (
            <div className={`rounded-[2.5rem] p-4 sm:p-8 shadow-xl border transition-colors ${theme === 'dark' ? 'bg-slate-800/60 border-slate-600/60' : 'bg-white/80 border-slate-200'}`}>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 justify-center">
-                 <HomeCard id="unit_scrap" href="?unit=scrap" title="وحدة متابعة ساحات الخردة والسكراب" icon={<Layers className="w-12 h-12 text-teal-400"/>} bg={theme === 'dark' ? 'bg-teal-500/20' : 'bg-teal-50'} borderC={theme === 'dark' ? 'border-teal-500/50' : 'border-teal-200'} />
-                 <HomeCard id="unit_tech_baghdad" href="?unit=tech_baghdad" title="وحدة المتابعة الفنية / بغداد" icon={<Zap className="w-12 h-12 text-amber-400"/>} bg={theme === 'dark' ? 'bg-amber-500/20' : 'bg-amber-50'} borderC={theme === 'dark' ? 'border-amber-500/50' : 'border-amber-200'} />
-                 <HomeCard id="unit_warehouses_baghdad" href="?unit=warehouses_baghdad" title="وحدة متابعة مستودعات بغداد" icon={<Archive className="w-12 h-12 text-blue-400"/>} bg={theme === 'dark' ? 'bg-blue-500/20' : 'bg-blue-50'} borderC={theme === 'dark' ? 'border-blue-500/50' : 'border-blue-200'} />
-                 <HomeCard id="unit_taiji_gas" href="?unit=taiji_gas" title="وحدة متابعة معمل غاز التاجي" icon={<Factory className="w-12 h-12 text-purple-400"/>} bg={theme === 'dark' ? 'bg-purple-500/20' : 'bg-purple-50'} borderC={theme === 'dark' ? 'border-purple-500/50' : 'border-purple-200'} />
-                 <HomeCard id="unit_baghdad_gas" href="?unit=baghdad_gas" title="وحدة متابعة غاز بغداد" icon={<Factory className="w-12 h-12 text-pink-400"/>} bg={theme === 'dark' ? 'bg-pink-500/20' : 'bg-pink-50'} borderC={theme === 'dark' ? 'border-pink-500/50' : 'border-pink-200'} />
-              </div>
-           </div>
-        )}
-
-        {activeUnit && activeTab === 'home' && (
-           <div className={`rounded-[2.5rem] p-4 sm:p-8 shadow-xl border transition-colors ${theme === 'dark' ? 'bg-slate-800/60 border-slate-600/60' : 'bg-white/80 border-slate-200'}`}>
-              <div className="space-y-6">
-                <div className="flex justify-start">
-                   <button onClick={() => router.push('?')} className="px-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition font-bold text-sm border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300">العودة للوحدات</button>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 justify-center">
-                    {visibleCards.length === 0 ? (
-                      <div className={`col-span-full rounded-3xl p-8 text-center font-black ${theme === 'dark' ? 'bg-slate-900 text-slate-300 border border-slate-700' : 'bg-slate-50 text-slate-700 border border-slate-200'}`}>لا توجد صلاحيات مفعلة لهذا المستخدم داخل شعبة اللوجستية.</div>
-                    ) : visibleCards.map((card) => <HomeCard key={card.id} theme={theme} href={`/departments/logistics?unit=${activeUnit}&tab=${card.id}`} {...card} />)}
-                </div>
+              <div className="space-y-8 w-full">
+                  <div className="w-full">
+                      <h3 className={`text-xl font-black mb-4 border-b pb-2 ${theme === 'dark' ? 'text-white border-slate-700' : 'text-slate-800'}`}>وحدات الشعبة</h3>
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-6 justify-center">
+                          <HomeCard id="#" theme={theme} title="وحدة متابعة اللجان وإدارة التغيير" icon={<UserCog className="w-12 h-12 text-slate-400"/>} desc="" bg={theme === 'dark' ? 'bg-slate-900/30' : 'bg-slate-50/50'} borderC={theme === 'dark' ? 'border-slate-700' : 'border-slate-200'} />
+                          <HomeCard id="#" theme={theme} title="وحدة متابعة وتدقيق المولدات السكنية الأهلية" icon={<Zap className="w-12 h-12 text-slate-400"/>} desc="" bg={theme === 'dark' ? 'bg-slate-900/30' : 'bg-slate-50/50'} borderC={theme === 'dark' ? 'border-slate-700' : 'border-slate-200'} />
+                          <HomeCard id="#" theme={theme} title="وحدة متابعة النشاط المالي والتجاري" icon={<Calculator className="w-12 h-12 text-slate-400"/>} desc="" bg={theme === 'dark' ? 'bg-slate-900/30' : 'bg-slate-50/50'} borderC={theme === 'dark' ? 'border-slate-700' : 'border-slate-200'} />
+                      </div>
+                  </div>
+                  <div className="w-full">
+                      <h3 className={`text-xl font-black mb-4 border-b pb-2 mt-8 ${theme === 'dark' ? 'text-white border-slate-700' : 'text-slate-800'}`}>الخدمات والعمليات</h3>
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 justify-center">
+                          {visibleCards.length === 0 ? (
+                            <div className={`col-span-full rounded-3xl p-8 text-center font-black ${theme === 'dark' ? 'bg-slate-900 text-slate-300 border border-slate-700' : 'bg-slate-50 text-slate-700 border border-slate-200'}`}>لا توجد صلاحيات مفعلة لهذا المستخدم داخل شعبة اللوجستية.</div>
+                          ) : visibleCards.map((card) => <HomeCard key={card.id} theme={theme} {...card} />)}
+                      </div>
+                  </div>
               </div>
            </div>
         )}

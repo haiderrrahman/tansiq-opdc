@@ -6,7 +6,7 @@ import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { db } from '@/lib/firebase';
 import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc } from 'firebase/firestore';
-import { BarChart3, ClipboardCheck, Download, Home, Plus, Trash2, TrendingUp, Users, UserPlus, FolderOpen, Award, FileBadge, GraduationCap, X, CheckCircle, UploadCloud, Send, Mail, PenTool, ClipboardList, BookOpen, Network, Table2, Building2, User } from 'lucide-react';
+import { BarChart3, ClipboardCheck, Download, Home, Plus, Trash2, TrendingUp, Users, UserPlus, FolderOpen, Award, FileBadge, GraduationCap, X, CheckCircle, UploadCloud, Send, Mail, PenTool, ClipboardList, BookOpen, Network, Table2 } from 'lucide-react';
 import Link from 'next/link';
 import BranchMailSystem from '@/components/BranchMailSystem';
 import BroadcastsComponent from '@/components/BroadcastsComponent';
@@ -25,7 +25,6 @@ function PerformanceContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const activeTab = searchParams.get('tab') || 'home';
-  const activeUnit = searchParams.get('unit') || null;
   const [theme, setTheme] = useState('dark');
   const [spssRows, setSpssRows] = useState<any[]>([]);
   const [qualityRows, setQualityRows] = useState<any[]>([]);
@@ -85,29 +84,20 @@ function PerformanceContent() {
     <div className="max-w-screen-2xl mx-auto space-y-6 pb-20">
       <div className="flex items-center gap-4 relative z-10"><div className="h-14 w-14 rounded-2xl bg-yellow-500/20 border border-yellow-500/50 flex items-center justify-center"><TrendingUp className="w-7 h-7 text-yellow-400" /></div><div><h2 className="text-3xl font-black text-slate-800 dark:text-white drop-shadow-md">وحدة تقييم الأداء</h2><p className="text-sm font-bold text-slate-500 dark:text-slate-400 mt-1">ملفات SPSS وتقييم الأداء والجودة</p></div></div>
       <div className={`${card} p-6 sm:p-8 relative z-10 min-h-[60vh]`}>
-        {!activeUnit && activeTab === 'home' && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 justify-center items-stretch max-w-4xl mx-auto">
-            <HomeCard href="?unit=institutional" icon={<Building2 className="w-10 h-10 text-teal-400"/>} title="وحدة تقييم الاداء المؤسسي" />
-            <HomeCard href="?unit=individual" icon={<User className="w-10 h-10 text-amber-400"/>} title="وحدة تقييم الاداء الفردي" />
-          </div>
-        )}
-        {activeUnit && activeTab === 'home' && (
+        {activeTab === 'home' && (
           <div className="space-y-6">
-            <div className="flex justify-start">
-               <button onClick={() => router.push('?')} className="px-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition font-bold text-sm border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300">العودة للوحدات</button>
-            </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <HomeCard href={`/departments/performance?unit=${activeUnit}&tab=org_chart`} icon={<Network className="w-10 h-10 text-violet-400"/>} title="هيكلية القسم" desc="مخطط هيكلية قسم التنسيق والمتابعة المركزي والشعب والوحدات." />
-              <HomeCard href={`/departments/performance?unit=${activeUnit}&tab=staff_directory`} icon={<Table2 className="w-10 h-10 text-orange-400"/>} title="جدول ملاك ومنتسبي القسم" desc="جدول بأسماء جميع منتسبي قسم التنسيق والمتابعة المركزي وعناوينهم." />
-              <HomeCard href={`/departments/performance?unit=${activeUnit}&tab=spss`} icon={<BarChart3 className="w-10 h-10 text-cyan-400"/>} title="ملف SPSS" desc="إدخال متغيرات ونتائج إحصائية قابلة للتصدير CSV واستيرادها في SPSS." />
-              <HomeCard href={`/departments/performance?unit=${activeUnit}&tab=quality`} icon={<ClipboardCheck className="w-10 h-10 text-emerald-400"/>} title="تقييم الأداء والجودة" desc="مؤشرات، أهداف، تحقق، وزن، درجة وتقييم نوعي." />
-              {canViewTab('performance_stationery') && <HomeCard href={`/departments/performance?unit=${activeUnit}&tab=stationery`} icon={<PenTool className="w-10 h-10 text-rose-400"/>} title="طلب قرطاسية" desc="تقديم طلبات احتياج القرطاسية والمستلزمات." />}
-              {canViewTab('performance_forms') && <HomeCard href={`/departments/performance?unit=${activeUnit}&tab=forms`} icon={<ClipboardList className="w-10 h-10 text-fuchsia-400"/>} title="ملء معلومات (إحصائيات)" desc="إدخال وتحديث البيانات الإحصائية المطلوبة." />}
-              {canViewTab('performance_instructions_circulars') && <HomeCard href={`/departments/performance?unit=${activeUnit}&tab=instructions_circulars`} icon={<BookOpen className="w-10 h-10 text-cyan-400"/>} title="التعليمات والضوابط" desc="استعراض وتأكيد قراءة التعليمات والضوابط المعممة." />}
+              <HomeCard href="/departments/performance?tab=org_chart" icon={<Network className="w-10 h-10 text-violet-400"/>} title="هيكلية القسم" desc="مخطط هيكلية قسم التنسيق والمتابعة المركزي والشعب والوحدات." />
+              <HomeCard href="/departments/performance?tab=staff_directory" icon={<Table2 className="w-10 h-10 text-orange-400"/>} title="جدول ملاك ومنتسبي القسم" desc="جدول بأسماء جميع منتسبي قسم التنسيق والمتابعة المركزي وعناوينهم." />
+              <HomeCard href="/departments/performance?tab=spss" icon={<BarChart3 className="w-10 h-10 text-cyan-400"/>} title="ملف SPSS" desc="إدخال متغيرات ونتائج إحصائية قابلة للتصدير CSV واستيرادها في SPSS." />
+              <HomeCard href="/departments/performance?tab=quality" icon={<ClipboardCheck className="w-10 h-10 text-emerald-400"/>} title="تقييم الأداء والجودة" desc="مؤشرات، أهداف، تحقق، وزن، درجة وتقييم نوعي." />
+              {canViewTab('performance_stationery') && <HomeCard href="/departments/performance?tab=stationery" icon={<PenTool className="w-10 h-10 text-rose-400"/>} title="طلب قرطاسية" desc="تقديم طلبات احتياج القرطاسية والمستلزمات." />}
+              {canViewTab('performance_forms') && <HomeCard href="/departments/performance?tab=forms" icon={<ClipboardList className="w-10 h-10 text-fuchsia-400"/>} title="ملء معلومات (إحصائيات)" desc="إدخال وتحديث البيانات الإحصائية المطلوبة." />}
+              {canViewTab('performance_instructions_circulars') && <HomeCard href="/departments/performance?tab=instructions_circulars" icon={<BookOpen className="w-10 h-10 text-cyan-400"/>} title="التعليمات والضوابط" desc="استعراض وتأكيد قراءة التعليمات والضوابط المعممة." />}
               
-              {canViewTab('performance_incoming_mail') && <HomeCard href={`/departments/performance?unit=${activeUnit}&tab=incoming_mail`} icon={<Mail className="w-10 h-10 text-rose-400"/>} title="البريد الوارد" desc="البريد المحول للشعبة" />}
-              {canViewTab('performance_outgoing_mail') && <HomeCard href={`/departments/performance?unit=${activeUnit}&tab=outgoing_mail`} icon={<Send className="w-10 h-10 text-sky-400"/>} title="البريد الصادر" desc="إنشاء بريد صادر جديد" />}
-              <HomeCard href={`/departments/performance?unit=${activeUnit}&tab=committees`} icon={<Users className="w-10 h-10 text-teal-400"/>} title="الموقف الشهري للجان" desc="متابعة وتحديث مواقف اللجان وتقاريرها الدورية." />
+              {canViewTab('performance_incoming_mail') && <HomeCard href="/departments/performance?tab=incoming_mail" icon={<Mail className="w-10 h-10 text-rose-400"/>} title="البريد الوارد" desc="البريد المحول للشعبة" />}
+              {canViewTab('performance_outgoing_mail') && <HomeCard href="/departments/performance?tab=outgoing_mail" icon={<Send className="w-10 h-10 text-sky-400"/>} title="البريد الصادر" desc="إنشاء بريد صادر جديد" />}
+              <HomeCard href="/departments/performance?tab=committees" icon={<Users className="w-10 h-10 text-teal-400"/>} title="الموقف الشهري للجان" desc="متابعة وتحديث مواقف اللجان وتقاريرها الدورية." />
               <div className="p-5 rounded-2xl bg-white/50 dark:bg-[#0a0f1c]/50 border border-slate-200/50 dark:border-slate-700/50"><p className="text-slate-500 dark:text-slate-400 font-bold text-sm">معدل الجودة العام</p><p className="text-5xl font-black text-yellow-500 dark:text-yellow-400 mt-4">{avgQuality}%</p><p className="mt-2 text-sm font-bold text-slate-600 dark:text-slate-300">{scoreLevel(avgQuality)}</p></div>
             </div>
           </div>

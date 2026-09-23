@@ -501,12 +501,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               {/* القوائم الجانبية للشعب الإقليمية */}
               {(isSouthern || isMiddleEuphrates || isCentral || isWestern) && (() => {
                  const divisionConfig = isSouthern
-                   ? { path: '/departments/southern', title: 'شعبة متابعة الجنوبية وواسط', permission: 'southern_follow_up', color: 'text-emerald-700 border-slate-200 dark:text-emerald-400 dark:border-slate-800' }
+                   ? { path: '/departments/southern', title: 'شعبة متابعة المنطقة الجنوبية وفرع واسط', permission: 'southern_follow_up', color: 'text-emerald-700 border-slate-200 dark:text-emerald-400 dark:border-slate-800' }
                    : isMiddleEuphrates
-                   ? { path: '/departments/middle-euphrates', title: 'متابعة الفرات الأوسط', permission: 'middle_euphrates_follow_up', color: 'text-teal-700 border-slate-200 dark:text-teal-400 dark:border-slate-800' }
+                   ? { path: '/departments/middle-euphrates', title: 'شعبة متابعة فروع الفرات الأوسط', permission: 'middle_euphrates_follow_up', color: 'text-teal-700 border-slate-200 dark:text-teal-400 dark:border-slate-800' }
                    : isCentral
-                   ? { path: '/departments/central', title: 'متابعة المنطقة المركزية', permission: 'central_follow_up', color: 'text-fuchsia-700 border-slate-200 dark:text-fuchsia-400 dark:border-slate-800' }
-                   : { path: '/departments/western', title: 'متابعة المنطقة الغربية', permission: 'western_follow_up', color: 'text-orange-700 border-slate-200 dark:text-orange-400 dark:border-slate-800' };
+                   ? { path: '/departments/central', title: 'شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد', permission: 'central_follow_up', color: 'text-fuchsia-700 border-slate-200 dark:text-fuchsia-400 dark:border-slate-800' }
+                   : { path: '/departments/western', title: 'شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى', permission: 'western_follow_up', color: 'text-orange-700 border-slate-200 dark:text-orange-400 dark:border-slate-800' };
                  return (
                  <>
                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 ${divisionConfig.color}`}><MapPin className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">{divisionConfig.title}</h3></div>
@@ -562,7 +562,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               {/* القائمة الجانبية لوحدة تقييم الأداء */}
               {isPerformance && (
                  <>
-                    <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-yellow-700 border-slate-200 dark:text-yellow-400 dark:border-slate-800`}><TrendingUp className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">وحدة تقييم الأداء</h3></div>
+                    <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-yellow-700 border-slate-200 dark:text-yellow-400 dark:border-slate-800`}><TrendingUp className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">وحدة الجودة وتقييم الأداء المؤسسي</h3></div>
                     <NavItem theme={theme} href="/departments/performance?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home'} />
 {canView('performance_incoming_mail') && <NavItem theme={theme} href="/departments/performance?tab=incoming_mail" icon={<Mail className="w-5 h-5 text-rose-400"/>} label="البريد الوارد" active={currentTab === 'incoming_mail'} />}
                      {canView('performance_outgoing_mail') && <NavItem theme={theme} href="/departments/performance?tab=outgoing_mail" icon={<Send className="w-5 h-5 text-sky-400"/>} label="البريد الصادر" active={currentTab === 'outgoing_mail'} />}

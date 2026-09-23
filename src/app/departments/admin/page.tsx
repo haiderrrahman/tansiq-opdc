@@ -11,7 +11,7 @@ import BroadcastsComponent from '@/components/BroadcastsComponent';
 import { db, storage } from '@/lib/firebase';
 import { collection, addDoc, onSnapshot, query, orderBy, deleteDoc, doc, updateDoc, serverTimestamp, where, arrayUnion } from 'firebase/firestore';
 import { ref, uploadBytes, uploadString, getDownloadURL } from 'firebase/storage';
-import { Cpu, BookOpen, Megaphone, PenTool, Mail, ClipboardList, Plus, X, Search, Clock, FileText, Trash2, Send, Eye, Download, CheckCircle, QrCode, MessageSquare, User } from 'lucide-react';
+import { Cpu, BookOpen, Megaphone, PenTool, Mail, ClipboardList, Plus, X, Search, Clock, FileText, Trash2, Send, Eye, Download, CheckCircle, QrCode, MessageSquare, User, Fingerprint, Archive, Radio } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import jsPDF from 'jspdf';
@@ -149,7 +149,6 @@ function AdminContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const activeTab = searchParams.get('tab') || 'home';
-  const activeUnit = searchParams.get('unit') || null;
 
   const [instructions, setInstructions] = useState<any[]>([]);
   const [circulars, setCirculars] = useState<any[]>([]);
@@ -486,46 +485,43 @@ function AdminContent() {
 
         <div className="bg-slate-50/60 dark:bg-slate-800/60 backdrop-blur-2xl rounded-[2.5rem] border border-slate-300/60 dark:border-slate-600/60 p-6 sm:p-10 shadow-[0_8px_30px_rgb(0,0,0,0.4)] min-h-[60vh] relative z-10 flex flex-col">
             
-            {!activeUnit && activeTab === 'home' && (
+            {activeTab === 'home' && (
                <div className="space-y-8 animate-in fade-in duration-300">
-                  <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 sm:gap-6 justify-center">
-                     <HomeCard id="fingerprint" href={`?unit=fingerprint`} title="وحدة البصمة" icon={<Cpu className="w-10 h-10 sm:w-12 sm:h-12 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />
-                     <HomeCard id="incoming" href={`?unit=incoming`} title="وحدة الوارد" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
-                     <HomeCard id="outgoing" href={`?unit=outgoing`} title="وحدة الصادر" icon={<Send className="w-10 h-10 sm:w-12 sm:h-12 text-cyan-400"/>} bg="bg-cyan-500/20" borderC="border-cyan-500/50" />
-                     <HomeCard id="archiving" href={`?unit=archiving`} title="وحدة الأرشفة" icon={<BookOpen className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />
-                     <HomeCard id="papers" href={`?unit=papers`} title="وحدة الأوراق" icon={<FileText className="w-10 h-10 sm:w-12 sm:h-12 text-purple-400"/>} bg="bg-purple-500/20" borderC="border-purple-500/50" />
+                  <div className="mb-8">
+                      <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700">وحدات الشعبة</h3>
+                      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6 justify-center">
+                     <HomeCard id="unit_fqkm8e" title="وحدة البصمة" icon={<Fingerprint className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />
+                     <HomeCard id="unit_buwc9" title="وحدة الوارد" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />
+                     <HomeCard id="unit_pb05d" title="وحدة الصادر" icon={<Send className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />
+                     <HomeCard id="unit_m8fkuv" title="وحدة الأرشفة" icon={<Archive className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />
+                     <HomeCard id="unit_i720sc" title="وحدة الإبراق" icon={<Radio className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />
+                      </div>
                   </div>
-               </div>
-            )}
-
-            {activeUnit && activeTab === 'home' && (
-               <div className="space-y-8 animate-in fade-in duration-300">
-                  <div className="flex justify-start mb-4">
-                     <button onClick={() => router.push('?')} className="px-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition font-bold text-sm border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300">العودة للوحدات</button>
-                  </div>
-                  <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 sm:gap-6 justify-center">
+                  <div>
+                      <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700 mt-8">الخدمات والعمليات</h3>
+                      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 sm:gap-6 justify-center">
 
                      {canTrackMail && (
-                         <HomeCard id="mail_tracking" href={`?unit=${activeUnit}&tab=mail_tracking`} title="متابعة إنجاز البريد" icon={<Clock className="w-10 h-10 sm:w-12 sm:h-12 text-indigo-400"/>} bg="bg-indigo-500/20" borderC="border-indigo-500/50" />
+                         <HomeCard id="mail_tracking" title="متابعة إنجاز البريد" icon={<Clock className="w-10 h-10 sm:w-12 sm:h-12 text-indigo-400"/>} bg="bg-indigo-500/20" borderC="border-indigo-500/50" />
                      )}
                      {(isDeptManager || canView('admin_incoming_mail')) && (
-                        <HomeCard id="incoming_mail" href={`?unit=${activeUnit}&tab=incoming_mail`} title="البريد الوارد" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
+                        <HomeCard id="incoming_mail" title="البريد الوارد" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
                      )}
                      {(isDeptManager || canView('admin_outgoing_mail')) && (
-                        <HomeCard id="outgoing_mail" href={`?unit=${activeUnit}&tab=outgoing_mail`} title="البريد الصادر" icon={<Send className="w-10 h-10 sm:w-12 sm:h-12 text-cyan-400"/>} bg="bg-cyan-500/20" borderC="border-cyan-500/50" />
+                        <HomeCard id="outgoing_mail" title="البريد الصادر" icon={<Send className="w-10 h-10 sm:w-12 sm:h-12 text-cyan-400"/>} bg="bg-cyan-500/20" borderC="border-cyan-500/50" />
                      )}
                      {(isDeptManager || canView('admin_incoming_mail')) && ( // using incoming mail permission for forwarded mail as before
-                        <HomeCard id="admin_forwarded_mail" href={`?unit=${activeUnit}&tab=admin_forwarded_mail`} title="البريد المحول للإدارة" icon={<Send className="w-10 h-10 sm:w-12 sm:h-12 text-teal-400"/>} bg="bg-teal-500/20" borderC="border-teal-500/50" />
+                        <HomeCard id="admin_forwarded_mail" title="البريد المحول للإدارة" icon={<Send className="w-10 h-10 sm:w-12 sm:h-12 text-teal-400"/>} bg="bg-teal-500/20" borderC="border-teal-500/50" />
                      )}
 
                      {(isDeptManager || canView('admin_instructions')) && (
-                        <HomeCard id="instructions_circulars" href={`?unit=${activeUnit}&tab=instructions_circulars`} title="التعليمات والتعاميم" icon={<BookOpen className="w-10 h-10 sm:w-12 sm:h-12 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />
+                        <HomeCard id="instructions_circulars" title="التعليمات والتعاميم" icon={<BookOpen className="w-10 h-10 sm:w-12 sm:h-12 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />
                      )}
                      {(isDeptManager || canView('admin_forms')) && (
-                        <HomeCard id="forms" href={`?unit=${activeUnit}&tab=forms`} title="ملء المعلومات" icon={<ClipboardList className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />
+                        <HomeCard id="forms" title="ملء المعلومات" icon={<ClipboardList className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />
                      )}
                      {(isDeptManager || canView('admin_stationery')) && (
-                        <HomeCard id="stationery" href={`?unit=${activeUnit}&tab=stationery`} title="احتياجات الشعبة" icon={<PenTool className="w-10 h-10 sm:w-12 sm:h-12 text-purple-400"/>} bg="bg-purple-500/20" borderC="border-purple-500/50" />
+                        <HomeCard id="stationery" title="احتياجات الشعبة" icon={<PenTool className="w-10 h-10 sm:w-12 sm:h-12 text-purple-400"/>} bg="bg-purple-500/20" borderC="border-purple-500/50" />
                      )}
                   </div>
                </div>
@@ -1390,9 +1386,9 @@ function BasicModal({ title, icon, onClose, onSubmit, btnColor, children }: any)
    )
 }
 
-function HomeCard({ id, title, icon, bg, borderC, href }: any) {
+function HomeCard({ id, title, icon, bg, borderC }: any) {
   return (
-    <Link href={href || `/departments/admin?tab=${id}`}>
+    <Link href={`/departments/admin?tab=${id}`}>
       <div className={`group relative ${bg} backdrop-blur-xl p-5 sm:p-6 rounded-[2rem] border ${borderC} shadow-[0_8px_30px_rgb(0,0,0,0.2)] transition-all duration-300 hover:-translate-y-2 hover:shadow-[0_15px_40px_rgba(6,182,212,0.15)] overflow-hidden text-center flex flex-col items-center h-full`}>
          <div className={`absolute top-0 right-0 w-32 h-32 opacity-0 group-hover:opacity-30 rounded-full blur-3xl transition-opacity duration-500 -translate-y-1/2 translate-x-1/2 bg-white dark:bg-slate-900`}></div>
          <div className="relative z-10 flex flex-col items-center space-y-4">
