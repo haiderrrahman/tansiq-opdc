@@ -9,7 +9,7 @@ import { auth, db } from '@/lib/firebase';
 import { signOut, updatePassword, updateProfile } from 'firebase/auth';
 import { doc, onSnapshot, updateDoc, collection, query, orderBy, where, limit } from 'firebase/firestore';
 import Link from 'next/link';
-import { AnimatePresence } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { logActivity } from '@/lib/activityLog';
 import { BRANCH_REPORTS, CATEGORY_TITLES } from '@/lib/branchReports';
 
@@ -133,13 +133,52 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const [showNotifications, setShowNotifications] = useState(false);
   const [viewMailDetails, setViewMailDetails] = useState<any>(null);
   const [readNotifs, setReadNotifs] = useState<string[]>([]);
+  const [historyNotifs, setHistoryNotifs] = useState<any[]>([]);
+  const previousNotifsRef = useRef<any[]>([]);
+  const [toastNotif, setToastNotif] = useState<any | null>(null);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
         const stored = localStorage.getItem('readNotifs');
         if (stored) setReadNotifs(JSON.parse(stored));
+        const storedHistory = localStorage.getItem('notifsHistory');
+        if (storedHistory) setHistoryNotifs(JSON.parse(storedHistory));
     }
   }, []);
+
+  useEffect(() => {
+    if (notifications.length > 0) {
+        setHistoryNotifs(prev => {
+            const map = new globalThis.Map(prev.map(p => [p.id, p]));
+            notifications.forEach(n => map.set(n.id, n));
+            const newHistory = Array.from(map.values()).sort((a: any, b: any) => (b.timestamp || 0) - (a.timestamp || 0)).slice(0, 100);
+            localStorage.setItem('notifsHistory', JSON.stringify(newHistory));
+            return newHistory;
+        });
+    }
+
+    const prevIds = new Set(previousNotifsRef.current.map(n => n.id));
+    const newNotifs = notifications.filter(n => !prevIds.has(n.id) && !readNotifs.includes(n.id));
+    
+    if (previousNotifsRef.current.length > 0 && newNotifs.length > 0) {
+        setToastNotif(newNotifs[0]);
+    }
+    
+    if (notifications.length > 0 || previousNotifsRef.current.length === 0) {
+        previousNotifsRef.current = notifications;
+    }
+  }, [notifications, readNotifs]);
+
+  useEffect(() => {
+      if (toastNotif) {
+          const timer = setTimeout(() => {
+              setToastNotif(null);
+          }, 4000);
+          return () => clearTimeout(timer);
+      }
+  }, [toastNotif]);
+
+  const displayNotifs = historyNotifs.length > 0 ? historyNotifs : notifications;
 
   const markAsRead = (id: string) => {
       setReadNotifs(prev => {
@@ -397,7 +436,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
      return perms[module] === 'view' || perms[module] === 'edit';
   };
 
-  const unreadNotifs = notifications.filter(n => !readNotifs.includes(n.id));
+  const unreadNotifs = displayNotifs.filter(n => !readNotifs.includes(n.id));
 
   return (
     <div className={`flex h-screen font-sans overflow-hidden relative antialiased transition-colors duration-300 print:h-auto print:overflow-visible print:bg-white bg-slate-50 text-slate-800 dark:bg-[#050810] dark:text-slate-200`} dir="rtl">
@@ -663,6 +702,34 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       </div>
 
       <AnimatePresence>
+         {toastNotif && (
+            <motion.div
+               initial={{ y: -100, opacity: 0 }}
+               animate={{ y: 20, opacity: 1 }}
+               exit={{ y: -100, opacity: 0 }}
+               className="fixed top-4 left-1/2 -translate-x-1/2 z-[9999] w-[90%] max-w-sm pointer-events-auto"
+            >
+               <div 
+                  onClick={() => {
+                     setToastNotif(null);
+                     markAsRead(toastNotif.id);
+                     setShowNotifications(true);
+                  }}
+                  className="bg-white/95 backdrop-blur-xl dark:bg-slate-900/95 shadow-2xl rounded-3xl p-4 border border-slate-200 dark:border-slate-700 flex items-start gap-4 cursor-pointer hover:scale-[1.02] transition-transform"
+               >
+                  <div className={`p-2.5 rounded-full flex-shrink-0 ${toastNotif.type === 'mail' ? 'bg-rose-100 text-rose-500 dark:bg-rose-500/20 dark:text-rose-400' : toastNotif.type === 'weekly' ? 'bg-indigo-100 text-indigo-500 dark:bg-indigo-500/20 dark:text-indigo-400' : toastNotif.type === 'broadcast' ? 'bg-amber-100 text-amber-500 dark:bg-amber-500/20 dark:text-amber-400' : 'bg-emerald-100 text-emerald-500 dark:bg-emerald-500/20 dark:text-emerald-400'}`}>
+                      {toastNotif.type === 'mail' ? <Mail className="w-5 h-5"/> : toastNotif.type === 'weekly' ? <FileText className="w-5 h-5"/> : toastNotif.type === 'broadcast' ? <Megaphone className="w-5 h-5"/> : <Bell className="w-5 h-5"/>}
+                  </div>
+                  <div className="flex-1">
+                     <h4 className="font-black text-sm text-slate-800 dark:text-white mb-1">{toastNotif.title}</h4>
+                     <p className="text-xs font-bold text-slate-500 dark:text-slate-400 leading-relaxed line-clamp-2">{toastNotif.message}</p>
+                  </div>
+               </div>
+            </motion.div>
+         )}
+      </AnimatePresence>
+
+      <AnimatePresence>
          {showNotifications && (
             <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95">
                <div className={`w-full max-w-lg max-h-[85vh] rounded-[2.5rem] shadow-2xl overflow-hidden border flex flex-col bg-slate-100/95 backdrop-blur-2xl border-slate-200 dark:bg-[#0a0f1c]/95 dark:border-slate-700`}>
@@ -671,13 +738,13 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                      <button onClick={() => setShowNotifications(false)} className={`p-2 rounded-xl transition-colors hover:bg-rose-500/10 text-slate-500 hover:text-rose-500 dark:hover:bg-slate-800 dark:text-slate-400 dark:hover:text-rose-400`}><X className="h-5 w-5" /></button>
                   </div>
                   <div className="p-5 overflow-y-auto custom-scrollbar flex-1 space-y-3">
-                     {notifications.length === 0 ? (
+                     {displayNotifs.length === 0 ? (
                         <div className="py-12 flex flex-col items-center justify-center gap-4">
                             <div className="w-16 h-16 rounded-full bg-slate-200/50 dark:bg-slate-800/50 flex items-center justify-center"><Bell className="w-8 h-8 text-slate-400" /></div>
                             <p className="font-bold text-slate-500 dark:text-slate-400 text-sm">لا توجد إشعارات حالياً.</p>
                         </div>
                      ) : (
-                         notifications.map((n, idx) => {
+                         displayNotifs.map((n, idx) => {
                              const isRead = readNotifs.includes(n.id);
                              return (
                              <div key={idx} onClick={() => { 
