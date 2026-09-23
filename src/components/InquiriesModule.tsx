@@ -64,7 +64,7 @@ const compressImageAsBase64 = (file: File, maxWidth = 1024, maxHeight = 1024, qu
 };
 
 
-function SmartInput({ name, placeholder, defaultValue, type = 'text', options = [], className, required = false, dir, onSelect }: any) {
+function SmartInput({ name, placeholder, defaultValue, type = 'text', options = [], className, required = false, dir, onSelect, numericOnly, maxLength, ...rest }: any) {
     const [value, setValue] = useState(defaultValue || '');
     const [showSuggestions, setShowSuggestions] = useState(false);
     const [filteredOptions, setFilteredOptions] = useState<string[]>([]);
@@ -99,10 +99,16 @@ function SmartInput({ name, placeholder, defaultValue, type = 'text', options = 
                 className={inputClass}
                 dir={dir}
                 value={value} 
-                onChange={(e) => setValue(e.target.value)} 
+                onChange={(e) => {
+                    let val = e.target.value;
+                    if (numericOnly) val = val.replace(/\D/g, '');
+                    setValue(val);
+                }} 
                 onFocus={() => { if(value.trim().length > 0 && filteredOptions.length > 0) setShowSuggestions(true); }}
                 onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
                 autoComplete="off"
+                maxLength={maxLength}
+                {...rest}
             />
             {showSuggestions && filteredOptions.length > 0 && (
                 <div className="absolute top-full left-0 right-0 mt-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl overflow-hidden max-h-48 overflow-y-auto">
@@ -471,11 +477,12 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                           <option value="بطاقة السكن">بطاقة السكن</option>
                           <option value="اجازة سوق">اجازة سوق</option>
                           <option value="جواز سفر">جواز سفر</option>
+                          <option value="هوية الناخب">هوية الناخب</option>
                           <option value="أخرى">أخرى</option>
                        </select>
-                       <SmartInput name="visitorId" defaultValue={editInquiry.visitorId || ''} placeholder="رقم الهوية (اختياري)" className="flex-1 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" options={Array.from(new Set(inquiries.map(i => i.visitorId)))} />
+                       <SmartInput name="visitorId" numericOnly defaultValue={editInquiry.visitorId || ''} placeholder="رقم الهوية (اختياري)" className="flex-1 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" options={Array.from(new Set(inquiries.map(i => i.visitorId)))} />
                    </div>
-                   <SmartInput name="visitorPhone" required type="tel" defaultValue={editInquiry.visitorPhone} placeholder="رقم الهاتف" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" dir="ltr" options={Array.from(new Set(inquiries.map(i => i.visitorPhone)))} />
+                   <SmartInput name="visitorPhone" required numericOnly maxLength={11} minLength={11} type="tel" defaultValue={editInquiry.visitorPhone} placeholder="رقم الهاتف" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" dir="ltr" options={Array.from(new Set(inquiries.map(i => i.visitorPhone)))} />
                    <select name="destination" required defaultValue={editInquiry.destination} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 cursor-pointer">
                       <option value="هيأة الشؤون القانونية">هيأة الشؤون القانونية</option>
                       <option value="هيأة الشؤون المالية">هيأة الشؤون المالية</option>
@@ -794,15 +801,16 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
                                 <option value="بطاقة السكن">بطاقة السكن</option>
                                 <option value="اجازة سوق">اجازة سوق</option>
                                 <option value="جواز سفر">جواز سفر</option>
+                                <option value="هوية الناخب">هوية الناخب</option>
                                 <option value="أخرى">أخرى</option>
                             </select>
-                            <SmartInput name="visitorId" required defaultValue={inquiryAutofill?.visitorId || ''} placeholder="رقم الهوية" className="flex-1 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" options={Array.from(new Set(inquiries.map(i => i.visitorId)))} />
+                            <SmartInput name="visitorId" numericOnly required defaultValue={inquiryAutofill?.visitorId || ''} placeholder="رقم الهوية" className="flex-1 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" options={Array.from(new Set(inquiries.map(i => i.visitorId)))} />
                         </div>
                         <div className="w-full mb-4">
                             <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">صورة الهوية (اختياري)</label>
                             <input type="file" name="visitorIdImage" accept="image/*" className="w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-bold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 dark:file:bg-indigo-900/30 dark:file:text-indigo-400" />
                         </div>
-                        <SmartInput name="visitorPhone" defaultValue={inquiryAutofill?.visitorPhone || ''} required type="tel" placeholder="رقم الهاتف" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" dir="ltr" options={Array.from(new Set(inquiries.map(i => i.visitorPhone)))} />
+                        <SmartInput name="visitorPhone" defaultValue={inquiryAutofill?.visitorPhone || ''} numericOnly maxLength={11} minLength={11} required type="tel" placeholder="رقم الهاتف" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" dir="ltr" options={Array.from(new Set(inquiries.map(i => i.visitorPhone)))} />
                         <select name="destination" required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4">
                             <option value="">اختر الجهة المقصودة...</option>
                             <option value="هيأة الشؤون القانونية">هيأة الشؤون القانونية</option>
