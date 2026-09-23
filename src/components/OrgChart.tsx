@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { db } from '@/lib/firebase';
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { motion, AnimatePresence } from 'motion/react';
-import { Building, GitBranch, Users, ChevronDown, ChevronUp, Plus, Edit, Trash2, Save, X, Download } from 'lucide-react';
+import { Building, GitBranch, Users, ChevronDown, ChevronUp, Plus, Edit, Trash2, Save, X, Download, Truck, Car, Monitor, Target, MapPin, Package, Award } from 'lucide-react';
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
 import { globalShowConfirm } from '@/components/UIProvider';
@@ -153,6 +153,25 @@ function addChildToTree(tree: OrgNode, parentId: string, child: OrgNode): OrgNod
   return tree;
 }
 
+function getDynamicIcon(node: OrgNode) {
+  const label = node.label || '';
+  if (node.type === 'department') return <Building className="w-6 h-6 mb-2 opacity-80" />;
+  
+  if (node.type === 'branch' || node.type === 'independent_unit') {
+    if (label.includes('حاسبة') || label.includes('إدارة') || label.includes('ادارة')) return <Monitor className="w-5 h-5 mb-2 opacity-80" />;
+    if (label.includes('مركزية')) return <Target className="w-5 h-5 mb-2 opacity-80" />;
+    if (label.includes('حوضيات')) return <Truck className="w-5 h-5 mb-2 opacity-80" />;
+    if (label.includes('نقل')) return <Car className="w-5 h-5 mb-2 opacity-80" />;
+    if (label.includes('فرات') || label.includes('غربية') || label.includes('جنوبية')) return <MapPin className="w-5 h-5 mb-2 opacity-80" />;
+    if (label.includes('لوجستية')) return <Package className="w-5 h-5 mb-2 opacity-80" />;
+    if (label.includes('جودة')) return <Award className="w-5 h-5 mb-2 opacity-80" />;
+    if (node.type === 'independent_unit') return <Users className="w-5 h-5 mb-2 opacity-80" />;
+    return <GitBranch className="w-5 h-5 mb-2 opacity-80" />;
+  }
+  
+  return <Users className="w-4 h-4 mb-2 opacity-80" />;
+}
+
 function OrgNodeComponent({ 
   node, 
   defaultOpen = false, 
@@ -195,10 +214,7 @@ function OrgNodeComponent({
           `}
           onClick={() => hasChildren && setIsOpen(!isOpen)}
         >
-          {node.type === 'department' && <Building className="w-6 h-6 mb-2 opacity-80" />}
-          {node.type === 'branch' && <GitBranch className="w-5 h-5 mb-2 opacity-80" />}
-          {node.type === 'independent_unit' && <Users className="w-5 h-5 mb-2 opacity-80" />}
-          {node.type === 'unit' && <Users className="w-4 h-4 mb-2 opacity-80" />}
+          {getDynamicIcon(node)}
           <span className={`font-bold leading-tight ${node.type === 'department' ? 'text-lg' : 'text-sm'}`}>
             {node.label}
           </span>
