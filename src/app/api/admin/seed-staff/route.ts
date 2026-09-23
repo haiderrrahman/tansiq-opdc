@@ -4,8 +4,9 @@ import { STAFF_DATA } from '@/lib/staffData';
 
 export const runtime = 'nodejs';
 
-function normalizeUsername(username: string) {
-  return String(username || '').trim().toLowerCase().replace(/[^a-z0-9_.]/g, '');
+function getFirstTwoWords(name: string) {
+  if (!name) return '';
+  return name.trim().split(/\s+/).slice(0, 2).join(' ');
 }
 
 export async function POST(req: NextRequest) {
@@ -27,19 +28,53 @@ export async function POST(req: NextRequest) {
     let updatedCount = 0;
     let errors: any[] = [];
 
+    // Fetch all existing users to match by name
+    const allUsersSnap = await adminDb.collection('users_login').get();
+    const existingUsers = allUsersSnap.docs.map(doc => ({ uid: doc.id, ...doc.data() }));
+
     for (const staff of STAFF_DATA) {
       const email = `${staff.id}@opdc.local`;
       const password = `${staff.id}12345`; // Default password
 
       try {
-        let userRecord;
-        try {
-          userRecord = await adminAuth.getUserByEmail(email);
+        const staffFirstTwo = getFirstTwoWords(staff.name);
+        
+        // Find existing user by matching first two names
+        let matchedUser = existingUsers.find((u: any) => getFirstTwoWords(u.name) === staffFirstTwo);
+        
+        // Fallback to email/username if name didn't match
+        if (!matchedUser) {
+          matchedUser = existingUsers.find((u: any) => u.username === staff.id || u.email === email);
+        }
+
+        if (matchedUser) {
           // Update existing
-          await adminAuth.updateUser(userRecord.uid, {
+          // Only update name and missing fields, keep their role and previous input
+          await adminAuth.updateUser(matchedUser.uid, {
             displayName: staff.name,
           });
           
+          await adminDb.collection('users_login').doc(matchedUser.uid).set({
+            name: staff.name, // Update to full name
+            department: matchedUser.department || staff.department || '',
+            unit: matchedUser.unit || staff.unit || '',
+            jobTitle: matchedUser.jobTitle || staff.jobTitle || '',
+            education: matchedUser.education || staff.education || '',
+            // We intentionally do not overwrite their `role` to preserve previous input unless it's missing
+            role: matchedUser.role || staff.role,
+            updatedAt: new Date().toISOString(),
+          }, { merge: true });
+          
+          updatedCount++;
+        } else {
+          // Create new
+          const userRecord = await adminAuth.createUser({
+            email,
+            password,
+            displayName: staff.name,
+            disabled: false,
+          });
+
           await adminDb.collection('users_login').doc(userRecord.uid).set({
             name: staff.name,
             username: staff.id,
@@ -48,37 +83,21 @@ export async function POST(req: NextRequest) {
             unit: staff.unit,
             jobTitle: staff.jobTitle,
             education: staff.education,
-            updatedAt: new Date().toISOString(),
-          }, { merge: true });
-          
-          updatedCount++;
-        } catch (e: any) {
-          if (e.code === 'auth/user-not-found') {
-            // Create new
-            userRecord = await adminAuth.createUser({
-              email,
-              password,
-              displayName: staff.name,
-              disabled: false,
-            });
+            isActive: true,
+            email,
+            createdAt: new Date().toISOString(),
+          });
 
-            await adminDb.collection('users_login').doc(userRecord.uid).set({
-              name: staff.name,
-              username: staff.id,
-              role: staff.role,
-              department: staff.department,
-              unit: staff.unit,
-              jobTitle: staff.jobTitle,
-              education: staff.education,
-              isActive: true,
-              email,
-              createdAt: new Date().toISOString(),
-            });
+          // Add to local array so subsequent matching in same batch works
+          existingUsers.push({
+            uid: userRecord.uid,
+            name: staff.name,
+            username: staff.id,
+            email,
+            role: staff.role,
+          });
 
-            createdCount++;
-          } else {
-            throw e;
-          }
+          createdCount++;
         }
       } catch (err: any) {
         errors.push({ id: staff.id, error: err.message });
