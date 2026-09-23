@@ -24,6 +24,7 @@ function TankersContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const activeTab = searchParams.get('tab') || 'home'; // تم تغيير التبويب الافتراضي إلى home
+  const activeUnit = searchParams.get('unit') || null;
   const theme = 'rose';
 
   const dbUser = profile || user || {};
@@ -109,19 +110,33 @@ function TankersContent() {
             <div className="bg-slate-50/60 dark:bg-slate-800/60 backdrop-blur-2xl rounded-[2.5rem] border border-slate-300/60 dark:border-slate-600/60 p-6 sm:p-10 shadow-[0_8px_30px_rgb(0,0,0,0.4)] min-h-[60vh] relative z-10 flex flex-col">
 
             {/* التبويب الرئيسي: البطاقات والأيقونات */}
-            {activeTab === 'home' && (
+            {!activeUnit && activeTab === 'home' && (
                <div className="space-y-8 animate-in fade-in duration-300">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 justify-center">
+                     <HomeCard id="tankers_baghdad" href={`?unit=tankers_baghdad`} title="وحدة متابعة الحوضيات / بغداد وواسط" icon={<Truck className="w-12 h-12 sm:w-14 sm:h-14 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
+                     <HomeCard id="tankers_middle" href={`?unit=tankers_middle`} title="وحدة متابعة الحوضيات / الفرات الاوسط" icon={<Truck className="w-12 h-12 sm:w-14 sm:h-14 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />
+                     <HomeCard id="tankers_prevention" href={`?unit=tankers_prevention`} title="وحدة متابعة المنع الخاصة بالحوضيات" icon={<AlertTriangle className="w-12 h-12 sm:w-14 sm:h-14 text-amber-400"/>} bg="bg-amber-500/20" borderC="border-amber-500/50" />
+                     <HomeCard id="reliability" href={`?unit=reliability`} title="وحدة الاعتمادية" icon={<ShieldCheck className="w-12 h-12 sm:w-14 sm:h-14 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />
+                  </div>
+               </div>
+            )}
+
+            {activeUnit && activeTab === 'home' && (
+               <div className="space-y-8 animate-in fade-in duration-300">
+                  <div className="flex justify-start mb-4">
+                     <button onClick={() => router.push('?')} className="px-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition font-bold text-sm border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300">العودة للوحدات</button>
+                  </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 justify-center">
                      {/* المجلد الرئيسي لنظام الحوضيات */}
                      {(canViewTab('tankers_chat') || canViewTab('tankers_corrections')) && (
-                        <HomeCard id="tankers_system_folder" title="نظام متابعة الحوضيات" desc="المشرفين، الطلبات، ورابط النظام" icon={<Truck className="w-12 h-12 sm:w-14 sm:h-14 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
+                        <HomeCard id="tankers_system_folder" href={`?unit=${activeUnit}&tab=tankers_system_folder`} title="نظام متابعة الحوضيات" desc="المشرفين، الطلبات، ورابط النظام" icon={<Truck className="w-12 h-12 sm:w-14 sm:h-14 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
                      )}
 
-                     {canViewTab('tankers_incoming_mail') && <HomeCard id="incoming_mail" title="البريد الوارد" desc="البريد المحول للشعبة" icon={<Mail className="w-12 h-12 sm:w-14 sm:h-14 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />}
-                     {canViewTab('tankers_outgoing_mail') && <HomeCard id="outgoing_mail" title="البريد الصادر" desc="إنشاء بريد صادر جديد" icon={<Send className="w-12 h-12 sm:w-14 sm:h-14 text-sky-400"/>} bg="bg-sky-500/20" borderC="border-sky-500/50" />}
-                     {canViewTab('tankers_stationery') && <HomeCard id="stationery" title="احتياجات الشعبة" desc="قرطاسية وأثاث وحاسبات" icon={<PenTool className="w-12 h-12 sm:w-14 sm:h-14 text-purple-400"/>} bg="bg-purple-500/20" borderC="border-purple-500/50" />}
-                     {canViewTab('tankers_forms') && <HomeCard id="forms" title="ملء المعلومات" desc="استمارات ونماذج الشعبة" icon={<ClipboardList className="w-12 h-12 sm:w-14 sm:h-14 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />}
-                     {canViewTab('tankers_instructions_circulars') && <HomeCard id="instructions_circulars" title="التعليمات والتعاميم" desc="استعراض التعليمات الإدارية" icon={<BookOpen className="w-12 h-12 sm:w-14 sm:h-14 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />}
+                     {canViewTab('tankers_incoming_mail') && <HomeCard id="incoming_mail" href={`?unit=${activeUnit}&tab=incoming_mail`} title="البريد الوارد" desc="البريد المحول للشعبة" icon={<Mail className="w-12 h-12 sm:w-14 sm:h-14 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />}
+                     {canViewTab('tankers_outgoing_mail') && <HomeCard id="outgoing_mail" href={`?unit=${activeUnit}&tab=outgoing_mail`} title="البريد الصادر" desc="إنشاء بريد صادر جديد" icon={<Send className="w-12 h-12 sm:w-14 sm:h-14 text-sky-400"/>} bg="bg-sky-500/20" borderC="border-sky-500/50" />}
+                     {canViewTab('tankers_stationery') && <HomeCard id="stationery" href={`?unit=${activeUnit}&tab=stationery`} title="احتياجات الشعبة" desc="قرطاسية وأثاث وحاسبات" icon={<PenTool className="w-12 h-12 sm:w-14 sm:h-14 text-purple-400"/>} bg="bg-purple-500/20" borderC="border-purple-500/50" />}
+                     {canViewTab('tankers_forms') && <HomeCard id="forms" href={`?unit=${activeUnit}&tab=forms`} title="ملء المعلومات" desc="استمارات ونماذج الشعبة" icon={<ClipboardList className="w-12 h-12 sm:w-14 sm:h-14 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />}
+                     {canViewTab('tankers_instructions_circulars') && <HomeCard id="instructions_circulars" href={`?unit=${activeUnit}&tab=instructions_circulars`} title="التعليمات والتعاميم" desc="استعراض التعليمات الإدارية" icon={<BookOpen className="w-12 h-12 sm:w-14 sm:h-14 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />}
                   </div>
                </div>
             )}
@@ -292,9 +307,9 @@ function TankersContent() {
 }
 
 // مكون البطاقة المصغرة لضمان توحيد التصميم
-function HomeCard({ id, title, icon, bg, borderC, badge, badgeColor, desc }: any) {
+function HomeCard({ id, title, icon, bg, borderC, badge, badgeColor, desc, href }: any) {
   return (
-    <Link href={`?tab=${id}`} className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50`}>
+    <Link href={href || `?tab=${id}`} className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50`}>
         <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 ${bg} ${borderC} dark:bg-[#0a0f1c]/80 dark:border-slate-700`}>
            {icon}
         </div>
