@@ -796,7 +796,7 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
                                 <option value="جواز سفر">جواز سفر</option>
                                 <option value="أخرى">أخرى</option>
                             </select>
-                            <SmartInput name="visitorId" defaultValue={inquiryAutofill?.visitorId || ''} placeholder="رقم الهوية (اختياري)" className="flex-1 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" options={Array.from(new Set(inquiries.map(i => i.visitorId)))} />
+                            <SmartInput name="visitorId" required defaultValue={inquiryAutofill?.visitorId || ''} placeholder="رقم الهوية" className="flex-1 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" options={Array.from(new Set(inquiries.map(i => i.visitorId)))} />
                         </div>
                         <div className="w-full mb-4">
                             <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">صورة الهوية (اختياري)</label>
@@ -822,6 +822,7 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
                         </select>
                         <SmartInput name="detailedDestination" placeholder="الجهة التفصيلية (قسم / شعبة / وحدة)" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" options={Array.from(new Set(inquiries.map(i => i.detailedDestination)))} />
                         <textarea name="purpose" placeholder="الغرض من المراجعة" className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none mb-4" rows={3}></textarea>
+                        <textarea name="notes" placeholder="ملاحظات (اختياري)" className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none mb-4" rows={2}></textarea>
                     </div>
                     {isUploadingInquiry && <div className="text-center mt-2 text-indigo-500 font-bold text-sm animate-pulse">جاري الحفظ والرفع...</div>}
                     </BasicModal>
