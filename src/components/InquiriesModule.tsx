@@ -452,7 +452,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
             {/* Hidden Print Container */}
             <div id="print-table-container" className="hidden fixed top-0 left-0 w-[1200px] z-[-50] bg-white text-black p-8" dir="rtl" style={{ fontFamily: "Arial, sans-serif" }}>
                 <div className="flex justify-between items-start mb-10 pb-4 border-b-2 border-black">
-                    <div className="text-right flex flex-col items-end w-1/3">
+                    <div className="text-right flex flex-col items-start w-1/3">
                         <img src="/logo.png" alt="OPDC Logo" className="w-20 h-20 mb-2" />
                         <h2 className="text-lg font-bold text-emerald-800">شركة توزيع المنتجات النفطية</h2>
                         <h3 className="text-lg font-bold text-emerald-800 mt-1">قسم التنسيق والمتابعة المركزي</h3>
