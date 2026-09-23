@@ -456,19 +456,19 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                         <img src="/logo.png" alt="OPDC Logo" className="w-20 h-20 mb-2" />
                         <h2 className="text-lg font-bold text-emerald-800">شركة توزيع المنتجات النفطية</h2>
                         <h3 className="text-lg font-bold text-emerald-800 mt-1">قسم التنسيق والمتابعة المركزي</h3>
+                        <h3 className="text-xl font-bold mt-6">الى / السيد مدير القسم المحترم</h3>
                     </div>
                     
-                    <div className="text-center flex flex-col items-center w-1/3 pt-2">
+                    <div className="text-center flex flex-col items-center w-1/3">
                         <h2 className="text-xl font-bold">جمهورية العراق | وزارة النفط</h2>
                         <h2 className="text-md font-bold mt-1" dir="ltr">Republic of Iraq | Ministry of oil</h2>
                         
-                        <h3 className="text-xl font-bold mt-8">الى / السيد مدير القسم المحترم</h3>
-                        <h3 className="text-xl font-bold mt-2 underline">
+                        <h3 className="text-xl font-bold mt-12 underline">
                             م/ متابعة سجل الاستعلامات بتاريخ {filterType === 'daily' ? new Date().toLocaleDateString('ar-IQ') : filterType === 'all' ? 'جميع السجلات' : `${startDate} الى ${endDate}`}
                         </h3>
                     </div>
 
-                    <div className="text-left flex flex-col items-start w-1/3 pt-2 pl-4">
+                    <div className="text-left flex flex-col items-start w-1/3 pl-4">
                         {/* Empty left side */}
                     </div>
                 </div>
