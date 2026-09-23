@@ -320,6 +320,21 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                     <button onClick={exportToPDF} disabled={isExporting} className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-emerald-500/30 disabled:opacity-50"><Download className="w-4 h-4"/> {isExporting ? 'جاري التصدير...' : 'تصدير PDF'}</button>
                 </div>
             </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center">
+                    <span className="text-sm font-bold text-slate-500 mb-1">عدد المراجعين</span>
+                    <span className="text-3xl font-black text-indigo-600 dark:text-indigo-400">{filteredInquiries.length}</span>
+                </div>
+                <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center">
+                    <span className="text-sm font-bold text-slate-500 mb-1">الاجراءات المنجزة</span>
+                    <span className="text-3xl font-black text-emerald-600 dark:text-emerald-400">{filteredInquiries.filter(i => i.actionTaken === 'نعم').length}</span>
+                </div>
+                <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center">
+                    <span className="text-sm font-bold text-slate-500 mb-1">الاجراءات الغير منجزة</span>
+                    <span className="text-3xl font-black text-rose-600 dark:text-rose-400">{filteredInquiries.filter(i => i.actionTaken === 'لا').length}</span>
+                </div>
+            </div>
             
             <div className="flex flex-col xl:flex-row gap-4 mb-4">
                 <div className="flex flex-wrap gap-2 bg-white/60 dark:bg-[#0a0f1c]/60 p-3 rounded-2xl border border-slate-200 dark:border-slate-700 flex-1">
@@ -404,7 +419,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                             </td>
                             <td className="block lg:table-cell p-3 lg:p-4 border-b border-slate-100 dark:border-slate-800 lg:border-none">
                                 <span className="lg:hidden font-black text-indigo-500 block mb-2">الإجراء:</span>
-                                <span className={`px-2 py-1 rounded-md text-[10px] ${m.actionTaken === 'نعم' ? 'bg-emerald-500/20 text-emerald-500' : 'bg-rose-500/20 text-rose-500'}`}>{m.actionTaken}</span>
+                                <span className={`px-2 py-1 rounded-md text-[10px] ${m.actionTaken === 'نعم' ? 'bg-emerald-500/20 text-emerald-500' : 'bg-rose-500/20 text-rose-500'}`}>{m.actionTaken === 'نعم' ? 'منجز' : m.actionTaken === 'لا' ? 'غير منجز' : m.actionTaken}</span>
                                 {m.actionTaken === 'نعم' && m.actionTakenBy && (
                                     <div className="text-[10px] text-slate-500 mt-2 lg:mt-1 font-bold">بواسطة: {resolveUserName(m.actionTakenBy)}</div>
                                 )}
@@ -438,7 +453,9 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
             <div id="print-table-container" className="hidden fixed top-0 left-0 w-[1200px] z-[-50] bg-white text-black p-8" dir="rtl" style={{ fontFamily: "Arial, sans-serif" }}>
                 <div className="flex justify-between items-start mb-10 pb-4 border-b-2 border-black">
                     <div className="text-right flex flex-col items-end w-1/3">
-                        {/* Empty right side in layout (RTL) */}
+                        <img src="/logo.png" alt="OPDC Logo" className="w-20 h-20 mb-2" />
+                        <h2 className="text-lg font-bold text-emerald-800">شركة توزيع المنتجات النفطية</h2>
+                        <h3 className="text-lg font-bold text-emerald-800 mt-1">قسم التنسيق والمتابعة المركزي</h3>
                     </div>
                     
                     <div className="text-center flex flex-col items-center w-1/3 pt-2">
@@ -452,9 +469,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                     </div>
 
                     <div className="text-left flex flex-col items-start w-1/3 pt-2 pl-4">
-                        <img src="/logo.png" alt="OPDC Logo" className="w-20 h-20 mb-2" />
-                        <h2 className="text-lg font-bold text-emerald-800">شركة توزيع المنتجات النفطية</h2>
-                        <h3 className="text-lg font-bold text-emerald-800 mt-1">قسم التنسيق والمتابعة المركزي</h3>
+                        {/* Empty left side */}
                     </div>
                 </div>
                 <table className="w-full text-right text-base border-collapse border border-black">
