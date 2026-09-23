@@ -417,17 +417,27 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
 
             {/* Hidden Print Container */}
             <div id="print-table-container" className="hidden fixed top-0 left-0 w-[1200px] z-[-50] bg-white text-black p-8" dir="rtl" style={{ fontFamily: "Arial, sans-serif" }}>
-                <div className="text-center mb-6 border-b-2 border-black pb-4">
-                    <h2 className="text-xl font-bold mb-1">وزارة النفط / شركة توزيع المنتجات النفطية</h2>
-                    <h3 className="text-lg font-bold mb-1">قسم التنسيق والمتابعة المركزي</h3>
-                    <h3 className="text-lg font-bold mb-1">سجل بالمراجعين في الاستعلامات</h3>
-                    <p className="text-md font-bold mt-2">
-                        تاريخ ({new Date().toLocaleDateString('ar-IQ')})
-                    </p>
-                    <p className="text-md font-bold mt-1">
-                        للفترة: {filterType === 'all' ? 'جميع السجلات' : filterType === 'daily' ? 'سجلات اليوم' : filterType === 'weekly' ? 'سجلات الأسبوع' : filterType === 'monthly' ? 'سجلات الشهر' : `من ${startDate} إلى ${endDate}`}
-                        {statusFilter === 'نعم' ? ' (تم الإجراء)' : statusFilter === 'لا' ? ' (لم يتم الإجراء)' : ''}
-                    </p>
+                <div className="flex justify-between items-start mb-10 pb-4 border-b-2 border-black">
+                    <div className="text-right flex flex-col items-end w-1/3">
+                        <img src="/logo.png" alt="OPDC Logo" className="w-20 h-20 mb-2" />
+                        <h2 className="text-lg font-bold text-emerald-800">شركة توزيع المنتجات النفطية</h2>
+                        <h3 className="text-lg font-bold text-emerald-800 mt-1">قسم التنسيق والمتابعة المركزي</h3>
+                    </div>
+                    
+                    <div className="text-center flex flex-col items-center w-1/3 pt-2">
+                        <h2 className="text-xl font-bold">جمهورية العراق | وزارة النفط</h2>
+                        <h2 className="text-md font-bold mt-1" dir="ltr">Republic of Iraq | Ministry of oil</h2>
+                        
+                        <h3 className="text-xl font-bold mt-8">الى / السيد مدير القسم المحترم</h3>
+                        <h3 className="text-xl font-bold mt-2 underline">
+                            م/ متابعة سجل الاستعلامات بتاريخ {filterType === 'daily' ? new Date().toLocaleDateString('ar-IQ') : filterType === 'all' ? 'جميع السجلات' : `${startDate} الى ${endDate}`}
+                        </h3>
+                    </div>
+
+                    <div className="text-left flex flex-col items-start w-1/3 pt-2 pl-4">
+                        <div className="w-20 h-20 rounded-full border-[3px] border-black flex items-center justify-center font-black text-4xl mb-1 tracking-tighter">ISO</div>
+                        <div className="text-[10px] font-bold tracking-widest text-gray-700" dir="ltr">INTEGRATED MANAGEMENT SYSTEM</div>
+                    </div>
                 </div>
                 <table className="w-full text-right text-sm border-collapse border border-black">
                     <thead className="bg-gray-100">
@@ -464,6 +474,18 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                         ))}
                     </tbody>
                 </table>
+
+                <div className="mt-12 text-center font-bold">
+                    <h3 className="text-xl">للتفضل بالاطلاع .... مع وافر الاحترام.</h3>
+                </div>
+                <div className="mt-8 flex justify-end w-full pl-20">
+                    <div className="text-center font-bold text-lg" style={{ minWidth: '150px' }}>
+                        <p className="mb-10 text-xl">اسم المدخل</p>
+                        <p className="mb-4">{displayFullName}</p>
+                        <p className="mb-4 text-xl">التاريخ</p>
+                        <p dir="ltr">{new Date().toLocaleDateString('ar-IQ')}</p>
+                    </div>
+                </div>
             </div>
 
             {editInquiry && (
@@ -483,7 +505,8 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                        <SmartInput name="visitorId" numericOnly defaultValue={editInquiry.visitorId || ''} placeholder="رقم الهوية (اختياري)" className="flex-1 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" options={Array.from(new Set(inquiries.map(i => i.visitorId)))} />
                    </div>
                    <SmartInput name="visitorPhone" required numericOnly maxLength={11} minLength={11} type="tel" defaultValue={editInquiry.visitorPhone} placeholder="رقم الهاتف" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" dir="ltr" options={Array.from(new Set(inquiries.map(i => i.visitorPhone)))} />
-                   <select name="destination" required defaultValue={editInquiry.destination} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 cursor-pointer">
+                   <select name="destination" required defaultValue={editInquiry.destination || ''} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 cursor-pointer">
+                      <option value="" disabled>اختر الجهة المقصودة...</option>
                       <option value="هيأة الشؤون القانونية">هيأة الشؤون القانونية</option>
                       <option value="هيأة الشؤون المالية">هيأة الشؤون المالية</option>
                       <option value="هيأة التجهيز">هيأة التجهيز</option>
@@ -811,8 +834,8 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
                             <input type="file" name="visitorIdImage" accept="image/*" className="w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-bold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 dark:file:bg-indigo-900/30 dark:file:text-indigo-400" />
                         </div>
                         <SmartInput name="visitorPhone" defaultValue={inquiryAutofill?.visitorPhone || ''} numericOnly maxLength={11} minLength={11} required type="tel" placeholder="رقم الهاتف" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" dir="ltr" options={Array.from(new Set(inquiries.map(i => i.visitorPhone)))} />
-                        <select name="destination" required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4">
-                            <option value="">اختر الجهة المقصودة...</option>
+                        <select name="destination" required defaultValue={inquiryAutofill?.destination || ''} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4">
+                            <option value="" disabled>اختر الجهة المقصودة...</option>
                             <option value="هيأة الشؤون القانونية">هيأة الشؤون القانونية</option>
                             <option value="هيأة الشؤون المالية">هيأة الشؤون المالية</option>
                             <option value="هيأة التجهيز">هيأة التجهيز</option>
