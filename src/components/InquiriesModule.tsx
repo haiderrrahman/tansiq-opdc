@@ -496,11 +496,15 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                 <div className="mt-12 text-center font-bold">
                     <h3 className="text-xl">للتفضل بالاطلاع .... مع وافر الاحترام.</h3>
                 </div>
-                <div className="mt-10 flex justify-end w-full pl-20">
-                    <div className="text-center font-bold text-xl" style={{ minWidth: '150px' }}>
-                        <p className="mb-6">{displayFullName}</p>
-                        <p dir="ltr">{new Date().toLocaleDateString('ar-IQ')}</p>
-                    </div>
+                <div className="mt-10 flex justify-end gap-20 flex-wrap w-full pl-20">
+                    {(Array.from(new Set(filteredInquiries.map(m => resolveUserName(m.createdBy)).filter(Boolean))).length > 0 
+                        ? Array.from(new Set(filteredInquiries.map(m => resolveUserName(m.createdBy)).filter(Boolean))) 
+                        : [displayFullName]).map((creatorName, idx) => (
+                        <div key={idx} className="text-center font-bold text-xl" style={{ minWidth: '150px' }}>
+                            <p className="mb-6">{creatorName}</p>
+                            <p dir="ltr">{new Date().toLocaleDateString('ar-IQ')}</p>
+                        </div>
+                    ))}
                 </div>
             </div>
 
