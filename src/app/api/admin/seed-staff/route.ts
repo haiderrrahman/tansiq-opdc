@@ -30,7 +30,7 @@ export async function POST(req: NextRequest) {
 
     // Fetch all existing users to match by name
     const allUsersSnap = await adminDb.collection('users_login').get();
-    const existingUsers = allUsersSnap.docs.map(doc => ({ uid: doc.id, ...doc.data() }));
+    const existingUsers: any[] = allUsersSnap.docs.map(doc => ({ uid: doc.id, ...doc.data() }));
 
     for (const staff of STAFF_DATA) {
       const email = `${staff.id}@opdc.local`;
@@ -40,7 +40,7 @@ export async function POST(req: NextRequest) {
         const staffFirstTwo = getFirstTwoWords(staff.name);
         
         // Find existing user by matching first two names
-        let matchedUser = existingUsers.find((u: any) => getFirstTwoWords(u.name) === staffFirstTwo);
+        let matchedUser: any = existingUsers.find((u: any) => getFirstTwoWords(u.name) === staffFirstTwo);
         
         // Fallback to email/username if name didn't match
         if (!matchedUser) {
