@@ -128,13 +128,12 @@ function SmartInput({ name, placeholder, defaultValue, type = 'text', options = 
 
 
 
-function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolveUserName }: { inquiries: any[], onAdd: () => void, onDelete: (id: string) => void, displayFullName: string, resolveUserName: (s: string) => string }) {
+function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolveUserName, viewQR, setViewQR }: { inquiries: any[], onAdd: () => void, onDelete: (id: string) => void, displayFullName: string, resolveUserName: (s: string) => string, viewQR?: any, setViewQR?: any }) {
     const [filterType, setFilterType] = useState<'all' | 'daily' | 'weekly' | 'monthly' | 'custom'>('all');
     const [statusFilter, setStatusFilter] = useState<'all' | 'نعم' | 'لا'>('all');
     const [startDate, setStartDate] = useState('');
     const [endDate, setEndDate] = useState('');
     const [isExporting, setIsExporting] = useState(false);
-    const [viewQR, setViewQR] = useState<any>(null);
     const [viewNotes, setViewNotes] = useState<any>(null);
     const [replyText, setReplyText] = useState('');
     const [editInquiry, setEditInquiry] = useState<any>(null);
@@ -690,6 +689,7 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
     const [showInquiryForm, setShowInquiryForm] = useState(false);
     const [inquiryAutofill, setInquiryAutofill] = useState<any>(null);
     const [isUploadingInquiry, setIsUploadingInquiry] = useState(false);
+    const [viewQR, setViewQR] = useState<any>(null);
 
     useEffect(() => {
         const unsub = onSnapshot(query(collection(db, 'admin_inquiries'), orderBy('timestamp', 'desc')), (s) => setInquiries(s.docs.map(d => ({ id: d.id, ...d.data() }))), (err) => console.warn("Firebase Warning:", err.message));
@@ -778,6 +778,8 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
                 onDelete={(id: string) => handleDelete('admin_inquiries', id)} 
                 displayFullName={displayFullName}
                 resolveUserName={resolveUserName}
+                viewQR={viewQR}
+                setViewQR={setViewQR}
             />
             <AnimatePresence>
                 {showInquiryForm && (
