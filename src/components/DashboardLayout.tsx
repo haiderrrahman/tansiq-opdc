@@ -240,16 +240,18 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             const dayOfMonth = today.getDate();
             const currentWeek = Math.ceil(today.getDate() / 7);
 
-            const reportBranches = [
-                'المتابعة المركزية',
-                'متابعة الغربية وكركوك',
-                'شعبة متابعة الفرات الاوسط',
-                'شعبة متابعة الجنوبية وواسط'
+            const reportBranchesWithPerms = [
+                { dept: 'المتابعة المركزية', perm: 'central_positions' },
+                { dept: 'متابعة الغربية وكركوك', perm: 'western_positions' },
+                { dept: 'شعبة متابعة الفرات الاوسط', perm: 'middle_euphrates_positions' },
+                { dept: 'شعبة متابعة الجنوبية وواسط', perm: 'southern_positions' }
             ];
 
+            const perms = dbUserData?.permissions || profile?.permissions || {};
+
             if (dayOfWeek === 3 || dayOfWeek === 4) { // Wednesday or Thursday
-                userDepts.forEach(dept => {
-                    if (reportBranches.includes(dept)) {
+                reportBranchesWithPerms.forEach(({ dept, perm }) => {
+                    if (currentRole === 'admin' || perms[perm]) {
                         notifs.push({
                             id: `weekly_${dept}_${today.getFullYear()}_${today.getMonth()}_${currentWeek}`,
                             type: 'weekly',
@@ -262,8 +264,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             }
 
             if (dayOfMonth >= 25) { // 25th to end of month
-                userDepts.forEach(dept => {
-                    if (reportBranches.includes(dept)) {
+                reportBranchesWithPerms.forEach(({ dept, perm }) => {
+                    if (currentRole === 'admin' || perms[perm]) {
                         notifs.push({
                             id: `monthly_${dept}_${today.getFullYear()}_${today.getMonth()}`,
                             type: 'monthly',
