@@ -396,21 +396,6 @@ function UsersContent() {
           </div>
           {isAdmin && (
             <div className="mr-auto flex items-center gap-3">
-              <button onClick={async () => {
-                if (window.confirm('هل أنت متأكد من رغبتك في توليد حسابات ملاك القسم؟ سيتم إنشاء الحسابات الناقصة وتحديث الموجودة.')) {
-                  setSaving(true);
-                  try {
-                    const token = await auth.currentUser?.getIdToken();
-                    const res = await fetch('/api/admin/seed-staff', { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
-                    const data = await res.json();
-                    if (data.ok) alert(`تمت العملية بنجاح. تم إنشاء ${data.createdCount} وتم تحديث ${data.updatedCount}.`);
-                    else alert('خطأ: ' + data.message);
-                  } catch (e: any) { alert(e.message); }
-                  setSaving(false);
-                }
-              }} className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-black flex items-center gap-2 shadow-lg shadow-emerald-500/30">
-                <Users className="w-4 h-4" /> توليد حسابات الملاك
-              </button>
               <button onClick={() => { setEditingUser(null); setShowModal(true); }} className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black flex items-center gap-2 shadow-lg shadow-indigo-500/30">
                 <Plus className="w-4 h-4" /> إضافة مستخدم
               </button>
