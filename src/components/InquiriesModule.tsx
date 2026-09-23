@@ -135,7 +135,7 @@ function SmartInput({ name, placeholder, defaultValue, type = 'text', options = 
 
 
 function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolveUserName, viewQR, setViewQR }: { inquiries: any[], onAdd: () => void, onDelete: (id: string) => void, displayFullName: string, resolveUserName: (s: string) => string, viewQR?: any, setViewQR?: any }) {
-    const [filterType, setFilterType] = useState<'all' | 'daily' | 'weekly' | 'monthly' | 'custom'>('all');
+    const [filterType, setFilterType] = useState<'all' | 'daily' | 'weekly' | 'monthly' | 'custom'>('daily');
     const [statusFilter, setStatusFilter] = useState<'all' | 'نعم' | 'لا'>('all');
     const [startDate, setStartDate] = useState('');
     const [endDate, setEndDate] = useState('');
@@ -235,12 +235,22 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
         setIsUploadingEdit(false);
     };
 
+    const getSortTime = (item: any) => {
+        if (item.timestamp?.toMillis) return item.timestamp.toMillis();
+        if (item.timestamp?.seconds) return item.timestamp.seconds * 1000;
+        return Date.now(); // Fallback for pending writes
+    };
+
+    const formatBaghdadTime = (item: any) => {
+        const timeMillis = getSortTime(item);
+        return new Date(timeMillis).toLocaleString('en-GB', { timeZone: 'Asia/Baghdad', hour12: true, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+    };
+
     const filteredInquiries = inquiries.filter(item => {
         if (statusFilter !== 'all' && item.actionTaken !== statusFilter) return false;
         if (destinationFilter !== 'all' && item.destination !== destinationFilter) return false;
 
-        if (!item.date) return true;
-        const itemDate = new Date(item.date);
+        const itemDate = new Date(getSortTime(item));
         const today = new Date();
         today.setHours(0,0,0,0);
         
@@ -248,11 +258,20 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
             const d = new Date(itemDate); d.setHours(0,0,0,0);
             return d.getTime() === today.getTime();
         } else if (filterType === 'weekly') {
-            const lastWeek = new Date(today); lastWeek.setDate(today.getDate() - 7);
-            return itemDate >= lastWeek && itemDate <= new Date();
+            const currentDay = today.getDay(); // 0 is Sunday
+            const startOfWeek = new Date(today);
+            startOfWeek.setDate(today.getDate() - currentDay);
+            startOfWeek.setHours(0,0,0,0);
+            
+            const endOfWeek = new Date(startOfWeek);
+            endOfWeek.setDate(startOfWeek.getDate() + 4); // Thursday
+            endOfWeek.setHours(23,59,59,999);
+            
+            return itemDate >= startOfWeek && itemDate <= endOfWeek;
         } else if (filterType === 'monthly') {
-            const lastMonth = new Date(today); lastMonth.setMonth(today.getMonth() - 1);
-            return itemDate >= lastMonth && itemDate <= new Date();
+            const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+            const endOfMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0, 23, 59, 59, 999);
+            return itemDate >= startOfMonth && itemDate <= endOfMonth;
         } else if (filterType === 'custom') {
             if (startDate && endDate) {
                 const s = new Date(startDate); const e = new Date(endDate); e.setHours(23,59,59,999);
@@ -261,7 +280,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
             return true;
         }
         return true;
-    });
+    }).sort((a, b) => getSortTime(b) - getSortTime(a));
 
     const exportToPDF = async () => {
         setIsExporting(true);
@@ -304,11 +323,11 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
             
             <div className="flex flex-col xl:flex-row gap-4 mb-4">
                 <div className="flex flex-wrap gap-2 bg-white/60 dark:bg-[#0a0f1c]/60 p-3 rounded-2xl border border-slate-200 dark:border-slate-700 flex-1">
-                    <button onClick={() => setFilterType('all')} className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${filterType === 'all' ? 'bg-indigo-500 text-white shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>الكل</button>
                     <button onClick={() => setFilterType('daily')} className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${filterType === 'daily' ? 'bg-indigo-500 text-white shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>اليومي</button>
                     <button onClick={() => setFilterType('weekly')} className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${filterType === 'weekly' ? 'bg-indigo-500 text-white shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>الأسبوعي</button>
                     <button onClick={() => setFilterType('monthly')} className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${filterType === 'monthly' ? 'bg-indigo-500 text-white shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>الشهري</button>
                     <button onClick={() => setFilterType('custom')} className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${filterType === 'custom' ? 'bg-indigo-500 text-white shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>مخصص</button>
+                    <button onClick={() => setFilterType('all')} className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${filterType === 'all' ? 'bg-indigo-500 text-white shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>الكل</button>
                     
                     {filterType === 'custom' && (
                         <div className="flex items-center gap-2 ml-4 mt-2 sm:mt-0">
@@ -377,7 +396,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                             </td>
                             <td className="block lg:table-cell p-3 lg:p-4 border-b border-slate-100 dark:border-slate-800 lg:border-none text-indigo-500" dir="ltr">
                                 <span className="lg:hidden font-black text-indigo-500 block mb-1 text-right">تاريخ المراجعة:</span>
-                                {m.date}
+                                {formatBaghdadTime(m)}
                             </td>
                             <td className="block lg:table-cell p-3 lg:p-4 border-b border-slate-100 dark:border-slate-800 lg:border-none">
                                 <span className="lg:hidden font-black text-indigo-500 block mb-1">المدخل:</span>
@@ -419,9 +438,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
             <div id="print-table-container" className="hidden fixed top-0 left-0 w-[1200px] z-[-50] bg-white text-black p-8" dir="rtl" style={{ fontFamily: "Arial, sans-serif" }}>
                 <div className="flex justify-between items-start mb-10 pb-4 border-b-2 border-black">
                     <div className="text-right flex flex-col items-end w-1/3">
-                        <img src="/logo.png" alt="OPDC Logo" className="w-20 h-20 mb-2" />
-                        <h2 className="text-lg font-bold text-emerald-800">شركة توزيع المنتجات النفطية</h2>
-                        <h3 className="text-lg font-bold text-emerald-800 mt-1">قسم التنسيق والمتابعة المركزي</h3>
+                        {/* Empty right side in layout (RTL) */}
                     </div>
                     
                     <div className="text-center flex flex-col items-center w-1/3 pt-2">
@@ -435,11 +452,12 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                     </div>
 
                     <div className="text-left flex flex-col items-start w-1/3 pt-2 pl-4">
-                        <div className="w-20 h-20 rounded-full border-[3px] border-black flex items-center justify-center font-black text-4xl mb-1 tracking-tighter">ISO</div>
-                        <div className="text-[10px] font-bold tracking-widest text-gray-700" dir="ltr">INTEGRATED MANAGEMENT SYSTEM</div>
+                        <img src="/logo.png" alt="OPDC Logo" className="w-20 h-20 mb-2" />
+                        <h2 className="text-lg font-bold text-emerald-800">شركة توزيع المنتجات النفطية</h2>
+                        <h3 className="text-lg font-bold text-emerald-800 mt-1">قسم التنسيق والمتابعة المركزي</h3>
                     </div>
                 </div>
-                <table className="w-full text-right text-sm border-collapse border border-black">
+                <table className="w-full text-right text-base border-collapse border border-black">
                     <thead className="bg-gray-100">
                         <tr>
                             <th className="p-3 border border-black font-bold">الاسم</th>
@@ -463,7 +481,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                                 <td className="p-3 border border-black font-mono" dir="ltr">{m.visitorPhone || '-'}</td>
                                 <td className="p-3 border border-black">{m.destination}{m.detailedDestination ? ` - ${m.detailedDestination}` : ''}</td>
                                 <td className="p-3 border border-black">{m.purpose || '-'}</td>
-                                <td className="p-3 border border-black" dir="ltr">{m.date}</td>
+                                <td className="p-3 border border-black" dir="ltr">{formatBaghdadTime(m)}</td>
                                 <td className="p-3 border border-black">{resolveUserName(m.createdBy)}</td>
                                 <td className="p-3 border border-black">
                                     {m.actionTaken === 'نعم' ? 'منجز' : m.actionTaken === 'لا' ? 'غير منجز' : m.actionTaken}
@@ -478,11 +496,9 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                 <div className="mt-12 text-center font-bold">
                     <h3 className="text-xl">للتفضل بالاطلاع .... مع وافر الاحترام.</h3>
                 </div>
-                <div className="mt-8 flex justify-end w-full pl-20">
-                    <div className="text-center font-bold text-lg" style={{ minWidth: '150px' }}>
-                        <p className="mb-10 text-xl">اسم المدخل</p>
-                        <p className="mb-4">{displayFullName}</p>
-                        <p className="mb-4 text-xl">التاريخ</p>
+                <div className="mt-10 flex justify-end w-full pl-20">
+                    <div className="text-center font-bold text-xl" style={{ minWidth: '150px' }}>
+                        <p className="mb-6">{displayFullName}</p>
                         <p dir="ltr">{new Date().toLocaleDateString('ar-IQ')}</p>
                     </div>
                 </div>
