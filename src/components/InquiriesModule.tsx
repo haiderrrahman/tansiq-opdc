@@ -450,7 +450,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                                 <td className="p-3 border border-black" dir="ltr">{m.date}</td>
                                 <td className="p-3 border border-black">{resolveUserName(m.createdBy)}</td>
                                 <td className="p-3 border border-black">
-                                    {m.actionTaken}
+                                    {m.actionTaken === 'نعم' ? 'منجز' : m.actionTaken === 'لا' ? 'غير منجز' : m.actionTaken}
                                     {m.actionTaken === 'نعم' && m.actionTakenBy && ` (بواسطة: ${resolveUserName(m.actionTakenBy)})`}
                                 </td>
                                 <td className="p-3 border border-black">{m.notes || '-'}</td>
