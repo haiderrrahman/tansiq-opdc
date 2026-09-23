@@ -128,7 +128,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const [inquiryNotifs, setInquiryNotifs] = useState<any[]>([]);
   const [banLiftNotifs, setBanLiftNotifs] = useState<any[]>([]);
 
-  const notifications = [...mailAndScheduleNotifs, ...broadcastNotifs, ...inquiryNotifs, ...banLiftNotifs].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+  const notifications = React.useMemo(() => {
+      return [...mailAndScheduleNotifs, ...broadcastNotifs, ...inquiryNotifs, ...banLiftNotifs].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+  }, [mailAndScheduleNotifs, broadcastNotifs, inquiryNotifs, banLiftNotifs]);
   const [showInbox, setShowInbox] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [viewMailDetails, setViewMailDetails] = useState<any>(null);
