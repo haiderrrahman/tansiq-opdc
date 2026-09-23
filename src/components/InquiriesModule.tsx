@@ -3,7 +3,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, addDoc, onSnapshot, query, orderBy, doc, updateDoc, serverTimestamp, deleteDoc, arrayUnion } from 'firebase/firestore';
+import { collection, addDoc, onSnapshot, query, orderBy, doc, updateDoc, serverTimestamp, deleteDoc, arrayUnion, setDoc } from 'firebase/firestore';
 import { Search, Plus, Trash2, Send, Download, Image as ImageIcon, QrCode, Lock, Edit2, CheckCircle2, MessageCircle, X, Eye, User, MessageSquare, PenTool } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { QRCodeSVG } from 'qrcode.react';
@@ -465,9 +465,14 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                 <BasicModal title="تعديل السجل" icon={<PenTool className="w-5 h-5 text-teal-400"/>} onClose={() => setEditInquiry(null)} onSubmit={handleEditSubmit} btnColor="teal">
                    <SmartInput name="visitorName" required defaultValue={editInquiry.visitorName} placeholder="اسم المراجع" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" options={Array.from(new Set(inquiries.map(i => i.visitorName)))} />
                    <div className="flex gap-4 mb-4">
-                       <select name="visitorIdType" defaultValue={editInquiry.visitorIdType || 'هوية موحدة'} className="w-1/3 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none cursor-pointer">
+                       <select name="visitorIdType" required defaultValue={editInquiry.visitorIdType || ''} className="w-1/3 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none cursor-pointer">
+                          <option value="" disabled>اختر نوع الهوية...</option>
                           <option value="هوية موحدة">هوية موحدة</option>
-                          <option value="هوية موظف">هوية موظف</option>
+                          <option value="جنسية">جنسية</option>
+                          <option value="بطاقة السكن">بطاقة السكن</option>
+                          <option value="اجازة سوق">اجازة سوق</option>
+                          <option value="جواز سفر">جواز سفر</option>
+                          <option value="أخرى">أخرى</option>
                        </select>
                        <SmartInput name="visitorId" defaultValue={editInquiry.visitorId || ''} placeholder="رقم الهوية (اختياري)" className="flex-1 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" options={Array.from(new Set(inquiries.map(i => i.visitorId)))} />
                    </div>
@@ -703,9 +708,51 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
 
     const handleAddInquiry = async (e: any) => {
         e.preventDefault();
+        const form = e.currentTarget;
+        
+        const visitorName = form.elements.namedItem('visitorName').value;
+        const visitorIdType = (form.elements.namedItem('visitorIdType') as HTMLSelectElement)?.value || '';
+        const visitorId = (form.elements.namedItem('visitorId') as HTMLInputElement)?.value || '';
+        const visitorPhone = (form.elements.namedItem('visitorPhone') as HTMLInputElement)?.value || '';
+        const destination = form.elements.namedItem('destination').value;
+        const detailedDestination = form.elements.namedItem('detailedDestination')?.value || '';
+        const purpose = (form.elements.namedItem('purpose') as HTMLTextAreaElement)?.value || '';
+        const notes = (form.elements.namedItem('notes') as HTMLTextAreaElement)?.value || '';
+        const baghdadTime = new Date().toLocaleString('ar-IQ', { timeZone: 'Asia/Baghdad' });
+
+        const newDocRef = doc(collection(db, 'admin_inquiries'));
+        const newId = newDocRef.id;
+
+        const newInq = {
+            id: newId,
+            visitorName,
+            visitorIdType,
+            visitorId,
+            visitorPhone,
+            destination,
+            detailedDestination,
+            purpose,
+            date: baghdadTime,
+            actionTaken: 'لا',
+            actionTakenBy: '',
+            actionTakenDate: '',
+            notes,
+            createdBy: displayFullName,
+            hasUnreadNotes: false,
+            chatClosed: false,
+            history: [],
+            timestamp: serverTimestamp()
+        };
+
+        // UI Optimistic Update
+        setShowInquiryForm(false);
+        setInquiryAutofill(null);
+        setViewQR(newInq);
+        globalShowAlert("تم الحفظ بنجاح وجاري الرفع", "success");
+
+        // Upload in background
         setIsUploadingInquiry(true);
         try {
-            const form = e.currentTarget;
             let imageUrl = '';
             const rawFile = (form.elements.namedItem('visitorIdImage') as HTMLInputElement)?.files?.[0];
             if (rawFile) {
@@ -714,34 +761,12 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
                 const oldImage = (form.elements.namedItem('oldVisitorIdImage') as HTMLInputElement)?.value;
                 if (oldImage) imageUrl = oldImage;
             }
-            const baghdadTime = new Date().toLocaleString('ar-IQ', { timeZone: 'Asia/Baghdad' });
 
-            await addDoc(collection(db, 'admin_inquiries'), {
-                visitorName: form.elements.namedItem('visitorName').value,
-                visitorIdType: (form.elements.namedItem('visitorIdType') as HTMLSelectElement)?.value || 'هوية موحدة',
-                visitorId: (form.elements.namedItem('visitorId') as HTMLInputElement)?.value || '',
-                visitorIdImage: imageUrl,
-                visitorPhone: (form.elements.namedItem('visitorPhone') as HTMLInputElement)?.value || '',
-                destination: form.elements.namedItem('destination').value,
-                detailedDestination: form.elements.namedItem('detailedDestination')?.value || '',
-                purpose: (form.elements.namedItem('purpose') as HTMLTextAreaElement)?.value || '',
-                date: baghdadTime,
-                actionTaken: 'لا',
-                actionTakenBy: '',
-                actionTakenDate: '',
-                notes: (form.elements.namedItem('notes') as HTMLTextAreaElement)?.value || '',
-                createdBy: displayFullName,
-                hasUnreadNotes: false,
-                chatClosed: false,
-                history: [],
-                timestamp: serverTimestamp()
-            });
-            await logActivity(user, 'إضافة معاملة', `تمت إضافة معاملة جديدة باسم: ${form.elements.namedItem('visitorName').value}`);
-            setShowInquiryForm(false);
-            setInquiryAutofill(null);
-            globalShowAlert("تمت الإضافة بنجاح", "success");
+            await setDoc(newDocRef, { ...newInq, visitorIdImage: imageUrl });
+            await logActivity(user, 'إضافة معاملة', `تمت إضافة معاملة جديدة باسم: ${visitorName}`);
         } catch(err: any) { 
-            globalShowAlert("خطأ في الإضافة: " + (err?.message || String(err)), "error"); 
+            console.error("Upload error:", err);
+            globalShowAlert("فشل في الرفع، يرجى التحقق من الاتصال", "error"); 
         } finally { setIsUploadingInquiry(false); }
     };
 
@@ -760,9 +785,12 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
                     <div className="flex flex-wrap gap-4">
                         <SmartInput name="visitorName" required defaultValue={inquiryAutofill?.visitorName || ''} placeholder="اسم المراجع" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" options={Array.from(new Set(inquiries.map(i => i.visitorName)))} />
                         <div className="flex gap-2 w-full mb-4">
-                            <select name="visitorIdType" defaultValue={inquiryAutofill?.visitorIdType || 'هوية موحدة'} className="w-1/3 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none">
+                            <select name="visitorIdType" required defaultValue={inquiryAutofill?.visitorIdType || ''} className="w-1/3 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none">
+                                <option value="" disabled>اختر نوع الهوية...</option>
                                 <option value="هوية موحدة">هوية موحدة</option>
                                 <option value="جنسية">جنسية</option>
+                                <option value="بطاقة السكن">بطاقة السكن</option>
+                                <option value="اجازة سوق">اجازة سوق</option>
                                 <option value="جواز سفر">جواز سفر</option>
                                 <option value="أخرى">أخرى</option>
                             </select>
@@ -775,10 +803,20 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
                         <SmartInput name="visitorPhone" defaultValue={inquiryAutofill?.visitorPhone || ''} required type="tel" placeholder="رقم الهاتف" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" dir="ltr" options={Array.from(new Set(inquiries.map(i => i.visitorPhone)))} />
                         <select name="destination" required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4">
                             <option value="">اختر الجهة المقصودة...</option>
-                            <option value="المدير العام">المدير العام</option>
-                            <option value="المعاونين">المعاونين</option>
-                            <option value="الهيئة">الهيئة</option>
-                            <option value="القسم">القسم</option>
+                            <option value="هيأة الشؤون القانونية">هيأة الشؤون القانونية</option>
+                            <option value="هيأة الشؤون المالية">هيأة الشؤون المالية</option>
+                            <option value="هيأة التجهيز">هيأة التجهيز</option>
+                            <option value="هيأة الدراسات">هيأة الدراسات</option>
+                            <option value="هيأة ادارة وتنمية البشرية">هيأة ادارة وتنمية البشرية</option>
+                            <option value="هيأة المواد">هيأة المواد</option>
+                            <option value="قسم البحوث المركزي">قسم البحوث المركزي</option>
+                            <option value="قسم البيئة المركزي">قسم البيئة المركزي</option>
+                            <option value="قسم الخدمات">قسم الخدمات</option>
+                            <option value="قسم التنسيق والمتابعة المركزي">قسم التنسيق والمتابعة المركزي</option>
+                            <option value="قسم المطابقة المركزي">قسم المطابقة المركزي</option>
+                            <option value="مكتب المدير العام">مكتب المدير العام</option>
+                            <option value="مكتب المعاون الاول">مكتب المعاون الاول</option>
+                            <option value="مكتب المعاون الثاني">مكتب المعاون الثاني</option>
                         </select>
                         <SmartInput name="detailedDestination" placeholder="الجهة التفصيلية (قسم / شعبة / وحدة)" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" options={Array.from(new Set(inquiries.map(i => i.detailedDestination)))} />
                         <textarea name="purpose" placeholder="الغرض من المراجعة" className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none mb-4" rows={3}></textarea>
