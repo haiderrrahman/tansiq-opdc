@@ -16,10 +16,15 @@ const PERMISSION_GROUPS = [
       { key: 'admin_and_it', label: 'الرئيسية (الإدارة والحاسبة)', shortLabel: 'الرئيسية' },
       { key: 'admin_incoming_mail', label: 'البريد الوارد (الإدارة)', shortLabel: 'البريد الوارد' },
       { key: 'admin_outgoing_mail', label: 'البريد الصادر (الإدارة)', shortLabel: 'البريد الصادر' },
-
       { key: 'admin_instructions', label: 'التعليمات والتعاميم (الإدارة)', shortLabel: 'التعليمات والتعاميم' },
       { key: 'admin_forms', label: 'ملء المعلومات (الإدارة)', shortLabel: 'ملء المعلومات' },
       { key: 'admin_stationery', label: 'القرطاسية (الإدارة)', shortLabel: 'القرطاسية' },
+      { key: 'u_fingerprint', label: 'وحدة البصمة', shortLabel: 'وحدة البصمة' },
+      { key: 'u_incoming', label: 'وحدة الوارد', shortLabel: 'وحدة الوارد' },
+      { key: 'u_outgoing', label: 'وحدة الصادر', shortLabel: 'وحدة الصادر' },
+      { key: 'u_archive', label: 'وحدة الارشفة', shortLabel: 'وحدة الارشفة' },
+      { key: 'u_papers', label: 'وحدة الاوراق', shortLabel: 'وحدة الاوراق' },
+      { key: 'u_archive_mgmt', label: 'وحدة ادارة الارشفة', shortLabel: 'وحدة ادارة الارشفة' },
     ]
   },
   {
@@ -51,6 +56,8 @@ const PERMISSION_GROUPS = [
       { key: 'southern_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم' },
       { key: 'southern_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات' },
       { key: 'southern_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية' },
+      { key: 'u_depots_south', label: 'وحدة متابعة المستودعات (الجنوبية)', shortLabel: 'المستودعات' },
+      { key: 'u_tech_south', label: 'وحدة المتابعة الفنية (الجنوبية)', shortLabel: 'الفنية' },
     ]
   },
   {
@@ -67,6 +74,8 @@ const PERMISSION_GROUPS = [
       { key: 'middle_euphrates_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم' },
       { key: 'middle_euphrates_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات' },
       { key: 'middle_euphrates_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية' },
+      { key: 'u_depots_middle', label: 'وحدة متابعة المستودعات (الفرات الأوسط)', shortLabel: 'المستودعات' },
+      { key: 'u_tech_middle', label: 'وحدة المتابعة الفنية (الفرات الأوسط)', shortLabel: 'الفنية' },
     ]
   },
   {
@@ -84,6 +93,11 @@ const PERMISSION_GROUPS = [
       { key: 'central_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم' },
       { key: 'central_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات' },
       { key: 'central_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية' },
+      { key: 'u_tech_hq', label: 'وحدة المتابعة الفنية في مقر الشركة', shortLabel: 'الفنية (المقر)' },
+      { key: 'u_tech_baghdad', label: 'وحدة المتابعة الفنية لهيأة توزيع بغداد', shortLabel: 'الفنية (بغداد)' },
+      { key: 'u_elec_stations', label: 'وحدة متابعة محطات الكهرباء', shortLabel: 'محطات الكهرباء' },
+      { key: 'u_depots_private_trans', label: 'وحدة متابعة المستودعات والنقل الاهلي', shortLabel: 'المستودعات والنقل' },
+      { key: 'u_heavy_trans', label: 'وحدة متابعة نشاط النقل الثقيل', shortLabel: 'النقل الثقيل' },
     ]
   },
   {
@@ -100,6 +114,8 @@ const PERMISSION_GROUPS = [
       { key: 'western_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم' },
       { key: 'western_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات' },
       { key: 'western_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية' },
+      { key: 'u_returns_private', label: 'وحدة المستردات والشركات الناقلة الاهلية', shortLabel: 'مستردات' },
+      { key: 'u_tech_western', label: 'وحدة المتابعة الفنية (الغربية)', shortLabel: 'الفنية' },
     ]
   },
   {
@@ -113,6 +129,10 @@ const PERMISSION_GROUPS = [
       { key: 'tankers_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم' },
       { key: 'tankers_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات' },
       { key: 'tankers_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية' },
+      { key: 'u_tankers_baghdad', label: 'وحدة متابعة الحوضيات / بغداد وواسط', shortLabel: 'حوضيات بغداد' },
+      { key: 'u_tankers_middle', label: 'وحدة متابعة الحوضيات / الفرات الاوسط', shortLabel: 'حوضيات فرات أوسط' },
+      { key: 'u_tankers_ban', label: 'وحدة متابعة المنع', shortLabel: 'المنع' },
+      { key: 'u_tankers_restrictions', label: 'وحدة وضع ورفع القيد', shortLabel: 'القيود' },
     ]
   },
   {
@@ -130,6 +150,9 @@ const PERMISSION_GROUPS = [
       { key: 'private_transport_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم' },
       { key: 'private_transport_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات' },
       { key: 'private_transport_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية' },
+      { key: 'u_loading_sites', label: 'وحدة متابعة مواقع التحميل والتفريغ', shortLabel: 'مواقع التحميل' },
+      { key: 'u_admin', label: 'وحدة الادارة (النقل الاهلي)', shortLabel: 'الإدارة' },
+      { key: 'u_stats', label: 'وحدة الاحصائية', shortLabel: 'الاحصائية' },
     ]
   },
   {
