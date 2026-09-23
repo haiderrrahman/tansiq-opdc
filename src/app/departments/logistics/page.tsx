@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import { db } from '@/lib/firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { Layers, Users, Zap, FileText, Archive, Home, Send, Mail, PenTool, ClipboardList, BookOpen } from 'lucide-react';
+import { Layers, Users, Zap, FileText, Archive, Home, Send, Mail, PenTool, ClipboardList, BookOpen, Factory } from 'lucide-react';
 import Link from 'next/link';
 import BranchMailSystem from '@/components/BranchMailSystem';
 import BroadcastsComponent from '@/components/BroadcastsComponent';
