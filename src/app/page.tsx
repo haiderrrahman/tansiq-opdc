@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
-import { Monitor, Truck, FileSignature, Bus, Map, MapPin, Droplets, TrendingUp, ShieldCheck, Layers, Cpu, Target, Info, X, Globe, ArrowLeft, Lock } from 'lucide-react';
+import { Monitor, Truck, FileSignature, Bus, Map, MapPin, Droplets, TrendingUp, ShieldCheck, Layers, Cpu, Target, Info, X, Globe, ArrowLeft, Lock, Network } from 'lucide-react';
 import Link from 'next/link';
 
 export default function MainPortal() {
@@ -61,6 +61,7 @@ export default function MainPortal() {
     { id: 'performance', name: 'وحدة تقييم الأداء', btnLabel: 'دخول للتقييم', icon: <TrendingUp className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-emerald-600 dark:text-emerald-400', iconBg: 'bg-emerald-500/20', link: '/departments/performance', show: canAccessPerformance },
     { id: 'national-center', name: 'الموقف الكلي للشعب', btnLabel: 'دخول للموقف', icon: <Globe className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-blue-600 dark:text-blue-400', iconBg: 'bg-blue-500/20', link: '/departments/fuel-reports', show: canAccessNational },
     { id: 'users', name: 'إدارة المستخدمين والصلاحيات', btnLabel: 'دخول للإدارة', icon: <ShieldCheck className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-indigo-600 dark:text-indigo-400', iconBg: 'bg-indigo-500/20', link: '/users', show: isAdmin },
+    { id: 'org-chart', name: 'المخطط الهيكلي للقسم', btnLabel: 'عرض المخطط', icon: <Network className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-purple-600 dark:text-purple-400', iconBg: 'bg-purple-500/20', link: '/org-chart', show: true },
     { id: 'about', name: 'عن النظام', btnLabel: '', icon: <Info className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-slate-600 dark:text-slate-400', iconBg: 'bg-slate-500/20', link: '#', isModal: true, show: true },
   ];
 
