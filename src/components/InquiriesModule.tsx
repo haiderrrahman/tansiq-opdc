@@ -302,7 +302,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
             const pdfWidth = pdf.internal.pageSize.getWidth();
             const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
             
-            pdf.addImage(imgData, 'PNG', 0, 10, pdfWidth, pdfHeight);
+            pdf.addImage(imgData, 'PNG', 0, 2, pdfWidth, pdfHeight);
             pdf.save(`استعلامات_${new Date().toLocaleDateString('en-GB').replace(/\//g, '-')}.pdf`);
         } catch (error) {
             console.error("PDF Export Error", error);
@@ -450,7 +450,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
             </div>
 
             {/* Hidden Print Container */}
-            <div id="print-table-container" className="hidden fixed top-0 left-0 w-[1200px] z-[-50] bg-white text-black p-8" dir="rtl" style={{ fontFamily: "Arial, sans-serif" }}>
+            <div id="print-table-container" className="hidden fixed top-0 left-0 w-[1200px] z-[-50] bg-white text-black p-8 pt-4" dir="rtl" style={{ fontFamily: "Arial, sans-serif" }}>
                 <div className="flex justify-between items-start mb-10 pb-4 border-b-2 border-black">
                     <div className="text-right flex flex-col items-start w-1/3">
                         <img src="/logo.png" alt="OPDC Logo" className="w-20 h-20 mb-2" />
