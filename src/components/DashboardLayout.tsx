@@ -491,10 +491,19 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                      {canView('logistics_instructions_circulars') && <NavItem theme={theme} href="/departments/logistics?tab=instructions_circulars" icon={<BookOpen className="w-5 h-5 text-blue-400"/>} label="التعليمات والتعاميم" active={currentTab === 'instructions_circulars'} />}
                      {canView('logistics_forms') && <NavItem theme={theme} href="/departments/logistics?tab=forms" icon={<ClipboardList className="w-5 h-5 text-emerald-400"/>} label="ملء المعلومات" active={currentTab === 'forms'} />}
                      {canView('logistics_stationery') && <NavItem theme={theme} href="/departments/logistics?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الشعبة" active={currentTab === 'stationery'} />}
-                    {canView('committees') && <NavItem theme={theme} href="/departments/logistics?tab=committees" icon={<Users className="w-5 h-5"/>} label="إدارة اللجان" active={currentTab === 'committees'} />}
+                    {canView('committees') && (
+                       <>
+                          <NavItem theme={theme} href="/departments/logistics?tab=committees" icon={<ShieldCheck className="w-5 h-5"/>} label="وحدة متابعة اللجان التحقيقية" active={['committees', 'minister', 'deputy'].includes(currentTab)} />
+                          {['committees', 'minister', 'deputy'].includes(currentTab) && (
+                              <div className="mr-6 pr-2 border-r-2 border-slate-200 dark:border-slate-700 space-y-1 mt-1 mb-2">
+                                  <NavItem theme={theme} href="/departments/logistics?tab=committees" icon={<Users className="w-4 h-4"/>} label="إدارة اللجان" active={currentTab === 'committees'} />
+                                  {canView('minister') && <NavItem theme={theme} href="/departments/logistics?tab=minister" icon={<FileText className="w-4 h-4"/>} label="تقارير السيد الوزير" active={currentTab === 'minister'} />}
+                                  {canView('deputy') && <NavItem theme={theme} href="/departments/logistics?tab=deputy" icon={<FileText className="w-4 h-4"/>} label="تقارير السيد الوكيل" active={currentTab === 'deputy'} />}
+                              </div>
+                          )}
+                       </>
+                    )}
                     {canView('generators') && <NavItem theme={theme} href="/departments/logistics?tab=generators" icon={<Zap className="w-5 h-5"/>} label="المولدات السكنية" active={currentTab === 'generators'} />}
-                    {canView('minister') && <NavItem theme={theme} href="/departments/logistics?tab=minister" icon={<FileText className="w-5 h-5"/>} label="تقارير السيد الوزير" active={currentTab === 'minister'} />}
-                    {canView('deputy') && <NavItem theme={theme} href="/departments/logistics?tab=deputy" icon={<FileText className="w-5 h-5"/>} label="تقارير السيد الوكيل" active={currentTab === 'deputy'} />}
                     {canView('archive') && <NavItem theme={theme} href="/departments/logistics?tab=archive" icon={<Archive className="w-5 h-5"/>} label="الصادر والوارد" active={currentTab === 'archive'} />}
                  </>
               )}

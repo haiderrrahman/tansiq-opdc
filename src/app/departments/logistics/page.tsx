@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import { db } from '@/lib/firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { Layers, Users, Zap, FileText, Archive, Home, Send, Mail, PenTool, ClipboardList, BookOpen, UserCog, Calculator } from 'lucide-react';
+import { Layers, Users, Zap, FileText, Archive, Home, Send, Mail, PenTool, ClipboardList, BookOpen, UserCog, Calculator, ShieldCheck, Cpu, MessageSquare } from 'lucide-react';
 import Link from 'next/link';
 import BranchMailSystem from '@/components/BranchMailSystem';
 import BroadcastsComponent from '@/components/BroadcastsComponent';
@@ -88,9 +88,9 @@ function LogisticsContent() {
                   <div className="w-full">
                       <h3 className={`text-xl font-black mb-4 border-b pb-2 ${theme === 'dark' ? 'text-white border-slate-700' : 'text-slate-800'}`}>وحدات الشعبة</h3>
                       <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-3 sm:gap-6 justify-center">
-                          <HomeCard id="#" theme={theme} title="وحدة متابعة اللجان وإدارة التغيير" icon={<UserCog className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="" bg={theme === 'dark' ? 'bg-slate-900/30' : 'bg-slate-50/50'} borderC={theme === 'dark' ? 'border-slate-700' : 'border-slate-200'} />
-                          <HomeCard id="#" theme={theme} title="وحدة متابعة وتدقيق المولدات السكنية الأهلية" icon={<Zap className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="" bg={theme === 'dark' ? 'bg-slate-900/30' : 'bg-slate-50/50'} borderC={theme === 'dark' ? 'border-slate-700' : 'border-slate-200'} />
-                          <HomeCard id="#" theme={theme} title="وحدة متابعة النشاط المالي والتجاري" icon={<Calculator className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="" bg={theme === 'dark' ? 'bg-slate-900/30' : 'bg-slate-50/50'} borderC={theme === 'dark' ? 'border-slate-700' : 'border-slate-200'} />
+                          <HomeCard id="committees" theme={theme} title="وحدة متابعة اللجان التحقيقية" icon={<ShieldCheck className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="" bg={theme === 'dark' ? 'bg-slate-900/30' : 'bg-slate-50/50'} borderC={theme === 'dark' ? 'border-slate-700' : 'border-slate-200'} />
+                          <HomeCard id="#" theme={theme} title="وحدة المتابعة التقنية للأنظمة والبرامج الخاصة بالحوضيات" icon={<Cpu className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="" bg={theme === 'dark' ? 'bg-slate-900/30' : 'bg-slate-50/50'} borderC={theme === 'dark' ? 'border-slate-700' : 'border-slate-200'} />
+                          <HomeCard id="#" theme={theme} title="وحدة متابعة اجابات المراسلات" icon={<MessageSquare className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="" bg={theme === 'dark' ? 'bg-slate-900/30' : 'bg-slate-50/50'} borderC={theme === 'dark' ? 'border-slate-700' : 'border-slate-200'} />
                       </div>
                   </div>
                   <div className="w-full">

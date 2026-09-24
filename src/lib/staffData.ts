@@ -93,8 +93,8 @@ export const STAFF_DATA: StaffMember[] = [
 
   // 9. شعبة المتابعة اللوجستية
   { id: "haider_rahman", name: "حيدر رحمن خليف", jobTitle: "معاون رئيس مهندسين", position: "مسؤول شعبة المتابعة اللوجستية", education: "بكالوريوس", department: "الشعبة اللوجستية", unit: "", role: "branch_manager" },
-  { id: "raad_majeed", name: "رعد مجيد كزار", jobTitle: "مستشار قانوني مساعد", position: "وكيل مسؤول الشعبة / مسؤول وحدة متابعة اللجان التحقيقية", education: "ماجستير", department: "الشعبة اللوجستية", unit: "وحدة متابعة اللجان", role: "deputy_branch_manager" },
-  { id: "tariq_naji", name: "طارق ناجي سعيد", jobTitle: "معاون رئيس مهندسين", position: "مسؤول وحدة المتابعة الفنية / نقل الانظمة والبرامج الخاصة بالحوضيات", education: "بكالوريوس", department: "الشعبة اللوجستية", unit: "وحدة المتابعة التدقيقية", role: "unit_manager" },
+  { id: "raad_majeed", name: "رعد مجيد كزار", jobTitle: "مستشار قانوني مساعد", position: "وكيل مسؤول الشعبة / مسؤول وحدة متابعة اللجان التحقيقية", education: "ماجستير", department: "الشعبة اللوجستية", unit: "وحدة متابعة اللجان التحقيقية", role: "deputy_branch_manager" },
+  { id: "tariq_naji", name: "طارق ناجي سعيد", jobTitle: "معاون رئيس مهندسين", position: "مسؤول وحدة المتابعة التقنية للأنظمة والبرامج الخاصة بالحوضيات", education: "بكالوريوس", department: "الشعبة اللوجستية", unit: "وحدة المتابعة التقنية للأنظمة والبرامج الخاصة بالحوضيات", role: "unit_manager" },
   { id: "hanan_zuhair", name: "حنان زهير جواد", jobTitle: "ملاحظ", position: "مسؤول وحدة اجابات المراسلات", education: "دبلوم", department: "الشعبة اللوجستية", unit: "وحدة متابعة اجابات المراسلات", role: "unit_manager" },
   { id: "omar_qahtan", name: "عمر قحطان رشيد", jobTitle: "معاون رئيس حرفيين", position: "", education: "ابتدائية", department: "الشعبة اللوجستية", unit: "", role: "employee" },
 
