@@ -121,7 +121,7 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
       <datalist id={`subj-${type}`}>{uniqueSubjects.map((n: any, i: number) => <option key={i} value={n} />)}</datalist>
       <datalist id={`src-${type}`}>{uniqueSources.map((n: any, i: number) => <option key={i} value={n} />)}</datalist>
 
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4 no-print bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-3xl border border-slate-200/50 dark:border-slate-700/50">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4 no-print bg-white/60 dark:bg-[#0a0f1c]/60 p-3 sm:p-4 rounded-2xl sm:rounded-3xl border border-slate-200/50 dark:border-slate-700/50">
          <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><FileText className={`w-5 h-5 text-${colorTheme}-400`}/> تقارير {titleText}</h3>
          <div className="flex flex-wrap gap-2">
             <input type="text" placeholder="بحث..." value={searchQuery} onChange={(e)=>setSearchQuery(e.target.value)} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-3 py-2 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500 w-32 sm:w-auto" />
@@ -171,7 +171,7 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
                if(editingItem) await updateDoc(doc(db, 'official_reports', editingItem.id), payload); else await addDoc(collection(db, 'official_reports'), payload);
                setShowReportForm(false);
             }}>
-               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+               <div className="grid grid-cols-2 md:grid-cols-2 gap-4">
                   <div className="md:col-span-2"><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">القسم / الجهة</label><select name="department" required defaultValue={editingItem?.department||""} className={`w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-${colorTheme}-500`}><option value="" disabled>-- اختر --</option>{DEPARTMENTS.map((d: string, i: number) => <option key={i} value={d}>{d}</option>)}</select></div>
                   <div><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">رقم وتاريخ الكتاب</label><input type="text" name="bookNumberDate" required defaultValue={editingItem?.bookNumberDate||''} className={`w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-${colorTheme}-500`} /></div>
                   <div><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">الموضوع</label><input type="text" name="subject" list={repSubjInput.length > 0 ? `subj-${type}` : undefined} autoComplete="off" value={repSubjInput} onChange={(e)=>setRepSubjInput(e.target.value)} required className={`w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-${colorTheme}-500`} /></div>

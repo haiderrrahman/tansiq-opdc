@@ -832,7 +832,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                      {inboxMail.length === 0 ? (
                         <div className="py-10 text-center font-bold text-slate-500">لا يوجد بريد محول لشعبتك.</div>
                      ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="grid grid-cols-2 md:grid-cols-2 gap-4">
                            {inboxMail.map(m => (
                               <div key={m.id} className={`p-5 rounded-2xl border shadow-sm relative bg-slate-50 border-slate-200 dark:bg-[#0a0f1c]/60 dark:border-slate-700`}>
                                  <div className="flex justify-between items-start mb-3">

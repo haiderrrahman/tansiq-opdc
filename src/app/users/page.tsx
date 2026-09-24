@@ -533,7 +533,7 @@ function UsersContent() {
               <button onClick={() => { setShowModal(false); setEditingUser(null); }} className="p-2 rounded-xl hover:bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400"><X className="w-5 h-5" /></button>
             </div>
             <form onSubmit={handleSubmit} className="p-6 space-y-5">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-black text-slate-400 mb-1">الاسم الكامل</label>
                   <input name="name" required defaultValue={editingUser?.name || ''} autoComplete="off" className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" />
@@ -597,21 +597,42 @@ function UsersContent() {
                 </div>
               </div>
 
-              <div className="border-t border-slate-200 dark:border-slate-800 pt-4">
-                <p className="text-sm font-black text-slate-800 dark:text-slate-300 mb-4">الصلاحيات التفصيلية</p>
-                <div className="space-y-4">
+              <div className="border-t border-slate-200 dark:border-slate-800 pt-6 mt-6">
+                <div className="flex items-center gap-3 mb-6">
+                  <div className="w-10 h-10 rounded-xl bg-indigo-100 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shadow-inner">
+                    <ShieldCheck className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-black text-slate-800 dark:text-white">الصلاحيات التفصيلية</h3>
+                    <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-0.5">تحديد مستوى الوصول لكل قسم</p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 md:grid-cols-2 gap-4">
                   {PERMISSION_GROUPS.map(group => (
-                    <div key={group.title} className="bg-slate-50/50 dark:bg-slate-800/30 rounded-2xl p-4 border border-slate-200 dark:border-slate-700/50">
-                      <h4 className="font-black text-indigo-600 dark:text-indigo-400 mb-3 text-sm">{group.title}</h4>
-                      <div className="flex flex-col gap-2">
+                    <div key={group.title} className="bg-slate-50/80 dark:bg-slate-800/40 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-700/50 shadow-sm flex flex-col">
+                      <h4 className="font-black text-indigo-700 dark:text-indigo-400 mb-4 text-sm flex items-center gap-2">
+                         <div className="w-1.5 h-1.5 rounded-full bg-indigo-500 shadow-[0_0_8px_rgba(99,102,241,0.6)]"></div>
+                         {group.title}
+                      </h4>
+                      <div className="flex flex-col gap-2 flex-1">
                         {group.permissions.map(p => (
-                          <div key={p.key} className={`flex items-center justify-between gap-2 bg-white dark:bg-slate-800/80 rounded-xl p-3 border border-slate-200 dark:border-slate-700 ${(p as any).indent === 1 ? 'mr-4 sm:mr-6 border-r-4 border-r-indigo-500/50 bg-slate-50/50 dark:bg-slate-900/50' : (p as any).indent === 2 ? 'mr-8 sm:mr-12 border-r-4 border-r-teal-500/50 bg-slate-100/50 dark:bg-slate-950/50' : ''}`}>
-                            <span className="flex-1 text-xs font-bold text-slate-700 dark:text-slate-300">{p.shortLabel}</span>
-                            <select name={`perm_${p.key}`} defaultValue={editingUser?.permissions?.[p.key] || 'none'} className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500">
-                              <option value="none">لا يوجد</option>
-                              <option value="view">عرض</option>
-                              <option value="edit">عرض + إضافة</option>
-                            </select>
+                          <div key={p.key} className={`flex items-center justify-between gap-2 p-2 rounded-xl bg-white dark:bg-slate-900/50 border border-slate-200/60 dark:border-slate-700/50 hover:border-indigo-300 dark:hover:border-indigo-500/50 transition-colors ${(p as any).indent === 1 ? 'mr-3 border-r-2 border-r-indigo-500/40' : (p as any).indent === 2 ? 'mr-6 border-r-2 border-r-teal-500/40' : ''}`}>
+                            <span className="flex-1 text-xs font-bold text-slate-700 dark:text-slate-300 truncate pl-2">{p.shortLabel}</span>
+                            <div className="flex bg-slate-100 dark:bg-slate-950 p-1 rounded-lg border border-slate-200 dark:border-slate-800 flex-shrink-0">
+                              <label className="cursor-pointer text-center">
+                                <input type="radio" name={`perm_${p.key}`} value="none" defaultChecked={(editingUser?.permissions?.[p.key] || 'none') === 'none'} className="peer sr-only" />
+                                <div className="px-2.5 py-1.5 text-[10px] font-black rounded-md peer-checked:bg-white peer-checked:dark:bg-slate-700 peer-checked:text-rose-600 peer-checked:dark:text-rose-400 peer-checked:shadow-sm text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-400 transition-all">لا يوجد</div>
+                              </label>
+                              <label className="cursor-pointer text-center">
+                                <input type="radio" name={`perm_${p.key}`} value="view" defaultChecked={editingUser?.permissions?.[p.key] === 'view'} className="peer sr-only" />
+                                <div className="px-2.5 py-1.5 text-[10px] font-black rounded-md peer-checked:bg-blue-500 peer-checked:text-white peer-checked:shadow-sm text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-400 transition-all">عرض</div>
+                              </label>
+                              <label className="cursor-pointer text-center">
+                                <input type="radio" name={`perm_${p.key}`} value="edit" defaultChecked={editingUser?.permissions?.[p.key] === 'edit'} className="peer sr-only" />
+                                <div className="px-2.5 py-1.5 text-[10px] font-black rounded-md peer-checked:bg-indigo-600 peer-checked:text-white peer-checked:shadow-sm text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-400 transition-all">إضافة</div>
+                              </label>
+                            </div>
                           </div>
                         ))}
                       </div>

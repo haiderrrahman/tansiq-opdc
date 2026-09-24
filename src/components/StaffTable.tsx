@@ -131,7 +131,7 @@ export default function StaffTable({ canEdit = true, canDelete = true }: { canEd
     <div className="w-full bg-slate-50/50 dark:bg-slate-900/50 rounded-[2rem] border border-slate-200 dark:border-slate-800 p-6 sm:p-8" dir="rtl">
       
       <div className="flex flex-col lg:flex-row justify-between items-center gap-4 mb-8">
-        <div className="flex-1 w-full grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="flex-1 w-full grid grid-cols-2 md:grid-cols-3 gap-4">
           <div className="relative">
             <Search className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
             <input
@@ -284,7 +284,7 @@ export default function StaffTable({ canEdit = true, canDelete = true }: { canEd
               {editingStaff ? 'تعديل بيانات المنتسب' : 'إضافة منتسب جديد'}
             </h3>
             <form onSubmit={handleSave} className="space-y-4 text-sm">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-slate-500 font-bold mb-1">الاسم الكامل *</label>
                   <input required type="text" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2 font-bold focus:outline-none focus:border-indigo-500" />

@@ -113,7 +113,7 @@ function TankersContent() {
                <div className="space-y-8 animate-in fade-in duration-300">
                   <div className="mb-8">
                       <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700">وحدات الشعبة</h3>
-                      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6 justify-center">
+                      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-3 sm:gap-6 justify-center">
                      <HomeCard id="unit_cvzk9" title="وحدة متابعة الحوضيات / بغداد - كركوك - ديالى - واسط" icon={<Truck className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />
                      <HomeCard id="unit_gqmpie" title="وحدة متابعة الحوضيات / الفرات الأوسط" icon={<Truck className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />
                      <HomeCard id="unit_196xjr" title="وحدة متابعة الحوضيات / الجنوبية" icon={<Truck className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />
@@ -123,17 +123,17 @@ function TankersContent() {
                   </div>
                   <div>
                       <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700 mt-8">الخدمات والعمليات</h3>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 justify-center">
+                      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-3 sm:gap-6 justify-center">
                      {/* المجلد الرئيسي لنظام الحوضيات */}
                      {(canViewTab('tankers_chat') || canViewTab('tankers_corrections')) && (
-                        <HomeCard id="tankers_system_folder" title="نظام متابعة الحوضيات" desc="المشرفين، الطلبات، ورابط النظام" icon={<Truck className="w-12 h-12 sm:w-14 sm:h-14 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
+                        <HomeCard id="tankers_system_folder" title="نظام متابعة الحوضيات" desc="المشرفين، الطلبات، ورابط النظام" icon={<Truck className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
                      )}
 
-                     {canViewTab('tankers_incoming_mail') && <HomeCard id="incoming_mail" title="البريد الوارد" desc="البريد المحول للشعبة" icon={<Mail className="w-12 h-12 sm:w-14 sm:h-14 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />}
-                     {canViewTab('tankers_outgoing_mail') && <HomeCard id="outgoing_mail" title="البريد الصادر" desc="إنشاء بريد صادر جديد" icon={<Send className="w-12 h-12 sm:w-14 sm:h-14 text-sky-400"/>} bg="bg-sky-500/20" borderC="border-sky-500/50" />}
-                     {canViewTab('tankers_stationery') && <HomeCard id="stationery" title="احتياجات الشعبة" desc="قرطاسية وأثاث وحاسبات" icon={<PenTool className="w-12 h-12 sm:w-14 sm:h-14 text-purple-400"/>} bg="bg-purple-500/20" borderC="border-purple-500/50" />}
-                     {canViewTab('tankers_forms') && <HomeCard id="forms" title="ملء المعلومات" desc="استمارات ونماذج الشعبة" icon={<ClipboardList className="w-12 h-12 sm:w-14 sm:h-14 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />}
-                     {canViewTab('tankers_instructions_circulars') && <HomeCard id="instructions_circulars" title="التعليمات والتعاميم" desc="استعراض التعليمات الإدارية" icon={<BookOpen className="w-12 h-12 sm:w-14 sm:h-14 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />}
+                     {canViewTab('tankers_incoming_mail') && <HomeCard id="incoming_mail" title="البريد الوارد" desc="البريد المحول للشعبة" icon={<Mail className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />}
+                     {canViewTab('tankers_outgoing_mail') && <HomeCard id="outgoing_mail" title="البريد الصادر" desc="إنشاء بريد صادر جديد" icon={<Send className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-sky-400"/>} bg="bg-sky-500/20" borderC="border-sky-500/50" />}
+                     {canViewTab('tankers_stationery') && <HomeCard id="stationery" title="احتياجات الشعبة" desc="قرطاسية وأثاث وحاسبات" icon={<PenTool className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-purple-400"/>} bg="bg-purple-500/20" borderC="border-purple-500/50" />}
+                     {canViewTab('tankers_forms') && <HomeCard id="forms" title="ملء المعلومات" desc="استمارات ونماذج الشعبة" icon={<ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />}
+                     {canViewTab('tankers_instructions_circulars') && <HomeCard id="instructions_circulars" title="التعليمات والتعاميم" desc="استعراض التعليمات الإدارية" icon={<BookOpen className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />}
                   </div>
                   </div>
                </div>
@@ -145,14 +145,14 @@ function TankersContent() {
                   <div className="flex items-center gap-3 mb-4">
                      <button onClick={() => router.push('?tab=home')} className="px-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition font-bold text-sm border border-slate-300 dark:border-slate-600">عودة للصفحة الرئيسية</button>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 justify-center">
+                  <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-3 sm:gap-6 justify-center">
                      {/* بطاقة رابط النظام الخارجي */}
                      <a href="https://tankers.e-iraq.net/" target="_blank" rel="noopener noreferrer" className="group relative bg-rose-500/20 backdrop-blur-xl p-5 sm:p-6 rounded-[2rem] border border-rose-500/50 shadow-[0_8px_30px_rgb(0,0,0,0.2)] transition-all duration-300 hover:-translate-y-2 hover:shadow-[0_15px_40px_rgba(244,63,94,0.25)] overflow-hidden text-center flex flex-col items-center">
                         <div className="absolute top-0 right-0 w-32 h-32 opacity-0 group-hover:opacity-30 rounded-full blur-3xl transition-opacity duration-500 -translate-y-1/2 translate-x-1/2 bg-white dark:bg-slate-900">
                         </div>
                         <div className="relative z-10 flex flex-col items-center space-y-4">
                            <div className="p-4 rounded-2xl bg-white/80 dark:bg-[#0a0f1c]/80 border border-slate-200 dark:border-slate-700 shadow-xl group-hover:scale-110 transition-transform duration-300 text-rose-400">
-                              <Monitor className="w-12 h-12 sm:w-14 sm:h-14" />
+                              <Monitor className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14" />
                            </div>
                            <h3 className="text-sm sm:text-base font-black text-slate-800 dark:text-white leading-snug drop-shadow-md">نظام متابعة الحوضيات</h3>
                            <span className="px-4 py-1.5 bg-rose-900/50 text-rose-300 text-[10px] sm:text-xs font-bold rounded-full border border-rose-500/30 flex items-center justify-center gap-1.5 shadow-sm mt-2">
@@ -162,10 +162,10 @@ function TankersContent() {
                      </a>
 
                      {/* بطاقة الدردشة */}
-                     {canViewTab('tankers_chat') && <HomeCard id="chat" title="مجموعة المشرفين" icon={<MessageSquare className="w-12 h-12 sm:w-14 sm:h-14 text-fuchsia-400"/>} bg="bg-fuchsia-500/20" borderC="border-fuchsia-500/50" badge="نشط الآن" badgeColor="fuchsia" />}
+                     {canViewTab('tankers_chat') && <HomeCard id="chat" title="مجموعة المشرفين" icon={<MessageSquare className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-fuchsia-400"/>} bg="bg-fuchsia-500/20" borderC="border-fuchsia-500/50" badge="نشط الآن" badgeColor="fuchsia" />}
                      
                      {/* بطاقة التصحيحات */}
-                     {canViewTab('tankers_corrections') && <HomeCard id="corrections" title="طلبات تصحيح المواقع" icon={<AlertTriangle className="w-12 h-12 sm:w-14 sm:h-14 text-amber-400"/>} bg="bg-amber-500/20" borderC="border-amber-500/50" badge="نماذج تفاعلية" badgeColor="amber" />}
+                     {canViewTab('tankers_corrections') && <HomeCard id="corrections" title="طلبات تصحيح المواقع" icon={<AlertTriangle className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-amber-400"/>} bg="bg-amber-500/20" borderC="border-amber-500/50" badge="نماذج تفاعلية" badgeColor="amber" />}
                   </div>
                </div>
             )}
@@ -227,7 +227,7 @@ function TankersContent() {
                      <button onClick={() => setShowReqForm(true)} className="px-5 py-2.5 bg-rose-600 hover:bg-rose-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-rose-500/30"><Plus className="w-4 h-4"/> إرسال طلب تصحيح</button>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-4">
                      {requests.length === 0 ? (
                          <div className="col-span-full py-10 text-center text-slate-500 font-bold bg-white/40 dark:bg-[#0a0f1c]/40 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">لا توجد طلبات تصحيح سابقة.</div>
                      ) : (
@@ -307,11 +307,11 @@ function TankersContent() {
 // مكون البطاقة المصغرة لضمان توحيد التصميم
 function HomeCard({ id, title, icon, bg, borderC, badge, badgeColor, desc }: any) {
   return (
-    <Link href={`?tab=${id}`} className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50`}>
-        <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 ${bg} ${borderC} dark:bg-[#0a0f1c]/80 dark:border-slate-700`}>
+    <Link href={`?tab=${id}`} className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50`}>
+        <div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 ${bg} ${borderC} dark:bg-[#0a0f1c]/80 dark:border-slate-700`}>
            {icon}
         </div>
-        <h3 className={`text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>{title}</h3>
+        <h3 className={`text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>{title}</h3>
         {desc && <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>{desc}</p>}
         {badge && <span className={`px-4 py-1.5 bg-${badgeColor}-900/50 text-${badgeColor}-300 text-[10px] sm:text-xs font-bold rounded-full border border-${badgeColor}-500/30 flex items-center justify-center gap-1.5 shadow-sm mt-2`}>{badge}</span>}
     </Link>

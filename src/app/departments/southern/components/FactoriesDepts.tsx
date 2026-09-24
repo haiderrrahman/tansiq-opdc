@@ -12,7 +12,7 @@ export default function FactoriesDepts({ dbUser, DEPARTMENTS, theme, permissionK
   return (
     <div className="animate-in fade-in zoom-in-95 duration-200">
       <h3 className={`text-xl font-black mb-6 flex items-center gap-2 ${theme === 'dark' ? 'text-amber-400' : 'text-amber-700'}`}><Factory className="w-6 h-6"/> المعامل ودوائر الدولة</h3>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {REPORTS.map((report) => <ReportCard key={report.key} theme={theme} title={report.title} desc={report.period === 'weekly' ? 'أسبوعي' : 'شهري'} onClick={() => setActiveReport(report)} />)}
       </div>
     </div>

@@ -56,7 +56,7 @@ export default function MailTrackingTab({ mail }: { mail: any[] }) {
     return (
         <div className="space-y-6 animate-in fade-in duration-300">
             {/* Statistics */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-6">
                 <div className="bg-white/80 dark:bg-slate-800/80 p-6 rounded-[2rem] shadow-lg border border-slate-200 dark:border-slate-700 flex items-center gap-4">
                     <div className="w-14 h-14 rounded-2xl bg-indigo-500/20 flex items-center justify-center">
                         <Mail className="w-7 h-7 text-indigo-500" />
@@ -87,7 +87,7 @@ export default function MailTrackingTab({ mail }: { mail: any[] }) {
             </div>
 
             {/* Filters */}
-            <div className="bg-white/80 dark:bg-slate-800/80 p-4 rounded-3xl shadow-lg border border-slate-200 dark:border-slate-700 flex flex-wrap gap-4 items-center">
+            <div className="bg-white/80 dark:bg-slate-800/80 p-3 sm:p-4 rounded-2xl sm:rounded-3xl shadow-lg border border-slate-200 dark:border-slate-700 flex flex-wrap gap-4 items-center">
                 <div className="flex-1 min-w-[200px] relative">
                     <Search className="w-5 h-5 absolute right-4 top-1/2 -translate-y-1/2 text-slate-400" />
                     <input 

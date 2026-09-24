@@ -376,18 +376,18 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                 </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-4">
                 <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center">
-                    <span className="text-sm font-bold text-slate-500 mb-1">عدد المراجعين</span>
-                    <span className="text-3xl font-black text-indigo-600 dark:text-indigo-400">{filteredInquiries.length}</span>
+                    <span className="text-xs sm:text-sm font-bold text-slate-500 mb-1 text-center">عدد المراجعين</span>
+                    <span className="text-2xl sm:text-3xl font-black text-indigo-600 dark:text-indigo-400">{filteredInquiries.length}</span>
                 </div>
                 <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center">
-                    <span className="text-sm font-bold text-slate-500 mb-1">الاجراءات المنجزة</span>
-                    <span className="text-3xl font-black text-emerald-600 dark:text-emerald-400">{filteredInquiries.filter(i => i.actionTaken === 'نعم').length}</span>
+                    <span className="text-xs sm:text-sm font-bold text-slate-500 mb-1 text-center">المنجزة</span>
+                    <span className="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400">{filteredInquiries.filter(i => i.actionTaken === 'نعم').length}</span>
                 </div>
-                <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center">
-                    <span className="text-sm font-bold text-slate-500 mb-1">الاجراءات الغير منجزة</span>
-                    <span className="text-3xl font-black text-rose-600 dark:text-rose-400">{filteredInquiries.filter(i => i.actionTaken === 'لا').length}</span>
+                <div className="col-span-2 md:col-span-1 bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center">
+                    <span className="text-xs sm:text-sm font-bold text-slate-500 mb-1 text-center">الغير منجزة</span>
+                    <span className="text-2xl sm:text-3xl font-black text-rose-600 dark:text-rose-400">{filteredInquiries.filter(i => i.actionTaken === 'لا').length}</span>
                 </div>
             </div>
             

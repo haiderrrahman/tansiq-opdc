@@ -48,18 +48,18 @@ function LogisticsContent() {
   const canView = (module: string) => dbUser?.role === 'admin' || dbUser?.permissions?.[module] === 'view' || dbUser?.permissions?.[module] === 'edit';
   const canViewTab = canView;
   const visibleCards = [
-    { id: 'committees', perm: 'committees', title: 'إدارة اللجان', desc: 'متابعة اللجان التحقيقية والدائمية', icon: <Users className="w-12 h-12 text-cyan-400"/>, bg: theme === 'dark' ? 'bg-cyan-500/20' : 'bg-cyan-50', borderC: theme === 'dark' ? 'border-cyan-500/50' : 'border-cyan-200' },
-    { id: 'generators', perm: 'generators', title: 'المولدات السكنية', desc: 'مواقف وتجهيز المولدات الأهلية', icon: <Zap className="w-12 h-12 text-amber-400"/>, bg: theme === 'dark' ? 'bg-amber-500/20' : 'bg-amber-50', borderC: theme === 'dark' ? 'border-amber-500/50' : 'border-amber-200' },
-    { id: 'minister', perm: 'minister', title: 'تقارير السيد الوزير', desc: 'المواقف المرفوعة إلى مكتب السيد الوزير', icon: <FileText className="w-12 h-12 text-blue-400"/>, bg: theme === 'dark' ? 'bg-blue-500/20' : 'bg-blue-50', borderC: theme === 'dark' ? 'border-blue-500/50' : 'border-blue-200' },
-    { id: 'deputy', perm: 'deputy', title: 'تقارير السيد الوكيل', desc: 'المواقف المرفوعة إلى مكتب السيد الوكيل', icon: <FileText className="w-12 h-12 text-fuchsia-400"/>, bg: theme === 'dark' ? 'bg-fuchsia-500/20' : 'bg-fuchsia-50', borderC: theme === 'dark' ? 'border-fuchsia-500/50' : 'border-fuchsia-200' },
-    { id: 'archive', perm: 'archive', title: 'الصادر والوارد', desc: 'أرشفة الكتب والمخاطبات الرسمية', icon: <Archive className="w-12 h-12 text-emerald-400"/>, bg: theme === 'dark' ? 'bg-emerald-500/20' : 'bg-emerald-50', borderC: theme === 'dark' ? 'border-emerald-500/50' : 'border-emerald-200' },
+    { id: 'committees', perm: 'committees', title: 'إدارة اللجان', desc: 'متابعة اللجان التحقيقية والدائمية', icon: <Users className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>, bg: theme === 'dark' ? 'bg-cyan-500/20' : 'bg-cyan-50', borderC: theme === 'dark' ? 'border-cyan-500/50' : 'border-cyan-200' },
+    { id: 'generators', perm: 'generators', title: 'المولدات السكنية', desc: 'مواقف وتجهيز المولدات الأهلية', icon: <Zap className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>, bg: theme === 'dark' ? 'bg-amber-500/20' : 'bg-amber-50', borderC: theme === 'dark' ? 'border-amber-500/50' : 'border-amber-200' },
+    { id: 'minister', perm: 'minister', title: 'تقارير السيد الوزير', desc: 'المواقف المرفوعة إلى مكتب السيد الوزير', icon: <FileText className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400"/>, bg: theme === 'dark' ? 'bg-blue-500/20' : 'bg-blue-50', borderC: theme === 'dark' ? 'border-blue-500/50' : 'border-blue-200' },
+    { id: 'deputy', perm: 'deputy', title: 'تقارير السيد الوكيل', desc: 'المواقف المرفوعة إلى مكتب السيد الوكيل', icon: <FileText className="w-8 h-8 sm:w-12 sm:h-12 text-fuchsia-400"/>, bg: theme === 'dark' ? 'bg-fuchsia-500/20' : 'bg-fuchsia-50', borderC: theme === 'dark' ? 'border-fuchsia-500/50' : 'border-fuchsia-200' },
+    { id: 'archive', perm: 'archive', title: 'الصادر والوارد', desc: 'أرشفة الكتب والمخاطبات الرسمية', icon: <Archive className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>, bg: theme === 'dark' ? 'bg-emerald-500/20' : 'bg-emerald-50', borderC: theme === 'dark' ? 'border-emerald-500/50' : 'border-emerald-200' },
   
-    { id: 'stationery', perm: 'logistics_stationery', title: 'احتياجات الشعبة', desc: 'قرطاسية وأثاث وحاسبات', icon: <PenTool className="w-12 h-12 text-purple-400"/>, bg: theme === 'dark' ? 'bg-purple-500/20' : 'bg-purple-50', borderC: theme === 'dark' ? 'border-purple-500/50' : 'border-purple-200' },
-    { id: 'forms', perm: 'logistics_forms', title: 'ملء المعلومات', desc: 'استمارات وطلبات المعلومات من الإدارة', icon: <ClipboardList className="w-12 h-12 text-emerald-400"/>, bg: theme === 'dark' ? 'bg-emerald-500/20' : 'bg-emerald-50', borderC: theme === 'dark' ? 'border-emerald-500/50' : 'border-emerald-200' },
-    { id: 'instructions_circulars', perm: 'logistics_instructions_circulars', title: 'التعليمات والتعاميم', desc: 'التعاميم والتعليمات الواردة من الإدارة', icon: <BookOpen className="w-12 h-12 text-blue-400"/>, bg: theme === 'dark' ? 'bg-blue-500/20' : 'bg-blue-50', borderC: theme === 'dark' ? 'border-blue-500/50' : 'border-blue-200' },
+    { id: 'stationery', perm: 'logistics_stationery', title: 'احتياجات الشعبة', desc: 'قرطاسية وأثاث وحاسبات', icon: <PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>, bg: theme === 'dark' ? 'bg-purple-500/20' : 'bg-purple-50', borderC: theme === 'dark' ? 'border-purple-500/50' : 'border-purple-200' },
+    { id: 'forms', perm: 'logistics_forms', title: 'ملء المعلومات', desc: 'استمارات وطلبات المعلومات من الإدارة', icon: <ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>, bg: theme === 'dark' ? 'bg-emerald-500/20' : 'bg-emerald-50', borderC: theme === 'dark' ? 'border-emerald-500/50' : 'border-emerald-200' },
+    { id: 'instructions_circulars', perm: 'logistics_instructions_circulars', title: 'التعليمات والتعاميم', desc: 'التعاميم والتعليمات الواردة من الإدارة', icon: <BookOpen className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400"/>, bg: theme === 'dark' ? 'bg-blue-500/20' : 'bg-blue-50', borderC: theme === 'dark' ? 'border-blue-500/50' : 'border-blue-200' },
   
-    { id: 'incoming_mail', perm: 'logistics_incoming_mail', title: 'البريد الوارد', desc: 'البريد المحول للشعبة', icon: <Mail className="w-12 h-12 text-rose-400"/>, bg: theme === 'dark' ? 'bg-rose-500/20' : 'bg-rose-50', borderC: theme === 'dark' ? 'border-rose-500/50' : 'border-rose-200' },
-    { id: 'outgoing_mail', perm: 'logistics_outgoing_mail', title: 'البريد الصادر', desc: 'إنشاء بريد صادر جديد', icon: <Send className="w-12 h-12 text-sky-400"/>, bg: theme === 'dark' ? 'bg-sky-500/20' : 'bg-sky-50', borderC: theme === 'dark' ? 'border-sky-500/50' : 'border-sky-200' },
+    { id: 'incoming_mail', perm: 'logistics_incoming_mail', title: 'البريد الوارد', desc: 'البريد المحول للشعبة', icon: <Mail className="w-8 h-8 sm:w-12 sm:h-12 text-rose-400"/>, bg: theme === 'dark' ? 'bg-rose-500/20' : 'bg-rose-50', borderC: theme === 'dark' ? 'border-rose-500/50' : 'border-rose-200' },
+    { id: 'outgoing_mail', perm: 'logistics_outgoing_mail', title: 'البريد الصادر', desc: 'إنشاء بريد صادر جديد', icon: <Send className="w-8 h-8 sm:w-12 sm:h-12 text-sky-400"/>, bg: theme === 'dark' ? 'bg-sky-500/20' : 'bg-sky-50', borderC: theme === 'dark' ? 'border-sky-500/50' : 'border-sky-200' },
   ].filter((card) => card.perm === 'always_true' || canView(card.perm));
   const activeRequiresPerm: Record<string, string> = { committees: 'committees', generators: 'generators', minister: 'minister', deputy: 'deputy', archive: 'archive' };
   const unauthorizedTab = activeTab !== 'home' && activeRequiresPerm[activeTab] && !canView(activeRequiresPerm[activeTab]);
@@ -87,15 +87,15 @@ function LogisticsContent() {
               <div className="space-y-8 w-full">
                   <div className="w-full">
                       <h3 className={`text-xl font-black mb-4 border-b pb-2 ${theme === 'dark' ? 'text-white border-slate-700' : 'text-slate-800'}`}>وحدات الشعبة</h3>
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-6 justify-center">
-                          <HomeCard id="#" theme={theme} title="وحدة متابعة اللجان وإدارة التغيير" icon={<UserCog className="w-12 h-12 text-slate-400"/>} desc="" bg={theme === 'dark' ? 'bg-slate-900/30' : 'bg-slate-50/50'} borderC={theme === 'dark' ? 'border-slate-700' : 'border-slate-200'} />
-                          <HomeCard id="#" theme={theme} title="وحدة متابعة وتدقيق المولدات السكنية الأهلية" icon={<Zap className="w-12 h-12 text-slate-400"/>} desc="" bg={theme === 'dark' ? 'bg-slate-900/30' : 'bg-slate-50/50'} borderC={theme === 'dark' ? 'border-slate-700' : 'border-slate-200'} />
-                          <HomeCard id="#" theme={theme} title="وحدة متابعة النشاط المالي والتجاري" icon={<Calculator className="w-12 h-12 text-slate-400"/>} desc="" bg={theme === 'dark' ? 'bg-slate-900/30' : 'bg-slate-50/50'} borderC={theme === 'dark' ? 'border-slate-700' : 'border-slate-200'} />
+                      <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-3 sm:gap-6 justify-center">
+                          <HomeCard id="#" theme={theme} title="وحدة متابعة اللجان وإدارة التغيير" icon={<UserCog className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="" bg={theme === 'dark' ? 'bg-slate-900/30' : 'bg-slate-50/50'} borderC={theme === 'dark' ? 'border-slate-700' : 'border-slate-200'} />
+                          <HomeCard id="#" theme={theme} title="وحدة متابعة وتدقيق المولدات السكنية الأهلية" icon={<Zap className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="" bg={theme === 'dark' ? 'bg-slate-900/30' : 'bg-slate-50/50'} borderC={theme === 'dark' ? 'border-slate-700' : 'border-slate-200'} />
+                          <HomeCard id="#" theme={theme} title="وحدة متابعة النشاط المالي والتجاري" icon={<Calculator className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="" bg={theme === 'dark' ? 'bg-slate-900/30' : 'bg-slate-50/50'} borderC={theme === 'dark' ? 'border-slate-700' : 'border-slate-200'} />
                       </div>
                   </div>
                   <div className="w-full">
                       <h3 className={`text-xl font-black mb-4 border-b pb-2 mt-8 ${theme === 'dark' ? 'text-white border-slate-700' : 'text-slate-800'}`}>الخدمات والعمليات</h3>
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 justify-center">
+                      <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 justify-center">
                           {visibleCards.length === 0 ? (
                             <div className={`col-span-full rounded-3xl p-8 text-center font-black ${theme === 'dark' ? 'bg-slate-900 text-slate-300 border border-slate-700' : 'bg-slate-50 text-slate-700 border border-slate-200'}`}>لا توجد صلاحيات مفعلة لهذا المستخدم داخل شعبة اللوجستية.</div>
                           ) : visibleCards.map((card) => <HomeCard key={card.id} theme={theme} {...card} />)}
@@ -144,13 +144,13 @@ function LogisticsContent() {
 function HomeCard({ id, title, desc, icon, bg, borderC, theme }: any) {
   return (
     <Link href={`/departments/logistics?tab=${id}`}>
-      <div className={`group relative ${bg} p-6 rounded-[2.5rem] border ${borderC} shadow-md transition-all duration-300 hover:-translate-y-2 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full`}>
+      <div className={`group relative ${bg} p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border ${borderC} shadow-md transition-all duration-300 hover:-translate-y-2 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full`}>
          <div className="absolute top-0 right-0 w-32 h-32 opacity-0 group-hover:opacity-30 rounded-full blur-3xl transition-opacity duration-500 -translate-y-1/2 translate-x-1/2 bg-white dark:bg-slate-900"></div>
          <div className="relative z-10 flex flex-col items-center space-y-4">
-            <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-110 transition-transform duration-300 ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-700' : 'bg-white border-slate-100'}`}>
+            <div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-110 transition-transform duration-300 ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-700' : 'bg-white border-slate-100'}`}>
                 {icon}
             </div>
-            <h3 className={`text-lg font-black leading-snug transition-colors ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>{title}</h3>
+            <h3 className={`text-sm sm:text-lg font-black leading-snug transition-colors ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>{title}</h3>
             <p className={`text-xs font-bold transition-colors ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>{desc}</p>
          </div>
       </div>
@@ -160,7 +160,7 @@ function HomeCard({ id, title, desc, icon, bg, borderC, theme }: any) {
 
 export default function LogisticsPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-slate-50 dark:bg-[#0f172a] w-full flex items-center justify-center"><div className="animate-spin rounded-full border-4 border-cyan-500 border-t-transparent w-12 h-12"></div></div>}>
+    <Suspense fallback={<div className="min-h-screen bg-slate-50 dark:bg-[#0f172a] w-full flex items-center justify-center"><div className="animate-spin rounded-full border-4 border-cyan-500 border-t-transparent w-8 h-8 sm:w-12 sm:h-12"></div></div>}>
       <LogisticsContent />
     </Suspense>
   );

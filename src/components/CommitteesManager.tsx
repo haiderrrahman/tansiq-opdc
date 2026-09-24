@@ -189,7 +189,7 @@ export default function CommitteesManager({ user, profile, canEdit }: any) {
                     actions.map((act, i) => (
                         <div key={i} className="bg-white/60 dark:bg-[#0a0f1c]/60 p-6 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-lg relative">
                             <div className="absolute top-0 right-0 w-2 h-full bg-cyan-500 rounded-r-2xl"></div>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <div className="grid grid-cols-2 md:grid-cols-2 gap-6">
                                 <div>
                                     <h5 className="text-sm font-black text-cyan-400 mb-2 border-b border-slate-200 dark:border-slate-700 pb-1">القضايا (الأمر: {act.issueAdminOrder})</h5>
                                     <p className="text-sm text-slate-200 whitespace-pre-wrap leading-relaxed">{act.issues}</p>
@@ -319,7 +319,7 @@ export default function CommitteesManager({ user, profile, canEdit }: any) {
                       setShowCommitteeForm(false);
                   }} className="p-6 space-y-5 max-h-[75vh] overflow-y-auto custom-scrollbar">
                      
-                     <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                     <div className="grid grid-cols-2 md:grid-cols-2 gap-5">
                         <div className="md:col-span-2">
                            <label className="font-bold text-xs mb-2 block text-slate-400">اسم اللجنة</label>
                            <input name="name" defaultValue={isEditing ? selectedCommittee.name : ''} required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500 shadow-inner" />
@@ -396,7 +396,7 @@ export default function CommitteesManager({ user, profile, canEdit }: any) {
                       setShowActionForm(false);
                   }} className="p-6 space-y-5 max-h-[75vh] overflow-y-auto custom-scrollbar">
                      
-                     <div className="grid grid-cols-1 gap-5">
+                     <div className="grid grid-cols-2 gap-5">
                         <div>
                            <label className="font-bold text-xs mb-2 block text-slate-400">القضايا (كل قضية بسطر)</label>
                            <textarea name="issues" required rows={3} placeholder="اكتب القضايا التي تم مناقشتها..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-purple-500 shadow-inner custom-scrollbar resize-none"></textarea>

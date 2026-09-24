@@ -139,104 +139,104 @@ function PrivateTransportContent() {
               <div className="w-full space-y-8">
                 <div className="w-full">
                   <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700">وحدات الشعبة</h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 justify-center items-stretch max-w-6xl mx-auto">
-                    <div className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 text-center flex flex-col items-center h-full bg-slate-50/50 border-slate-200 dark:bg-slate-900/30 dark:border-slate-700`}>
-                      <div className={`p-4 rounded-3xl border bg-slate-50 border-slate-100 text-slate-400 dark:bg-[#0a0f1c]/50 dark:border-slate-800`}><MapPin className="w-12 h-12" /></div>
-                      <h3 className={`text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>وحدة متابعة مواقع التحميل والتفريغ</h3>
+                  <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-6 justify-center items-stretch max-w-6xl mx-auto">
+                    <div className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 text-center flex flex-col items-center h-full bg-slate-50/50 border-slate-200 dark:bg-slate-900/30 dark:border-slate-700`}>
+                      <div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border bg-slate-50 border-slate-100 text-slate-400 dark:bg-[#0a0f1c]/50 dark:border-slate-800`}><MapPin className="w-8 h-8 sm:w-12 sm:h-12" /></div>
+                      <h3 className={`text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>وحدة متابعة مواقع التحميل والتفريغ</h3>
                     </div>
-                    <div className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 text-center flex flex-col items-center h-full bg-slate-50/50 border-slate-200 dark:bg-slate-900/30 dark:border-slate-700`}>
-                      <div className={`p-4 rounded-3xl border bg-slate-50 border-slate-100 text-slate-400 dark:bg-[#0a0f1c]/50 dark:border-slate-800`}><Users className="w-12 h-12" /></div>
-                      <h3 className={`text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>وحدة الإدارة</h3>
+                    <div className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 text-center flex flex-col items-center h-full bg-slate-50/50 border-slate-200 dark:bg-slate-900/30 dark:border-slate-700`}>
+                      <div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border bg-slate-50 border-slate-100 text-slate-400 dark:bg-[#0a0f1c]/50 dark:border-slate-800`}><Users className="w-8 h-8 sm:w-12 sm:h-12" /></div>
+                      <h3 className={`text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>وحدة الإدارة</h3>
                     </div>
-                    <div className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 text-center flex flex-col items-center h-full bg-slate-50/50 border-slate-200 dark:bg-slate-900/30 dark:border-slate-700`}>
-                      <div className={`p-4 rounded-3xl border bg-slate-50 border-slate-100 text-slate-400 dark:bg-[#0a0f1c]/50 dark:border-slate-800`}><ShieldAlert className="w-12 h-12" /></div>
-                      <h3 className={`text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>وحدة منع ورفع المنع الخاصة بالسائقين والحوضيات</h3>
+                    <div className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 text-center flex flex-col items-center h-full bg-slate-50/50 border-slate-200 dark:bg-slate-900/30 dark:border-slate-700`}>
+                      <div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border bg-slate-50 border-slate-100 text-slate-400 dark:bg-[#0a0f1c]/50 dark:border-slate-800`}><ShieldAlert className="w-8 h-8 sm:w-12 sm:h-12" /></div>
+                      <h3 className={`text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>وحدة منع ورفع المنع الخاصة بالسائقين والحوضيات</h3>
                     </div>
-                    <div className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 text-center flex flex-col items-center h-full bg-slate-50/50 border-slate-200 dark:bg-slate-900/30 dark:border-slate-700`}>
-                      <div className={`p-4 rounded-3xl border bg-slate-50 border-slate-100 text-slate-400 dark:bg-[#0a0f1c]/50 dark:border-slate-800`}><CheckCircle className="w-12 h-12" /></div>
-                      <h3 className={`text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>وحدة الاعتمادية</h3>
+                    <div className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 text-center flex flex-col items-center h-full bg-slate-50/50 border-slate-200 dark:bg-slate-900/30 dark:border-slate-700`}>
+                      <div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border bg-slate-50 border-slate-100 text-slate-400 dark:bg-[#0a0f1c]/50 dark:border-slate-800`}><CheckCircle className="w-8 h-8 sm:w-12 sm:h-12" /></div>
+                      <h3 className={`text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>وحدة الاعتمادية</h3>
                     </div>
                   </div>
                 </div>
                 <div className="w-full">
                   <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700 mt-8">الخدمات والعمليات</h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-6 justify-center items-stretch max-w-6xl mx-auto">
-                {canViewTab('private_transport_drivers') && <Link href="/departments/private-transport?tab=drivers" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-purple-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-purple-500/50`}>
-                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-purple-600 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-purple-400`}>
-                    <Users className="w-12 h-12" />
+                  <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-3 sm:gap-6 justify-center items-stretch max-w-6xl mx-auto">
+                {canViewTab('private_transport_drivers') && <Link href="/departments/private-transport?tab=drivers" className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-purple-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-purple-500/50`}>
+                  <div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-purple-600 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-purple-400`}>
+                    <Users className="w-8 h-8 sm:w-12 sm:h-12" />
                   </div>
-                  <h3 className={`text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>موقف السواق الأهليين</h3>
+                  <h3 className={`text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>موقف السواق الأهليين</h3>
                   <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>إدارة بيانات السائقين والمركبات</p>
                   <span className="mt-3 px-3 py-1 rounded-full bg-purple-500/20 text-purple-400 text-xs font-black border border-purple-500/30">{drivers.length} سائق مسجل</span>
                 </Link>}
-                {canViewTab('private_transport_reliability') && <Link href="/departments/private-transport?tab=reliability" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-purple-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-purple-500/50`}>
-                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-purple-600 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-purple-400`}>
-                    <ClipboardCheck className="w-12 h-12" />
+                {canViewTab('private_transport_reliability') && <Link href="/departments/private-transport?tab=reliability" className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-purple-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-purple-500/50`}>
+                  <div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-purple-600 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-purple-400`}>
+                    <ClipboardCheck className="w-8 h-8 sm:w-12 sm:h-12" />
                   </div>
-                  <h3 className={`text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>موقف اعتمادية الحوضيات</h3>
+                  <h3 className={`text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>موقف اعتمادية الحوضيات</h3>
                   <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>فحص وتسجيل الحوضيات</p>
                   <span className="mt-3 px-3 py-1 rounded-full bg-purple-500/20 text-purple-400 text-xs font-black border border-purple-500/30">{tankers.length} حوضية مسجلة</span>
                 </Link>}
 
-                {canViewTab('private_transport_accreditation_stations') && <Link href="/departments/private-transport?tab=accreditation_stations" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-indigo-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-indigo-500/50`}>
-                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-indigo-600 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-indigo-400`}>
-                    <Building2 className="w-12 h-12" />
+                {canViewTab('private_transport_accreditation_stations') && <Link href="/departments/private-transport?tab=accreditation_stations" className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-indigo-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-indigo-500/50`}>
+                  <div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-indigo-600 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-indigo-400`}>
+                    <Building2 className="w-8 h-8 sm:w-12 sm:h-12" />
                   </div>
-                  <h3 className={`text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>اعتمادية المحطات الأهلية</h3>
+                  <h3 className={`text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>اعتمادية المحطات الأهلية</h3>
                   <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>إدارة المحطات الأهلية والاعتمادية</p>
                 </Link>}
 
-                {canViewTab('private_transport_ban_lift') && <Link href="/departments/private-transport?tab=ban_lift" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-rose-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-rose-500/50`}>
-                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-rose-600 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-rose-400`}>
-                    <Ban className="w-12 h-12" />
+                {canViewTab('private_transport_ban_lift') && <Link href="/departments/private-transport?tab=ban_lift" className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-rose-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-rose-500/50`}>
+                  <div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-rose-600 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-rose-400`}>
+                    <Ban className="w-8 h-8 sm:w-12 sm:h-12" />
                   </div>
-                  <h3 className={`text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>المنع ورفع المنع</h3>
+                  <h3 className={`text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>المنع ورفع المنع</h3>
                   <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>قرارات المنع للمحطات والحوضيات</p>
                 </Link>}
 
-                {canViewTab('private_transport_tanker_reports') && <Link href="/departments/private-transport?tab=tanker_reports" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-amber-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-amber-500/50`}>
-                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-amber-600 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-amber-400`}>
-                    <AlertTriangle className="w-12 h-12" />
+                {canViewTab('private_transport_tanker_reports') && <Link href="/departments/private-transport?tab=tanker_reports" className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-amber-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-amber-500/50`}>
+                  <div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-amber-600 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-amber-400`}>
+                    <AlertTriangle className="w-8 h-8 sm:w-12 sm:h-12" />
                   </div>
-                  <h3 className={`text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>الحوادث والمعوقات</h3>
+                  <h3 className={`text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>الحوادث والمعوقات</h3>
                   <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>تقارير خاصة بالحوضيات الناقلة</p>
                 </Link>}
 
 
 
-                {canViewTab('private_transport_incoming_mail') && <Link href="/departments/private-transport?tab=incoming_mail" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50`}>
-                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700`}>
-                    <Mail className="w-12 h-12 text-rose-400" />
+                {canViewTab('private_transport_incoming_mail') && <Link href="/departments/private-transport?tab=incoming_mail" className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50`}>
+                  <div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700`}>
+                    <Mail className="w-8 h-8 sm:w-12 sm:h-12 text-rose-400" />
                   </div>
-                  <h3 className={`text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>البريد الوارد</h3>
+                  <h3 className={`text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>البريد الوارد</h3>
                   <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>البريد المحول للشعبة</p>
                 </Link>}
-                {canViewTab('private_transport_outgoing_mail') && <Link href="/departments/private-transport?tab=outgoing_mail" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50`}>
-                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700`}>
-                    <Send className="w-12 h-12 text-sky-400" />
+                {canViewTab('private_transport_outgoing_mail') && <Link href="/departments/private-transport?tab=outgoing_mail" className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50`}>
+                  <div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700`}>
+                    <Send className="w-8 h-8 sm:w-12 sm:h-12 text-sky-400" />
                   </div>
-                  <h3 className={`text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>البريد الصادر</h3>
+                  <h3 className={`text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>البريد الصادر</h3>
                   <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>إنشاء بريد صادر جديد</p>
                 </Link>}
-                <Link href="/departments/private-transport?tab=stationery" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50`}>
-                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700`}>
-                    <PenTool className="w-12 h-12 text-purple-400" />
+                <Link href="/departments/private-transport?tab=stationery" className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50`}>
+                  <div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700`}>
+                    <PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400" />
                   </div>
-                  <h3 className={`text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>احتياجات الشعبة</h3>
+                  <h3 className={`text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>احتياجات الشعبة</h3>
                   <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>قرطاسية وأثاث وحاسبات</p>
                 </Link>
-                <Link href="/departments/private-transport?tab=forms" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50`}>
-                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700`}>
-                    <ClipboardList className="w-12 h-12 text-emerald-400" />
+                <Link href="/departments/private-transport?tab=forms" className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50`}>
+                  <div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700`}>
+                    <ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400" />
                   </div>
-                  <h3 className={`text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>ملء المعلومات</h3>
+                  <h3 className={`text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>ملء المعلومات</h3>
                   <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>استمارات وطلبات المعلومات</p>
                 </Link>
-                <Link href="/departments/private-transport?tab=instructions_circulars" className={`group relative p-6 rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50`}>
-                  <div className={`p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700`}>
-                    <BookOpen className="w-12 h-12 text-blue-400" />
+                <Link href="/departments/private-transport?tab=instructions_circulars" className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50`}>
+                  <div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700`}>
+                    <BookOpen className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400" />
                   </div>
-                  <h3 className={`text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>التعليمات والتعاميم</h3>
+                  <h3 className={`text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>التعليمات والتعاميم</h3>
                   <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>التعاميم والتعليمات الواردة</p>
                 </Link>
 
@@ -264,7 +264,7 @@ function PrivateTransportContent() {
             {canEdit && (
               <div className={`${card} p-5`}>
                 <h3 className={`text-base font-black mb-4 flex items-center gap-2 text-slate-900 dark:text-white`}><Plus className="w-4 h-4 text-purple-400" /> إضافة سائق</h3>
-                <form onSubmit={addDriver} className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+                <form onSubmit={addDriver} className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 gap-3">
                   <input name="driverName" required placeholder="اسم السائق الكامل" className={input} />
                   <input name="nationalId" placeholder="الرقم الوطني" className={input} />
                   <input name="phone" placeholder="رقم الهاتف" className={input} />
@@ -345,7 +345,7 @@ function PrivateTransportContent() {
             {canEdit && (
               <div className={`${card} p-5`}>
                 <h3 className={`text-base font-black mb-4 flex items-center gap-2 text-slate-900 dark:text-white`}><Plus className="w-4 h-4 text-purple-400" /> إضافة موقف يومي</h3>
-                <form onSubmit={addTankerSummary} className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+                <form onSubmit={addTankerSummary} className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 gap-3">
                   <input name="date" type="date" required className={input} />
                   <input name="companyName" required placeholder="اسم الشركة الناقلة" className={input} />
                   <input name="approvedCount" type="number" required placeholder="عدد الحوضيات المعتمدة" className={input} />
@@ -398,7 +398,7 @@ function PrivateTransportContent() {
         {activeTab === 'accreditation_stations' && canViewTab('private_transport_accreditation_stations') && (
           <div className="flex flex-col items-center justify-center flex-1 space-y-6 animate-in fade-in duration-300 py-10 min-h-[50vh]">
             <div className="w-24 h-24 bg-indigo-500/10 rounded-full flex items-center justify-center border border-indigo-500/30 animate-pulse shadow-[0_0_30px_rgba(99,102,241,0.2)]">
-              <Building2 className="w-12 h-12 text-indigo-400" />
+              <Building2 className="w-8 h-8 sm:w-12 sm:h-12 text-indigo-400" />
             </div>
             <h3 className={`text-2xl font-black text-slate-900 dark:text-white`}>اعتمادية المحطات الأهلية</h3>
             <p className="text-slate-500 font-bold max-w-md mx-auto text-center">جاري تطوير هذا القسم لإدارة بيانات المحطات الأهلية ومتابعة الاعتمادية.</p>
@@ -420,7 +420,7 @@ function PrivateTransportContent() {
             {canEdit && (
               <div className={`${card} p-5`}>
                 <h3 className={`text-base font-black mb-4 flex items-center gap-2 text-slate-900 dark:text-white`}><Plus className="w-4 h-4 text-rose-400" /> إضافة موقف يومي</h3>
-                <form onSubmit={addBanLift} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <form onSubmit={addBanLift} className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   <input name="date" type="date" required className={input} />
                   <input name="banCount" type="number" required placeholder="إجمالي حالات المنع" className={input} />
                   <input name="liftCount" type="number" required placeholder="إجمالي حالات رفع المنع" className={input} />
@@ -479,7 +479,7 @@ function PrivateTransportContent() {
             {canEdit && (
               <div className={`${card} p-5`}>
                 <h3 className={`text-base font-black mb-4 flex items-center gap-2 text-slate-900 dark:text-white`}><Plus className="w-4 h-4 text-amber-400" /> إضافة موقف يومي</h3>
-                <form onSubmit={addTankerReport} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <form onSubmit={addTankerReport} className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   <input name="date" type="date" required className={input} />
                   <input name="accidentCount" type="number" required placeholder="عدد الحوادث" className={input} />
                   <input name="obstacleCount" type="number" required placeholder="عدد المعوقات" className={input} />

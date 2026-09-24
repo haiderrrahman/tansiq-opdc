@@ -293,13 +293,13 @@ function ReportsContent() {
         </div>
 
         {/* الرسوم البيانية */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 relative z-10">
+        <div className="grid grid-cols-2 lg:grid-cols-2 gap-6 relative z-10">
           <div className={`${card} p-6 flex flex-col items-center`}>
-            <h3 className={`text-lg font-black mb-4 self-start text-slate-900 dark:text-white`}>تحليل حالة الإنجاز</h3>
+            <h3 className={`text-sm sm:text-lg font-black mb-4 self-start text-slate-900 dark:text-white`}>تحليل حالة الإنجاز</h3>
             <PieChartSvg data={pieData} />
           </div>
           <div className={`${card} p-6`}>
-            <h3 className={`text-lg font-black mb-4 text-slate-900 dark:text-white`}>توزيع الكتب حسب الجهات</h3>
+            <h3 className={`text-sm sm:text-lg font-black mb-4 text-slate-900 dark:text-white`}>توزيع الكتب حسب الجهات</h3>
             <BarChartSvg data={barData} />
           </div>
         </div>
@@ -325,7 +325,7 @@ function ReportsContent() {
         {/* جدول البيانات */}
         <div className={`${card} overflow-hidden relative z-10`}>
           <div className={`p-5 border-b flex justify-between items-center border-slate-200 dark:border-slate-700/50`}>
-            <h3 className={`text-lg font-black text-slate-900 dark:text-white`}>تفاصيل المخاطبات الرسمية</h3>
+            <h3 className={`text-sm sm:text-lg font-black text-slate-900 dark:text-white`}>تفاصيل المخاطبات الرسمية</h3>
             <span className="text-xs font-bold text-slate-400">{filtered.length} كتاب</span>
           </div>
           <div className="overflow-x-auto">
@@ -384,7 +384,7 @@ function ReportsContent() {
               <button onClick={() => { setShowForm(false); setEditingItem(null); }} className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-white"><X className="w-5 h-5" /></button>
             </div>
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 md:grid-cols-2 gap-4">
                 <div className="md:col-span-2">
                   <label className="block text-xs font-black text-slate-400 mb-1">الموضوع</label>
                   <input name="subject" required defaultValue={editingItem?.subject || ''} className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-cyan-400" />

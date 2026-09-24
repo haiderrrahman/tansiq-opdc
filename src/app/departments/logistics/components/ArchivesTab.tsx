@@ -90,7 +90,7 @@ function Modal({ title, onClose, onSubmit, children, wide }: any) {
     <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-in fade-in duration-150">
       <div className={`bg-[#0d1629]/97 rounded-[2rem] shadow-2xl flex flex-col border border-slate-300/50 dark:border-slate-600/50 max-h-[94vh] ${wide ? 'w-full max-w-5xl' : 'w-full max-w-4xl'}`}>
         <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center flex-shrink-0">
-          <h3 className="text-lg font-black text-slate-800 dark:text-white">{title}</h3>
+          <h3 className="text-sm sm:text-lg font-black text-slate-800 dark:text-white">{title}</h3>
           <button type="button" onClick={onClose} className="p-2 rounded-xl text-slate-400 hover:text-rose-400 hover:bg-slate-700 transition-all"><X className="w-5 h-5" /></button>
         </div>
         <form onSubmit={onSubmit} className="flex-1 overflow-y-auto p-5 space-y-4">
@@ -220,7 +220,7 @@ function ExcelImportPanel({ onImport, onClose }: { onImport: (rows: any[]) => vo
     <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
       <div className="bg-[#0d1629]/97 rounded-[2rem] shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col border border-slate-300/50 dark:border-slate-600/50">
         <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center">
-          <h3 className="text-lg font-black text-slate-800 dark:text-white flex items-center gap-2">
+          <h3 className="text-sm sm:text-lg font-black text-slate-800 dark:text-white flex items-center gap-2">
             <Upload className="w-5 h-5 text-emerald-400" /> استيراد من Excel
           </h3>
           <button onClick={onClose} className="p-2 rounded-xl text-slate-400 hover:text-rose-400 hover:bg-slate-700"><X className="w-5 h-5"/></button>
@@ -626,7 +626,7 @@ export default function ArchivesTab({ dbUser }: any) {
             {filtered.length === 0 ? (
               <tr>
                 <td colSpan={canEdit ? 10 : 9} className="py-14 text-center">
-                  <FolderOpen className="w-12 h-12 mx-auto mb-2 text-slate-600 opacity-40"/>
+                  <FolderOpen className="w-8 h-8 sm:w-12 sm:h-12 mx-auto mb-2 text-slate-600 opacity-40"/>
                   <p className="font-bold text-slate-500">لا توجد سجلات</p>
                   <p className="text-[10px] text-slate-600 mt-1">ابدأ بإضافة كتاب أو استيراد من Excel</p>
                 </td>
@@ -790,7 +790,7 @@ export default function ArchivesTab({ dbUser }: any) {
             ))}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 md:grid-cols-2 gap-4">
             {/* Incoming */}
             {(formType === 'incoming' || formType === 'both') && (
               <div className="md:col-span-2 bg-blue-950/30 border border-blue-500/20 rounded-2xl p-4">

@@ -12,7 +12,7 @@ export default function StationsGenerators({ dbUser, DEPARTMENTS, theme, permiss
   return (
     <div className="animate-in fade-in zoom-in-95 duration-200">
       <h3 className={`text-xl font-black mb-6 flex items-center gap-2 ${theme === 'dark' ? 'text-emerald-400' : 'text-emerald-700'}`}><Zap className="w-6 h-6"/> محطات التعبئة والكهرباء والمولدات</h3>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {REPORTS.map((report) => <ReportCard key={report.key} theme={theme} title={report.title} desc={report.period === 'weekly' ? 'أسبوعي' : 'شهري'} onClick={() => setActiveReport(report)} />)}
       </div>
     </div>

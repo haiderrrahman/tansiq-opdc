@@ -489,7 +489,7 @@ function AdminContent() {
                <div className="space-y-8 animate-in fade-in duration-300">
                   <div className="mb-8">
                       <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700">وحدات الشعبة</h3>
-                      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6 justify-center">
+                      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-3 sm:gap-6 justify-center">
                      <HomeCard id="unit_fqkm8e" title="وحدة البصمة" icon={<Fingerprint className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />
                      {(isDeptManager || canView('admin_incoming_mail')) ? (
                         <HomeCard id="incoming_mail" title="وحدة الوارد" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
@@ -507,7 +507,7 @@ function AdminContent() {
                   </div>
                   <div>
                       <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700 mt-8">الخدمات والعمليات</h3>
-                      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 sm:gap-6 justify-center">
+                      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 sm:gap-3 sm:gap-6 justify-center">
 
                      
 
@@ -580,7 +580,7 @@ function AdminContent() {
          )}
          {showMailForm.show && (
             <BasicModal title={`تسجيل كتاب ${showMailForm.type}`} icon={<Mail className="w-5 h-5 text-rose-400"/>} onClose={() => { setShowMailForm({show: false, type: 'وارد'}); setMailAttachment(null); }} onSubmit={handleAddMail} btnColor="rose">
-               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+               <div className="grid grid-cols-2 md:grid-cols-2 gap-4 mb-4">
                    <div className="md:col-span-2">
                        <label className="block text-xs font-bold text-slate-500 mb-2">الجهة المرسلة / المستلمة *</label>
                        <input name="party" required placeholder="الجهة..." className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" />
@@ -1423,23 +1423,23 @@ function MailTrackingDashboard({ mail }: { mail: any[] }) {
                 <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><Clock className="w-6 h-6 text-indigo-400"/> لوحة متابعة إنجاز البريد</h3>
             </div>
             
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-6">
                 <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-xl bg-indigo-500/10 flex items-center justify-center"><Send className="w-6 h-6 text-indigo-500"/></div>
+                    <div className="w-8 h-8 sm:w-12 sm:h-12 rounded-xl bg-indigo-500/10 flex items-center justify-center"><Send className="w-6 h-6 text-indigo-500"/></div>
                     <div>
                         <p className="text-xs font-bold text-slate-500 dark:text-slate-400">إجمالي التحويلات</p>
                         <p className="text-2xl font-black text-slate-800 dark:text-white">{totalForwards}</p>
                     </div>
                 </div>
                 <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-xl bg-emerald-500/10 flex items-center justify-center"><CheckCircle className="w-6 h-6 text-emerald-500"/></div>
+                    <div className="w-8 h-8 sm:w-12 sm:h-12 rounded-xl bg-emerald-500/10 flex items-center justify-center"><CheckCircle className="w-6 h-6 text-emerald-500"/></div>
                     <div>
                         <p className="text-xs font-bold text-slate-500 dark:text-slate-400">التحويلات المنجزة</p>
                         <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400">{completedForwards}</p>
                     </div>
                 </div>
                 <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-xl bg-amber-500/10 flex items-center justify-center"><Clock className="w-6 h-6 text-amber-500"/></div>
+                    <div className="w-8 h-8 sm:w-12 sm:h-12 rounded-xl bg-amber-500/10 flex items-center justify-center"><Clock className="w-6 h-6 text-amber-500"/></div>
                     <div>
                         <p className="text-xs font-bold text-slate-500 dark:text-slate-400">التحويلات قيد الإنجاز</p>
                         <p className="text-2xl font-black text-amber-600 dark:text-amber-400">{pendingForwards}</p>

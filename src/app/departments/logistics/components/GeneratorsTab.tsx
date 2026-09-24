@@ -107,7 +107,7 @@ export default function GeneratorsTab({ dbUser }: any) {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4 no-print bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-3xl border border-slate-200/50 dark:border-slate-700/50">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4 no-print bg-white/60 dark:bg-[#0a0f1c]/60 p-3 sm:p-4 rounded-2xl sm:rounded-3xl border border-slate-200/50 dark:border-slate-700/50">
          <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><Zap className="w-5 h-5 text-emerald-400"/> المولدات السكنية</h3>
          <div className="flex gap-2">
             <input type="month" value={genMonthFilter} onChange={(e)=>setGenMonthFilter(e.target.value)} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-3 py-2 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500" />
@@ -154,7 +154,7 @@ export default function GeneratorsTab({ dbUser }: any) {
                if(editingItem) await updateDoc(doc(db, 'generator_reports', editingItem.id), payload); else await addDoc(collection(db, 'generator_reports'), payload);
                setShowGenForm(false);
             }}>
-               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+               <div className="grid grid-cols-2 sm:grid-cols-2 gap-4">
                   <div className="sm:col-span-2 bg-white/50 dark:bg-[#0a0f1c]/50 p-4 rounded-xl border border-emerald-500/30 text-emerald-400 font-bold text-center">إدخال إحصائية المولدات لشهر: <span className="text-slate-800 dark:text-white">{genMonthFilter}</span></div>
                   <div className="sm:col-span-2"><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">مقر العمل / الفرع</label><select name="province" required defaultValue={editingItem?.province||""} className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-emerald-500"><option value="" disabled>-- اختر --</option>{DEPARTMENTS.map((d, i) => <option key={i} value={d} disabled={!isAllScopes && !userScopes.includes(d)}>{d}</option>)}</select></div>
                   <div><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">المولدات المسجلة</label><input type="number" name="registeredCount" required defaultValue={editingItem?.registeredCount||''} className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-emerald-500" /></div>

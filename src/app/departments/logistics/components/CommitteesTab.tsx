@@ -424,7 +424,7 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
             </div>
         )}
 
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4 print:hidden bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-3xl border border-slate-200/50 dark:border-slate-700/50 shadow-md">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4 print:hidden bg-white/60 dark:bg-[#0a0f1c]/60 p-3 sm:p-4 rounded-2xl sm:rounded-3xl border border-slate-200/50 dark:border-slate-700/50 shadow-md">
            <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><Users className="w-5 h-5 text-cyan-400"/> إدارة اللجان والتقارير</h3>
            <div className="flex flex-wrap gap-2">
               <div className="relative flex items-center">
@@ -476,7 +476,7 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
                 <p className="text-cyan-600 font-bold mt-1 text-sm">{currentPeriodText}</p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-6 mb-8">
                 <div onClick={() => toggleFilter('completed')} className={`cursor-pointer bg-gradient-to-l from-emerald-500 to-emerald-400 rounded-[2rem] p-5 text-slate-800 dark:text-white shadow-lg shadow-emerald-500/30 relative overflow-hidden flex items-center h-32 hover:scale-[1.02] transition-all ${filterStatus === 'completed' ? 'ring-4 ring-emerald-300 ring-offset-2 ring-offset-slate-50' : ''}`}>
                     <div className="flex-1 relative z-10"><h3 className="font-black text-xl mb-1 drop-shadow-md">قضايا منجزة</h3><p className="text-[10px] font-bold opacity-90 leading-tight max-w-[85%]">تم إغلاق ملفات التحقيق واستكمال كافة الإجراءات.</p></div>
                     <div className="w-14 h-14 bg-white/20 rounded-full flex items-center justify-center flex-shrink-0 relative z-10"><CheckCircle2 className="w-8 h-8 text-slate-800 dark:text-white" /></div>
@@ -500,23 +500,23 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
                 <div className="lg:w-1/4 text-center border-b lg:border-b-0 lg:border-l border-slate-300 pb-4 lg:pb-0">
                     <h4 className="font-black text-slate-800 text-xl leading-tight">تصنيف القضايا<br/>والمواضيع</h4>
                 </div>
-                <div className="lg:w-3/4 grid grid-cols-1 sm:grid-cols-3 gap-6">
+                <div className="lg:w-3/4 grid grid-cols-2 sm:grid-cols-3 gap-6">
                     <div className="flex items-center gap-3">
-                        <div className="w-12 h-12 bg-cyan-100 text-cyan-600 rounded-full flex items-center justify-center flex-shrink-0"><FileText className="w-6 h-6"/></div>
+                        <div className="w-8 h-8 sm:w-12 sm:h-12 bg-cyan-100 text-cyan-600 rounded-full flex items-center justify-center flex-shrink-0"><FileText className="w-6 h-6"/></div>
                         <div><h5 className="font-black text-sm text-slate-800">الشكاوى والتظلمات</h5><p className="text-[10px] font-bold text-slate-500 leading-tight mt-1">تتخصص بدراسة تظلمات الموظفين والقرارات الإدارية.</p></div>
                     </div>
                     <div className="flex items-center gap-3">
-                        <div className="w-12 h-12 bg-purple-100 text-purple-600 rounded-full flex items-center justify-center flex-shrink-0"><Layers className="w-6 h-6"/></div>
+                        <div className="w-8 h-8 sm:w-12 sm:h-12 bg-purple-100 text-purple-600 rounded-full flex items-center justify-center flex-shrink-0"><Layers className="w-6 h-6"/></div>
                         <div><h5 className="font-black text-sm text-slate-800">العقود والاتفاقيات</h5><p className="text-[10px] font-bold text-slate-500 leading-tight mt-1">مراجعة وتجديد العقود وإنشاء الأبنية والمنشآت.</p></div>
                     </div>
                     <div className="flex items-center gap-3">
-                        <div className="w-12 h-12 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center flex-shrink-0"><Zap className="w-6 h-6"/></div>
+                        <div className="w-8 h-8 sm:w-12 sm:h-12 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center flex-shrink-0"><Zap className="w-6 h-6"/></div>
                         <div><h5 className="font-black text-sm text-slate-800">المنتجات والطاقة</h5><p className="text-[10px] font-bold text-slate-500 leading-tight mt-1">قضايا المنتجات النفطية في المستودعات والمحطات.</p></div>
                     </div>
                 </div>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-6 border-t border-slate-200">
+            <div className="grid grid-cols-2 lg:grid-cols-2 gap-6 pt-6 border-t border-slate-200">
                  <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200">
                     <h4 className="font-black text-slate-700 mb-2 text-center text-sm">التوزيع الإحصائي للحالة</h4>
                     {/* تعديل الهوامش لمنع اختفاء الكلمات في المخطط */}
@@ -755,7 +755,7 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
 
                setShowCommitteeForm(false);
             }}>
-               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+               <div className="grid grid-cols-2 md:grid-cols-2 gap-4">
                   <div className="md:col-span-2">
                      <label className="text-xs text-slate-400 mb-1 block">موضوع اللجنة / اسمها (دائمية) </label>
                      <input type="text" name="c_name" list={cNameInput.length > 0 ? "comm-names" : undefined} autoComplete="off" value={cNameInput} onChange={(e)=>setCNameInput(e.target.value)} required className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500" />

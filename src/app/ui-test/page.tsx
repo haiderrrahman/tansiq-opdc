@@ -28,7 +28,7 @@ export default function UITestPage() {
                 {/* 1. Cards Test */}
                 <section>
                     <h2 className="text-xl font-bold mb-4 text-cyan-600 dark:text-cyan-400">1. Cards & Containers</h2>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                         <div className="p-6 rounded-2xl border bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 shadow-xl">
                             <h3 className="font-bold text-lg text-slate-800 dark:text-white">Card Title</h3>
                             <p className="text-slate-500 dark:text-slate-400 mt-2">This is a standard card used across the application. It should have proper contrast in both modes.</p>
@@ -75,7 +75,7 @@ export default function UITestPage() {
                 {/* 3. Inputs Test */}
                 <section>
                     <h2 className="text-xl font-bold mb-4 text-cyan-600 dark:text-cyan-400">3. Inputs & Forms</h2>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-2xl p-6 rounded-2xl border bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700">
+                    <div className="grid grid-cols-2 md:grid-cols-2 gap-4 max-w-2xl p-6 rounded-2xl border bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700">
                         <div>
                             <label className="block text-sm font-bold text-slate-600 dark:text-slate-400 mb-1">Text Input</label>
                             <input type="text" placeholder="اكتب هنا..." className="w-full rounded-xl px-4 py-2 border bg-slate-50 dark:bg-[#0a0f1c]/80 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:border-cyan-500 focus:outline-none" />
