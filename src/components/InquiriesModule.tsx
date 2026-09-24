@@ -595,19 +595,20 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                                 })}
                             </tbody>
                         </table>
+                        {chunkIndex === printChunks.length - 1 && (
+                            <div className="mt-10 flex justify-end gap-20 flex-wrap w-full pl-20">
+                                {(Array.from(new Set(filteredInquiries.map(m => resolveUserName(m.createdBy)).filter(Boolean))).length > 0 
+                                    ? Array.from(new Set(filteredInquiries.map(m => resolveUserName(m.createdBy)).filter(Boolean))) 
+                                    : [displayFullName]).map((creatorName, idx) => (
+                                    <div key={idx} className="text-center font-bold text-xl" style={{ minWidth: '150px' }}>
+                                        <p className="mb-6">{creatorName}</p>
+                                        <p dir="ltr">{new Date().toLocaleDateString('ar-IQ')}</p>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
                     </div>
                 ))}
-            </div>
-                <div className="mt-10 flex justify-end gap-20 flex-wrap w-full pl-20">
-                    {(Array.from(new Set(filteredInquiries.map(m => resolveUserName(m.createdBy)).filter(Boolean))).length > 0 
-                        ? Array.from(new Set(filteredInquiries.map(m => resolveUserName(m.createdBy)).filter(Boolean))) 
-                        : [displayFullName]).map((creatorName, idx) => (
-                        <div key={idx} className="text-center font-bold text-xl" style={{ minWidth: '150px' }}>
-                            <p className="mb-6">{creatorName}</p>
-                            <p dir="ltr">{new Date().toLocaleDateString('ar-IQ')}</p>
-                        </div>
-                    ))}
-                </div>
             </div>
 
             {editInquiry && (
