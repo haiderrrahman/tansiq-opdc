@@ -28,15 +28,15 @@ const DEFAULT_ORG_STRUCTURE: OrgNode = {
     },
     {
       id: 'branch_admin',
-      label: 'شعبة الإدارة والحاسبة',
+      label: 'شعبة الادارة والحاسبة',
       type: 'branch',
       children: [
         { id: 'u_fingerprint', label: 'وحدة البصمة', type: 'unit' },
         { id: 'u_incoming', label: 'وحدة الوارد', type: 'unit' },
         { id: 'u_outgoing', label: 'وحدة الصادر', type: 'unit' },
         { id: 'u_archive', label: 'وحدة الارشفة', type: 'unit' },
-        { id: 'u_papers', label: 'وحدة الاوراق', type: 'unit' },
-        { id: 'u_archive_mgmt', label: 'وحدة ادارة الارشفة', type: 'unit' },
+        { id: 'u_telegraph', label: 'وحدة الابراق', type: 'unit' },
+        { id: 'u_archive_mgmt', label: 'وحدة إدارة الارشفة', type: 'unit' },
       ]
     },
     {
@@ -44,7 +44,7 @@ const DEFAULT_ORG_STRUCTURE: OrgNode = {
       label: 'شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد',
       type: 'branch',
       children: [
-        { id: 'u_tech_hq', label: 'وحدة المتابعة الفنية في مقر الشركة', type: 'unit' },
+        { id: 'u_general_hq', label: 'وحدة المتابعة العامة في مقر الشركة', type: 'unit' },
         { id: 'u_tech_baghdad', label: 'وحدة المتابعة الفنية لهيأة توزيع بغداد', type: 'unit' },
         { id: 'u_elec_stations', label: 'وحدة متابعة محطات الكهرباء', type: 'unit' },
         { id: 'u_depots_private_trans', label: 'وحدة متابعة المستودعات والشركات الناقلة الاهلية', type: 'unit' },
@@ -56,10 +56,10 @@ const DEFAULT_ORG_STRUCTURE: OrgNode = {
       label: 'شعبة متابعة الحوضيات',
       type: 'branch',
       children: [
-        { id: 'u_tankers_baghdad', label: 'وحدة متابعة الحوضيات / بغداد - كركوك - ديالى - واسط', type: 'unit' },
-        { id: 'u_tankers_middle', label: 'وحدة متابعة الحوضيات / الفرات الاوسط', type: 'unit' },
-        { id: 'u_tankers_ban', label: 'وحدة متابعة المنع الخاص بالحوضيات', type: 'unit' },
-        { id: 'u_tankers_restrictions', label: 'وحدة وضع ورفع القيد الخاص بالحوضيات', type: 'unit' },
+        { id: 'u_tankers_baghdad', label: 'وحدة متابعة الحوضيات / بغداد-كركوك-ديالى-واسط', type: 'unit' },
+        { id: 'u_tankers_middle', label: 'وحدة متابعة الحوضيات/الفرات الاوسط', type: 'unit' },
+        { id: 'u_tankers_south', label: 'وحدة متابعة الحوضيات / الجنوبية', type: 'unit' },
+        { id: 'u_tankers_west', label: 'وحدة متابعة الحوضيات / الغربية', type: 'unit' },
       ]
     },
     {
@@ -69,7 +69,8 @@ const DEFAULT_ORG_STRUCTURE: OrgNode = {
       children: [
         { id: 'u_loading_sites', label: 'وحدة متابعة مواقع التحميل والتفريغ', type: 'unit' },
         { id: 'u_admin', label: 'وحدة الادارة', type: 'unit' },
-        { id: 'u_stats', label: 'وحدة الاحصائية', type: 'unit' },
+        { id: 'u_ban_remove_ban', label: 'وحدة منع ورفع المنع الخاصة بالسائقين والحوضيات', type: 'unit' },
+        { id: 'u_accreditation', label: 'وحدة الاعتمادية', type: 'unit' },
       ]
     },
     {
@@ -83,11 +84,11 @@ const DEFAULT_ORG_STRUCTURE: OrgNode = {
     },
     {
       id: 'branch_western',
-      label: 'شعبة متابعة المنطقة الغربية وفرع كركوك وديالى',
+      label: 'شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى',
       type: 'branch',
       children: [
-        { id: 'u_returns_private', label: 'وحدة المستردات والشركات الناقلة الاهلية', type: 'unit' },
-        { id: 'u_tech_western', label: 'وحدة المتابعة الفنية', type: 'unit' },
+        { id: 'u_returns_private', label: 'وحدة المستودعات والشركات الناقلة الاهلية', type: 'unit' },
+        { id: 'u_tech_western', label: 'وحدة المتابعة الفنية لهيأة توزيع المنطقة الغربيه وفرعي كركوك وديالى', type: 'unit' },
       ]
     },
     {
@@ -96,7 +97,7 @@ const DEFAULT_ORG_STRUCTURE: OrgNode = {
       type: 'branch',
       children: [
         { id: 'u_depots_south', label: 'وحدة متابعة المستودعات', type: 'unit' },
-        { id: 'u_tech_south', label: 'وحدة المتابعة الفنية', type: 'unit' },
+        { id: 'u_tech_south', label: 'وحدة المتابعة الفنية لهيأة توزيع المنطقة الجنوبية وفرع واسط', type: 'unit' },
       ]
     },
     {
@@ -105,7 +106,7 @@ const DEFAULT_ORG_STRUCTURE: OrgNode = {
       type: 'branch',
       children: [
         { id: 'u_investigation', label: 'وحدة متابعة اللجان التحقيقية', type: 'unit' },
-        { id: 'u_audit', label: 'وحدة المتابعة التدقيقية / نقل الانظمة والبرامج الخاصة بالحوضيات', type: 'unit' },
+        { id: 'u_audit', label: 'وحدة المتابعة التقنية للأنظمة والبرامج الخاصة بالحوضيات', type: 'unit' },
         { id: 'u_correspondence', label: 'وحدة متابعة اجابات المراسلات', type: 'unit' },
       ]
     }
@@ -372,7 +373,17 @@ export default function OrgChart({ canEdit = true }: { canEdit?: boolean }) {
   return (
     <div className="relative">
       <div className="w-full bg-slate-50/50 dark:bg-slate-900/50 rounded-[2rem] border border-slate-200 dark:border-slate-800 p-8 flex flex-col items-center" dir="rtl">
-        <div className="w-full flex justify-end mb-4">
+        <div className="w-full flex justify-between mb-4">
+          {canEdit ? (
+            <button onClick={() => {
+              globalShowConfirm('هل أنت متأكد من إعادة تعيين الهيكلية إلى الافتراضية؟ سيتم مسح التعديلات الحالية.', async () => {
+                await setDoc(doc(db, 'performance_org_chart', 'structure'), { data: DEFAULT_ORG_STRUCTURE });
+                // local state will update automatically due to onSnapshot listener
+              });
+            }} className="px-4 py-2 bg-rose-600/10 text-rose-600 font-bold rounded-xl shadow-sm hover:bg-rose-600/20 transition-colors flex items-center gap-2">
+              إعادة ضبط الهيكلية
+            </button>
+          ) : <div></div>}
           <button onClick={exportPDF} className="px-4 py-2 bg-slate-800 dark:bg-slate-700 text-white font-bold rounded-xl shadow-lg hover:bg-slate-700 dark:hover:bg-slate-600 transition-colors flex items-center gap-2">
             <Download className="w-4 h-4" /> تصدير PDF
           </button>
