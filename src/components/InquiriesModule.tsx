@@ -284,15 +284,9 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
 
     const exportToPDF = async () => {
         setIsExporting(true);
+        const tableElement = document.getElementById('print-table-container');
         try {
-            const tableElement = document.getElementById('print-table-container');
-            if (!tableElement) return;
-            
-            tableElement.classList.remove('hidden');
-            tableElement.style.display = 'block';
-            
-            const chunksElements = document.querySelectorAll('.print-page-chunk');
-            if (chunksElements.length === 0) {
+            if (!tableElement) {
                 setIsExporting(false);
                 return;
             }
@@ -300,28 +294,42 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
             tableElement.classList.remove('hidden');
             tableElement.style.display = 'block';
             
+            // Wait for DOM to paint
+            await new Promise(resolve => setTimeout(resolve, 300));
+            
+            const chunksElements = document.querySelectorAll('.print-page-chunk');
+            if (chunksElements.length === 0) {
+                setIsExporting(false);
+                return;
+            }
+            
             const pdf = new jsPDF('p', 'mm', 'a4');
             const pdfWidth = pdf.internal.pageSize.getWidth();
             
             for (let i = 0; i < chunksElements.length; i++) {
-                const canvas = await html2canvas(chunksElements[i] as HTMLElement, { scale: 2, useCORS: true });
+                const canvas = await html2canvas(chunksElements[i] as HTMLElement, { 
+                    scale: 2, 
+                    useCORS: true,
+                    logging: false
+                });
                 const imgData = canvas.toDataURL('image/png');
                 const imgHeight = (canvas.height * pdfWidth) / canvas.width;
                 
                 if (i > 0) pdf.addPage();
-                // Add a small top margin (e.g. 5mm) to look better
                 pdf.addImage(imgData, 'PNG', 0, 5, pdfWidth, imgHeight);
             }
-            
-            tableElement.classList.add('hidden');
-            tableElement.style.display = 'none';
             
             pdf.save(`استعلامات_${new Date().toLocaleDateString('en-GB').replace(/\//g, '-')}.pdf`);
         } catch (error) {
             console.error("PDF Export Error", error);
             globalShowAlert("حدث خطأ أثناء تصدير الملف.", "error");
+        } finally {
+            if (tableElement) {
+                tableElement.classList.add('hidden');
+                tableElement.style.display = 'none';
+            }
+            setIsExporting(false);
         }
-        setIsExporting(false);
     };
 
     const printChunks: any[][] = [];
