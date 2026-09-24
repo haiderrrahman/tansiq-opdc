@@ -305,18 +305,32 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
             
             const pdf = new jsPDF('p', 'mm', 'a4');
             const pdfWidth = pdf.internal.pageSize.getWidth();
+            const pdfHeight = pdf.internal.pageSize.getHeight();
             
             for (let i = 0; i < chunksElements.length; i++) {
                 const canvas = await html2canvas(chunksElements[i] as HTMLElement, { 
-                    scale: 2, 
+                    scale: 1.2, // Reduced scale for faster generation and lighter PDF
                     useCORS: true,
                     logging: false
                 });
-                const imgData = canvas.toDataURL('image/png');
-                const imgHeight = (canvas.height * pdfWidth) / canvas.width;
+                
+                const imgData = canvas.toDataURL('image/jpeg', 0.8); // Use JPEG for smaller size
+                
+                let imgWidth = pdfWidth;
+                let imgHeight = (canvas.height * pdfWidth) / canvas.width;
+                
+                // Prevent cutting off by scaling down to fit the page height
+                if (imgHeight > pdfHeight - 10) {
+                    const ratio = (pdfHeight - 10) / imgHeight;
+                    imgHeight = imgHeight * ratio;
+                    imgWidth = imgWidth * ratio;
+                }
                 
                 if (i > 0) pdf.addPage();
-                pdf.addImage(imgData, 'PNG', 0, 5, pdfWidth, imgHeight);
+                
+                // Center horizontally
+                const x = (pdfWidth - imgWidth) / 2;
+                pdf.addImage(imgData, 'JPEG', x, 5, imgWidth, imgHeight);
             }
             
             pdf.save(`استعلامات_${new Date().toLocaleDateString('en-GB').replace(/\//g, '-')}.pdf`);
