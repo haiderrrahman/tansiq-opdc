@@ -291,29 +291,30 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
             tableElement.classList.remove('hidden');
             tableElement.style.display = 'block';
             
-            const canvas = await html2canvas(tableElement, { scale: 2, useCORS: true });
+            const chunksElements = document.querySelectorAll('.print-page-chunk');
+            if (chunksElements.length === 0) {
+                setIsExporting(false);
+                return;
+            }
             
-            tableElement.classList.add('hidden');
-            tableElement.style.display = 'none';
-            
-            const imgData = canvas.toDataURL('image/png');
+            tableElement.classList.remove('hidden');
+            tableElement.style.display = 'block';
             
             const pdf = new jsPDF('p', 'mm', 'a4');
             const pdfWidth = pdf.internal.pageSize.getWidth();
-            const pageHeight = pdf.internal.pageSize.getHeight();
-            const imgHeight = (canvas.height * pdfWidth) / canvas.width;
-            let heightLeft = imgHeight;
-            let position = 0;
             
-            pdf.addImage(imgData, 'PNG', 0, position, pdfWidth, imgHeight);
-            heightLeft -= pageHeight;
-            
-            while (heightLeft >= 0) {
-                position = heightLeft - imgHeight;
-                pdf.addPage();
-                pdf.addImage(imgData, 'PNG', 0, position, pdfWidth, imgHeight);
-                heightLeft -= pageHeight;
+            for (let i = 0; i < chunksElements.length; i++) {
+                const canvas = await html2canvas(chunksElements[i] as HTMLElement, { scale: 2, useCORS: true });
+                const imgData = canvas.toDataURL('image/png');
+                const imgHeight = (canvas.height * pdfWidth) / canvas.width;
+                
+                if (i > 0) pdf.addPage();
+                // Add a small top margin (e.g. 5mm) to look better
+                pdf.addImage(imgData, 'PNG', 0, 5, pdfWidth, imgHeight);
             }
+            
+            tableElement.classList.add('hidden');
+            tableElement.style.display = 'none';
             
             pdf.save(`استعلامات_${new Date().toLocaleDateString('en-GB').replace(/\//g, '-')}.pdf`);
         } catch (error) {
@@ -322,6 +323,12 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
         }
         setIsExporting(false);
     };
+
+    const printChunks: any[][] = [];
+    const chunkSize = 16;
+    for (let i = 0; i < filteredInquiries.length; i += chunkSize) {
+        printChunks.push(filteredInquiries.slice(i, i + chunkSize));
+    }
 
     return (
         <div className="space-y-6 animate-in fade-in duration-300 w-full">
