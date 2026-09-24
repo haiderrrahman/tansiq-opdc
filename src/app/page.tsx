@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
-import { Monitor, Truck, FileSignature, Bus, Map, MapPin, Droplets, TrendingUp, ShieldCheck, Layers, Cpu, Target, Info, X, Globe, ArrowLeft, Lock, Network } from 'lucide-react';
+import { Monitor, Truck, FileSignature, Bus, Map, MapPin, Droplets, TrendingUp, ShieldCheck, Layers, Cpu, Target, Info, X, Globe, LayoutDashboard, ArrowLeft, Lock, Network } from 'lucide-react';
 import Link from 'next/link';
 
 export default function MainPortal() {
@@ -59,7 +59,7 @@ export default function MainPortal() {
     { id: 'western', name: 'شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى', btnLabel: 'دخول للشعبة', icon: <Map className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-orange-600 dark:text-orange-400', iconBg: 'bg-orange-500/20', link: '/departments/western', show: canAccessWestern },
     { id: 'middle-euphrates', name: 'شعبة متابعة فروع الفرات الأوسط', btnLabel: 'دخول للشعبة', icon: <Droplets className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-teal-600 dark:text-teal-400', iconBg: 'bg-teal-500/20', link: '/departments/middle-euphrates', show: canAccessMiddle },
     { id: 'performance', name: 'وحدة الجودة وتقييم الأداء المؤسسي', btnLabel: 'دخول للوحدة', icon: <TrendingUp className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-emerald-600 dark:text-emerald-400', iconBg: 'bg-emerald-500/20', link: '/departments/performance', show: canAccessPerformance },
-    { id: 'national-center', name: 'الموقف الكلي للشعب', btnLabel: 'دخول للموقف', icon: <Globe className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-blue-600 dark:text-blue-400', iconBg: 'bg-blue-500/20', link: '/departments/fuel-reports', show: canAccessNational },
+    { id: 'department-followup', name: 'متابعة القسم', btnLabel: 'دخول للقسم', icon: <LayoutDashboard className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-blue-600 dark:text-blue-400', iconBg: 'bg-blue-500/20', link: '/departments/department-followup', show: canAccessNational || isAdmin || ['department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(profile?.role) },
     { id: 'users', name: 'إدارة المستخدمين والصلاحيات', btnLabel: 'دخول للإدارة', icon: <ShieldCheck className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-indigo-600 dark:text-indigo-400', iconBg: 'bg-indigo-500/20', link: '/users', show: isAdmin },
 
     { id: 'about', name: 'عن النظام', btnLabel: '', icon: <Info className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-slate-600 dark:text-slate-400', iconBg: 'bg-slate-500/20', link: '#', isModal: true, show: true },

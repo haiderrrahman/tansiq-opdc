@@ -188,11 +188,14 @@ export default function TrackInquiryPage({ params }: { params: { id: string } })
                         <div className="p-4 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 z-10">
                             <form onSubmit={handleAddNote} className="space-y-4">
                                 {!isComplete && (
-                                    <div className="flex items-center gap-4 bg-amber-50 dark:bg-amber-900/10 p-3 rounded-xl border border-amber-200 dark:border-amber-900/30">
-                                        <span className="text-sm font-black text-amber-700 dark:text-amber-500">هل اكتملت المراجعة؟</span>
-                                        <label className="flex items-center gap-2 cursor-pointer bg-white dark:bg-slate-800 px-3 py-1.5 rounded-lg shadow-sm border border-slate-200 dark:border-slate-700">
-                                            <input type="radio" name="actionTakenInput" value="نعم" checked={actionTakenInput === 'نعم'} onChange={(e) => setActionTakenInput(e.target.value)} className="w-4 h-4 text-emerald-600" />
-                                            <span className="text-xs font-bold text-slate-700 dark:text-slate-300">نعم، تم إنجازها</span>
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gradient-to-l from-amber-50 to-orange-50 dark:from-amber-900/20 dark:to-orange-900/20 p-5 rounded-2xl border-2 border-amber-300 dark:border-amber-700/50 shadow-md">
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-lg font-black text-amber-800 dark:text-amber-400">هل اكتملت المراجعة؟</span>
+                                            <span className="text-sm font-bold text-amber-600 dark:text-amber-500">(يرجى التأكيد)</span>
+                                        </div>
+                                        <label className={`flex justify-center items-center gap-3 cursor-pointer px-6 py-3.5 rounded-xl shadow-sm border-2 transition-all ${actionTakenInput === 'نعم' ? 'bg-emerald-50 border-emerald-500 dark:bg-emerald-900/30 dark:border-emerald-500' : 'bg-white border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/50 dark:bg-slate-800 dark:border-slate-600 dark:hover:border-emerald-500 dark:hover:bg-emerald-900/20'}`}>
+                                            <input type="radio" name="actionTakenInput" value="نعم" checked={actionTakenInput === 'نعم'} onChange={(e) => setActionTakenInput(e.target.value)} className="w-6 h-6 text-emerald-600 accent-emerald-600 cursor-pointer" />
+                                            <span className={`text-base font-black ${actionTakenInput === 'نعم' ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-700 dark:text-slate-300'}`}>نعم، تم إنجازها</span>
                                         </label>
                                     </div>
                                 )}
