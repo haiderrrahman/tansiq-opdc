@@ -537,25 +537,35 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                 ) : printChunks.map((chunk, chunkIndex) => (
                     <div key={chunkIndex} className="print-page-chunk p-8 pt-4 bg-white" style={{ minHeight: '1697px' }}>
                         <div className="flex justify-between items-start mb-10 pb-4 border-b-2 border-black">
-                            <div className="text-right flex flex-col items-start w-1/3">
-                                <img src="/logo.png" alt="OPDC Logo" className="w-20 h-20 mb-2" />
-                                <h2 className="text-lg font-bold text-emerald-800">شركة توزيع المنتجات النفطية</h2>
-                                <h3 className="text-lg font-bold text-emerald-800 mt-1">قسم التنسيق والمتابعة المركزي</h3>
-                                <h3 className="text-xl font-bold mt-6">الى / السيد مدير القسم المحترم</h3>
-                            </div>
-                            
-                            <div className="text-center flex flex-col items-center w-1/3">
-                                <h2 className="text-xl font-bold">جمهورية العراق | وزارة النفط</h2>
-                                <h2 className="text-md font-bold mt-1" dir="ltr">Republic of Iraq | Ministry of oil</h2>
-                                
-                                <h3 className="text-xl font-bold mt-12 underline">
-                                    م/ متابعة سجل الاستعلامات بتاريخ {reportDateString}
-                                </h3>
-                                <p className="text-sm mt-2 font-bold">(صفحة {chunkIndex + 1} من {printChunks.length})</p>
-                            </div>
+                            {chunkIndex === 0 ? (
+                                <>
+                                    <div className="text-right flex flex-col items-start w-1/3">
+                                        <img src="/logo.png" alt="OPDC Logo" className="w-20 h-20 mb-2" />
+                                        <h2 className="text-lg font-bold text-emerald-800">شركة توزيع المنتجات النفطية</h2>
+                                        <h3 className="text-lg font-bold text-emerald-800 mt-1">قسم التنسيق والمتابعة المركزي</h3>
+                                        <h3 className="text-xl font-bold mt-6">الى / السيد مدير القسم المحترم</h3>
+                                    </div>
+                                    
+                                    <div className="text-center flex flex-col items-center w-1/3">
+                                        <h2 className="text-xl font-bold">جمهورية العراق | وزارة النفط</h2>
+                                        <h2 className="text-md font-bold mt-1" dir="ltr">Republic of Iraq | Ministry of oil</h2>
+                                        
+                                        <h3 className="text-xl font-bold mt-12 underline">
+                                            م/ متابعة سجل الاستعلامات بتاريخ {reportDateString}
+                                        </h3>
+                                        {printChunks.length > 1 && (
+                                            <p className="text-sm mt-2 font-bold">(صفحة {chunkIndex + 1} من {printChunks.length})</p>
+                                        )}
+                                    </div>
 
-                            <div className="text-left flex flex-col items-start w-1/3 pl-4">
-                            </div>
+                                    <div className="text-left flex flex-col items-start w-1/3 pl-4">
+                                    </div>
+                                </>
+                            ) : (
+                                <div className="text-center w-full py-4">
+                                    <p className="text-lg font-bold">(صفحة {chunkIndex + 1} من {printChunks.length})</p>
+                                </div>
+                            )}
                         </div>
                         <table className="w-full text-right text-base border-collapse border border-black">
                             <thead className="bg-gray-100">
