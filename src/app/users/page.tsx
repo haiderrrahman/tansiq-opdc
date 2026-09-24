@@ -374,7 +374,7 @@ function UsersContent() {
 
   const filtered = users.filter(u =>
     !searchQuery || u.name?.includes(searchQuery) || u.email?.includes(searchQuery) || u.username?.includes(searchQuery)
-  );
+  ).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
 
   if (loading || !user || dbLoading) return (
     <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-[#050810]">
