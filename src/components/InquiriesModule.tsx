@@ -300,9 +300,21 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
             
             const pdf = new jsPDF('p', 'mm', 'a4');
             const pdfWidth = pdf.internal.pageSize.getWidth();
-            const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+            const pageHeight = pdf.internal.pageSize.getHeight();
+            const imgHeight = (canvas.height * pdfWidth) / canvas.width;
+            let heightLeft = imgHeight;
+            let position = 0;
             
-            pdf.addImage(imgData, 'PNG', 0, 2, pdfWidth, pdfHeight);
+            pdf.addImage(imgData, 'PNG', 0, position, pdfWidth, imgHeight);
+            heightLeft -= pageHeight;
+            
+            while (heightLeft >= 0) {
+                position = heightLeft - imgHeight;
+                pdf.addPage();
+                pdf.addImage(imgData, 'PNG', 0, position, pdfWidth, imgHeight);
+                heightLeft -= pageHeight;
+            }
+            
             pdf.save(`استعلامات_${new Date().toLocaleDateString('en-GB').replace(/\//g, '-')}.pdf`);
         } catch (error) {
             console.error("PDF Export Error", error);
@@ -450,7 +462,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
             </div>
 
             {/* Hidden Print Container */}
-            <div id="print-table-container" className="hidden fixed top-0 left-0 w-[1200px] z-[-50] bg-white text-black p-8 pt-4" dir="rtl" style={{ fontFamily: "Arial, sans-serif" }}>
+            <div id="print-table-container" className="hidden absolute top-0 left-0 w-[1200px] z-[-50] bg-white text-black p-8 pt-4" dir="rtl" style={{ fontFamily: "Arial, sans-serif" }}>
                 <div className="flex justify-between items-start mb-10 pb-4 border-b-2 border-black">
                     <div className="text-right flex flex-col items-start w-1/3">
                         <img src="/logo.png" alt="OPDC Logo" className="w-20 h-20 mb-2" />
@@ -475,6 +487,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                 <table className="w-full text-right text-base border-collapse border border-black">
                     <thead className="bg-gray-100">
                         <tr>
+                            <th className="p-3 border border-black font-bold">ت</th>
                             <th className="p-3 border border-black font-bold">الاسم</th>
                             <th className="p-3 border border-black font-bold">رقم الهوية</th>
                             <th className="p-3 border border-black font-bold">رقم الهاتف</th>
@@ -488,9 +501,10 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                     </thead>
                     <tbody>
                         {filteredInquiries.length === 0 ? (
-                            <tr><td colSpan={8} className="p-4 text-center border border-black font-bold">لا توجد سجلات مطابقة.</td></tr>
+                            <tr><td colSpan={9} className="p-4 text-center border border-black font-bold">لا توجد سجلات مطابقة.</td></tr>
                         ) : filteredInquiries.map((m, i) => (
                             <tr key={m.id || i}>
+                                <td className="p-3 border border-black font-bold text-center">{i + 1}</td>
                                 <td className="p-3 border border-black font-bold">{m.visitorName}</td>
                                 <td className="p-3 border border-black font-mono" dir="ltr">{m.visitorId || '-'}</td>
                                 <td className="p-3 border border-black font-mono" dir="ltr">{m.visitorPhone || '-'}</td>

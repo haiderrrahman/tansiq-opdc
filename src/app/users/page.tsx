@@ -47,10 +47,10 @@ const PERMISSION_GROUPS = [
     permissions: [
       { key: 'southern_follow_up', label: 'الرئيسية (الجنوبية)', shortLabel: 'الرئيسية' },
       { key: 'southern_positions', label: 'المواقف (الجنوبية)', shortLabel: 'المواقف' },
-      { key: 'southern_admin', label: 'الإدارية والأمنية (الجنوبية)', shortLabel: 'الإدارية والأمنية' },
-      { key: 'southern_products', label: 'حركة المنتجات (الجنوبية)', shortLabel: 'حركة المنتجات' },
-      { key: 'southern_factories', label: 'المعامل والدوائر (الجنوبية)', shortLabel: 'المعامل والدوائر' },
-      { key: 'southern_stations', label: 'المحطات والمولدات (الجنوبية)', shortLabel: 'المحطات والمولدات' },
+      { key: 'southern_admin', label: 'الإدارية والأمنية (الجنوبية)', shortLabel: 'الإدارية والأمنية', indent: true },
+      { key: 'southern_products', label: 'حركة المنتجات (الجنوبية)', shortLabel: 'حركة المنتجات', indent: true },
+      { key: 'southern_factories', label: 'المعامل والدوائر (الجنوبية)', shortLabel: 'المعامل والدوائر', indent: true },
+      { key: 'southern_stations', label: 'المحطات والمولدات (الجنوبية)', shortLabel: 'المحطات والمولدات', indent: true },
       { key: 'southern_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد' },
       { key: 'southern_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر' },
       { key: 'southern_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم' },
@@ -65,10 +65,10 @@ const PERMISSION_GROUPS = [
     permissions: [
       { key: 'middle_euphrates_follow_up', label: 'الرئيسية (الفرات الأوسط)', shortLabel: 'الرئيسية' },
       { key: 'middle_euphrates_positions', label: 'المواقف (الفرات الأوسط)', shortLabel: 'المواقف' },
-      { key: 'middle_euphrates_admin', label: 'الإدارية والأمنية (الفرات الأوسط)', shortLabel: 'الإدارية والأمنية' },
-      { key: 'middle_euphrates_products', label: 'حركة المنتجات (الفرات الأوسط)', shortLabel: 'حركة المنتجات' },
-      { key: 'middle_euphrates_factories', label: 'المعامل والدوائر (الفرات الأوسط)', shortLabel: 'المعامل والدوائر' },
-      { key: 'middle_euphrates_stations', label: 'المحطات والمولدات (الفرات الأوسط)', shortLabel: 'المحطات والمولدات' },
+      { key: 'middle_euphrates_admin', label: 'الإدارية والأمنية (الفرات الأوسط)', shortLabel: 'الإدارية والأمنية', indent: true },
+      { key: 'middle_euphrates_products', label: 'حركة المنتجات (الفرات الأوسط)', shortLabel: 'حركة المنتجات', indent: true },
+      { key: 'middle_euphrates_factories', label: 'المعامل والدوائر (الفرات الأوسط)', shortLabel: 'المعامل والدوائر', indent: true },
+      { key: 'middle_euphrates_stations', label: 'المحطات والمولدات (الفرات الأوسط)', shortLabel: 'المحطات والمولدات', indent: true },
       { key: 'middle_euphrates_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد' },
       { key: 'middle_euphrates_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر' },
       { key: 'middle_euphrates_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم' },
@@ -83,11 +83,11 @@ const PERMISSION_GROUPS = [
     permissions: [
       { key: 'central_follow_up', label: 'الرئيسية (المركزية)', shortLabel: 'الرئيسية' },
       { key: 'central_positions', label: 'المواقف (المركزية)', shortLabel: 'المواقف' },
-      { key: 'admin_inquiries', label: 'متابعة الاستعلامات (المركزية)', shortLabel: 'متابعة الاستعلامات' },
-      { key: 'central_admin', label: 'الإدارية والأمنية (المركزية)', shortLabel: 'الإدارية والأمنية' },
-      { key: 'central_products', label: 'حركة المنتجات (المركزية)', shortLabel: 'حركة المنتجات' },
-      { key: 'central_factories', label: 'المعامل والدوائر (المركزية)', shortLabel: 'المعامل والدوائر' },
-      { key: 'central_stations', label: 'المحطات والمولدات (المركزية)', shortLabel: 'المحطات والمولدات' },
+      { key: 'admin_inquiries', label: 'متابعة الاستعلامات (المركزية)', shortLabel: 'متابعة الاستعلامات', indent: true },
+      { key: 'central_admin', label: 'الإدارية والأمنية (المركزية)', shortLabel: 'الإدارية والأمنية', indent: true },
+      { key: 'central_products', label: 'حركة المنتجات (المركزية)', shortLabel: 'حركة المنتجات', indent: true },
+      { key: 'central_factories', label: 'المعامل والدوائر (المركزية)', shortLabel: 'المعامل والدوائر', indent: true },
+      { key: 'central_stations', label: 'المحطات والمولدات (المركزية)', shortLabel: 'المحطات والمولدات', indent: true },
       { key: 'central_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد' },
       { key: 'central_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر' },
       { key: 'central_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم' },
@@ -105,10 +105,10 @@ const PERMISSION_GROUPS = [
     permissions: [
       { key: 'western_follow_up', label: 'الرئيسية (الغربية)', shortLabel: 'الرئيسية' },
       { key: 'western_positions', label: 'المواقف (الغربية)', shortLabel: 'المواقف' },
-      { key: 'western_admin', label: 'الإدارية والأمنية (الغربية)', shortLabel: 'الإدارية والأمنية' },
-      { key: 'western_products', label: 'حركة المنتجات (الغربية)', shortLabel: 'حركة المنتجات' },
-      { key: 'western_factories', label: 'المعامل والدوائر (الغربية)', shortLabel: 'المعامل والدوائر' },
-      { key: 'western_stations', label: 'المحطات والمولدات (الغربية)', shortLabel: 'المحطات والمولدات' },
+      { key: 'western_admin', label: 'الإدارية والأمنية (الغربية)', shortLabel: 'الإدارية والأمنية', indent: true },
+      { key: 'western_products', label: 'حركة المنتجات (الغربية)', shortLabel: 'حركة المنتجات', indent: true },
+      { key: 'western_factories', label: 'المعامل والدوائر (الغربية)', shortLabel: 'المعامل والدوائر', indent: true },
+      { key: 'western_stations', label: 'المحطات والمولدات (الغربية)', shortLabel: 'المحطات والمولدات', indent: true },
       { key: 'western_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد' },
       { key: 'western_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر' },
       { key: 'western_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم' },
@@ -563,14 +563,14 @@ function UsersContent() {
                   <select name="department" defaultValue={editingUser?.department || ''} className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500">
                     <option value="">بدون شعبة (أو إدارة عليا)</option>
                     <option value="الإدارة والحاسبة">شعبة الإدارة والحاسبة</option>
-                    <option value="الشعبة اللوجستية">الشعبة اللوجستية</option>
-                    <option value="أقسام المتابعة (الجنوبية وواسط)">أقسام المتابعة (الجنوبية وواسط)</option>
-                    <option value="أقسام المتابعة (الفرات الأوسط)">أقسام المتابعة (الفرات الأوسط)</option>
-                    <option value="أقسام المتابعة (المركزية)">أقسام المتابعة (المركزية)</option>
-                    <option value="أقسام المتابعة (الغربية)">أقسام المتابعة (الغربية)</option>
+                    <option value="الشعبة اللوجستية">شعبة المتابعة اللوجستية</option>
+                    <option value="أقسام المتابعة (الجنوبية وواسط)">شعبة متابعة المنطقة الجنوبية وفرع واسط</option>
+                    <option value="أقسام المتابعة (الفرات الأوسط)">شعبة متابعة فروع الفرات الأوسط</option>
+                    <option value="أقسام المتابعة (المركزية)">شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد</option>
+                    <option value="أقسام المتابعة (الغربية)">شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى</option>
                     <option value="شعبة متابعة الحوضيات">شعبة متابعة الحوضيات</option>
-                    <option value="شعبة متابعة النقل الأهلي">شعبة متابعة النقل الأهلي</option>
-                    <option value="وحدة تقييم الأداء">وحدة تقييم الأداء</option>
+                    <option value="شعبة متابعة النقل الأهلي">شعبة النقل الأهلي</option>
+                    <option value="وحدة تقييم الأداء">وحدة الجودة وتقييم الأداء المؤسسي</option>
                   </select>
                 </div>
                 <div>
@@ -602,7 +602,7 @@ function UsersContent() {
                       <h4 className="font-black text-indigo-600 dark:text-indigo-400 mb-3 text-sm">{group.title}</h4>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         {group.permissions.map(p => (
-                          <div key={p.key} className="flex items-center justify-between gap-2 bg-white dark:bg-slate-800/80 rounded-xl p-3 border border-slate-200 dark:border-slate-700">
+                          <div key={p.key} className={`flex items-center justify-between gap-2 bg-white dark:bg-slate-800/80 rounded-xl p-3 border border-slate-200 dark:border-slate-700 ${(p as any).indent ? 'mr-4 sm:mr-8 border-r-4 border-r-indigo-500/50 bg-slate-50/50 dark:bg-slate-900/50' : ''}`}>
                             <span className="flex-1 text-xs font-bold text-slate-700 dark:text-slate-300">{p.shortLabel}</span>
                             <select name={`perm_${p.key}`} defaultValue={editingUser?.permissions?.[p.key] || 'none'} className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500">
                               <option value="none">لا يوجد</option>
