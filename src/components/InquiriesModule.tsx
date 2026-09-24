@@ -460,9 +460,20 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                             </td>
                             <td className="block lg:table-cell p-3 lg:p-4 border-b border-slate-100 dark:border-slate-800 lg:border-none">
                                 <span className="lg:hidden font-black text-indigo-500 block mb-2">الإجراء:</span>
-                                <span className={`px-2 py-1 rounded-md text-[10px] ${m.actionTaken === 'نعم' ? 'bg-emerald-500/20 text-emerald-500' : 'bg-rose-500/20 text-rose-500'}`}>{m.actionTaken === 'نعم' ? 'منجز' : m.actionTaken === 'لا' ? 'غير منجز' : m.actionTaken}</span>
-                                {m.actionTaken === 'نعم' && m.actionTakenBy && (
+                                <span className={`px-2 py-1 rounded-md text-[10px] ${
+                                    m.actionTaken === 'نعم' 
+                                        ? m.actionTakenBy === 'المراجع (عبر QR)' ? 'bg-cyan-500/20 text-cyan-600 dark:text-cyan-400' : 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400' 
+                                        : 'bg-rose-500/20 text-rose-500'
+                                }`}>
+                                    {m.actionTaken === 'نعم' 
+                                        ? m.actionTakenBy === 'المراجع (عبر QR)' ? 'منجز (الجهة المعنية)' : 'منجز (المدخل)' 
+                                        : m.actionTaken === 'لا' ? 'غير منجز' : m.actionTaken}
+                                </span>
+                                {m.actionTaken === 'نعم' && m.actionTakenBy && m.actionTakenBy !== 'المراجع (عبر QR)' && (
                                     <div className="text-[10px] text-slate-500 mt-2 lg:mt-1 font-bold">بواسطة: {resolveUserName(m.actionTakenBy)}</div>
+                                )}
+                                {m.actionTaken === 'نعم' && m.actionTakenBy === 'المراجع (عبر QR)' && (
+                                    <div className="text-[10px] text-cyan-600 dark:text-cyan-400 mt-2 lg:mt-1 font-bold">تأكيد المراجع</div>
                                 )}
                                 {m.actionTaken === 'نعم' && m.actionTakenDate && (
                                     <div className="text-[10px] text-indigo-500 mt-1 font-bold" dir="ltr">{m.actionTakenDate}</div>
@@ -596,8 +607,9 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                                             <td className="p-3 border border-black" dir="ltr">{formatBaghdadTime(m)}</td>
                                             <td className="p-3 border border-black">{resolveUserName(m.createdBy)}</td>
                                             <td className="p-3 border border-black">
-                                                {m.actionTaken === 'نعم' ? 'منجز' : m.actionTaken === 'لا' ? 'غير منجز' : m.actionTaken}
-                                                {m.actionTaken === 'نعم' && m.actionTakenBy && ` (بواسطة: ${resolveUserName(m.actionTakenBy)})`}
+                                                {m.actionTaken === 'نعم' ? (m.actionTakenBy === 'المراجع (عبر QR)' ? 'منجز (الجهة المعنية)' : 'منجز (المدخل)') : m.actionTaken === 'لا' ? 'غير منجز' : m.actionTaken}
+                                                {m.actionTaken === 'نعم' && m.actionTakenBy && m.actionTakenBy !== 'المراجع (عبر QR)' && ` (بواسطة: ${resolveUserName(m.actionTakenBy)})`}
+                                                {m.actionTaken === 'نعم' && m.actionTakenBy === 'المراجع (عبر QR)' && ` (تأكيد المراجع)`}
                                             </td>
                                             <td className="p-3 border border-black">{m.notes || '-'}</td>
                                         </tr>
