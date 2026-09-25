@@ -64,6 +64,9 @@ function LogisticsContent() {
   if (activeTab === 'archive' && !canView('archive') && !canView('logistics_incoming_mail') && !canView('logistics_outgoing_mail')) {
     unauthorizedTab = true;
   }
+  if (activeTab === 'correspondence' && !canView('minister') && !canView('deputy')) {
+    unauthorizedTab = true;
+  }
 
   return (
     <DashboardLayout>
@@ -91,7 +94,7 @@ function LogisticsContent() {
                       <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-3 sm:gap-6 justify-center">
                           <HomeCard id="committees" theme={theme} title="وحدة متابعة اللجان التحقيقية" icon={<ShieldCheck className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} desc="" bg={theme === 'dark' ? 'bg-cyan-500/20' : 'bg-cyan-50'} borderC={theme === 'dark' ? 'border-cyan-500/50' : 'border-cyan-200'} />
                           <HomeCard id="generators" theme={theme} title="وحدة المتابعة التقنية والمولدات السكنية" icon={<Zap className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} desc="" bg={theme === 'dark' ? 'bg-amber-500/20' : 'bg-amber-50'} borderC={theme === 'dark' ? 'border-amber-500/50' : 'border-amber-200'} />
-                          <HomeCard id={canView('minister') ? 'minister' : canView('deputy') ? 'deputy' : '#'} theme={theme} title="وحدة متابعة اجابات المراسلات" icon={<MessageSquare className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400"/>} desc="" bg={theme === 'dark' ? 'bg-blue-500/20' : 'bg-blue-50'} borderC={theme === 'dark' ? 'border-blue-500/50' : 'border-blue-200'} />
+                          <HomeCard id="correspondence" theme={theme} title="وحدة متابعة اجابات المراسلات" icon={<MessageSquare className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400"/>} desc="" bg={theme === 'dark' ? 'bg-blue-500/20' : 'bg-blue-50'} borderC={theme === 'dark' ? 'border-blue-500/50' : 'border-blue-200'} />
                       </div>
                   </div>
                   <div className="w-full">
@@ -110,6 +113,21 @@ function LogisticsContent() {
 
         {/* عرض المحتوى */}
         {unauthorizedTab && <div className={`rounded-3xl p-8 text-center font-black border ${theme === 'dark' ? 'bg-rose-500/10 border-rose-500/30 text-rose-200' : 'bg-rose-50 border-rose-200 text-rose-700'}`}>ليست لديك صلاحية لفتح هذه الواجهة.</div>}
+        
+        {activeTab === 'correspondence' && !unauthorizedTab && (
+           <div className={`rounded-[2.5rem] p-4 sm:p-8 shadow-xl border transition-colors ${theme === 'dark' ? 'bg-slate-800/60 border-slate-600/60' : 'bg-white/80 border-slate-200'}`}>
+              <div className="space-y-8 w-full">
+                  <div className="w-full">
+                      <h3 className={`text-xl font-black mb-4 border-b pb-2 ${theme === 'dark' ? 'text-white border-slate-700' : 'text-slate-800'}`}>وحدة متابعة إجابات المراسلات</h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-2 gap-3 sm:gap-6 justify-center max-w-4xl mx-auto">
+                          {canView('minister') && <HomeCard id="minister" theme={theme} title="تقارير السيد الوزير" icon={<FileText className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400"/>} desc="المواقف المرفوعة إلى مكتب السيد الوزير" bg={theme === 'dark' ? 'bg-blue-500/20' : 'bg-blue-50'} borderC={theme === 'dark' ? 'border-blue-500/50' : 'border-blue-200'} />}
+                          {canView('deputy') && <HomeCard id="deputy" theme={theme} title="تقارير السيد الوكيل" icon={<FileText className="w-8 h-8 sm:w-12 sm:h-12 text-fuchsia-400"/>} desc="المواقف المرفوعة إلى مكتب السيد الوكيل" bg={theme === 'dark' ? 'bg-fuchsia-500/20' : 'bg-fuchsia-50'} borderC={theme === 'dark' ? 'border-fuchsia-500/50' : 'border-fuchsia-200'} />}
+                      </div>
+                  </div>
+              </div>
+           </div>
+        )}
+
         {!unauthorizedTab && activeTab === 'committees' && <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50"><CommitteesTab dbUser={dbUser} user={user} DEPARTMENTS={DEPARTMENTS} /></div>}
         {!unauthorizedTab && activeTab === 'generators' && <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50"><GeneratorsTab dbUser={dbUser} user={user} /></div>}
         {!unauthorizedTab && activeTab === 'minister' && <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50"><ReportsTab dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} type="minister" /></div>}

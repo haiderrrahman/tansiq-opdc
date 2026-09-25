@@ -495,8 +495,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     )}
                     {(canView('minister') || canView('deputy')) && (
                        <>
-                          <NavItem theme={theme} href={`/departments/logistics?tab=${canView('minister') ? 'minister' : 'deputy'}`} icon={<MessageSquare className="w-5 h-5 text-blue-400"/>} label="وحدة متابعة اجابات المراسلات" active={['minister', 'deputy'].includes(currentTab)} />
-                          {['minister', 'deputy'].includes(currentTab) && (
+                          <NavItem theme={theme} href="/departments/logistics?tab=correspondence" icon={<MessageSquare className="w-5 h-5 text-blue-400"/>} label="وحدة متابعة اجابات المراسلات" active={['correspondence', 'minister', 'deputy'].includes(currentTab)} />
+                          {['correspondence', 'minister', 'deputy'].includes(currentTab) && (
                               <div className="mr-6 pr-2 border-r-2 border-slate-200 dark:border-slate-700 space-y-1 mt-1 mb-2">
                                   {canView('minister') && <NavItem theme={theme} href="/departments/logistics?tab=minister" icon={<FileText className="w-4 h-4 text-blue-400"/>} label="تقارير السيد الوزير" active={currentTab === 'minister'} />}
                                   {canView('deputy') && <NavItem theme={theme} href="/departments/logistics?tab=deputy" icon={<FileText className="w-4 h-4 text-fuchsia-400"/>} label="تقارير السيد الوكيل" active={currentTab === 'deputy'} />}
