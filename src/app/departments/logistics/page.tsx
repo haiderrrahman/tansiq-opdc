@@ -51,17 +51,22 @@ function LogisticsContent() {
     { id: 'generators', perm: 'generators', title: 'المولدات السكنية', desc: 'مواقف وتجهيز المولدات الأهلية', icon: <Zap className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>, bg: theme === 'dark' ? 'bg-amber-500/20' : 'bg-amber-50', borderC: theme === 'dark' ? 'border-amber-500/50' : 'border-amber-200' },
     { id: 'minister', perm: 'minister', title: 'تقارير السيد الوزير', desc: 'المواقف المرفوعة إلى مكتب السيد الوزير', icon: <FileText className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400"/>, bg: theme === 'dark' ? 'bg-blue-500/20' : 'bg-blue-50', borderC: theme === 'dark' ? 'border-blue-500/50' : 'border-blue-200' },
     { id: 'deputy', perm: 'deputy', title: 'تقارير السيد الوكيل', desc: 'المواقف المرفوعة إلى مكتب السيد الوكيل', icon: <FileText className="w-8 h-8 sm:w-12 sm:h-12 text-fuchsia-400"/>, bg: theme === 'dark' ? 'bg-fuchsia-500/20' : 'bg-fuchsia-50', borderC: theme === 'dark' ? 'border-fuchsia-500/50' : 'border-fuchsia-200' },
-    { id: 'archive', perm: 'archive', title: 'الصادر والوارد', desc: 'أرشفة الكتب والمخاطبات الرسمية', icon: <Archive className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>, bg: theme === 'dark' ? 'bg-emerald-500/20' : 'bg-emerald-50', borderC: theme === 'dark' ? 'border-emerald-500/50' : 'border-emerald-200' },
+    { id: 'archive', perm: 'archive_merged', title: 'البريد الوارد والصادر', desc: 'إدارة البريد المحول والأرشفة المحلية', icon: <Archive className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>, bg: theme === 'dark' ? 'bg-emerald-500/20' : 'bg-emerald-50', borderC: theme === 'dark' ? 'border-emerald-500/50' : 'border-emerald-200' },
   
     { id: 'stationery', perm: 'logistics_stationery', title: 'احتياجات الشعبة', desc: 'قرطاسية وأثاث وحاسبات', icon: <PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>, bg: theme === 'dark' ? 'bg-purple-500/20' : 'bg-purple-50', borderC: theme === 'dark' ? 'border-purple-500/50' : 'border-purple-200' },
     { id: 'forms', perm: 'logistics_forms', title: 'ملء المعلومات', desc: 'استمارات وطلبات المعلومات من الإدارة', icon: <ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>, bg: theme === 'dark' ? 'bg-emerald-500/20' : 'bg-emerald-50', borderC: theme === 'dark' ? 'border-emerald-500/50' : 'border-emerald-200' },
     { id: 'instructions_circulars', perm: 'logistics_instructions_circulars', title: 'التعليمات والتعاميم', desc: 'التعاميم والتعليمات الواردة من الإدارة', icon: <BookOpen className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400"/>, bg: theme === 'dark' ? 'bg-blue-500/20' : 'bg-blue-50', borderC: theme === 'dark' ? 'border-blue-500/50' : 'border-blue-200' },
+  ].filter((card) => {
+    if (card.perm === 'always_true') return true;
+    if (card.perm === 'archive_merged') return canView('archive') || canView('logistics_incoming_mail') || canView('logistics_outgoing_mail');
+    return canView(card.perm);
+  });
+  const activeRequiresPerm: Record<string, string> = { committees: 'committees', generators: 'generators', minister: 'minister', deputy: 'deputy' };
   
-    { id: 'incoming_mail', perm: 'logistics_incoming_mail', title: 'البريد الوارد', desc: 'البريد المحول للشعبة', icon: <Mail className="w-8 h-8 sm:w-12 sm:h-12 text-rose-400"/>, bg: theme === 'dark' ? 'bg-rose-500/20' : 'bg-rose-50', borderC: theme === 'dark' ? 'border-rose-500/50' : 'border-rose-200' },
-    { id: 'outgoing_mail', perm: 'logistics_outgoing_mail', title: 'البريد الصادر', desc: 'إنشاء بريد صادر جديد', icon: <Send className="w-8 h-8 sm:w-12 sm:h-12 text-sky-400"/>, bg: theme === 'dark' ? 'bg-sky-500/20' : 'bg-sky-50', borderC: theme === 'dark' ? 'border-sky-500/50' : 'border-sky-200' },
-  ].filter((card) => card.perm === 'always_true' || canView(card.perm));
-  const activeRequiresPerm: Record<string, string> = { committees: 'committees', generators: 'generators', minister: 'minister', deputy: 'deputy', archive: 'archive' };
-  const unauthorizedTab = activeTab !== 'home' && activeRequiresPerm[activeTab] && !canView(activeRequiresPerm[activeTab]);
+  let unauthorizedTab = activeTab !== 'home' && activeRequiresPerm[activeTab] && !canView(activeRequiresPerm[activeTab]);
+  if (activeTab === 'archive' && !canView('archive') && !canView('logistics_incoming_mail') && !canView('logistics_outgoing_mail')) {
+    unauthorizedTab = true;
+  }
 
   return (
     <DashboardLayout>
@@ -75,7 +80,7 @@ function LogisticsContent() {
            </div>
            <div>
                <h2 className={`text-2xl font-black transition-colors ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>شعبة المتابعة اللوجستية</h2>
-               <p className={`text-sm font-bold mt-1 transition-colors ${theme === 'dark' ? 'text-cyan-400' : 'text-cyan-700'}`}>إدارة اللجان، المولدات السكنية، تقارير الوزير والوكيل، والصادر والوارد</p>
+               <p className={`text-sm font-bold mt-1 transition-colors ${theme === 'dark' ? 'text-cyan-400' : 'text-cyan-700'}`}>إدارة اللجان، المولدات السكنية، تقارير الوزير والوكيل، والبريد الوارد والصادر</p>
            </div>
         </div>
         )}
@@ -112,27 +117,12 @@ function LogisticsContent() {
         {!unauthorizedTab && activeTab === 'generators' && <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50"><GeneratorsTab dbUser={dbUser} user={user} /></div>}
         {!unauthorizedTab && activeTab === 'minister' && <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50"><ReportsTab dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} type="minister" /></div>}
         {!unauthorizedTab && activeTab === 'deputy' && <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50"><ReportsTab dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} type="deputy" /></div>}
-        {!unauthorizedTab && activeTab === 'archive' && <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50"><ArchivesTab dbUser={dbUser} /></div>}
+        {!unauthorizedTab && activeTab === 'archive' && <div className="rounded-3xl p-4 sm:p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50"><ArchivesTab dbUser={dbUser} theme={theme} /></div>}
 
 
         {!unauthorizedTab && ['stationery', 'forms', 'instructions_circulars'].includes(activeTab) && canViewTab(`logistics_${activeTab}`) && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-                {['stationery', 'forms', 'instructions_circulars'].includes(activeTab) && canViewTab(`logistics_${activeTab}`) && (
-           <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-               <BroadcastsComponent departmentName="شعبة المتابعة اللوجستية" activeTab={activeTab} isAdmin={false} />
-           </div>
-        )}
-            </div>
-        )}
-
-        {!unauthorizedTab && activeTab === 'incoming_mail' && canViewTab('logistics_incoming_mail') && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-                <BranchMailSystem departmentName="شعبة المتابعة اللوجستية" mode="incoming" theme={theme} />
-            </div>
-        )}
-        {!unauthorizedTab && activeTab === 'outgoing_mail' && canViewTab('logistics_outgoing_mail') && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-                <BranchMailSystem departmentName="شعبة المتابعة اللوجستية" mode="outgoing" theme={theme} />
+                <BroadcastsComponent departmentName="شعبة المتابعة اللوجستية" activeTab={activeTab} isAdmin={false} />
             </div>
         )}
       </div>

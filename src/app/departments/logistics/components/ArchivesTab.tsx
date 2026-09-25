@@ -16,6 +16,8 @@ import {
 } from 'lucide-react';
 import { useArchiveDB, type ArchiveRecord } from '@/hooks/useArchiveDB';
 import { useLocalFolder } from '@/hooks/useLocalFolder';
+import BranchMailSystem from '@/components/BranchMailSystem';
+import { useAuth } from '@/modules/auth/AuthContext';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const fmt = (d: any) => {
@@ -301,6 +303,10 @@ function FileBtn({ label, icon, onClick, color }: any) {
 
 // ─── Main ─────────────────────────────────────────────────────────────────────
 export default function ArchivesTab({ dbUser }: any) {
+  const { profile, user } = useAuth() as any;
+  const hasIncomingSystemPerm = dbUser?.role === 'admin' || dbUser?.permissions?.logistics_incoming_mail;
+  const hasOutgoingSystemPerm = dbUser?.role === 'admin' || dbUser?.permissions?.logistics_outgoing_mail;
+  const hasLocalArchivePerm = dbUser?.role === 'admin' || dbUser?.permissions?.archive;
   const { records, loading, addEntry, editEntry, removeEntry, openFile, bulkImport } = useArchiveDB();
   const folder = useLocalFolder('logistics_scan_folder');
 
@@ -314,7 +320,7 @@ export default function ArchivesTab({ dbUser }: any) {
   const canEdit = dbUser?.role === 'admin' || dbUser?.permissions?.archive === 'edit';
 
   // UI state
-  const [view, setView] = useState<'all' | 'incoming' | 'outgoing'>('all');
+  const [view, setView] = useState<'incoming' | 'outgoing'>('incoming');
   const [search, setSearch] = useState('');
   const [filterSource, setFilterSource] = useState('');
   const [filterFollowUp, setFilterFollowUp] = useState(false);
@@ -471,7 +477,32 @@ export default function ArchivesTab({ dbUser }: any) {
   return (
     <div className="space-y-4 animate-in fade-in duration-300" dir="rtl">
 
-      {/* ── Header ── */}
+      <div className={`flex w-full sm:w-auto rounded-xl p-1 border ${theme === 'dark' ? 'bg-slate-900/80 border-slate-700' : 'bg-slate-100 border-slate-200'}`}>
+        {[
+          { k: 'incoming', l: 'البريد الوارد', i: <ArrowDownToLine className="w-4 h-4"/> },
+          { k: 'outgoing', l: 'البريد الصادر', i: <ArrowUpFromLine className="w-4 h-4"/> },
+        ].map(t => (
+          <button key={t.k} onClick={() => setView(t.k as any)}
+            className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-6 py-2.5 rounded-lg text-sm font-black transition-all ${view === t.k ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-500/20' : theme === 'dark' ? 'text-slate-400 hover:text-white hover:bg-slate-800' : 'text-slate-500 hover:text-slate-800 hover:bg-white'}`}>
+            {t.i} {t.l}
+          </button>
+        ))}
+      </div>
+
+      {view === 'incoming' && hasIncomingSystemPerm && (
+        <div className={`rounded-3xl p-6 shadow-xl border mb-6 ${theme === 'dark' ? 'bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
+            <BranchMailSystem departmentName="شعبة المتابعة اللوجستية" mode="incoming" theme={theme} />
+        </div>
+      )}
+      {view === 'outgoing' && hasOutgoingSystemPerm && (
+        <div className={`rounded-3xl p-6 shadow-xl border mb-6 ${theme === 'dark' ? 'bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
+            <BranchMailSystem departmentName="شعبة المتابعة اللوجستية" mode="outgoing" theme={theme} />
+        </div>
+      )}
+
+      {hasLocalArchivePerm && (
+        <>
+          {/* ── Header ── */}
       <div className={`flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-4 rounded-[1.5rem] border ${theme === 'dark' ? 'bg-gradient-to-l from-emerald-900/20 to-[#0a0f1c]/60 border-emerald-500/20' : 'bg-white border-slate-200 shadow-sm'}`}>
         <div className="flex items-center gap-3">
           <div className={`p-3 rounded-2xl border ${theme === 'dark' ? 'bg-emerald-500/20 border-emerald-500/30' : 'bg-emerald-50 border-emerald-200'}`}>
@@ -531,19 +562,7 @@ export default function ArchivesTab({ dbUser }: any) {
       {/* ── Search & Filter ── */}
       <div className={`rounded-[1.25rem] border p-3 space-y-2 ${theme === 'dark' ? 'bg-white/60 dark:bg-[#0a0f1c]/60 border-slate-700/40' : 'bg-white border-slate-200 shadow-sm'}`}>
         <div className="flex flex-col sm:flex-row gap-2">
-          {/* View tabs */}
-          <div className={`flex rounded-xl p-0.5 border self-start ${theme === 'dark' ? 'bg-slate-900/60 border-slate-700/40' : 'bg-slate-100 border-slate-200'}`}>
-            {[
-              { k: 'all', l: 'الكل', i: <Archive className="w-3 h-3"/> },
-              { k: 'incoming', l: 'الوارد', i: <ArrowDownToLine className="w-3 h-3"/> },
-              { k: 'outgoing', l: 'الصادر', i: <ArrowUpFromLine className="w-3 h-3"/> },
-            ].map(t => (
-              <button key={t.k} onClick={() => setView(t.k as any)}
-                className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-black transition-all ${view === t.k ? 'bg-emerald-600 text-white shadow' : theme === 'dark' ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-800'}`}>
-                {t.i} {t.l}
-              </button>
-            ))}
-          </div>
+
 
           {/* Search */}
           <div className="flex-1 relative">
@@ -714,6 +733,9 @@ export default function ArchivesTab({ dbUser }: any) {
           </tbody>
         </table>
       </div>
+
+        </>
+      )}
 
       {/* ── Folder Files Quick Attach (when row selected) ── */}
       {selectedForAttach && folder.files.length > 0 && canEdit && (
