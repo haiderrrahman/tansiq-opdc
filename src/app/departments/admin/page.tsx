@@ -11,9 +11,10 @@ import BroadcastsComponent from '@/components/BroadcastsComponent';
 import { db, storage } from '@/lib/firebase';
 import { collection, addDoc, onSnapshot, query, orderBy, deleteDoc, doc, updateDoc, serverTimestamp, where, arrayUnion } from 'firebase/firestore';
 import { ref, uploadBytes, uploadString, getDownloadURL } from 'firebase/storage';
-import { Cpu, BookOpen, Megaphone, PenTool, Mail, ClipboardList, Plus, X, Search, Clock, FileText, Trash2, Send, Eye, Download, CheckCircle, QrCode, MessageSquare, User, Fingerprint, Archive, Radio } from 'lucide-react';
+import { Cpu, BookOpen, Megaphone, PenTool, Mail, ClipboardList, Plus, X, Search, Clock, FileText, Trash2, Send, Eye, Download, CheckCircle, QrCode, MessageSquare, User, Fingerprint, Archive, Radio, Table2 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
+import StaffTable from '@/components/StaffTable';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 
@@ -490,7 +491,7 @@ function AdminContent() {
                   <div className="mb-8">
                       <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700">وحدات الشعبة</h3>
                       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-3 sm:gap-6 justify-center">
-                     <HomeCard id="unit_fqkm8e" title="وحدة البصمة" icon={<Fingerprint className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />
+                     <HomeCard id="fingerprint" title="وحدة البصمة" icon={<Fingerprint className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />
                      {(isDeptManager || canView('admin_incoming_mail')) ? (
                         <HomeCard id="incoming_mail" title="وحدة الوارد" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
                      ) : (
@@ -527,6 +528,18 @@ function AdminContent() {
                   </div>
                   </div>
                </div>
+            )}
+
+            {activeTab === 'fingerprint' && (
+                <div className="space-y-6 animate-in fade-in duration-300">
+                    <div className="flex items-center gap-3 mb-6">
+                        <Table2 className="w-8 h-8 text-indigo-600 dark:text-indigo-400" />
+                        <h2 className="text-2xl font-black text-slate-800 dark:text-white">
+                            جدول ملاك ومنتسبي وعقود القسم (وحدة البصمة)
+                        </h2>
+                    </div>
+                    <StaffTable canEdit={isAdminRole || isDeptManager} canDelete={isAdminRole || isDeptManager} />
+                </div>
             )}
 
             {activeTab === 'admin_forwarded_mail' && (

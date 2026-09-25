@@ -30,7 +30,7 @@ export default function StaffTable({ canEdit = true, canDelete = true }: { canEd
   });
 
   useEffect(() => {
-    const q = query(collection(db, 'performance_staff'), orderBy('timestamp', 'desc'));
+    const q = query(collection(db, 'users_login'), orderBy('createdAt', 'desc'));
     const unsub = onSnapshot(q, async (snap) => {
       const data = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       
@@ -41,7 +41,7 @@ export default function StaffTable({ canEdit = true, canDelete = true }: { canEd
         if (!seeded) {
           localStorage.setItem('staff_seeded', 'true');
           for (const s of STAFF_DATA) {
-            await addDoc(collection(db, 'performance_staff'), {
+            await addDoc(collection(db, 'users_login'), {
               name: s.name,
               jobTitle: s.jobTitle,
               position: s.position || '',
@@ -50,7 +50,7 @@ export default function StaffTable({ canEdit = true, canDelete = true }: { canEd
               unit: s.unit || '',
               employmentType: 'ملاك',
               isActive: true,
-              timestamp: serverTimestamp()
+              createdAt: serverTimestamp()
             });
           }
         }
@@ -109,11 +109,11 @@ export default function StaffTable({ canEdit = true, canDelete = true }: { canEd
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (editingStaff) {
-      await updateDoc(doc(db, 'performance_staff', editingStaff.id), formData);
+      await updateDoc(doc(db, 'users_login', editingStaff.id), formData);
     } else {
-      await addDoc(collection(db, 'performance_staff'), {
+      await addDoc(collection(db, 'users_login'), {
         ...formData,
-        timestamp: serverTimestamp()
+        createdAt: serverTimestamp()
       });
     }
     setShowModal(false);
@@ -121,7 +121,7 @@ export default function StaffTable({ canEdit = true, canDelete = true }: { canEd
 
   const handleDelete = (id: string) => {
     globalShowConfirm('هل أنت متأكد من حذف هذا السجل نهائياً؟', async () => {
-      await deleteDoc(doc(db, 'performance_staff', id));
+      await deleteDoc(doc(db, 'users_login', id));
     });
   };
 

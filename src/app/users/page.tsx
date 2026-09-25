@@ -14,8 +14,7 @@ const PERMISSION_GROUPS = [
     title: 'شعبة الإدارة والحاسبة',
     permissions: [
       { key: 'admin_and_it', label: 'الرئيسية (الإدارة والحاسبة)', shortLabel: 'الرئيسية', indent: 0 },
-      { key: 'admin_incoming_mail', label: 'البريد الوارد (الإدارة)', shortLabel: 'البريد الوارد', indent: 1 },
-      { key: 'admin_outgoing_mail', label: 'البريد الصادر (الإدارة)', shortLabel: 'البريد الصادر', indent: 1 },
+      { key: 'admin_archive', label: 'البريد الوارد والصادر (الإدارة)', shortLabel: 'البريد الوارد والصادر', indent: 1 },
       { key: 'admin_instructions', label: 'التعليمات والتعاميم (الإدارة)', shortLabel: 'التعليمات والتعاميم', indent: 1 },
       { key: 'admin_forms', label: 'ملء المعلومات (الإدارة)', shortLabel: 'ملء المعلومات', indent: 1 },
       { key: 'admin_stationery', label: 'القرطاسية (الإدارة)', shortLabel: 'القرطاسية', indent: 1 },
@@ -31,24 +30,22 @@ const PERMISSION_GROUPS = [
     title: 'الشعبة اللوجستية',
     permissions: [
       { key: 'logistics_follow_up', label: 'الرئيسية (الشعبة اللوجستية)', shortLabel: 'الرئيسية للشعبة', indent: 0 },
-      { key: 'logistics_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1 },
-      { key: 'logistics_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر', indent: 1 },
+      { key: 'archive', label: 'البريد الوارد والصادر', shortLabel: 'البريد الوارد والصادر', indent: 1 },
       { key: 'logistics_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 1 },
       { key: 'logistics_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 1 },
-      { key: 'logistics_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية', indent: 1 },
-      { key: 'committees', label: 'إدارة اللجان', shortLabel: 'إدارة اللجان', indent: 1 },
+      { key: 'logistics_stationery', label: 'احتياجات الشعبة', shortLabel: 'احتياجات الشعبة', indent: 1 },
+      { key: 'committees', label: 'وحدة متابعة اللجان التحقيقية', shortLabel: 'وحدة متابعة اللجان التحقيقية', indent: 1 },
       { key: 'generators', label: 'المولدات السكنية', shortLabel: 'المولدات السكنية', indent: 1 },
+      { key: 'electronic_systems', label: 'الأنظمة الإلكترونية', shortLabel: 'الأنظمة الإلكترونية', indent: 1 },
       { key: 'minister', label: 'تقارير السيد الوزير', shortLabel: 'تقارير السيد الوزير', indent: 1 },
       { key: 'deputy', label: 'تقارير السيد الوكيل', shortLabel: 'تقارير السيد الوكيل', indent: 1 },
-      { key: 'archive', label: 'الصادر والوارد', shortLabel: 'الصادر والوارد', indent: 1 },
     ]
   },
   {
     title: 'أقسام المتابعة (الجنوبية وواسط)',
     permissions: [
       { key: 'southern_follow_up', label: 'الرئيسية (الجنوبية)', shortLabel: 'الرئيسية للشعبة', indent: 0 },
-      { key: 'southern_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1 },
-      { key: 'southern_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر', indent: 1 },
+      { key: 'southern_archive', label: 'البريد الوارد والصادر', shortLabel: 'البريد الوارد والصادر', indent: 1 },
       { key: 'southern_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 1 },
       { key: 'southern_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 1 },
       { key: 'southern_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية', indent: 1 },
@@ -65,8 +62,7 @@ const PERMISSION_GROUPS = [
     title: 'أقسام المتابعة (الفرات الأوسط)',
     permissions: [
       { key: 'middle_euphrates_follow_up', label: 'الرئيسية (الفرات الأوسط)', shortLabel: 'الرئيسية للشعبة', indent: 0 },
-      { key: 'middle_euphrates_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1 },
-      { key: 'middle_euphrates_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر', indent: 1 },
+      { key: 'middle_euphrates_archive', label: 'البريد الوارد والصادر', shortLabel: 'البريد الوارد والصادر', indent: 1 },
       { key: 'middle_euphrates_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 1 },
       { key: 'middle_euphrates_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 1 },
       { key: 'middle_euphrates_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية', indent: 1 },
@@ -83,8 +79,7 @@ const PERMISSION_GROUPS = [
     title: 'أقسام المتابعة (المركزية)',
     permissions: [
       { key: 'central_follow_up', label: 'الرئيسية (المركزية)', shortLabel: 'الرئيسية للشعبة', indent: 0 },
-      { key: 'central_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1 },
-      { key: 'central_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر', indent: 1 },
+      { key: 'central_archive', label: 'البريد الوارد والصادر', shortLabel: 'البريد الوارد والصادر', indent: 1 },
       { key: 'central_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 1 },
       { key: 'central_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 1 },
       { key: 'central_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية', indent: 1 },
@@ -105,8 +100,7 @@ const PERMISSION_GROUPS = [
     title: 'أقسام المتابعة (الغربية)',
     permissions: [
       { key: 'western_follow_up', label: 'الرئيسية (الغربية)', shortLabel: 'الرئيسية للشعبة', indent: 0 },
-      { key: 'western_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1 },
-      { key: 'western_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر', indent: 1 },
+      { key: 'western_archive', label: 'البريد الوارد والصادر', shortLabel: 'البريد الوارد والصادر', indent: 1 },
       { key: 'western_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 1 },
       { key: 'western_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 1 },
       { key: 'western_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية', indent: 1 },
@@ -123,8 +117,7 @@ const PERMISSION_GROUPS = [
     title: 'شعبة متابعة الحوضيات',
     permissions: [
       { key: 'tankers_follow_up', label: 'الرئيسية (الحوضيات)', shortLabel: 'الرئيسية', indent: 0 },
-      { key: 'tankers_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1 },
-      { key: 'tankers_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر', indent: 1 },
+      { key: 'tankers_archive', label: 'البريد الوارد والصادر', shortLabel: 'البريد الوارد والصادر', indent: 1 },
       { key: 'tankers_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 1 },
       { key: 'tankers_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 1 },
       { key: 'tankers_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية', indent: 1 },
@@ -140,8 +133,7 @@ const PERMISSION_GROUPS = [
     title: 'شعبة متابعة النقل الأهلي',
     permissions: [
       { key: 'private_transport', label: 'الرئيسية (النقل الأهلي)', shortLabel: 'الرئيسية', indent: 0 },
-      { key: 'private_transport_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1 },
-      { key: 'private_transport_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر', indent: 1 },
+      { key: 'private_transport_archive', label: 'البريد الوارد والصادر', shortLabel: 'البريد الوارد والصادر', indent: 1 },
       { key: 'private_transport_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 1 },
       { key: 'private_transport_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 1 },
       { key: 'private_transport_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية', indent: 1 },
@@ -160,8 +152,7 @@ const PERMISSION_GROUPS = [
     title: 'وحدة الجودة وتقييم الأداء المؤسسي',
     permissions: [
       { key: 'performance_spss', label: 'وحدة تقييم الأداء (الرئيسية)', shortLabel: 'الرئيسية', indent: 0 },
-      { key: 'performance_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1 },
-      { key: 'performance_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر', indent: 1 },
+      { key: 'performance_archive', label: 'البريد الوارد والصادر', shortLabel: 'البريد الوارد والصادر', indent: 1 },
       { key: 'performance_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 1 },
       { key: 'performance_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 1 },
       { key: 'performance_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية', indent: 1 },
@@ -538,12 +529,10 @@ function UsersContent() {
                   <label className="block text-xs font-black text-slate-400 mb-1">الاسم الكامل</label>
                   <input name="name" required defaultValue={editingUser?.name || ''} autoComplete="off" className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" />
                 </div>
-                {!editingUser && (
                   <div>
                     <label className="block text-xs font-black text-slate-400 mb-1">اسم المستخدم (لاتيني)</label>
-                    <input name="username" required defaultValue="" autoComplete="off" pattern="[a-z0-9_.]+" title="أحرف لاتينية صغيرة وأرقام وشرطة سفلية فقط" className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 font-mono" dir="ltr" />
+                    <input name="username" required defaultValue={editingUser?.username || ''} autoComplete="off" pattern="[a-z0-9_.]+" title="أحرف لاتينية صغيرة وأرقام وشرطة سفلية فقط" className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 font-mono" dir="ltr" />
                   </div>
-                )}
                 {!editingUser && (
                   <div className="md:col-span-2">
                     <label className="block text-xs font-black text-slate-400 mb-1">كلمة المرور (6 أحرف على الأقل)</label>
