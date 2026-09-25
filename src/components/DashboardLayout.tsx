@@ -502,7 +502,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                           )}
                        </>
                     )}
-                    {canView('generators') && <NavItem theme={theme} href="/departments/logistics?tab=generators" icon={<Zap className="w-5 h-5"/>} label="المولدات السكنية" active={currentTab === 'generators'} />}
+                    {canView('generators') && <NavItem theme={theme} href="/departments/logistics?tab=generators" icon={<Zap className="w-5 h-5"/>} label="وحدة المتابعة التقنية والمولدات" active={currentTab === 'generators'} />}
                  </>
               )}
 

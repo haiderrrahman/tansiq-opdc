@@ -48,7 +48,6 @@ function LogisticsContent() {
   const canView = (module: string) => dbUser?.role === 'admin' || dbUser?.permissions?.[module] === 'view' || dbUser?.permissions?.[module] === 'edit';
   const canViewTab = canView;
   const visibleCards = [
-    { id: 'generators', perm: 'generators', title: 'المولدات السكنية', desc: 'مواقف وتجهيز المولدات الأهلية', icon: <Zap className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>, bg: theme === 'dark' ? 'bg-amber-500/20' : 'bg-amber-50', borderC: theme === 'dark' ? 'border-amber-500/50' : 'border-amber-200' },
     { id: 'minister', perm: 'minister', title: 'تقارير السيد الوزير', desc: 'المواقف المرفوعة إلى مكتب السيد الوزير', icon: <FileText className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400"/>, bg: theme === 'dark' ? 'bg-blue-500/20' : 'bg-blue-50', borderC: theme === 'dark' ? 'border-blue-500/50' : 'border-blue-200' },
     { id: 'deputy', perm: 'deputy', title: 'تقارير السيد الوكيل', desc: 'المواقف المرفوعة إلى مكتب السيد الوكيل', icon: <FileText className="w-8 h-8 sm:w-12 sm:h-12 text-fuchsia-400"/>, bg: theme === 'dark' ? 'bg-fuchsia-500/20' : 'bg-fuchsia-50', borderC: theme === 'dark' ? 'border-fuchsia-500/50' : 'border-fuchsia-200' },
     { id: 'archive', perm: 'archive_merged', title: 'البريد الوارد والصادر', desc: 'إدارة البريد المحول والأرشفة المحلية', icon: <Archive className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>, bg: theme === 'dark' ? 'bg-emerald-500/20' : 'bg-emerald-50', borderC: theme === 'dark' ? 'border-emerald-500/50' : 'border-emerald-200' },
@@ -93,7 +92,7 @@ function LogisticsContent() {
                       <h3 className={`text-xl font-black mb-4 border-b pb-2 ${theme === 'dark' ? 'text-white border-slate-700' : 'text-slate-800'}`}>وحدات الشعبة</h3>
                       <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-3 sm:gap-6 justify-center">
                           <HomeCard id="committees" theme={theme} title="وحدة متابعة اللجان التحقيقية" icon={<ShieldCheck className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} desc="" bg={theme === 'dark' ? 'bg-cyan-500/20' : 'bg-cyan-50'} borderC={theme === 'dark' ? 'border-cyan-500/50' : 'border-cyan-200'} />
-                          <HomeCard id="#" theme={theme} title="وحدة المتابعة التقنية للأنظمة والبرامج الخاصة بالحوضيات" icon={<Cpu className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="" bg={theme === 'dark' ? 'bg-slate-900/30' : 'bg-slate-50/50'} borderC={theme === 'dark' ? 'border-slate-700' : 'border-slate-200'} />
+                          <HomeCard id="generators" theme={theme} title="وحدة المتابعة التقنية والمولدات السكنية" icon={<Zap className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} desc="" bg={theme === 'dark' ? 'bg-amber-500/20' : 'bg-amber-50'} borderC={theme === 'dark' ? 'border-amber-500/50' : 'border-amber-200'} />
                           <HomeCard id="#" theme={theme} title="وحدة متابعة اجابات المراسلات" icon={<MessageSquare className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="" bg={theme === 'dark' ? 'bg-slate-900/30' : 'bg-slate-50/50'} borderC={theme === 'dark' ? 'border-slate-700' : 'border-slate-200'} />
                       </div>
                   </div>
