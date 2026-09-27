@@ -199,7 +199,7 @@ function UsersContent() {
   const [logsLoading, setLogsLoading] = useState(false);
   const [dbUserData, setDbUserData] = useState<any>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [isResettingBulk, setIsResettingBulk] = useState(false);
+
   const [resettingUser, setResettingUser] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [editingUser, setEditingUser] = useState<any>(null);
@@ -381,26 +381,6 @@ function UsersContent() {
     }
   };
 
-  const handleBulkReset = async () => {
-    if (!window.confirm('تحذير: سيتم تصفير كلمة المرور إلى (11112222) لجميع الحسابات التي لم تقم بتسجيل الدخول مطلقاً. هل أنت متأكد؟')) return;
-    setIsResettingBulk(true);
-    try {
-      const res = await fetch('/api/admin/bulk-reset-passwords', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${await auth.currentUser?.getIdToken()}`
-        }
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error);
-      showToast(data.message, 'success');
-    } catch (e: any) {
-      showToast(e.message, 'error');
-    } finally {
-      setIsResettingBulk(false);
-    }
-  };
 
   const toggleActive = async (u: any) => {
     if (!isAdmin) return;
@@ -443,9 +423,7 @@ function UsersContent() {
           </div>
           {isAdmin && (
             <div className="mr-auto flex items-center gap-3">
-              <button onClick={handleBulkReset} disabled={isResettingBulk} className="px-5 py-2.5 bg-rose-600 hover:bg-rose-500 text-white rounded-xl font-black flex items-center gap-2 shadow-lg shadow-rose-500/30 disabled:opacity-50 ml-3">
-                  <Key className={`w-4 h-4 ${isResettingBulk ? 'animate-spin' : ''}`} /> {isResettingBulk ? 'جاري التصفير...' : 'تصفير الحسابات غير المسجلة'}
-                </button>
+
                 <button onClick={() => { setEditingUser(null); setShowModal(true); }} className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black flex items-center gap-2 shadow-lg shadow-indigo-500/30">
                 <Plus className="w-4 h-4" /> إضافة مستخدم
               </button>
