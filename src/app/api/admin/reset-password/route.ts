@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAdminAuth } from '@/lib/firebaseAdmin';
+import { getAdminAuth, getAdminDb } from '@/lib/firebaseAdmin';
 
 export const runtime = 'nodejs';
 
@@ -10,10 +10,15 @@ export async function POST(req: NextRequest) {
     if (!token) throw new Error('غير مصرح');
 
     const adminAuth = getAdminAuth();
+    const adminDb = getAdminDb();
     const decoded = await adminAuth.verifyIdToken(token);
     
+    // Check role in Firestore
+    const userDoc = await adminDb.collection('users_login').doc(decoded.uid).get();
+    const userData = userDoc.data();
+    
     // Allow only admin
-    if (decoded.role !== 'admin' && decoded.email !== 'haider.opdc@gmail.com' && decoded.uid !== '1') {
+    if (userData?.role !== 'admin' && decoded.email !== 'haider.opdc@gmail.com' && decoded.uid !== '1') {
       throw new Error('صلاحيات غير كافية');
     }
 
