@@ -73,8 +73,8 @@ function MiddleEuphratesContent() {
             <div className="w-full">
                 <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700">وحدات الشعبة</h3>
                 <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-6 justify-center items-stretch">
-                    <HomeCard href="#" theme={theme} title="وحدة متابعة المستودعات" icon={<Warehouse className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="" />
-                    <HomeCard href="#" theme={theme} title="وحدة المتابعة الفنية لهيأة توزيع الفرات الأوسط" icon={<Wrench className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="" />
+                    {canViewTab('u_depots_middle') && <HomeCard href="#" theme={theme} title="وحدة متابعة المستودعات" icon={<Warehouse className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="" />}
+                    {canViewTab('u_tech_middle') && <HomeCard href="#" theme={theme} title="وحدة المتابعة الفنية لهيأة توزيع الفرات الأوسط" icon={<Wrench className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="" />}
                 </div>
             </div>
             <div className="w-full">
