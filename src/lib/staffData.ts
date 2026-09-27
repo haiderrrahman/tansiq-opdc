@@ -63,7 +63,6 @@ export const STAFF_DATA: StaffMember[] = [
   // 6. شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد
   { id: "hazim_aamir", name: "حازم عامر جعفر", jobTitle: "معاون رئيس مبرمجين انظمة", position: "وكيل مدير قسم ثاني / مسؤول شعبة المتابعة المركزية", education: "بكالوريوس", department: "أقسام المتابعة (المركزية)", unit: "", role: "deputy_manager_2" },
   { id: "ali_jasim", name: "علي جاسم محمد", jobTitle: "رئيس مهندسين اقدم", position: "وكيل مسؤول الشعبة / مسؤول وحدة المتابعة الفنية في مقر الشركة", education: "بكالوريوس", department: "أقسام المتابعة (المركزية)", unit: "وحدة المتابعة الفنية", role: "deputy_branch_manager" },
-  { id: "warqaa_ali", name: "ورقاء علي عبد الحسن", jobTitle: "رئيس مهندسين", position: "بانتظار اصدار امر تولي مهام مسؤولية وحدة المتابعة الفنية لهيأة توزيع بغداد", education: "بكالوريوس", department: "أقسام المتابعة (المركزية)", unit: "وحدة المتابعة الفنية هيأة بغداد", role: "unit_manager" },
   { id: "wisam_hamdi", name: "وسام حمدي هارون", jobTitle: "معاون مهندس", position: "مسؤول وحدة متابعة نشاط النقل الثقيل", education: "بكالوريوس", department: "أقسام المتابعة (المركزية)", unit: "وحدة متابعة نشاط النقل الثقيل", role: "unit_manager" },
   { id: "ali_muayed", name: "علي مؤيد كاظم", jobTitle: "رئيس ملاحظين", position: "", education: "دبلوم", department: "أقسام المتابعة (المركزية)", unit: "", role: "employee" },
   { id: "noori_sabah", name: "نوري صباح جعفر", jobTitle: "معاون مدير", position: "", education: "اعدادية", department: "أقسام المتابعة (المركزية)", unit: "", role: "employee" },
