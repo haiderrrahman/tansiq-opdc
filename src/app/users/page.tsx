@@ -7,7 +7,7 @@ import DashboardLayout from '@/components/DashboardLayout';
 import { db, auth } from '@/lib/firebase';
 import { collection, onSnapshot, doc, updateDoc, setDoc, deleteDoc, serverTimestamp, query, orderBy } from 'firebase/firestore';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
-import { Briefcase,  Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History  } from 'lucide-react';
+import { Briefcase,  Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key  } from 'lucide-react';
 
 const PERMISSION_GROUPS = [
   {
@@ -199,6 +199,8 @@ function UsersContent() {
   const [logsLoading, setLogsLoading] = useState(false);
   const [dbUserData, setDbUserData] = useState<any>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [isResettingBulk, setIsResettingBulk] = useState(false);
+  const [resettingUser, setResettingUser] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [editingUser, setEditingUser] = useState<any>(null);
   const [showPassword, setShowPassword] = useState(false);
@@ -270,18 +272,6 @@ function UsersContent() {
   const showToast = (text: string, type: 'success' | 'error') => {
     setToast({ text, type });
     setTimeout(() => setToast(null), 3000);
-  };
-
-  const handleDeleteUser = async (userToDelete: any) => {
-    if (!isAdmin) return;
-    if (!confirm('هل أنت متأكد من حذف هذا المستخدم نهائياً؟')) return;
-    try {
-      await deleteDoc(doc(db, 'users_login', userToDelete.id));
-      showToast('تم حذف المستخدم بنجاح', 'success');
-    } catch (err: any) {
-      console.error(err);
-      showToast('خطأ أثناء الحذف: ' + err.message, 'error');
-    }
   };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -369,6 +359,49 @@ function UsersContent() {
     catch (e: any) { showToast(e.message || 'خطأ', 'error'); }
   };
 
+  const handleResetPassword = async (userId: string) => {
+    if (!window.confirm('هل أنت متأكد من إعادة تعيين كلمة المرور إلى (11112222) لهذا الحساب؟')) return;
+    setResettingUser(userId);
+    try {
+      const res = await fetch('/api/admin/reset-password', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${await auth.currentUser?.getIdToken()}`
+        },
+        body: JSON.stringify({ uid: userId })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      showToast(data.message, 'success');
+    } catch (e: any) {
+      showToast(e.message, 'error');
+    } finally {
+      setResettingUser(null);
+    }
+  };
+
+  const handleBulkReset = async () => {
+    if (!window.confirm('تحذير: سيتم تصفير كلمة المرور إلى (11112222) لجميع الحسابات التي لم تقم بتسجيل الدخول مطلقاً. هل أنت متأكد؟')) return;
+    setIsResettingBulk(true);
+    try {
+      const res = await fetch('/api/admin/bulk-reset-passwords', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${await auth.currentUser?.getIdToken()}`
+        }
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      showToast(data.message, 'success');
+    } catch (e: any) {
+      showToast(e.message, 'error');
+    } finally {
+      setIsResettingBulk(false);
+    }
+  };
+
   const toggleActive = async (u: any) => {
     if (!isAdmin) return;
     try {
@@ -410,7 +443,10 @@ function UsersContent() {
           </div>
           {isAdmin && (
             <div className="mr-auto flex items-center gap-3">
-              <button onClick={() => { setEditingUser(null); setShowModal(true); }} className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black flex items-center gap-2 shadow-lg shadow-indigo-500/30">
+              <button onClick={handleBulkReset} disabled={isResettingBulk} className="px-5 py-2.5 bg-rose-600 hover:bg-rose-500 text-white rounded-xl font-black flex items-center gap-2 shadow-lg shadow-rose-500/30 disabled:opacity-50 ml-3">
+                  <Key className={`w-4 h-4 ${isResettingBulk ? 'animate-spin' : ''}`} /> {isResettingBulk ? 'جاري التصفير...' : 'تصفير الحسابات غير المسجلة'}
+                </button>
+                <button onClick={() => { setEditingUser(null); setShowModal(true); }} className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black flex items-center gap-2 shadow-lg shadow-indigo-500/30">
                 <Plus className="w-4 h-4" /> إضافة مستخدم
               </button>
             </div>
@@ -513,7 +549,13 @@ function UsersContent() {
                         <div className="flex justify-center gap-2">
                           <button onClick={() => { setViewingLogsUser(u); setShowLogsModal(true); }} className="p-2 rounded-lg bg-emerald-100 text-emerald-600 hover:bg-emerald-600 hover:text-white dark:bg-emerald-500/20 dark:text-emerald-400 dark:hover:bg-emerald-600" title="سجل العمليات"><Activity className="w-4 h-4" /></button>
                           <button onClick={() => { setEditingUser(u); setShowModal(true); }} className="p-2 rounded-lg bg-blue-100 text-blue-600 hover:bg-blue-600 hover:text-white dark:bg-blue-500/20 dark:text-blue-400 dark:hover:bg-blue-600" title="تعديل الحساب"><Edit className="w-4 h-4" /></button>
-                          <button onClick={() => handleDeleteUser(u)} className="p-2 rounded-lg bg-rose-100 text-rose-600 hover:bg-rose-600 hover:text-white dark:bg-rose-500/20 dark:text-rose-400 dark:hover:bg-rose-600" title="حذف الحساب نهائياً"><Trash2 className="w-4 h-4" /></button>
+                          <button 
+                            onClick={() => handleResetPassword(u.id)} 
+                            disabled={resettingUser === u.id}
+                            className="p-2 rounded-lg bg-orange-100 text-orange-600 hover:bg-orange-600 hover:text-white dark:bg-orange-500/20 dark:text-orange-400 dark:hover:bg-orange-600 transition-colors disabled:opacity-50" 
+                            title="إعادة تعيين كلمة المرور (11112222)">
+                            <Key className="w-4 h-4" />
+                          </button>
                         </div>
                       </td>
                     </tr>
