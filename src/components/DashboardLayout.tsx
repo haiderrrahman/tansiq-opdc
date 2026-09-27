@@ -4,7 +4,7 @@
 import React, { useState, Suspense, useRef, useEffect } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { Home, Clock, LayoutDashboard, Users, Zap, Archive, LogOut, Menu, FileText, UserCircle, Key, UploadCloud, X, ShieldCheck, Layers, MapPin, Sun, Moon, Factory, Droplet, Target, Truck, Bus, Map, Droplets, Globe, Cpu, BarChart3, FileSignature, TrendingUp, ClipboardCheck, ClipboardList, Building2, MapPinned, Fuel, Flame, Wheat, Store, Ban, CreditCard, PackageCheck, Banknote, BookOpen, Megaphone, PenTool, Mail, Send, Search, Bell, Download, Eye, AlertTriangle, ArrowRight, RefreshCcw, FileSpreadsheet, MessageSquare, Fingerprint } from 'lucide-react';
+import { Briefcase,  Home, Clock, LayoutDashboard, Users, Zap, Archive, LogOut, Menu, FileText, UserCircle, Key, UploadCloud, X, ShieldCheck, Layers, MapPin, Sun, Moon, Factory, Droplet, Target, Truck, Bus, Map, Droplets, Globe, Cpu, BarChart3, FileSignature, TrendingUp, ClipboardCheck, ClipboardList, Building2, MapPinned, Fuel, Flame, Wheat, Store, Ban, CreditCard, PackageCheck, Banknote, BookOpen, Megaphone, PenTool, Mail, Send, Search, Bell, Download, Eye, AlertTriangle, ArrowRight, RefreshCcw, FileSpreadsheet, MessageSquare, Fingerprint  } from 'lucide-react';
 import { auth, db } from '@/lib/firebase';
 import { signOut, updatePassword, updateProfile } from 'firebase/auth';
 import { doc, onSnapshot, updateDoc, collection, query, orderBy, where, limit } from 'firebase/firestore';

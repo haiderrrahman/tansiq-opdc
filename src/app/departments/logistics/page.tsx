@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import { db } from '@/lib/firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { Layers, Users, Zap, FileText, Archive, Home, Send, Mail, PenTool, ClipboardList, BookOpen, UserCog, Calculator, ShieldCheck, Cpu, MessageSquare } from 'lucide-react';
+import { Briefcase,  Layers, Users, Zap, FileText, Archive, Home, Send, Mail, PenTool, ClipboardList, BookOpen, UserCog, Calculator, ShieldCheck, Cpu, MessageSquare  } from 'lucide-react';
 import Link from 'next/link';
 import BranchMailSystem from '@/components/BranchMailSystem';
 import BroadcastsComponent from '@/components/BroadcastsComponent';
@@ -49,13 +49,15 @@ function LogisticsContent() {
   const canViewTab = canView;
   const visibleCards = [
     { id: 'archive', perm: 'archive_merged', title: 'البريد الوارد والصادر', desc: 'إدارة البريد المحول والأرشفة المحلية', icon: <Archive className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>, bg: theme === 'dark' ? 'bg-emerald-500/20' : 'bg-emerald-50', borderC: theme === 'dark' ? 'border-emerald-500/50' : 'border-emerald-200' },
+    { id: 'services', perm: 'logistics_services', title: 'الخدمات', desc: 'طلبات، تعاميم، ومعلومات', icon: <Briefcase className="w-8 h-8 sm:w-12 sm:h-12 text-orange-400"/>, bg: theme === 'dark' ? 'bg-orange-500/20' : 'bg-orange-50', borderC: theme === 'dark' ? 'border-orange-500/50' : 'border-orange-200' },
   
-    { id: 'stationery', perm: 'logistics_stationery', title: 'احتياجات الشعبة', desc: 'قرطاسية وأثاث وحاسبات', icon: <PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>, bg: theme === 'dark' ? 'bg-purple-500/20' : 'bg-purple-50', borderC: theme === 'dark' ? 'border-purple-500/50' : 'border-purple-200' },
-    { id: 'forms', perm: 'logistics_forms', title: 'ملء المعلومات', desc: 'استمارات وطلبات المعلومات من الإدارة', icon: <ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>, bg: theme === 'dark' ? 'bg-emerald-500/20' : 'bg-emerald-50', borderC: theme === 'dark' ? 'border-emerald-500/50' : 'border-emerald-200' },
-    { id: 'instructions_circulars', perm: 'logistics_instructions_circulars', title: 'التعليمات والتعاميم', desc: 'التعاميم والتعليمات الواردة من الإدارة', icon: <BookOpen className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400"/>, bg: theme === 'dark' ? 'bg-blue-500/20' : 'bg-blue-50', borderC: theme === 'dark' ? 'border-blue-500/50' : 'border-blue-200' },
+    
+    
+    
   ].filter((card) => {
     if (card.perm === 'always_true') return true;
     if (card.perm === 'archive_merged') return canView('archive') || canView('logistics_incoming_mail') || canView('logistics_outgoing_mail');
+    if (card.perm === 'logistics_services') return canView('logistics_instructions_circulars') || canView('logistics_forms') || canView('logistics_stationery');
     return canView(card.perm);
   });
   const activeRequiresPerm: Record<string, string> = { committees: 'committees', generators: 'generators', minister: 'minister', deputy: 'deputy' };
@@ -113,6 +115,23 @@ function LogisticsContent() {
         )}
 
         
+
+        
+        {activeTab === 'services' && !unauthorizedTab && (
+           <div className={`rounded-[2.5rem] p-4 sm:p-8 shadow-xl border transition-colors ${theme === 'dark' ? 'bg-slate-800/60 border-slate-600/60' : 'bg-white/80 border-slate-200'}`}>
+              <div className="space-y-8 w-full">
+                  <div className="w-full">
+                      <h3 className={`text-xl font-black mb-4 border-b pb-2 ${theme === 'dark' ? 'text-white border-slate-700' : 'text-slate-800'}`}>الخدمات والعمليات</h3>
+                      <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-3 sm:gap-6 justify-center">
+                          {canView('logistics_instructions_circulars') && <HomeCard id="instructions_circulars" theme={theme} title="التعليمات والتعاميم" icon={<BookOpen className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400"/>} desc="التعاميم والتعليمات الواردة من الإدارة" bg={theme === 'dark' ? 'bg-blue-500/20' : 'bg-blue-50'} borderC={theme === 'dark' ? 'border-blue-500/50' : 'border-blue-200'} />}
+                          {canView('logistics_forms') && <HomeCard id="forms" theme={theme} title="ملء المعلومات" icon={<ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>} desc="استمارات وطلبات المعلومات من الإدارة" bg={theme === 'dark' ? 'bg-emerald-500/20' : 'bg-emerald-50'} borderC={theme === 'dark' ? 'border-emerald-500/50' : 'border-emerald-200'} />}
+                          {canView('logistics_stationery') && <HomeCard id="stationery" theme={theme} title="احتياجات الشعبة" icon={<PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>} desc="قرطاسية وأثاث وحاسبات" bg={theme === 'dark' ? 'bg-purple-500/20' : 'bg-purple-50'} borderC={theme === 'dark' ? 'border-purple-500/50' : 'border-purple-200'} />}
+                      </div>
+                  </div>
+              </div>
+           </div>
+        )}
+
 
         {/* عرض المحتوى */}
         {unauthorizedTab && <div className={`rounded-3xl p-8 text-center font-black border ${theme === 'dark' ? 'bg-rose-500/10 border-rose-500/30 text-rose-200' : 'bg-rose-50 border-rose-200 text-rose-700'}`}>ليست لديك صلاحية لفتح هذه الواجهة.</div>}

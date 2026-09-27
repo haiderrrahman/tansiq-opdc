@@ -1,5 +1,5 @@
 "use client";
-import { Search, Send, Mail, PenTool, ClipboardList, BookOpen, ShieldCheck, Droplet, Factory, Zap, MapPin, FileDown, FileSpreadsheet, Building, Wrench, Warehouse, Truck } from 'lucide-react';
+import { Briefcase,  Search, Send, Mail, PenTool, ClipboardList, BookOpen, ShieldCheck, Droplet, Factory, Zap, MapPin, FileDown, FileSpreadsheet, Building, Wrench, Warehouse, Truck  } from 'lucide-react';
 
 
 import React, { Suspense, useEffect, useState } from 'react';
@@ -92,13 +92,31 @@ function CentralContent() {
             )}
           
             {canViewTab('central_incoming_mail') && <HomeCard href="/departments/central?tab=incoming_mail" theme={theme} title="البريد الوارد" desc="البريد المحول للشعبة" icon={<Mail className="w-8 h-8 sm:w-12 sm:h-12 text-rose-400"/>} />}
+            {(canViewTab('central_stationery') || canViewTab('central_forms') || canViewTab('central_instructions_circulars')) && <HomeCard href="/departments/central?tab=services" theme={theme} title="الخدمات" desc="طلبات، تعاميم، ومعلومات" icon={<Briefcase className="w-8 h-8 sm:w-12 sm:h-12 text-orange-400"/>} />}
             {canViewTab('central_outgoing_mail') && <HomeCard href="/departments/central?tab=outgoing_mail" theme={theme} title="البريد الصادر" desc="إنشاء بريد صادر جديد" icon={<Send className="w-8 h-8 sm:w-12 sm:h-12 text-sky-400"/>} />}
-            {canViewTab('central_stationery') && <HomeCard href="/departments/central?tab=stationery" theme={theme} title="احتياجات الشعبة" desc="قرطاسية وأثاث وحاسبات" icon={<PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>} />}
-            {canViewTab('central_forms') && <HomeCard href="/departments/central?tab=forms" theme={theme} title="ملء المعلومات" desc="استمارات ونماذج الشعبة" icon={<ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>} />}
-            {canViewTab('central_instructions_circulars') && <HomeCard href="/departments/central?tab=instructions_circulars" theme={theme} title="التعليمات والتعاميم" desc="استعراض التعليمات الإدارية" icon={<BookOpen className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400"/>} />}
+            {(canViewTab('central_stationery') || canViewTab('central_forms') || canViewTab('central_instructions_circulars')) && <HomeCard href="/departments/central?tab=services" theme={theme} title="الخدمات" desc="طلبات، تعاميم، ومعلومات" icon={<Briefcase className="w-8 h-8 sm:w-12 sm:h-12 text-orange-400"/>} />}
             <HomeCard href="/departments/central?tab=inquiries" theme={theme} title="متابعة الاستعلامات" desc="طلبات مراجعي الشعبة" icon={<Search className="w-8 h-8 sm:w-12 sm:h-12 text-indigo-400"/>} />
           </div></div></div> : <div className="text-center text-slate-400 font-black p-10">لا توجد صلاحية لعرض هذه الشعبة</div>}
         </div>}
+        
+        {activeTab === 'services' && (
+          <div className={`rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60`}>
+             <div className="flex items-center justify-between mb-6 flex-wrap gap-4">
+                <div className="flex items-center gap-3">
+                   <div className="w-10 h-10 rounded-xl bg-orange-500/20 flex items-center justify-center">
+                       <Briefcase className="w-5 h-5 text-orange-400"/>
+                   </div>
+                   <h3 className="text-xl font-black text-slate-800 dark:text-white">الخدمات</h3>
+                </div>
+             </div>
+             <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6 justify-center items-stretch">
+                {canViewTab('central_stationery') && <HomeCard href="/departments/central?tab=stationery" theme={theme} title="احتياجات الشعبة" desc="قرطاسية وأثاث وحاسبات" icon={<PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>} />}
+                {canViewTab('central_forms') && <HomeCard href="/departments/central?tab=forms" theme={theme} title="ملء المعلومات" desc="استمارات ونماذج الشعبة" icon={<ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>} />}
+                {canViewTab('central_instructions_circulars') && <HomeCard href="/departments/central?tab=instructions_circulars" theme={theme} title="التعليمات والتعاميم" desc="استعراض التعليمات الإدارية" icon={<BookOpen className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400"/>} />}
+             </div>
+          </div>
+        )}
+        
         {activeTab === 'positions' && canViewTab('central_positions') && (
           <div className={`rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60`}>
              <div className="flex items-center justify-between mb-6 flex-wrap gap-4">
