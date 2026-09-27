@@ -7,7 +7,7 @@ import DashboardLayout from '@/components/DashboardLayout';
 import { db, auth } from '@/lib/firebase';
 import { collection, onSnapshot, doc, updateDoc, setDoc, deleteDoc, serverTimestamp, query, orderBy } from 'firebase/firestore';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
-import { Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History } from 'lucide-react';
+import { Briefcase,  Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History  } from 'lucide-react';
 
 const PERMISSION_GROUPS = [
   {
@@ -31,9 +31,10 @@ const PERMISSION_GROUPS = [
     permissions: [
       { key: 'logistics_follow_up', label: 'الرئيسية (الشعبة اللوجستية)', shortLabel: 'الرئيسية للشعبة', indent: 0 },
       { key: 'archive', label: 'البريد الوارد والصادر', shortLabel: 'البريد الوارد والصادر', indent: 1 },
-      { key: 'logistics_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 1 },
-      { key: 'logistics_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 1 },
-      { key: 'logistics_stationery', label: 'احتياجات الشعبة', shortLabel: 'احتياجات الشعبة', indent: 1 },
+      { key: 'logistics_services_header', label: 'الخدمات والعمليات', shortLabel: 'الخدمات', indent: 1, isHeader: true },
+      { key: 'logistics_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 2 },
+      { key: 'logistics_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 2 },
+      { key: 'logistics_stationery', label: 'احتياجات الشعبة', shortLabel: 'احتياجات الشعبة', indent: 2 },
       { key: 'committees', label: 'وحدة متابعة اللجان التحقيقية', shortLabel: 'وحدة متابعة اللجان التحقيقية', indent: 1 },
       { key: 'generators', label: 'المولدات السكنية', shortLabel: 'المولدات السكنية', indent: 1 },
       { key: 'electronic_systems', label: 'الأنظمة الإلكترونية', shortLabel: 'الأنظمة الإلكترونية', indent: 1 },
@@ -46,9 +47,10 @@ const PERMISSION_GROUPS = [
     permissions: [
       { key: 'southern_follow_up', label: 'الرئيسية (الجنوبية)', shortLabel: 'الرئيسية للشعبة', indent: 0 },
       { key: 'southern_archive', label: 'البريد الوارد والصادر', shortLabel: 'البريد الوارد والصادر', indent: 1 },
-      { key: 'southern_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 1 },
-      { key: 'southern_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 1 },
-      { key: 'southern_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية', indent: 1 },
+      { key: 'southern_services_header', label: 'الخدمات والعمليات', shortLabel: 'الخدمات', indent: 1, isHeader: true },
+      { key: 'southern_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 2 },
+      { key: 'southern_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 2 },
+      { key: 'southern_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية', indent: 2 },
       { key: 'southern_positions', label: 'المواقف (الجنوبية)', shortLabel: 'المواقف', indent: 1 },
       { key: 'southern_admin', label: 'الإدارية والأمنية (الجنوبية)', shortLabel: 'الإدارية والأمنية', indent: 2 },
       { key: 'southern_products', label: 'حركة المنتجات (الجنوبية)', shortLabel: 'حركة المنتجات', indent: 2 },
@@ -63,9 +65,10 @@ const PERMISSION_GROUPS = [
     permissions: [
       { key: 'middle_euphrates_follow_up', label: 'الرئيسية (الفرات الأوسط)', shortLabel: 'الرئيسية للشعبة', indent: 0 },
       { key: 'middle_euphrates_archive', label: 'البريد الوارد والصادر', shortLabel: 'البريد الوارد والصادر', indent: 1 },
-      { key: 'middle_euphrates_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 1 },
-      { key: 'middle_euphrates_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 1 },
-      { key: 'middle_euphrates_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية', indent: 1 },
+      { key: 'middle_euphrates_services_header', label: 'الخدمات والعمليات', shortLabel: 'الخدمات', indent: 1, isHeader: true },
+      { key: 'middle_euphrates_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 2 },
+      { key: 'middle_euphrates_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 2 },
+      { key: 'middle_euphrates_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية', indent: 2 },
       { key: 'middle_euphrates_positions', label: 'المواقف (الفرات الأوسط)', shortLabel: 'المواقف', indent: 1 },
       { key: 'middle_euphrates_admin', label: 'الإدارية والأمنية (الفرات الأوسط)', shortLabel: 'الإدارية والأمنية', indent: 2 },
       { key: 'middle_euphrates_products', label: 'حركة المنتجات (الفرات الأوسط)', shortLabel: 'حركة المنتجات', indent: 2 },
@@ -80,9 +83,10 @@ const PERMISSION_GROUPS = [
     permissions: [
       { key: 'central_follow_up', label: 'الرئيسية (المركزية)', shortLabel: 'الرئيسية للشعبة', indent: 0 },
       { key: 'central_archive', label: 'البريد الوارد والصادر', shortLabel: 'البريد الوارد والصادر', indent: 1 },
-      { key: 'central_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 1 },
-      { key: 'central_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 1 },
-      { key: 'central_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية', indent: 1 },
+      { key: 'central_services_header', label: 'الخدمات والعمليات', shortLabel: 'الخدمات', indent: 1, isHeader: true },
+      { key: 'central_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 2 },
+      { key: 'central_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 2 },
+      { key: 'central_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية', indent: 2 },
       { key: 'admin_inquiries', label: 'متابعة الاستعلامات', shortLabel: 'متابعة الاستعلامات', indent: 1 },
       { key: 'central_positions', label: 'المواقف (المركزية)', shortLabel: 'المواقف', indent: 1 },
       { key: 'central_admin', label: 'الإدارية والأمنية (المركزية)', shortLabel: 'الإدارية والأمنية', indent: 2 },
@@ -101,9 +105,10 @@ const PERMISSION_GROUPS = [
     permissions: [
       { key: 'western_follow_up', label: 'الرئيسية (الغربية)', shortLabel: 'الرئيسية للشعبة', indent: 0 },
       { key: 'western_archive', label: 'البريد الوارد والصادر', shortLabel: 'البريد الوارد والصادر', indent: 1 },
-      { key: 'western_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 1 },
-      { key: 'western_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 1 },
-      { key: 'western_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية', indent: 1 },
+      { key: 'western_services_header', label: 'الخدمات والعمليات', shortLabel: 'الخدمات', indent: 1, isHeader: true },
+      { key: 'western_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 2 },
+      { key: 'western_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 2 },
+      { key: 'western_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية', indent: 2 },
       { key: 'western_positions', label: 'المواقف (الغربية)', shortLabel: 'المواقف', indent: 1 },
       { key: 'western_admin', label: 'الإدارية والأمنية (الغربية)', shortLabel: 'الإدارية والأمنية', indent: 2 },
       { key: 'western_products', label: 'حركة المنتجات (الغربية)', shortLabel: 'حركة المنتجات', indent: 2 },
@@ -118,9 +123,10 @@ const PERMISSION_GROUPS = [
     permissions: [
       { key: 'tankers_follow_up', label: 'الرئيسية (الحوضيات)', shortLabel: 'الرئيسية', indent: 0 },
       { key: 'tankers_archive', label: 'البريد الوارد والصادر', shortLabel: 'البريد الوارد والصادر', indent: 1 },
-      { key: 'tankers_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 1 },
-      { key: 'tankers_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 1 },
-      { key: 'tankers_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية', indent: 1 },
+      { key: 'tankers_services_header', label: 'الخدمات والعمليات', shortLabel: 'الخدمات', indent: 1, isHeader: true },
+      { key: 'tankers_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 2 },
+      { key: 'tankers_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 2 },
+      { key: 'tankers_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية', indent: 2 },
       { key: 'tankers_chat', label: 'مجموعة المشرفين / الطلبات', shortLabel: 'مجموعة المشرفين', indent: 1 },
       { key: 'tankers_corrections', label: 'طلبات تصحيح المواقع', shortLabel: 'طلبات التصحيح', indent: 1 },
       { key: 'u_tankers_baghdad', label: 'وحدة متابعة الحوضيات / بغداد وواسط', shortLabel: 'حوضيات بغداد', indent: 1 },
@@ -134,9 +140,10 @@ const PERMISSION_GROUPS = [
     permissions: [
       { key: 'private_transport', label: 'الرئيسية (النقل الأهلي)', shortLabel: 'الرئيسية', indent: 0 },
       { key: 'private_transport_archive', label: 'البريد الوارد والصادر', shortLabel: 'البريد الوارد والصادر', indent: 1 },
-      { key: 'private_transport_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 1 },
-      { key: 'private_transport_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 1 },
-      { key: 'private_transport_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية', indent: 1 },
+      { key: 'private_transport_services_header', label: 'الخدمات والعمليات', shortLabel: 'الخدمات', indent: 1, isHeader: true },
+      { key: 'private_transport_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 2 },
+      { key: 'private_transport_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 2 },
+      { key: 'private_transport_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية', indent: 2 },
       { key: 'private_transport_drivers', label: 'موقف السواق الأهليين', shortLabel: 'موقف السواق الأهليين', indent: 1 },
       { key: 'private_transport_reliability', label: 'موقف اعتمادية الحوضيات', shortLabel: 'اعتمادية الحوضيات', indent: 1 },
       { key: 'private_transport_accreditation_stations', label: 'اعتمادية المحطات الأهلية', shortLabel: 'اعتمادية المحطات الأهلية', indent: 1 },
@@ -153,9 +160,10 @@ const PERMISSION_GROUPS = [
     permissions: [
       { key: 'performance_spss', label: 'وحدة تقييم الأداء (الرئيسية)', shortLabel: 'الرئيسية', indent: 0 },
       { key: 'performance_archive', label: 'البريد الوارد والصادر', shortLabel: 'البريد الوارد والصادر', indent: 1 },
-      { key: 'performance_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 1 },
-      { key: 'performance_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 1 },
-      { key: 'performance_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية', indent: 1 },
+      { key: 'performance_services_header', label: 'الخدمات والعمليات', shortLabel: 'الخدمات', indent: 1, isHeader: true },
+      { key: 'performance_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 2 },
+      { key: 'performance_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 2 },
+      { key: 'performance_stationery', label: 'القرطاسية', shortLabel: 'القرطاسية', indent: 2 },
     ]
   },
   {
@@ -605,7 +613,12 @@ function UsersContent() {
                          {group.title}
                       </h4>
                       <div className="flex flex-col gap-2 flex-1">
-                        {group.permissions.map(p => (
+                        {group.permissions.map(p => (p as any).isHeader ? (
+                          <div key={p.key} className={`mt-2 mb-1 p-2 rounded-xl bg-slate-100/50 dark:bg-slate-800/50 border border-slate-200/50 dark:border-slate-700/50 flex items-center gap-2 ${(p as any).indent === 1 ? 'mr-3' : ''}`}>
+                            <Briefcase className="w-4 h-4 text-orange-500" />
+                            <span className="text-xs font-black text-slate-700 dark:text-slate-300">{p.shortLabel}</span>
+                          </div>
+                        ) : (
                           <div key={p.key} className={`flex items-center justify-between gap-2 p-2 rounded-xl bg-white dark:bg-slate-900/50 border border-slate-200/60 dark:border-slate-700/50 hover:border-indigo-300 dark:hover:border-indigo-500/50 transition-colors ${(p as any).indent === 1 ? 'mr-3 border-r-2 border-r-indigo-500/40' : (p as any).indent === 2 ? 'mr-6 border-r-2 border-r-teal-500/40' : ''}`}>
                             <span className="flex-1 text-xs font-bold text-slate-700 dark:text-slate-300 truncate pl-2">{p.shortLabel}</span>
                             <div className="flex bg-slate-100 dark:bg-slate-950 p-1 rounded-lg border border-slate-200 dark:border-slate-800 flex-shrink-0">
