@@ -690,9 +690,6 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                      {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('u_papers')) && (
                         <NavItem theme={theme} href="/departments/admin?tab=papers_unit" icon={<FileText className="w-5 h-5 text-slate-400"/>} label="وحدة الأوراق" active={currentTab === 'papers_unit'} />
                      )}
-                     {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('u_archive_mgmt')) && (
-                        <NavItem theme={theme} href="/departments/admin?tab=archive_mgmt_unit" icon={<Settings className="w-5 h-5 text-slate-400"/>} label="وحدة إدارة الأرشفة" active={currentTab === 'archive_mgmt_unit'} />
-                     )}
 
                  </>
               )}

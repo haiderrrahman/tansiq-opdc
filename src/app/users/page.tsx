@@ -24,7 +24,6 @@ const PERMISSION_GROUPS = [
       { key: 'u_outgoing', label: 'وحدة الصادر', shortLabel: 'وحدة الصادر', indent: 1, icon: <Send className="w-4 h-4" /> },
       { key: 'u_archive', label: 'وحدة الارشفة', shortLabel: 'وحدة الارشفة', indent: 1, icon: <Archive className="w-4 h-4" /> },
       { key: 'u_papers', label: 'وحدة الاوراق', shortLabel: 'وحدة الاوراق', indent: 1, icon: <FileText className="w-4 h-4" /> },
-      { key: 'u_archive_mgmt', label: 'وحدة ادارة الارشفة', shortLabel: 'وحدة ادارة الارشفة', indent: 1, icon: <Settings className="w-4 h-4" /> },
     ]
   },
   {
