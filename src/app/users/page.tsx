@@ -272,6 +272,18 @@ function UsersContent() {
     setTimeout(() => setToast(null), 3000);
   };
 
+  const handleDeleteUser = async (userToDelete: any) => {
+    if (!isAdmin) return;
+    if (!confirm('هل أنت متأكد من حذف هذا المستخدم نهائياً؟')) return;
+    try {
+      await deleteDoc(doc(db, 'users_login', userToDelete.id));
+      showToast('تم حذف المستخدم بنجاح', 'success');
+    } catch (err: any) {
+      console.error(err);
+      showToast('خطأ أثناء الحذف: ' + err.message, 'error');
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!isAdmin) return;
@@ -501,6 +513,7 @@ function UsersContent() {
                         <div className="flex justify-center gap-2">
                           <button onClick={() => { setViewingLogsUser(u); setShowLogsModal(true); }} className="p-2 rounded-lg bg-emerald-100 text-emerald-600 hover:bg-emerald-600 hover:text-white dark:bg-emerald-500/20 dark:text-emerald-400 dark:hover:bg-emerald-600" title="سجل العمليات"><Activity className="w-4 h-4" /></button>
                           <button onClick={() => { setEditingUser(u); setShowModal(true); }} className="p-2 rounded-lg bg-blue-100 text-blue-600 hover:bg-blue-600 hover:text-white dark:bg-blue-500/20 dark:text-blue-400 dark:hover:bg-blue-600" title="تعديل الحساب"><Edit className="w-4 h-4" /></button>
+                          <button onClick={() => handleDeleteUser(u)} className="p-2 rounded-lg bg-rose-100 text-rose-600 hover:bg-rose-600 hover:text-white dark:bg-rose-500/20 dark:text-rose-400 dark:hover:bg-rose-600" title="حذف الحساب نهائياً"><Trash2 className="w-4 h-4" /></button>
                         </div>
                       </td>
                     </tr>
