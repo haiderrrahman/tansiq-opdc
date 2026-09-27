@@ -122,7 +122,7 @@ function TankersContent() {
                       </div>
                   </div>
                   <div>
-                      <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700 mt-8">الخدمات والعمليات</h3>
+                      <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700 mt-8">ملف الموظف</h3>
                       <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-3 sm:gap-6 justify-center">
                      {/* المجلد الرئيسي لنظام الحوضيات */}
                      {(canViewTab('tankers_chat') || canViewTab('tankers_corrections')) && (

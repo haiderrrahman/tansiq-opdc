@@ -49,7 +49,8 @@ function LogisticsContent() {
   const canViewTab = canView;
   const visibleCards = [
     { id: 'archive', perm: 'archive_merged', title: 'البريد الوارد والصادر', desc: 'إدارة البريد المحول والأرشفة المحلية', icon: <Archive className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>, bg: theme === 'dark' ? 'bg-emerald-500/20' : 'bg-emerald-50', borderC: theme === 'dark' ? 'border-emerald-500/50' : 'border-emerald-200' },
-    { id: 'services', perm: 'logistics_services', title: 'الخدمات', desc: 'طلبات، تعاميم، ومعلومات', icon: <Briefcase className="w-8 h-8 sm:w-12 sm:h-12 text-orange-400"/>, bg: theme === 'dark' ? 'bg-orange-500/20' : 'bg-orange-50', borderC: theme === 'dark' ? 'border-orange-500/50' : 'border-orange-200' },
+    { id: 'services', perm: 'logistics_services', title: 'ملف الموظف', desc: 'طلبات، تعاميم، ومعلومات', icon: <Briefcase className="w-8 h-8 sm:w-12 sm:h-12 text-orange-400"/>, bg: theme === 'dark' ? 'bg-orange-500/20' : 'bg-orange-50', borderC: theme === 'dark' ? 'border-orange-500/50' : 'border-orange-200' },
+    { id: 'stationery', perm: 'logistics_stationery', title: 'احتياجات الشعبة', desc: 'قرطاسية وأثاث وحاسبات', icon: <PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>, bg: theme === 'dark' ? 'bg-purple-500/20' : 'bg-purple-50', borderC: theme === 'dark' ? 'border-purple-500/50' : 'border-purple-200' },
   
     
     
@@ -103,7 +104,7 @@ function LogisticsContent() {
                       </div>
                   </div>
                   <div className="w-full">
-                      <h3 className={`text-xl font-black mb-4 border-b pb-2 mt-8 ${theme === 'dark' ? 'text-white border-slate-700' : 'text-slate-800'}`}>الخدمات والعمليات</h3>
+                      <h3 className={`text-xl font-black mb-4 border-b pb-2 mt-8 ${theme === 'dark' ? 'text-white border-slate-700' : 'text-slate-800'}`}>ملف الموظف</h3>
                       <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 justify-center">
                           {visibleCards.length === 0 ? (
                             <div className={`col-span-full rounded-3xl p-8 text-center font-black ${theme === 'dark' ? 'bg-slate-900 text-slate-300 border border-slate-700' : 'bg-slate-50 text-slate-700 border border-slate-200'}`}>لا توجد صلاحيات مفعلة لهذا المستخدم داخل شعبة اللوجستية.</div>
@@ -121,12 +122,11 @@ function LogisticsContent() {
            <div className={`rounded-[2.5rem] p-4 sm:p-8 shadow-xl border transition-colors ${theme === 'dark' ? 'bg-slate-800/60 border-slate-600/60' : 'bg-white/80 border-slate-200'}`}>
               <div className="space-y-8 w-full">
                   <div className="w-full">
-                      <h3 className={`text-xl font-black mb-4 border-b pb-2 ${theme === 'dark' ? 'text-white border-slate-700' : 'text-slate-800'}`}>الخدمات والعمليات</h3>
+                      <h3 className={`text-xl font-black mb-4 border-b pb-2 ${theme === 'dark' ? 'text-white border-slate-700' : 'text-slate-800'}`}>ملف الموظف</h3>
                       <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-3 sm:gap-6 justify-center">
                           {canView('logistics_instructions_circulars') && <HomeCard id="instructions_circulars" theme={theme} title="التعليمات والتعاميم" icon={<BookOpen className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400"/>} desc="التعاميم والتعليمات الواردة من الإدارة" bg={theme === 'dark' ? 'bg-blue-500/20' : 'bg-blue-50'} borderC={theme === 'dark' ? 'border-blue-500/50' : 'border-blue-200'} />}
                           {canView('logistics_forms') && <HomeCard id="forms" theme={theme} title="ملء المعلومات" icon={<ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>} desc="استمارات وطلبات المعلومات من الإدارة" bg={theme === 'dark' ? 'bg-emerald-500/20' : 'bg-emerald-50'} borderC={theme === 'dark' ? 'border-emerald-500/50' : 'border-emerald-200'} />}
-                          {canView('logistics_stationery') && <HomeCard id="stationery" theme={theme} title="احتياجات الشعبة" icon={<PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>} desc="قرطاسية وأثاث وحاسبات" bg={theme === 'dark' ? 'bg-purple-500/20' : 'bg-purple-50'} borderC={theme === 'dark' ? 'border-purple-500/50' : 'border-purple-200'} />}
-                      </div>
+                                                </div>
                   </div>
               </div>
            </div>

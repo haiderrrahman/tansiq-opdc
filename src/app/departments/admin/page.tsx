@@ -507,7 +507,7 @@ function AdminContent() {
                       </div>
                   </div>
                   <div>
-                      <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700 mt-8">الخدمات والعمليات</h3>
+                      <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700 mt-8">ملف الموظف</h3>
                       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 sm:gap-3 sm:gap-6 justify-center">
 
                      
@@ -515,8 +515,11 @@ function AdminContent() {
                      {(isDeptManager || canView('admin_incoming_mail')) && ( // using incoming mail permission for forwarded mail as before
                         <HomeCard id="admin_forwarded_mail" title="البريد المحول للإدارة" icon={<Send className="w-10 h-10 sm:w-12 sm:h-12 text-teal-400"/>} bg="bg-teal-500/20" borderC="border-teal-500/50" />
                      )}
-                     {(isDeptManager || canView('admin_instructions') || canView('admin_forms') || canView('admin_stationery')) && (
-                        <HomeCard id="services" title="الخدمات" icon={<Briefcase className="w-10 h-10 sm:w-12 sm:h-12 text-orange-400"/>} bg="bg-orange-500/20" borderC="border-orange-500/50" />
+                     {(isDeptManager || canView('admin_instructions') || canView('admin_forms')) && (
+                        <HomeCard id="services" title="ملف الموظف" icon={<Briefcase className="w-10 h-10 sm:w-12 sm:h-12 text-orange-400"/>} bg="bg-orange-500/20" borderC="border-orange-500/50" />
+                     )}
+                     {(isDeptManager || canView('admin_stationery')) && (
+                        <HomeCard id="stationery" title="احتياجات الشعبة" icon={<PenTool className="w-10 h-10 sm:w-12 sm:h-12 text-purple-400"/>} bg="bg-purple-500/20" borderC="border-purple-500/50" />
                      )}
 
 
@@ -530,7 +533,7 @@ function AdminContent() {
                 <div className="space-y-6 animate-in fade-in duration-300">
                     <div className="flex items-center gap-3 mb-6">
                         <Briefcase className="w-8 h-8 text-orange-600 dark:text-orange-400" />
-                        <h2 className="text-2xl font-black text-slate-800 dark:text-white">الخدمات والعمليات</h2>
+                        <h2 className="text-2xl font-black text-slate-800 dark:text-white">ملف الموظف</h2>
                     </div>
                     <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-3 sm:gap-6 justify-center">
                         {(isDeptManager || canView('admin_instructions')) && (
@@ -538,9 +541,6 @@ function AdminContent() {
                         )}
                         {(isDeptManager || canView('admin_forms')) && (
                             <HomeCard id="forms" title="ملء المعلومات" icon={<ClipboardList className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />
-                        )}
-                        {(isDeptManager || canView('admin_stationery')) && (
-                            <HomeCard id="stationery" title="احتياجات الشعبة" icon={<PenTool className="w-10 h-10 sm:w-12 sm:h-12 text-purple-400"/>} bg="bg-purple-500/20" borderC="border-purple-500/50" />
                         )}
                     </div>
                 </div>

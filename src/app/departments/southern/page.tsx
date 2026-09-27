@@ -78,16 +78,17 @@ function SouthernContent() {
                 </div>
             </div>
             <div className="w-full">
-                <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700 mt-8">الخدمات والعمليات</h3>
+                <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700 mt-8">ملف الموظف</h3>
                 <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 justify-center items-stretch">
             {(canViewTab('southern_admin') || canViewTab('southern_products') || canViewTab('southern_factories') || canViewTab('southern_stations')) && (
                 <HomeCard href="/departments/southern?tab=positions" theme={theme} title="المواقف" desc="الإدارة والأمن، حركة المنتجات، المعامل، المحطات" icon={<FileSpreadsheet className="w-8 h-8 sm:w-12 sm:h-12 text-teal-400"/>} />
             )}
-          
-            {canViewTab('southern_incoming_mail') && <HomeCard href="/departments/southern?tab=incoming_mail" theme={theme} title="البريد الوارد" desc="البريد المحول للشعبة" icon={<Mail className="w-8 h-8 sm:w-12 sm:h-12 text-rose-400"/>} />}
-            {(canViewTab('southern_stationery') || canViewTab('southern_forms') || canViewTab('southern_instructions_circulars')) && <HomeCard href="/departments/southern?tab=services" theme={theme} title="الخدمات" desc="طلبات، تعاميم، ومعلومات" icon={<Briefcase className="w-8 h-8 sm:w-12 sm:h-12 text-orange-400"/>} />}
+                {canViewTab('southern_incoming_mail') && <HomeCard href="/departments/southern?tab=incoming_mail" theme={theme} title="البريد الوارد" desc="البريد المحول للشعبة" icon={<Mail className="w-8 h-8 sm:w-12 sm:h-12 text-rose-400"/>} />}
+            {(canViewTab('southern_forms') || canViewTab('southern_instructions_circulars')) && <HomeCard href="/departments/southern?tab=services" theme={theme} title="ملف الموظف" desc="طلبات، تعاميم، ومعلومات" icon={<Briefcase className="w-8 h-8 sm:w-12 sm:h-12 text-orange-400"/>} />}
+            {canViewTab('southern_stationery') && <HomeCard href="/departments/southern?tab=stationery" theme={theme} title="احتياجات الشعبة" desc="قرطاسية وأثاث وحاسبات" icon={<PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>} />}
             {canViewTab('southern_outgoing_mail') && <HomeCard href="/departments/southern?tab=outgoing_mail" theme={theme} title="البريد الصادر" desc="إنشاء بريد صادر جديد" icon={<Send className="w-8 h-8 sm:w-12 sm:h-12 text-sky-400"/>} />}
-            {(canViewTab('southern_stationery') || canViewTab('southern_forms') || canViewTab('southern_instructions_circulars')) && <HomeCard href="/departments/southern?tab=services" theme={theme} title="الخدمات" desc="طلبات، تعاميم، ومعلومات" icon={<Briefcase className="w-8 h-8 sm:w-12 sm:h-12 text-orange-400"/>} />}
+            {(canViewTab('southern_forms') || canViewTab('southern_instructions_circulars')) && <HomeCard href="/departments/southern?tab=services" theme={theme} title="ملف الموظف" desc="طلبات، تعاميم، ومعلومات" icon={<Briefcase className="w-8 h-8 sm:w-12 sm:h-12 text-orange-400"/>} />}
+            {canViewTab('southern_stationery') && <HomeCard href="/departments/southern?tab=stationery" theme={theme} title="احتياجات الشعبة" desc="قرطاسية وأثاث وحاسبات" icon={<PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>} />}
           </div></div></div> : <div className="text-center text-slate-400 font-black p-10">لا توجد صلاحية لعرض هذه الشعبة</div>}
         </div>}
         
@@ -98,11 +99,10 @@ function SouthernContent() {
                    <div className="w-10 h-10 rounded-xl bg-orange-500/20 flex items-center justify-center">
                        <Briefcase className="w-5 h-5 text-orange-400"/>
                    </div>
-                   <h3 className="text-xl font-black text-slate-800 dark:text-white">الخدمات</h3>
+                   <h3 className="text-xl font-black text-slate-800 dark:text-white">ملف الموظف</h3>
                 </div>
              </div>
              <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6 justify-center items-stretch">
-                {canViewTab('southern_stationery') && <HomeCard href="/departments/southern?tab=stationery" theme={theme} title="احتياجات الشعبة" desc="قرطاسية وأثاث وحاسبات" icon={<PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>} />}
                 {canViewTab('southern_forms') && <HomeCard href="/departments/southern?tab=forms" theme={theme} title="ملء المعلومات" desc="استمارات ونماذج الشعبة" icon={<ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>} />}
                 {canViewTab('southern_instructions_circulars') && <HomeCard href="/departments/southern?tab=instructions_circulars" theme={theme} title="التعليمات والتعاميم" desc="استعراض التعليمات الإدارية" icon={<BookOpen className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400"/>} />}
              </div>

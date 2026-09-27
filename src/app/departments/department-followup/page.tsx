@@ -71,7 +71,7 @@ function DepartmentFollowupContent() {
                   <LayoutDashboard className="w-7 h-7 text-blue-400" />
                 </div>
                 <div>
-                  <h2 className="text-2xl font-black tracking-tight text-slate-900 dark:text-white">متابعة القسم</h2>
+                  <h2 className="text-2xl font-black tracking-tight text-slate-900 dark:text-white">مكتب مدير القسم</h2>
                   <p className="text-sm font-bold mt-1 text-blue-700 dark:text-blue-400">لوحة المتابعة الشاملة</p>
                 </div>
               </div>
