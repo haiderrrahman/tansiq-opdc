@@ -18,7 +18,7 @@ const PERMISSION_GROUPS = [
       { key: 'admin_services_header', label: 'ملف الموظف', shortLabel: 'ملف الموظف', indent: 1, isHeader: true },
       { key: 'admin_instructions', label: 'التعليمات والتعاميم (الإدارة)', shortLabel: 'التعليمات والتعاميم', indent: 2, icon: <BookOpen className="w-4 h-4" /> },
       { key: 'admin_forms', label: 'ملء المعلومات (الإدارة)', shortLabel: 'ملء المعلومات', indent: 2, icon: <ClipboardList className="w-4 h-4" /> },
-      { key: 'admin_stationery', label: 'القرطاسية (الإدارة)', shortLabel: 'القرطاسية', indent: 1, icon: <PenTool className="w-4 h-4" /> },
+      { key: 'admin_stationery', label: 'احتياجات الشعبة (الإدارة)', shortLabel: 'احتياجات الشعبة', indent: 1, icon: <PenTool className="w-4 h-4" /> },
       { key: 'u_fingerprint', label: 'وحدة البصمة', shortLabel: 'وحدة البصمة', indent: 1, icon: <Fingerprint className="w-4 h-4" /> },
       { key: 'u_incoming', label: 'وحدة الوارد', shortLabel: 'وحدة الوارد', indent: 1, icon: <Mail className="w-4 h-4" /> },
       { key: 'u_outgoing', label: 'وحدة الصادر', shortLabel: 'وحدة الصادر', indent: 1, icon: <Send className="w-4 h-4" /> },

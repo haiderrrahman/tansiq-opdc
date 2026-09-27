@@ -26,7 +26,11 @@ export default function StaffTable({ canEdit = true, canDelete = true }: { canEd
     department: '',
     unit: '',
     employmentType: 'ملاك',
-    isActive: true
+    isActive: true,
+    fingerprintNumber: '',
+    overtimeHours: '',
+    vacationDays: '',
+    absenceDays: ''
   });
 
   useEffect(() => {
@@ -95,12 +99,16 @@ export default function StaffTable({ canEdit = true, canDelete = true }: { canEd
         department: staffMember.department || '',
         unit: staffMember.unit || '',
         employmentType: staffMember.employmentType || 'ملاك',
-        isActive: staffMember.isActive !== false
+        isActive: staffMember.isActive !== false,
+        fingerprintNumber: staffMember.fingerprintNumber || '',
+        overtimeHours: staffMember.overtimeHours || '',
+        vacationDays: staffMember.vacationDays || '',
+        absenceDays: staffMember.absenceDays || ''
       });
     } else {
       setEditingStaff(null);
       setFormData({
-        name: '', jobTitle: '', position: '', education: '', department: '', unit: '', employmentType: 'ملاك', isActive: true
+        name: '', jobTitle: '', position: '', education: '', department: '', unit: '', employmentType: 'ملاك', isActive: true, fingerprintNumber: '', overtimeHours: '', vacationDays: '', absenceDays: ''
       });
     }
     setShowModal(true);
@@ -190,6 +198,10 @@ export default function StaffTable({ canEdit = true, canDelete = true }: { canEd
                 <th className="p-4 font-black">المنصب الحالي / الملاحظات</th>
                 <th className="p-4 font-black">التحصيل الدراسي</th>
                 <th className="p-4 font-black">مكان العمل</th>
+                <th className="p-4 font-black text-center">رقم البصمة</th>
+                <th className="p-4 font-black text-center">الاضافي الفعلي</th>
+                <th className="p-4 font-black text-center">الإجازات</th>
+                <th className="p-4 font-black text-center">الغياب</th>
                 <th className="p-4 font-black text-center">النوع / الحالة</th>
                 {canEdit && <th className="p-4 font-black text-center w-24">إجراءات</th>}
               </tr>
@@ -197,7 +209,7 @@ export default function StaffTable({ canEdit = true, canDelete = true }: { canEd
             <tbody className="divide-y divide-slate-200 dark:divide-slate-700/50 text-slate-700 dark:text-slate-300 font-bold">
               {filteredData.length === 0 ? (
                 <tr>
-                  <td colSpan={canEdit ? 8 : 7} className="p-8 text-center text-slate-500">
+                  <td colSpan={canEdit ? 12 : 11} className="p-8 text-center text-slate-500">
                     لا توجد نتائج مطابقة للبحث
                   </td>
                 </tr>
@@ -237,6 +249,18 @@ export default function StaffTable({ canEdit = true, canDelete = true }: { canEd
                         <span className="text-slate-800 dark:text-slate-200">{staffMember.department}</span>
                         {staffMember.unit && <span className="text-xs text-slate-500">{staffMember.unit}</span>}
                       </div>
+                    </td>
+                    <td className="p-4 text-center">
+                      <span className="font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-3 py-1 rounded-lg border border-slate-200 dark:border-slate-700">{staffMember.fingerprintNumber || '-'}</span>
+                    </td>
+                    <td className="p-4 text-center">
+                      <span className="font-black text-emerald-600 dark:text-emerald-400">{staffMember.overtimeHours || '-'}</span>
+                    </td>
+                    <td className="p-4 text-center">
+                      <span className="font-bold text-amber-600 dark:text-amber-400">{staffMember.vacationDays || '-'}</span>
+                    </td>
+                    <td className="p-4 text-center">
+                      <span className="font-bold text-rose-600 dark:text-rose-400">{staffMember.absenceDays || '-'}</span>
                     </td>
                     <td className="p-4 text-center">
                       <div className="flex flex-col items-center gap-1">
@@ -317,6 +341,22 @@ export default function StaffTable({ canEdit = true, canDelete = true }: { canEd
                     <option value="منتسب ملاك">منتسب ملاك</option>
                     <option value="منتسب عقد">منتسب عقد</option>
                   </select>
+                </div>
+                <div>
+                  <label className="block text-slate-500 font-bold mb-1">رقم البصمة</label>
+                  <input type="text" value={formData.fingerprintNumber} onChange={e => setFormData({...formData, fingerprintNumber: e.target.value})} className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2 font-bold focus:outline-none focus:border-indigo-500" />
+                </div>
+                <div>
+                  <label className="block text-slate-500 font-bold mb-1">عدد ساعات الاضافي الفعلي</label>
+                  <input type="text" value={formData.overtimeHours} onChange={e => setFormData({...formData, overtimeHours: e.target.value})} placeholder="مثال: 02:55" className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2 font-bold focus:outline-none focus:border-indigo-500" />
+                </div>
+                <div>
+                  <label className="block text-slate-500 font-bold mb-1">ايام الاجازات</label>
+                  <input type="number" value={formData.vacationDays} onChange={e => setFormData({...formData, vacationDays: e.target.value})} className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2 font-bold focus:outline-none focus:border-indigo-500" />
+                </div>
+                <div>
+                  <label className="block text-slate-500 font-bold mb-1">ايام الغياب</label>
+                  <input type="number" value={formData.absenceDays} onChange={e => setFormData({...formData, absenceDays: e.target.value})} className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2 font-bold focus:outline-none focus:border-indigo-500" />
                 </div>
               </div>
 
