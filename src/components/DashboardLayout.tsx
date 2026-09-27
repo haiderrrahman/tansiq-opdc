@@ -678,6 +678,21 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                      {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('u_fingerprint')) && (
                         <NavItem theme={theme} href="/departments/admin?tab=fingerprint" icon={<Fingerprint className="w-5 h-5 text-slate-400"/>} label="وحدة البصمة" active={currentTab === 'fingerprint'} />
                      )}
+                     {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('u_incoming')) && (
+                        <NavItem theme={theme} href="/departments/admin?tab=incoming_mail" icon={<Mail className="w-5 h-5 text-rose-400"/>} label="وحدة الوارد" active={currentTab === 'incoming_mail'} />
+                     )}
+                     {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('u_outgoing')) && (
+                        <NavItem theme={theme} href="/departments/admin?tab=outgoing_mail" icon={<Send className="w-5 h-5 text-cyan-400"/>} label="وحدة الصادر" active={currentTab === 'outgoing_mail'} />
+                     )}
+                     {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('u_archive')) && (
+                        <NavItem theme={theme} href="/departments/admin?tab=archive_unit" icon={<Archive className="w-5 h-5 text-slate-400"/>} label="وحدة الأرشفة" active={currentTab === 'archive_unit'} />
+                     )}
+                     {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('u_papers')) && (
+                        <NavItem theme={theme} href="/departments/admin?tab=papers_unit" icon={<FileText className="w-5 h-5 text-slate-400"/>} label="وحدة الأوراق" active={currentTab === 'papers_unit'} />
+                     )}
+                     {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('u_archive_mgmt')) && (
+                        <NavItem theme={theme} href="/departments/admin?tab=archive_mgmt_unit" icon={<Settings className="w-5 h-5 text-slate-400"/>} label="وحدة إدارة الأرشفة" active={currentTab === 'archive_mgmt_unit'} />
+                     )}
 
                  </>
               )}
