@@ -302,7 +302,7 @@ function FileBtn({ label, icon, onClick, color }: any) {
 }
 
 // ─── Main ─────────────────────────────────────────────────────────────────────
-export default function ArchivesTab({ dbUser }: any) {
+export default function ArchivesTab({ dbUser, departmentName = "شعبة المتابعة اللوجستية" }: any) {
   const { profile, user } = useAuth() as any;
   const hasIncomingSystemPerm = dbUser?.role === 'admin' || dbUser?.permissions?.logistics_incoming_mail;
   const hasOutgoingSystemPerm = dbUser?.role === 'admin' || dbUser?.permissions?.logistics_outgoing_mail;
@@ -491,12 +491,12 @@ export default function ArchivesTab({ dbUser }: any) {
 
       {view === 'incoming' && hasIncomingSystemPerm && (
         <div className={`rounded-3xl p-6 shadow-xl border mb-6 ${theme === 'dark' ? 'bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
-            <BranchMailSystem departmentName="شعبة المتابعة اللوجستية" mode="incoming" theme={theme} />
+            <BranchMailSystem departmentName={departmentName} mode="incoming" theme={theme} />
         </div>
       )}
       {view === 'outgoing' && hasOutgoingSystemPerm && (
         <div className={`rounded-3xl p-6 shadow-xl border mb-6 ${theme === 'dark' ? 'bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
-            <BranchMailSystem departmentName="شعبة المتابعة اللوجستية" mode="outgoing" theme={theme} />
+            <BranchMailSystem departmentName={departmentName} mode="outgoing" theme={theme} />
         </div>
       )}
 
