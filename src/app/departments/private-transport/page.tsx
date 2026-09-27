@@ -225,20 +225,18 @@ function PrivateTransportContent() {
                   <h3 className={`text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>احتياجات الشعبة</h3>
                   <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>قرطاسية وأثاث وحاسبات</p>
                 </Link>
-                <Link href="/departments/private-transport?tab=forms" className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50`}>
-                  <div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700`}>
-                    <ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400" />
-                  </div>
-                  <h3 className={`text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>ملء المعلومات</h3>
-                  <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>استمارات وطلبات المعلومات</p>
-                </Link>
-                <Link href="/departments/private-transport?tab=instructions_circulars" className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50`}>
-                  <div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700`}>
-                    <BookOpen className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400" />
-                  </div>
-                  <h3 className={`text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>التعليمات والتعاميم</h3>
-                  <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>التعاميم والتعليمات الواردة</p>
-                </Link>
+                {(canViewTab('private_transport_forms') || canViewTab('private_transport_instructions_circulars')) && (
+                  <Link href="/departments/private-transport?tab=services" className="group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50">
+                    <div className="p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700">
+                      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" className="w-8 h-8 sm:w-12 sm:h-12 text-orange-400 lucide lucide-briefcase"><rect width="20" height="14" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+                    </div>
+                    <h3 className="text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white">ملف الموظف</h3>
+                    <p className="text-xs font-bold mt-2 text-slate-500 dark:text-slate-400">طلبات، تعاميم، ومعلومات</p>
+                  </Link>
+                )}
+
+                
+                
 
               </div>
               </div>
@@ -246,6 +244,40 @@ function PrivateTransportContent() {
             </div>
           </>
         )}
+
+        {activeTab === 'services' && (
+          <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60 mt-6">
+             <div className="flex items-center justify-between mb-6 flex-wrap gap-4">
+                <div className="flex items-center gap-4">
+                   <div className="w-10 h-10 rounded-xl bg-orange-500/20 flex items-center justify-center">
+                       <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" className="w-5 h-5 text-orange-400 lucide lucide-briefcase"><rect width="20" height="14" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+                   </div>
+                   <h3 className="text-xl font-black text-slate-800 dark:text-white">ملف الموظف</h3>
+                </div>
+             </div>
+             <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6 justify-center items-stretch">
+                {canViewTab('private_transport_forms') && (
+                  <Link href="/departments/private-transport?tab=forms" className="group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50">
+                    <div className="p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700">
+                      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400 lucide lucide-clipboard-list"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg>
+                    </div>
+                    <h3 className="text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white">ملء المعلومات</h3>
+                    <p className="text-xs font-bold mt-2 text-slate-500 dark:text-slate-400">استمارات ونماذج الشعبة</p>
+                  </Link>
+                )}
+                {canViewTab('private_transport_instructions_circulars') && (
+                  <Link href="/departments/private-transport?tab=instructions_circulars" className="group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50">
+                    <div className="p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700">
+                      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400 lucide lucide-book-open"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+                    </div>
+                    <h3 className="text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white">التعليمات والتعاميم</h3>
+                    <p className="text-xs font-bold mt-2 text-slate-500 dark:text-slate-400">استعراض التعليمات الإدارية</p>
+                  </Link>
+                )}
+             </div>
+          </div>
+        )}
+
 
         
 
