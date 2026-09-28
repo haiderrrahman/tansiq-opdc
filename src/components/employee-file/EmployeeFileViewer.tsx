@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { db } from '@/lib/firebase';
 import { collection, query, where, onSnapshot, orderBy, doc, setDoc, serverTimestamp, updateDoc } from 'firebase/firestore';
-import { BookOpen, AlertCircle, Calendar, ClipboardList, CheckCircle, Send, Plus, X, Eye, PenTool, Users } from 'lucide-react';
+import { BookOpen, AlertCircle, Calendar, ClipboardList, CheckCircle, Send, Plus, X, Eye, PenTool, Users, GraduationCap, Plane, TrendingUp, Clock, Mail } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { globalShowAlert } from '@/components/UIProvider';
 
@@ -28,6 +28,18 @@ export default function EmployeeFileViewer({ type }: { type: 'instructions_circu
       collectionName = 'admin_forms';
     } else if (type === 'committees') {
       collectionName = 'admin_committees';
+    } else if (type === 'courses') {
+      collectionName = 'admin_courses';
+    } else if (type === 'missions') {
+      collectionName = 'admin_missions';
+    } else if (type === 'leaves') {
+      collectionName = 'admin_leaves';
+    } else if (type === 'bonuses_title') {
+      collectionName = 'admin_bonuses';
+    } else if (type === 'time_offs') {
+      collectionName = 'admin_timeoffs';
+    } else if (type === 'employee_forwarded_mail') {
+      collectionName = 'admin_mail';
     } else {
       setLoading(false);
       return;
@@ -43,6 +55,10 @@ export default function EmployeeFileViewer({ type }: { type: 'instructions_circu
       
       // Filter items where user is targeted OR isGlobal is true
       const targetedItems = allItems.filter((item: any) => {
+        if (type === 'employee_forwarded_mail') {
+            const forwards = item.forwardedTo || [];
+            return forwards.includes(user.uid);
+        }
         const targets = item.targetEmployeeIds || [];
         return item.isGlobal === true || targets.length === 0 || targets.includes(user.uid);
       });
@@ -97,7 +113,7 @@ export default function EmployeeFileViewer({ type }: { type: 'instructions_circu
     return <div className="text-center p-10 text-slate-500 font-bold">جاري تحميل البيانات...</div>;
   }
 
-  if (type !== 'instructions_circulars' && type !== 'forms' && type !== 'committees') {
+  if (type !== 'instructions_circulars' && type !== 'forms' && type !== 'committees' && type !== 'courses' && type !== 'missions' && type !== 'leaves' && type !== 'bonuses_title' && type !== 'time_offs' && type !== 'employee_forwarded_mail') {
     return (
       <div className="bg-white/80 dark:bg-slate-900/80 p-10 rounded-[2rem] border border-slate-200 dark:border-slate-800 text-center shadow-lg">
           <p className="text-xl font-bold text-slate-500 dark:text-slate-400">هذه الواجهة قيد التطوير وفق المعمارية المركزية...</p>
@@ -137,8 +153,16 @@ export default function EmployeeFileViewer({ type }: { type: 'instructions_circu
                 
                 <div className="flex justify-between items-start mb-2">
                   <h4 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">
-                    {type === 'forms' ? <ClipboardList className="w-5 h-5 text-indigo-500" /> : type === 'committees' ? <Users className="w-5 h-5 text-emerald-500" /> : <BookOpen className="w-5 h-5 text-indigo-500" />}
-                    {item.title}
+                    {type === 'forms' ? <ClipboardList className="w-5 h-5 text-indigo-500" /> : 
+                     type === 'committees' ? <Users className="w-5 h-5 text-emerald-500" /> : 
+                     type === 'courses' ? <GraduationCap className="w-5 h-5 text-amber-500" /> : 
+                     type === 'missions' ? <Plane className="w-5 h-5 text-sky-500" /> : 
+                     type === 'leaves' ? <Calendar className="w-5 h-5 text-rose-500" /> : 
+                     type === 'bonuses_title' ? <TrendingUp className="w-5 h-5 text-fuchsia-500" /> :
+                     type === 'time_offs' ? <Clock className="w-5 h-5 text-teal-500" /> :
+                     type === 'employee_forwarded_mail' ? <Mail className="w-5 h-5 text-blue-500" /> :
+                     <BookOpen className="w-5 h-5 text-indigo-500" />}
+                    {item.title || item.subject}
                   </h4>
                   <div className="flex items-center gap-2">
                     {type === 'forms' && (
