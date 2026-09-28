@@ -15,7 +15,7 @@ import { Briefcase,  Cpu, BookOpen, Megaphone, PenTool, Mail, ClipboardList, Plu
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import StaffTable from '@/components/StaffTable';
-import AdminEmployeeFileManager from '@/components/AdminEmployeeFileManager';
+import EmployeeProfileTabs from '@/components/EmployeeProfileTabs';
 import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
@@ -523,7 +523,7 @@ function AdminContent() {
                      {(isDeptManager || canView('admin_forms')) && (
                         <HomeCard id="forms" title="ملء المعلومات والاستمارات" icon={<ClipboardList className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />
                      )}
-                     <HomeCard id="admin_employee_file_manager" title="إدارة ملفات الموظفين" icon={<Users className="w-10 h-10 sm:w-12 sm:h-12 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />
+                     <HomeCard id="employee_file" title="ملف الموظف" icon={<Briefcase className="w-10 h-10 sm:w-12 sm:h-12 text-orange-400"/>} bg="bg-orange-500/20" borderC="border-orange-500/50" />
                      {(isDeptManager || canView('admin_stationery')) && (
                         <HomeCard id="stationery" title="احتياجات الشعبة" icon={<PenTool className="w-10 h-10 sm:w-12 sm:h-12 text-purple-400"/>} bg="bg-purple-500/20" borderC="border-purple-500/50" />
                      )}
@@ -535,8 +535,10 @@ function AdminContent() {
             )}
 
             
-            {activeTab === 'admin_employee_file_manager' && (
-                <AdminEmployeeFileManager />
+            {activeTab === 'employee_file' && (
+                <div className="space-y-6 animate-in fade-in duration-300">
+                    <EmployeeProfileTabs employeeId={user.uid} isAdmin={false} onBack={() => router.push('/departments/admin?tab=home')} />
+                </div>
             )}
 
             {activeTab === 'fingerprint' && (
@@ -591,12 +593,16 @@ function AdminContent() {
 
             
 
-            {['stationery', 'attendance', 'overtime', 'work_duties', 'absences', 'sick_leaves'].includes(activeTab) && (
+            {['stationery'].includes(activeTab) && (
                 <BroadcastsComponent departmentName="الإدارة والحاسبة" activeTab={activeTab} isAdmin={true} />
             )}
 
-            {['instructions_circulars', 'forms', 'missions', 'leaves', 'time_offs'].includes(activeTab) && (
+            {['instructions_circulars', 'forms'].includes(activeTab) && (
                 <CentralEmployeeRecordManager activeTab={activeTab} onBack={() => router.push('/departments/admin?tab=home')} />
+            )}
+
+            {['missions', 'leaves', 'time_offs', 'attendance', 'overtime', 'work_duties', 'absences', 'sick_leaves'].includes(activeTab) && (
+                <CentralEmployeeRecordManager activeTab={activeTab} onBack={() => router.push('/departments/admin?tab=fingerprint')} />
             )}
             
 

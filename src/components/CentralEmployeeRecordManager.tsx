@@ -5,7 +5,7 @@ import { db } from '@/lib/firebase';
 import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, deleteDoc, doc, where } from 'firebase/firestore';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
-import { BookOpen, ClipboardList, Users, Send, GraduationCap, TrendingUp, Plane, Calendar, Clock, Plus, Trash2, ArrowRight, CheckSquare, ChevronRight } from 'lucide-react';
+import { BookOpen, ClipboardList, Users, Send, GraduationCap, TrendingUp, Plane, Calendar, Clock, Plus, Trash2, ArrowRight, CheckSquare, ChevronRight, CheckCircle, Briefcase, X } from 'lucide-react';
 import BasicModal from './BasicModal';
 
 const tabsConfig: any = {
@@ -17,7 +17,12 @@ const tabsConfig: any = {
     'bonuses_title': { title: 'العلاوات وتغير عنوان', icon: <TrendingUp className="w-6 h-6 text-pink-400"/>, bg: 'pink' },
     'missions': { title: 'الايفادات', icon: <Plane className="w-6 h-6 text-cyan-400"/>, bg: 'cyan' },
     'leaves': { title: 'الاجازات', icon: <Calendar className="w-6 h-6 text-rose-400"/>, bg: 'rose' },
-    'time_offs': { title: 'الزمنيات', icon: <Clock className="w-6 h-6 text-lime-400"/>, bg: 'lime' }
+    'time_offs': { title: 'الزمنيات', icon: <Clock className="w-6 h-6 text-lime-400"/>, bg: 'lime' },
+    'attendance': { title: 'حضور الموظفين', icon: <CheckCircle className="w-6 h-6 text-emerald-400"/>, bg: 'emerald' },
+    'overtime': { title: 'الساعات الاضافية', icon: <Clock className="w-6 h-6 text-orange-400"/>, bg: 'orange' },
+    'work_duties': { title: 'واجبات العمل', icon: <Briefcase className="w-6 h-6 text-blue-400"/>, bg: 'blue' },
+    'absences': { title: 'الغيابات', icon: <X className="w-6 h-6 text-red-400"/>, bg: 'red' },
+    'sick_leaves': { title: 'المرضيات', icon: <Plus className="w-6 h-6 text-pink-400"/>, bg: 'pink' }
 };
 
 export default function CentralEmployeeRecordManager({ activeTab, onBack }: { activeTab: string, onBack?: () => void }) {
