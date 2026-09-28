@@ -165,6 +165,7 @@ function AdminContent() {
   const [showCircForm, setShowCircForm] = useState(false);
   const [showStatForm, setShowStatForm] = useState(false);
   const [showFormModal, setShowFormModal] = useState(false);
+  const [showCommitteeModal, setShowCommitteeModal] = useState(false);
   const [showMailForm, setShowMailForm] = useState<{show: boolean, type: 'وارد' | 'صادر'}>({show: false, type: 'وارد'});
   const [showForwardForm, setShowForwardForm] = useState<{show: boolean, mailId: string | null}>({show: false, mailId: null});
   const [mailAttachment, setMailAttachment] = useState<string | null>(null);
@@ -173,6 +174,7 @@ function AdminContent() {
   const [targetInstEmployees, setTargetInstEmployees] = useState<string[]>([]);
   const [targetCircEmployees, setTargetCircEmployees] = useState<string[]>([]);
   const [targetFormEmployees, setTargetFormEmployees] = useState<string[]>([]);
+  const [targetCommitteeEmployees, setTargetCommitteeEmployees] = useState<string[]>([]);
 
   const [dbUserData, setDbUserData] = useState<any>(null);
 
@@ -407,6 +409,44 @@ function AdminContent() {
 
          setShowFormModal(false);
          setTargetFormEmployees([]);
+      } catch(err) { globalShowAlert("حدث خطأ، تأكد من صلاحيات الفايربيس", "error"); }
+  };
+
+  const handleAddCommittee = async (e: any) => {
+      e.preventDefault(); 
+      try {
+         const form = e.currentTarget;
+         const titleValue = form.elements.namedItem('title').value;
+         const detailsValue = form.elements.namedItem('details').value;
+
+         const docRef = await addDoc(collection(db, 'admin_committees'), { 
+             title: titleValue, 
+             details: detailsValue, 
+             requester: user?.displayName || 'الإدارة', 
+             userId: user?.uid, 
+             targetEmployeeIds: targetCommitteeEmployees,
+             isGlobal: targetCommitteeEmployees.length === 0,
+             sourceModule: 'شعبة الإدارة والحاسبة',
+             createdAt: serverTimestamp()
+         });
+
+         if (targetCommitteeEmployees.length > 0) {
+             for (const empId of targetCommitteeEmployees) {
+                 await addDoc(collection(db, 'user_notifications'), {
+                     userId: empId,
+                     title: 'تشكيل لجنة جديدة',
+                     message: `تم تكليفك ضمن لجنة جديدة: ${titleValue}`,
+                     type: 'employee_file',
+                     sourceId: docRef.id,
+                     read: false,
+                     createdAt: serverTimestamp()
+                 });
+             }
+         }
+
+         setShowCommitteeModal(false);
+         setTargetCommitteeEmployees([]);
+         globalShowAlert("تم تشكيل اللجنة بنجاح", "success");
       } catch(err) { globalShowAlert("حدث خطأ، تأكد من صلاحيات الفايربيس", "error"); }
   };
 
@@ -684,7 +724,7 @@ function AdminContent() {
 
             
 
-            {['stationery', 'committees', 'employee_forwarded_mail', 'courses', 'bonuses_title', 'missions', 'leaves', 'time_offs'].includes(activeTab) && (
+            {['stationery', 'employee_forwarded_mail', 'courses', 'bonuses_title', 'missions', 'leaves', 'time_offs'].includes(activeTab) && (
                 <BroadcastsComponent departmentName="الإدارة والحاسبة" activeTab={activeTab} isAdmin={true} />
             )}
 
@@ -705,6 +745,26 @@ function AdminContent() {
                         )}
                     </div>
                     <AdminFormsViewer />
+                </div>
+            )}
+
+            {activeTab === 'committees' && (
+                <div className="space-y-6 animate-in fade-in duration-300">
+                    <div className="flex items-center justify-between mb-6">
+                        <div className="flex items-center gap-3">
+                            <Users className="w-8 h-8 text-emerald-600 dark:text-emerald-400" />
+                            <h2 className="text-2xl font-black text-slate-800 dark:text-white">
+                                اللجان
+                            </h2>
+                        </div>
+                        {(isAdminRole || isDeptManager) && (
+                            <button onClick={() => setShowCommitteeModal(true)} className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-2xl font-bold transition-all shadow-lg hover:shadow-emerald-500/30">
+                                <Plus className="w-5 h-5" />
+                                إضافة لجنة
+                            </button>
+                        )}
+                    </div>
+                    <EmployeeFileViewer type="committees" />
                 </div>
             )}
 
@@ -748,6 +808,14 @@ function AdminContent() {
                <input name="title" required placeholder="عنوان الاستمارة" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
                <textarea name="details" required rows={4} placeholder="وصف وتفاصيل الحقول المطلوبة..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none mb-4"></textarea>
                <EmployeeSelector selectedIds={targetFormEmployees} onChange={setTargetFormEmployees} />
+            </BasicModal>
+         )}
+         {showCommitteeModal && (
+            <BasicModal title="تشكيل لجنة جديدة" icon={<Users className="w-5 h-5 text-emerald-400"/>} onClose={() => setShowCommitteeModal(false)} onSubmit={handleAddCommittee} btnColor="emerald">
+               <input name="title" required placeholder="اسم اللجنة (مثال: لجنة المشتريات)" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
+               <textarea name="details" required rows={4} placeholder="وصف مهام اللجنة وصلاحياتها..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none mb-4"></textarea>
+               <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">أعضاء اللجنة المشمولين:</label>
+               <EmployeeSelector selectedIds={targetCommitteeEmployees} onChange={setTargetCommitteeEmployees} />
             </BasicModal>
          )}
          {showStatForm && (
