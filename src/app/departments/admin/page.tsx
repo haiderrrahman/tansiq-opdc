@@ -22,6 +22,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { logActivity } from '@/lib/activityLog';
 import EmployeeSelector from '@/components/employee-file/EmployeeSelector';
 import EmployeeFileViewer from '@/components/employee-file/EmployeeFileViewer';
+import AdminFormsViewer from '@/components/employee-file/AdminFormsViewer';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 const formatDateSafe = (date: any) => { if (!date) return '-'; const d = date.toDate ? date.toDate() : new Date(date); return isNaN(d.getTime()) ? '-' : d.toLocaleString('ar-IQ'); };
@@ -703,7 +704,7 @@ function AdminContent() {
                             </button>
                         )}
                     </div>
-                    <EmployeeFileViewer type="forms" />
+                    <AdminFormsViewer />
                 </div>
             )}
 
