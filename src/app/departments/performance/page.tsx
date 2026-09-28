@@ -10,7 +10,7 @@ import { Archive, Briefcase,  BarChart3, ClipboardCheck, Download, Home, Plus, T
 import Link from 'next/link';
 import BranchMailSystem from '@/components/BranchMailSystem';
 import BroadcastsComponent from '@/components/BroadcastsComponent';
-import CommitteesManager from '@/components/CommitteesManager';
+import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
 import ArchivesTab from '@/app/departments/logistics/components/ArchivesTab';
 import OrgChart from '@/components/OrgChart';
 import StaffTable from '@/components/StaffTable';
@@ -131,11 +131,9 @@ function PerformanceContent() {
           </div>
         )}
 
-        {['courses', 'bonuses_title'].includes(activeTab) && (
+        {['committees', 'courses', 'bonuses_title'].includes(activeTab) && (
             <div className="space-y-6 animate-in fade-in duration-300">
-                <div className="bg-white/80 dark:bg-slate-900/80 p-10 rounded-[2rem] border border-slate-200 dark:border-slate-800 text-center shadow-lg">
-                    <p className="text-xl font-bold text-slate-500 dark:text-slate-400">هذه الواجهة قيد التطوير للنسخة الأصلية...</p>
-                </div>
+                <CentralEmployeeRecordManager activeTab={activeTab} onBack={() => router.push('/departments/performance?tab=home')} />
             </div>
         )}
       </div>

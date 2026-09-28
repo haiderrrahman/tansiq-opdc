@@ -5,7 +5,7 @@ import { db } from '@/lib/firebase';
 import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, deleteDoc, doc, where } from 'firebase/firestore';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
-import { BookOpen, ClipboardList, Users, Send, GraduationCap, TrendingUp, Plane, Calendar, Clock, Plus, Trash2, ArrowRight, CheckSquare } from 'lucide-react';
+import { BookOpen, ClipboardList, Users, Send, GraduationCap, TrendingUp, Plane, Calendar, Clock, Plus, Trash2, ArrowRight, CheckSquare, ChevronRight } from 'lucide-react';
 import BasicModal from './BasicModal';
 
 const tabsConfig: any = {
@@ -20,7 +20,7 @@ const tabsConfig: any = {
     'time_offs': { title: 'الزمنيات', icon: <Clock className="w-6 h-6 text-lime-400"/>, bg: 'lime' }
 };
 
-export default function CentralEmployeeRecordManager({ activeTab }: { activeTab: string }) {
+export default function CentralEmployeeRecordManager({ activeTab, onBack }: { activeTab: string, onBack?: () => void }) {
     const { user, profile } = useAuth() as any;
     const [records, setRecords] = useState<any[]>([]);
     const [employees, setEmployees] = useState<any[]>([]);
@@ -108,6 +108,11 @@ export default function CentralEmployeeRecordManager({ activeTab }: { activeTab:
         <div className="space-y-6 animate-in fade-in duration-300">
             <div className={`flex justify-between items-center pb-4 border-b border-slate-200/50 dark:border-slate-700/50`}>
                 <div className="flex items-center gap-3">
+                    {onBack && (
+                        <button onClick={onBack} className="p-2 bg-slate-100 dark:bg-slate-800 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors ml-2">
+                            <ChevronRight className="w-5 h-5 text-slate-700 dark:text-slate-300" />
+                        </button>
+                    )}
                     {config.icon}
                     <h3 className="text-xl font-black text-slate-800 dark:text-white">{config.title} (مركزياً)</h3>
                 </div>
