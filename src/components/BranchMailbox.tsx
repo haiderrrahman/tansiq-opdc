@@ -416,6 +416,7 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                                                 <form onSubmit={handleRerouteMail} className="mt-6 bg-white dark:bg-slate-800 p-5 rounded-2xl border border-indigo-200 dark:border-indigo-800/50 shadow-inner animate-in fade-in slide-in-from-top-4 duration-300">
                                                     <h5 className="text-sm font-black text-indigo-600 dark:text-indigo-400 mb-4 flex items-center gap-2"><Send className="w-4 h-4"/> إعادة توجيه لشعبة أخرى</h5>
                                                     <div className="space-y-4">
+                                                        <div>
                                                             <label className="block text-xs font-bold text-indigo-500 dark:text-indigo-300 mb-2">الجهات المراد التحويل إليها *</label>
                                                             <div className="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto custom-scrollbar p-2 border border-indigo-200 dark:border-indigo-700 rounded-xl bg-slate-50/50 dark:bg-slate-900/50">
                                                                 {[
