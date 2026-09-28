@@ -171,6 +171,7 @@ function AdminContent() {
 
   const [targetInstEmployees, setTargetInstEmployees] = useState<string[]>([]);
   const [targetCircEmployees, setTargetCircEmployees] = useState<string[]>([]);
+  const [targetFormEmployees, setTargetFormEmployees] = useState<string[]>([]);
 
   const [dbUserData, setDbUserData] = useState<any>(null);
 
@@ -364,8 +365,47 @@ function AdminContent() {
       e.preventDefault(); 
       try {
          const form = e.currentTarget;
-         await addDoc(collection(db, 'admin_forms'), { title: form.elements.namedItem('title').value, details: form.elements.namedItem('details').value, requester: user?.displayName || 'موظف', userId: user?.uid, timestamp: serverTimestamp() });
+         const titleValue = form.elements.namedItem('title').value;
+         const detailsValue = form.elements.namedItem('details').value;
+
+         const docRef = await addDoc(collection(db, 'admin_forms'), { 
+             title: titleValue, 
+             details: detailsValue, 
+             requester: user?.displayName || 'الإدارة', 
+             userId: user?.uid, 
+             timestamp: serverTimestamp(),
+             targetEmployeeIds: targetFormEmployees,
+             isGlobal: targetFormEmployees.length === 0,
+             sourceModule: 'شعبة الإدارة والحاسبة',
+             createdAt: serverTimestamp()
+         });
+
+         // Initialize instances and notifications for targeted employees
+         if (targetFormEmployees.length > 0) {
+             for (const empId of targetFormEmployees) {
+                 await addDoc(collection(db, 'employee_form_instances'), {
+                     formId: docRef.id,
+                     userId: empId,
+                     status: 'جديدة',
+                     updatedAt: serverTimestamp()
+                 });
+
+                 await addDoc(collection(db, 'user_notifications'), {
+                     userId: empId,
+                     title: 'استمارة جديدة',
+                     message: `تم توجيه استمارة جديدة إليك: ${titleValue}`,
+                     type: 'employee_file',
+                     tab: 'forms',
+                     sourceModule: 'شعبة الإدارة والحاسبة',
+                     createdBy: user?.uid,
+                     createdAt: serverTimestamp(),
+                     isRead: false
+                 });
+             }
+         }
+
          setShowFormModal(false);
+         setTargetFormEmployees([]);
       } catch(err) { globalShowAlert("حدث خطأ، تأكد من صلاحيات الفايربيس", "error"); }
   };
 
@@ -643,8 +683,28 @@ function AdminContent() {
 
             
 
-            {['stationery', 'forms', 'committees', 'employee_forwarded_mail', 'courses', 'bonuses_title', 'missions', 'leaves', 'time_offs'].includes(activeTab) && (
+            {['stationery', 'committees', 'employee_forwarded_mail', 'courses', 'bonuses_title', 'missions', 'leaves', 'time_offs'].includes(activeTab) && (
                 <BroadcastsComponent departmentName="الإدارة والحاسبة" activeTab={activeTab} isAdmin={true} />
+            )}
+
+            {activeTab === 'forms' && (
+                <div className="space-y-6 animate-in fade-in duration-300">
+                    <div className="flex items-center justify-between mb-6">
+                        <div className="flex items-center gap-3">
+                            <ClipboardList className="w-8 h-8 text-indigo-600 dark:text-indigo-400" />
+                            <h2 className="text-2xl font-black text-slate-800 dark:text-white">
+                                ملء المعلومات والاستمارات
+                            </h2>
+                        </div>
+                        {(isAdminRole || isDeptManager) && (
+                            <button onClick={() => setShowFormModal(true)} className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-2xl font-bold transition-all shadow-lg hover:shadow-indigo-500/30">
+                                <Plus className="w-5 h-5" />
+                                إضافة استمارة
+                            </button>
+                        )}
+                    </div>
+                    <EmployeeFileViewer type="forms" />
+                </div>
             )}
 
             {activeTab === 'instructions_circulars' && (
@@ -680,6 +740,13 @@ function AdminContent() {
                <input name="source" required placeholder="الجهة المصدرة" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
                <input type="date" name="date" required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-500 dark:text-slate-400 focus:outline-none mb-4" />
                <EmployeeSelector selectedIds={targetCircEmployees} onChange={setTargetCircEmployees} />
+            </BasicModal>
+         )}
+         {showFormModal && (
+            <BasicModal title="إضافة استمارة جديدة" icon={<ClipboardList className="w-5 h-5 text-indigo-400"/>} onClose={() => setShowFormModal(false)} onSubmit={handleAddForm} btnColor="indigo">
+               <input name="title" required placeholder="عنوان الاستمارة" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
+               <textarea name="details" required rows={4} placeholder="وصف وتفاصيل الحقول المطلوبة..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none mb-4"></textarea>
+               <EmployeeSelector selectedIds={targetFormEmployees} onChange={setTargetFormEmployees} />
             </BasicModal>
          )}
          {showStatForm && (
