@@ -94,6 +94,8 @@ function PerformanceContent() {
               <HomeCard href="/departments/performance?tab=spss" icon={<BarChart3 className="w-10 h-10 text-cyan-400"/>} title="ملف SPSS" desc="إدخال متغيرات ونتائج إحصائية قابلة للتصدير CSV واستيرادها في SPSS." />
               <HomeCard href="/departments/performance?tab=quality" icon={<ClipboardCheck className="w-10 h-10 text-emerald-400"/>} title="تقييم الأداء والجودة" desc="مؤشرات، أهداف، تحقق، وزن، درجة وتقييم نوعي." />
               <HomeCard href="/departments/performance?tab=committees" icon={<Users className="w-10 h-10 text-teal-400"/>} title="الموقف الشهري للجان" desc="متابعة وتحديث مواقف اللجان وتقاريرها الدورية." />
+              <HomeCard href="/departments/performance?tab=courses" icon={<GraduationCap className="w-10 h-10 text-indigo-400"/>} title="الدورات" desc="إدارة دورات الموظفين وإضافتها." />
+              <HomeCard href="/departments/performance?tab=bonuses_title" icon={<TrendingUp className="w-10 h-10 text-pink-400"/>} title="العلاوات وتغيير عنوان" desc="متابعة وإضافة علاوات وتغيير العناوين الوظيفية." />
               <div className="p-5 rounded-2xl bg-white/50 dark:bg-[#0a0f1c]/50 border border-slate-200/50 dark:border-slate-700/50"><p className="text-slate-500 dark:text-slate-400 font-bold text-sm">معدل الجودة العام</p><p className="text-5xl font-black text-yellow-500 dark:text-yellow-400 mt-4">{avgQuality}%</p><p className="mt-2 text-sm font-bold text-slate-600 dark:text-slate-300">{scoreLevel(avgQuality)}</p></div>
             </div>
 
@@ -127,6 +129,14 @@ function PerformanceContent() {
             </div>
             <StaffTable canEdit={canEdit} canDelete={isAdmin} />
           </div>
+        )}
+
+        {['courses', 'bonuses_title'].includes(activeTab) && (
+            <div className="space-y-6 animate-in fade-in duration-300">
+                <div className="bg-white/80 dark:bg-slate-900/80 p-10 rounded-[2rem] border border-slate-200 dark:border-slate-800 text-center shadow-lg">
+                    <p className="text-xl font-bold text-slate-500 dark:text-slate-400">هذه الواجهة قيد التطوير للنسخة الأصلية...</p>
+                </div>
+            </div>
         )}
       </div>
     </div>

@@ -13,23 +13,14 @@ export default function AdminFormsViewer() {
   const [selectedForm, setSelectedForm] = useState<any | null>(null);
   const [responses, setResponses] = useState<any[]>([]);
   const [loadingResponses, setLoadingResponses] = useState(false);
-  const [usersMap, setUsersMap] = useState<Record<string, any>>({});
 
   useEffect(() => {
-    // Fetch users for mapping UID to name
-    const unsubUsers = onSnapshot(collection(db, 'users'), (snap) => {
-      const map: Record<string, any> = {};
-      snap.docs.forEach(d => {
-        map[d.id] = d.data();
-      });
-      setUsersMap(map);
-    });
     const q = query(collection(db, 'admin_forms'), orderBy('createdAt', 'desc'));
-    const unsubForms = onSnapshot(q, (snap) => {
+    const unsub = onSnapshot(q, (snap) => {
       setForms(snap.docs.map(d => ({ id: d.id, ...d.data() })));
       setLoading(false);
     });
-    return () => { unsubForms(); unsubUsers(); };
+    return () => unsub();
   }, []);
 
   useEffect(() => {
@@ -87,39 +78,30 @@ export default function AdminFormsViewer() {
              </div>
           ) : (
             <div className="space-y-4">
-              {responses.map((res) => {
-                const user = usersMap[res.userId];
-                const userName = user ? (user.fullName || user.displayName || res.userId) : res.userId;
-                return (
-                  <div key={res.id} className="bg-slate-50 dark:bg-slate-900/50 p-5 rounded-xl border border-slate-200 dark:border-slate-700">
-                    <div className="flex justify-between items-center mb-3">
-                      <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-900/50 flex items-center justify-center text-indigo-600 dark:text-indigo-400 font-bold">
-                          {userName.charAt(0)}
-                        </div>
-                        <span className="font-bold text-slate-800 dark:text-white text-sm">{userName}</span>
-                      </div>
-                      <span className={`text-xs font-bold px-3 py-1 rounded-full ${res.status === 'تمت مراجعتها' ? 'bg-purple-100 text-purple-700' : 'bg-indigo-100 text-indigo-700'}`}>
-                        {res.status}
-                      </span>
-                    </div>
-                    <div className="bg-white dark:bg-[#0a0f1c] p-4 rounded-lg border border-slate-200 dark:border-slate-800 mb-4">
-                      <p className="text-sm font-bold text-slate-600 dark:text-slate-300 whitespace-pre-wrap">{res.content}</p>
-                    </div>
-                    {res.status !== 'تمت مراجعتها' && (
-                      <div className="flex justify-end">
-                        <button 
-                          onClick={() => handleReviewResponse(res.id)}
-                          className="flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-xl transition-colors text-sm"
-                        >
-                          <CheckCircle className="w-4 h-4" />
-                          تأكيد المراجعة
-                        </button>
-                      </div>
-                    )}
+              {responses.map((res) => (
+                <div key={res.id} className="bg-slate-50 dark:bg-slate-900/50 p-5 rounded-xl border border-slate-200 dark:border-slate-700">
+                  <div className="flex justify-between items-center mb-3">
+                    <span className="font-bold text-slate-800 dark:text-white text-sm">الموظف ID: {res.userId}</span>
+                    <span className={`text-xs font-bold px-3 py-1 rounded-full ${res.status === 'تمت مراجعتها' ? 'bg-purple-100 text-purple-700' : 'bg-indigo-100 text-indigo-700'}`}>
+                      {res.status}
+                    </span>
                   </div>
-                );
-              })}
+                  <div className="bg-white dark:bg-[#0a0f1c] p-4 rounded-lg border border-slate-200 dark:border-slate-800 mb-4">
+                    <p className="text-sm font-bold text-slate-600 dark:text-slate-300 whitespace-pre-wrap">{res.content}</p>
+                  </div>
+                  {res.status !== 'تمت مراجعتها' && (
+                    <div className="flex justify-end">
+                      <button 
+                        onClick={() => handleReviewResponse(res.id)}
+                        className="flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-xl transition-colors text-sm"
+                      >
+                        <CheckCircle className="w-4 h-4" />
+                        تأكيد المراجعة
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
             </div>
           )}
         </div>

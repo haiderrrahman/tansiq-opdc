@@ -20,9 +20,6 @@ import html2canvas from 'html2canvas';
 
 import { QRCodeSVG } from 'qrcode.react';
 import { logActivity } from '@/lib/activityLog';
-import EmployeeSelector from '@/components/employee-file/EmployeeSelector';
-import EmployeeFileViewer from '@/components/employee-file/EmployeeFileViewer';
-import AdminFormsViewer from '@/components/employee-file/AdminFormsViewer';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 const formatDateSafe = (date: any) => { if (!date) return '-'; const d = date.toDate ? date.toDate() : new Date(date); return isNaN(d.getTime()) ? '-' : d.toLocaleString('ar-IQ'); };
@@ -165,26 +162,10 @@ function AdminContent() {
   const [showCircForm, setShowCircForm] = useState(false);
   const [showStatForm, setShowStatForm] = useState(false);
   const [showFormModal, setShowFormModal] = useState(false);
-  const [showCommitteeModal, setShowCommitteeModal] = useState(false);
-  const [showCourseModal, setShowCourseModal] = useState(false);
-  const [showMissionModal, setShowMissionModal] = useState(false);
-  const [showLeaveModal, setShowLeaveModal] = useState(false);
-  const [showBonusModal, setShowBonusModal] = useState(false);
-  const [showTimeOffModal, setShowTimeOffModal] = useState(false);
   const [showMailForm, setShowMailForm] = useState<{show: boolean, type: 'وارد' | 'صادر'}>({show: false, type: 'وارد'});
   const [showForwardForm, setShowForwardForm] = useState<{show: boolean, mailId: string | null}>({show: false, mailId: null});
   const [mailAttachment, setMailAttachment] = useState<string | null>(null);
   const [viewMailModal, setViewMailModal] = useState<any>(null);
-
-  const [targetInstEmployees, setTargetInstEmployees] = useState<string[]>([]);
-  const [targetCircEmployees, setTargetCircEmployees] = useState<string[]>([]);
-  const [targetFormEmployees, setTargetFormEmployees] = useState<string[]>([]);
-  const [targetCommitteeEmployees, setTargetCommitteeEmployees] = useState<string[]>([]);
-  const [targetCourseEmployees, setTargetCourseEmployees] = useState<string[]>([]);
-  const [targetMissionEmployees, setTargetMissionEmployees] = useState<string[]>([]);
-  const [targetLeaveEmployees, setTargetLeaveEmployees] = useState<string[]>([]);
-  const [targetBonusEmployees, setTargetBonusEmployees] = useState<string[]>([]);
-  const [targetTimeOffEmployees, setTargetTimeOffEmployees] = useState<string[]>([]);
 
   const [dbUserData, setDbUserData] = useState<any>(null);
 
@@ -294,36 +275,8 @@ function AdminContent() {
       e.preventDefault(); 
       try {
          const form = e.currentTarget;
-         const titleValue = form.elements.namedItem('title').value;
-         
-         await addDoc(collection(db, 'admin_instructions'), { 
-             title: titleValue, 
-             details: form.elements.namedItem('details').value, 
-             timestamp: serverTimestamp(),
-             targetEmployeeIds: targetInstEmployees,
-             isGlobal: targetInstEmployees.length === 0,
-             sourceModule: 'شعبة الإدارة والحاسبة',
-             createdBy: user?.uid,
-             createdAt: serverTimestamp()
-         });
-         
-         // Add notifications
-         for (const empId of targetInstEmployees) {
-             await addDoc(collection(db, 'user_notifications'), {
-                 userId: empId,
-                 title: 'تعليمات جديدة',
-                 message: `تم توجيه تعليمات إليك: ${titleValue}`,
-                 type: 'employee_file',
-                 tab: 'instructions_circulars',
-                 sourceModule: 'شعبة الإدارة والحاسبة',
-                 createdBy: user?.uid,
-                 createdAt: serverTimestamp(),
-                 isRead: false
-             });
-         }
-         
+         await addDoc(collection(db, 'admin_instructions'), { title: form.elements.namedItem('title').value, details: form.elements.namedItem('details').value, timestamp: serverTimestamp() });
          setShowInstForm(false);
-         setTargetInstEmployees([]);
       } catch(err) { globalShowAlert("حدث خطأ، تأكد من صلاحيات الفايربيس", "error"); }
   };
 
@@ -331,37 +284,8 @@ function AdminContent() {
       e.preventDefault(); 
       try {
          const form = e.currentTarget;
-         const titleValue = form.elements.namedItem('title').value;
-         
-         await addDoc(collection(db, 'admin_circulars'), { 
-             title: titleValue, 
-             source: form.elements.namedItem('source').value, 
-             date: form.elements.namedItem('date').value, 
-             timestamp: serverTimestamp(),
-             targetEmployeeIds: targetCircEmployees,
-             isGlobal: targetCircEmployees.length === 0,
-             sourceModule: 'شعبة الإدارة والحاسبة',
-             createdBy: user?.uid,
-             createdAt: serverTimestamp()
-         });
-         
-         // Add notifications
-         for (const empId of targetCircEmployees) {
-             await addDoc(collection(db, 'user_notifications'), {
-                 userId: empId,
-                 title: 'تعميم إداري جديد',
-                 message: `تم توجيه تعميم إليك: ${titleValue}`,
-                 type: 'employee_file',
-                 tab: 'instructions_circulars',
-                 sourceModule: 'شعبة الإدارة والحاسبة',
-                 createdBy: user?.uid,
-                 createdAt: serverTimestamp(),
-                 isRead: false
-             });
-         }
-         
+         await addDoc(collection(db, 'admin_circulars'), { title: form.elements.namedItem('title').value, source: form.elements.namedItem('source').value, date: form.elements.namedItem('date').value, timestamp: serverTimestamp() });
          setShowCircForm(false);
-         setTargetCircEmployees([]);
       } catch(err) { globalShowAlert("حدث خطأ، تأكد من صلاحيات الفايربيس", "error"); }
   };
 
@@ -378,275 +302,8 @@ function AdminContent() {
       e.preventDefault(); 
       try {
          const form = e.currentTarget;
-         const titleValue = form.elements.namedItem('title').value;
-         const detailsValue = form.elements.namedItem('details').value;
-
-         const docRef = await addDoc(collection(db, 'admin_forms'), { 
-             title: titleValue, 
-             details: detailsValue, 
-             requester: user?.displayName || 'الإدارة', 
-             userId: user?.uid, 
-             timestamp: serverTimestamp(),
-             targetEmployeeIds: targetFormEmployees,
-             isGlobal: targetFormEmployees.length === 0,
-             sourceModule: 'شعبة الإدارة والحاسبة',
-             createdAt: serverTimestamp()
-         });
-
-         // Initialize instances and notifications for targeted employees
-         if (targetFormEmployees.length > 0) {
-             for (const empId of targetFormEmployees) {
-                 await addDoc(collection(db, 'employee_form_instances'), {
-                     formId: docRef.id,
-                     userId: empId,
-                     status: 'جديدة',
-                     updatedAt: serverTimestamp()
-                 });
-
-                 await addDoc(collection(db, 'user_notifications'), {
-                     userId: empId,
-                     title: 'استمارة جديدة',
-                     message: `تم توجيه استمارة جديدة إليك: ${titleValue}`,
-                     type: 'employee_file',
-                     tab: 'forms',
-                     sourceModule: 'شعبة الإدارة والحاسبة',
-                     createdBy: user?.uid,
-                     createdAt: serverTimestamp(),
-                     isRead: false
-                 });
-             }
-         }
-
+         await addDoc(collection(db, 'admin_forms'), { title: form.elements.namedItem('title').value, details: form.elements.namedItem('details').value, requester: user?.displayName || 'موظف', userId: user?.uid, timestamp: serverTimestamp() });
          setShowFormModal(false);
-         setTargetFormEmployees([]);
-      } catch(err) { globalShowAlert("حدث خطأ، تأكد من صلاحيات الفايربيس", "error"); }
-  };
-
-  const handleAddCommittee = async (e: any) => {
-      e.preventDefault(); 
-      try {
-         const form = e.currentTarget;
-         const titleValue = form.elements.namedItem('title').value;
-         const detailsValue = form.elements.namedItem('details').value;
-
-         const docRef = await addDoc(collection(db, 'admin_committees'), { 
-             title: titleValue, 
-             details: detailsValue, 
-             requester: user?.displayName || 'الإدارة', 
-             userId: user?.uid, 
-             targetEmployeeIds: targetCommitteeEmployees,
-             isGlobal: targetCommitteeEmployees.length === 0,
-             sourceModule: 'شعبة الإدارة والحاسبة',
-             createdAt: serverTimestamp()
-         });
-
-         if (targetCommitteeEmployees.length > 0) {
-             for (const empId of targetCommitteeEmployees) {
-                 await addDoc(collection(db, 'user_notifications'), {
-                     userId: empId,
-                     title: 'تشكيل لجنة جديدة',
-                     message: `تم تكليفك ضمن لجنة جديدة: ${titleValue}`,
-                     type: 'employee_file',
-                     sourceId: docRef.id,
-                     read: false,
-                     createdAt: serverTimestamp()
-                 });
-             }
-         }
-
-         setShowCommitteeModal(false);
-         setTargetCommitteeEmployees([]);
-         globalShowAlert("تم تشكيل اللجنة بنجاح", "success");
-      } catch(err) { globalShowAlert("حدث خطأ، تأكد من صلاحيات الفايربيس", "error"); }
-  };
-
-  const handleAddCourse = async (e: any) => {
-      e.preventDefault(); 
-      try {
-         const form = e.currentTarget;
-         const titleValue = form.elements.namedItem('title').value;
-         const detailsValue = form.elements.namedItem('details').value;
-
-         const docRef = await addDoc(collection(db, 'admin_courses'), { 
-             title: titleValue, 
-             details: detailsValue, 
-             requester: user?.displayName || 'الإدارة', 
-             userId: user?.uid, 
-             targetEmployeeIds: targetCourseEmployees,
-             isGlobal: targetCourseEmployees.length === 0,
-             sourceModule: 'شعبة الإدارة والحاسبة',
-             createdAt: serverTimestamp()
-         });
-
-         if (targetCourseEmployees.length > 0) {
-             for (const empId of targetCourseEmployees) {
-                 await addDoc(collection(db, 'user_notifications'), {
-                     userId: empId,
-                     title: 'ترشيح لدورة تدريبية',
-                     message: `تم ترشيحك لحضور دورة تدريبية: ${titleValue}`,
-                     type: 'employee_file',
-                     sourceId: docRef.id,
-                     read: false,
-                     createdAt: serverTimestamp()
-                 });
-             }
-         }
-
-         setShowCourseModal(false);
-         setTargetCourseEmployees([]);
-         globalShowAlert("تم إضافة الدورة بنجاح", "success");
-      } catch(err) { globalShowAlert("حدث خطأ، تأكد من صلاحيات الفايربيس", "error"); }
-  };
-
-  const handleAddMission = async (e: any) => {
-      e.preventDefault(); 
-      try {
-         const form = e.currentTarget;
-         const titleValue = form.elements.namedItem('title').value;
-         const detailsValue = form.elements.namedItem('details').value;
-
-         const docRef = await addDoc(collection(db, 'admin_missions'), { 
-             title: titleValue, 
-             details: detailsValue, 
-             requester: user?.displayName || 'الإدارة', 
-             userId: user?.uid, 
-             targetEmployeeIds: targetMissionEmployees,
-             isGlobal: targetMissionEmployees.length === 0,
-             sourceModule: 'شعبة الإدارة والحاسبة',
-             createdAt: serverTimestamp()
-         });
-
-         if (targetMissionEmployees.length > 0) {
-             for (const empId of targetMissionEmployees) {
-                 await addDoc(collection(db, 'user_notifications'), {
-                     userId: empId,
-                     title: 'أمر إيفاد',
-                     message: `تم تكليفك بإيفاد جديد: ${titleValue}`,
-                     type: 'employee_file',
-                     sourceId: docRef.id,
-                     read: false,
-                     createdAt: serverTimestamp()
-                 });
-             }
-         }
-
-         setShowMissionModal(false);
-         setTargetMissionEmployees([]);
-         globalShowAlert("تم إضافة الإيفاد بنجاح", "success");
-      } catch(err) { globalShowAlert("حدث خطأ، تأكد من صلاحيات الفايربيس", "error"); }
-  };
-
-  const handleAddLeave = async (e: any) => {
-      e.preventDefault(); 
-      try {
-         const form = e.currentTarget;
-         const titleValue = form.elements.namedItem('title').value;
-         const detailsValue = form.elements.namedItem('details').value;
-
-         const docRef = await addDoc(collection(db, 'admin_leaves'), { 
-             title: titleValue, 
-             details: detailsValue, 
-             requester: user?.displayName || 'الإدارة', 
-             userId: user?.uid, 
-             targetEmployeeIds: targetLeaveEmployees,
-             isGlobal: targetLeaveEmployees.length === 0,
-             sourceModule: 'شعبة الإدارة والحاسبة',
-             createdAt: serverTimestamp()
-         });
-
-         if (targetLeaveEmployees.length > 0) {
-             for (const empId of targetLeaveEmployees) {
-                 await addDoc(collection(db, 'user_notifications'), {
-                     userId: empId,
-                     title: 'تسجيل إجازة',
-                     message: `تم تسجيل إجازة لك: ${titleValue}`,
-                     type: 'employee_file',
-                     sourceId: docRef.id,
-                     read: false,
-                     createdAt: serverTimestamp()
-                 });
-             }
-         }
-
-         setShowLeaveModal(false);
-         setTargetLeaveEmployees([]);
-         globalShowAlert("تم إضافة الإجازة بنجاح", "success");
-      } catch(err) { globalShowAlert("حدث خطأ، تأكد من صلاحيات الفايربيس", "error"); }
-  };
-
-  const handleAddBonus = async (e: any) => {
-      e.preventDefault(); 
-      try {
-         const form = e.currentTarget;
-         const titleValue = form.elements.namedItem('title').value;
-         const detailsValue = form.elements.namedItem('details').value;
-
-         const docRef = await addDoc(collection(db, 'admin_bonuses'), { 
-             title: titleValue, 
-             details: detailsValue, 
-             requester: user?.displayName || 'الإدارة', 
-             userId: user?.uid, 
-             targetEmployeeIds: targetBonusEmployees,
-             isGlobal: targetBonusEmployees.length === 0,
-             sourceModule: 'شعبة الإدارة والحاسبة',
-             createdAt: serverTimestamp()
-         });
-
-         if (targetBonusEmployees.length > 0) {
-             for (const empId of targetBonusEmployees) {
-                 await addDoc(collection(db, 'user_notifications'), {
-                     userId: empId,
-                     title: 'تحديث علاوة/عنوان',
-                     message: `تحديث جديد يخص العلاوة أو العنوان الوظيفي: ${titleValue}`,
-                     type: 'employee_file',
-                     sourceId: docRef.id,
-                     read: false,
-                     createdAt: serverTimestamp()
-                 });
-             }
-         }
-
-         setShowBonusModal(false);
-         setTargetBonusEmployees([]);
-         globalShowAlert("تم الإضافة بنجاح", "success");
-      } catch(err) { globalShowAlert("حدث خطأ، تأكد من صلاحيات الفايربيس", "error"); }
-  };
-
-  const handleAddTimeOff = async (e: any) => {
-      e.preventDefault(); 
-      try {
-         const form = e.currentTarget;
-         const titleValue = form.elements.namedItem('title').value;
-         const detailsValue = form.elements.namedItem('details').value;
-
-         const docRef = await addDoc(collection(db, 'admin_timeoffs'), { 
-             title: titleValue, 
-             details: detailsValue, 
-             requester: user?.displayName || 'الإدارة', 
-             userId: user?.uid, 
-             targetEmployeeIds: targetTimeOffEmployees,
-             isGlobal: targetTimeOffEmployees.length === 0,
-             sourceModule: 'شعبة الإدارة والحاسبة',
-             createdAt: serverTimestamp()
-         });
-
-         if (targetTimeOffEmployees.length > 0) {
-             for (const empId of targetTimeOffEmployees) {
-                 await addDoc(collection(db, 'user_notifications'), {
-                     userId: empId,
-                     title: 'تسجيل زمنية',
-                     message: `تم توثيق إجازة زمنية: ${titleValue}`,
-                     type: 'employee_file',
-                     sourceId: docRef.id,
-                     read: false,
-                     createdAt: serverTimestamp()
-                 });
-             }
-         }
-
-         setShowTimeOffModal(false);
-         setTargetTimeOffEmployees([]);
-         globalShowAlert("تم الإضافة بنجاح", "success");
       } catch(err) { globalShowAlert("حدث خطأ، تأكد من صلاحيات الفايربيس", "error"); }
   };
 
@@ -895,9 +552,29 @@ function AdminContent() {
             {activeTab === 'fingerprint' && (
                 <div className="space-y-6 animate-in fade-in duration-300">
                     <div className="flex items-center gap-3 mb-6">
+                        <Fingerprint className="w-8 h-8 text-violet-600 dark:text-violet-400" />
+                        <h2 className="text-2xl font-black text-slate-800 dark:text-white">وحدة البصمة</h2>
+                    </div>
+                    <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-3 sm:gap-6 justify-center">
+                        <HomeCard id="attendance" title="حضور الموظفين" icon={<CheckCircle className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />
+                        <HomeCard id="missions" title="الايفادات" icon={<Plane className="w-10 h-10 sm:w-12 sm:h-12 text-cyan-400"/>} bg="bg-cyan-500/20" borderC="border-cyan-500/50" />
+                        <HomeCard id="leaves" title="الاجازات" icon={<Calendar className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
+                        <HomeCard id="time_offs" title="الزمنيات" icon={<Clock className="w-10 h-10 sm:w-12 sm:h-12 text-lime-400"/>} bg="bg-lime-500/20" borderC="border-lime-500/50" />
+                        <HomeCard id="overtime" title="الساعات الاضافية" icon={<Clock className="w-10 h-10 sm:w-12 sm:h-12 text-orange-400"/>} bg="bg-orange-500/20" borderC="border-orange-500/50" />
+                        <HomeCard id="work_duties" title="واجبات العمل" icon={<Briefcase className="w-10 h-10 sm:w-12 sm:h-12 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />
+                        <HomeCard id="absences" title="الغيابات" icon={<X className="w-10 h-10 sm:w-12 sm:h-12 text-red-400"/>} bg="bg-red-500/20" borderC="border-red-500/50" />
+                        <HomeCard id="sick_leaves" title="المرضيات" icon={<Plus className="w-10 h-10 sm:w-12 sm:h-12 text-pink-400"/>} bg="bg-pink-500/20" borderC="border-pink-500/50" />
+                        <HomeCard id="staff_table" title="ملاك ومنتسبي القسم" icon={<Table2 className="w-10 h-10 sm:w-12 sm:h-12 text-indigo-400"/>} bg="bg-indigo-500/20" borderC="border-indigo-500/50" />
+                    </div>
+                </div>
+            )}
+
+            {activeTab === 'staff_table' && (
+                <div className="space-y-6 animate-in fade-in duration-300">
+                    <div className="flex items-center gap-3 mb-6">
                         <Table2 className="w-8 h-8 text-indigo-600 dark:text-indigo-400" />
                         <h2 className="text-2xl font-black text-slate-800 dark:text-white">
-                            جدول ملاك ومنتسبي وعقود القسم (وحدة البصمة)
+                            جدول ملاك ومنتسبي وعقود القسم
                         </h2>
                     </div>
                     <StaffTable canEdit={isAdminRole || isDeptManager} canDelete={isAdminRole || isDeptManager} />
@@ -924,176 +601,8 @@ function AdminContent() {
 
             
 
-            {['stationery'].includes(activeTab) && (
+            {['instructions_circulars', 'stationery', 'forms', 'committees', 'employee_forwarded_mail', 'courses', 'bonuses_title', 'missions', 'leaves', 'time_offs', 'attendance', 'overtime', 'work_duties', 'absences', 'sick_leaves'].includes(activeTab) && (
                 <BroadcastsComponent departmentName="الإدارة والحاسبة" activeTab={activeTab} isAdmin={true} />
-            )}
-
-            {activeTab === 'employee_forwarded_mail' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
-                    <div className="flex items-center justify-between mb-6">
-                        <div className="flex items-center gap-3">
-                            <Mail className="w-8 h-8 text-blue-600 dark:text-blue-400" />
-                            <h2 className="text-2xl font-black text-slate-800 dark:text-white">
-                                البريد المحول للموظف
-                            </h2>
-                        </div>
-                    </div>
-                    <EmployeeFileViewer type="employee_forwarded_mail" />
-                </div>
-            )}
-
-            {activeTab === 'forms' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
-                    <div className="flex items-center justify-between mb-6">
-                        <div className="flex items-center gap-3">
-                            <ClipboardList className="w-8 h-8 text-indigo-600 dark:text-indigo-400" />
-                            <h2 className="text-2xl font-black text-slate-800 dark:text-white">
-                                ملء المعلومات والاستمارات
-                            </h2>
-                        </div>
-                        {(isAdminRole || isDeptManager) && (
-                            <button onClick={() => setShowFormModal(true)} className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-2xl font-bold transition-all shadow-lg hover:shadow-indigo-500/30">
-                                <Plus className="w-5 h-5" />
-                                إضافة استمارة
-                            </button>
-                        )}
-                    </div>
-                    <AdminFormsViewer />
-                </div>
-            )}
-
-            {activeTab === 'committees' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
-                    <div className="flex items-center justify-between mb-6">
-                        <div className="flex items-center gap-3">
-                            <Users className="w-8 h-8 text-emerald-600 dark:text-emerald-400" />
-                            <h2 className="text-2xl font-black text-slate-800 dark:text-white">
-                                اللجان
-                            </h2>
-                        </div>
-                        {(isAdminRole || isDeptManager) && (
-                            <button onClick={() => setShowCommitteeModal(true)} className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-2xl font-bold transition-all shadow-lg hover:shadow-emerald-500/30">
-                                <Plus className="w-5 h-5" />
-                                إضافة لجنة
-                            </button>
-                        )}
-                    </div>
-                    <EmployeeFileViewer type="committees" />
-                </div>
-            )}
-
-            {activeTab === 'courses' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
-                    <div className="flex items-center justify-between mb-6">
-                        <div className="flex items-center gap-3">
-                            <GraduationCap className="w-8 h-8 text-amber-600 dark:text-amber-400" />
-                            <h2 className="text-2xl font-black text-slate-800 dark:text-white">
-                                الدورات
-                            </h2>
-                        </div>
-                        {(isAdminRole || isDeptManager) && (
-                            <button onClick={() => setShowCourseModal(true)} className="flex items-center gap-2 bg-amber-600 hover:bg-amber-700 text-white px-5 py-2.5 rounded-2xl font-bold transition-all shadow-lg hover:shadow-amber-500/30">
-                                <Plus className="w-5 h-5" />
-                                إضافة دورة
-                            </button>
-                        )}
-                    </div>
-                    <EmployeeFileViewer type="courses" />
-                </div>
-            )}
-
-            {activeTab === 'missions' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
-                    <div className="flex items-center justify-between mb-6">
-                        <div className="flex items-center gap-3">
-                            <Plane className="w-8 h-8 text-sky-600 dark:text-sky-400" />
-                            <h2 className="text-2xl font-black text-slate-800 dark:text-white">
-                                الإيفادات
-                            </h2>
-                        </div>
-                        {(isAdminRole || isDeptManager) && (
-                            <button onClick={() => setShowMissionModal(true)} className="flex items-center gap-2 bg-sky-600 hover:bg-sky-700 text-white px-5 py-2.5 rounded-2xl font-bold transition-all shadow-lg hover:shadow-sky-500/30">
-                                <Plus className="w-5 h-5" />
-                                إضافة إيفاد
-                            </button>
-                        )}
-                    </div>
-                    <EmployeeFileViewer type="missions" />
-                </div>
-            )}
-
-            {activeTab === 'leaves' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
-                    <div className="flex items-center justify-between mb-6">
-                        <div className="flex items-center gap-3">
-                            <Calendar className="w-8 h-8 text-rose-600 dark:text-rose-400" />
-                            <h2 className="text-2xl font-black text-slate-800 dark:text-white">
-                                الإجازات
-                            </h2>
-                        </div>
-                        {(isAdminRole || isDeptManager) && (
-                            <button onClick={() => setShowLeaveModal(true)} className="flex items-center gap-2 bg-rose-600 hover:bg-rose-700 text-white px-5 py-2.5 rounded-2xl font-bold transition-all shadow-lg hover:shadow-rose-500/30">
-                                <Plus className="w-5 h-5" />
-                                إضافة إجازة
-                            </button>
-                        )}
-                    </div>
-                    <EmployeeFileViewer type="leaves" />
-                </div>
-            )}
-
-            {activeTab === 'bonuses_title' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
-                    <div className="flex items-center justify-between mb-6">
-                        <div className="flex items-center gap-3">
-                            <TrendingUp className="w-8 h-8 text-fuchsia-600 dark:text-fuchsia-400" />
-                            <h2 className="text-2xl font-black text-slate-800 dark:text-white">
-                                العلاوات وتغيير العناوين
-                            </h2>
-                        </div>
-                        {(isAdminRole || isDeptManager) && (
-                            <button onClick={() => setShowBonusModal(true)} className="flex items-center gap-2 bg-fuchsia-600 hover:bg-fuchsia-700 text-white px-5 py-2.5 rounded-2xl font-bold transition-all shadow-lg hover:shadow-fuchsia-500/30">
-                                <Plus className="w-5 h-5" />
-                                تحديث علاوة/عنوان
-                            </button>
-                        )}
-                    </div>
-                    <EmployeeFileViewer type="bonuses_title" />
-                </div>
-            )}
-
-            {activeTab === 'time_offs' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
-                    <div className="flex items-center justify-between mb-6">
-                        <div className="flex items-center gap-3">
-                            <Clock className="w-8 h-8 text-teal-600 dark:text-teal-400" />
-                            <h2 className="text-2xl font-black text-slate-800 dark:text-white">
-                                الزمنيات
-                            </h2>
-                        </div>
-                        {(isAdminRole || isDeptManager) && (
-                            <button onClick={() => setShowTimeOffModal(true)} className="flex items-center gap-2 bg-teal-600 hover:bg-teal-700 text-white px-5 py-2.5 rounded-2xl font-bold transition-all shadow-lg hover:shadow-teal-500/30">
-                                <Plus className="w-5 h-5" />
-                                تسجيل زمنية
-                            </button>
-                        )}
-                    </div>
-                    <EmployeeFileViewer type="time_offs" />
-                </div>
-            )}
-
-            {activeTab === 'instructions_circulars' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
-                    <div className="flex items-center justify-between mb-6">
-                        <div className="flex items-center gap-3">
-                            <BookOpen className="w-8 h-8 text-blue-600 dark:text-blue-400" />
-                            <h2 className="text-2xl font-black text-slate-800 dark:text-white">
-                                التعليمات والتعاميم المركزية
-                            </h2>
-                        </div>
-                    </div>
-                    <EmployeeFileViewer type="instructions_circulars" />
-                </div>
             )}
             
 
@@ -1105,71 +614,14 @@ function AdminContent() {
          {showInstForm && (
             <BasicModal title="إضافة تعليمات جديدة" icon={<BookOpen className="w-5 h-5 text-blue-400"/>} onClose={() => setShowInstForm(false)} onSubmit={handleAddInstruction} btnColor="blue">
                <input name="title" required placeholder="عنوان التعليمات" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-               <textarea name="details" required rows={4} placeholder="تفاصيل ونص التعليمات..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none mb-4"></textarea>
-               <EmployeeSelector selectedIds={targetInstEmployees} onChange={setTargetInstEmployees} />
+               <textarea name="details" required rows={4} placeholder="تفاصيل ونص التعليمات..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none"></textarea>
             </BasicModal>
          )}
          {showCircForm && (
             <BasicModal title="إضافة تعميم جديد" icon={<Megaphone className="w-5 h-5 text-amber-400"/>} onClose={() => setShowCircForm(false)} onSubmit={handleAddCircular} btnColor="amber">
                <input name="title" required placeholder="موضوع التعميم" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
                <input name="source" required placeholder="الجهة المصدرة" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-               <input type="date" name="date" required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-500 dark:text-slate-400 focus:outline-none mb-4" />
-               <EmployeeSelector selectedIds={targetCircEmployees} onChange={setTargetCircEmployees} />
-            </BasicModal>
-         )}
-         {showFormModal && (
-            <BasicModal title="إضافة استمارة جديدة" icon={<ClipboardList className="w-5 h-5 text-indigo-400"/>} onClose={() => setShowFormModal(false)} onSubmit={handleAddForm} btnColor="indigo">
-               <input name="title" required placeholder="عنوان الاستمارة" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-               <textarea name="details" required rows={4} placeholder="وصف وتفاصيل الحقول المطلوبة..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none mb-4"></textarea>
-               <EmployeeSelector selectedIds={targetFormEmployees} onChange={setTargetFormEmployees} />
-            </BasicModal>
-         )}
-         {showCommitteeModal && (
-            <BasicModal title="تشكيل لجنة جديدة" icon={<Users className="w-5 h-5 text-emerald-400"/>} onClose={() => setShowCommitteeModal(false)} onSubmit={handleAddCommittee} btnColor="emerald">
-               <input name="title" required placeholder="اسم اللجنة (مثال: لجنة المشتريات)" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-               <textarea name="details" required rows={4} placeholder="وصف مهام اللجنة وصلاحياتها..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none mb-4"></textarea>
-               <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">أعضاء اللجنة المشمولين:</label>
-               <EmployeeSelector selectedIds={targetCommitteeEmployees} onChange={setTargetCommitteeEmployees} />
-            </BasicModal>
-         )}
-         {showCourseModal && (
-            <BasicModal title="إضافة دورة تدريبية" icon={<GraduationCap className="w-5 h-5 text-amber-400"/>} onClose={() => setShowCourseModal(false)} onSubmit={handleAddCourse} btnColor="amber">
-               <input name="title" required placeholder="اسم الدورة التدريبية" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-               <textarea name="details" required rows={4} placeholder="تفاصيل الدورة، المدة الزمنية، والموقع..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none mb-4"></textarea>
-               <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">الموظفون المرشحون للدورة:</label>
-               <EmployeeSelector selectedIds={targetCourseEmployees} onChange={setTargetCourseEmployees} />
-            </BasicModal>
-         )}
-         {showMissionModal && (
-            <BasicModal title="إضافة أمر إيفاد" icon={<Plane className="w-5 h-5 text-sky-400"/>} onClose={() => setShowMissionModal(false)} onSubmit={handleAddMission} btnColor="sky">
-               <input name="title" required placeholder="موضوع الإيفاد وجهته" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-               <textarea name="details" required rows={4} placeholder="تفاصيل الإيفاد، الغرض منه، وتاريخ البدء والانتهاء..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none mb-4"></textarea>
-               <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">الموظفون المشمولون بالإيفاد:</label>
-               <EmployeeSelector selectedIds={targetMissionEmployees} onChange={setTargetMissionEmployees} />
-            </BasicModal>
-         )}
-         {showLeaveModal && (
-            <BasicModal title="إضافة إجازة" icon={<Calendar className="w-5 h-5 text-rose-400"/>} onClose={() => setShowLeaveModal(false)} onSubmit={handleAddLeave} btnColor="rose">
-               <input name="title" required placeholder="نوع الإجازة (زمنية، اعتيادية، مرضية...)" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-               <textarea name="details" required rows={4} placeholder="تاريخ البدء والانتهاء، والملاحظات..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none mb-4"></textarea>
-               <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">الموظف المعني بالإجازة:</label>
-               <EmployeeSelector selectedIds={targetLeaveEmployees} onChange={setTargetLeaveEmployees} />
-            </BasicModal>
-         )}
-         {showBonusModal && (
-            <BasicModal title="تحديث علاوة/عنوان" icon={<TrendingUp className="w-5 h-5 text-fuchsia-400"/>} onClose={() => setShowBonusModal(false)} onSubmit={handleAddBonus} btnColor="fuchsia">
-               <input name="title" required placeholder="نوع التحديث (مثال: علاوة سنوية، ترفيع)" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-               <textarea name="details" required rows={4} placeholder="تفاصيل التحديث، الرتبة الجديدة، والقرار وتاريخه..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none mb-4"></textarea>
-               <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">الموظفون المشمولون:</label>
-               <EmployeeSelector selectedIds={targetBonusEmployees} onChange={setTargetBonusEmployees} />
-            </BasicModal>
-         )}
-         {showTimeOffModal && (
-            <BasicModal title="تسجيل زمنية" icon={<Clock className="w-5 h-5 text-teal-400"/>} onClose={() => setShowTimeOffModal(false)} onSubmit={handleAddTimeOff} btnColor="teal">
-               <input name="title" required placeholder="سبب الزمنية (مثال: مراجعة دائرة، عذر شخصي)" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-               <textarea name="details" required rows={4} placeholder="تاريخ ووقت الخروج والعودة..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none mb-4"></textarea>
-               <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">الموظف المعني:</label>
-               <EmployeeSelector selectedIds={targetTimeOffEmployees} onChange={setTargetTimeOffEmployees} />
+               <input type="date" name="date" required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-500 dark:text-slate-400 focus:outline-none" />
             </BasicModal>
          )}
          {showStatForm && (
