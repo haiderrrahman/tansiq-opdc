@@ -89,22 +89,6 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                 return f;
             });
 
-            // If the note is "تم تحويله حسب العائدية" and targetDept is set, add a new forward (Backward Compatibility)
-            if (completionNote === 'تم تحويله حسب العائدية' && targetDept) {
-                updatedForwards.push({
-                    department: targetDept,
-                    directive: forwardDirective || 'تم التحويل حسب العائدية للجهة المعنية.',
-                    timestamp: new Date().toISOString(),
-                    status: 'قيد الإنجاز',
-                    reroutedFrom: departmentName,
-                    signature: {
-                        name: profile?.name || user?.email || 'موظف',
-                        title: 'مسؤول شعبة / إعادة توجيه',
-                        timestamp: new Date().toISOString()
-                    }
-                });
-            }
-
             await updateDoc(doc(db, 'admin_mail', viewMail.id), {
                 forwardedTo: updatedForwards
             });
@@ -113,7 +97,6 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
             setShowCompleteForm(false);
             setCompletionNote('');
             setReplyNumber('');
-            setTargetDept('');
             setForwardDirective('');
         } catch (error) {
             globalShowAlert('حدث خطأ أثناء تحديث حالة البريد');
