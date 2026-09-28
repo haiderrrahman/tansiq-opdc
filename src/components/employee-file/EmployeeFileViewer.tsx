@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { db } from '@/lib/firebase';
 import { collection, query, where, onSnapshot, orderBy, doc, setDoc, serverTimestamp, updateDoc } from 'firebase/firestore';
-import { BookOpen, AlertCircle, Calendar, ClipboardList, CheckCircle, Send, Plus, X } from 'lucide-react';
+import { BookOpen, AlertCircle, Calendar, ClipboardList, CheckCircle, Send, Plus, X, Eye, PenTool } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { globalShowAlert } from '@/components/UIProvider';
 
@@ -107,7 +107,8 @@ export default function EmployeeFileViewer({ type }: { type: 'instructions_circu
   }
 
   return (
-    <div className="space-y-4">
+    <>
+      <div className="space-y-4">
       {items.length === 0 ? (
         <div className="bg-white/50 dark:bg-slate-800/50 rounded-2xl p-8 text-center border border-slate-200 dark:border-slate-700">
           <AlertCircle className="w-12 h-12 text-slate-400 mx-auto mb-3" />
@@ -225,5 +226,6 @@ export default function EmployeeFileViewer({ type }: { type: 'instructions_circu
           </div>
         )}
       </AnimatePresence>
+    </>
   );
 }
