@@ -552,9 +552,31 @@ function AdminContent() {
             {activeTab === 'fingerprint' && (
                 <div className="space-y-6 animate-in fade-in duration-300">
                     <div className="flex items-center gap-3 mb-6">
+                        <Fingerprint className="w-8 h-8 text-violet-600 dark:text-violet-400" />
+                        <h2 className="text-2xl font-black text-slate-800 dark:text-white">
+                            وحدة البصمة
+                        </h2>
+                    </div>
+                    <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-3 sm:gap-6 justify-center">
+                        <HomeCard id="fingerprint_attendance" title="حضور الموظفين" icon={<Users className="w-10 h-10 sm:w-12 sm:h-12 text-violet-400"/>} bg="bg-violet-500/20" borderC="border-violet-500/50" />
+                        <HomeCard id="fingerprint_missions" title="الايفادات" icon={<Plane className="w-10 h-10 sm:w-12 sm:h-12 text-cyan-400"/>} bg="bg-cyan-500/20" borderC="border-cyan-500/50" />
+                        <HomeCard id="fingerprint_leaves" title="الاجازات" icon={<Calendar className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
+                        <HomeCard id="fingerprint_timeoffs" title="الزمنيات" icon={<Clock className="w-10 h-10 sm:w-12 sm:h-12 text-lime-400"/>} bg="bg-lime-500/20" borderC="border-lime-500/50" />
+                        <HomeCard id="fingerprint_overtime" title="الساعات الاضافية" icon={<Clock className="w-10 h-10 sm:w-12 sm:h-12 text-amber-400"/>} bg="bg-amber-500/20" borderC="border-amber-500/50" />
+                        <HomeCard id="fingerprint_duties" title="واجبات العمل" icon={<Briefcase className="w-10 h-10 sm:w-12 sm:h-12 text-indigo-400"/>} bg="bg-indigo-500/20" borderC="border-indigo-500/50" />
+                        <HomeCard id="fingerprint_absences" title="الغيابات" icon={<User className="w-10 h-10 sm:w-12 sm:h-12 text-red-400"/>} bg="bg-red-500/20" borderC="border-red-500/50" />
+                        <HomeCard id="fingerprint_sick_leaves" title="المرضيات" icon={<CheckCircle className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />
+                        <HomeCard id="fingerprint_penalties" title="العقوبات والتشكرات" icon={<FileText className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/20" borderC="border-slate-500/50" />
+                    </div>
+                </div>
+            )}
+
+            {['fingerprint_attendance', 'fingerprint_missions', 'fingerprint_leaves', 'fingerprint_timeoffs', 'fingerprint_overtime', 'fingerprint_duties', 'fingerprint_absences', 'fingerprint_sick_leaves', 'fingerprint_penalties'].includes(activeTab) && (
+                <div className="space-y-6 animate-in fade-in duration-300">
+                    <div className="flex items-center gap-3 mb-6">
                         <Table2 className="w-8 h-8 text-indigo-600 dark:text-indigo-400" />
                         <h2 className="text-2xl font-black text-slate-800 dark:text-white">
-                            جدول ملاك ومنتسبي وعقود القسم (وحدة البصمة)
+                            جدول بيانات الموظفين
                         </h2>
                     </div>
                     <StaffTable canEdit={isAdminRole || isDeptManager} canDelete={isAdminRole || isDeptManager} />
