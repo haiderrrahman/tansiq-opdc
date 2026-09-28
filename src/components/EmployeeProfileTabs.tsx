@@ -30,19 +30,42 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
     useEffect(() => {
         if (activeTab === 'home') return;
         
-        const q = query(
+        const q1 = query(
             collection(db, 'employee_records'),
             where('employeeId', '==', employeeId),
             where('type', '==', activeTab)
         );
+
+        const q2 = query(
+            collection(db, 'central_employee_records'),
+            where('targetEmployees', 'array-contains', employeeId),
+            where('type', '==', activeTab)
+        );
         
-        const unsub = onSnapshot(q, (snap) => {
-            const data = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-            data.sort((a: any, b: any) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0));
-            setRecords(data);
+        const unsub1 = onSnapshot(q1, (snap1) => {
+            const data1 = snap1.docs.map(d => ({ id: d.id, ...d.data() }));
+            
+            // We use a nested onSnapshot or just store data1 in state and let a second onSnapshot handle data2
+            // Actually, we can just listen to both and update state independently but it's easier to keep them separate in state or combine in a setState callback.
+            setRecords(prev => {
+                const otherRecords = prev.filter((r: any) => r.targetEmployees !== undefined); // Keep centralized records
+                const combined = [...data1, ...otherRecords];
+                combined.sort((a: any, b: any) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0));
+                return combined;
+            });
+        });
+
+        const unsub2 = onSnapshot(q2, (snap2) => {
+            const data2 = snap2.docs.map(d => ({ id: d.id, ...d.data() }));
+            setRecords(prev => {
+                const otherRecords = prev.filter((r: any) => r.targetEmployees === undefined); // Keep individual records
+                const combined = [...otherRecords, ...data2];
+                combined.sort((a: any, b: any) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0));
+                return combined;
+            });
         });
         
-        return () => unsub();
+        return () => { unsub1(); unsub2(); };
     }, [activeTab, employeeId]);
 
     const handleAddRecord = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -67,8 +90,9 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         }
     };
 
-    const handleDelete = async (id: string) => {
-        globalShowConfirm('هل أنت متأكد من الحذف؟', async () => {
+    const handleDelete = async (id: string, isCentral: boolean) => {
+        globalShowConfirm(isCentral ? 'هذا سجل مركزي. لا يمكن حذفه من ملف الموظف مباشرة، يرجى حذفه من لوحة الإدارة المركزية.' : 'هل أنت متأكد من الحذف؟', async () => {
+            if (isCentral) return; // Prevent deletion of central records from individual file
             await deleteDoc(doc(db, 'employee_records', id));
             globalShowAlert('تم الحذف', 'success');
         });
@@ -118,11 +142,16 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                             records.map(record => (
                                 <div key={record.id} className="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 relative group">
                                     {isAdmin && (
-                                        <button onClick={() => handleDelete(record.id)} className="absolute top-4 left-4 p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg opacity-0 group-hover:opacity-100 transition-all">
+                                        <button onClick={() => handleDelete(record.id, record.targetEmployees !== undefined)} className="absolute top-4 left-4 p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg opacity-0 group-hover:opacity-100 transition-all">
                                             <Trash2 className="w-4 h-4" />
                                         </button>
                                     )}
-                                    <h4 className="font-black text-slate-800 dark:text-white mb-2 text-lg pr-8">{record.title}</h4>
+                                    <h4 className="font-black text-slate-800 dark:text-white mb-2 text-lg pr-8 flex items-center gap-2">
+                                        {record.title}
+                                        {record.targetEmployees !== undefined && (
+                                            <span className="bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-400 px-2 py-0.5 rounded text-[10px]">مركزي</span>
+                                        )}
+                                    </h4>
                                     <p className="text-sm text-slate-600 dark:text-slate-400 whitespace-pre-wrap">{record.details}</p>
                                     <div className="mt-4 flex items-center justify-between text-xs font-bold text-slate-400 border-t border-slate-100 dark:border-slate-700 pt-3">
                                         <span>بواسطة: {record.addedBy}</span>
