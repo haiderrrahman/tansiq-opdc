@@ -15,6 +15,7 @@ import { Briefcase,  Cpu, BookOpen, Megaphone, PenTool, Mail, ClipboardList, Plu
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import StaffTable from '@/components/StaffTable';
+import AdminEmployeeFileManager from '@/components/AdminEmployeeFileManager';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 
@@ -530,23 +531,7 @@ function AdminContent() {
 
             
             {activeTab === 'services' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
-                    <div className="flex items-center gap-3 mb-6">
-                        <Briefcase className="w-8 h-8 text-orange-600 dark:text-orange-400" />
-                        <h2 className="text-2xl font-black text-slate-800 dark:text-white">ملف الموظف</h2>
-                    </div>
-                    <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-3 sm:gap-6 justify-center">
-                        <HomeCard id="instructions_circulars" title="التعليمات والتعاميم المركزية" icon={<BookOpen className="w-10 h-10 sm:w-12 sm:h-12 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />
-                        <HomeCard id="forms" title="ملء المعلومات والاستمارات" icon={<ClipboardList className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />
-                        <HomeCard id="committees" title="اللجان" icon={<Users className="w-10 h-10 sm:w-12 sm:h-12 text-amber-400"/>} bg="bg-amber-500/20" borderC="border-amber-500/50" />
-                        <HomeCard id="employee_forwarded_mail" title="البريد المحول للموظف" icon={<Send className="w-10 h-10 sm:w-12 sm:h-12 text-teal-400"/>} bg="bg-teal-500/20" borderC="border-teal-500/50" />
-                        <HomeCard id="courses" title="الدورات" icon={<GraduationCap className="w-10 h-10 sm:w-12 sm:h-12 text-indigo-400"/>} bg="bg-indigo-500/20" borderC="border-indigo-500/50" />
-                        <HomeCard id="bonuses_title" title="العلاوات وتغير عنوان" icon={<TrendingUp className="w-10 h-10 sm:w-12 sm:h-12 text-pink-400"/>} bg="bg-pink-500/20" borderC="border-pink-500/50" />
-                        <HomeCard id="missions" title="الايفادات" icon={<Plane className="w-10 h-10 sm:w-12 sm:h-12 text-cyan-400"/>} bg="bg-cyan-500/20" borderC="border-cyan-500/50" />
-                        <HomeCard id="leaves" title="الاجازات" icon={<Calendar className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
-                        <HomeCard id="time_offs" title="الزمنيات" icon={<Clock className="w-10 h-10 sm:w-12 sm:h-12 text-lime-400"/>} bg="bg-lime-500/20" borderC="border-lime-500/50" />
-                    </div>
-                </div>
+                <AdminEmployeeFileManager />
             )}
 
             {activeTab === 'fingerprint' && (

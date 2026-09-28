@@ -22,7 +22,7 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
     
     // States for Forwarding
     const [showForwardForm, setShowForwardForm] = useState(false);
-    const [targetDept, setTargetDept] = useState('');
+    const [targetDepts, setTargetDepts] = useState<string[]>([]);
     const [forwardDirective, setForwardDirective] = useState('');
 
     useEffect(() => {
@@ -122,7 +122,7 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
 
     const handleRerouteMail = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!viewMail || !targetDept) return;
+        if (!viewMail || targetDepts.length === 0) return;
         
         try {
             const updatedForwards = safeArray(viewMail.forwardedTo).map(f => {
@@ -131,25 +131,35 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                     return {
                         ...f,
                         status: 'منجز',
-                        completionNote: 'تمت إعادة التوجيه لشعبة أخرى',
+                        completionNote: 'تمت إعادة التوجيه للجهات المختصة',
                         completionDate: new Date().toISOString()
                     };
                 }
                 return f;
             });
 
-            updatedForwards.push({
-                department: targetDept,
-                directive: forwardDirective || 'تم إعادة التوجيه للجهة المعنية.',
-                timestamp: new Date().toISOString(),
-                status: 'قيد الإنجاز',
-                reroutedFrom: departmentName,
-                signature: {
-                    name: profile?.name || user?.email || 'موظف',
-                    title: 'مسؤول شعبة / إعادة توجيه',
-                    timestamp: new Date().toISOString()
-                }
-            });
+            const newTargets = [...targetDepts];
+            if (departmentName === 'مكتب مدير القسم' && !newTargets.includes('الإدارة والحاسبة')) {
+                newTargets.push('الإدارة والحاسبة (نسخة للأرشفة)'); // Will route to Admin unit
+            }
+
+            for (const dept of newTargets) {
+                const actualDept = dept === 'الإدارة والحاسبة (نسخة للأرشفة)' ? 'الإدارة والحاسبة' : dept;
+                const actualDirective = dept === 'الإدارة والحاسبة (نسخة للأرشفة)' ? 'يرجى الاطلاع والحفظ في وحدة الأرشفة.' : (forwardDirective || 'تم التوجيه للجهة المعنية.');
+                
+                updatedForwards.push({
+                    department: actualDept,
+                    directive: actualDirective,
+                    timestamp: new Date().toISOString(),
+                    status: 'قيد الإنجاز',
+                    reroutedFrom: departmentName,
+                    signature: {
+                        name: profile?.name || user?.email || 'المدير',
+                        title: departmentName === 'مكتب مدير القسم' ? 'مدير القسم / تهميش' : 'مسؤول شعبة / إعادة توجيه',
+                        timestamp: new Date().toISOString()
+                    }
+                });
+            }
 
             await updateDoc(doc(db, 'admin_mail', viewMail.id), {
                 forwardedTo: updatedForwards
@@ -157,9 +167,9 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
 
             setViewMail({ ...viewMail, forwardedTo: updatedForwards });
             setShowRerouteForm(false);
-            setTargetDept('');
+            setTargetDepts([]);
             setForwardDirective('');
-            globalShowAlert('تمت إعادة توجيه البريد بنجاح', 'success');
+            globalShowAlert('تم توجيه البريد بنجاح', 'success');
         } catch (error) {
             globalShowAlert('حدث خطأ أثناء إعادة توجيه البريد');
         }
@@ -406,19 +416,32 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                                                 <form onSubmit={handleRerouteMail} className="mt-6 bg-white dark:bg-slate-800 p-5 rounded-2xl border border-indigo-200 dark:border-indigo-800/50 shadow-inner animate-in fade-in slide-in-from-top-4 duration-300">
                                                     <h5 className="text-sm font-black text-indigo-600 dark:text-indigo-400 mb-4 flex items-center gap-2"><Send className="w-4 h-4"/> إعادة توجيه لشعبة أخرى</h5>
                                                     <div className="space-y-4">
-                                                        <div>
-                                                            <label className="block text-xs font-bold text-indigo-500 dark:text-indigo-300 mb-1">الجهة المراد التحويل إليها *</label>
-                                                            <select required value={targetDept} onChange={e => setTargetDept(e.target.value)} className="w-full h-10 rounded-xl border border-indigo-200 dark:border-indigo-700 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 appearance-none cursor-pointer">
-                                                                <option value="">اختر الشعبة...</option>
-                                                                <option value="الإدارة والحاسبة">الإدارة والحاسبة</option>
-                                                                <option value="الفرع الجنوبي">الفرع الجنوبي</option>
-                                                                <option value="فرع الفرات الأوسط">فرع الفرات الأوسط</option>
-                                                                <option value="الفرع المركزي">الفرع المركزي</option>
-                                                                <option value="الفرع الغربي">الفرع الغربي</option>
-                                                                <option value="متابعة الحوضيات">متابعة الحوضيات</option>
-                                                                <option value="متابعة النقل الأهلي">متابعة النقل الأهلي</option>
-                                                                <option value="وحدة تقييم الأداء">وحدة تقييم الأداء</option>
-                                                            </select>
+                                                            <label className="block text-xs font-bold text-indigo-500 dark:text-indigo-300 mb-2">الجهات المراد التحويل إليها *</label>
+                                                            <div className="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto custom-scrollbar p-2 border border-indigo-200 dark:border-indigo-700 rounded-xl bg-slate-50/50 dark:bg-slate-900/50">
+                                                                {[
+                                                                    'الإدارة والحاسبة',
+                                                                    'الفرع الجنوبي',
+                                                                    'فرع الفرات الأوسط',
+                                                                    'الفرع المركزي',
+                                                                    'الفرع الغربي',
+                                                                    'متابعة الحوضيات',
+                                                                    'متابعة النقل الأهلي',
+                                                                    'وحدة تقييم الأداء'
+                                                                ].map(dept => (
+                                                                    <label key={dept} className="flex items-center gap-2 cursor-pointer text-sm font-bold text-slate-700 dark:text-slate-300">
+                                                                        <input 
+                                                                            type="checkbox" 
+                                                                            checked={targetDepts.includes(dept)}
+                                                                            onChange={(e) => {
+                                                                                if (e.target.checked) setTargetDepts([...targetDepts, dept]);
+                                                                                else setTargetDepts(targetDepts.filter(d => d !== dept));
+                                                                            }}
+                                                                            className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300"
+                                                                        />
+                                                                        {dept}
+                                                                    </label>
+                                                                ))}
+                                                            </div>
                                                         </div>
                                                         <div>
                                                             <label className="block text-xs font-bold text-indigo-500 dark:text-indigo-300 mb-1">توجيه / هامش التحويل (اختياري)</label>

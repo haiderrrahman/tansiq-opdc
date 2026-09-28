@@ -4,8 +4,9 @@ import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import Link from 'next/link';
-import { Globe, Clock, LayoutDashboard } from 'lucide-react';
+import { Globe, Clock, LayoutDashboard, Mail } from 'lucide-react';
 import MailTrackingTab from '../admin/components/MailTrackingTab';
+import BranchMailbox from '@/components/BranchMailbox';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, orderBy, query } from 'firebase/firestore';
 
@@ -98,6 +99,16 @@ function DepartmentFollowupContent() {
                     <div className="mt-4 px-6 py-2 rounded-xl text-sm font-bold opacity-0 group-hover:opacity-100 transition-all duration-300 translate-y-4 group-hover:translate-y-0 text-white bg-indigo-500 shadow-lg shadow-indigo-500/30">دخول للمتابعة</div>
                   </Link>
                 )}
+
+                {canTrackMail && (
+                  <Link href="/departments/department-followup?tab=manager_mail" className="relative overflow-hidden group rounded-3xl p-6 sm:p-8 flex flex-col items-center justify-center text-center cursor-pointer transition-all duration-300 border bg-rose-500/20 border-rose-500/50 hover:-translate-y-2 hover:shadow-xl hover:shadow-rose-500/20">
+                    <div className="mb-4 sm:mb-6 p-4 rounded-2xl transition-transform duration-300 group-hover:scale-110 bg-white/10 dark:bg-slate-800/50">
+                      <Mail className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400"/>
+                    </div>
+                    <h3 className="text-lg sm:text-xl font-black mb-2 text-slate-800 dark:text-white group-hover:text-rose-500 dark:group-hover:text-rose-300 transition-colors">البريد الوارد للمدير</h3>
+                    <div className="mt-4 px-6 py-2 rounded-xl text-sm font-bold opacity-0 group-hover:opacity-100 transition-all duration-300 translate-y-4 group-hover:translate-y-0 text-white bg-rose-500 shadow-lg shadow-rose-500/30">التهميش وإعادة التوجيه</div>
+                  </Link>
+                )}
               
                 {canAccessPage && (
                   <Link href="/departments/department-followup?tab=services" className="relative overflow-hidden group rounded-3xl p-6 sm:p-8 flex flex-col items-center justify-center text-center cursor-pointer transition-all duration-300 border bg-orange-500/20 border-orange-500/50 hover:-translate-y-2 hover:shadow-xl hover:shadow-orange-500/20">
@@ -157,6 +168,18 @@ function DepartmentFollowupContent() {
                 </div>
                 <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60">
                    <MailTrackingTab mail={mail} />
+                </div>
+            </div>
+        )}
+
+        {activeTab === 'manager_mail' && canTrackMail && (
+            <div className="space-y-6 animate-in fade-in duration-300 mt-6">
+                <div className="flex items-center gap-4 mb-6">
+                   <button onClick={() => router.push('/departments/department-followup')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة للوحة القسم</button>
+                   <h2 className="text-xl font-black text-slate-800 dark:text-white">البريد الوارد للمدير</h2>
+                </div>
+                <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60">
+                   <BranchMailbox departmentName="مكتب مدير القسم" theme={theme} />
                 </div>
             </div>
         )}

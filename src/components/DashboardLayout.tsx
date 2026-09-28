@@ -481,6 +481,11 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
            
            <nav className="flex-1 py-6 overflow-y-auto custom-scrollbar flex flex-col px-3 space-y-1.5 z-10 min-w-[16rem]">
               
+              <div className={`mb-6`}>
+                 <div className={`mb-3 px-2 flex items-center gap-2 border-b pb-2 text-rose-700 border-slate-200 dark:text-rose-400 dark:border-slate-800`}><Briefcase className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">الخدمات الشخصية</h3></div>
+                 <NavItem theme={theme} href="/employee-profile" icon={<User className="w-5 h-5 text-rose-500"/>} label="ملف الموظف" active={pathname === '/employee-profile'} />
+              </div>
+
               {/* القائمة الجانبية المحدثة الخاصة باللوجستية */}
               {isLogistics && (
                  <>

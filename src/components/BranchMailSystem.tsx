@@ -521,7 +521,14 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
                 type: 'وارد',
                 attachment: attachment,
                 timestamp: serverTimestamp(),
-                forwardedTo: [],
+                forwardedTo: [
+                    {
+                        department: 'مكتب مدير القسم',
+                        directive: 'يرجى الاطلاع والتهميش',
+                        status: 'قيد الإنجاز',
+                        timestamp: new Date().toISOString()
+                    }
+                ],
                 sourceDepartment: departmentName,
                 isExternal: true, // Incoming mail is inherently external to the central system's flow usually
                 requiresManagerSignature: true // The manager must direct it
