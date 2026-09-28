@@ -20,6 +20,8 @@ import html2canvas from 'html2canvas';
 
 import { QRCodeSVG } from 'qrcode.react';
 import { logActivity } from '@/lib/activityLog';
+import EmployeeSelector from '@/components/employee-file/EmployeeSelector';
+import EmployeeFileViewer from '@/components/employee-file/EmployeeFileViewer';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 const formatDateSafe = (date: any) => { if (!date) return '-'; const d = date.toDate ? date.toDate() : new Date(date); return isNaN(d.getTime()) ? '-' : d.toLocaleString('ar-IQ'); };
@@ -167,6 +169,9 @@ function AdminContent() {
   const [mailAttachment, setMailAttachment] = useState<string | null>(null);
   const [viewMailModal, setViewMailModal] = useState<any>(null);
 
+  const [targetInstEmployees, setTargetInstEmployees] = useState<string[]>([]);
+  const [targetCircEmployees, setTargetCircEmployees] = useState<string[]>([]);
+
   const [dbUserData, setDbUserData] = useState<any>(null);
 
   useEffect(() => {
@@ -275,8 +280,36 @@ function AdminContent() {
       e.preventDefault(); 
       try {
          const form = e.currentTarget;
-         await addDoc(collection(db, 'admin_instructions'), { title: form.elements.namedItem('title').value, details: form.elements.namedItem('details').value, timestamp: serverTimestamp() });
+         const titleValue = form.elements.namedItem('title').value;
+         
+         await addDoc(collection(db, 'admin_instructions'), { 
+             title: titleValue, 
+             details: form.elements.namedItem('details').value, 
+             timestamp: serverTimestamp(),
+             targetEmployeeIds: targetInstEmployees,
+             isGlobal: targetInstEmployees.length === 0,
+             sourceModule: 'شعبة الإدارة والحاسبة',
+             createdBy: user?.uid,
+             createdAt: serverTimestamp()
+         });
+         
+         // Add notifications
+         for (const empId of targetInstEmployees) {
+             await addDoc(collection(db, 'user_notifications'), {
+                 userId: empId,
+                 title: 'تعليمات جديدة',
+                 message: `تم توجيه تعليمات إليك: ${titleValue}`,
+                 type: 'employee_file',
+                 tab: 'instructions_circulars',
+                 sourceModule: 'شعبة الإدارة والحاسبة',
+                 createdBy: user?.uid,
+                 createdAt: serverTimestamp(),
+                 isRead: false
+             });
+         }
+         
          setShowInstForm(false);
+         setTargetInstEmployees([]);
       } catch(err) { globalShowAlert("حدث خطأ، تأكد من صلاحيات الفايربيس", "error"); }
   };
 
@@ -284,8 +317,37 @@ function AdminContent() {
       e.preventDefault(); 
       try {
          const form = e.currentTarget;
-         await addDoc(collection(db, 'admin_circulars'), { title: form.elements.namedItem('title').value, source: form.elements.namedItem('source').value, date: form.elements.namedItem('date').value, timestamp: serverTimestamp() });
+         const titleValue = form.elements.namedItem('title').value;
+         
+         await addDoc(collection(db, 'admin_circulars'), { 
+             title: titleValue, 
+             source: form.elements.namedItem('source').value, 
+             date: form.elements.namedItem('date').value, 
+             timestamp: serverTimestamp(),
+             targetEmployeeIds: targetCircEmployees,
+             isGlobal: targetCircEmployees.length === 0,
+             sourceModule: 'شعبة الإدارة والحاسبة',
+             createdBy: user?.uid,
+             createdAt: serverTimestamp()
+         });
+         
+         // Add notifications
+         for (const empId of targetCircEmployees) {
+             await addDoc(collection(db, 'user_notifications'), {
+                 userId: empId,
+                 title: 'تعميم إداري جديد',
+                 message: `تم توجيه تعميم إليك: ${titleValue}`,
+                 type: 'employee_file',
+                 tab: 'instructions_circulars',
+                 sourceModule: 'شعبة الإدارة والحاسبة',
+                 createdBy: user?.uid,
+                 createdAt: serverTimestamp(),
+                 isRead: false
+             });
+         }
+         
          setShowCircForm(false);
+         setTargetCircEmployees([]);
       } catch(err) { globalShowAlert("حدث خطأ، تأكد من صلاحيات الفايربيس", "error"); }
   };
 
@@ -552,31 +614,9 @@ function AdminContent() {
             {activeTab === 'fingerprint' && (
                 <div className="space-y-6 animate-in fade-in duration-300">
                     <div className="flex items-center gap-3 mb-6">
-                        <Fingerprint className="w-8 h-8 text-violet-600 dark:text-violet-400" />
-                        <h2 className="text-2xl font-black text-slate-800 dark:text-white">
-                            وحدة البصمة
-                        </h2>
-                    </div>
-                    <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-3 sm:gap-6 justify-center">
-                        <HomeCard id="fingerprint_attendance" title="حضور الموظفين" icon={<Users className="w-10 h-10 sm:w-12 sm:h-12 text-violet-400"/>} bg="bg-violet-500/20" borderC="border-violet-500/50" />
-                        <HomeCard id="fingerprint_missions" title="الايفادات" icon={<Plane className="w-10 h-10 sm:w-12 sm:h-12 text-cyan-400"/>} bg="bg-cyan-500/20" borderC="border-cyan-500/50" />
-                        <HomeCard id="fingerprint_leaves" title="الاجازات" icon={<Calendar className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
-                        <HomeCard id="fingerprint_timeoffs" title="الزمنيات" icon={<Clock className="w-10 h-10 sm:w-12 sm:h-12 text-lime-400"/>} bg="bg-lime-500/20" borderC="border-lime-500/50" />
-                        <HomeCard id="fingerprint_overtime" title="الساعات الاضافية" icon={<Clock className="w-10 h-10 sm:w-12 sm:h-12 text-amber-400"/>} bg="bg-amber-500/20" borderC="border-amber-500/50" />
-                        <HomeCard id="fingerprint_duties" title="واجبات العمل" icon={<Briefcase className="w-10 h-10 sm:w-12 sm:h-12 text-indigo-400"/>} bg="bg-indigo-500/20" borderC="border-indigo-500/50" />
-                        <HomeCard id="fingerprint_absences" title="الغيابات" icon={<User className="w-10 h-10 sm:w-12 sm:h-12 text-red-400"/>} bg="bg-red-500/20" borderC="border-red-500/50" />
-                        <HomeCard id="fingerprint_sick_leaves" title="المرضيات" icon={<CheckCircle className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />
-                        <HomeCard id="fingerprint_penalties" title="العقوبات والتشكرات" icon={<FileText className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/20" borderC="border-slate-500/50" />
-                    </div>
-                </div>
-            )}
-
-            {['fingerprint_attendance', 'fingerprint_missions', 'fingerprint_leaves', 'fingerprint_timeoffs', 'fingerprint_overtime', 'fingerprint_duties', 'fingerprint_absences', 'fingerprint_sick_leaves', 'fingerprint_penalties'].includes(activeTab) && (
-                <div className="space-y-6 animate-in fade-in duration-300">
-                    <div className="flex items-center gap-3 mb-6">
                         <Table2 className="w-8 h-8 text-indigo-600 dark:text-indigo-400" />
                         <h2 className="text-2xl font-black text-slate-800 dark:text-white">
-                            جدول بيانات الموظفين
+                            جدول ملاك ومنتسبي وعقود القسم (وحدة البصمة)
                         </h2>
                     </div>
                     <StaffTable canEdit={isAdminRole || isDeptManager} canDelete={isAdminRole || isDeptManager} />
@@ -603,8 +643,22 @@ function AdminContent() {
 
             
 
-            {['instructions_circulars', 'stationery', 'forms', 'committees', 'employee_forwarded_mail', 'courses', 'bonuses_title', 'missions', 'leaves', 'time_offs'].includes(activeTab) && (
+            {['stationery', 'forms', 'committees', 'employee_forwarded_mail', 'courses', 'bonuses_title', 'missions', 'leaves', 'time_offs'].includes(activeTab) && (
                 <BroadcastsComponent departmentName="الإدارة والحاسبة" activeTab={activeTab} isAdmin={true} />
+            )}
+
+            {activeTab === 'instructions_circulars' && (
+                <div className="space-y-6 animate-in fade-in duration-300">
+                    <div className="flex items-center justify-between mb-6">
+                        <div className="flex items-center gap-3">
+                            <BookOpen className="w-8 h-8 text-blue-600 dark:text-blue-400" />
+                            <h2 className="text-2xl font-black text-slate-800 dark:text-white">
+                                التعليمات والتعاميم المركزية
+                            </h2>
+                        </div>
+                    </div>
+                    <EmployeeFileViewer type="instructions_circulars" />
+                </div>
             )}
             
 
@@ -616,14 +670,16 @@ function AdminContent() {
          {showInstForm && (
             <BasicModal title="إضافة تعليمات جديدة" icon={<BookOpen className="w-5 h-5 text-blue-400"/>} onClose={() => setShowInstForm(false)} onSubmit={handleAddInstruction} btnColor="blue">
                <input name="title" required placeholder="عنوان التعليمات" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-               <textarea name="details" required rows={4} placeholder="تفاصيل ونص التعليمات..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none"></textarea>
+               <textarea name="details" required rows={4} placeholder="تفاصيل ونص التعليمات..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none mb-4"></textarea>
+               <EmployeeSelector selectedIds={targetInstEmployees} onChange={setTargetInstEmployees} />
             </BasicModal>
          )}
          {showCircForm && (
             <BasicModal title="إضافة تعميم جديد" icon={<Megaphone className="w-5 h-5 text-amber-400"/>} onClose={() => setShowCircForm(false)} onSubmit={handleAddCircular} btnColor="amber">
                <input name="title" required placeholder="موضوع التعميم" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
                <input name="source" required placeholder="الجهة المصدرة" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-               <input type="date" name="date" required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-500 dark:text-slate-400 focus:outline-none" />
+               <input type="date" name="date" required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-500 dark:text-slate-400 focus:outline-none mb-4" />
+               <EmployeeSelector selectedIds={targetCircEmployees} onChange={setTargetCircEmployees} />
             </BasicModal>
          )}
          {showStatForm && (

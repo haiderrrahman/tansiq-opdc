@@ -127,10 +127,11 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const [broadcastNotifs, setBroadcastNotifs] = useState<any[]>([]);
   const [inquiryNotifs, setInquiryNotifs] = useState<any[]>([]);
   const [banLiftNotifs, setBanLiftNotifs] = useState<any[]>([]);
+  const [userNotifs, setUserNotifs] = useState<any[]>([]);
 
   const notifications = React.useMemo(() => {
-      return [...mailAndScheduleNotifs, ...broadcastNotifs, ...inquiryNotifs, ...banLiftNotifs].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-  }, [mailAndScheduleNotifs, broadcastNotifs, inquiryNotifs, banLiftNotifs]);
+      return [...mailAndScheduleNotifs, ...broadcastNotifs, ...inquiryNotifs, ...banLiftNotifs, ...userNotifs].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+  }, [mailAndScheduleNotifs, broadcastNotifs, inquiryNotifs, banLiftNotifs, userNotifs]);
   const [showInbox, setShowInbox] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [viewMailDetails, setViewMailDetails] = useState<any>(null);
@@ -375,10 +376,28 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             setBanLiftNotifs(banNotifs);
         });
 
+        // Listen for Personal Notifications (Employee File Central Architecture)
+        const qUserNotifs = query(collection(db, 'user_notifications'), where('userId', '==', user.uid), orderBy('createdAt', 'desc'));
+        const unsubUserNotifs = onSnapshot(qUserNotifs, (snap) => {
+            const uNotifs = snap.docs.map(d => {
+                const data = d.data();
+                return {
+                    id: d.id,
+                    type: data.type || 'employee_file',
+                    title: data.title,
+                    message: data.message,
+                    tab: data.tab,
+                    timestamp: data.createdAt?.seconds ? data.createdAt.seconds * 1000 : Date.now()
+                };
+            });
+            setUserNotifs(uNotifs);
+        });
+
         return () => {
             unsubBroadcast();
             unsubInquiries();
             unsubBanLifts();
+            unsubUserNotifs();
         };
     } catch (e) {}
   }, [user]);
