@@ -14,16 +14,14 @@ const PERMISSION_GROUPS = [
     title: 'شعبة الإدارة والحاسبة',
     permissions: [
       { key: 'admin_and_it', label: 'الرئيسية (الإدارة والحاسبة)', shortLabel: 'الرئيسية', indent: 0, icon: <Home className="w-4 h-4" /> },
-      { key: 'admin_archive', label: 'البريد الوارد والصادر (الإدارة)', shortLabel: 'البريد الوارد والصادر', indent: 1, icon: <Archive className="w-4 h-4" /> },
-      { key: 'admin_services_header', label: 'ملف الموظف', shortLabel: 'ملف الموظف', indent: 1, isHeader: true },
-      { key: 'admin_instructions', label: 'التعليمات والتعاميم (الإدارة)', shortLabel: 'التعليمات والتعاميم', indent: 2, icon: <BookOpen className="w-4 h-4" /> },
-      { key: 'admin_forms', label: 'ملء المعلومات (الإدارة)', shortLabel: 'ملء المعلومات', indent: 2, icon: <ClipboardList className="w-4 h-4" /> },
+      { key: 'admin_services', label: 'ملف الموظف', shortLabel: 'ملف الموظف', indent: 1, icon: <Briefcase className="w-4 h-4" /> },
       { key: 'admin_stationery', label: 'احتياجات الشعبة (الإدارة)', shortLabel: 'احتياجات الشعبة', indent: 1, icon: <PenTool className="w-4 h-4" /> },
+      { key: 'admin_archive', label: 'البريد الوارد والصادر (الإدارة)', shortLabel: 'البريد الوارد والصادر', indent: 1, icon: <Archive className="w-4 h-4" /> },
       { key: 'u_fingerprint', label: 'وحدة البصمة', shortLabel: 'وحدة البصمة', indent: 1, icon: <Fingerprint className="w-4 h-4" /> },
       { key: 'u_incoming', label: 'وحدة الوارد', shortLabel: 'وحدة الوارد', indent: 1, icon: <Mail className="w-4 h-4" /> },
       { key: 'u_outgoing', label: 'وحدة الصادر', shortLabel: 'وحدة الصادر', indent: 1, icon: <Send className="w-4 h-4" /> },
-      { key: 'u_archive', label: 'وحدة الارشفة', shortLabel: 'وحدة الارشفة', indent: 1, icon: <Archive className="w-4 h-4" /> },
-      { key: 'u_papers', label: 'وحدة الاوراق', shortLabel: 'وحدة الاوراق', indent: 1, icon: <FileText className="w-4 h-4" /> },
+      { key: 'u_archive', label: 'وحدة الأرشفة', shortLabel: 'وحدة الأرشفة', indent: 1, icon: <Archive className="w-4 h-4" /> },
+      { key: 'u_papers', label: 'وحدة الأوراق', shortLabel: 'وحدة الأوراق', indent: 1, icon: <FileText className="w-4 h-4" /> },
     ]
   },
   {
