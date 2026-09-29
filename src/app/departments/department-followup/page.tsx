@@ -164,19 +164,19 @@ function DepartmentFollowupContent() {
             </div>
         )}
 
-        {!unauthorizedTab && ['committees_emp', 'bonuses_title', 'courses', 'suggestions'].includes(activeTab) && (
+        {canAccessPage && ['committees_emp', 'bonuses_title', 'courses', 'suggestions'].includes(activeTab) && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 mt-6 animate-in fade-in">
                 <CentralEmployeeRecordManager activeTab={activeTab.replace('_emp', '')} onBack={() => router.push('/departments/department-followup?tab=services')} />
             </div>
         )}
 
-        {!unauthorizedTab && ['missions', 'leaves', 'time_offs', 'attendance', 'overtime', 'work_duties', 'absences', 'sick_leaves'].includes(activeTab) && (
+        {canAccessPage && ['missions', 'leaves', 'time_offs', 'attendance', 'overtime', 'work_duties', 'absences', 'sick_leaves'].includes(activeTab) && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 mt-6 animate-in fade-in">
                 <CentralEmployeeRecordManager activeTab={activeTab} onBack={() => router.push('/departments/department-followup?tab=services')} />
             </div>
         )}
 
-        {!unauthorizedTab && activeTab === 'employee_file' && (
+        {canAccessPage && activeTab === 'employee_file' && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 mt-6 animate-in fade-in">
                 <EmployeeProfileTabs employeeId={user?.uid} isAdmin={false} onBack={() => router.push('/departments/department-followup?tab=services')} />
             </div>
