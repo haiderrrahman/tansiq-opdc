@@ -51,8 +51,8 @@ function LogisticsContent() {
   const canViewTab = canView;
   const visibleCards = [
     { id: 'archive', perm: 'archive_merged', title: 'البريد الوارد والصادر', desc: 'إدارة البريد المحول والأرشفة المحلية', icon: <Archive className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>, bg: theme === 'dark' ? 'bg-emerald-500/20' : 'bg-emerald-50', borderC: theme === 'dark' ? 'border-emerald-500/50' : 'border-emerald-200' },
-    { id: 'services', perm: 'logistics_services', title: 'ملف الموظف', desc: 'طلبات، تعاميم، ومعلومات', icon: <Briefcase className="w-8 h-8 sm:w-12 sm:h-12 text-orange-400"/>, bg: theme === 'dark' ? 'bg-orange-500/20' : 'bg-orange-50', borderC: theme === 'dark' ? 'border-orange-500/50' : 'border-orange-200' },
-    { id: 'stationery', perm: 'logistics_stationery', title: 'احتياجات الشعبة', desc: 'قرطاسية وأثاث وحاسبات', icon: <PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>, bg: theme === 'dark' ? 'bg-purple-500/20' : 'bg-purple-50', borderC: theme === 'dark' ? 'border-purple-500/50' : 'border-purple-200' },
+    { id: 'employee_file', perm: 'logistics_services', title: 'ملف الموظف', desc: 'طلبات، تعاميم، ومعلومات', icon: <Briefcase className="w-8 h-8 sm:w-12 sm:h-12 text-orange-400"/>, bg: theme === 'dark' ? 'bg-orange-500/20' : 'bg-orange-50', borderC: theme === 'dark' ? 'border-orange-500/50' : 'border-orange-200' },
+    { id: 'stationery', perm: 'logistics_stationery', title: 'احتياجات القسم', desc: 'قرطاسية وأثاث وحاسبات', icon: <PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>, bg: theme === 'dark' ? 'bg-purple-500/20' : 'bg-purple-50', borderC: theme === 'dark' ? 'border-purple-500/50' : 'border-purple-200' },
   
     
     
@@ -195,7 +195,7 @@ function LogisticsContent() {
 
         {!unauthorizedTab && activeTab === 'employee_file' && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-                <EmployeeProfileTabs employeeId={user?.uid} isAdmin={false} onBack={() => router.push('/departments/logistics?tab=services')} />
+                <EmployeeProfileTabs employeeId={user?.uid} isAdmin={false} />
             </div>
         )}
       </div>

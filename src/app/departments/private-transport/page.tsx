@@ -586,7 +586,7 @@ function PrivateTransportContent() {
 
         {!unauthorizedTab && activeTab === 'employee_file' && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-                <EmployeeProfileTabs employeeId={user?.uid} isAdmin={false} onBack={() => router.push('/departments/private-transport?tab=services')} />
+                <EmployeeProfileTabs employeeId={user?.uid} isAdmin={false} />
             </div>
         )}
       </div>

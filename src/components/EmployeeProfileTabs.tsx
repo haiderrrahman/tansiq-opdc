@@ -30,7 +30,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         { id: 'work_duties', title: 'واجبات العمل', icon: <Briefcase className="w-8 h-8 text-blue-400"/>, bg: 'bg-blue-500/20' },
         { id: 'absences', title: 'الغيابات', icon: <X className="w-8 h-8 text-red-400"/>, bg: 'bg-red-500/20' },
         { id: 'sick_leaves', title: 'المرضيات', icon: <Plus className="w-8 h-8 text-pink-400"/>, bg: 'bg-pink-500/20' },
-        { id: 'suggestions', title: 'اقتراحات الموظف', icon: <Lightbulb className="w-8 h-8 text-yellow-400"/>, bg: 'bg-yellow-500/20' }
+        { id: 'suggestions', title: 'اقتراحات الموظفين (مركزياً)', icon: <Lightbulb className="w-8 h-8 text-yellow-400"/>, bg: 'bg-yellow-500/20' }
     ];
 
     useEffect(() => {

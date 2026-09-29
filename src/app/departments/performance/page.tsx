@@ -103,7 +103,7 @@ function PerformanceContent() {
             <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
               {(canViewTab('performance_archive') || canViewTab('performance_incoming_mail') || canViewTab('performance_outgoing_mail')) && <HomeCard href="/departments/performance?tab=archive" icon={<Archive className="w-10 h-10 text-emerald-400"/>} title="البريد الوارد والصادر" desc="إدارة البريد المحول والأرشفة المحلية" />}
               {(canViewTab('performance_stationery') || canViewTab('performance_forms') || canViewTab('performance_instructions_circulars')) && <HomeCard href="/departments/performance?tab=services" title="ملف الموظف" desc="طلبات، تعاميم، ومعلومات" icon={<Briefcase className="w-10 h-10 text-orange-400"/>} />}
-              {canViewTab('performance_stationery') && <HomeCard href="/departments/performance?tab=stationery" icon={<PenTool className="w-10 h-10 text-purple-400"/>} title="احتياجات الشعبة" desc="قرطاسية وأثاث وحاسبات" />}
+              {canViewTab('performance_stationery') && <HomeCard href="/departments/performance?tab=stationery" icon={<PenTool className="w-10 h-10 text-purple-400"/>} title="احتياجات القسم" desc="قرطاسية وأثاث وحاسبات" />}
             </div>
           </div>
         )}
