@@ -4,7 +4,7 @@
 import React, { useState, Suspense, useRef, useEffect } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { Briefcase, Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Banknote, PieChart, BarChart2, Calendar, Play, Check, UserPlus, DownloadCloud, CheckCircle, Plane, Table2, GraduationCap, Lightbulb } from 'lucide-react';
+import { Briefcase, Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, ArrowLeft, Sparkles, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Banknote, PieChart, BarChart2, Calendar, Play, Check, UserPlus, DownloadCloud, CheckCircle, Plane, Table2, GraduationCap, Lightbulb } from 'lucide-react';
 import { auth, db } from '@/lib/firebase';
 import { signOut, updatePassword, updateProfile } from 'firebase/auth';
 import { doc, onSnapshot, updateDoc, collection, query, orderBy, where, limit } from 'firebase/firestore';
@@ -427,7 +427,6 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const isAdmin = pathname.includes('/departments/admin');
   const isTankers = pathname.includes('/departments/tankers');
   const isHomePage = pathname === '/';
-  const isEmployeeProfile = pathname.includes('/employee-profile');
   
   const currentTab = searchParams.get('tab') || 'home';
   const currentReport = searchParams.get('report') || '';
@@ -483,8 +482,34 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
            <nav className="flex-1 py-6 overflow-y-auto custom-scrollbar flex flex-col px-3 space-y-1.5 z-10 min-w-[16rem]">
               
               <div className={`mb-6`}>
-                 <div className={`mb-3 px-2 flex items-center gap-2 border-b pb-2 text-rose-700 border-slate-200 dark:text-rose-400 dark:border-slate-800`}><Briefcase className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">الخدمات الشخصية</h3></div>
-                 <NavItem theme={theme} href="/employee-profile?tab=home" icon={<User className="w-5 h-5 text-rose-500"/>} label="ملفي الشخصي" active={pathname === '/employee-profile' && (!currentTab || currentTab === 'home')} />
+                 <div className="mb-2 p-3 rounded-2xl bg-gradient-to-r from-rose-500/10 via-cyan-500/10 to-blue-500/10 border-2 border-cyan-500/30 shadow-md">
+                    <div className="flex items-center justify-between mb-2">
+                       <span className="text-[10px] font-black text-cyan-600 dark:text-cyan-400 px-2 py-0.5 rounded-full bg-cyan-500/10">الخدمات الشخصية</span>
+                       <span className="text-[9px] font-bold text-slate-500 dark:text-slate-400">ملف الموظف</span>
+                    </div>
+                    <Link 
+                       href="/employee-profile?tab=home" 
+                       prefetch={true}
+                       className={`flex items-center gap-3 p-2 rounded-xl transition-all duration-200 ${
+                          pathname === '/employee-profile' && (!currentTab || currentTab === 'home')
+                             ? 'bg-gradient-to-r from-cyan-600 to-blue-600 text-white shadow-md shadow-cyan-600/30'
+                             : 'bg-white/80 dark:bg-slate-800/80 hover:bg-cyan-50 dark:hover:bg-slate-700 text-slate-800 dark:text-white'
+                       }`}
+                    >
+                       <div className="h-10 w-10 rounded-xl overflow-hidden border border-cyan-500/40 flex items-center justify-center bg-cyan-500/10 flex-shrink-0">
+                          {displayPhoto ? (
+                             <img src={displayPhoto} className="w-full h-full object-cover" alt="Profile" />
+                          ) : (
+                             <UserCheck className="w-6 h-6 text-cyan-600 dark:text-cyan-400" />
+                          )}
+                       </div>
+                       <div className="flex-1 min-w-0 text-right">
+                          <h4 className="text-xs font-black truncate">ملفي الشخصي</h4>
+                          <p className="text-[10px] opacity-75 truncate">{displayFullName || 'الخدمات والوثائق'}</p>
+                       </div>
+                       <ArrowLeft className="w-4 h-4 opacity-70 flex-shrink-0" />
+                    </Link>
+                 </div>
 
                  {/* القوائم الفرعية للملف الشخصي */}
                  {pathname === '/employee-profile' && (
@@ -806,32 +831,42 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                   <Bell className="w-5 h-5" />
                   {unreadNotifs.length > 0 && <span className="absolute -top-1 -right-1 bg-rose-500 text-white text-[10px] font-black w-5 h-5 flex items-center justify-center rounded-full animate-bounce">{unreadNotifs.length}</span>}
               </button>
-
-              {/* زر ملفي الشخصي البارز في الهيدر */}
+              {/* زر وبادج ملفي الشخصي في الهيدر - سهل ومباشر للدخول بنقرة واحدة */}
               <Link 
-                href="/employee-profile" 
-                className={`flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-2xl border shadow-sm transition-all duration-300 font-black text-xs ${
-                  isEmployeeProfile 
-                    ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white border-amber-400 shadow-md shadow-amber-500/30' 
-                    : 'bg-gradient-to-r from-amber-500/10 via-orange-500/10 to-amber-500/10 border-amber-500/30 hover:border-amber-500/60 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20'
-                }`}
-                title="الانتقال إلى ملفي الشخصي (الخدمات والوثائق)"
+                 href="/employee-profile" 
+                 prefetch={true}
+                 title="الانتقال إلى ملفي الشخصي"
+                 className={`flex items-center gap-2 p-1 pl-2.5 sm:pl-3.5 pr-1 rounded-full border shadow-sm transition-all duration-300 group cursor-pointer ${
+                    pathname === '/employee-profile'
+                       ? 'bg-gradient-to-r from-cyan-600 to-blue-600 text-white border-transparent ring-2 ring-cyan-400/50 shadow-cyan-500/30'
+                       : 'bg-white border-cyan-400/60 hover:border-cyan-500 hover:bg-cyan-50/60 dark:bg-[#0a0f1c]/80 dark:border-cyan-500/40 dark:hover:border-cyan-400 dark:hover:bg-slate-800/80 shadow-cyan-500/10'
+                 }`}
               >
-                <div className={`w-6 h-6 rounded-lg flex items-center justify-center ${isEmployeeProfile ? 'bg-white/20 text-white' : 'bg-amber-500/20 text-amber-600 dark:text-amber-400'}`}>
-                  <Briefcase className="w-3.5 h-3.5" />
-                </div>
-                <span className="whitespace-nowrap">ملفي الشخصي</span>
+                 <div className={`h-8 w-8 sm:h-9 sm:w-9 rounded-full border-2 shadow-sm flex items-center justify-center overflow-hidden flex-shrink-0 transition-transform group-hover:scale-105 ${
+                    pathname === '/employee-profile' ? 'border-white bg-white/20' : 'border-cyan-600 bg-white dark:border-cyan-500 dark:bg-slate-800'
+                 }`}>
+                    {displayPhoto ? <img src={displayPhoto} className="w-full h-full object-cover" alt="Profile" /> : <UserCircle className={`w-full h-full ${pathname === '/employee-profile' ? 'text-white' : 'text-cyan-600 dark:text-cyan-500'}`} />}
+                 </div>
+                 <div className="text-right">
+                     <div className="flex items-center gap-1">
+                        <span className={`text-[9px] font-black px-1.5 py-0.2 rounded-full ${
+                           pathname === '/employee-profile' ? 'bg-white/25 text-white' : 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
+                        }`}>ملفي الشخصي</span>
+                     </div>
+                     <p className={`text-[10px] sm:text-[11px] font-black truncate max-w-[80px] sm:max-w-[120px] ${
+                        pathname === '/employee-profile' ? 'text-white' : 'text-slate-800 dark:text-slate-200'
+                     }`}>{displayFullName}</p>
+                 </div>
               </Link>
 
-              <div onClick={() => setShowProfileModal(true)} className={`flex items-center gap-2 p-1 pl-3 rounded-full border shadow-sm cursor-pointer transition-colors group bg-slate-50 border-slate-200 hover:bg-slate-100 dark:bg-[#0a0f1c]/60 dark:border-slate-600/60 dark:hover:bg-slate-800`}>
-                 <div className={`h-9 w-9 rounded-full border-2 shadow-sm flex items-center justify-center overflow-hidden border-cyan-600 bg-white dark:border-cyan-500 dark:bg-slate-800`}>
-                    {displayPhoto ? <img src={displayPhoto} className="w-full h-full object-cover" alt="Profile" /> : <UserCircle className={`w-full h-full text-cyan-600 dark:text-cyan-500`} />}
-                 </div>
-                 <div className="text-right hidden sm:block">
-                     <p className={`text-[9px] font-bold text-slate-500 dark:text-slate-400`}>مرحباً بك</p>
-                     <p className={`text-[11px] font-black truncate max-w-[100px] text-cyan-700 dark:text-cyan-400`}>{displayFullName}</p>
-                 </div>
-              </div>
+              {/* زر سريع لإعدادات الحساب */}
+              <button 
+                 onClick={() => setShowProfileModal(true)} 
+                 className="p-2 rounded-xl text-slate-400 hover:text-cyan-600 hover:bg-slate-100 dark:hover:text-cyan-400 dark:hover:bg-slate-800 transition-colors hidden sm:flex items-center justify-center"
+                 title="إعدادات الحساب السريعة"
+              >
+                 <Settings className="w-4 h-4" />
+              </button>
            </div>
            
            <div className="flex-1 flex flex-col items-center justify-center gap-0.5">
@@ -848,44 +883,61 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
            </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto p-2 sm:p-4 md:p-6 lg:p-8 w-full relative custom-scrollbar bg-transparent print:p-0 print:overflow-visible print:block pb-24 lg:pb-6">
+        <main className="flex-1 overflow-y-auto p-2 sm:p-4 md:p-6 lg:p-8 pb-24 lg:pb-8 w-full relative custom-scrollbar bg-transparent print:p-0 print:overflow-visible print:block">
            {children}
         </main>
 
-        {/* 📱 شريط التنقل السريع للموبايل (Mobile Quick Bar) 📱 */}
-        <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border-t border-slate-200 dark:border-slate-800 shadow-[0_-8px_25px_rgba(0,0,0,0.12)] px-4 py-2 flex items-center justify-around print:hidden">
+        {/* شريط التنقل السفلي الفخم للهواتف الذكية - يضمن الوصول لملفي الشخصي بلمسة واحدة */}
+        <nav 
+          aria-label="شريط التنقل السريع للهواتف" 
+          className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border-t border-slate-200/80 dark:border-slate-800 shadow-[0_-5px_25px_rgba(0,0,0,0.12)] px-4 py-2 flex items-center justify-around print:hidden"
+        >
+           {/* الرئيسية */}
            <Link 
               href="/" 
-              className={`flex flex-col items-center gap-1 transition-colors ${isHomePage ? 'text-cyan-600 dark:text-cyan-400 font-black' : 'text-slate-500 dark:text-slate-400 font-bold hover:text-cyan-500'}`}
+              prefetch={true}
+              className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl transition-all ${
+                 isHomePage 
+                    ? 'text-cyan-600 dark:text-cyan-400 font-black' 
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white font-bold'
+              }`}
            >
-              <Home className="w-5 h-5" />
+              <div className={`p-1 rounded-lg ${isHomePage ? 'bg-cyan-500/10' : ''}`}>
+                 <Home className="w-5 h-5" />
+              </div>
               <span className="text-[10px]">الرئيسية</span>
            </Link>
 
-           {/* زر ملفي الشخصي في المنتصف بارز وفخم */}
+           {/* الزر المميز لملفي الشخصي في المنتصف مرتفع وبارز */}
            <Link 
               href="/employee-profile" 
-              className="flex flex-col items-center -translate-y-4 group"
+              prefetch={true}
+              className={`relative -top-3 flex flex-col items-center justify-center px-4 py-1.5 rounded-2xl shadow-xl transition-all duration-300 border-2 ${
+                 pathname === '/employee-profile'
+                    ? 'bg-gradient-to-r from-cyan-600 to-blue-600 text-white border-cyan-300 shadow-cyan-500/40 scale-105'
+                    : 'bg-gradient-to-r from-slate-900 via-slate-800 to-cyan-950 text-white border-cyan-500/50 shadow-slate-900/30 dark:from-cyan-600 dark:to-blue-700 hover:scale-105'
+              }`}
            >
-              <div className={`w-14 h-14 rounded-2xl flex items-center justify-center shadow-xl transition-transform group-active:scale-95 border-2 border-white dark:border-slate-900 ${
-                 isEmployeeProfile 
-                    ? 'bg-gradient-to-tr from-amber-500 to-orange-500 text-white shadow-amber-500/40' 
-                    : 'bg-gradient-to-tr from-amber-500 to-orange-500 text-white shadow-amber-500/30'
-              }`}>
-                 <Briefcase className="w-7 h-7" />
+              <div className="h-7 w-7 rounded-full overflow-hidden border border-white/50 flex items-center justify-center bg-white/20 mb-0.5">
+                 {displayPhoto ? (
+                    <img src={displayPhoto} className="w-full h-full object-cover" alt="Profile" />
+                 ) : (
+                    <UserCheck className="w-4 h-4 text-white" />
+                 )}
               </div>
-              <span className="text-[11px] font-black mt-1 text-amber-600 dark:text-amber-400 drop-shadow-sm">ملفي الشخصي</span>
+              <span className="text-[10px] font-black px-1 whitespace-nowrap">ملفي الشخصي</span>
+              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-emerald-400 rounded-full border-2 border-white dark:border-slate-900"></span>
            </Link>
 
+           {/* الإشعارات */}
            <button 
-              type="button"
-              onClick={() => setShowNotifications(true)} 
-              className="flex flex-col items-center gap-1 text-slate-500 dark:text-slate-400 font-bold hover:text-cyan-500 relative transition-colors"
+              onClick={() => setShowNotifications(true)}
+              className="flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white font-bold relative"
            >
-              <div className="relative">
+              <div className="p-1 rounded-lg relative">
                  <Bell className="w-5 h-5" />
                  {unreadNotifs.length > 0 && (
-                    <span className="absolute -top-1 -right-1.5 bg-rose-500 text-white text-[9px] font-black w-4 h-4 rounded-full flex items-center justify-center animate-bounce">
+                    <span className="absolute -top-1 -right-1 bg-rose-500 text-white text-[9px] font-black w-4 h-4 flex items-center justify-center rounded-full">
                        {unreadNotifs.length}
                     </span>
                  )}
@@ -893,26 +945,31 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               <span className="text-[10px]">الإشعارات</span>
            </button>
 
+           {/* الشعب والوحدات أو تسجيل الخروج */}
            {!isHomePage ? (
               <button 
-                 type="button"
-                 onClick={() => setIsMobileMenuOpen(true)} 
-                 className="flex flex-col items-center gap-1 text-slate-500 dark:text-slate-400 font-bold hover:text-cyan-500 transition-colors"
+                 onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+                 className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl font-bold transition-all ${
+                    isMobileMenuOpen ? 'text-cyan-600 dark:text-cyan-400' : 'text-slate-500 dark:text-slate-400'
+                 }`}
               >
-                 <Menu className="w-5 h-5" />
+                 <div className="p-1 rounded-lg">
+                    <Menu className="w-5 h-5" />
+                 </div>
                  <span className="text-[10px]">القائمة</span>
               </button>
            ) : (
               <button 
-                 type="button"
-                 onClick={() => setShowProfileModal(true)} 
-                 className="flex flex-col items-center gap-1 text-slate-500 dark:text-slate-400 font-bold hover:text-cyan-500 transition-colors"
+                 onClick={handleLogout}
+                 className="flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl text-rose-500 font-bold"
               >
-                 <UserCircle className="w-5 h-5" />
-                 <span className="text-[10px]">حسابي</span>
+                 <div className="p-1 rounded-lg">
+                    <LogOut className="w-5 h-5" />
+                 </div>
+                 <span className="text-[10px]">خروج</span>
               </button>
            )}
-        </div>
+        </nav>
       </div>
 
       <AnimatePresence>
@@ -1152,22 +1209,21 @@ function AccountSettingsModal({ user, displayFullName, displayPhoto, onClose, th
            <button onClick={onClose} className={`p-2 rounded-xl transition-colors hover:bg-slate-200 text-slate-500 hover:text-rose-500 dark:hover:bg-slate-800 dark:text-slate-400 dark:hover:text-rose-400`}><X className="h-5 w-5" /></button>
         </div>
         <div className="p-6 space-y-6">
-           {/* زر فتح ملفي الشخصي بالكامل */}
-           <Link
-              href="/employee-profile"
+           <Link 
+              href="/employee-profile" 
               onClick={onClose}
-              className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-400 hover:to-orange-400 text-white font-black text-sm flex items-center justify-between shadow-lg shadow-amber-500/25 transition-all group"
+              className="w-full p-3.5 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-cyan-500/10 to-blue-500/10 hover:from-emerald-500/20 hover:via-cyan-500/20 hover:to-blue-500/20 border-2 border-cyan-500/40 hover:border-cyan-400 flex items-center justify-between group transition-all shadow-sm"
            >
-              <div className="flex items-center gap-2.5">
-                 <div className="p-2 rounded-xl bg-white/20 text-white">
-                    <Briefcase className="w-5 h-5" />
+              <div className="flex items-center gap-3">
+                 <div className="p-2 rounded-xl bg-cyan-500/20 text-cyan-600 dark:text-cyan-400 group-hover:scale-105 transition-transform">
+                    <UserCheck className="w-5 h-5" />
                  </div>
                  <div className="text-right">
-                    <span className="block text-sm font-black">فتح ملفي الشخصي بالكامل</span>
-                    <span className="block text-[10px] font-normal text-amber-100">سجل الخدمات، الوثائق، الإجازات، الاقتراحات</span>
+                    <h5 className="text-sm font-black text-slate-800 dark:text-white group-hover:text-cyan-600 dark:group-hover:text-cyan-400">الانتقال إلى صفحة ملفي الشخصي</h5>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 font-bold">17 خدمة وظيفية، حضور، إجازات، واقتراحات</p>
                  </div>
               </div>
-              <ArrowRight className="w-4 h-4 rotate-180 group-hover:-translate-x-1 transition-transform" />
+              <ArrowLeft className="w-4 h-4 text-cyan-500 group-hover:translate-x-[-3px] transition-transform" />
            </Link>
 
            <div className={`flex flex-col items-center gap-3 border-b pb-6 border-slate-200 dark:border-slate-800`}>
