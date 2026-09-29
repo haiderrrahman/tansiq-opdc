@@ -23,7 +23,7 @@ const tabsConfig: any = {
     'work_duties': { title: 'واجبات العمل', icon: <Briefcase className="w-6 h-6 text-blue-400"/>, bg: 'blue' },
     'absences': { title: 'الغيابات', icon: <X className="w-6 h-6 text-red-400"/>, bg: 'red' },
     'sick_leaves': { title: 'المرضيات', icon: <Plus className="w-6 h-6 text-pink-400"/>, bg: 'pink' },
-    'suggestions': { title: 'اقتراحات الموظف', icon: <Lightbulb className="w-6 h-6 text-yellow-400"/>, bg: 'yellow' }
+    'suggestions': { title: 'اقتراحات الموظفين', icon: <Lightbulb className="w-6 h-6 text-yellow-400"/>, bg: 'yellow' }
 };
 
 export default function CentralEmployeeRecordManager({ activeTab, onBack }: { activeTab: string, onBack?: () => void }) {
@@ -44,17 +44,48 @@ export default function CentralEmployeeRecordManager({ activeTab, onBack }: { ac
             setEmployees(snap.docs.map(d => ({ id: d.id, ...d.data() })));
         });
 
-        // Fetch Central Records for this tab
-        const q = query(
-            collection(db, 'central_employee_records'),
-            where('type', '==', activeTab),
-            orderBy('timestamp', 'desc')
-        );
-        const unsub = onSnapshot(q, (snap) => {
-            setRecords(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-        });
+        if (activeTab === 'suggestions') {
+            const qCentral = query(
+                collection(db, 'central_employee_records'),
+                where('type', '==', 'suggestions')
+            );
+            const qEmp = query(
+                collection(db, 'employee_records'),
+                where('type', '==', 'suggestions')
+            );
+            let centralDocs: any[] = [];
+            let empDocs: any[] = [];
 
-        return () => { unsubEmps(); unsub(); };
+            const updateCombined = () => {
+                const combined = [...empDocs, ...centralDocs];
+                combined.sort((a, b) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0));
+                setRecords(combined);
+            };
+
+            const unsubCentral = onSnapshot(qCentral, (snap) => {
+                centralDocs = snap.docs.map(d => ({ id: d.id, ...d.data(), isCentral: true }));
+                updateCombined();
+            });
+
+            const unsubEmp = onSnapshot(qEmp, (snap) => {
+                empDocs = snap.docs.map(d => ({ id: d.id, ...d.data(), isEmployeeSubmission: true }));
+                updateCombined();
+            });
+
+            return () => { unsubEmps(); unsubCentral(); unsubEmp(); };
+        } else {
+            // Fetch Central Records for this tab
+            const q = query(
+                collection(db, 'central_employee_records'),
+                where('type', '==', activeTab),
+                orderBy('timestamp', 'desc')
+            );
+            const unsub = onSnapshot(q, (snap) => {
+                setRecords(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+            });
+
+            return () => { unsubEmps(); unsub(); };
+        }
     }, [activeTab]);
 
     const handleAddRecord = async (e: React.FormEvent) => {
@@ -87,10 +118,10 @@ export default function CentralEmployeeRecordManager({ activeTab, onBack }: { ac
         }
     };
 
-    const handleDelete = (id: string) => {
-        globalShowConfirm('هل أنت متأكد من حذف هذا السجل؟ سيتم حذفه من ملفات جميع الموظفين المحددين.', async () => {
+    const handleDelete = (id: string, isEmployeeSubmission?: boolean) => {
+        globalShowConfirm('هل أنت متأكد من حذف هذا السجل؟', async () => {
             try {
-                await deleteDoc(doc(db, 'central_employee_records', id));
+                await deleteDoc(doc(db, isEmployeeSubmission ? 'employee_records' : 'central_employee_records', id));
                 globalShowAlert('تم الحذف بنجاح', 'success');
             } catch (error) {
                 globalShowAlert('حدث خطأ أثناء الحذف', 'error');
@@ -135,15 +166,29 @@ export default function CentralEmployeeRecordManager({ activeTab, onBack }: { ac
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {records.map(record => (
                         <div key={record.id} className="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 relative group">
-                            <button onClick={() => handleDelete(record.id)} className="absolute top-4 left-4 p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg opacity-0 group-hover:opacity-100 transition-all">
+                            <button onClick={() => handleDelete(record.id, record.isEmployeeSubmission)} className="absolute top-4 left-4 p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg opacity-0 group-hover:opacity-100 transition-all">
                                 <Trash2 className="w-4 h-4" />
                             </button>
-                            <h4 className="font-black text-slate-800 dark:text-white mb-2 text-lg pr-8">{record.title}</h4>
+                            <div className="flex items-center justify-between mb-2">
+                                <h4 className="font-black text-slate-800 dark:text-white text-lg pr-8">{record.title}</h4>
+                                {record.isEmployeeSubmission && (
+                                    <span className="bg-yellow-500/20 text-yellow-600 dark:text-yellow-400 text-[10px] font-black px-2 py-0.5 rounded-md">
+                                        وارد من الموظف
+                                    </span>
+                                )}
+                            </div>
                             <p className="text-sm text-slate-600 dark:text-slate-400 whitespace-pre-wrap">{record.details}</p>
                             <div className="mt-4 flex flex-col gap-2 border-t border-slate-100 dark:border-slate-700 pt-3">
-                                <div className="text-xs font-bold text-slate-500">
-                                    تم التوزيع على: <span className={`text-${config.bg}-500`}>{record.targetEmployees?.length || 0} موظف</span>
-                                </div>
+                                {record.targetEmployees && (
+                                    <div className="text-xs font-bold text-slate-500">
+                                        تم التوزيع على: <span className={`text-${config.bg}-500`}>{record.targetEmployees?.length || 0} موظف</span>
+                                    </div>
+                                )}
+                                {record.isEmployeeSubmission && (
+                                    <div className="text-xs font-bold text-slate-500">
+                                        صاحب المقترح: <span className="text-yellow-600 dark:text-yellow-400">{record.addedBy || record.employeeName || 'موظف'}</span>
+                                    </div>
+                                )}
                                 <div className="flex items-center justify-between text-xs font-bold text-slate-400">
                                     <span>بواسطة: {record.addedBy}</span>
                                     <span dir="ltr">{record.timestamp ? new Date(record.timestamp.seconds * 1000).toLocaleString('ar-IQ') : ''}</span>

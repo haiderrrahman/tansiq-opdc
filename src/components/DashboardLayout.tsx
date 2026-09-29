@@ -502,7 +502,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                        <NavItem theme={theme} href="/employee-profile?tab=work_duties" icon={<Briefcase className="w-4 h-4 text-blue-400"/>} label="واجبات العمل" active={currentTab === 'work_duties'} />
                        <NavItem theme={theme} href="/employee-profile?tab=absences" icon={<X className="w-4 h-4 text-red-400"/>} label="الغيابات" active={currentTab === 'absences'} />
                        <NavItem theme={theme} href="/employee-profile?tab=sick_leaves" icon={<Plus className="w-4 h-4 text-pink-400"/>} label="المرضيات" active={currentTab === 'sick_leaves'} />
-                       <NavItem theme={theme} href="/employee-profile?tab=suggestions" icon={<Lightbulb className="w-4 h-4 text-yellow-400"/>} label="اقتراحات الموظفين (مركزياً)" active={currentTab === 'suggestions'} />
+                       <NavItem theme={theme} href="/employee-profile?tab=suggestions" icon={<Lightbulb className="w-4 h-4 text-yellow-400"/>} label="اقتراحي" active={currentTab === 'suggestions'} />
+                       <NavItem theme={theme} href="/employee-profile?tab=password_change" icon={<Key className="w-4 h-4 text-amber-400"/>} label="تبديل كلمة المرور" active={currentTab === 'password_change'} />
+                       <NavItem theme={theme} href="/employee-profile?tab=profile_photo" icon={<UserCircle className="w-4 h-4 text-cyan-400"/>} label="تبديل صورة الملف الشخصي" active={currentTab === 'profile_photo'} />
                     </div>
                  )}
               </div>
