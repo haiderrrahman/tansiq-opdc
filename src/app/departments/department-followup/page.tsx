@@ -146,9 +146,6 @@ function DepartmentFollowupContent() {
                     <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6 justify-center items-stretch">
                         <HomeCard href="/departments/department-followup?tab=forms" theme={theme} title="ملء المعلومات" desc="استمارات ونماذج الشعبة" icon={<ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>} />
                         <HomeCard href="/departments/department-followup?tab=instructions_circulars" theme={theme} title="التعليمات والتعاميم" desc="استعراض التعليمات الإدارية" icon={<BookOpen className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400"/>} />
-                        <HomeCard href="/departments/department-followup?tab=committees_emp" theme={theme} title="اللجان" desc="" icon={<Users className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} />
-                        <HomeCard href="/departments/department-followup?tab=courses" theme={theme} title="الدورات" desc="" icon={<GraduationCap className="w-8 h-8 sm:w-12 sm:h-12 text-indigo-400"/>} />
-                        <HomeCard href="/departments/department-followup?tab=bonuses_title" theme={theme} title="العلاوات وتغير عنوان" desc="" icon={<TrendingUp className="w-8 h-8 sm:w-12 sm:h-12 text-pink-400"/>} />
                         <HomeCard href="/departments/department-followup?tab=attendance" theme={theme} title="حضور الموظفين" desc="" icon={<CheckCircle className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>} />
                         <HomeCard href="/departments/department-followup?tab=missions" theme={theme} title="الايفادات" desc="" icon={<Plane className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} />
                         <HomeCard href="/departments/department-followup?tab=leaves" theme={theme} title="الاجازات" desc="" icon={<Calendar className="w-8 h-8 sm:w-12 sm:h-12 text-rose-400"/>} />
@@ -164,7 +161,7 @@ function DepartmentFollowupContent() {
             </div>
         )}
 
-        {canAccessPage && ['committees_emp', 'bonuses_title', 'courses', 'suggestions'].includes(activeTab) && (
+        {canAccessPage && ['suggestions'].includes(activeTab) && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 mt-6 animate-in fade-in">
                 <CentralEmployeeRecordManager activeTab={activeTab.replace('_emp', '')} onBack={() => router.push('/departments/department-followup?tab=services')} />
             </div>

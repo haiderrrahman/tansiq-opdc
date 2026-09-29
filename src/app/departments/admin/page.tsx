@@ -542,12 +542,6 @@ function AdminContent() {
                          {(isDeptManager || canView('admin_stationery')) && (
                             <HomeCard id="stationery" title="احتياجات الشعبة" icon={<PenTool className="w-10 h-10 sm:w-12 sm:h-12 text-purple-400"/>} bg="bg-purple-500/20" borderC="border-purple-500/50" />
                          )}
-                         {/* اللجان - مدخلاتها مركزية من وحدة تقييم الأداء */}
-                         <HomeCard id="committees" title="اللجان" icon={<Users className="w-10 h-10 sm:w-12 sm:h-12 text-amber-400"/>} bg="bg-amber-500/20" borderC="border-amber-500/50" />
-                         {/* الدورات - مدخلاتها مركزية من وحدة تقييم الأداء */}
-                         <HomeCard id="courses" title="الدورات" icon={<GraduationCap className="w-10 h-10 sm:w-12 sm:h-12 text-indigo-400"/>} bg="bg-indigo-500/20" borderC="border-indigo-500/50" />
-                         {/* العلاوات وتغير العنوان - مدخلاتها مركزية من وحدة تقييم الأداء */}
-                         <HomeCard id="bonuses_title" title="العلاوات وتغير عنوان" icon={<TrendingUp className="w-10 h-10 sm:w-12 sm:h-12 text-pink-400"/>} bg="bg-pink-500/20" borderC="border-pink-500/50" />
                          {/* اقتراحات الموظف */}
                          <HomeCard id="suggestions" title="اقتراحات الموظف" icon={<Lightbulb className="w-10 h-10 sm:w-12 sm:h-12 text-yellow-400"/>} bg="bg-yellow-500/20" borderC="border-yellow-500/50" />
                       </div>
@@ -678,7 +672,7 @@ function AdminContent() {
             )}
 
             {/* التبويبات المركزية - مدخلاتها مركزية من شعبة الإدارة ووحدة تقييم الأداء */}
-            {['instructions_circulars', 'forms', 'committees', 'bonuses_title', 'courses', 'suggestions'].includes(activeTab) && (
+            {['instructions_circulars', 'forms', 'suggestions'].includes(activeTab) && (
                 <CentralEmployeeRecordManager activeTab={activeTab} onBack={() => router.push('/departments/admin?tab=home')} />
             )}
 

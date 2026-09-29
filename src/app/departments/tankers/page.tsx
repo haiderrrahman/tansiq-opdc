@@ -137,9 +137,6 @@ function TankersContent() {
                      {canViewTab('tankers_forms') && <HomeCard id="forms" title="ملء المعلومات" desc="استمارات ونماذج الشعبة" icon={<ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />}
                      {canViewTab('tankers_instructions_circulars') && <HomeCard id="instructions_circulars" title="التعليمات والتعاميم" desc="استعراض التعليمات الإدارية" icon={<BookOpen className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />}
                      
-                     <HomeCard id="committees_emp" title="اللجان" desc="" icon={<Users className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-amber-400"/>} bg="bg-amber-500/20" borderC="border-amber-500/50" />
-                     <HomeCard id="courses" title="الدورات" desc="" icon={<GraduationCap className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-indigo-400"/>} bg="bg-indigo-500/20" borderC="border-indigo-500/50" />
-                     <HomeCard id="bonuses_title" title="العلاوات وتغير عنوان" desc="" icon={<TrendingUp className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-pink-400"/>} bg="bg-pink-500/20" borderC="border-pink-500/50" />
                      <HomeCard id="attendance" title="حضور الموظفين" desc="" icon={<CheckCircle className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />
                      <HomeCard id="missions" title="الايفادات" desc="" icon={<Plane className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-cyan-400"/>} bg="bg-cyan-500/20" borderC="border-cyan-500/50" />
                      <HomeCard id="leaves" title="الاجازات" desc="" icon={<Calendar className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
@@ -314,7 +311,7 @@ function TankersContent() {
                <BroadcastsComponent departmentName="شعبة متابعة الحوضيات" activeTab={activeTab} isAdmin={false} />
            </div>
         )}
-        {['committees_emp', 'bonuses_title', 'courses', 'suggestions'].includes(activeTab) && (
+        {['suggestions'].includes(activeTab) && (
             <div className="rounded-[2.5rem] p-6 shadow-xl border bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60 mt-6 animate-in fade-in">
                 <CentralEmployeeRecordManager activeTab={activeTab.replace('_emp', '')} onBack={() => router.push('?tab=home')} />
             </div>

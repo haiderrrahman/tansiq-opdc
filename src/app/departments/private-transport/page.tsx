@@ -260,9 +260,6 @@ function PrivateTransportContent() {
              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6 justify-center items-stretch">
                 {canViewTab('private_transport_forms') && <HomeCard href="/departments/private-transport?tab=forms" theme={theme} title="ملء المعلومات" desc="استمارات ونماذج الشعبة" icon={<ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>} />}
                 {canViewTab('private_transport_instructions_circulars') && <HomeCard href="/departments/private-transport?tab=instructions_circulars" theme={theme} title="التعليمات والتعاميم" desc="استعراض التعليمات الإدارية" icon={<BookOpen className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400"/>} />}
-                <HomeCard href="/departments/private-transport?tab=committees_emp" theme={theme} title="اللجان" desc="" icon={<Users className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} />
-                <HomeCard href="/departments/private-transport?tab=courses" theme={theme} title="الدورات" desc="" icon={<GraduationCap className="w-8 h-8 sm:w-12 sm:h-12 text-indigo-400"/>} />
-                <HomeCard href="/departments/private-transport?tab=bonuses_title" theme={theme} title="العلاوات وتغير عنوان" desc="" icon={<TrendingUp className="w-8 h-8 sm:w-12 sm:h-12 text-pink-400"/>} />
                 <HomeCard href="/departments/private-transport?tab=attendance" theme={theme} title="حضور الموظفين" desc="" icon={<CheckCircle className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>} />
                 <HomeCard href="/departments/private-transport?tab=missions" theme={theme} title="الايفادات" desc="" icon={<Plane className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} />
                 <HomeCard href="/departments/private-transport?tab=leaves" theme={theme} title="الاجازات" desc="" icon={<Calendar className="w-8 h-8 sm:w-12 sm:h-12 text-rose-400"/>} />
@@ -575,7 +572,7 @@ function PrivateTransportContent() {
                 <BranchMailSystem departmentName="شعبة متابعة النقل الأهلي" mode="outgoing" theme={theme} />
             </div>
         )}
-        {!unauthorizedTab && ['committees_emp', 'bonuses_title', 'courses', 'suggestions'].includes(activeTab) && (
+        {!unauthorizedTab && ['suggestions'].includes(activeTab) && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
                 <CentralEmployeeRecordManager activeTab={activeTab.replace('_emp', '')} onBack={() => router.push('/departments/private-transport?tab=services')} />
             </div>

@@ -4,7 +4,7 @@
 import React, { useState, Suspense, useRef, useEffect } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { Briefcase, Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Banknote, PieChart, BarChart2, Calendar, Play, Check, UserPlus, DownloadCloud, CheckCircle, Plane, Table2 } from 'lucide-react';
+import { Briefcase, Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Banknote, PieChart, BarChart2, Calendar, Play, Check, UserPlus, DownloadCloud, CheckCircle, Plane, Table2, GraduationCap } from 'lucide-react';
 import { auth, db } from '@/lib/firebase';
 import { signOut, updatePassword, updateProfile } from 'firebase/auth';
 import { doc, onSnapshot, updateDoc, collection, query, orderBy, where, limit } from 'firebase/firestore';
@@ -648,7 +648,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     {canView('performance_forms') && <NavItem theme={theme} href="/departments/performance?tab=forms" icon={<ClipboardList className="w-5 h-5 text-emerald-400"/>} label="ملء المعلومات" active={currentTab === 'forms'} />}
                     {canView('performance_stationery') && <NavItem theme={theme} href="/departments/performance?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الشعبة" active={currentTab === 'stationery'} />}
                     {canView('performance_employees') && <NavItem theme={theme} href="/departments/performance?tab=employees" icon={<Users className="w-5 h-5"/>} label="إدارة الموظفين" active={currentTab === 'employees'} />}
-                    {canView('performance_committees') && <NavItem theme={theme} href="/departments/performance?tab=committees" icon={<Users className="w-5 h-5"/>} label="الموقف الشهري للجان" active={currentTab === 'committees'} />}
+                    {canView('performance_committees') && <NavItem theme={theme} href="/departments/performance?tab=committees" icon={<Users className="w-5 h-5 text-teal-400"/>} label="الموقف الشهري للجان" active={currentTab === 'committees'} />}
+                     {canView('performance_courses') && <NavItem theme={theme} href="/departments/performance?tab=courses" icon={<GraduationCap className="w-5 h-5 text-indigo-400"/>} label="الدورات" active={currentTab === 'courses'} />}
+                     {canView('performance_bonuses') && <NavItem theme={theme} href="/departments/performance?tab=bonuses_title" icon={<TrendingUp className="w-5 h-5 text-pink-400"/>} label="العلاوات وتغيير عنوان" active={currentTab === 'bonuses_title'} />}
                     {canView('performance_spss_file') && <NavItem theme={theme} href="/departments/performance?tab=spss" icon={<BarChart3 className="w-5 h-5"/>} label="ملف SPSS" active={currentTab === 'spss'} />}
                     {canView('performance_quality') && <NavItem theme={theme} href="/departments/performance?tab=quality" icon={<ClipboardCheck className="w-5 h-5"/>} label="تقييم الأداء والجودة" active={currentTab === 'quality'} />}
                  </>
@@ -688,12 +690,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                      <NavItem theme={theme} href="/departments/admin?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home'} />
                      {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('admin_services') || canView('admin_stationery')) && (
                         <>
-                           {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('admin_services')) && <NavItem theme={theme} href="/departments/admin?tab=services" icon={<Briefcase className="w-5 h-5 text-orange-400"/>} label="ملف الموظف" active={['services', 'instructions_circulars', 'forms', 'committees', 'employee_forwarded_mail', 'courses', 'bonuses_title', 'missions', 'leaves', 'time_offs', 'attendance', 'overtime', 'work_duties', 'absences', 'sick_leaves'].includes(currentTab)} />}
+                           {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('admin_services')) && <NavItem theme={theme} href="/departments/admin?tab=services" icon={<Briefcase className="w-5 h-5 text-orange-400"/>} label="ملف الموظف" active={['services', 'instructions_circulars', 'forms', 'employee_forwarded_mail'].includes(currentTab)} />}
                            {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('admin_stationery')) && <NavItem theme={theme} href="/departments/admin?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الشعبة" active={currentTab === 'stationery'} />}
                         </>
-                     )}
-                     {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('admin_archive') || canView('admin_incoming_mail') || canView('admin_outgoing_mail')) && (
-                        <NavItem theme={theme} href="/departments/admin?tab=archive" icon={<Archive className="w-5 h-5 text-emerald-400"/>} label="البريد الوارد والصادر" active={currentTab === 'archive'} />
                      )}
                      {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('u_fingerprint')) && (
                         <>
@@ -720,10 +719,10 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                         <NavItem theme={theme} href="/departments/admin?tab=outgoing_mail" icon={<Send className="w-5 h-5 text-cyan-400"/>} label="وحدة الصادر" active={currentTab === 'outgoing_mail'} />
                      )}
                      {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('u_archive')) && (
-                        <NavItem theme={theme} href="/departments/admin?tab=archive_unit" icon={<Archive className="w-5 h-5 text-slate-400"/>} label="وحدة الأرشفة" active={currentTab === 'archive_unit'} />
+                        <NavItem theme={theme} href="/departments/admin?tab=archive_unit" icon={<Archive className="w-5 h-5 text-emerald-400"/>} label="وحدة الأرشفة" active={currentTab === 'archive_unit'} />
                      )}
                      {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('u_papers')) && (
-                        <NavItem theme={theme} href="/departments/admin?tab=papers_unit" icon={<FileText className="w-5 h-5 text-slate-400"/>} label="وحدة الأوراق" active={currentTab === 'papers_unit'} />
+                        <NavItem theme={theme} href="/departments/admin?tab=papers_unit" icon={<Radio className="w-5 h-5 text-amber-500"/>} label="وحدة الإبراق" active={currentTab === 'papers_unit'} />
                      )}
 
                  </>

@@ -181,7 +181,7 @@ function LogisticsContent() {
         )}
 
         {/* تبويبات ملف الموظف المركزية */}
-        {!unauthorizedTab && ['committees_emp', 'bonuses_title', 'courses', 'suggestions'].includes(activeTab) && (
+        {!unauthorizedTab && ['suggestions'].includes(activeTab) && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
                 <CentralEmployeeRecordManager activeTab={activeTab.replace('_emp', '')} onBack={() => router.push('/departments/logistics?tab=services')} />
             </div>
