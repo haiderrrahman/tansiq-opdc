@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
-import { Monitor, Truck, FileSignature, Bus, Map, MapPin, Droplets, TrendingUp, ShieldCheck, Layers, Cpu, Target, Info, X, Globe, LayoutDashboard, ArrowLeft, Lock, Network } from 'lucide-react';
+import { Monitor, Truck, FileSignature, Bus, Map, MapPin, Droplets, TrendingUp, ShieldCheck, Layers, Cpu, Target, Info, X, Globe, LayoutDashboard, ArrowLeft, Lock, Network, UserCircle, Briefcase } from 'lucide-react';
 import Link from 'next/link';
 
 export default function MainPortal() {
@@ -28,8 +28,7 @@ export default function MainPortal() {
     }
   }, [user, loading, router]);
 
-  useEffect(() => {
-    
+  useEffect(() => { 
     ['/departments/southern','/departments/central','/departments/middle-euphrates','/departments/western','/departments/fuel-reports','/departments/private-transport'].forEach((href) => {
       try { router.prefetch(href); } catch {}
     });
@@ -50,6 +49,7 @@ export default function MainPortal() {
   const canAccessPerformance = isAdmin || perms['performance_spss'] === 'view' || perms['performance_spss'] === 'edit';
 
   const divisions = [
+    { id: 'employee-profile', name: 'ملفي الشخصي (الخدمات والوثائق)', btnLabel: 'دخول لملفي', icon: <Briefcase className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-amber-600 dark:text-amber-400', iconBg: 'bg-amber-500/20', link: '/employee-profile', show: true },
     { id: 'admin', name: 'شعبة الإدارة والحاسبة', btnLabel: 'دخول للشعبة', icon: <Cpu className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-slate-600 dark:text-slate-300', iconBg: 'bg-slate-500/20', link: '/departments/admin', show: canAccessAdmin },
     { id: 'logistics', name: 'شعبة المتابعة اللوجستية', btnLabel: 'دخول للشعبة', icon: <Layers className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-cyan-600 dark:text-cyan-400', iconBg: 'bg-cyan-500/20', link: '/departments/logistics', show: canAccessLogistics },
     { id: 'private-transport', name: 'شعبة النقل الأهلي', btnLabel: 'دخول للشعبة', icon: <Bus className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-yellow-600 dark:text-yellow-400', iconBg: 'bg-yellow-500/20', link: '/departments/private-transport', show: canAccessPrivateTrans },
@@ -71,11 +71,90 @@ export default function MainPortal() {
     <DashboardLayout>
        {/* تم نقل المؤثرات إلى DashboardLayout لتظهر بكل النظام */}
 
-       <div className="text-center mb-12 space-y-4 animate-in fade-in slide-in-from-bottom-4 duration-500 mt-6 relative z-10">
+       <div className="text-center mb-8 space-y-3 animate-in fade-in slide-in-from-bottom-4 duration-500 mt-4 relative z-10">
           <h2 className={`text-2xl sm:text-4xl font-black tracking-tight drop-shadow-lg transition-colors text-slate-900 dark:text-white`}>وزارة النفط - شركة توزيع المنتجات النفطية</h2>
           <h3 className={`text-lg sm:text-2xl font-black drop-shadow-md transition-colors text-cyan-700 dark:text-cyan-300`}>قسم التنسيق والمتابعة المركزي</h3>
-          <div className={`inline-block mt-3 px-6 sm:px-8 py-2 sm:py-2.5 backdrop-blur-xl border rounded-full shadow-lg transition-colors bg-white/80 border-cyan-300 shadow-[0_0_15px_rgba(6,182,212,0.15)] dark:bg-slate-800/80 dark:border-cyan-500/30 dark:shadow-[0_0_20px_rgba(6,182,212,0.3)]`}>
+          <div className={`inline-block mt-2 px-6 sm:px-8 py-1.5 sm:py-2 backdrop-blur-xl border rounded-full shadow-lg transition-colors bg-white/80 border-cyan-300 shadow-[0_0_15px_rgba(6,182,212,0.15)] dark:bg-slate-800/80 dark:border-cyan-500/30 dark:shadow-[0_0_20px_rgba(6,182,212,0.3)]`}>
              <p className={`text-xs sm:text-base font-extrabold transition-colors text-cyan-700 dark:text-cyan-400`}>اللوحة المركزية لإدارة الشعب والوحدات</p>
+          </div>
+       </div>
+
+       {/* 🌟 بطاقة ملفي الشخصي المميزة في أعلى الصفحة الرئيسية 🌟 */}
+       <div className="max-w-6xl mx-auto mb-8 px-2 sm:px-0 relative z-10 animate-in fade-in slide-in-from-bottom-5 duration-500">
+          <div className="relative overflow-hidden rounded-[2rem] sm:rounded-[2.5rem] border border-amber-500/40 bg-gradient-to-br from-amber-500/10 via-orange-500/5 to-cyan-500/10 backdrop-blur-2xl p-4 sm:p-7 shadow-[0_10px_35px_rgba(245,158,11,0.15)] dark:border-amber-500/30 dark:bg-slate-900/80 dark:shadow-[0_10px_40px_rgba(245,158,11,0.12)]">
+             {/* Glow accents */}
+             <div className="absolute top-0 right-0 -mr-16 -mt-16 w-56 h-56 rounded-full bg-amber-500/15 blur-3xl pointer-events-none"></div>
+             <div className="absolute bottom-0 left-0 -ml-16 -mb-16 w-56 h-56 rounded-full bg-cyan-500/15 blur-3xl pointer-events-none"></div>
+
+             <div className="relative z-10 flex flex-col md:flex-row items-center justify-between gap-5 text-center md:text-right">
+                {/* User avatar and welcoming */}
+                <div className="flex flex-col sm:flex-row items-center gap-4">
+                   <div className="relative">
+                      <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl sm:rounded-3xl border-2 border-amber-400/80 shadow-xl overflow-hidden bg-white dark:bg-slate-800 flex items-center justify-center">
+                         {profile?.photoURL ? (
+                            <img src={profile.photoURL} alt={profile?.name || 'User'} className="w-full h-full object-cover" />
+                         ) : (
+                            <UserCircle className="w-full h-full text-amber-500/80" />
+                         )}
+                      </div>
+                      <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-emerald-500 border-2 border-white dark:border-slate-900 flex items-center justify-center" title="متصل">
+                         <span className="w-2 h-2 rounded-full bg-white animate-pulse"></span>
+                      </span>
+                   </div>
+
+                   <div className="space-y-1">
+                      <div className="flex items-center justify-center sm:justify-start gap-2">
+                         <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300 font-extrabold text-[11px] border border-amber-500/30">
+                            ملفي الشخصي
+                         </span>
+                         <span className="text-xs text-slate-500 dark:text-slate-400 font-bold">
+                            {profile?.department || 'قسم التنسيق والمتابعة المركزي'}
+                         </span>
+                      </div>
+                      <h3 className="text-xl sm:text-2xl font-black text-slate-800 dark:text-white">
+                         {profile?.name || user?.displayName || 'الموظف'}
+                      </h3>
+                      <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 font-bold max-w-xl">
+                         بوابتك الشخصية المباشرة لمتابعة سجلاتك الوظيفية، الإجازات، الزمنيات، الحضور، الإيفادات، وتوجيه المقترحات للإدارة.
+                      </p>
+                   </div>
+                </div>
+
+                {/* Quick CTA button */}
+                <div className="flex flex-col sm:flex-row items-center gap-2.5 w-full md:w-auto">
+                   <Link
+                      href="/employee-profile"
+                      className="w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-400 hover:to-orange-400 text-white font-black text-sm flex items-center justify-center gap-2 shadow-xl shadow-amber-500/30 hover:shadow-amber-500/50 hover:scale-[1.02] active:scale-95 transition-all group"
+                   >
+                      <Briefcase className="w-5 h-5 group-hover:rotate-6 transition-transform" />
+                      <span>الدخول لملفي الشخصي</span>
+                      <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
+                   </Link>
+                </div>
+             </div>
+
+             {/* Quick pills row */}
+             <div className="mt-4 pt-4 border-t border-amber-500/20 flex flex-wrap items-center justify-center md:justify-start gap-2 text-[11px] font-bold">
+                <span className="text-slate-500 dark:text-slate-400 ml-1">الخدمات السريعة:</span>
+                <Link href="/employee-profile?tab=leaves" className="px-2.5 py-1 rounded-xl bg-white/70 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 hover:border-amber-400 text-slate-700 dark:text-slate-300 hover:text-amber-600 transition-colors flex items-center gap-1">
+                   📅 الإجازات
+                </Link>
+                <Link href="/employee-profile?tab=time_offs" className="px-2.5 py-1 rounded-xl bg-white/70 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 hover:border-amber-400 text-slate-700 dark:text-slate-300 hover:text-amber-600 transition-colors flex items-center gap-1">
+                   ⏱️ الزمنيات
+                </Link>
+                <Link href="/employee-profile?tab=attendance" className="px-2.5 py-1 rounded-xl bg-white/70 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 hover:border-amber-400 text-slate-700 dark:text-slate-300 hover:text-amber-600 transition-colors flex items-center gap-1">
+                   ✅ الحضور
+                </Link>
+                <Link href="/employee-profile?tab=overtime" className="px-2.5 py-1 rounded-xl bg-white/70 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 hover:border-amber-400 text-slate-700 dark:text-slate-300 hover:text-amber-600 transition-colors flex items-center gap-1">
+                   ⏳ الساعات الإضافية
+                </Link>
+                <Link href="/employee-profile?tab=suggestions" className="px-2.5 py-1 rounded-xl bg-white/70 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 hover:border-amber-400 text-slate-700 dark:text-slate-300 hover:text-amber-600 transition-colors flex items-center gap-1">
+                   💡 اقتراحي للإدارة
+                </Link>
+                <Link href="/employee-profile?tab=instructions_circulars" className="px-2.5 py-1 rounded-xl bg-white/70 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 hover:border-amber-400 text-slate-700 dark:text-slate-300 hover:text-amber-600 transition-colors flex items-center gap-1">
+                   📖 التعاميم والتعليمات
+                </Link>
+             </div>
           </div>
        </div>
 
