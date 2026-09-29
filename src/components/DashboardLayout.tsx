@@ -128,8 +128,43 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const [inquiryNotifs, setInquiryNotifs] = useState<any[]>([]);
   const [banLiftNotifs, setBanLiftNotifs] = useState<any[]>([]);
 
+  const getNotifTime = (n: any) => {
+      if (!n) return 0;
+      if (typeof n.timestamp === 'number') return n.timestamp;
+      if (n.timestamp?.seconds) return n.timestamp.seconds * 1000;
+      if (n.timestamp instanceof Date) return n.timestamp.getTime();
+      if (typeof n.timestamp === 'string') {
+          const parsed = Date.parse(n.timestamp);
+          if (!isNaN(parsed)) return parsed;
+      }
+      if (typeof n.createdAt === 'number') return n.createdAt;
+      if (n.createdAt?.seconds) return n.createdAt.seconds * 1000;
+      if (n.createdAt instanceof Date) return n.createdAt.getTime();
+      if (typeof n.createdAt === 'string') {
+          const parsed = Date.parse(n.createdAt);
+          if (!isNaN(parsed)) return parsed;
+      }
+      return 0;
+  };
+
+  const formatNotifTime = (ts: any) => {
+      const timeMs = getNotifTime({ timestamp: ts });
+      if (!timeMs) return '';
+      const diff = Date.now() - timeMs;
+      if (diff < 0) return 'اليوم';
+      const minutes = Math.floor(diff / (1000 * 60));
+      const hours = Math.floor(diff / (1000 * 60 * 60));
+      const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+      if (minutes < 1) return 'الآن';
+      if (minutes < 60) return `منذ ${minutes} دقيقة`;
+      if (hours < 24) return `منذ ${hours} ساعة`;
+      if (days === 1) return 'أمس';
+      if (days < 7) return `منذ ${days} أيام`;
+      return new Date(timeMs).toLocaleDateString('ar-IQ', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  };
+
   const notifications = React.useMemo(() => {
-      return [...mailAndScheduleNotifs, ...broadcastNotifs, ...inquiryNotifs, ...banLiftNotifs].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+      return [...mailAndScheduleNotifs, ...broadcastNotifs, ...inquiryNotifs, ...banLiftNotifs].sort((a, b) => getNotifTime(b) - getNotifTime(a));
   }, [mailAndScheduleNotifs, broadcastNotifs, inquiryNotifs, banLiftNotifs]);
   const [showInbox, setShowInbox] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
@@ -153,8 +188,10 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         setHistoryNotifs(prev => {
             const map = new globalThis.Map(prev.map(p => [p.id, p]));
             notifications.forEach(n => map.set(n.id, n));
-            const newHistory = Array.from(map.values()).sort((a: any, b: any) => (b.timestamp || 0) - (a.timestamp || 0)).slice(0, 100);
-            localStorage.setItem('notifsHistory', JSON.stringify(newHistory));
+            const newHistory = Array.from(map.values()).sort((a: any, b: any) => getNotifTime(b) - getNotifTime(a)).slice(0, 100);
+            if (typeof window !== 'undefined') {
+                localStorage.setItem('notifsHistory', JSON.stringify(newHistory));
+            }
             return newHistory;
         });
     }
@@ -180,7 +217,11 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       }
   }, [toastNotif]);
 
-  const displayNotifs = historyNotifs.length > 0 ? historyNotifs : notifications;
+  // ضمان أن أحدث إشعار يكون دائماً في البداية
+  const displayNotifs = React.useMemo(() => {
+      const raw = historyNotifs.length > 0 ? historyNotifs : notifications;
+      return [...raw].sort((a: any, b: any) => getNotifTime(b) - getNotifTime(a));
+  }, [historyNotifs, notifications]);
 
   const markAsRead = (id: string) => {
       setReadNotifs(prev => {
@@ -236,9 +277,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             });
 
             const today = new Date();
-            const dayOfWeek = today.getDay(); // 0 = Sunday, 1 = Monday, 2 = Tuesday, 3 = Wednesday, 4 = Thursday, 5 = Friday, 6 = Saturday
             const dayOfMonth = today.getDate();
-            const currentWeek = Math.ceil(today.getDate() / 7);
 
             const reportBranchesWithPerms = [
                 { dept: 'المتابعة المركزية', perm: 'central_positions' },
@@ -249,29 +288,54 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
             const perms = dbUserData?.permissions || profile?.permissions || {};
 
-            if (dayOfWeek === 3 || dayOfWeek === 4) { // Wednesday or Thursday
+            // 1. المواقف الأسبوعية للشعب الأربعة: أوقاتها أيام 8 و 15 و 22 و 1 بالشهر
+            let weeklyTargetDay: number | null = null;
+            if (dayOfMonth >= 1 && dayOfMonth <= 3) weeklyTargetDay = 1;
+            else if (dayOfMonth >= 8 && dayOfMonth <= 10) weeklyTargetDay = 8;
+            else if (dayOfMonth >= 15 && dayOfMonth <= 17) weeklyTargetDay = 15;
+            else if (dayOfMonth >= 22 && dayOfMonth <= 24) weeklyTargetDay = 22;
+
+            if (weeklyTargetDay !== null) {
+                const targetDay = weeklyTargetDay;
+                const isExactDay = dayOfMonth === targetDay;
+                const scheduleDate = new Date(today.getFullYear(), today.getMonth(), targetDay, 8, 0, 0);
+
                 reportBranchesWithPerms.forEach(({ dept, perm }) => {
                     if (currentRole === 'admin' || perms[perm]) {
                         notifs.push({
-                            id: `weekly_${dept}_${today.getFullYear()}_${today.getMonth()}_${currentWeek}`,
+                            id: `weekly_${dept}_${today.getFullYear()}_${today.getMonth() + 1}_day_${targetDay}`,
                             type: 'weekly',
                             dept: dept,
-                            title: 'تذكير: الموقف الأسبوعي',
-                            message: `حان موعد إعداد وتسليم الموقف الأسبوعي لـ (${dept}). يرجى رفعه لتجنب التأخير.`,
+                            title: isExactDay 
+                                ? `تذكير: الموقف الأسبوعي (يوم ${targetDay} بالشهر)` 
+                                : `متابعة: الموقف الأسبوعي (تاريخ ${targetDay} بالشهر)`,
+                            message: isExactDay
+                                ? `حان موعد إعداد وتسليم الموقف الأسبوعي لـ (${dept}) المحدد بتاريخ ${targetDay} من الشهر. يرجى رفعه لتجنب التأخير.`
+                                : `تذكير بمتابعة إكمال وتسليم الموقف الأسبوعي لـ (${dept}) لتاريخ ${targetDay} من الشهر في حال عدم التسليم.`,
+                            timestamp: scheduleDate.getTime()
                         });
                     }
                 });
             }
 
-            if (dayOfMonth >= 25) { // 25th to end of month
+            // 2. المواقف الشهرية للشعب الأربعة: موعد الإشعار يوم 15 بالشهر
+            if (dayOfMonth >= 15 && dayOfMonth <= 18) {
+                const isExactDay = dayOfMonth === 15;
+                const monthlyDate = new Date(today.getFullYear(), today.getMonth(), 15, 8, 0, 0);
+
                 reportBranchesWithPerms.forEach(({ dept, perm }) => {
                     if (currentRole === 'admin' || perms[perm]) {
                         notifs.push({
-                            id: `monthly_${dept}_${today.getFullYear()}_${today.getMonth()}`,
+                            id: `monthly_${dept}_${today.getFullYear()}_${today.getMonth() + 1}`,
                             type: 'monthly',
                             dept: dept,
-                            title: 'تذكير: الموقف الشهري',
-                            message: `يرجى إكمال الموقف الشهري لـ (${dept}) بأقرب وقت.`,
+                            title: isExactDay 
+                                ? `تذكير: الموقف الشهري (يوم 15 بالشهر)`
+                                : `متابعة: الموقف الشهري (تاريخ 15 بالشهر)`,
+                            message: isExactDay
+                                ? `حان موعد إعداد وتسليم الموقف الشهري لـ (${dept}) المحدد بتاريخ 15 من الشهر. يرجى إكماله ورفعه بأقرب وقت.`
+                                : `تذكير بمتابعة إعداد وتسليم الموقف الشهري لـ (${dept}) لتاريخ 15 من الشهر في حال عدم الرفع.`,
+                            timestamp: monthlyDate.getTime()
                         });
                     }
                 });
@@ -988,8 +1052,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                   }}
                   className="bg-white/95 backdrop-blur-xl dark:bg-slate-900/95 shadow-2xl rounded-3xl p-4 border border-slate-200 dark:border-slate-700 flex items-start gap-4 cursor-pointer hover:scale-[1.02] transition-transform"
                >
-                  <div className={`p-2.5 rounded-full flex-shrink-0 ${toastNotif.type === 'mail' ? 'bg-rose-100 text-rose-500 dark:bg-rose-500/20 dark:text-rose-400' : toastNotif.type === 'weekly' ? 'bg-indigo-100 text-indigo-500 dark:bg-indigo-500/20 dark:text-indigo-400' : toastNotif.type === 'broadcast' ? 'bg-amber-100 text-amber-500 dark:bg-amber-500/20 dark:text-amber-400' : 'bg-emerald-100 text-emerald-500 dark:bg-emerald-500/20 dark:text-emerald-400'}`}>
-                      {toastNotif.type === 'mail' ? <Mail className="w-5 h-5"/> : toastNotif.type === 'weekly' ? <FileText className="w-5 h-5"/> : toastNotif.type === 'broadcast' ? <Megaphone className="w-5 h-5"/> : <Bell className="w-5 h-5"/>}
+                  <div className={`p-2.5 rounded-full flex-shrink-0 ${toastNotif.type === 'mail' ? 'bg-rose-100 text-rose-500 dark:bg-rose-500/20 dark:text-rose-400' : toastNotif.type === 'weekly' ? 'bg-indigo-100 text-indigo-500 dark:bg-indigo-500/20 dark:text-indigo-400' : toastNotif.type === 'monthly' ? 'bg-purple-100 text-purple-500 dark:bg-purple-500/20 dark:text-purple-400' : toastNotif.type === 'broadcast' ? 'bg-amber-100 text-amber-500 dark:bg-amber-500/20 dark:text-amber-400' : 'bg-emerald-100 text-emerald-500 dark:bg-emerald-500/20 dark:text-emerald-400'}`}>
+                      {toastNotif.type === 'mail' ? <Mail className="w-5 h-5"/> : toastNotif.type === 'weekly' || toastNotif.type === 'monthly' ? <FileText className="w-5 h-5"/> : toastNotif.type === 'broadcast' ? <Megaphone className="w-5 h-5"/> : <Bell className="w-5 h-5"/>}
                   </div>
                   <div className="flex-1">
                      <h4 className="font-black text-sm text-slate-800 dark:text-white mb-1">{toastNotif.title}</h4>
@@ -1018,12 +1082,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                          displayNotifs.map((n, idx) => {
                              const isRead = readNotifs.includes(n.id);
                              return (
-                             <div key={idx} onClick={() => { 
+                             <div key={n.id || idx} onClick={() => { 
                                  setShowNotifications(false); 
                                  markAsRead(n.id);
                                  if (n.type === 'mail') setShowInbox(true); 
                                  else if (n.type === 'inquiry') router.push('/departments/central?tab=inquiries');
-                                 else if (n.type === 'weekly' || n.type === 'monthly') router.push(getDeptRoute(n.dept));
+                                 else if (n.type === 'weekly' || n.type === 'monthly') router.push(`${getDeptRoute(n.dept)}?tab=positions`);
                                  else if (n.type === 'broadcast') {
                                      let dest = '/';
                                      if (currentRole === 'admin') dest = '/departments/admin';
@@ -1037,17 +1101,25 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                                      else if (dbUserData?.permissions?.['performance_spss']) dest = '/departments/performance';
                                      router.push(`${dest}?tab=${n.tab}`);
                                  }
-                             }} className={`p-4 rounded-2xl border shadow-sm flex items-start gap-4 transition-all cursor-pointer relative overflow-hidden group ${isRead ? 'opacity-60 bg-slate-50 border-slate-200 dark:bg-slate-800 dark:border-slate-700' : n.type === 'mail' ? 'bg-white border-rose-200/50 hover:bg-rose-50/50 dark:bg-slate-900 dark:border-rose-900/30 dark:hover:bg-slate-800' : n.type === 'weekly' ? 'bg-white border-indigo-200/50 hover:bg-indigo-50/50 dark:bg-slate-900 dark:border-indigo-900/30 dark:hover:bg-slate-800' : n.type === 'broadcast' ? 'bg-white border-amber-200/50 hover:bg-amber-50/50 dark:bg-slate-900 dark:border-amber-900/30 dark:hover:bg-slate-800' : 'bg-white border-emerald-200/50 hover:bg-emerald-50/50 dark:bg-slate-900 dark:border-emerald-900/30 dark:hover:bg-slate-800'}`}>
-                                 {!isRead && <div className={`absolute top-0 right-0 w-1 h-full ${n.type === 'mail' ? 'bg-rose-500' : n.type === 'weekly' ? 'bg-indigo-500' : n.type === 'broadcast' ? 'bg-amber-500' : 'bg-emerald-500'}`}></div>}
-                                 <div className={`p-3 rounded-full flex-shrink-0 z-10 ${n.type === 'mail' ? 'bg-rose-100/50 text-rose-500 dark:bg-rose-500/20 dark:text-rose-400' : n.type === 'weekly' ? 'bg-indigo-100/50 text-indigo-500 dark:bg-indigo-500/20 dark:text-indigo-400' : n.type === 'broadcast' ? 'bg-amber-100/50 text-amber-500 dark:bg-amber-500/20 dark:text-amber-400' : 'bg-emerald-100/50 text-emerald-500 dark:bg-emerald-500/20 dark:text-emerald-400'}`}>
-                                     {n.type === 'mail' ? <Mail className="w-6 h-6"/> : n.type === 'weekly' ? <FileText className="w-6 h-6"/> : n.type === 'broadcast' ? <Megaphone className="w-6 h-6"/> : <BarChart3 className="w-6 h-6"/>}
+                             }} className={`p-4 rounded-2xl border shadow-sm flex items-start gap-4 transition-all cursor-pointer relative overflow-hidden group ${isRead ? 'opacity-60 bg-slate-50 border-slate-200 dark:bg-slate-800 dark:border-slate-700' : n.type === 'mail' ? 'bg-white border-rose-200/50 hover:bg-rose-50/50 dark:bg-slate-900 dark:border-rose-900/30 dark:hover:bg-slate-800' : n.type === 'weekly' ? 'bg-white border-indigo-200/50 hover:bg-indigo-50/50 dark:bg-slate-900 dark:border-indigo-900/30 dark:hover:bg-slate-800' : n.type === 'monthly' ? 'bg-white border-purple-200/50 hover:bg-purple-50/50 dark:bg-slate-900 dark:border-purple-900/30 dark:hover:bg-slate-800' : n.type === 'broadcast' ? 'bg-white border-amber-200/50 hover:bg-amber-50/50 dark:bg-slate-900 dark:border-amber-900/30 dark:hover:bg-slate-800' : 'bg-white border-emerald-200/50 hover:bg-emerald-50/50 dark:bg-slate-900 dark:border-emerald-900/30 dark:hover:bg-slate-800'}`}>
+                                 {!isRead && <div className={`absolute top-0 right-0 w-1 h-full ${n.type === 'mail' ? 'bg-rose-500' : n.type === 'weekly' ? 'bg-indigo-500' : n.type === 'monthly' ? 'bg-purple-500' : n.type === 'broadcast' ? 'bg-amber-500' : 'bg-emerald-500'}`}></div>}
+                                 <div className={`p-3 rounded-full flex-shrink-0 z-10 ${n.type === 'mail' ? 'bg-rose-100/50 text-rose-500 dark:bg-rose-500/20 dark:text-rose-400' : n.type === 'weekly' ? 'bg-indigo-100/50 text-indigo-500 dark:bg-indigo-500/20 dark:text-indigo-400' : n.type === 'monthly' ? 'bg-purple-100/50 text-purple-500 dark:bg-purple-500/20 dark:text-purple-400' : n.type === 'broadcast' ? 'bg-amber-100/50 text-amber-500 dark:bg-amber-500/20 dark:text-amber-400' : 'bg-emerald-100/50 text-emerald-500 dark:bg-emerald-500/20 dark:text-emerald-400'}`}>
+                                     {n.type === 'mail' ? <Mail className="w-6 h-6"/> : n.type === 'weekly' || n.type === 'monthly' ? <FileText className="w-6 h-6"/> : n.type === 'broadcast' ? <Megaphone className="w-6 h-6"/> : <BarChart3 className="w-6 h-6"/>}
                                  </div>
                                  <div className="z-10 flex-1">
-                                     <h4 className={`font-black text-sm mb-1.5 ${n.type === 'mail' ? 'text-rose-700 dark:text-rose-300' : n.type === 'weekly' ? 'text-indigo-700 dark:text-indigo-300' : n.type === 'broadcast' ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-300'}`}>{n.title}</h4>
+                                     <div className="flex items-center justify-between mb-1 gap-2">
+                                         <h4 className={`font-black text-sm ${n.type === 'mail' ? 'text-rose-700 dark:text-rose-300' : n.type === 'weekly' ? 'text-indigo-700 dark:text-indigo-300' : n.type === 'monthly' ? 'text-purple-700 dark:text-purple-300' : n.type === 'broadcast' ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-300'}`}>{n.title}</h4>
+                                         {n.timestamp && (
+                                             <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 flex items-center gap-1 whitespace-nowrap">
+                                                 <Clock className="w-3 h-3 opacity-60" />
+                                                 {formatNotifTime(n.timestamp)}
+                                             </span>
+                                         )}
+                                     </div>
                                      <p className="text-xs font-bold text-slate-600 dark:text-slate-400 leading-relaxed">{n.message}</p>
                                  </div>
                                  <div className="absolute left-4 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                     <ArrowRight className={`w-4 h-4 ${n.type === 'mail' ? 'text-rose-400' : n.type === 'weekly' ? 'text-indigo-400' : n.type === 'broadcast' ? 'text-amber-400' : 'text-emerald-400'}`} />
+                                     <ArrowRight className={`w-4 h-4 ${n.type === 'mail' ? 'text-rose-400' : n.type === 'weekly' ? 'text-indigo-400' : n.type === 'monthly' ? 'text-purple-400' : n.type === 'broadcast' ? 'text-amber-400' : 'text-emerald-400'}`} />
                                  </div>
                              </div>
                              );
