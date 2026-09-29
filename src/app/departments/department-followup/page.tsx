@@ -4,9 +4,11 @@ import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import Link from 'next/link';
-import { Globe, Clock, LayoutDashboard, Mail } from 'lucide-react';
+import { Globe, Clock, LayoutDashboard, Mail, Briefcase, ClipboardList, BookOpen, GraduationCap, TrendingUp, CheckCircle, Plane, Calendar, X, Plus, Lightbulb, Users } from 'lucide-react';
 import MailTrackingTab from '../admin/components/MailTrackingTab';
 import BranchMailbox from '@/components/BranchMailbox';
+import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
+import EmployeeProfileTabs from '@/components/EmployeeProfileTabs';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, orderBy, query } from 'firebase/firestore';
 
@@ -142,20 +144,41 @@ function DepartmentFollowupContent() {
                 </div>
                 <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60">
                     <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6 justify-center items-stretch">
-                        <Link href="/departments/department-followup?tab=forms" className="relative overflow-hidden group rounded-3xl p-6 sm:p-8 flex flex-col items-center justify-center text-center cursor-pointer transition-all duration-300 border bg-emerald-500/20 border-emerald-500/50 hover:-translate-y-2 hover:shadow-xl hover:shadow-emerald-500/20">
-                            <div className="mb-4 sm:mb-6 p-4 rounded-2xl transition-transform duration-300 group-hover:scale-110 bg-white/10 dark:bg-slate-800/50">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400 lucide lucide-clipboard-list"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg>
-                            </div>
-                            <h3 className="text-lg sm:text-xl font-black mb-2 text-slate-800 dark:text-white group-hover:text-emerald-500 dark:group-hover:text-emerald-300 transition-colors">ملء المعلومات</h3>
-                        </Link>
-                        <Link href="/departments/department-followup?tab=instructions_circulars" className="relative overflow-hidden group rounded-3xl p-6 sm:p-8 flex flex-col items-center justify-center text-center cursor-pointer transition-all duration-300 border bg-blue-500/20 border-blue-500/50 hover:-translate-y-2 hover:shadow-xl hover:shadow-blue-500/20">
-                            <div className="mb-4 sm:mb-6 p-4 rounded-2xl transition-transform duration-300 group-hover:scale-110 bg-white/10 dark:bg-slate-800/50">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" className="w-10 h-10 sm:w-12 sm:h-12 text-blue-400 lucide lucide-book-open"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
-                            </div>
-                            <h3 className="text-lg sm:text-xl font-black mb-2 text-slate-800 dark:text-white group-hover:text-blue-500 dark:group-hover:text-blue-300 transition-colors">التعليمات والتعاميم</h3>
-                        </Link>
+                        <HomeCard href="/departments/department-followup?tab=forms" theme={theme} title="ملء المعلومات" desc="استمارات ونماذج الشعبة" icon={<ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>} />
+                        <HomeCard href="/departments/department-followup?tab=instructions_circulars" theme={theme} title="التعليمات والتعاميم" desc="استعراض التعليمات الإدارية" icon={<BookOpen className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400"/>} />
+                        <HomeCard href="/departments/department-followup?tab=committees_emp" theme={theme} title="اللجان" desc="" icon={<Users className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} />
+                        <HomeCard href="/departments/department-followup?tab=courses" theme={theme} title="الدورات" desc="" icon={<GraduationCap className="w-8 h-8 sm:w-12 sm:h-12 text-indigo-400"/>} />
+                        <HomeCard href="/departments/department-followup?tab=bonuses_title" theme={theme} title="العلاوات وتغير عنوان" desc="" icon={<TrendingUp className="w-8 h-8 sm:w-12 sm:h-12 text-pink-400"/>} />
+                        <HomeCard href="/departments/department-followup?tab=attendance" theme={theme} title="حضور الموظفين" desc="" icon={<CheckCircle className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>} />
+                        <HomeCard href="/departments/department-followup?tab=missions" theme={theme} title="الايفادات" desc="" icon={<Plane className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} />
+                        <HomeCard href="/departments/department-followup?tab=leaves" theme={theme} title="الاجازات" desc="" icon={<Calendar className="w-8 h-8 sm:w-12 sm:h-12 text-rose-400"/>} />
+                        <HomeCard href="/departments/department-followup?tab=time_offs" theme={theme} title="الزمنيات" desc="" icon={<Clock className="w-8 h-8 sm:w-12 sm:h-12 text-lime-400"/>} />
+                        <HomeCard href="/departments/department-followup?tab=overtime" theme={theme} title="الساعات الاضافية" desc="" icon={<Clock className="w-8 h-8 sm:w-12 sm:h-12 text-orange-400"/>} />
+                        <HomeCard href="/departments/department-followup?tab=work_duties" theme={theme} title="واجبات العمل" desc="" icon={<Briefcase className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400"/>} />
+                        <HomeCard href="/departments/department-followup?tab=absences" theme={theme} title="الغيابات" desc="" icon={<X className="w-8 h-8 sm:w-12 sm:h-12 text-red-400"/>} />
+                        <HomeCard href="/departments/department-followup?tab=sick_leaves" theme={theme} title="المرضيات" desc="" icon={<Plus className="w-8 h-8 sm:w-12 sm:h-12 text-pink-400"/>} />
+                        <HomeCard href="/departments/department-followup?tab=suggestions" theme={theme} title="اقتراحات الموظف" desc="" icon={<Lightbulb className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>} />
+                        <HomeCard href="/departments/department-followup?tab=employee_file" theme={theme} title="ملف الموظف" desc="ملف شخصي" icon={<Briefcase className="w-8 h-8 sm:w-12 sm:h-12 text-orange-400"/>} />
                     </div>
                 </div>
+            </div>
+        )}
+
+        {!unauthorizedTab && ['committees_emp', 'bonuses_title', 'courses', 'suggestions'].includes(activeTab) && (
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 mt-6 animate-in fade-in">
+                <CentralEmployeeRecordManager activeTab={activeTab.replace('_emp', '')} onBack={() => router.push('/departments/department-followup?tab=services')} />
+            </div>
+        )}
+
+        {!unauthorizedTab && ['missions', 'leaves', 'time_offs', 'attendance', 'overtime', 'work_duties', 'absences', 'sick_leaves'].includes(activeTab) && (
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 mt-6 animate-in fade-in">
+                <CentralEmployeeRecordManager activeTab={activeTab} onBack={() => router.push('/departments/department-followup?tab=services')} />
+            </div>
+        )}
+
+        {!unauthorizedTab && activeTab === 'employee_file' && (
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 mt-6 animate-in fade-in">
+                <EmployeeProfileTabs employeeId={user?.uid} isAdmin={false} onBack={() => router.push('/departments/department-followup?tab=services')} />
             </div>
         )}
 
@@ -187,6 +210,10 @@ function DepartmentFollowupContent() {
       </div>
     </DashboardLayout>
   );
+}
+
+function HomeCard({ href, title, desc, icon, theme }: any) {
+  return <Link href={href} prefetch={true} className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-cyan-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-cyan-500/50`}><div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-cyan-600 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-cyan-400`}>{icon}</div><h3 className={`text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>{title}</h3><p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>{desc}</p></Link>;
 }
 
 

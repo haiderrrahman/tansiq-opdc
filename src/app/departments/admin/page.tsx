@@ -11,7 +11,7 @@ import BroadcastsComponent from '@/components/BroadcastsComponent';
 import { db, storage } from '@/lib/firebase';
 import { collection, addDoc, onSnapshot, query, orderBy, deleteDoc, doc, updateDoc, serverTimestamp, where, arrayUnion } from 'firebase/firestore';
 import { ref, uploadBytes, uploadString, getDownloadURL } from 'firebase/storage';
-import { Briefcase,  Cpu, BookOpen, Megaphone, PenTool, Mail, ClipboardList, Plus, X, Search, Clock, FileText, Trash2, Send, Eye, Download, CheckCircle, QrCode, MessageSquare, User, Fingerprint, Archive, Radio, Table2, Users, GraduationCap, TrendingUp, Plane, Calendar  } from 'lucide-react';
+import { Briefcase, Cpu, BookOpen, Megaphone, PenTool, Mail, ClipboardList, Plus, X, Search, Clock, FileText, Trash2, Send, Eye, Download, CheckCircle, QrCode, MessageSquare, User, Fingerprint, Archive, Radio, Table2, Users, GraduationCap, TrendingUp, Plane, Calendar, Lightbulb } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import StaffTable from '@/components/StaffTable';
@@ -490,46 +490,67 @@ function AdminContent() {
             
             {activeTab === 'home' && (
                <div className="space-y-8 animate-in fade-in duration-300">
+                  {/* وحدات الشعبة */}
                   <div className="mb-8">
                       <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700">وحدات الشعبة</h3>
-                      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-3 sm:gap-6 justify-center">
-                     <HomeCard id="fingerprint" title="وحدة البصمة" icon={<Fingerprint className="w-10 h-10 sm:w-12 sm:h-12 text-violet-400"/>} bg="bg-violet-500/20" borderC="border-violet-500/50" />
-                     {(isDeptManager || canView('admin_incoming_mail') || canView('u_incoming')) ? (
-                        <HomeCard id="incoming_mail" title="وحدة الوارد" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
-                     ) : (
-                        <HomeCard id="unit_buwc9" title="وحدة الوارد" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />
-                     )}
-                     {(isDeptManager || canView('admin_outgoing_mail') || canView('u_outgoing')) ? (
-                        <HomeCard id="outgoing_mail" title="وحدة الصادر" icon={<Send className="w-10 h-10 sm:w-12 sm:h-12 text-cyan-400"/>} bg="bg-cyan-500/20" borderC="border-cyan-500/50" />
-                     ) : (
-                        <HomeCard id="unit_pb05d" title="وحدة الصادر" icon={<Send className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />
-                     )}
-                     <HomeCard id="archive_unit" title="وحدة الأرشفة" icon={<Archive className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />
-                     <HomeCard id="papers_unit" title="وحدة الأوراق" icon={<FileText className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />
+                      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 sm:gap-6 justify-center">
+                         {/* وحدة البصمة */}
+                         <HomeCard id="fingerprint" title="وحدة البصمة" icon={<Fingerprint className="w-10 h-10 sm:w-12 sm:h-12 text-violet-400"/>} bg="bg-violet-500/20" borderC="border-violet-500/50" />
+                         {/* وحدة الوارد - تستقبل من وحدة الإبراق وتحول لمدير القسم */}
+                         {(isDeptManager || canView('admin_incoming_mail') || canView('u_incoming')) ? (
+                            <HomeCard id="incoming_mail" title="وحدة الوارد" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
+                         ) : (
+                            <HomeCard id="incoming_mail" title="وحدة الوارد" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />
+                         )}
+                         {/* وحدة الصادر - يستقبل من الشعب ويحول لمدير القسم للتوقيع ثم الإبراق */}
+                         {(isDeptManager || canView('admin_outgoing_mail') || canView('u_outgoing')) ? (
+                            <HomeCard id="outgoing_mail" title="وحدة الصادر" icon={<Send className="w-10 h-10 sm:w-12 sm:h-12 text-cyan-400"/>} bg="bg-cyan-500/20" borderC="border-cyan-500/50" />
+                         ) : (
+                            <HomeCard id="outgoing_mail" title="وحدة الصادر" icon={<Send className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />
+                         )}
+                         {/* وحدة الأرشفة - تحتوي الوارد والصادر بعد الإنجاز */}
+                         {(isDeptManager || canView('u_archive')) ? (
+                            <HomeCard id="archive_unit" title="وحدة الأرشفة" icon={<Archive className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />
+                         ) : (
+                            <HomeCard id="archive_unit" title="وحدة الأرشفة" icon={<Archive className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />
+                         )}
+                         {/* وحدة الإبراق - مصدر البريد الخارجي الوارد وجهة البريد الصادر الخارجي */}
+                         {(isDeptManager || canView('u_papers')) ? (
+                            <HomeCard id="papers_unit" title="وحدة الإبراق" icon={<Radio className="w-10 h-10 sm:w-12 sm:h-12 text-amber-400"/>} bg="bg-amber-500/20" borderC="border-amber-500/50" />
+                         ) : (
+                            <HomeCard id="papers_unit" title="وحدة الإبراق" icon={<Radio className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />
+                         )}
                       </div>
                   </div>
+
+                  {/* ملف الموظف */}
                   <div>
                       <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700 mt-8">ملف الموظف</h3>
-                      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 sm:gap-3 sm:gap-6 justify-center">
-
-                     
-
-                     {(isDeptManager || canView('admin_incoming_mail')) && ( // using incoming mail permission for forwarded mail as before
-                        <HomeCard id="admin_forwarded_mail" title="البريد المحول للإدارة" icon={<Send className="w-10 h-10 sm:w-12 sm:h-12 text-teal-400"/>} bg="bg-teal-500/20" borderC="border-teal-500/50" />
-                     )}
-                     {(isDeptManager || canView('admin_instructions')) && (
-                        <HomeCard id="instructions_circulars" title="التعليمات والتعاميم المركزية" icon={<BookOpen className="w-10 h-10 sm:w-12 sm:h-12 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />
-                     )}
-                     {(isDeptManager || canView('admin_forms')) && (
-                        <HomeCard id="forms" title="ملء المعلومات والاستمارات" icon={<ClipboardList className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />
-                     )}
-                     <HomeCard id="employee_file" title="ملف الموظف" icon={<Briefcase className="w-10 h-10 sm:w-12 sm:h-12 text-orange-400"/>} bg="bg-orange-500/20" borderC="border-orange-500/50" />
-                     {(isDeptManager || canView('admin_stationery')) && (
-                        <HomeCard id="stationery" title="احتياجات الشعبة" icon={<PenTool className="w-10 h-10 sm:w-12 sm:h-12 text-purple-400"/>} bg="bg-purple-500/20" borderC="border-purple-500/50" />
-                     )}
-
-
-                  </div>
+                      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6 justify-center">
+                         {/* الأيقونات المتوزعة مركزياً من شعبة الإدارة */}
+                         {(isDeptManager || canView('admin_incoming_mail')) && (
+                            <HomeCard id="admin_forwarded_mail" title="البريد المحول للإدارة" icon={<Send className="w-10 h-10 sm:w-12 sm:h-12 text-teal-400"/>} bg="bg-teal-500/20" borderC="border-teal-500/50" />
+                         )}
+                         {(isDeptManager || canView('admin_instructions')) && (
+                            <HomeCard id="instructions_circulars" title="التعليمات والتعاميم المركزية" icon={<BookOpen className="w-10 h-10 sm:w-12 sm:h-12 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />
+                         )}
+                         {(isDeptManager || canView('admin_forms')) && (
+                            <HomeCard id="forms" title="ملء المعلومات والاستمارات" icon={<ClipboardList className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />
+                         )}
+                         {/* ملف الموظف الشخصي */}
+                         <HomeCard id="employee_file" title="ملف الموظف" icon={<Briefcase className="w-10 h-10 sm:w-12 sm:h-12 text-orange-400"/>} bg="bg-orange-500/20" borderC="border-orange-500/50" />
+                         {(isDeptManager || canView('admin_stationery')) && (
+                            <HomeCard id="stationery" title="احتياجات الشعبة" icon={<PenTool className="w-10 h-10 sm:w-12 sm:h-12 text-purple-400"/>} bg="bg-purple-500/20" borderC="border-purple-500/50" />
+                         )}
+                         {/* اللجان - مدخلاتها مركزية من وحدة تقييم الأداء */}
+                         <HomeCard id="committees" title="اللجان" icon={<Users className="w-10 h-10 sm:w-12 sm:h-12 text-amber-400"/>} bg="bg-amber-500/20" borderC="border-amber-500/50" />
+                         {/* الدورات - مدخلاتها مركزية من وحدة تقييم الأداء */}
+                         <HomeCard id="courses" title="الدورات" icon={<GraduationCap className="w-10 h-10 sm:w-12 sm:h-12 text-indigo-400"/>} bg="bg-indigo-500/20" borderC="border-indigo-500/50" />
+                         {/* العلاوات وتغير العنوان - مدخلاتها مركزية من وحدة تقييم الأداء */}
+                         <HomeCard id="bonuses_title" title="العلاوات وتغير عنوان" icon={<TrendingUp className="w-10 h-10 sm:w-12 sm:h-12 text-pink-400"/>} bg="bg-pink-500/20" borderC="border-pink-500/50" />
+                         {/* اقتراحات الموظف */}
+                         <HomeCard id="suggestions" title="اقتراحات الموظف" icon={<Lightbulb className="w-10 h-10 sm:w-12 sm:h-12 text-yellow-400"/>} bg="bg-yellow-500/20" borderC="border-yellow-500/50" />
+                      </div>
                   </div>
                </div>
             )}
@@ -547,7 +568,10 @@ function AdminContent() {
                         <Fingerprint className="w-8 h-8 text-violet-600 dark:text-violet-400" />
                         <h2 className="text-2xl font-black text-slate-800 dark:text-white">وحدة البصمة</h2>
                     </div>
-                    <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-3 sm:gap-6 justify-center">
+                    <p className="text-sm text-slate-500 dark:text-slate-400 font-bold -mt-4 mb-6 bg-violet-500/10 border border-violet-500/20 rounded-xl px-4 py-3">
+                        📋 بيانات البصمة تُدخل مركزياً من جهاز البصمة وتتوزع تلقائياً على ملف كل موظف في الشعبة
+                    </p>
+                    <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6 justify-center">
                         <HomeCard id="attendance" title="حضور الموظفين" icon={<CheckCircle className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />
                         <HomeCard id="missions" title="الايفادات" icon={<Plane className="w-10 h-10 sm:w-12 sm:h-12 text-cyan-400"/>} bg="bg-cyan-500/20" borderC="border-cyan-500/50" />
                         <HomeCard id="leaves" title="الاجازات" icon={<Calendar className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
@@ -591,13 +615,70 @@ function AdminContent() {
                 </div>
             )}
 
-            
+            {/* وحدة الأرشفة — تحتوي الوارد والصادر بعد الإنجاز */}
+            {activeTab === 'archive_unit' && (
+                <div className="space-y-6 animate-in fade-in duration-300">
+                    <div className="flex items-center gap-3 mb-4">
+                        <Archive className="w-8 h-8 text-emerald-600 dark:text-emerald-400" />
+                        <h2 className="text-2xl font-black text-slate-800 dark:text-white">وحدة الأرشفة</h2>
+                    </div>
+                    <p className="text-sm text-slate-500 dark:text-slate-400 font-bold -mt-4 mb-4 bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-4 py-3">
+                        📁 يُؤرشف هنا كل البريد الوارد المنجز (من وحدة الوارد) والبريد الصادر المنجز (من وحدة الصادر)
+                    </p>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div className="bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-emerald-500/30 p-5">
+                            <h4 className="font-black text-emerald-400 mb-4 flex items-center gap-2"><Mail className="w-5 h-5"/> أرشيف البريد الوارد</h4>
+                            <p className="text-sm text-slate-500 dark:text-slate-400">الكتب الواردة المنجزة والمحفوظة</p>
+                            <button onClick={() => router.push('/departments/admin?tab=incoming_mail')} className="mt-4 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold flex items-center gap-2 transition-colors">
+                                <Mail className="w-4 h-4"/> عرض البريد الوارد
+                            </button>
+                        </div>
+                        <div className="bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-cyan-500/30 p-5">
+                            <h4 className="font-black text-cyan-400 mb-4 flex items-center gap-2"><Send className="w-5 h-5"/> أرشيف البريد الصادر</h4>
+                            <p className="text-sm text-slate-500 dark:text-slate-400">الكتب الصادرة المنجزة والمرسلة</p>
+                            <button onClick={() => router.push('/departments/admin?tab=outgoing_mail')} className="mt-4 px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl font-bold flex items-center gap-2 transition-colors">
+                                <Send className="w-4 h-4"/> عرض البريد الصادر
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* وحدة الإبراق — مصدر البريد الخارجي الوارد وجهة الصادر الخارجي */}
+            {activeTab === 'papers_unit' && (
+                <div className="space-y-6 animate-in fade-in duration-300">
+                    <div className="flex items-center gap-3 mb-4">
+                        <Radio className="w-8 h-8 text-amber-500 dark:text-amber-400" />
+                        <h2 className="text-2xl font-black text-slate-800 dark:text-white">وحدة الإبراق</h2>
+                    </div>
+                    <p className="text-sm text-slate-500 dark:text-slate-400 font-bold -mt-4 mb-4 bg-amber-500/10 border border-amber-500/20 rounded-xl px-4 py-3">
+                        📡 وحدة الإبراق هي نقطة استقبال البريد الخارجي وتحوله لوحدة الوارد → مكتب مدير القسم. كذلك تستقبل البريد الصادر الخارجي بعد توقيع مدير القسم.
+                    </p>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div className="bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-amber-500/30 p-5">
+                            <h4 className="font-black text-amber-400 mb-4 flex items-center gap-2"><Mail className="w-5 h-5"/> استقبال البريد الخارجي الوارد</h4>
+                            <p className="text-sm text-slate-500 dark:text-slate-400">الكتب الواردة من خارج القسم عبر وحدة الإبراق</p>
+                            <button onClick={() => router.push('/departments/admin?tab=incoming_mail')} className="mt-4 px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-xl font-bold flex items-center gap-2 transition-colors">
+                                <Mail className="w-4 h-4"/> عرض الوارد
+                            </button>
+                        </div>
+                        <div className="bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-amber-500/30 p-5">
+                            <h4 className="font-black text-amber-400 mb-4 flex items-center gap-2"><Send className="w-5 h-5"/> إرسال البريد الخارجي الصادر</h4>
+                            <p className="text-sm text-slate-500 dark:text-slate-400">الكتب الصادرة لخارج القسم بعد توقيع مدير القسم</p>
+                            <button onClick={() => router.push('/departments/admin?tab=outgoing_mail')} className="mt-4 px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-xl font-bold flex items-center gap-2 transition-colors">
+                                <Send className="w-4 h-4"/> عرض الصادر
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {['stationery'].includes(activeTab) && (
                 <BroadcastsComponent departmentName="الإدارة والحاسبة" activeTab={activeTab} isAdmin={true} />
             )}
 
-            {['instructions_circulars', 'forms'].includes(activeTab) && (
+            {/* التبويبات المركزية - مدخلاتها مركزية من شعبة الإدارة ووحدة تقييم الأداء */}
+            {['instructions_circulars', 'forms', 'committees', 'bonuses_title', 'courses', 'suggestions'].includes(activeTab) && (
                 <CentralEmployeeRecordManager activeTab={activeTab} onBack={() => router.push('/departments/admin?tab=home')} />
             )}
 

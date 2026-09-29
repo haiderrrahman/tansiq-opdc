@@ -5,7 +5,7 @@ import { db } from '@/lib/firebase';
 import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, deleteDoc, doc, where } from 'firebase/firestore';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
-import { BookOpen, ClipboardList, Users, Send, GraduationCap, TrendingUp, Plane, Calendar, Clock, Plus, Trash2, ArrowRight, CheckSquare, ChevronRight, CheckCircle, Briefcase, X } from 'lucide-react';
+import { BookOpen, ClipboardList, Users, Send, GraduationCap, TrendingUp, Plane, Calendar, Clock, Plus, Trash2, ArrowRight, CheckSquare, ChevronRight, CheckCircle, Briefcase, X, Lightbulb } from 'lucide-react';
 import BasicModal from './BasicModal';
 
 const tabsConfig: any = {
@@ -22,7 +22,8 @@ const tabsConfig: any = {
     'overtime': { title: 'الساعات الاضافية', icon: <Clock className="w-6 h-6 text-orange-400"/>, bg: 'orange' },
     'work_duties': { title: 'واجبات العمل', icon: <Briefcase className="w-6 h-6 text-blue-400"/>, bg: 'blue' },
     'absences': { title: 'الغيابات', icon: <X className="w-6 h-6 text-red-400"/>, bg: 'red' },
-    'sick_leaves': { title: 'المرضيات', icon: <Plus className="w-6 h-6 text-pink-400"/>, bg: 'pink' }
+    'sick_leaves': { title: 'المرضيات', icon: <Plus className="w-6 h-6 text-pink-400"/>, bg: 'pink' },
+    'suggestions': { title: 'اقتراحات الموظف', icon: <Lightbulb className="w-6 h-6 text-yellow-400"/>, bg: 'yellow' }
 };
 
 export default function CentralEmployeeRecordManager({ activeTab, onBack }: { activeTab: string, onBack?: () => void }) {

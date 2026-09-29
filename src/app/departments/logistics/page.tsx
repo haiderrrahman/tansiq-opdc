@@ -6,10 +6,12 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import { db } from '@/lib/firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { Briefcase,  Layers, Users, Zap, FileText, Archive, Home, Send, Mail, PenTool, ClipboardList, BookOpen, UserCog, Calculator, ShieldCheck, Cpu, MessageSquare  } from 'lucide-react';
+import { Briefcase,  Layers, Users, Zap, FileText, Archive, Home, Send, Mail, PenTool, ClipboardList, BookOpen, UserCog, Calculator, ShieldCheck, Cpu, MessageSquare, GraduationCap, TrendingUp, CheckCircle, Plane, Calendar, Clock, X, Plus, Lightbulb } from 'lucide-react';
 import Link from 'next/link';
 import BranchMailSystem from '@/components/BranchMailSystem';
 import BroadcastsComponent from '@/components/BroadcastsComponent';
+import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
+import EmployeeProfileTabs from '@/components/EmployeeProfileTabs';
 
 // استدعاء مكونات اللوجستية (تأكد من صحة المسارات لديك)
 import CommitteesTab from './components/CommitteesTab';
@@ -175,6 +177,25 @@ function LogisticsContent() {
         {!unauthorizedTab && ['stationery', 'forms', 'instructions_circulars'].includes(activeTab) && canViewTab(`logistics_${activeTab}`) && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
                 <BroadcastsComponent departmentName="شعبة المتابعة اللوجستية" activeTab={activeTab} isAdmin={false} />
+            </div>
+        )}
+
+        {/* تبويبات ملف الموظف المركزية */}
+        {!unauthorizedTab && ['committees_emp', 'bonuses_title', 'courses', 'suggestions'].includes(activeTab) && (
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+                <CentralEmployeeRecordManager activeTab={activeTab.replace('_emp', '')} onBack={() => router.push('/departments/logistics?tab=services')} />
+            </div>
+        )}
+
+        {!unauthorizedTab && ['missions', 'leaves', 'time_offs', 'attendance', 'overtime', 'work_duties', 'absences', 'sick_leaves'].includes(activeTab) && (
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+                <CentralEmployeeRecordManager activeTab={activeTab} onBack={() => router.push('/departments/logistics?tab=services')} />
+            </div>
+        )}
+
+        {!unauthorizedTab && activeTab === 'employee_file' && (
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+                <EmployeeProfileTabs employeeId={user?.uid} isAdmin={false} onBack={() => router.push('/departments/logistics?tab=services')} />
             </div>
         )}
       </div>
