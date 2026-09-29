@@ -538,7 +538,6 @@ function AdminContent() {
                             <HomeCard id="forms" title="ملء المعلومات والاستمارات" icon={<ClipboardList className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />
                          )}
                          {/* ملف الموظف الشخصي */}
-                         <HomeCard id="employee_file" title="ملف الموظف" icon={<Briefcase className="w-10 h-10 sm:w-12 sm:h-12 text-orange-400"/>} bg="bg-orange-500/20" borderC="border-orange-500/50" />
                          {(isDeptManager || canView('admin_stationery')) && (
                             <HomeCard id="stationery" title="احتياجات القسم" icon={<PenTool className="w-10 h-10 sm:w-12 sm:h-12 text-purple-400"/>} bg="bg-purple-500/20" borderC="border-purple-500/50" />
                          )}
@@ -550,11 +549,7 @@ function AdminContent() {
             )}
 
             
-            {activeTab === 'employee_file' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
-                    <EmployeeProfileTabs employeeId={user.uid} isAdmin={false} onBack={() => router.push('/departments/admin?tab=home')} />
-                </div>
-            )}
+            
 
             {activeTab === 'fingerprint' && (
                 <div className="space-y-6 animate-in fade-in duration-300">

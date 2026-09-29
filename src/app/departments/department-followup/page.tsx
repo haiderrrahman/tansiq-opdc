@@ -221,7 +221,6 @@ function DepartmentFollowupContent() {
                         <HomeCard href="/departments/department-followup?tab=absences" theme={theme} title="الغيابات" desc="" icon={<X className="w-8 h-8 sm:w-12 sm:h-12 text-red-400"/>} />
                         <HomeCard href="/departments/department-followup?tab=sick_leaves" theme={theme} title="المرضيات" desc="" icon={<Plus className="w-8 h-8 sm:w-12 sm:h-12 text-pink-400"/>} />
                         <HomeCard href="/departments/department-followup?tab=suggestions" theme={theme} title="اقتراحات الموظف" desc="" icon={<Lightbulb className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>} />
-                        <HomeCard href="/departments/department-followup?tab=employee_file" theme={theme} title="ملف الموظف" desc="ملف شخصي" icon={<Briefcase className="w-8 h-8 sm:w-12 sm:h-12 text-orange-400"/>} />
                     </div>
                 </div>
             </div>
@@ -239,11 +238,7 @@ function DepartmentFollowupContent() {
             </div>
         )}
 
-        {canAccessPage && activeTab === 'employee_file' && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 mt-6 animate-in fade-in">
-                <EmployeeProfileTabs employeeId={user?.uid} isAdmin={false} />
-            </div>
-        )}
+        
 
 
         {activeTab === 'mail_tracking' && canTrackMail && (

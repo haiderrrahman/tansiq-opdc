@@ -114,7 +114,6 @@ function WesternContent() {
                 <HomeCard href="/departments/western?tab=absences" theme={theme} title="الغيابات" desc="" icon={<X className="w-8 h-8 sm:w-12 sm:h-12 text-red-400"/>} />
                 <HomeCard href="/departments/western?tab=sick_leaves" theme={theme} title="المرضيات" desc="" icon={<Plus className="w-8 h-8 sm:w-12 sm:h-12 text-pink-400"/>} />
                 <HomeCard href="/departments/western?tab=suggestions" theme={theme} title="اقتراحات الموظف" desc="" icon={<Lightbulb className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>} />
-                <HomeCard href="/departments/western?tab=employee_file" theme={theme} title="ملف الموظف" desc="ملف شخصي" icon={<Briefcase className="w-8 h-8 sm:w-12 sm:h-12 text-orange-400"/>} />
              </div>
           </div>
         )}
@@ -169,11 +168,7 @@ function WesternContent() {
             </div>
         )}
 
-        {!unauthorizedTab && activeTab === 'employee_file' && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-                <EmployeeProfileTabs employeeId={user?.uid} isAdmin={false} />
-            </div>
-        )}
+        
 
         {!unauthorizedTab && activeTab === 'incoming_mail' && canViewTab('western_incoming_mail') && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">

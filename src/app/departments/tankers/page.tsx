@@ -146,7 +146,6 @@ function TankersContent() {
                      <HomeCard id="absences" title="الغيابات" desc="" icon={<X className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-red-400"/>} bg="bg-red-500/20" borderC="border-red-500/50" />
                      <HomeCard id="sick_leaves" title="المرضيات" desc="" icon={<Plus className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-pink-400"/>} bg="bg-pink-500/20" borderC="border-pink-500/50" />
                      <HomeCard id="suggestions" title="اقتراحات الموظف" desc="" icon={<Lightbulb className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-yellow-400"/>} bg="bg-yellow-500/20" borderC="border-yellow-500/50" />
-                     <HomeCard id="employee_file" title="ملف الموظف" desc="ملف شخصي" icon={<Briefcase className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-orange-400"/>} bg="bg-orange-500/20" borderC="border-orange-500/50" />
                   </div>
                   </div>
                </div>
@@ -323,11 +322,7 @@ function TankersContent() {
             </div>
         )}
 
-        {activeTab === 'employee_file' && (
-            <div className="rounded-[2.5rem] p-6 shadow-xl border bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60 mt-6 animate-in fade-in">
-                <EmployeeProfileTabs employeeId={user?.uid} isAdmin={false} />
-            </div>
-        )}
+        
         
     </DashboardLayout>
   );
