@@ -36,16 +36,40 @@ export default function GeneratorsTab({ dbUser }: any) {
 
   const handlePrint = () => {
     const reportTitle = `الموقف الشهري للمولدات السكنية - ${genMonthFilter}`;
-    const htmlRows = currentMonthGens.map((g) => `
+    const htmlRows = currentMonthGens.map((g, i) => `
       <tr>
+         <td>${i + 1}</td>
          <td>${printEscape(g.province)}</td>
          <td>${printEscape(g.registeredCount)}</td>
          <td class="font-bold">${printEscape(g.suppliedCount)}</td>
          <td>${printEscape(g.totalCapacityKV)}</td>
          <td>${printEscape(g.allocatedQuantity)}</td>
          <td class="font-bold">${printEscape(g.totalSuppliedActualLiters)}</td>
+         <td>${printEscape(g.registeredGasOilActual)}</td>
+         <td>${printEscape(g.notes)}</td>
       </tr>
     `).join('');
+    
+    // Calculate totals
+    const sumRegistered = currentMonthGens.reduce((acc, g) => acc + (Number(g.registeredCount) || 0), 0);
+    const sumSupplied = currentMonthGens.reduce((acc, g) => acc + (Number(g.suppliedCount) || 0), 0);
+    const sumCapacity = currentMonthGens.reduce((acc, g) => acc + (Number(g.totalCapacityKV) || 0), 0);
+    const sumActualSupplied = currentMonthGens.reduce((acc, g) => acc + (Number(g.totalSuppliedActualLiters) || 0), 0);
+    const sumRegisteredGasOil = currentMonthGens.reduce((acc, g) => acc + (Number(g.registeredGasOilActual) || 0), 0);
+    
+    const totalsRow = currentMonthGens.length > 0 ? `
+      <tr style="background-color: #6b7280; color: white; font-weight: bold;">
+         <td colspan="2">المجموع الكلي</td>
+         <td>${sumRegistered}</td>
+         <td>${sumSupplied}</td>
+         <td>${sumCapacity}</td>
+         <td style="background-color: #4b5563;"></td>
+         <td>${sumActualSupplied}</td>
+         <td>${sumRegisteredGasOil}</td>
+         <td style="background-color: #4b5563;"></td>
+      </tr>
+    ` : '';
+
 
     const html = `<!doctype html>
 <html dir="rtl" lang="ar">
@@ -73,18 +97,25 @@ export default function GeneratorsTab({ dbUser }: any) {
   <table>
     <thead>
       <tr>
-        <th style="width:25%">المحافظة / الفرع</th>
-        <th style="width:15%">المسجلة</th>
-        <th style="width:15%">المجهزة</th>
-        <th style="width:15%">القدرة الكلية KV</th>
-        <th style="width:15%">المخصصة (لتر)</th>
-        <th style="width:15%">المجهزة فعلياً (لتر)</th>
+        <th style="width:5%">ت</th>
+        <th style="width:15%">الفروع</th>
+        <th style="width:10%">عدد المولدات المسجلة</th>
+        <th style="width:10%">عدد المولدات المجهزة</th>
+        <th style="width:10%">القدرة الكلية للمولدات KV</th>
+        <th style="width:10%">الكمية المخصصة باللتر</th>
+        <th style="width:12%">الكمية الكلية المجهزة الفعلي / لتر</th>
+        <th style="width:13%">كمية زيت الغاز المسجل الفعلي</th>
+        <th style="width:15%">الملاحظات</th>
       </tr>
     </thead>
     <tbody>
       ${htmlRows.length ? htmlRows : '<tr><td colspan="6">لا توجد إحصائيات لهذا الشهر</td></tr>'}
     </tbody>
+    ${totalsRow}
   </table>
+  <div style="text-align: center; margin-top: 15px; font-weight: bold; font-size: 14px;">
+    علماً ان تسجيل المولدات الجديدة مستمر
+  </div>
   <script>
     (function(){
       var done = false;
@@ -119,29 +150,47 @@ export default function GeneratorsTab({ dbUser }: any) {
       <div className="overflow-x-auto custom-scrollbar bg-white/80 dark:bg-[#0a0f1c]/80 rounded-[2rem] border border-slate-300/60 dark:border-slate-600/60 shadow-2xl">
          <table className="w-full text-center text-sm min-w-[1000px]">
             <thead><tr className="bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400">
-               <th className="p-3 border border-slate-200 dark:border-slate-700">المحافظة / الفرع</th>
-               <th className="p-3 border border-slate-200 dark:border-slate-700">المسجلة</th>
-               <th className="p-3 border border-slate-200 dark:border-slate-700">المجهزة</th>
-               <th className="p-3 border border-slate-200 dark:border-slate-700">القدرة الكلية KV</th>
-               <th className="p-3 border border-slate-200 dark:border-slate-700">المخصصة (لتر)</th>
-               <th className="p-3 border border-slate-200 dark:border-slate-700">المجهزة فعلياً (لتر)</th>
+               <th className="p-3 border border-slate-200 dark:border-slate-700">ت</th>
+               <th className="p-3 border border-slate-200 dark:border-slate-700">الفروع</th>
+               <th className="p-3 border border-slate-200 dark:border-slate-700">عدد المولدات المسجلة</th>
+               <th className="p-3 border border-slate-200 dark:border-slate-700">عدد المولدات المجهزة</th>
+               <th className="p-3 border border-slate-200 dark:border-slate-700">القدرة الكلية للمولدات KV</th>
+               <th className="p-3 border border-slate-200 dark:border-slate-700">الكمية المخصصة باللتر</th>
+               <th className="p-3 border border-slate-200 dark:border-slate-700">الكمية الكلية المجهزة الفعلي / لتر</th>
+               <th className="p-3 border border-slate-200 dark:border-slate-700">كمية زيت الغاز المسجل الفعلي</th>
+               <th className="p-3 border border-slate-200 dark:border-slate-700">الملاحظات</th>
                <th className="p-3 border border-slate-200 dark:border-slate-700">إدارة</th>
             </tr></thead>
             <tbody className="font-bold text-slate-300 divide-y divide-slate-700/50">
-               {currentMonthGens.length === 0 ? <tr><td colSpan={7} className="p-10 text-center text-slate-500">لا توجد إحصائيات لهذا الشهر.</td></tr> : currentMonthGens.map((g, i) => (
+               {currentMonthGens.length === 0 ? <tr><td colSpan={10} className="p-10 text-center text-slate-500">لا توجد إحصائيات لهذا الشهر.</td></tr> : currentMonthGens.map((g, i) => (
                   <tr key={g.id} className="hover:bg-white/50 dark:bg-slate-900/50">
-                     <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 text-slate-800 dark:text-white">{g.province}</td>
-                     <td className="p-3 border border-slate-200/50 dark:border-slate-700/50">{g.registeredCount}</td>
-                     <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 text-cyan-300">{g.suppliedCount}</td>
-                     <td className="p-3 border border-slate-200/50 dark:border-slate-700/50">{g.totalCapacityKV}</td>
-                     <td className="p-3 border border-slate-200/50 dark:border-slate-700/50">{g.allocatedQuantity}</td>
-                     <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 text-amber-300">{g.totalSuppliedActualLiters}</td>
+                     <td className="p-3 border border-slate-200/50 dark:border-slate-700/50">{i + 1}</td>
+                     <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 text-slate-800 dark:text-white whitespace-nowrap">{g.province}</td>
+                     <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 font-bold">{g.registeredCount}</td>
+                     <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 text-cyan-500 dark:text-cyan-300 font-bold">{g.suppliedCount}</td>
+                     <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 font-bold">{g.totalCapacityKV}</td>
+                     <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 font-bold">{g.allocatedQuantity}</td>
+                     <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 text-amber-600 dark:text-amber-300 font-bold">{g.totalSuppliedActualLiters}</td>
+                     <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 text-emerald-600 dark:text-emerald-400 font-bold">{g.registeredGasOilActual}</td>
+                     <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 text-xs">{g.notes || '-'}</td>
                      <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 flex justify-center gap-2">
                          {canEditGens && <button onClick={() => { setEditingItem(g); setShowGenForm(true); }} className="p-1.5 bg-sky-500/20 text-sky-400 rounded hover:bg-sky-500 hover:text-slate-800 dark:text-white"><Edit className="w-4 h-4"/></button>}
                          {canEditGens && <button onClick={() => handleDelete(g.id)} className="p-1.5 bg-rose-500/20 text-rose-400 rounded hover:bg-rose-500 hover:text-white"><Trash2 className="w-4 h-4"/></button>}
                      </td>
                   </tr>
                ))}
+               {currentMonthGens.length > 0 && (
+                  <tr className="bg-slate-100 dark:bg-slate-800 font-black text-slate-900 dark:text-white border-t-2 border-slate-300 dark:border-slate-600">
+                     <td colSpan={2} className="p-3 border border-slate-200/50 dark:border-slate-700/50">المجموع الكلي</td>
+                     <td className="p-3 border border-slate-200/50 dark:border-slate-700/50">{currentMonthGens.reduce((acc, g) => acc + (Number(g.registeredCount) || 0), 0)}</td>
+                     <td className="p-3 border border-slate-200/50 dark:border-slate-700/50">{currentMonthGens.reduce((acc, g) => acc + (Number(g.suppliedCount) || 0), 0)}</td>
+                     <td className="p-3 border border-slate-200/50 dark:border-slate-700/50">{currentMonthGens.reduce((acc, g) => acc + (Number(g.totalCapacityKV) || 0), 0)}</td>
+                     <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 bg-slate-200 dark:bg-slate-700"></td>
+                     <td className="p-3 border border-slate-200/50 dark:border-slate-700/50">{currentMonthGens.reduce((acc, g) => acc + (Number(g.totalSuppliedActualLiters) || 0), 0)}</td>
+                     <td className="p-3 border border-slate-200/50 dark:border-slate-700/50">{currentMonthGens.reduce((acc, g) => acc + (Number(g.registeredGasOilActual) || 0), 0)}</td>
+                     <td colSpan={2} className="p-3 border border-slate-200/50 dark:border-slate-700/50 bg-slate-200 dark:bg-slate-700"></td>
+                  </tr>
+               )}
             </tbody>
          </table>
       </div>
@@ -150,7 +199,7 @@ export default function GeneratorsTab({ dbUser }: any) {
          {showGenForm && (
             <BasicModal title="إحصائية المولدات السكنية" icon={<Zap/>} color="emerald" onClose={() => setShowGenForm(false)} onSubmit={async (e:any) => {
                e.preventDefault(); const form = e.target;
-               const payload = { province: form.province.value, month: genMonthFilter, registeredCount: form.registeredCount.value, suppliedCount: form.suppliedCount.value, totalCapacityKV: form.totalCapacityKV.value, allocatedQuantity: form.allocatedQuantity.value, totalSuppliedActualLiters: form.totalSuppliedActualLiters.value, registeredGasOilActual: form.registeredGasOilActual.value, timestamp: serverTimestamp() };
+               const payload = { province: form.province.value, month: genMonthFilter, registeredCount: form.registeredCount.value, suppliedCount: form.suppliedCount.value, totalCapacityKV: form.totalCapacityKV.value, allocatedQuantity: form.allocatedQuantity.value, totalSuppliedActualLiters: form.totalSuppliedActualLiters.value, registeredGasOilActual: form.registeredGasOilActual.value, notes: form.notes?.value || '', timestamp: serverTimestamp() };
                if(editingItem) await updateDoc(doc(db, 'generator_reports', editingItem.id), payload); else await addDoc(collection(db, 'generator_reports'), payload);
                setShowGenForm(false);
             }}>
@@ -162,7 +211,8 @@ export default function GeneratorsTab({ dbUser }: any) {
                   <div><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">القدرة الكلية KV</label><input type="number" name="totalCapacityKV" required defaultValue={editingItem?.totalCapacityKV||''} className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-emerald-500" /></div>
                   <div><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">المخصصة (لتر)</label><input type="number" name="allocatedQuantity" required defaultValue={editingItem?.allocatedQuantity||'20'} className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-emerald-500" /></div>
                   <div className="sm:col-span-2"><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">المجهزة الفعلي (لتر)</label><input type="number" name="totalSuppliedActualLiters" required defaultValue={editingItem?.totalSuppliedActualLiters||''} className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-emerald-500" /></div>
-                  <div className="sm:col-span-2"><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">المسجل الفعلي</label><input type="number" name="registeredGasOilActual" required defaultValue={editingItem?.registeredGasOilActual||''} className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-emerald-500" /></div>
+                  <div><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">المسجل الفعلي</label><input type="number" name="registeredGasOilActual" required defaultValue={editingItem?.registeredGasOilActual||''} className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-emerald-500" /></div>
+                  <div className="sm:col-span-2"><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">الملاحظات</label><textarea name="notes" defaultValue={editingItem?.notes||''} className="w-full h-24 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-4 text-slate-800 dark:text-white font-bold outline-none focus:border-emerald-500 custom-scrollbar resize-none" placeholder="اكتب ملاحظات إن وجدت..."></textarea></div>
                </div>
             </BasicModal>
          )}
