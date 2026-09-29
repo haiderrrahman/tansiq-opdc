@@ -53,7 +53,6 @@ export default function MainPortal() {
   const canAccessPerformance = isAdmin || perms['performance_spss'] === 'view' || perms['performance_spss'] === 'edit';
 
   const divisions = [
-    { id: 'employee-profile', name: 'ملفي الشخصي والخدمات الوظيفية', btnLabel: 'دخول لملفي الشخصي', icon: <UserCheck className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-cyan-600 dark:text-cyan-400', iconBg: 'bg-cyan-500/20', link: '/employee-profile', show: true, highlight: true },
     { id: 'admin', name: 'شعبة الإدارة والحاسبة', btnLabel: 'دخول للشعبة', icon: <Cpu className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-slate-600 dark:text-slate-300', iconBg: 'bg-slate-500/20', link: '/departments/admin', show: canAccessAdmin },
     { id: 'logistics', name: 'شعبة المتابعة اللوجستية', btnLabel: 'دخول للشعبة', icon: <Layers className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-cyan-600 dark:text-cyan-400', iconBg: 'bg-cyan-500/20', link: '/departments/logistics', show: canAccessLogistics },
     { id: 'private-transport', name: 'شعبة النقل الأهلي', btnLabel: 'دخول للشعبة', icon: <Bus className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-yellow-600 dark:text-yellow-400', iconBg: 'bg-yellow-500/20', link: '/departments/private-transport', show: canAccessPrivateTrans },
@@ -136,11 +135,6 @@ export default function MainPortal() {
              const cardContent = (
                 <>
                   <div className={`absolute inset-0 opacity-0 group-hover:opacity-20 transition-opacity duration-500 ${div.iconBg.replace('/20', '')}`}></div>
-                  {div.highlight && (
-                     <div className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 text-[9px] font-black border border-cyan-500/30 z-20">
-                        الخدمات الشخصية
-                     </div>
-                  )}
                   <div className="relative z-10 flex flex-col items-center justify-center text-center space-y-2 sm:space-y-4 h-full">
                      <div className={`p-3 sm:p-4 rounded-2xl border shadow-xl group-hover:scale-110 transition-transform duration-300 ${div.iconColor} bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700`}>{div.icon}</div>
                      <h3 className={`text-[11px] sm:text-base font-black leading-snug drop-shadow-md transition-colors text-slate-800 dark:text-white`}>{div.name}</h3>
@@ -157,7 +151,7 @@ export default function MainPortal() {
                 </>
              );
 
-             const commonClasses = `group relative backdrop-blur-xl p-3 sm:p-6 rounded-[1.5rem] sm:rounded-3xl border shadow-lg transition-all duration-300 hover:-translate-y-2 overflow-hidden animate-in fade-in zoom-in-95 aspect-square sm:aspect-auto flex flex-col justify-center bg-white/80 border-slate-200 hover:border-cyan-300 hover:shadow-xl dark:bg-slate-800/60 dark:border-slate-600/60 dark:hover:border-slate-500 dark:hover:shadow-[0_15px_40px_rgba(6,182,212,0.25)] ${div.highlight ? 'border-cyan-500/60 shadow-[0_0_20px_rgba(6,182,212,0.2)] dark:border-cyan-400/60 ring-2 ring-cyan-500/20' : ''}`;
+             const commonClasses = `group relative backdrop-blur-xl p-3 sm:p-6 rounded-[1.5rem] sm:rounded-3xl border shadow-lg transition-all duration-300 hover:-translate-y-2 overflow-hidden animate-in fade-in zoom-in-95 aspect-square sm:aspect-auto flex flex-col justify-center bg-white/80 border-slate-200 hover:border-cyan-300 hover:shadow-xl dark:bg-slate-800/60 dark:border-slate-600/60 dark:hover:border-slate-500 dark:hover:shadow-[0_15px_40px_rgba(6,182,212,0.25)]`;
 
              if (div.isModal) {
                 return (
