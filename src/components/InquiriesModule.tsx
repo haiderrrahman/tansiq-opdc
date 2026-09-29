@@ -677,6 +677,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                       <option value="قسم الخدمات">قسم الخدمات</option>
                       <option value="قسم التنسيق والمتابعة المركزي">قسم التنسيق والمتابعة المركزي</option>
                       <option value="قسم المطابقة المركزي">قسم المطابقة المركزي</option>
+                      <option value="قسم الاعلام المركزي">قسم الاعلام المركزي</option>
                       <option value="مكتب المدير العام">مكتب المدير العام</option>
                       <option value="مكتب المعاون الاول">مكتب المعاون الاول</option>
                       <option value="مكتب المعاون الثاني">مكتب المعاون الثاني</option>
@@ -1006,6 +1007,7 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
                             <option value="قسم الخدمات">قسم الخدمات</option>
                             <option value="قسم التنسيق والمتابعة المركزي">قسم التنسيق والمتابعة المركزي</option>
                             <option value="قسم المطابقة المركزي">قسم المطابقة المركزي</option>
+                            <option value="قسم الاعلام المركزي">قسم الاعلام المركزي</option>
                             <option value="مكتب المدير العام">مكتب المدير العام</option>
                             <option value="مكتب المعاون الاول">مكتب المعاون الاول</option>
                             <option value="مكتب المعاون الثاني">مكتب المعاون الثاني</option>
