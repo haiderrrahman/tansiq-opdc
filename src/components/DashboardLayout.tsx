@@ -1044,12 +1044,23 @@ function AccountSettingsModal({ user, displayFullName, displayPhoto, onClose, th
          isSuccess = true;
       }
       if (photoUrl !== displayPhoto) {
-         await updateProfile(user, { photoURL: photoUrl });
+         if (photoUrl && typeof window !== 'undefined') {
+            localStorage.setItem('opdc_cached_photo', photoUrl);
+         }
          await updateDoc(doc(db, 'users_login', user.uid), { photoURL: photoUrl });
+         if (photoUrl && (photoUrl.startsWith('http://') || photoUrl.startsWith('https://'))) {
+            try {
+               await updateProfile(user, { photoURL: photoUrl });
+            } catch (authErr) {
+               console.warn('Firebase Auth photoURL update skipped:', authErr);
+            }
+         }
          isSuccess = true;
       }
       if (isSuccess) setMessage({ text: 'تم حفظ التعديلات بنجاح!', type: 'success' });
-    } catch (error: any) { setMessage({ text: 'تغيير كلمة المرور يتطلب تسجيل خروج ودخول جديد لأسباب أمنية.', type: 'error' }); }
+    } catch (error: any) { 
+      setMessage({ text: error?.message || 'تغيير كلمة المرور يتطلب تسجيل خروج ودخول جديد لأسباب أمنية.', type: 'error' }); 
+    }
     setLoading(false);
   };
 

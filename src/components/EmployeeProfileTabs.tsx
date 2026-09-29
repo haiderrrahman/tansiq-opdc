@@ -215,21 +215,50 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         }
     };
 
+    const [savedPhoto, setSavedPhoto] = useState<string | null>(null);
+
     const handlePhotoSave = async () => {
-        if (!photoPreview || !user) return;
+        if (!photoPreview || !user?.uid) return;
         setPhotoLoading(true);
         try {
-            await updateProfile(user, { photoURL: photoPreview });
+            // 1. Update Firestore user profile
             await updateDoc(doc(db, 'users_login', user.uid), { photoURL: photoPreview });
+
+            // 2. Cache in localStorage so UI components immediately reflect the change
+            if (typeof window !== 'undefined') {
+                localStorage.setItem('opdc_cached_photo', photoPreview);
+                const profileCacheKey = `opdc_profile_${user.uid}`;
+                const cachedRaw = localStorage.getItem(profileCacheKey);
+                if (cachedRaw) {
+                    try {
+                        const parsed = JSON.parse(cachedRaw);
+                        parsed.photoURL = photoPreview;
+                        localStorage.setItem(profileCacheKey, JSON.stringify(parsed));
+                    } catch {}
+                }
+            }
+
+            // 3. Try Firebase Auth updateProfile only if it's a valid http/https URL
+            if (photoPreview.startsWith('http://') || photoPreview.startsWith('https://')) {
+                try {
+                    await updateProfile(user, { photoURL: photoPreview });
+                } catch (authErr) {
+                    console.warn('Firebase Auth photoURL update skipped:', authErr);
+                }
+            }
+
+            setSavedPhoto(photoPreview);
+            setPhotoPreview(null);
             globalShowAlert('تم تحديث الصورة الشخصية بنجاح!', 'success');
-        } catch (error) {
-            console.error(error);
-            globalShowAlert('حدث خطأ أثناء حفظ الصورة', 'error');
+        } catch (error: any) {
+            console.error('Error saving photo:', error);
+            globalShowAlert(error?.message ? `حدث خطأ: ${error.message}` : 'حدث خطأ أثناء حفظ الصورة', 'error');
+        } finally {
+            setPhotoLoading(false);
         }
-        setPhotoLoading(false);
     };
 
-    const currentDisplayPhoto = photoPreview || profile?.photoURL || user?.photoURL || null;
+    const currentDisplayPhoto = photoPreview || savedPhoto || profile?.photoURL || user?.photoURL || null;
 
     return (
         <div className="space-y-6">
