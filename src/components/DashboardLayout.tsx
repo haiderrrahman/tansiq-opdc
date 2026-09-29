@@ -4,7 +4,7 @@
 import React, { useState, Suspense, useRef, useEffect } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { Briefcase, Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Banknote, PieChart, BarChart2, Calendar, Play, Check, UserPlus, DownloadCloud, CheckCircle, Plane, Table2, GraduationCap } from 'lucide-react';
+import { Briefcase, Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Banknote, PieChart, BarChart2, Calendar, Play, Check, UserPlus, DownloadCloud, CheckCircle, Plane, Table2, GraduationCap, Lightbulb } from 'lucide-react';
 import { auth, db } from '@/lib/firebase';
 import { signOut, updatePassword, updateProfile } from 'firebase/auth';
 import { doc, onSnapshot, updateDoc, collection, query, orderBy, where, limit } from 'firebase/firestore';
@@ -483,7 +483,28 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               
               <div className={`mb-6`}>
                  <div className={`mb-3 px-2 flex items-center gap-2 border-b pb-2 text-rose-700 border-slate-200 dark:text-rose-400 dark:border-slate-800`}><Briefcase className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">الخدمات الشخصية</h3></div>
-                 <NavItem theme={theme} href="/employee-profile" icon={<User className="w-5 h-5 text-rose-500"/>} label="ملفي الشخصي" active={pathname === '/employee-profile'} />
+                 <NavItem theme={theme} href="/employee-profile?tab=home" icon={<User className="w-5 h-5 text-rose-500"/>} label="ملفي الشخصي" active={pathname === '/employee-profile' && (!currentTab || currentTab === 'home')} />
+
+                 {/* القوائم الفرعية للملف الشخصي */}
+                 {pathname === '/employee-profile' && (
+                    <div className="mr-6 pr-2 border-r-2 border-slate-200 dark:border-slate-700 space-y-1 mt-1 mb-2">
+                       <NavItem theme={theme} href="/employee-profile?tab=instructions_circulars" icon={<BookOpen className="w-4 h-4 text-blue-400"/>} label="التعليمات والتعاميم المركزية" active={currentTab === 'instructions_circulars'} />
+                       <NavItem theme={theme} href="/employee-profile?tab=forms" icon={<ClipboardList className="w-4 h-4 text-emerald-400"/>} label="ملء المعلومات والاستمارات" active={currentTab === 'forms'} />
+                       <NavItem theme={theme} href="/employee-profile?tab=committees" icon={<Users className="w-4 h-4 text-amber-400"/>} label="اللجان" active={currentTab === 'committees'} />
+                       <NavItem theme={theme} href="/employee-profile?tab=employee_forwarded_mail" icon={<Send className="w-4 h-4 text-teal-400"/>} label="البريد المحول للموظف" active={currentTab === 'employee_forwarded_mail'} />
+                       <NavItem theme={theme} href="/employee-profile?tab=courses" icon={<GraduationCap className="w-4 h-4 text-indigo-400"/>} label="الدورات" active={currentTab === 'courses'} />
+                       <NavItem theme={theme} href="/employee-profile?tab=bonuses_title" icon={<TrendingUp className="w-4 h-4 text-pink-400"/>} label="العلاوات وتغير عنوان" active={currentTab === 'bonuses_title'} />
+                       <NavItem theme={theme} href="/employee-profile?tab=missions" icon={<Plane className="w-4 h-4 text-cyan-400"/>} label="الايفادات" active={currentTab === 'missions'} />
+                       <NavItem theme={theme} href="/employee-profile?tab=leaves" icon={<Calendar className="w-4 h-4 text-rose-400"/>} label="الاجازات" active={currentTab === 'leaves'} />
+                       <NavItem theme={theme} href="/employee-profile?tab=time_offs" icon={<Clock className="w-4 h-4 text-lime-400"/>} label="الزمنيات" active={currentTab === 'time_offs'} />
+                       <NavItem theme={theme} href="/employee-profile?tab=attendance" icon={<CheckCircle className="w-4 h-4 text-emerald-400"/>} label="حضور الموظفين" active={currentTab === 'attendance'} />
+                       <NavItem theme={theme} href="/employee-profile?tab=overtime" icon={<Clock className="w-4 h-4 text-orange-400"/>} label="الساعات الاضافية" active={currentTab === 'overtime'} />
+                       <NavItem theme={theme} href="/employee-profile?tab=work_duties" icon={<Briefcase className="w-4 h-4 text-blue-400"/>} label="واجبات العمل" active={currentTab === 'work_duties'} />
+                       <NavItem theme={theme} href="/employee-profile?tab=absences" icon={<X className="w-4 h-4 text-red-400"/>} label="الغيابات" active={currentTab === 'absences'} />
+                       <NavItem theme={theme} href="/employee-profile?tab=sick_leaves" icon={<Plus className="w-4 h-4 text-pink-400"/>} label="المرضيات" active={currentTab === 'sick_leaves'} />
+                       <NavItem theme={theme} href="/employee-profile?tab=suggestions" icon={<Lightbulb className="w-4 h-4 text-yellow-400"/>} label="اقتراحات الموظفين (مركزياً)" active={currentTab === 'suggestions'} />
+                    </div>
+                 )}
               </div>
 
               {/* القائمة الجانبية المحدثة الخاصة باللوجستية */}

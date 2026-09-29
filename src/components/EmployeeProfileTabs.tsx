@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { db } from '@/lib/firebase';
 import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, where, deleteDoc, doc } from 'firebase/firestore';
 import { useAuth } from '@/modules/auth/AuthContext';
@@ -11,9 +12,34 @@ import HomeCard from './HomeCard';
 
 export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { employeeId: string, isAdmin: boolean, onBack?: () => void }) {
     const { user, profile } = useAuth() as any;
-    const [activeTab, setActiveTab] = useState('home');
+    const router = useRouter();
+    const searchParams = useSearchParams();
+    const urlTab = searchParams.get('tab');
+    const [activeTab, setActiveTab] = useState(urlTab || 'home');
     const [records, setRecords] = useState<any[]>([]);
     const [showAddModal, setShowAddModal] = useState(false);
+
+    useEffect(() => {
+        if (urlTab) {
+            setActiveTab(urlTab);
+        } else {
+            setActiveTab('home');
+        }
+    }, [urlTab]);
+
+    const handleTabClick = (tabId: string) => {
+        setActiveTab(tabId);
+        if (typeof window !== 'undefined' && window.location.pathname === '/employee-profile') {
+            router.push(`/employee-profile?tab=${tabId}`);
+        }
+    };
+
+    const handleBackClick = () => {
+        setActiveTab('home');
+        if (typeof window !== 'undefined' && window.location.pathname === '/employee-profile') {
+            router.push('/employee-profile?tab=home');
+        }
+    };
 
     const tabs = [
         { id: 'instructions_circulars', title: 'التعليمات والتعاميم المركزية', icon: <BookOpen className="w-8 h-8 text-blue-400"/>, bg: 'bg-blue-500/20' },
@@ -115,7 +141,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                     )}
                     <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6 justify-center">
                         {tabs.map(tab => (
-                            <div key={tab.id} onClick={() => setActiveTab(tab.id)}>
+                            <div key={tab.id} onClick={() => handleTabClick(tab.id)}>
                                 <HomeCard id={tab.id} title={tab.title} icon={tab.icon} bg={tab.bg} borderC={tab.bg.replace('/20', '/50')} />
                             </div>
                         ))}
@@ -125,7 +151,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 <div className="animate-in fade-in slide-in-from-bottom-4 duration-300">
                     <div className="flex items-center justify-between mb-6 border-b border-slate-200 dark:border-slate-700 pb-4">
                         <div className="flex items-center gap-4">
-                            <button onClick={() => setActiveTab('home')} className="p-2 bg-slate-100 dark:bg-slate-800 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors">
+                            <button onClick={handleBackClick} className="p-2 bg-slate-100 dark:bg-slate-800 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors">
                                 <ArrowRight className="w-5 h-5 text-slate-700 dark:text-slate-300" />
                             </button>
                             <h3 className="text-xl font-black text-slate-800 dark:text-white">
