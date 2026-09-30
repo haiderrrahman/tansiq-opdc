@@ -52,7 +52,8 @@ function LogisticsContent() {
 
   if (loading || !user || !dbUser) return null;
 
-  const canView = (module: string) => dbUser?.role === 'admin' || dbUser?.permissions?.[module] === 'view' || dbUser?.permissions?.[module] === 'edit';
+  const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(dbUser?.role);
+  const canView = (module: string) => isLeadership || dbUser?.role === 'admin' || dbUser?.permissions?.[module] === 'view' || dbUser?.permissions?.[module] === 'edit';
   const canViewTab = canView;
 
   const visibleCards = [
@@ -60,6 +61,8 @@ function LogisticsContent() {
     { id: 'staff_mail', perm: 'always_true', title: 'بريد موظفي الشعبة المحال', desc: 'متابعة لحظية لقراءة وإنجاز كتب أفراد الشعبة', icon: <Mail className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>, bg: theme === 'dark' ? 'bg-amber-500/20' : 'bg-amber-50', borderC: theme === 'dark' ? 'border-amber-500/50' : 'border-amber-200' },
     { id: 'staff_evaluations', perm: 'always_true', title: 'تقييم موظفي الشعبة', desc: 'استمارة تقييم الحافز وتقييم الأداء والعمل الدوري', icon: <Award className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>, bg: theme === 'dark' ? 'bg-yellow-500/20' : 'bg-yellow-50', borderC: theme === 'dark' ? 'border-yellow-500/50' : 'border-yellow-200' },
     { id: 'stationery', perm: 'logistics_stationery', title: 'احتياجات الشعبة', desc: 'قرطاسية وأثاث وحاسبات وتجهيزات', icon: <PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>, bg: theme === 'dark' ? 'bg-purple-500/20' : 'bg-purple-50', borderC: theme === 'dark' ? 'border-purple-500/50' : 'border-purple-200' },
+    { id: 'instructions_circulars', perm: 'logistics_instructions_circulars', title: 'التعليمات والتعاميم', desc: 'استعراض التعليمات والضوابط الإدارية', icon: <BookOpen className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400"/>, bg: theme === 'dark' ? 'bg-blue-500/20' : 'bg-blue-50', borderC: theme === 'dark' ? 'border-blue-500/50' : 'border-blue-200' },
+    { id: 'forms', perm: 'logistics_forms', title: 'ملء المعلومات', desc: 'النماذج والاستمارات الرسمية', icon: <ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>, bg: theme === 'dark' ? 'bg-emerald-500/20' : 'bg-emerald-50', borderC: theme === 'dark' ? 'border-emerald-500/50' : 'border-emerald-200' },
   ].filter((card) => {
     if (card.perm === 'always_true') return true;
     if (card.perm === 'archive_merged') return canView('archive') || canView('logistics_incoming_mail') || canView('logistics_outgoing_mail');

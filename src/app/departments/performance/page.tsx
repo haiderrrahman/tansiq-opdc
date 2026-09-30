@@ -42,10 +42,11 @@ function PerformanceContent() {
     return () => { u1(); u2(); };
   }, [user]);
 
+  const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(profile?.role);
   const isAdmin = profile?.role === 'admin';
-  const canEdit = isAdmin || profile?.permissions?.performance_spss === 'edit';
+  const canEdit = isLeadership || profile?.permissions?.performance_spss === 'edit';
   const canViewTab = (key: string) => {
-    if (isAdmin) return true;
+    if (isLeadership) return true;
     const p = profile?.permissions?.[key];
     return p === 'view' || p === 'edit';
   };
@@ -104,11 +105,13 @@ function PerformanceContent() {
             </div>
 
             <h3 className="text-xl font-black mb-4 border-b pb-2 mt-8 text-slate-800 dark:text-white border-slate-200 dark:border-slate-700">إدارة وأعمال الوحدة</h3>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
               {(canViewTab('performance_archive') || canViewTab('performance_incoming_mail') || canViewTab('performance_outgoing_mail')) && <HomeCard href="/departments/performance?tab=archive" icon={<Archive className="w-10 h-10 text-emerald-400"/>} title="البريد الوارد والصادر" desc="إدارة البريد المحول والأرشفة المحلية" />}
               <HomeCard href="/departments/performance?tab=staff_mail" icon={<Mail className="w-10 h-10 text-amber-400"/>} title="بريد كوادر الوحدة المحال" desc="متابعة لحظية لقراءة وإنجاز كتب أفراد الوحدة" />
               <HomeCard href="/departments/performance?tab=staff_evaluations" icon={<Award className="w-10 h-10 text-yellow-400"/>} title="تقييم كوادر الوحدة" desc="استمارة تقييم الحافز وتقييم الأداء والعمل الدوري" />
               {canViewTab('performance_stationery') && <HomeCard href="/departments/performance?tab=stationery" icon={<PenTool className="w-10 h-10 text-purple-400"/>} title="احتياجات الوحدة" desc="قرطاسية وأثاث وحاسبات وتجهيزات" />}
+              {canViewTab('performance_instructions_circulars') && <HomeCard href="/departments/performance?tab=instructions_circulars" icon={<BookOpen className="w-10 h-10 text-blue-400"/>} title="التعليمات والتعاميم" desc="استعراض التعليمات والضوابط الإدارية" />}
+              {canViewTab('performance_forms') && <HomeCard href="/departments/performance?tab=forms" icon={<ClipboardList className="w-10 h-10 text-emerald-400"/>} title="ملء المعلومات" desc="النماذج والاستمارات الرسمية" />}
             </div>
           </div>
         )}
@@ -231,12 +234,12 @@ function PerformanceContent() {
           </div>
         )}
 
-        {activeTab === 'stationery' && (
+        {['stationery', 'forms', 'instructions_circulars'].includes(activeTab) && (
           <div className="space-y-6 animate-in fade-in duration-300">
             <div className="flex items-center gap-4 mb-4">
               <button onClick={() => router.push('/departments/performance?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لوحدة تقييم الأداء</button>
             </div>
-            <BroadcastsComponent departmentName="وحدة تقييم الأداء" activeTab="stationery" isAdmin={false} />
+            <BroadcastsComponent departmentName="وحدة تقييم الأداء" activeTab={activeTab} isAdmin={false} />
           </div>
         )}
       </div>

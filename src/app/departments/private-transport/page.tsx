@@ -1,5 +1,5 @@
 "use client";
-import { Briefcase, Award, Send, Mail, PenTool, ClipboardList, BookOpen, Users, Truck, ClipboardCheck, Plus, Trash2, Search, Building2, Ban, AlertTriangle, FileText, MapPin, ShieldAlert, CheckCircle, GraduationCap, TrendingUp, Plane, Calendar, Clock, X, Lightbulb } from 'lucide-react';
+import { Briefcase, Award, Send, Mail, PenTool, ClipboardList, BookOpen, Users, Truck, ClipboardCheck, Plus, Trash2, Search, Building2, Ban, AlertTriangle, FileText, MapPin, ShieldAlert, CheckCircle, GraduationCap, TrendingUp, Plane, Calendar, Clock, X, Lightbulb, Archive } from 'lucide-react';
 
 
 import React, { Suspense, useEffect, useState } from 'react';
@@ -52,11 +52,12 @@ function PrivateTransportContent() {
   }, [user]);
 
   const dbUser = profile || user || {};
-  const isAdmin = dbUser?.role === 'admin';
-  const canEdit = isAdmin || dbUser?.permissions?.transport_contracts === 'edit';
+  const isAdmin = dbUser?.role === 'admin' || ['department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(dbUser?.role);
+  const isBranchManager = ['branch_manager', 'deputy_branch_manager'].includes(dbUser?.role) && (dbUser?.department === 'شعبة متابعة النقل الأهلي' || !dbUser?.department);
+  const canEdit = isAdmin || isBranchManager || dbUser?.permissions?.transport_contracts === 'edit' || dbUser?.permissions?.private_transport === 'edit';
 
   const canViewTab = (key: string) => {
-    if (isAdmin) return true;
+    if (isAdmin || isBranchManager) return true;
     const p = dbUser?.permissions?.[key];
     return p === 'view' || p === 'edit';
   };
@@ -116,8 +117,6 @@ function PrivateTransportContent() {
     f.reset();
   };
 
-
-
   const card = "rounded-[2.5rem] border shadow-xl transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60";
   const input = "w-full rounded-xl px-3 py-2 text-sm font-bold border outline-none bg-slate-50 border-slate-200 text-slate-900 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-white";
 
@@ -139,6 +138,7 @@ function PrivateTransportContent() {
             </div>
         )}
 
+        {/* الصفحة الرئيسية للشعبة */}
         {activeTab === 'home' && (
           <>
             <div className="flex items-center gap-4 mb-6 relative z-10 no-print">
@@ -147,151 +147,316 @@ function PrivateTransportContent() {
               </div>
               <div>
                 <h2 className={`text-2xl font-black tracking-tight text-slate-900 dark:text-white`}>شعبة متابعة النقل الأهلي</h2>
-                <p className={`text-sm font-bold mt-1 text-purple-700 dark:text-purple-400`}>إدارة السواق واعتمادية الحوضيات</p>
+                <p className={`text-sm font-bold mt-1 text-purple-700 dark:text-purple-400`}>إدارة الاعتمادية، قرارات المنع، والمتابعة الميدانية للحوضيات والمحطات</p>
               </div>
             </div>
             <div className={`${card} p-4 sm:p-8 min-h-[55vh] no-print`}>
               <div className="w-full space-y-8">
+                {/* 1. وحدات الشعبة الأربعة */}
                 <div className="w-full">
                   <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700">وحدات الشعبة</h3>
-                  <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-6 justify-center items-stretch max-w-6xl mx-auto">
-                    <div className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 text-center flex flex-col items-center h-full bg-slate-50/50 border-slate-200 dark:bg-slate-900/30 dark:border-slate-700`}>
-                      <div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border bg-slate-50 border-slate-100 text-slate-400 dark:bg-[#0a0f1c]/50 dark:border-slate-800`}><MapPin className="w-8 h-8 sm:w-12 sm:h-12" /></div>
-                      <h3 className={`text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>وحدة متابعة مواقع التحميل والتفريغ</h3>
-                    </div>
-                    <div className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 text-center flex flex-col items-center h-full bg-slate-50/50 border-slate-200 dark:bg-slate-900/30 dark:border-slate-700`}>
-                      <div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border bg-slate-50 border-slate-100 text-slate-400 dark:bg-[#0a0f1c]/50 dark:border-slate-800`}><Users className="w-8 h-8 sm:w-12 sm:h-12" /></div>
-                      <h3 className={`text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>وحدة الإدارة</h3>
-                    </div>
-                    <div className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 text-center flex flex-col items-center h-full bg-slate-50/50 border-slate-200 dark:bg-slate-900/30 dark:border-slate-700`}>
-                      <div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border bg-slate-50 border-slate-100 text-slate-400 dark:bg-[#0a0f1c]/50 dark:border-slate-800`}><ShieldAlert className="w-8 h-8 sm:w-12 sm:h-12" /></div>
-                      <h3 className={`text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>وحدة منع ورفع المنع الخاصة بالسائقين والحوضيات</h3>
-                    </div>
-                    <div className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 text-center flex flex-col items-center h-full bg-slate-50/50 border-slate-200 dark:bg-slate-900/30 dark:border-slate-700`}>
-                      <div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border bg-slate-50 border-slate-100 text-slate-400 dark:bg-[#0a0f1c]/50 dark:border-slate-800`}><CheckCircle className="w-8 h-8 sm:w-12 sm:h-12" /></div>
-                      <h3 className={`text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>وحدة الاعتمادية</h3>
-                    </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 justify-center items-stretch max-w-6xl mx-auto">
+                    
+                    {/* وحدة الاعتمادية: تضم موقف اعتماد الحوضيات واعتماد المحطات الأهلية */}
+                    <Link href="/departments/private-transport?tab=unit_accreditation" className="group relative p-5 sm:p-6 rounded-[2rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center justify-between h-full bg-white border-slate-200 hover:border-emerald-400 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-emerald-500/50">
+                      <div className="flex flex-col items-center">
+                        <div className="p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-400">
+                          <CheckCircle className="w-10 h-10 sm:w-12 sm:h-12" />
+                        </div>
+                        <h3 className="text-base sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white">وحدة الاعتمادية</h3>
+                        <p className="text-xs font-bold mt-2 text-slate-500 dark:text-slate-400">موقف اعتماد الحوضيات واعتماد المحطات الأهلية والسواق</p>
+                      </div>
+                      <span className="mt-4 px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-black border border-emerald-500/30">
+                        {tankers.length} حوضية معتمدة
+                      </span>
+                    </Link>
+
+                    {/* وحدة المنع: تضم المنع ورفع المنع */}
+                    <Link href="/departments/private-transport?tab=unit_bans" className="group relative p-5 sm:p-6 rounded-[2rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center justify-between h-full bg-white border-slate-200 hover:border-rose-400 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-rose-500/50">
+                      <div className="flex flex-col items-center">
+                        <div className="p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-rose-500/10 border-rose-500/20 text-rose-600 dark:text-rose-400">
+                          <Ban className="w-10 h-10 sm:w-12 sm:h-12" />
+                        </div>
+                        <h3 className="text-base sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white">وحدة المنع</h3>
+                        <p className="text-xs font-bold mt-2 text-slate-500 dark:text-slate-400">قرارات المنع ورفع المنع للمحطات والحوضيات والسائقين</p>
+                      </div>
+                      <span className="mt-4 px-3 py-1 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-300 text-xs font-black border border-rose-500/30">
+                        {banLifts.length} موقف منع مسجل
+                      </span>
+                    </Link>
+
+                    {/* وحدة الإدارة: تضم البريد الوارد والبريد الصادر والأرشفة */}
+                    <Link href="/departments/private-transport?tab=unit_admin" className="group relative p-5 sm:p-6 rounded-[2rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center justify-between h-full bg-white border-slate-200 hover:border-blue-400 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-blue-500/50">
+                      <div className="flex flex-col items-center">
+                        <div className="p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-blue-500/10 border-blue-500/20 text-blue-600 dark:text-blue-400">
+                          <Users className="w-10 h-10 sm:w-12 sm:h-12" />
+                        </div>
+                        <h3 className="text-base sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white">وحدة الإدارة</h3>
+                        <p className="text-xs font-bold mt-2 text-slate-500 dark:text-slate-400">البريد الوارد، البريد الصادر، والأرشفة والمراسلات الرسمية</p>
+                      </div>
+                      <span className="mt-4 px-3 py-1 rounded-full bg-blue-500/15 text-blue-700 dark:text-blue-300 text-xs font-black border border-blue-500/30">
+                        مراسلات الشعبة
+                      </span>
+                    </Link>
+
+                    {/* وحدة متابعة مواقع التحميل والتفريغ: تضم الحوادث والمعوقات */}
+                    <Link href="/departments/private-transport?tab=unit_loading_sites" className="group relative p-5 sm:p-6 rounded-[2rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center justify-between h-full bg-white border-slate-200 hover:border-amber-400 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-amber-500/50">
+                      <div className="flex flex-col items-center">
+                        <div className="p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-amber-500/10 border-amber-500/20 text-amber-600 dark:text-amber-400">
+                          <MapPin className="w-10 h-10 sm:w-12 sm:h-12" />
+                        </div>
+                        <h3 className="text-base sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white">وحدة متابعة مواقع التحميل والتفريغ</h3>
+                        <p className="text-xs font-bold mt-2 text-slate-500 dark:text-slate-400">مواقف الحوادث والمعوقات ومتابعة ساحات التجهيز والتفريغ</p>
+                      </div>
+                      <span className="mt-4 px-3 py-1 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 text-xs font-black border border-amber-500/30">
+                        {tankerReports.length} تقرير مسجل
+                      </span>
+                    </Link>
+
                   </div>
                 </div>
+
+                {/* 2. إدارة وأعمال الشعبة */}
                 <div className="w-full">
                   <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700 mt-8">إدارة وأعمال الشعبة</h3>
-                  <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-3 sm:gap-6 justify-center items-stretch max-w-6xl mx-auto">
-                <Link href="/departments/private-transport?tab=staff_mail" className="group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-purple-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-purple-500/50">
-                  <div className="p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-amber-500 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-amber-400">
-                    <Mail className="w-8 h-8 sm:w-12 sm:h-12" />
-                  </div>
-                  <h3 className="text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white">بريد موظفي الشعبة المحال</h3>
-                  <p className="text-xs font-bold mt-2 text-slate-500 dark:text-slate-400">متابعة لحظية لقراءة وإنجاز كتب أفراد الشعبة</p>
-                </Link>
-                <Link href="/departments/private-transport?tab=staff_evaluations" className="group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-purple-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-purple-500/50">
-                  <div className="p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-yellow-500 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-yellow-400">
-                    <Award className="w-8 h-8 sm:w-12 sm:h-12" />
-                  </div>
-                  <h3 className="text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white">تقييم موظفي الشعبة</h3>
-                  <p className="text-xs font-bold mt-2 text-slate-500 dark:text-slate-400">استمارة تقييم الحافز وتقييم الأداء والعمل الدوري</p>
-                </Link>
+                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-6 justify-center items-stretch max-w-6xl mx-auto">
+                    <Link href="/departments/private-transport?tab=staff_mail" className="group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-purple-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-purple-500/50">
+                      <div className="p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-amber-500 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-amber-400">
+                        <Mail className="w-8 h-8 sm:w-12 sm:h-12" />
+                      </div>
+                      <h3 className="text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white">بريد موظفي الشعبة المحال</h3>
+                      <p className="text-xs font-bold mt-2 text-slate-500 dark:text-slate-400">متابعة لحظية لقراءة وإنجاز كتب أفراد الشعبة</p>
+                    </Link>
 
-                {canViewTab('private_transport_drivers') && <Link href="/departments/private-transport?tab=drivers" className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-purple-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-purple-500/50`}>
-                  <div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-purple-600 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-purple-400`}>
-                    <Users className="w-8 h-8 sm:w-12 sm:h-12" />
+                    <Link href="/departments/private-transport?tab=staff_evaluations" className="group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-purple-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-purple-500/50">
+                      <div className="p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-yellow-500 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-yellow-400">
+                        <Award className="w-8 h-8 sm:w-12 sm:h-12" />
+                      </div>
+                      <h3 className="text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white">تقييم موظفي الشعبة</h3>
+                      <p className="text-xs font-bold mt-2 text-slate-500 dark:text-slate-400">استمارة تقييم الحافز وتقييم الأداء الدوري</p>
+                    </Link>
+
+                    <Link href="/departments/private-transport?tab=stationery" className="group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50">
+                      <div className="p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700">
+                        <PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400" />
+                      </div>
+                      <h3 className="text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white">احتياجات الشعبة</h3>
+                      <p className="text-xs font-bold mt-2 text-slate-500 dark:text-slate-400">قرطاسية وأثاث وحاسبات وتجهيزات</p>
+                    </Link>
+
+                    <Link href="/departments/private-transport?tab=instructions_circulars" className="group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50">
+                      <div className="p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700">
+                        <BookOpen className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400" />
+                      </div>
+                      <h3 className="text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white">التعليمات والتعاميم</h3>
+                      <p className="text-xs font-bold mt-2 text-slate-500 dark:text-slate-400">استعراض التعليمات الإدارية والتعاميم</p>
+                    </Link>
+
+                    <Link href="/departments/private-transport?tab=forms" className="group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50">
+                      <div className="p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700">
+                        <ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400" />
+                      </div>
+                      <h3 className="text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white">ملء المعلومات</h3>
+                      <p className="text-xs font-bold mt-2 text-slate-500 dark:text-slate-400">استمارات ونماذج الشعبة</p>
+                    </Link>
                   </div>
-                  <h3 className={`text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>موقف السواق الأهليين</h3>
-                  <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>إدارة بيانات السائقين والمركبات</p>
-                  <span className="mt-3 px-3 py-1 rounded-full bg-purple-500/20 text-purple-400 text-xs font-black border border-purple-500/30">{drivers.length} سائق مسجل</span>
-                </Link>}
-                {canViewTab('private_transport_reliability') && <Link href="/departments/private-transport?tab=reliability" className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-purple-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-purple-500/50`}>
-                  <div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-purple-600 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-purple-400`}>
-                    <ClipboardCheck className="w-8 h-8 sm:w-12 sm:h-12" />
-                  </div>
-                  <h3 className={`text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>موقف اعتمادية الحوضيات</h3>
-                  <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>فحص وتسجيل الحوضيات</p>
-                  <span className="mt-3 px-3 py-1 rounded-full bg-purple-500/20 text-purple-400 text-xs font-black border border-purple-500/30">{tankers.length} حوضية مسجلة</span>
-                </Link>}
-
-                {canViewTab('private_transport_accreditation_stations') && <Link href="/departments/private-transport?tab=accreditation_stations" className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-indigo-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-indigo-500/50`}>
-                  <div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-indigo-600 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-indigo-400`}>
-                    <Building2 className="w-8 h-8 sm:w-12 sm:h-12" />
-                  </div>
-                  <h3 className={`text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>اعتمادية المحطات الأهلية</h3>
-                  <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>إدارة المحطات الأهلية والاعتمادية</p>
-                </Link>}
-
-                {canViewTab('private_transport_ban_lift') && <Link href="/departments/private-transport?tab=ban_lift" className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-rose-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-rose-500/50`}>
-                  <div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-rose-600 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-rose-400`}>
-                    <Ban className="w-8 h-8 sm:w-12 sm:h-12" />
-                  </div>
-                  <h3 className={`text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>المنع ورفع المنع</h3>
-                  <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>قرارات المنع للمحطات والحوضيات</p>
-                </Link>}
-
-                {canViewTab('private_transport_tanker_reports') && <Link href="/departments/private-transport?tab=tanker_reports" className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-amber-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-amber-500/50`}>
-                  <div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-amber-600 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-amber-400`}>
-                    <AlertTriangle className="w-8 h-8 sm:w-12 sm:h-12" />
-                  </div>
-                  <h3 className={`text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>الحوادث والمعوقات</h3>
-                  <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>تقارير خاصة بالحوضيات الناقلة</p>
-                </Link>}
-
-
-
-                {canViewTab('private_transport_incoming_mail') && <Link href="/departments/private-transport?tab=incoming_mail" className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50`}>
-                  <div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700`}>
-                    <Mail className="w-8 h-8 sm:w-12 sm:h-12 text-rose-400" />
-                  </div>
-                  <h3 className={`text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>البريد الوارد</h3>
-                  <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>البريد المحول للشعبة</p>
-                </Link>}
-                {canViewTab('private_transport_outgoing_mail') && <Link href="/departments/private-transport?tab=outgoing_mail" className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50`}>
-                  <div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700`}>
-                    <Send className="w-8 h-8 sm:w-12 sm:h-12 text-sky-400" />
-                  </div>
-                  <h3 className={`text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>البريد الصادر</h3>
-                  <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>إنشاء بريد صادر جديد</p>
-                </Link>}
-                <Link href="/departments/private-transport?tab=stationery" className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50`}>
-                  <div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700`}>
-                    <PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400" />
-                  </div>
-                  <h3 className={`text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>احتياجات الشعبة</h3>
-                  <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>قرطاسية وأثاث وحاسبات</p>
-                </Link>
-
-
-                
-                
-
-              </div>
-              </div>
+                </div>
               </div>
             </div>
           </>
         )}
 
-        {activeTab === 'services' && (
-          <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60 mt-6">
-             <div className="flex items-center justify-between mb-6 flex-wrap gap-4">
-                <div className="flex items-center gap-4">
-                   <div className="w-10 h-10 rounded-xl bg-orange-500/20 flex items-center justify-center">
-                       <Briefcase className="w-5 h-5 text-orange-400" />
-                   </div>
-                   <h3 className="text-xl font-black text-slate-800 dark:text-white">ملف الموظف</h3>
+        {/* 1. واجهة وحدة الاعتمادية (تضم موقف اعتماد الحوضيات واعتماد المحطات الأهلية والسواق) */}
+        {activeTab === 'unit_accreditation' && (
+          <div className="space-y-6 animate-in fade-in duration-300">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-700">
+              <div className="flex items-center gap-4">
+                <div className="h-14 w-14 rounded-2xl bg-emerald-500/20 border border-emerald-500/50 flex items-center justify-center">
+                  <CheckCircle className="w-7 h-7 text-emerald-400" />
                 </div>
-             </div>
-             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6 justify-center items-stretch">
-                {canViewTab('private_transport_forms') && <HomeCard href="/departments/private-transport?tab=forms" theme={theme} title="ملء المعلومات" desc="استمارات ونماذج الشعبة" icon={<ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>} />}
-                {canViewTab('private_transport_instructions_circulars') && <HomeCard href="/departments/private-transport?tab=instructions_circulars" theme={theme} title="التعليمات والتعاميم" desc="استعراض التعليمات الإدارية" icon={<BookOpen className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400"/>} />}
-                <HomeCard href="/departments/private-transport?tab=attendance" theme={theme} title="حضور الموظفين" desc="" icon={<CheckCircle className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>} />
-                <HomeCard href="/departments/private-transport?tab=missions" theme={theme} title="الايفادات" desc="" icon={<Plane className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} />
-                <HomeCard href="/departments/private-transport?tab=leaves" theme={theme} title="الاجازات" desc="" icon={<Calendar className="w-8 h-8 sm:w-12 sm:h-12 text-rose-400"/>} />
-                <HomeCard href="/departments/private-transport?tab=time_offs" theme={theme} title="الزمنيات" desc="" icon={<Clock className="w-8 h-8 sm:w-12 sm:h-12 text-lime-400"/>} />
-                <HomeCard href="/departments/private-transport?tab=overtime" theme={theme} title="الساعات الاضافية" desc="" icon={<Clock className="w-8 h-8 sm:w-12 sm:h-12 text-orange-400"/>} />
-                <HomeCard href="/departments/private-transport?tab=work_duties" theme={theme} title="واجبات العمل" desc="" icon={<Briefcase className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400"/>} />
-                <HomeCard href="/departments/private-transport?tab=absences" theme={theme} title="الغيابات" desc="" icon={<X className="w-8 h-8 sm:w-12 sm:h-12 text-red-400"/>} />
-                <HomeCard href="/departments/private-transport?tab=sick_leaves" theme={theme} title="المرضيات" desc="" icon={<Plus className="w-8 h-8 sm:w-12 sm:h-12 text-pink-400"/>} />
-                <HomeCard href="/departments/private-transport?tab=suggestions" theme={theme} title="اقتراحات الموظف" desc="" icon={<Lightbulb className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>} />
-             </div>
+                <div>
+                  <h2 className="text-2xl font-black text-slate-900 dark:text-white">وحدة الاعتمادية</h2>
+                  <p className="text-sm font-bold text-slate-500 dark:text-slate-400 mt-1">اعتمادية الحوضيات الناقلة والمحطات الأهلية وإدارة بيانات السائقين</p>
+                </div>
+              </div>
+              <Link href="/departments/private-transport?tab=home" className="px-5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-sm transition flex items-center gap-2">
+                العودة لرئيسية شعبة النقل الأهلي
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {canViewTab('private_transport_reliability') && (
+                <Link href="/departments/private-transport?tab=reliability" className="group p-6 rounded-[2rem] border shadow-md hover:-translate-y-1 hover:shadow-xl transition-all bg-white border-slate-200 hover:border-emerald-400 dark:bg-slate-900/60 dark:border-slate-700 text-center flex flex-col items-center">
+                  <div className="p-4 rounded-3xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 group-hover:scale-105 transition-transform">
+                    <ClipboardCheck className="w-12 h-12" />
+                  </div>
+                  <h3 className="text-lg font-black mt-4 text-slate-900 dark:text-white">موقف اعتمادية الحوضيات</h3>
+                  <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-2">تسجيل وفحص ومتابعة الحوضيات المعتمدة والملغاة</p>
+                  <span className="mt-4 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-400 text-xs font-black border border-emerald-500/30">
+                    {tankers.length} حوضية مسجلة
+                  </span>
+                </Link>
+              )}
+
+              {canViewTab('private_transport_accreditation_stations') && (
+                <Link href="/departments/private-transport?tab=accreditation_stations" className="group p-6 rounded-[2rem] border shadow-md hover:-translate-y-1 hover:shadow-xl transition-all bg-white border-slate-200 hover:border-indigo-400 dark:bg-slate-900/60 dark:border-slate-700 text-center flex flex-col items-center">
+                  <div className="p-4 rounded-3xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-500 group-hover:scale-105 transition-transform">
+                    <Building2 className="w-12 h-12" />
+                  </div>
+                  <h3 className="text-lg font-black mt-4 text-slate-900 dark:text-white">اعتمادية المحطات الأهلية</h3>
+                  <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-2">إدارة ومتابعة المحطات الأهلية المعتمدة</p>
+                  <span className="mt-4 px-3 py-1 rounded-full bg-indigo-500/20 text-indigo-400 text-xs font-black border border-indigo-500/30">
+                    محطات التوزيع
+                  </span>
+                </Link>
+              )}
+
+              {canViewTab('private_transport_drivers') && (
+                <Link href="/departments/private-transport?tab=drivers" className="group p-6 rounded-[2rem] border shadow-md hover:-translate-y-1 hover:shadow-xl transition-all bg-white border-slate-200 hover:border-purple-400 dark:bg-slate-900/60 dark:border-slate-700 text-center flex flex-col items-center">
+                  <div className="p-4 rounded-3xl bg-purple-500/10 border border-purple-500/20 text-purple-500 group-hover:scale-105 transition-transform">
+                    <Users className="w-12 h-12" />
+                  </div>
+                  <h3 className="text-lg font-black mt-4 text-slate-900 dark:text-white">موقف السواق الأهليين</h3>
+                  <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-2">إدارة بيانات السائقين والمركبات والشركات الناقلة</p>
+                  <span className="mt-4 px-3 py-1 rounded-full bg-purple-500/20 text-purple-400 text-xs font-black border border-purple-500/30">
+                    {drivers.length} سائق مسجل
+                  </span>
+                </Link>
+              )}
+            </div>
           </div>
         )}
+
+        {/* 2. واجهة وحدة المنع (تضم موقف المنع ورفع المنع) */}
+        {activeTab === 'unit_bans' && (
+          <div className="space-y-6 animate-in fade-in duration-300">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-700">
+              <div className="flex items-center gap-4">
+                <div className="h-14 w-14 rounded-2xl bg-rose-500/20 border border-rose-500/50 flex items-center justify-center">
+                  <Ban className="w-7 h-7 text-rose-400" />
+                </div>
+                <div>
+                  <h2 className="text-2xl font-black text-slate-900 dark:text-white">وحدة المنع</h2>
+                  <p className="text-sm font-bold text-slate-500 dark:text-slate-400 mt-1">إدارة قرارات المنع ورفع المنع الخاصة بالمحطات والحوضيات والسائقين</p>
+                </div>
+              </div>
+              <Link href="/departments/private-transport?tab=home" className="px-5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-sm transition flex items-center gap-2">
+                العودة لرئيسية شعبة النقل الأهلي
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl">
+              {canViewTab('private_transport_ban_lift') && (
+                <Link href="/departments/private-transport?tab=ban_lift" className="group p-6 rounded-[2rem] border shadow-md hover:-translate-y-1 hover:shadow-xl transition-all bg-white border-slate-200 hover:border-rose-400 dark:bg-slate-900/60 dark:border-slate-700 text-center flex flex-col items-center">
+                  <div className="p-4 rounded-3xl bg-rose-500/10 border border-rose-500/20 text-rose-500 group-hover:scale-105 transition-transform">
+                    <Ban className="w-12 h-12" />
+                  </div>
+                  <h3 className="text-lg font-black mt-4 text-slate-900 dark:text-white">موقف المنع ورفع المنع</h3>
+                  <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-2">تسجيل وتتبع كتب وقرارات المنع ورفع المنع الصادرة والنافذة</p>
+                  <span className="mt-4 px-3 py-1 rounded-full bg-rose-500/20 text-rose-400 text-xs font-black border border-rose-500/30">
+                    {banLifts.length} موقف مسجل
+                  </span>
+                </Link>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* 3. واجهة وحدة الإدارة (تضم البريد الوارد والبريد الصادر وإدارة الأرشفة) */}
+        {activeTab === 'unit_admin' && (
+          <div className="space-y-6 animate-in fade-in duration-300">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-700">
+              <div className="flex items-center gap-4">
+                <div className="h-14 w-14 rounded-2xl bg-blue-500/20 border border-blue-500/50 flex items-center justify-center">
+                  <Users className="w-7 h-7 text-blue-400" />
+                </div>
+                <div>
+                  <h2 className="text-2xl font-black text-slate-900 dark:text-white">وحدة الإدارة</h2>
+                  <p className="text-sm font-bold text-slate-500 dark:text-slate-400 mt-1">البريد الوارد، البريد الصادر، والأرشفة والمراسلات الرسمية لشعبة النقل الأهلي</p>
+                </div>
+              </div>
+              <Link href="/departments/private-transport?tab=home" className="px-5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-sm transition flex items-center gap-2">
+                العودة لرئيسية شعبة النقل الأهلي
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {canViewTab('private_transport_incoming_mail') && (
+                <Link href="/departments/private-transport?tab=incoming_mail" className="group p-6 rounded-[2rem] border shadow-md hover:-translate-y-1 hover:shadow-xl transition-all bg-white border-slate-200 hover:border-rose-400 dark:bg-slate-900/60 dark:border-slate-700 text-center flex flex-col items-center">
+                  <div className="p-4 rounded-3xl bg-rose-500/10 border border-rose-500/20 text-rose-500 group-hover:scale-105 transition-transform">
+                    <Mail className="w-12 h-12" />
+                  </div>
+                  <h3 className="text-lg font-black mt-4 text-slate-900 dark:text-white">البريد الوارد</h3>
+                  <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-2">استقبال وتوزيع وتهميش البريد الوارد للشعبة</p>
+                  <span className="mt-4 px-3 py-1 rounded-full bg-rose-500/20 text-rose-400 text-xs font-black border border-rose-500/30">
+                    البريد الوارد
+                  </span>
+                </Link>
+              )}
+
+              {canViewTab('private_transport_outgoing_mail') && (
+                <Link href="/departments/private-transport?tab=outgoing_mail" className="group p-6 rounded-[2rem] border shadow-md hover:-translate-y-1 hover:shadow-xl transition-all bg-white border-slate-200 hover:border-sky-400 dark:bg-slate-900/60 dark:border-slate-700 text-center flex flex-col items-center">
+                  <div className="p-4 rounded-3xl bg-sky-500/10 border border-sky-500/20 text-sky-500 group-hover:scale-105 transition-transform">
+                    <Send className="w-12 h-12" />
+                  </div>
+                  <h3 className="text-lg font-black mt-4 text-slate-900 dark:text-white">البريد الصادر</h3>
+                  <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-2">إنشاء وإرسال الكتب الرسمية والمخاطبات الصادرة</p>
+                  <span className="mt-4 px-3 py-1 rounded-full bg-sky-500/20 text-sky-400 text-xs font-black border border-sky-500/30">
+                    البريد الصادر
+                  </span>
+                </Link>
+              )}
+
+              <Link href="/departments/private-transport?tab=archive" className="group p-6 rounded-[2rem] border shadow-md hover:-translate-y-1 hover:shadow-xl transition-all bg-white border-slate-200 hover:border-emerald-400 dark:bg-slate-900/60 dark:border-slate-700 text-center flex flex-col items-center">
+                <div className="p-4 rounded-3xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 group-hover:scale-105 transition-transform">
+                  <Archive className="w-12 h-12" />
+                </div>
+                <h3 className="text-lg font-black mt-4 text-slate-900 dark:text-white">أرشيف ومراسلات الشعبة</h3>
+                <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-2">استعراض الأرشيف الكامل لكتب ومراسلات الشعبة</p>
+                <span className="mt-4 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-400 text-xs font-black border border-emerald-500/30">
+                  الأرشيف
+                </span>
+              </Link>
+            </div>
+          </div>
+        )}
+
+        {/* 4. واجهة وحدة متابعة مواقع التحميل والتفريغ (تضم الحوادث والمعوقات) */}
+        {activeTab === 'unit_loading_sites' && (
+          <div className="space-y-6 animate-in fade-in duration-300">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-700">
+              <div className="flex items-center gap-4">
+                <div className="h-14 w-14 rounded-2xl bg-amber-500/20 border border-amber-500/50 flex items-center justify-center">
+                  <MapPin className="w-7 h-7 text-amber-400" />
+                </div>
+                <div>
+                  <h2 className="text-2xl font-black text-slate-900 dark:text-white">وحدة متابعة مواقع التحميل والتفريغ</h2>
+                  <p className="text-sm font-bold text-slate-500 dark:text-slate-400 mt-1">تقارير الحوادث والمعوقات وتدفق العمل في مواقع التحميل والتفريغ</p>
+                </div>
+              </div>
+              <Link href="/departments/private-transport?tab=home" className="px-5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-sm transition flex items-center gap-2">
+                العودة لرئيسية شعبة النقل الأهلي
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl">
+              {canViewTab('private_transport_tanker_reports') && (
+                <Link href="/departments/private-transport?tab=tanker_reports" className="group p-6 rounded-[2rem] border shadow-md hover:-translate-y-1 hover:shadow-xl transition-all bg-white border-slate-200 hover:border-amber-400 dark:bg-slate-900/60 dark:border-slate-700 text-center flex flex-col items-center">
+                  <div className="p-4 rounded-3xl bg-amber-500/10 border border-amber-500/20 text-amber-500 group-hover:scale-105 transition-transform">
+                    <AlertTriangle className="w-12 h-12" />
+                  </div>
+                  <h3 className="text-lg font-black mt-4 text-slate-900 dark:text-white">الحوادث والمعوقات</h3>
+                  <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-2">المواقف اليومية والتقارير الخاصة بالحوادث والمعوقات في المواقع</p>
+                  <span className="mt-4 px-3 py-1 rounded-full bg-amber-500/20 text-amber-400 text-xs font-black border border-amber-500/30">
+                    {tankerReports.length} تقرير مسجل
+                  </span>
+                </Link>
+              )}
+            </div>
+          </div>
+        )}
+
+
 
 
         
@@ -378,14 +543,24 @@ function PrivateTransportContent() {
         )}
 
         {activeTab === 'reliability' && canViewTab('private_transport_reliability') && (
-          <div className="space-y-6">
-            <div className="flex items-center gap-4">
-              <div className="h-14 w-14 rounded-2xl bg-purple-500/20 border border-purple-500/50 flex items-center justify-center">
-                <ClipboardCheck className="w-7 h-7 text-purple-400" />
+          <div className="space-y-6 animate-in fade-in duration-300">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-700">
+              <div className="flex items-center gap-4">
+                <div className="h-14 w-14 rounded-2xl bg-emerald-500/20 border border-emerald-500/50 flex items-center justify-center">
+                  <ClipboardCheck className="w-7 h-7 text-emerald-400" />
+                </div>
+                <div>
+                  <h2 className={`text-2xl font-black text-slate-900 dark:text-white`}>موقف اعتمادية الحوضيات</h2>
+                  <p className="text-sm text-slate-400 font-bold mt-1">الموقف اليومي المختصر لاعتمادية الحوضيات وفحصها</p>
+                </div>
               </div>
-              <div>
-                <h2 className={`text-2xl font-black text-slate-900 dark:text-white`}>موقف اعتمادية الحوضيات</h2>
-                <p className="text-sm text-slate-400 font-bold mt-1">الموقف اليومي المختصر لاعتمادية الحوضيات</p>
+              <div className="flex items-center gap-2">
+                <Link href="/departments/private-transport?tab=unit_accreditation" className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-emerald-600 dark:text-emerald-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs transition">
+                  ← العودة لوحدة الاعتمادية
+                </Link>
+                <Link href="/departments/private-transport?tab=home" className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs transition">
+                  الرئيسية للشعبة
+                </Link>
               </div>
             </div>
 
@@ -443,24 +618,56 @@ function PrivateTransportContent() {
         )}
 
         {activeTab === 'accreditation_stations' && canViewTab('private_transport_accreditation_stations') && (
-          <div className="flex flex-col items-center justify-center flex-1 space-y-6 animate-in fade-in duration-300 py-10 min-h-[50vh]">
-            <div className="w-24 h-24 bg-indigo-500/10 rounded-full flex items-center justify-center border border-indigo-500/30 animate-pulse shadow-[0_0_30px_rgba(99,102,241,0.2)]">
-              <Building2 className="w-8 h-8 sm:w-12 sm:h-12 text-indigo-400" />
+          <div className="space-y-6 animate-in fade-in duration-300">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-700">
+              <div className="flex items-center gap-4">
+                <div className="h-14 w-14 rounded-2xl bg-indigo-500/20 border border-indigo-500/50 flex items-center justify-center">
+                  <Building2 className="w-7 h-7 text-indigo-400" />
+                </div>
+                <div>
+                  <h2 className={`text-2xl font-black text-slate-900 dark:text-white`}>اعتمادية المحطات الأهلية</h2>
+                  <p className="text-sm text-slate-400 font-bold mt-1">إدارة بيانات المحطات الأهلية والاعتمادية والرقابة</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <Link href="/departments/private-transport?tab=unit_accreditation" className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-emerald-600 dark:text-emerald-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs transition">
+                  ← العودة لوحدة الاعتمادية
+                </Link>
+                <Link href="/departments/private-transport?tab=home" className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs transition">
+                  الرئيسية للشعبة
+                </Link>
+              </div>
             </div>
-            <h3 className={`text-2xl font-black text-slate-900 dark:text-white`}>اعتمادية المحطات الأهلية</h3>
-            <p className="text-slate-500 font-bold max-w-md mx-auto text-center">جاري تطوير هذا القسم لإدارة بيانات المحطات الأهلية ومتابعة الاعتمادية.</p>
+
+            <div className="flex flex-col items-center justify-center flex-1 space-y-6 py-10 min-h-[40vh]">
+              <div className="w-24 h-24 bg-indigo-500/10 rounded-full flex items-center justify-center border border-indigo-500/30 animate-pulse shadow-[0_0_30px_rgba(99,102,241,0.2)]">
+                <Building2 className="w-10 h-10 text-indigo-400" />
+              </div>
+              <h3 className={`text-2xl font-black text-slate-900 dark:text-white`}>اعتمادية المحطات الأهلية</h3>
+              <p className="text-slate-500 font-bold max-w-md mx-auto text-center">إدارة المحطات الأهلية التابعة لشركات التوزيع ومتابعة الاعتمادية والتجهيز.</p>
+            </div>
           </div>
         )}
 
         {activeTab === 'ban_lift' && canViewTab('private_transport_ban_lift') && (
           <div className="space-y-6">
-            <div className="flex items-center gap-4">
-              <div className="h-14 w-14 rounded-2xl bg-rose-500/20 border border-rose-500/50 flex items-center justify-center">
-                <Ban className="w-7 h-7 text-rose-400" />
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-700">
+              <div className="flex items-center gap-4">
+                <div className="h-14 w-14 rounded-2xl bg-rose-500/20 border border-rose-500/50 flex items-center justify-center">
+                  <Ban className="w-7 h-7 text-rose-400" />
+                </div>
+                <div>
+                  <h2 className={`text-2xl font-black text-slate-900 dark:text-white`}>المنع ورفع المنع</h2>
+                  <p className="text-sm text-slate-400 font-bold mt-1">الموقف اليومي لحالات المنع ورفع المنع</p>
+                </div>
               </div>
-              <div>
-                <h2 className={`text-2xl font-black text-slate-900 dark:text-white`}>المنع ورفع المنع</h2>
-                <p className="text-sm text-slate-400 font-bold mt-1">الموقف اليومي لحالات المنع ورفع المنع</p>
+              <div className="flex items-center gap-2">
+                <Link href="/departments/private-transport?tab=unit_bans" className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-rose-600 dark:text-rose-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs transition">
+                  ← العودة لوحدة المنع
+                </Link>
+                <Link href="/departments/private-transport?tab=home" className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs transition">
+                  الرئيسية للشعبة
+                </Link>
               </div>
             </div>
 
@@ -513,13 +720,23 @@ function PrivateTransportContent() {
 
         {activeTab === 'tanker_reports' && canViewTab('private_transport_tanker_reports') && (
           <div className="space-y-6">
-            <div className="flex items-center gap-4">
-              <div className="h-14 w-14 rounded-2xl bg-amber-500/20 border border-amber-500/50 flex items-center justify-center">
-                <AlertTriangle className="w-7 h-7 text-amber-400" />
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-700">
+              <div className="flex items-center gap-4">
+                <div className="h-14 w-14 rounded-2xl bg-amber-500/20 border border-amber-500/50 flex items-center justify-center">
+                  <AlertTriangle className="w-7 h-7 text-amber-400" />
+                </div>
+                <div>
+                  <h2 className={`text-2xl font-black text-slate-900 dark:text-white`}>تقارير الحوادث والمعوقات</h2>
+                  <p className="text-sm text-slate-400 font-bold mt-1">الموقف اليومي للحوادث والمعوقات</p>
+                </div>
               </div>
-              <div>
-                <h2 className={`text-2xl font-black text-slate-900 dark:text-white`}>تقارير الحوادث والمعوقات</h2>
-                <p className="text-sm text-slate-400 font-bold mt-1">الموقف اليومي للحوادث والمعوقات</p>
+              <div className="flex items-center gap-2">
+                <Link href="/departments/private-transport?tab=unit_loading_sites" className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-amber-600 dark:text-amber-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs transition">
+                  ← العودة لوحدة متابعة مواقع التحميل والتفريغ
+                </Link>
+                <Link href="/departments/private-transport?tab=home" className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs transition">
+                  الرئيسية للشعبة
+                </Link>
               </div>
             </div>
 
@@ -573,8 +790,6 @@ function PrivateTransportContent() {
           </div>
         )}
 
-
-
         {!unauthorizedTab && ['stationery', 'forms', 'instructions_circulars'].includes(activeTab) && canViewTab(`private_transport_${activeTab}`) && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
                 <BroadcastsComponent departmentName="شعبة متابعة النقل الأهلي" activeTab={activeTab} isAdmin={false} />
@@ -582,24 +797,68 @@ function PrivateTransportContent() {
         )}
 
         {!unauthorizedTab && activeTab === 'incoming_mail' && canViewTab('private_transport_incoming_mail') && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-700">
+                <span className="font-bold text-sm text-slate-600 dark:text-slate-300">البريد الوارد - وحدة الإدارة</span>
+                <div className="flex items-center gap-2">
+                  <Link href="/departments/private-transport?tab=unit_admin" className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-blue-600 dark:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs transition">
+                    ← العودة لوحدة الإدارة
+                  </Link>
+                  <Link href="/departments/private-transport?tab=home" className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs transition">
+                    الرئيسية للشعبة
+                  </Link>
+                </div>
+              </div>
+              <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
                 <BranchMailSystem departmentName="شعبة متابعة النقل الأهلي" mode="incoming" theme={theme} />
+              </div>
             </div>
         )}
         {!unauthorizedTab && activeTab === 'outgoing_mail' && canViewTab('private_transport_outgoing_mail') && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-700">
+                <span className="font-bold text-sm text-slate-600 dark:text-slate-300">البريد الصادر - وحدة الإدارة</span>
+                <div className="flex items-center gap-2">
+                  <Link href="/departments/private-transport?tab=unit_admin" className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-blue-600 dark:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs transition">
+                    ← العودة لوحدة الإدارة
+                  </Link>
+                  <Link href="/departments/private-transport?tab=home" className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs transition">
+                    الرئيسية للشعبة
+                  </Link>
+                </div>
+              </div>
+              <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
                 <BranchMailSystem departmentName="شعبة متابعة النقل الأهلي" mode="outgoing" theme={theme} />
+              </div>
+            </div>
+        )}
+        {!unauthorizedTab && activeTab === 'archive' && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-700">
+                <span className="font-bold text-sm text-slate-600 dark:text-slate-300">أرشيف ومراسلات الشعبة - وحدة الإدارة</span>
+                <div className="flex items-center gap-2">
+                  <Link href="/departments/private-transport?tab=unit_admin" className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-blue-600 dark:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs transition">
+                    ← العودة لوحدة الإدارة
+                  </Link>
+                  <Link href="/departments/private-transport?tab=home" className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs transition">
+                    الرئيسية للشعبة
+                  </Link>
+                </div>
+              </div>
+              <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+                <BranchMailSystem departmentName="شعبة متابعة النقل الأهلي" mode="incoming" theme={theme} />
+              </div>
             </div>
         )}
         {!unauthorizedTab && ['suggestions'].includes(activeTab) && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-                <CentralEmployeeRecordManager activeTab={activeTab.replace('_emp', '')} onBack={() => router.push('/departments/private-transport?tab=services')} />
+                <CentralEmployeeRecordManager activeTab={activeTab.replace('_emp', '')} onBack={() => router.push('/departments/private-transport?tab=home')} />
             </div>
         )}
 
         {!unauthorizedTab && ['missions', 'leaves', 'time_offs', 'attendance', 'overtime', 'work_duties', 'absences', 'sick_leaves'].includes(activeTab) && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-                <CentralEmployeeRecordManager activeTab={activeTab} onBack={() => router.push('/departments/private-transport?tab=services')} />
+                <CentralEmployeeRecordManager activeTab={activeTab} onBack={() => router.push('/departments/private-transport?tab=home')} />
             </div>
         )}
 

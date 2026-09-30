@@ -32,10 +32,11 @@ function TankersContent() {
   const theme = 'rose';
 
   const dbUser = profile || user || {};
-  const canView = dbUser?.role === 'admin' || dbUser?.permissions?.['tankers_follow_up'] === 'view' || dbUser?.permissions?.['tankers_follow_up'] === 'edit';
+  const isAdmin = dbUser?.role === 'admin' || ['department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(dbUser?.role);
+  const canView = isAdmin || dbUser?.permissions?.['tankers_follow_up'] === 'view' || dbUser?.permissions?.['tankers_follow_up'] === 'edit';
 
   const canViewTab = (key: string) => {
-    if (dbUser?.role === 'admin') return true;
+    if (isAdmin) return true;
     const p = dbUser?.permissions?.[key];
     return p === 'view' || p === 'edit';
   };
@@ -135,11 +136,11 @@ function TankersContent() {
                   <div className="mb-8">
                       <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700">وحدات الشعبة</h3>
                       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-3 sm:gap-6 justify-center">
-                     {canViewTab('u_tankers_baghdad') && <HomeCard id="unit_cvzk9" title="وحدة متابعة الحوضيات / بغداد - كركوك - ديالى - واسط" icon={<Truck className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />}
-                     {canViewTab('u_tankers_middle') && <HomeCard id="unit_gqmpie" title="وحدة متابعة الحوضيات / الفرات الأوسط" icon={<Truck className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />}
-                     {canViewTab('u_tankers_south') && <HomeCard id="unit_196xjr" title="وحدة متابعة الحوضيات / الجنوبية" icon={<Truck className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />}
-                     {canViewTab('u_tankers_west') && <HomeCard id="unit_ommeu8" title="وحدة متابعة الحوضيات / الغربية" icon={<Truck className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />}
-                     {canViewTab('u_tankers_archive') && <HomeCard id="unit_w4eio8" title="وحدة إدارة الأرشفة" icon={<Archive className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />}
+                     {canViewTab('u_tankers_baghdad') && <HomeCard id="baghdad" title="وحدة متابعة الحوضيات / بغداد - كركوك - ديالى - واسط" icon={<Truck className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />}
+                     {canViewTab('u_tankers_middle') && <HomeCard id="middle" title="وحدة متابعة الحوضيات / الفرات الأوسط" icon={<Truck className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />}
+                     {canViewTab('u_tankers_south') && <HomeCard id="south" title="وحدة متابعة الحوضيات / الجنوبية" icon={<Truck className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />}
+                     {canViewTab('u_tankers_west') && <HomeCard id="west" title="وحدة متابعة الحوضيات / الغربية" icon={<Truck className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />}
+                     {canViewTab('u_tankers_archive') && <HomeCard id="archive" title="وحدة إدارة الأرشفة" icon={<Archive className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />}
                       </div>
                   </div>
                   <div>
@@ -273,6 +274,52 @@ function TankersContent() {
                </div>
             )}
 
+            {['baghdad', 'middle', 'south', 'west'].includes(activeTab) && (
+               <div className="space-y-6 animate-in fade-in duration-300">
+                  <div className="flex items-center justify-between pb-4 border-b border-slate-200/50 dark:border-slate-700/50">
+                     <div className="flex items-center gap-3">
+                        <div className="h-12 w-12 rounded-2xl bg-rose-500/20 border border-rose-500/50 flex items-center justify-center">
+                           <Truck className="w-6 h-6 text-rose-400" />
+                        </div>
+                        <div>
+                           <h3 className="text-xl font-black text-slate-800 dark:text-white">
+                              {activeTab === 'baghdad' && 'وحدة متابعة الحوضيات / بغداد - كركوك - ديالى - واسط'}
+                              {activeTab === 'middle' && 'وحدة متابعة الحوضيات / الفرات الأوسط'}
+                              {activeTab === 'south' && 'وحدة متابعة الحوضيات / الجنوبية'}
+                              {activeTab === 'west' && 'وحدة متابعة الحوضيات / الغربية'}
+                           </h3>
+                           <p className="text-xs text-slate-400 font-bold mt-0.5">متابعة حركة الأسطول والمسارات المعتمدة وطلبات التصحيح</p>
+                        </div>
+                     </div>
+                     <Link href="/departments/tankers?tab=home" className="px-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition font-bold text-xs border border-slate-300 dark:border-slate-600">
+                        الرئيسية للشعبة
+                     </Link>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                     <div className="p-6 rounded-2xl bg-white/60 dark:bg-[#0a0f1c]/60 border border-slate-300/60 dark:border-slate-600/60 space-y-4">
+                        <h4 className="font-black text-rose-400 text-sm">نظام تتبع الحوضيات المباشر</h4>
+                        <p className="text-xs font-bold text-slate-600 dark:text-slate-400 leading-relaxed">
+                           يمكنك الانتقال المباشر لمنظومة التتبع لمراقبة مواقع الحوضيات عبر الأقمار الصناعية لنطاق هذه الوحدة.
+                        </p>
+                        <a href="https://tankers.e-iraq.net/" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs rounded-xl shadow-md transition">
+                           <Monitor className="w-4 h-4" /> فتح منظومة التتبع
+                        </a>
+                     </div>
+
+                     <div className="p-6 rounded-2xl bg-white/60 dark:bg-[#0a0f1c]/60 border border-slate-300/60 dark:border-slate-600/60 space-y-4">
+                        <h4 className="font-black text-amber-400 text-sm">طلبات تصحيح المسار والمواقع</h4>
+                        <p className="text-xs font-bold text-slate-600 dark:text-slate-400 leading-relaxed">
+                           في حال وجود انحراف أو خطأ في إحداثيات محطة أو مسار حوضية ضمن هذا القاطع، يرجى تقديم طلب تصحيح رسمي.
+                        </p>
+                        <Link href="/departments/tankers?tab=corrections" className="inline-flex items-center gap-2 px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs rounded-xl shadow-md transition">
+                           <AlertTriangle className="w-4 h-4" /> الانتقال لطلبات التصحيح
+                        </Link>
+                     </div>
+                  </div>
+               </div>
+            )}
+
             </div>
         )}
 
@@ -306,6 +353,20 @@ function TankersContent() {
              </div>
           )}
         </AnimatePresence>
+
+        {activeTab === 'archive' && canViewTab('u_tankers_archive') && (
+           <div className="space-y-4">
+               <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-700">
+                  <span className="font-bold text-sm text-slate-600 dark:text-slate-300">وحدة إدارة الأرشفة</span>
+                  <Link href="/departments/tankers?tab=home" className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs transition">
+                     الرئيسية للشعبة
+                  </Link>
+               </div>
+               <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+                   <BranchMailSystem departmentName="شعبة متابعة الحوضيات" mode="incoming" theme="rose" />
+               </div>
+           </div>
+        )}
 
         {activeTab === 'incoming_mail' && canViewTab('tankers_incoming_mail') && (
            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">

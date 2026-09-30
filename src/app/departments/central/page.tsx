@@ -53,10 +53,11 @@ function CentralContent() {
 
   useEffect(() => { if (!loading && !user) router.replace('/auth/login'); }, [user, loading, router]);
 
-  const canView = dbUser?.role === 'admin' || dbUser?.permissions?.[PERMISSION_KEY] === 'view' || dbUser?.permissions?.[PERMISSION_KEY] === 'edit';
+  const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(dbUser?.role);
+  const canView = isLeadership || dbUser?.permissions?.[PERMISSION_KEY] === 'view' || dbUser?.permissions?.[PERMISSION_KEY] === 'edit';
 
   const canViewTab = (key: string) => {
-    if (dbUser?.role === 'admin') return true;
+    if (isLeadership) return true;
     const p = dbUser?.permissions?.[key];
     return p === 'view' || p === 'edit';
   };
@@ -83,11 +84,11 @@ function CentralContent() {
             <div className="w-full">
                 <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700">وحدات الشعبة</h3>
                 <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-6 justify-center items-stretch">
-                    {canViewTab('u_tech_hq') && <HomeCard href="#" theme={theme} title="وحدة المتابعة العامة في مقر الشركة" icon={<Building className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="" />}
-                    {canViewTab('u_tech_baghdad') && <HomeCard href="#" theme={theme} title="وحدة المتابعة الفنية لهيأة توزيع بغداد" icon={<Wrench className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="" />}
-                    {canViewTab('u_elec_stations') && <HomeCard href="#" theme={theme} title="وحدة متابعة محطات الكهرباء" icon={<Zap className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="" />}
-                    {canViewTab('u_depots_private_trans') && <HomeCard href="#" theme={theme} title="وحدة متابعة المستودعات والشركات الناقلة الأهلية" icon={<Warehouse className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="" />}
-                    {canViewTab('u_heavy_trans') && <HomeCard href="#" theme={theme} title="وحدة متابعة نشاط النقل والتكييل" icon={<Truck className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="" />}
+                    {canViewTab('u_tech_hq') && <HomeCard href="/departments/central?tab=u_tech_hq" theme={theme} title="وحدة المتابعة العامة في مقر الشركة" icon={<Building className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="متابعة أقسام وهيآت مقر الشركة" />}
+                    {canViewTab('u_tech_baghdad') && <HomeCard href="/departments/central?tab=u_tech_baghdad" theme={theme} title="وحدة المتابعة الفنية لهيأة توزيع بغداد" icon={<Wrench className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="الرصافة والكرخ والفروع التابعة" />}
+                    {canViewTab('u_elec_stations') && <HomeCard href="/departments/central?tab=u_elec_stations" theme={theme} title="وحدة متابعة محطات الكهرباء" icon={<Zap className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="مواقف وتجهيز محطات توليد الطاقة" />}
+                    {canViewTab('u_depots_private_trans') && <HomeCard href="/departments/central?tab=u_depots_private_trans" theme={theme} title="وحدة متابعة المستودعات والشركات الناقلة الأهلية" icon={<Warehouse className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="مستودعات بغداد والشركات المتعاقدة" />}
+                    {canViewTab('u_heavy_trans') && <HomeCard href="/departments/central?tab=u_heavy_trans" theme={theme} title="وحدة متابعة نشاط النقل والتكييل" icon={<Truck className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="عمليات التكييل وحركة النقل الثقيل" />}
                 </div>
             </div>
             <div className="w-full">
@@ -101,6 +102,8 @@ function CentralContent() {
                   {canViewTab('central_incoming_mail') && <HomeCard href="/departments/central?tab=incoming_mail" theme={theme} title="البريد الوارد" desc="البريد المحول للشعبة" icon={<Mail className="w-8 h-8 sm:w-12 sm:h-12 text-rose-400"/>} />}
                   {canViewTab('central_outgoing_mail') && <HomeCard href="/departments/central?tab=outgoing_mail" theme={theme} title="البريد الصادر" desc="إنشاء بريد صادر جديد" icon={<Send className="w-8 h-8 sm:w-12 sm:h-12 text-sky-400"/>} />}
                   {canViewTab('central_stationery') && <HomeCard href="/departments/central?tab=stationery" theme={theme} title="احتياجات الشعبة" desc="قرطاسية وأثاث وحاسبات وتجهيزات" icon={<PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>} />}
+                  {canViewTab('central_instructions_circulars') && <HomeCard href="/departments/central?tab=instructions_circulars" theme={theme} title="التعليمات والتعاميم" desc="استعراض التعليمات والضوابط الإدارية" icon={<BookOpen className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400"/>} />}
+                  {canViewTab('central_forms') && <HomeCard href="/departments/central?tab=forms" theme={theme} title="ملء المعلومات" desc="النماذج والاستمارات الرسمية" icon={<ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>} />}
                   <HomeCard href="/departments/central?tab=inquiries" theme={theme} title="متابعة الاستعلامات" desc="طلبات مراجعي الشعبة" icon={<Search className="w-8 h-8 sm:w-12 sm:h-12 text-indigo-400"/>} />
                 </div>
             </div>
@@ -171,6 +174,68 @@ function CentralContent() {
         {!unauthorizedTab && activeTab === 'inquiries' && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
                 <InquiriesModule displayFullName={displayFullName} resolveUserName={resolveUserName} />
+            </div>
+        )}
+
+        {['u_tech_hq', 'u_tech_baghdad', 'u_elec_stations', 'u_depots_private_trans', 'u_heavy_trans'].includes(activeTab) && (
+            <div className="rounded-3xl p-6 sm:p-8 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 space-y-6 animate-in fade-in duration-300">
+                <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-700">
+                    <div className="flex items-center gap-3">
+                        <div className="h-12 w-12 rounded-2xl bg-cyan-500/20 border border-cyan-500/50 flex items-center justify-center">
+                            {activeTab === 'u_tech_hq' && <Building className="w-6 h-6 text-cyan-400" />}
+                            {activeTab === 'u_tech_baghdad' && <Wrench className="w-6 h-6 text-cyan-400" />}
+                            {activeTab === 'u_elec_stations' && <Zap className="w-6 h-6 text-cyan-400" />}
+                            {activeTab === 'u_depots_private_trans' && <Warehouse className="w-6 h-6 text-cyan-400" />}
+                            {activeTab === 'u_heavy_trans' && <Truck className="w-6 h-6 text-cyan-400" />}
+                        </div>
+                        <div>
+                            <h3 className="text-xl font-black text-slate-800 dark:text-white">
+                                {activeTab === 'u_tech_hq' && 'وحدة المتابعة العامة في مقر الشركة'}
+                                {activeTab === 'u_tech_baghdad' && 'وحدة المتابعة الفنية لهيأة توزيع بغداد'}
+                                {activeTab === 'u_elec_stations' && 'وحدة متابعة محطات الكهرباء'}
+                                {activeTab === 'u_depots_private_trans' && 'وحدة متابعة المستودعات والشركات الناقلة الأهلية'}
+                                {activeTab === 'u_heavy_trans' && 'وحدة متابعة نشاط النقل والتكييل'}
+                            </h3>
+                            <p className="text-xs text-slate-400 font-bold mt-0.5">
+                                {activeTab === 'u_tech_hq' && 'متابعة تقارير ومواقف ومراسلات أقسام وهيآت مقر الشركة'}
+                                {activeTab === 'u_tech_baghdad' && 'متابعة الأعمال والمواقف الفنية لهيأة توزيع بغداد (فرعي الرصافة والكرخ)'}
+                                {activeTab === 'u_elec_stations' && 'متابعة خطط ومواقف تجهيز محطات توليد الطاقة الكهربائية بالوقود'}
+                                {activeTab === 'u_depots_private_trans' && 'متابعة مستودعات خزن وتوزيع المشتقات والشركات الناقلة الأهلية في قاطع بغداد'}
+                                {activeTab === 'u_heavy_trans' && 'متابعة حركة الشاحنات والتكييل والعدادات وعمليات النقل الثقيل'}
+                            </p>
+                        </div>
+                    </div>
+                    <Link href="/departments/central?tab=home" className="px-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition font-bold text-xs border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-white">
+                        الرئيسية للشعبة
+                    </Link>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="p-6 rounded-2xl bg-white/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 space-y-3">
+                        <h4 className="font-black text-cyan-600 dark:text-cyan-400 text-sm">مواقف الوحدة وسجلاتها</h4>
+                        <p className="text-xs font-bold text-slate-600 dark:text-slate-400 leading-relaxed">
+                            يمكنك استعراض وتدقيق المواقف المرفوعة الخاصة بهذه الوحدة أو رفع تقارير الجولات والزيارات الميدانية.
+                        </p>
+                        <Link href="/departments/central?tab=positions" className="inline-flex items-center gap-2 px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs rounded-xl shadow-md transition">
+                            <FileSpreadsheet className="w-4 h-4" /> استعراض المواقف
+                        </Link>
+                    </div>
+
+                    <div className="p-6 rounded-2xl bg-white/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 space-y-3">
+                        <h4 className="font-black text-amber-500 text-sm">البريد والمخاطبات الخاصة بالوحدة</h4>
+                        <p className="text-xs font-bold text-slate-600 dark:text-slate-400 leading-relaxed">
+                            متابعة الكتب الرسمية والإحالات والمخاطبات الصادرة والواردة المتعلقة بمهام هذه الوحدة.
+                        </p>
+                        <div className="flex gap-2">
+                            <Link href="/departments/central?tab=incoming_mail" className="inline-flex items-center gap-2 px-3 py-1.5 bg-rose-500 hover:bg-rose-400 text-white font-bold text-xs rounded-xl shadow transition">
+                                <Mail className="w-3.5 h-3.5" /> البريد الوارد
+                            </Link>
+                            <Link href="/departments/central?tab=outgoing_mail" className="inline-flex items-center gap-2 px-3 py-1.5 bg-sky-500 hover:bg-sky-400 text-white font-bold text-xs rounded-xl shadow transition">
+                                <Send className="w-3.5 h-3.5" /> البريد الصادر
+                            </Link>
+                        </div>
+                    </div>
+                </div>
             </div>
         )}
       </div>

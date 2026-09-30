@@ -49,10 +49,11 @@ function WesternContent() {
 
   useEffect(() => { if (!loading && !user) router.replace('/auth/login'); }, [user, loading, router]);
 
-  const canView = dbUser?.role === 'admin' || dbUser?.permissions?.[PERMISSION_KEY] === 'view' || dbUser?.permissions?.[PERMISSION_KEY] === 'edit';
+  const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(dbUser?.role);
+  const canView = isLeadership || dbUser?.permissions?.[PERMISSION_KEY] === 'view' || dbUser?.permissions?.[PERMISSION_KEY] === 'edit';
 
   const canViewTab = (key: string) => {
-    if (dbUser?.role === 'admin') return true;
+    if (isLeadership) return true;
     const p = dbUser?.permissions?.[key];
     return p === 'view' || p === 'edit';
   };
@@ -79,8 +80,8 @@ function WesternContent() {
             <div className="w-full">
                 <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700">وحدات الشعبة</h3>
                 <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-6 justify-center items-stretch">
-                    {canViewTab('u_depots_west') && <HomeCard href="#" theme={theme} title="وحدة المستودعات والشركات الناقلة الأهلية" icon={<Warehouse className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="" />}
-                    {canViewTab('u_tech_west') && <HomeCard href="#" theme={theme} title="وحدة المتابعة الفنية لهيأة توزيع المنطقة الغربية وفرعي كركوك وديالى" icon={<Wrench className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="" />}
+                    {canViewTab('u_depots_west') && <HomeCard href="/departments/western?tab=u_depots_west" theme={theme} title="وحدة المستودعات والشركات الناقلة الأهلية" icon={<Warehouse className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="مستودعات وشركات النقل في المنطقة الغربية وكركوك وديالى" />}
+                    {canViewTab('u_tech_west') && <HomeCard href="/departments/western?tab=u_tech_west" theme={theme} title="وحدة المتابعة الفنية لهيأة توزيع المنطقة الغربية وفرعي كركوك وديالى" icon={<Wrench className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="المتابعة الفنية لمحافظات القاطع الغربي" />}
                 </div>
             </div>
             <div className="w-full">
@@ -94,6 +95,8 @@ function WesternContent() {
                   {canViewTab('western_incoming_mail') && <HomeCard href="/departments/western?tab=incoming_mail" theme={theme} title="البريد الوارد" desc="البريد المحول للشعبة" icon={<Mail className="w-8 h-8 sm:w-12 sm:h-12 text-rose-400"/>} />}
                   {canViewTab('western_outgoing_mail') && <HomeCard href="/departments/western?tab=outgoing_mail" theme={theme} title="البريد الصادر" desc="إنشاء بريد صادر جديد" icon={<Send className="w-8 h-8 sm:w-12 sm:h-12 text-sky-400"/>} />}
                   {canViewTab('western_stationery') && <HomeCard href="/departments/western?tab=stationery" theme={theme} title="احتياجات الشعبة" desc="قرطاسية وأثاث وحاسبات وتجهيزات" icon={<PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>} />}
+                  {canViewTab('western_instructions_circulars') && <HomeCard href="/departments/western?tab=instructions_circulars" theme={theme} title="التعليمات والتعاميم" desc="استعراض التعليمات والضوابط الإدارية" icon={<BookOpen className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400"/>} />}
+                  {canViewTab('western_forms') && <HomeCard href="/departments/western?tab=forms" theme={theme} title="ملء المعلومات" desc="النماذج والاستمارات الرسمية" icon={<ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>} />}
                 </div>
             </div>
           </div> : <div className="text-center text-slate-400 font-black p-10">لا توجد صلاحية لعرض هذه الشعبة</div>}
@@ -157,6 +160,56 @@ function WesternContent() {
         {!unauthorizedTab && activeTab === 'outgoing_mail' && canViewTab('western_outgoing_mail') && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
                 <BranchMailSystem departmentName="متابعة الغربية وكركوك" mode="outgoing" theme={theme} />
+            </div>
+        )}
+
+        {['u_depots_west', 'u_tech_west'].includes(activeTab) && (
+            <div className="rounded-3xl p-6 sm:p-8 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 space-y-6 animate-in fade-in duration-300">
+                <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-700">
+                    <div className="flex items-center gap-3">
+                        <div className="h-12 w-12 rounded-2xl bg-orange-500/20 border border-orange-500/50 flex items-center justify-center">
+                            {activeTab === 'u_depots_west' ? <Warehouse className="w-6 h-6 text-orange-400" /> : <Wrench className="w-6 h-6 text-orange-400" />}
+                        </div>
+                        <div>
+                            <h3 className="text-xl font-black text-slate-800 dark:text-white">
+                                {activeTab === 'u_depots_west' ? 'وحدة المستودعات والشركات الناقلة الأهلية' : 'وحدة المتابعة الفنية لهيأة توزيع المنطقة الغربية وفرعي كركوك وديالى'}
+                            </h3>
+                            <p className="text-xs text-slate-400 font-bold mt-0.5">
+                                {activeTab === 'u_depots_west' ? 'متابعة حركة المستودعات والشركات الناقلة في محافظات الأنبار، نينوى، صلاح الدين، كركوك، ديالى' : 'متابعة الخطط والمواقف الفنية والتشغيلية لمحافظات المنطقة الغربية وكركوك وديالى'}
+                            </p>
+                        </div>
+                    </div>
+                    <Link href="/departments/western?tab=home" className="px-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition font-bold text-xs border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-white">
+                        الرئيسية للشعبة
+                    </Link>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="p-6 rounded-2xl bg-white/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 space-y-3">
+                        <h4 className="font-black text-orange-600 dark:text-orange-400 text-sm">مواقف الوحدة وسجلاتها</h4>
+                        <p className="text-xs font-bold text-slate-600 dark:text-slate-400 leading-relaxed">
+                            استعراض وتحديث مواقف الخزن، حركة المنتجات، وتجهيز المحطات والمعامل التابعة للقاطع.
+                        </p>
+                        <Link href="/departments/western?tab=positions" className="inline-flex items-center gap-2 px-4 py-2 bg-orange-600 hover:bg-orange-500 text-white font-bold text-xs rounded-xl shadow-md transition">
+                            <FileSpreadsheet className="w-4 h-4" /> استعراض المواقف
+                        </Link>
+                    </div>
+
+                    <div className="p-6 rounded-2xl bg-white/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 space-y-3">
+                        <h4 className="font-black text-amber-500 text-sm">البريد والمخاطبات الخاصة بالوحدة</h4>
+                        <p className="text-xs font-bold text-slate-600 dark:text-slate-400 leading-relaxed">
+                            متابعة الكتب الرسمية والإحالات والمخاطبات الصادرة والواردة الخاصة بنطاق عمل الوحدة.
+                        </p>
+                        <div className="flex gap-2">
+                            <Link href="/departments/western?tab=incoming_mail" className="inline-flex items-center gap-2 px-3 py-1.5 bg-rose-500 hover:bg-rose-400 text-white font-bold text-xs rounded-xl shadow transition">
+                                <Mail className="w-3.5 h-3.5" /> البريد الوارد
+                            </Link>
+                            <Link href="/departments/western?tab=outgoing_mail" className="inline-flex items-center gap-2 px-3 py-1.5 bg-sky-500 hover:bg-sky-400 text-white font-bold text-xs rounded-xl shadow transition">
+                                <Send className="w-3.5 h-3.5" /> البريد الصادر
+                            </Link>
+                        </div>
+                    </div>
+                </div>
             </div>
         )}
       </div>

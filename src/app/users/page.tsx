@@ -7,7 +7,7 @@ import DashboardLayout from '@/components/DashboardLayout';
 import { db, auth } from '@/lib/firebase';
 import { collection, onSnapshot, doc, updateDoc, setDoc, deleteDoc, serverTimestamp, query, orderBy } from 'firebase/firestore';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
-import { Briefcase, Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, FileSpreadsheet, ClipboardCheck, CheckCircle, Plane, Calendar, Clock, Table2 } from 'lucide-react';
+import { Briefcase, Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, FileSpreadsheet, ClipboardCheck, CheckCircle, Plane, Calendar, Clock, Table2, Network, Award, GraduationCap, TrendingUp, Globe } from 'lucide-react';
 
 const PERMISSION_GROUPS = [
   {
@@ -153,47 +153,69 @@ const PERMISSION_GROUPS = [
   {
     title: 'شعبة متابعة النقل الأهلي',
     permissions: [
-      { key: 'private_transport', label: 'الرئيسية (النقل الأهلي)', shortLabel: 'الرئيسية', indent: 0, icon: <Home className="w-4 h-4" /> },
-      { key: 'private_transport_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1, icon: <Mail className="w-4 h-4" /> },
-      { key: 'private_transport_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر', indent: 1, icon: <Send className="w-4 h-4" /> },
-      { key: 'private_transport_archive', label: 'وحدة إدارة الأرشفة', shortLabel: 'إدارة الأرشفة', indent: 1, icon: <Archive className="w-4 h-4" /> },
-      { key: 'private_transport_drivers', label: 'موقف السواق الأهليين', shortLabel: 'موقف السواق الأهليين', indent: 1, icon: <Users className="w-4 h-4" /> },
-      { key: 'private_transport_reliability', label: 'موقف اعتمادية الحوضيات', shortLabel: 'اعتمادية الحوضيات', indent: 1, icon: <ShieldCheck className="w-4 h-4" /> },
-      { key: 'private_transport_accreditation_stations', label: 'اعتمادية المحطات الأهلية', shortLabel: 'اعتمادية المحطات الأهلية', indent: 1, icon: <Building className="w-4 h-4" /> },
-      { key: 'private_transport_ban_lift', label: 'المنع ورفع المنع', shortLabel: 'المنع ورفع المنع', indent: 1, icon: <Ban className="w-4 h-4" /> },
-      { key: 'private_transport_tanker_reports', label: 'الحوادث والمعوقات', shortLabel: 'الحوادث والمعوقات', indent: 1, icon: <AlertTriangle className="w-4 h-4" /> },
-      { key: 'private_transport_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 2, icon: <BookOpen className="w-4 h-4" /> },
-      { key: 'private_transport_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 2, icon: <ClipboardList className="w-4 h-4" /> },
-      { key: 'private_transport_stationery', label: 'احتياجات الشعبة', shortLabel: 'احتياجات الشعبة', indent: 1, icon: <PenTool className="w-4 h-4" /> },
+      { key: 'private_transport', label: 'الرئيسية للشعبة (النقل الأهلي)', shortLabel: 'الرئيسية للشعبة', indent: 0, icon: <Home className="w-4 h-4" /> },
+      
+      // 1. وحدة الاعتمادية
+      { key: 'hdr_accreditation', label: 'وحدة الاعتمادية', shortLabel: 'وحدة الاعتمادية', isHeader: true, indent: 1 },
+      { key: 'private_transport_reliability', label: 'موقف اعتماد الحوضيات', shortLabel: 'اعتماد الحوضيات', indent: 2, icon: <ShieldCheck className="w-4 h-4 text-emerald-400" /> },
+      { key: 'private_transport_accreditation_stations', label: 'اعتماد المحطات الأهلية', shortLabel: 'اعتماد المحطات', indent: 2, icon: <Building className="w-4 h-4 text-indigo-400" /> },
+      { key: 'private_transport_drivers', label: 'موقف السواق الأهليين', shortLabel: 'السواق الأهليين', indent: 2, icon: <Users className="w-4 h-4 text-cyan-400" /> },
+      
+      // 2. وحدة المنع
+      { key: 'hdr_bans', label: 'وحدة المنع', shortLabel: 'وحدة المنع', isHeader: true, indent: 1 },
+      { key: 'private_transport_ban_lift', label: 'المنع ورفع المنع', shortLabel: 'المنع ورفع المنع', indent: 2, icon: <Ban className="w-4 h-4 text-rose-400" /> },
+      
+      // 3. وحدة الإدارة
+      { key: 'hdr_admin', label: 'وحدة الإدارة', shortLabel: 'وحدة الإدارة', isHeader: true, indent: 1 },
+      { key: 'private_transport_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 2, icon: <Mail className="w-4 h-4 text-rose-400" /> },
+      { key: 'private_transport_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر', indent: 2, icon: <Send className="w-4 h-4 text-sky-400" /> },
+      { key: 'private_transport_archive', label: 'أرشيف ومراسلات الشعبة', shortLabel: 'أرشيف ومراسلات الشعبة', indent: 2, icon: <Archive className="w-4 h-4 text-emerald-400" /> },
+      
+      // 4. وحدة متابعة مواقع التحميل والتفريغ
+      { key: 'hdr_loading_sites', label: 'وحدة متابعة مواقع التحميل والتفريغ', shortLabel: 'وحدة متابعة مواقع التحميل والتفريغ', isHeader: true, indent: 1 },
+      { key: 'private_transport_tanker_reports', label: 'الحوادث والمعوقات', shortLabel: 'الحوادث والمعوقات', indent: 2, icon: <AlertTriangle className="w-4 h-4 text-amber-400" /> },
+      
+      // 5. إدارة وأعمال الشعبة
+      { key: 'hdr_division_admin', label: 'إدارة وأعمال الشعبة', shortLabel: 'إدارة وأعمال الشعبة', isHeader: true, indent: 1 },
+      { key: 'private_transport_stationery', label: 'احتياجات الشعبة', shortLabel: 'احتياجات الشعبة', indent: 2, icon: <PenTool className="w-4 h-4 text-purple-400" /> },
+      { key: 'private_transport_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 2, icon: <BookOpen className="w-4 h-4 text-blue-400" /> },
+      { key: 'private_transport_forms', label: 'ملء المعلومات والاستمارات', shortLabel: 'ملء المعلومات والاستمارات', indent: 2, icon: <ClipboardList className="w-4 h-4 text-emerald-400" /> },
     ]
   },
   {
     title: 'وحدة الجودة وتقييم الأداء المؤسسي',
     permissions: [
-      { key: 'performance_spss', label: 'وحدة تقييم الأداء (الرئيسية)', shortLabel: 'الرئيسية', indent: 0, icon: <Home className="w-4 h-4" /> },
-      { key: 'performance_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1, icon: <Mail className="w-4 h-4" /> },
-      { key: 'performance_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر', indent: 1, icon: <Send className="w-4 h-4" /> },
-      { key: 'performance_archive', label: 'وحدة إدارة الأرشفة', shortLabel: 'إدارة الأرشفة', indent: 1, icon: <Archive className="w-4 h-4" /> },
-      { key: 'performance_employees', label: 'إدارة الموظفين', shortLabel: 'الموظفين', indent: 1, icon: <Users className="w-4 h-4" /> },
-      { key: 'performance_committees', label: 'الموقف الشهري للجان', shortLabel: 'الموقف الشهري', indent: 1, icon: <Users className="w-4 h-4" /> },
-      { key: 'performance_spss_file', label: 'ملف SPSS', shortLabel: 'SPSS', indent: 1, icon: <BarChart3 className="w-4 h-4" /> },
-      { key: 'performance_quality', label: 'تقييم الأداء والجودة', shortLabel: 'الجودة', indent: 1, icon: <ClipboardCheck className="w-4 h-4" /> },
-      { key: 'performance_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 2, icon: <BookOpen className="w-4 h-4" /> },
-      { key: 'performance_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 2, icon: <ClipboardList className="w-4 h-4" /> },
-      { key: 'performance_stationery', label: 'احتياجات الشعبة', shortLabel: 'احتياجات الشعبة', indent: 1, icon: <PenTool className="w-4 h-4" /> },
+      { key: 'performance_spss', label: 'الرئيسية (تقييم الأداء)', shortLabel: 'الرئيسية', indent: 0, icon: <Home className="w-4 h-4" /> },
+      { key: 'performance_org_chart', label: 'هيكلية القسم', shortLabel: 'هيكلية القسم', indent: 1, icon: <Network className="w-4 h-4 text-violet-400" /> },
+      { key: 'performance_staff_directory', label: 'جدول ملاك ومنتسبي القسم', shortLabel: 'جدول الملاك', indent: 1, icon: <Table2 className="w-4 h-4 text-orange-400" /> },
+      { key: 'performance_division_heads_evaluations', label: 'تقييم مسؤولي الشعب والوكلاء', shortLabel: 'تقييم مسؤولي الشعب', indent: 1, icon: <Award className="w-4 h-4 text-amber-400" /> },
+      { key: 'performance_spss_file', label: 'ملف SPSS', shortLabel: 'ملف SPSS', indent: 1, icon: <BarChart3 className="w-4 h-4 text-cyan-400" /> },
+      { key: 'performance_quality', label: 'تقييم الأداء والجودة', shortLabel: 'الجودة والتقييم', indent: 1, icon: <ClipboardCheck className="w-4 h-4 text-emerald-400" /> },
+      { key: 'performance_committees', label: 'الموقف الشهري للجان', shortLabel: 'موقف اللجان', indent: 1, icon: <Users className="w-4 h-4 text-teal-400" /> },
+      { key: 'performance_courses', label: 'الدورات التدريبية', shortLabel: 'الدورات', indent: 1, icon: <GraduationCap className="w-4 h-4 text-indigo-400" /> },
+      { key: 'performance_bonuses', label: 'العلاوات وتغيير عنوان', shortLabel: 'العلاوات وتغيير عنوان', indent: 1, icon: <TrendingUp className="w-4 h-4 text-pink-400" /> },
+      
+      { key: 'hdr_perf_admin', label: 'إدارة وأعمال الوحدة', shortLabel: 'إدارة وأعمال الوحدة', isHeader: true, indent: 1 },
+      { key: 'performance_archive', label: 'البريد الوارد والصادر والأرشفة', shortLabel: 'البريد الوارد والصادر', indent: 2, icon: <Archive className="w-4 h-4 text-emerald-400" /> },
+      { key: 'performance_stationery', label: 'احتياجات الوحدة', shortLabel: 'احتياجات الوحدة', indent: 2, icon: <PenTool className="w-4 h-4 text-purple-400" /> },
+      { key: 'performance_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 2, icon: <BookOpen className="w-4 h-4 text-blue-400" /> },
+      { key: 'performance_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 2, icon: <ClipboardList className="w-4 h-4 text-emerald-400" /> },
     ]
   },
   {
     title: 'مكتب مدير القسم',
     permissions: [
-      { key: 'department_followup', label: 'الرئيسية للقسم', shortLabel: 'الرئيسية للقسم', indent: 0, icon: <LayoutDashboard className="w-4 h-4" /> },
-      { key: 'mail_tracking', label: 'متابعة إنجاز البريد', shortLabel: 'متابعة إنجاز البريد', indent: 1, icon: <CheckSquare className="w-4 h-4" /> },
-      { key: 'national_center_reports', label: 'الموقف الكلي للشعب', shortLabel: 'الموقف الكلي للشعب', indent: 1, icon: <BarChart3 className="w-4 h-4" /> },
+      { key: 'department_followup', label: 'الرئيسية لمكتب المدير', shortLabel: 'الرئيسية للمكتب', indent: 0, icon: <LayoutDashboard className="w-4 h-4" /> },
+      { key: 'manager_mail', label: 'بريد وتهميش مدير القسم', shortLabel: 'بريد وتهميش المدير', indent: 1, icon: <Mail className="w-4 h-4 text-rose-400" /> },
+      { key: 'mail_tracking', label: 'متابعة إنجاز البريد المركزي', shortLabel: 'متابعة إنجاز البريد', indent: 1, icon: <Clock className="w-4 h-4 text-indigo-400" /> },
+      { key: 'evaluations', label: 'تقييم مسؤولي الشعب والوكلاء', shortLabel: 'تقييم مسؤولي الشعب', indent: 1, icon: <Award className="w-4 h-4 text-amber-400" /> },
+      { key: 'national_center_reports', label: 'الموقف الكلي للشعب', shortLabel: 'الموقف الكلي للشعب', indent: 1, icon: <BarChart3 className="w-4 h-4 text-blue-400" /> },
+      { key: 'stationery', label: 'احتياجات مكتب المدير', shortLabel: 'احتياجات المكتب', indent: 1, icon: <PenTool className="w-4 h-4 text-purple-400" /> },
     ]
   }
 ];
 
-const ALL_PERMISSIONS = PERMISSION_GROUPS.flatMap(g => g.permissions);
+const ALL_PERMISSIONS = PERMISSION_GROUPS.flatMap(g => g.permissions).filter(p => !(p as any).isHeader);
 
 const ROLES = [
   { value: 'admin', label: 'المبرمج (مدير النظام - صلاحيات كاملة)' },

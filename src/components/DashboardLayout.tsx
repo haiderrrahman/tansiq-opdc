@@ -4,7 +4,7 @@
 import React, { useState, Suspense, useRef, useEffect } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { Briefcase, Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, ArrowLeft, Sparkles, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Banknote, PieChart, BarChart2, Calendar, Play, Check, UserPlus, DownloadCloud, CheckCircle, Plane, Table2, GraduationCap, Lightbulb, Award } from 'lucide-react';
+import { Briefcase, Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, ArrowLeft, Sparkles, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Banknote, PieChart, BarChart2, Calendar, Play, Check, UserPlus, DownloadCloud, CheckCircle, Plane, Table2, GraduationCap, Lightbulb, Award, Network } from 'lucide-react';
 import { auth, db } from '@/lib/firebase';
 import { signOut, updatePassword, updateProfile } from 'firebase/auth';
 import { doc, onSnapshot, updateDoc, collection, query, orderBy, where, limit } from 'firebase/firestore';
@@ -501,7 +501,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
   // دالة فحص الصلاحيات المحدثة لضمان عرض الأقسام بشكل صحيح
   const canView = (module: string) => {
-     if (currentRole === 'admin') return true;
+     if (['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole)) return true;
      const perms = dbUserData?.permissions || profile?.permissions || {};
      return perms[module] === 'view' || perms[module] === 'edit';
   };
@@ -781,18 +781,24 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  <>
                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-yellow-700 border-slate-200 dark:text-yellow-400 dark:border-slate-800`}><TrendingUp className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">وحدة الجودة وتقييم الأداء المؤسسي</h3></div>
                     <NavItem theme={theme} href="/departments/performance?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home'} />
-                    <NavItem theme={theme} href="/departments/performance?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد كوادر الوحدة المحال" active={currentTab === 'staff_mail'} />
-                    <NavItem theme={theme} href="/departments/performance?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم كوادر الوحدة" active={currentTab === 'staff_evaluations'} />
-                    {(canView('performance_archive') || canView('performance_incoming_mail') || canView('performance_outgoing_mail')) && <NavItem theme={theme} href="/departments/performance?tab=archive" icon={<Archive className="w-5 h-5 text-emerald-400"/>} label="البريد الوارد والصادر" active={currentTab === 'archive'} />}
-                    {canView('performance_instructions_circulars') && <NavItem theme={theme} href="/departments/performance?tab=instructions_circulars" icon={<BookOpen className="w-5 h-5 text-blue-400"/>} label="التعليمات والتعاميم" active={currentTab === 'instructions_circulars'} />}
-                    {canView('performance_forms') && <NavItem theme={theme} href="/departments/performance?tab=forms" icon={<ClipboardList className="w-5 h-5 text-emerald-400"/>} label="ملء المعلومات" active={currentTab === 'forms'} />}
-                    {canView('performance_stationery') && <NavItem theme={theme} href="/departments/performance?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الوحدة" active={currentTab === 'stationery'} />}
-                    {canView('performance_employees') && <NavItem theme={theme} href="/departments/performance?tab=employees" icon={<Users className="w-5 h-5"/>} label="إدارة الموظفين" active={currentTab === 'employees'} />}
+                    <NavItem theme={theme} href="/departments/performance?tab=org_chart" icon={<Network className="w-5 h-5 text-violet-400"/>} label="هيكلية القسم" active={currentTab === 'org_chart'} />
+                    <NavItem theme={theme} href="/departments/performance?tab=staff_directory" icon={<Table2 className="w-5 h-5 text-orange-400"/>} label="جدول ملاك ومنتسبي القسم" active={currentTab === 'staff_directory'} />
+                    <NavItem theme={theme} href="/departments/performance?tab=division_heads_evaluations" icon={<Award className="w-5 h-5 text-amber-400"/>} label="تقييم مسؤولي الشعب والوكلاء" active={currentTab === 'division_heads_evaluations'} />
+                    {canView('performance_spss_file') && <NavItem theme={theme} href="/departments/performance?tab=spss" icon={<BarChart3 className="w-5 h-5 text-cyan-400"/>} label="ملف SPSS" active={currentTab === 'spss'} />}
+                    {canView('performance_quality') && <NavItem theme={theme} href="/departments/performance?tab=quality" icon={<ClipboardCheck className="w-5 h-5 text-emerald-400"/>} label="تقييم الأداء والجودة" active={currentTab === 'quality'} />}
                     {canView('performance_committees') && <NavItem theme={theme} href="/departments/performance?tab=committees" icon={<Users className="w-5 h-5 text-teal-400"/>} label="الموقف الشهري للجان" active={currentTab === 'committees'} />}
-                     {canView('performance_courses') && <NavItem theme={theme} href="/departments/performance?tab=courses" icon={<GraduationCap className="w-5 h-5 text-indigo-400"/>} label="الدورات" active={currentTab === 'courses'} />}
-                     {canView('performance_bonuses') && <NavItem theme={theme} href="/departments/performance?tab=bonuses_title" icon={<TrendingUp className="w-5 h-5 text-pink-400"/>} label="العلاوات وتغيير عنوان" active={currentTab === 'bonuses_title'} />}
-                    {canView('performance_spss_file') && <NavItem theme={theme} href="/departments/performance?tab=spss" icon={<BarChart3 className="w-5 h-5"/>} label="ملف SPSS" active={currentTab === 'spss'} />}
-                    {canView('performance_quality') && <NavItem theme={theme} href="/departments/performance?tab=quality" icon={<ClipboardCheck className="w-5 h-5"/>} label="تقييم الأداء والجودة" active={currentTab === 'quality'} />}
+                    {canView('performance_courses') && <NavItem theme={theme} href="/departments/performance?tab=courses" icon={<GraduationCap className="w-5 h-5 text-indigo-400"/>} label="الدورات" active={currentTab === 'courses'} />}
+                    {canView('performance_bonuses') && <NavItem theme={theme} href="/departments/performance?tab=bonuses_title" icon={<TrendingUp className="w-5 h-5 text-pink-400"/>} label="العلاوات وتغيير عنوان" active={currentTab === 'bonuses_title'} />}
+                    
+                    <div className="pt-2 mt-2 border-t border-slate-200 dark:border-slate-800">
+                       <span className="text-[10px] font-black text-slate-400 px-2 block mb-1">إدارة وأعمال الوحدة</span>
+                       <NavItem theme={theme} href="/departments/performance?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد كوادر الوحدة المحال" active={currentTab === 'staff_mail'} />
+                       <NavItem theme={theme} href="/departments/performance?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم كوادر الوحدة" active={currentTab === 'staff_evaluations'} />
+                       {(canView('performance_archive') || canView('performance_incoming_mail') || canView('performance_outgoing_mail')) && <NavItem theme={theme} href="/departments/performance?tab=archive" icon={<Archive className="w-5 h-5 text-emerald-400"/>} label="البريد الوارد والصادر" active={currentTab === 'archive'} />}
+                       {canView('performance_stationery') && <NavItem theme={theme} href="/departments/performance?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الوحدة" active={currentTab === 'stationery'} />}
+                       {canView('performance_instructions_circulars') && <NavItem theme={theme} href="/departments/performance?tab=instructions_circulars" icon={<BookOpen className="w-5 h-5 text-blue-400"/>} label="التعليمات والتعاميم" active={currentTab === 'instructions_circulars'} />}
+                       {canView('performance_forms') && <NavItem theme={theme} href="/departments/performance?tab=forms" icon={<ClipboardList className="w-5 h-5 text-emerald-400"/>} label="ملء المعلومات" active={currentTab === 'forms'} />}
+                    </div>
                  </>
               )}
 
@@ -800,20 +806,69 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               {isPrivateTransport && (
                  <>
                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-purple-700 border-slate-200 dark:text-purple-400 dark:border-slate-800`}><FileSignature className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">شعبة متابعة النقل الأهلي</h3></div>
-                    <NavItem theme={theme} href="/departments/private-transport?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home'} />
-                    <NavItem theme={theme} href="/departments/private-transport?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
-                    <NavItem theme={theme} href="/departments/private-transport?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
-                    {canView('private_transport_incoming_mail') && <NavItem theme={theme} href="/departments/private-transport?tab=incoming_mail" icon={<Mail className="w-5 h-5 text-rose-400"/>} label="البريد الوارد" active={currentTab === 'incoming_mail'} />}
-                    {canView('private_transport_outgoing_mail') && <NavItem theme={theme} href="/departments/private-transport?tab=outgoing_mail" icon={<Send className="w-5 h-5 text-sky-400"/>} label="البريد الصادر" active={currentTab === 'outgoing_mail'} />}
-                    {canView('private_transport_archive') && <NavItem theme={theme} href="/departments/private-transport?tab=archive" icon={<Archive className="w-5 h-5 text-emerald-400"/>} label="إدارة الأرشفة" active={currentTab === 'archive'} />}
-                    {canView('private_transport_drivers') && <NavItem theme={theme} href='/departments/private-transport?tab=drivers' icon={<Users className="w-5 h-5"/>} label="موقف السواق الأهليين" active={currentTab === 'drivers'} />}
-                    {canView('private_transport_reliability') && <NavItem theme={theme} href='/departments/private-transport?tab=reliability' icon={<ShieldCheck className="w-5 h-5"/>} label="موقف اعتمادية الحوضيات" active={currentTab === 'reliability'} />}
-                    {canView('private_transport_accreditation_stations') && <NavItem theme={theme} href='/departments/private-transport?tab=accreditation_stations' icon={<Building className="w-5 h-5"/>} label="اعتمادية المحطات الأهلية" active={currentTab === 'accreditation_stations'} />}
-                    {canView('private_transport_ban_lift') && <NavItem theme={theme} href='/departments/private-transport?tab=ban_lift' icon={<Ban className="w-5 h-5"/>} label="المنع ورفع المنع" active={currentTab === 'ban_lift'} />}
-                    {canView('private_transport_tanker_reports') && <NavItem theme={theme} href='/departments/private-transport?tab=tanker_reports' icon={<AlertTriangle className="w-5 h-5"/>} label="تقارير الحوادث والمعوقات" active={currentTab === 'tanker_reports'} />}
-                    {canView('private_transport_instructions_circulars') && <NavItem theme={theme} href="/departments/private-transport?tab=instructions_circulars" icon={<BookOpen className="w-5 h-5 text-blue-400"/>} label="التعليمات والتعاميم" active={currentTab === 'instructions_circulars'} />}
-                    {canView('private_transport_forms') && <NavItem theme={theme} href="/departments/private-transport?tab=forms" icon={<ClipboardList className="w-5 h-5 text-emerald-400"/>} label="ملء المعلومات" active={currentTab === 'forms'} />}
-                    {canView('private_transport_stationery') && <NavItem theme={theme} href="/departments/private-transport?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الشعبة" active={currentTab === 'stationery'} />}
+                    <NavItem theme={theme} href="/departments/private-transport?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية للشعبة" active={currentTab === 'home'} />
+                    
+                    {/* وحدة الاعتمادية */}
+                    {(canView('private_transport_reliability') || canView('private_transport_accreditation_stations') || canView('private_transport_drivers')) && (
+                       <>
+                          <NavItem theme={theme} href="/departments/private-transport?tab=unit_accreditation" icon={<ShieldCheck className="w-5 h-5 text-emerald-400"/>} label="وحدة الاعتمادية" active={['unit_accreditation', 'reliability', 'accreditation_stations', 'drivers'].includes(currentTab)} />
+                          {['unit_accreditation', 'reliability', 'accreditation_stations', 'drivers'].includes(currentTab) && (
+                             <div className="mr-6 pr-2 border-r-2 border-slate-200 dark:border-slate-700 space-y-1 mt-1 mb-2">
+                                {canView('private_transport_reliability') && <NavItem theme={theme} href="/departments/private-transport?tab=reliability" icon={<ShieldCheck className="w-4 h-4 text-emerald-400"/>} label="موقف اعتماد الحوضيات" active={currentTab === 'reliability'} />}
+                                {canView('private_transport_accreditation_stations') && <NavItem theme={theme} href="/departments/private-transport?tab=accreditation_stations" icon={<Building className="w-4 h-4 text-indigo-400"/>} label="اعتماد المحطات الأهلية" active={currentTab === 'accreditation_stations'} />}
+                                {canView('private_transport_drivers') && <NavItem theme={theme} href="/departments/private-transport?tab=drivers" icon={<Users className="w-4 h-4 text-cyan-400"/>} label="موقف السواق الأهليين" active={currentTab === 'drivers'} />}
+                             </div>
+                          )}
+                       </>
+                    )}
+
+                    {/* وحدة المنع */}
+                    {canView('private_transport_ban_lift') && (
+                       <>
+                          <NavItem theme={theme} href="/departments/private-transport?tab=unit_bans" icon={<Ban className="w-5 h-5 text-rose-400"/>} label="وحدة المنع" active={['unit_bans', 'ban_lift'].includes(currentTab)} />
+                          {['unit_bans', 'ban_lift'].includes(currentTab) && (
+                             <div className="mr-6 pr-2 border-r-2 border-slate-200 dark:border-slate-700 space-y-1 mt-1 mb-2">
+                                <NavItem theme={theme} href="/departments/private-transport?tab=ban_lift" icon={<Ban className="w-4 h-4 text-rose-400"/>} label="المنع ورفع المنع" active={currentTab === 'ban_lift'} />
+                             </div>
+                          )}
+                       </>
+                    )}
+
+                    {/* وحدة الإدارة */}
+                    {(canView('private_transport_incoming_mail') || canView('private_transport_outgoing_mail') || canView('private_transport_archive')) && (
+                       <>
+                          <NavItem theme={theme} href="/departments/private-transport?tab=unit_admin" icon={<Briefcase className="w-5 h-5 text-blue-400"/>} label="وحدة الإدارة" active={['unit_admin', 'incoming_mail', 'outgoing_mail', 'archive'].includes(currentTab)} />
+                          {['unit_admin', 'incoming_mail', 'outgoing_mail', 'archive'].includes(currentTab) && (
+                             <div className="mr-6 pr-2 border-r-2 border-slate-200 dark:border-slate-700 space-y-1 mt-1 mb-2">
+                                {canView('private_transport_incoming_mail') && <NavItem theme={theme} href="/departments/private-transport?tab=incoming_mail" icon={<Mail className="w-4 h-4 text-rose-400"/>} label="البريد الوارد" active={currentTab === 'incoming_mail'} />}
+                                {canView('private_transport_outgoing_mail') && <NavItem theme={theme} href="/departments/private-transport?tab=outgoing_mail" icon={<Send className="w-4 h-4 text-sky-400"/>} label="البريد الصادر" active={currentTab === 'outgoing_mail'} />}
+                                {canView('private_transport_archive') && <NavItem theme={theme} href="/departments/private-transport?tab=archive" icon={<Archive className="w-4 h-4 text-emerald-400"/>} label="أرشيف ومراسلات الشعبة" active={currentTab === 'archive'} />}
+                             </div>
+                          )}
+                       </>
+                    )}
+
+                    {/* وحدة متابعة مواقع التحميل والتفريغ */}
+                    {canView('private_transport_tanker_reports') && (
+                       <>
+                          <NavItem theme={theme} href="/departments/private-transport?tab=unit_loading_sites" icon={<Truck className="w-5 h-5 text-amber-400"/>} label="وحدة متابعة مواقع التحميل والتفريغ" active={['unit_loading_sites', 'tanker_reports'].includes(currentTab)} />
+                          {['unit_loading_sites', 'tanker_reports'].includes(currentTab) && (
+                             <div className="mr-6 pr-2 border-r-2 border-slate-200 dark:border-slate-700 space-y-1 mt-1 mb-2">
+                                <NavItem theme={theme} href="/departments/private-transport?tab=tanker_reports" icon={<AlertTriangle className="w-4 h-4 text-amber-400"/>} label="الحوادث والمعوقات" active={currentTab === 'tanker_reports'} />
+                             </div>
+                          )}
+                       </>
+                    )}
+
+                    {/* إدارة وأعمال الشعبة */}
+                    <div className="pt-2 mt-2 border-t border-slate-200 dark:border-slate-800">
+                       <span className="text-[10px] font-black text-slate-400 px-2 block mb-1">إدارة وأعمال الشعبة</span>
+                       <NavItem theme={theme} href="/departments/private-transport?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
+                       <NavItem theme={theme} href="/departments/private-transport?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
+                       {canView('private_transport_stationery') && <NavItem theme={theme} href="/departments/private-transport?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الشعبة" active={currentTab === 'stationery'} />}
+                       {canView('private_transport_instructions_circulars') && <NavItem theme={theme} href="/departments/private-transport?tab=instructions_circulars" icon={<BookOpen className="w-5 h-5 text-blue-400"/>} label="التعليمات والتعاميم" active={currentTab === 'instructions_circulars'} />}
+                       {canView('private_transport_forms') && <NavItem theme={theme} href="/departments/private-transport?tab=forms" icon={<ClipboardList className="w-5 h-5 text-emerald-400"/>} label="ملء المعلومات والاستمارات" active={currentTab === 'forms'} />}
+                    </div>
                  </>
               )}
 
@@ -830,44 +885,52 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  <>
                      <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-slate-600 border-slate-200 dark:text-slate-400 dark:border-slate-800`}><Cpu className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">شعبة الإدارة والحاسبة</h3></div>
                      <NavItem theme={theme} href="/departments/admin?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home'} />
-                      <NavItem theme={theme} href="/departments/admin?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
-                      <NavItem theme={theme} href="/departments/admin?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
-                     {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('admin_services') || canView('admin_stationery')) && (
+                     
+                     {/* وحدة البصمة */}
+                     {(['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole) || canView('u_fingerprint')) && (
                         <>
-                           {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('admin_stationery')) && <NavItem theme={theme} href="/departments/admin?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات القسم" active={currentTab === 'stationery'} />}
-                        </>
-                     )}
-                     {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('u_fingerprint')) && (
-                        <>
-                           <NavItem theme={theme} href="/departments/admin?tab=fingerprint" icon={<Fingerprint className="w-5 h-5 text-slate-400"/>} label="وحدة البصمة" active={['fingerprint', 'attendance', 'missions', 'leaves', 'time_offs', 'overtime', 'work_duties', 'absences', 'sick_leaves', 'staff_table'].includes(currentTab)} />
+                           <NavItem theme={theme} href="/departments/admin?tab=fingerprint" icon={<Fingerprint className="w-5 h-5 text-violet-400"/>} label="وحدة البصمة" active={['fingerprint', 'attendance', 'missions', 'leaves', 'time_offs', 'overtime', 'work_duties', 'absences', 'sick_leaves', 'staff_table'].includes(currentTab)} />
                            {['fingerprint', 'attendance', 'missions', 'leaves', 'time_offs', 'overtime', 'work_duties', 'absences', 'sick_leaves', 'staff_table'].includes(currentTab) && (
                                <div className="mr-6 pr-2 border-r-2 border-slate-200 dark:border-slate-700 space-y-1 mt-1 mb-2">
-                                   {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('fp_attendance')) && <NavItem theme={theme} href="/departments/admin?tab=attendance" icon={<CheckCircle className="w-4 h-4"/>} label="حضور الموظفين" active={currentTab === 'attendance'} />}
-                                   {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('fp_missions')) && <NavItem theme={theme} href="/departments/admin?tab=missions" icon={<Plane className="w-4 h-4"/>} label="الايفادات" active={currentTab === 'missions'} />}
-                                   {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('fp_leaves')) && <NavItem theme={theme} href="/departments/admin?tab=leaves" icon={<Calendar className="w-4 h-4"/>} label="الاجازات" active={currentTab === 'leaves'} />}
-                                   {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('fp_time_offs')) && <NavItem theme={theme} href="/departments/admin?tab=time_offs" icon={<Clock className="w-4 h-4"/>} label="الزمنيات" active={currentTab === 'time_offs'} />}
-                                   {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('fp_overtime')) && <NavItem theme={theme} href="/departments/admin?tab=overtime" icon={<Clock className="w-4 h-4"/>} label="الساعات الاضافية" active={currentTab === 'overtime'} />}
-                                   {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('fp_work_duties')) && <NavItem theme={theme} href="/departments/admin?tab=work_duties" icon={<Briefcase className="w-4 h-4"/>} label="واجبات العمل" active={currentTab === 'work_duties'} />}
-                                   {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('fp_absences')) && <NavItem theme={theme} href="/departments/admin?tab=absences" icon={<X className="w-4 h-4"/>} label="الغيابات" active={currentTab === 'absences'} />}
-                                   {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('fp_sick_leaves')) && <NavItem theme={theme} href="/departments/admin?tab=sick_leaves" icon={<Plus className="w-4 h-4"/>} label="المرضيات" active={currentTab === 'sick_leaves'} />}
-                                   {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('fp_staff_table')) && <NavItem theme={theme} href="/departments/admin?tab=staff_table" icon={<Table2 className="w-4 h-4"/>} label="ملاك ومنتسبي القسم" active={currentTab === 'staff_table'} />}
+                                   {(['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole) || canView('fp_attendance')) && <NavItem theme={theme} href="/departments/admin?tab=attendance" icon={<CheckCircle className="w-4 h-4"/>} label="حضور الموظفين" active={currentTab === 'attendance'} />}
+                                   {(['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole) || canView('fp_missions')) && <NavItem theme={theme} href="/departments/admin?tab=missions" icon={<Plane className="w-4 h-4"/>} label="الايفادات" active={currentTab === 'missions'} />}
+                                   {(['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole) || canView('fp_leaves')) && <NavItem theme={theme} href="/departments/admin?tab=leaves" icon={<Calendar className="w-4 h-4"/>} label="الاجازات" active={currentTab === 'leaves'} />}
+                                   {(['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole) || canView('fp_time_offs')) && <NavItem theme={theme} href="/departments/admin?tab=time_offs" icon={<Clock className="w-4 h-4"/>} label="الزمنيات" active={currentTab === 'time_offs'} />}
+                                   {(['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole) || canView('fp_overtime')) && <NavItem theme={theme} href="/departments/admin?tab=overtime" icon={<Clock className="w-4 h-4"/>} label="الساعات الاضافية" active={currentTab === 'overtime'} />}
+                                   {(['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole) || canView('fp_work_duties')) && <NavItem theme={theme} href="/departments/admin?tab=work_duties" icon={<Briefcase className="w-4 h-4"/>} label="واجبات العمل" active={currentTab === 'work_duties'} />}
+                                   {(['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole) || canView('fp_absences')) && <NavItem theme={theme} href="/departments/admin?tab=absences" icon={<X className="w-4 h-4"/>} label="الغيابات" active={currentTab === 'absences'} />}
+                                   {(['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole) || canView('fp_sick_leaves')) && <NavItem theme={theme} href="/departments/admin?tab=sick_leaves" icon={<Plus className="w-4 h-4"/>} label="المرضيات" active={currentTab === 'sick_leaves'} />}
+                                   {(['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole) || canView('fp_staff_table')) && <NavItem theme={theme} href="/departments/admin?tab=staff_table" icon={<Table2 className="w-4 h-4"/>} label="ملاك ومنتسبي القسم" active={currentTab === 'staff_table'} />}
                                </div>
                            )}
                         </>
                      )}
-                     {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('u_incoming')) && (
+                     {(['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole) || canView('u_incoming') || canView('admin_incoming_mail')) && (
                         <NavItem theme={theme} href="/departments/admin?tab=incoming_mail" icon={<Mail className="w-5 h-5 text-rose-400"/>} label="وحدة الوارد" active={currentTab === 'incoming_mail'} />
                      )}
-                     {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('u_outgoing')) && (
+                     {(['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole) || canView('u_outgoing') || canView('admin_outgoing_mail')) && (
                         <NavItem theme={theme} href="/departments/admin?tab=outgoing_mail" icon={<Send className="w-5 h-5 text-cyan-400"/>} label="وحدة الصادر" active={currentTab === 'outgoing_mail'} />
                      )}
-                     {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('u_archive')) && (
+                     {(['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole) || canView('u_archive') || canView('admin_archive')) && (
                         <NavItem theme={theme} href="/departments/admin?tab=archive_unit" icon={<Archive className="w-5 h-5 text-emerald-400"/>} label="وحدة الأرشفة" active={currentTab === 'archive_unit'} />
                      )}
-                     {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('u_papers')) && (
+                     {(['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole) || canView('u_papers')) && (
                         <NavItem theme={theme} href="/departments/admin?tab=papers_unit" icon={<Radio className="w-5 h-5 text-amber-500"/>} label="وحدة الإبراق" active={currentTab === 'papers_unit'} />
                      )}
 
+                     {/* إدارة وأعمال الشعبة والخدمات المركزية */}
+                     <div className="pt-2 mt-2 border-t border-slate-200 dark:border-slate-800">
+                        <span className="text-[10px] font-black text-slate-400 px-2 block mb-1">إدارة وأعمال الشعبة والخدمات المركزية</span>
+                        <NavItem theme={theme} href="/departments/admin?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
+                        <NavItem theme={theme} href="/departments/admin?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
+                        <NavItem theme={theme} href="/departments/admin?tab=admin_forwarded_mail" icon={<Send className="w-5 h-5 text-teal-400"/>} label="البريد المحول للإدارة" active={currentTab === 'admin_forwarded_mail'} />
+                        <NavItem theme={theme} href="/departments/admin?tab=instructions_circulars" icon={<BookOpen className="w-5 h-5 text-blue-400"/>} label="التعليمات والتعاميم المركزية" active={currentTab === 'instructions_circulars'} />
+                        <NavItem theme={theme} href="/departments/admin?tab=forms" icon={<ClipboardList className="w-5 h-5 text-emerald-400"/>} label="ملء المعلومات والاستمارات" active={currentTab === 'forms'} />
+                        {(['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole) || canView('admin_stationery')) && (
+                           <NavItem theme={theme} href="/departments/admin?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات القسم" active={currentTab === 'stationery'} />
+                        )}
+                        <NavItem theme={theme} href="/departments/admin?tab=suggestions" icon={<Lightbulb className="w-5 h-5 text-yellow-400"/>} label="اقتراحات الموظفين" active={currentTab === 'suggestions'} />
+                     </div>
                  </>
               )}
 
@@ -875,22 +938,39 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               {isTankers && (
                  <>
                      <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-rose-700 border-slate-200 dark:text-rose-400 dark:border-slate-800`}><Truck className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">شعبة متابعة الحوضيات</h3></div>
-                     <NavItem theme={theme} href="/departments/tankers?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home'} />
-                      <NavItem theme={theme} href="/departments/tankers?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
-                      <NavItem theme={theme} href="/departments/tankers?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
-                     {canView('tankers_incoming_mail') && <NavItem theme={theme} href="/departments/tankers?tab=incoming_mail" icon={<Mail className="w-5 h-5 text-rose-400"/>} label="البريد الوارد" active={currentTab === 'incoming_mail'} />}
-                     {canView('tankers_outgoing_mail') && <NavItem theme={theme} href="/departments/tankers?tab=outgoing_mail" icon={<Send className="w-5 h-5 text-sky-400"/>} label="البريد الصادر" active={currentTab === 'outgoing_mail'} />}
-                     {canView('u_tankers_archive') && <NavItem theme={theme} href="/departments/tankers?tab=archive" icon={<Archive className="w-5 h-5 text-slate-400"/>} label="إدارة الأرشفة" active={currentTab === 'archive'} />}
-                     {canView('u_tankers_baghdad') && <NavItem theme={theme} href="/departments/tankers?tab=baghdad" icon={<Truck className="w-5 h-5 text-slate-400"/>} label="حوضيات بغداد" active={currentTab === 'baghdad'} />}
-                     {canView('u_tankers_middle') && <NavItem theme={theme} href="/departments/tankers?tab=middle" icon={<Truck className="w-5 h-5 text-slate-400"/>} label="حوضيات الفرات الأوسط" active={currentTab === 'middle'} />}
-                     {canView('u_tankers_south') && <NavItem theme={theme} href="/departments/tankers?tab=south" icon={<Truck className="w-5 h-5 text-slate-400"/>} label="حوضيات الجنوبية" active={currentTab === 'south'} />}
-                     {canView('u_tankers_west') && <NavItem theme={theme} href="/departments/tankers?tab=west" icon={<Truck className="w-5 h-5 text-slate-400"/>} label="حوضيات الغربية" active={currentTab === 'west'} />}
-                     {canView('tankers_system') && <NavItem theme={theme} href="/departments/tankers?tab=system" icon={<Truck className="w-5 h-5 text-rose-400"/>} label="نظام الحوضيات" active={currentTab === 'system'} />}
-                     {canView('tankers_chat') && <NavItem theme={theme} href="/departments/tankers?tab=chat" icon={<MessageSquare className="w-5 h-5 text-fuchsia-400"/>} label="مجموعة المشرفين" active={currentTab === 'chat'} />}
-                     {canView('tankers_corrections') && <NavItem theme={theme} href="/departments/tankers?tab=corrections" icon={<AlertTriangle className="w-5 h-5 text-amber-400"/>} label="طلبات التصحيح" active={currentTab === 'corrections'} />}
-                     {canView('tankers_instructions_circulars') && <NavItem theme={theme} href="/departments/tankers?tab=instructions_circulars" icon={<BookOpen className="w-5 h-5 text-blue-400"/>} label="التعليمات والتعاميم" active={currentTab === 'instructions_circulars'} />}
-                     {canView('tankers_forms') && <NavItem theme={theme} href="/departments/tankers?tab=forms" icon={<ClipboardList className="w-5 h-5 text-emerald-400"/>} label="ملء المعلومات" active={currentTab === 'forms'} />}
-                     {canView('tankers_stationery') && <NavItem theme={theme} href="/departments/tankers?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الشعبة" active={currentTab === 'stationery'} />}
+                     <NavItem theme={theme} href="/departments/tankers?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية للشعبة" active={currentTab === 'home'} />
+                     
+                     {/* وحدات الشعبة */}
+                     {canView('u_tankers_baghdad') && <NavItem theme={theme} href="/departments/tankers?tab=baghdad" icon={<Truck className="w-5 h-5 text-slate-400"/>} label="وحدة متابعة الحوضيات / بغداد" active={currentTab === 'baghdad'} />}
+                     {canView('u_tankers_middle') && <NavItem theme={theme} href="/departments/tankers?tab=middle" icon={<Truck className="w-5 h-5 text-slate-400"/>} label="وحدة متابعة الحوضيات / الفرات الأوسط" active={currentTab === 'middle'} />}
+                     {canView('u_tankers_south') && <NavItem theme={theme} href="/departments/tankers?tab=south" icon={<Truck className="w-5 h-5 text-slate-400"/>} label="وحدة متابعة الحوضيات / الجنوبية" active={currentTab === 'south'} />}
+                     {canView('u_tankers_west') && <NavItem theme={theme} href="/departments/tankers?tab=west" icon={<Truck className="w-5 h-5 text-slate-400"/>} label="وحدة متابعة الحوضيات / الغربية" active={currentTab === 'west'} />}
+                     {canView('u_tankers_archive') && <NavItem theme={theme} href="/departments/tankers?tab=archive" icon={<Archive className="w-5 h-5 text-slate-400"/>} label="وحدة إدارة الأرشفة" active={currentTab === 'archive'} />}
+                     
+                     {/* نظام الحوضيات والتصحيحات */}
+                     {(canView('tankers_chat') || canView('tankers_corrections') || canView('tankers_system')) && (
+                        <>
+                           <NavItem theme={theme} href="/departments/tankers?tab=tankers_system_folder" icon={<Truck className="w-5 h-5 text-rose-400"/>} label="نظام متابعة الحوضيات" active={['tankers_system_folder', 'chat', 'corrections'].includes(currentTab)} />
+                           {['tankers_system_folder', 'chat', 'corrections'].includes(currentTab) && (
+                              <div className="mr-6 pr-2 border-r-2 border-slate-200 dark:border-slate-700 space-y-1 mt-1 mb-2">
+                                 {canView('tankers_chat') && <NavItem theme={theme} href="/departments/tankers?tab=chat" icon={<MessageSquare className="w-4 h-4 text-fuchsia-400"/>} label="مجموعة المشرفين" active={currentTab === 'chat'} />}
+                                 {canView('tankers_corrections') && <NavItem theme={theme} href="/departments/tankers?tab=corrections" icon={<AlertTriangle className="w-4 h-4 text-amber-400"/>} label="طلبات التصحيح" active={currentTab === 'corrections'} />}
+                              </div>
+                           )}
+                        </>
+                     )}
+
+                     {/* البريد والخدمات */}
+                     <div className="pt-2 mt-2 border-t border-slate-200 dark:border-slate-800">
+                        <span className="text-[10px] font-black text-slate-400 px-2 block mb-1">إدارة وأعمال الشعبة</span>
+                        <NavItem theme={theme} href="/departments/tankers?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
+                        <NavItem theme={theme} href="/departments/tankers?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
+                        {canView('tankers_incoming_mail') && <NavItem theme={theme} href="/departments/tankers?tab=incoming_mail" icon={<Mail className="w-5 h-5 text-rose-400"/>} label="البريد الوارد" active={currentTab === 'incoming_mail'} />}
+                        {canView('tankers_outgoing_mail') && <NavItem theme={theme} href="/departments/tankers?tab=outgoing_mail" icon={<Send className="w-5 h-5 text-sky-400"/>} label="البريد الصادر" active={currentTab === 'outgoing_mail'} />}
+                        {canView('tankers_stationery') && <NavItem theme={theme} href="/departments/tankers?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الشعبة" active={currentTab === 'stationery'} />}
+                        {canView('tankers_instructions_circulars') && <NavItem theme={theme} href="/departments/tankers?tab=instructions_circulars" icon={<BookOpen className="w-5 h-5 text-blue-400"/>} label="التعليمات والتعاميم" active={currentTab === 'instructions_circulars'} />}
+                        {canView('tankers_forms') && <NavItem theme={theme} href="/departments/tankers?tab=forms" icon={<ClipboardList className="w-5 h-5 text-emerald-400"/>} label="ملء المعلومات" active={currentTab === 'forms'} />}
+                     </div>
                  </>
               )}
 
