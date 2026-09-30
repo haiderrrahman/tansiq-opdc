@@ -649,70 +649,101 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
 
             {editInquiry && (
                 <BasicModal title="تعديل السجل" icon={<PenTool className="w-5 h-5 text-teal-400"/>} onClose={() => setEditInquiry(null)} onSubmit={handleEditSubmit} btnColor="teal">
-                   <SmartInput name="visitorName" required defaultValue={editInquiry.visitorName} placeholder="اسم المراجع" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" options={Array.from(new Set(inquiries.map(i => i.visitorName)))} />
-                   <div className="flex gap-4 mb-4">
-                       <select name="visitorIdType" required defaultValue={editInquiry.visitorIdType || ''} className="w-1/3 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none cursor-pointer">
-                          <option value="" disabled>اختر نوع الهوية...</option>
-                          <option value="هوية موحدة">هوية موحدة</option>
-                          <option value="جنسية">جنسية</option>
-                          <option value="بطاقة السكن">بطاقة السكن</option>
-                          <option value="اجازة سوق">اجازة سوق</option>
-                          <option value="جواز سفر">جواز سفر</option>
-                          <option value="هوية الناخب">هوية الناخب</option>
-                          <option value="أخرى">أخرى</option>
-                       </select>
-                       <SmartInput name="visitorId" numericOnly defaultValue={editInquiry.visitorId || ''} placeholder="رقم الهوية (اختياري)" className="flex-1 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" options={Array.from(new Set(inquiries.map(i => i.visitorId)))} />
-                   </div>
-                   <SmartInput name="visitorPhone" required numericOnly maxLength={11} minLength={11} type="tel" defaultValue={editInquiry.visitorPhone} placeholder="رقم الهاتف" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" dir="ltr" options={Array.from(new Set(inquiries.map(i => i.visitorPhone)))} />
-                   <select name="destination" required defaultValue={editInquiry.destination || ''} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 cursor-pointer">
-                      <option value="" disabled>اختر الجهة المقصودة...</option>
-                      <option value="هيأة الشؤون القانونية">هيأة الشؤون القانونية</option>
-                      <option value="هيأة الشؤون المالية">هيأة الشؤون المالية</option>
-                      <option value="هيأة التجهيز">هيأة التجهيز</option>
-                      <option value="هيأة الدراسات">هيأة الدراسات</option>
-                      <option value="هيأة ادارة وتنمية البشرية">هيأة ادارة وتنمية البشرية</option>
-                      <option value="هيأة المواد">هيأة المواد</option>
-                      <option value="قسم البحوث المركزي">قسم البحوث المركزي</option>
-                      <option value="قسم البيئة المركزي">قسم البيئة المركزي</option>
-                      <option value="قسم الخدمات">قسم الخدمات</option>
-                      <option value="قسم التنسيق والمتابعة المركزي">قسم التنسيق والمتابعة المركزي</option>
-                      <option value="قسم المطابقة المركزي">قسم المطابقة المركزي</option>
-                      <option value="قسم الاعلام المركزي">قسم الاعلام المركزي</option>
-                      <option value="مكتب المدير العام">مكتب المدير العام</option>
-                      <option value="مكتب المعاون الاول">مكتب المعاون الاول</option>
-                      <option value="مكتب المعاون الثاني">مكتب المعاون الثاني</option>
-                   </select>
-                   <SmartInput name="detailedDestination" defaultValue={editInquiry.detailedDestination} placeholder="الجهة التفصيلية (قسم / شعبة / وحدة)" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" options={Array.from(new Set(inquiries.map(i => i.detailedDestination)))} />
-                   <textarea name="purpose" required defaultValue={editInquiry.purpose} placeholder="الهدف من المراجعة" className="w-full h-20 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 resize-none" />
-                   <textarea name="notes" defaultValue={editInquiry.notes} placeholder="ملاحظات (اختياري)" className="w-full h-20 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 resize-none" />
-                   
-                   <div className="mb-4">
-                       <label className="block text-xs font-bold text-slate-500 mb-1">صورة الهوية (اختياري)</label>
-                       {editInquiry.visitorIdImage && (
-                           <button onClick={(e) => { e.preventDefault(); setViewImage(editInquiry.visitorIdImage); }} className="text-xs text-indigo-500 hover:underline mb-2 flex items-center gap-1"><Eye className="w-3 h-3"/> عرض الصورة الحالية</button>
-                       )}
-                       <input type="file" name="visitorIdImage" accept="image/*" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-black file:bg-teal-50 file:text-teal-700 hover:file:bg-teal-100" />
-                   </div>
-                   
-                   {editInquiry.actionTaken !== 'نعم' && (
-                       <>
-                           <label className="block text-sm font-black text-slate-800 dark:text-white mb-2">تحديث حالة الإجراء:</label>
-                           <div className="flex gap-6 mb-4 bg-slate-50 dark:bg-slate-800 p-4 rounded-xl border border-slate-200 dark:border-slate-700">
-                               <label className="flex items-center gap-2 cursor-pointer">
-                                   <input type="radio" name="actionTakenInput" value="نعم" defaultChecked={editInquiry.actionTaken === 'نعم'} className="w-5 h-5 text-indigo-600 focus:ring-indigo-500 border-gray-300" />
-                                   <span className="text-sm font-bold text-slate-700 dark:text-slate-300">تم الإجراء</span>
-                               </label>
-                               <label className="flex items-center gap-2 cursor-pointer">
-                                   <input type="radio" name="actionTakenInput" value="لا" defaultChecked={editInquiry.actionTaken === 'لا'} className="w-5 h-5 text-indigo-600 focus:ring-indigo-500 border-gray-300" />
-                                   <span className="text-sm font-bold text-slate-700 dark:text-slate-300">قيد الإجراء</span>
-                               </label>
-                           </div>
-                       </>
-                   )}
-                   {editInquiry.actionTaken === 'نعم' && (
-                       <input type="hidden" name="actionTakenInput" value="نعم" />
-                   )}
-                   {isUploadingEdit && <p className="text-sm font-bold text-teal-500 mt-2">جاري التعديل ورفع البيانات...</p>}
+                    <div>
+                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">اسم المراجع *</label>
+                        <SmartInput name="visitorName" required defaultValue={editInquiry.visitorName} placeholder="اسم المراجع" className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30" options={Array.from(new Set(inquiries.map(i => i.visitorName)))} />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5">
+                        <div className="sm:col-span-2">
+                            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">نوع الهوية *</label>
+                            <select name="visitorIdType" required defaultValue={editInquiry.visitorIdType || ''} className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30 cursor-pointer">
+                                <option value="" disabled>اختر نوع الهوية...</option>
+                                <option value="هوية موحدة">هوية موحدة</option>
+                                <option value="جنسية">جنسية</option>
+                                <option value="بطاقة السكن">بطاقة السكن</option>
+                                <option value="اجازة سوق">اجازة سوق</option>
+                                <option value="جواز سفر">جواز سفر</option>
+                                <option value="هوية الناخب">هوية الناخب</option>
+                                <option value="أخرى">أخرى</option>
+                            </select>
+                        </div>
+                        <div className="sm:col-span-3">
+                            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">رقم الهوية</label>
+                            <SmartInput name="visitorId" numericOnly defaultValue={editInquiry.visitorId || ''} placeholder="رقم الهوية (اختياري)" className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30" options={Array.from(new Set(inquiries.map(i => i.visitorId)))} />
+                        </div>
+                    </div>
+
+                    <div>
+                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">رقم الهاتف (11 رقم) *</label>
+                        <SmartInput name="visitorPhone" required numericOnly maxLength={11} minLength={11} type="tel" defaultValue={editInquiry.visitorPhone} placeholder="رقم الهاتف" className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30" dir="ltr" options={Array.from(new Set(inquiries.map(i => i.visitorPhone)))} />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">الجهة المقصودة *</label>
+                            <select name="destination" required defaultValue={editInquiry.destination || ''} className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30 cursor-pointer">
+                                <option value="" disabled>اختر الجهة المقصودة...</option>
+                                <option value="هيأة الشؤون القانونية">هيأة الشؤون القانونية</option>
+                                <option value="هيأة الشؤون المالية">هيأة الشؤون المالية</option>
+                                <option value="هيأة التجهيز">هيأة التجهيز</option>
+                                <option value="هيأة الدراسات">هيأة الدراسات</option>
+                                <option value="هيأة ادارة وتنمية البشرية">هيأة ادارة وتنمية البشرية</option>
+                                <option value="هيأة المواد">هيأة المواد</option>
+                                <option value="قسم البحوث المركزي">قسم البحوث المركزي</option>
+                                <option value="قسم البيئة المركزي">قسم البيئة المركزي</option>
+                                <option value="قسم الخدمات">قسم الخدمات</option>
+                                <option value="قسم التنسيق والمتابعة المركزي">قسم التنسيق والمتابعة المركزي</option>
+                                <option value="قسم المطابقة المركزي">قسم المطابقة المركزي</option>
+                                <option value="قسم الاعلام المركزي">قسم الاعلام المركزي</option>
+                                <option value="مكتب المدير العام">مكتب المدير العام</option>
+                                <option value="مكتب المعاون الاول">مكتب المعاون الاول</option>
+                                <option value="مكتب المعاون الثاني">مكتب المعاون الثاني</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">الجهة التفصيلية</label>
+                            <SmartInput name="detailedDestination" defaultValue={editInquiry.detailedDestination} placeholder="الجهة التفصيلية (قسم / شعبة / وحدة)" className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30" options={Array.from(new Set(inquiries.map(i => i.detailedDestination)))} />
+                        </div>
+                    </div>
+
+                    <div>
+                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">الهدف من المراجعة *</label>
+                        <textarea name="purpose" required defaultValue={editInquiry.purpose} placeholder="الهدف من المراجعة..." className="w-full rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 p-3 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30 resize-none custom-scrollbar" rows={2} />
+                    </div>
+
+                    <div>
+                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">ملاحظات (اختياري)</label>
+                        <textarea name="notes" defaultValue={editInquiry.notes} placeholder="ملاحظات (اختياري)..." className="w-full rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 p-3 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30 resize-none custom-scrollbar" rows={2} />
+                    </div>
+                    
+                    <div>
+                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">صورة الهوية (اختياري)</label>
+                        {editInquiry.visitorIdImage && (
+                            <button onClick={(e) => { e.preventDefault(); setViewImage(editInquiry.visitorIdImage); }} className="text-xs text-indigo-500 hover:underline mb-2 flex items-center gap-1 font-bold"><Eye className="w-3.5 h-3.5"/> عرض الصورة الحالية</button>
+                        )}
+                        <input type="file" name="visitorIdImage" accept="image/*" className="w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-black file:bg-teal-50 file:text-teal-700 hover:file:bg-teal-100 border border-slate-300/70 dark:border-slate-700/80 rounded-xl p-1 bg-white/60 dark:bg-[#080d19]/60" />
+                    </div>
+                    
+                    {editInquiry.actionTaken !== 'نعم' && (
+                        <div>
+                            <label className="block text-xs font-black text-slate-800 dark:text-white mb-1.5">تحديث حالة الإجراء:</label>
+                            <div className="flex gap-6 p-3 bg-slate-100/70 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700">
+                                <label className="flex items-center gap-2 cursor-pointer">
+                                    <input type="radio" name="actionTakenInput" value="نعم" defaultChecked={editInquiry.actionTaken === 'نعم'} className="w-4 h-4 text-teal-600 focus:ring-teal-500 border-gray-300" />
+                                    <span className="text-xs font-bold text-slate-700 dark:text-slate-300">تم الإجراء</span>
+                                </label>
+                                <label className="flex items-center gap-2 cursor-pointer">
+                                    <input type="radio" name="actionTakenInput" value="لا" defaultChecked={editInquiry.actionTaken === 'لا'} className="w-4 h-4 text-teal-600 focus:ring-teal-500 border-gray-300" />
+                                    <span className="text-xs font-bold text-slate-700 dark:text-slate-300">قيد الإجراء</span>
+                                </label>
+                            </div>
+                        </div>
+                    )}
+                    {editInquiry.actionTaken === 'نعم' && (
+                        <input type="hidden" name="actionTakenInput" value="نعم" />
+                    )}
+                    {isUploadingEdit && <p className="text-xs font-bold text-teal-500 animate-pulse">جاري التعديل ورفع البيانات...</p>}
                 </BasicModal>
             )}
 
@@ -857,20 +888,60 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
 }
 
 function BasicModal({ title, icon, onClose, onSubmit, btnColor, children }: any) {
+  const getBtnBg = () => {
+    switch (btnColor) {
+      case 'teal': return 'bg-teal-600 hover:bg-teal-500 shadow-teal-500/30';
+      case 'rose': return 'bg-rose-600 hover:bg-rose-500 shadow-rose-500/30';
+      case 'emerald': return 'bg-emerald-600 hover:bg-emerald-500 shadow-emerald-500/30';
+      default: return 'bg-indigo-600 hover:bg-indigo-500 shadow-indigo-500/30';
+    }
+  };
+
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95">
-         <div className="bg-slate-50/90 dark:bg-slate-800/90 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-md overflow-hidden border border-slate-300/60 dark:border-slate-600/60">
-            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40"><h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">{icon} {title}</h3><button type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-rose-400 p-2 hover:bg-slate-700 rounded-xl transition-all"><X className="w-5 h-5" /></button></div>
-            <form onSubmit={onSubmit} className="p-6">
-               {children}
-               <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-slate-200/50 dark:border-slate-700/50">
-                  <button type="button" onClick={onClose} className="px-5 py-2.5 text-slate-300 font-bold border border-slate-300 dark:border-slate-600 rounded-xl hover:bg-slate-700 transition-all">إلغاء</button>
-                  <button type="submit" className={`px-5 py-2.5 bg-${btnColor}-600 text-slate-800 dark:text-white font-black rounded-xl shadow-lg shadow-${btnColor}-500/30 hover:bg-${btnColor}-500 transition-all`}>حفظ البيانات</button>
+    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 backdrop-blur-sm p-3 sm:p-4 animate-in fade-in zoom-in-95">
+         <div className="bg-white/95 dark:bg-[#0c1322]/95 backdrop-blur-2xl rounded-[2rem] shadow-[0_20px_60px_rgba(0,0,0,0.6)] w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden border border-slate-300/70 dark:border-slate-700/80">
+            {/* رأس النافذة - ثابت في الأعلى */}
+            <div className="px-5 py-3.5 sm:px-6 sm:py-4 border-b border-slate-200/60 dark:border-slate-800/80 flex justify-between items-center bg-slate-50/90 dark:bg-[#080d19]/90 flex-shrink-0">
+               <h3 className="text-base sm:text-lg font-black text-slate-800 dark:text-white flex items-center gap-2">
+                  {icon} {title}
+               </h3>
+               <button 
+                  type="button" 
+                  onClick={onClose} 
+                  className="text-slate-400 hover:text-rose-500 p-2 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-xl transition-all"
+                  title="إغلاق"
+               >
+                  <X className="w-5 h-5" />
+               </button>
+            </div>
+            
+            {/* نموذج الإدخال مع شريط تمرير داخلي مرن */}
+            <form onSubmit={onSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+               <div className="p-4 sm:p-6 overflow-y-auto flex-1 custom-scrollbar space-y-3.5">
+                  {children}
+               </div>
+
+               {/* أزرار الحفظ والإلغاء ثابتة ومرئية دائماً في الأسفل */}
+               <div className="flex items-center justify-end gap-3 p-3.5 sm:px-6 sm:py-4 border-t border-slate-200/70 dark:border-slate-800/80 bg-slate-50/95 dark:bg-[#080d19]/95 flex-shrink-0 shadow-[0_-5px_15px_rgba(0,0,0,0.05)]">
+                  <button 
+                     type="button" 
+                     onClick={onClose} 
+                     className="px-4 py-2.5 sm:px-5 text-slate-600 dark:text-slate-300 font-bold border border-slate-300 dark:border-slate-700 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-all text-xs sm:text-sm"
+                  >
+                     إلغاء
+                  </button>
+                  <button 
+                     type="submit" 
+                     className={`px-5 py-2.5 sm:px-7 ${getBtnBg()} text-white font-black rounded-xl shadow-lg transition-all text-xs sm:text-sm flex items-center gap-2`}
+                  >
+                     <CheckCircle2 className="w-4 h-4" />
+                     <span>حفظ البيانات</span>
+                  </button>
                </div>
             </form>
          </div>
       </div>
-   )
+   );
 }
 
 export default function InquiriesModule({ displayFullName, resolveUserName }: { displayFullName: string, resolveUserName: (s: string) => string }) {
@@ -974,49 +1045,80 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
             <AnimatePresence>
                 {showInquiryForm && (
                     <BasicModal title="تسجيل مراجع جديد" icon={<Search className="w-5 h-5 text-indigo-400"/>} onClose={() => setShowInquiryForm(false)} onSubmit={handleAddInquiry} btnColor="indigo">
-                    <div className="flex flex-wrap gap-4">
-                        <SmartInput name="visitorName" required defaultValue={inquiryAutofill?.visitorName || ''} placeholder="اسم المراجع" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" options={Array.from(new Set(inquiries.map(i => i.visitorName)))} />
-                        <div className="flex gap-2 w-full mb-4">
-                            <select name="visitorIdType" required defaultValue={inquiryAutofill?.visitorIdType || ''} className="w-1/3 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none">
-                                <option value="" disabled>اختر نوع الهوية...</option>
-                                <option value="هوية موحدة">هوية موحدة</option>
-                                <option value="جنسية">جنسية</option>
-                                <option value="بطاقة السكن">بطاقة السكن</option>
-                                <option value="اجازة سوق">اجازة سوق</option>
-                                <option value="جواز سفر">جواز سفر</option>
-                                <option value="هوية الناخب">هوية الناخب</option>
-                                <option value="أخرى">أخرى</option>
-                            </select>
-                            <SmartInput name="visitorId" numericOnly required defaultValue={inquiryAutofill?.visitorId || ''} placeholder="رقم الهوية" className="flex-1 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" options={Array.from(new Set(inquiries.map(i => i.visitorId)))} />
+                        <div>
+                            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">اسم المراجع *</label>
+                            <SmartInput name="visitorName" required defaultValue={inquiryAutofill?.visitorName || ''} placeholder="أدخل اسم المراجع الكامل..." className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30" options={Array.from(new Set(inquiries.map(i => i.visitorName)))} />
                         </div>
-                        <div className="w-full mb-4">
-                            <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">صورة الهوية (اختياري)</label>
-                            <input type="file" name="visitorIdImage" accept="image/*" className="w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-bold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 dark:file:bg-indigo-900/30 dark:file:text-indigo-400" />
+
+                        <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5">
+                            <div className="sm:col-span-2">
+                                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">نوع الهوية *</label>
+                                <select name="visitorIdType" required defaultValue={inquiryAutofill?.visitorIdType || ''} className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer">
+                                    <option value="" disabled>اختر نوع الهوية...</option>
+                                    <option value="هوية موحدة">هوية موحدة</option>
+                                    <option value="جنسية">جنسية</option>
+                                    <option value="بطاقة السكن">بطاقة السكن</option>
+                                    <option value="اجازة سوق">اجازة سوق</option>
+                                    <option value="جواز سفر">جواز سفر</option>
+                                    <option value="هوية الناخب">هوية الناخب</option>
+                                    <option value="أخرى">أخرى</option>
+                                </select>
+                            </div>
+                            <div className="sm:col-span-3">
+                                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">رقم الهوية *</label>
+                                <SmartInput name="visitorId" numericOnly required defaultValue={inquiryAutofill?.visitorId || ''} placeholder="رقم الهوية" className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30" options={Array.from(new Set(inquiries.map(i => i.visitorId)))} />
+                            </div>
                         </div>
-                        <SmartInput name="visitorPhone" defaultValue={inquiryAutofill?.visitorPhone || ''} numericOnly maxLength={11} minLength={11} required type="tel" placeholder="رقم الهاتف" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" dir="ltr" options={Array.from(new Set(inquiries.map(i => i.visitorPhone)))} />
-                        <select name="destination" required defaultValue={inquiryAutofill?.destination || ''} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4">
-                            <option value="" disabled>اختر الجهة المقصودة...</option>
-                            <option value="هيأة الشؤون القانونية">هيأة الشؤون القانونية</option>
-                            <option value="هيأة الشؤون المالية">هيأة الشؤون المالية</option>
-                            <option value="هيأة التجهيز">هيأة التجهيز</option>
-                            <option value="هيأة الدراسات">هيأة الدراسات</option>
-                            <option value="هيأة ادارة وتنمية البشرية">هيأة ادارة وتنمية البشرية</option>
-                            <option value="هيأة المواد">هيأة المواد</option>
-                            <option value="قسم البحوث المركزي">قسم البحوث المركزي</option>
-                            <option value="قسم البيئة المركزي">قسم البيئة المركزي</option>
-                            <option value="قسم الخدمات">قسم الخدمات</option>
-                            <option value="قسم التنسيق والمتابعة المركزي">قسم التنسيق والمتابعة المركزي</option>
-                            <option value="قسم المطابقة المركزي">قسم المطابقة المركزي</option>
-                            <option value="قسم الاعلام المركزي">قسم الاعلام المركزي</option>
-                            <option value="مكتب المدير العام">مكتب المدير العام</option>
-                            <option value="مكتب المعاون الاول">مكتب المعاون الاول</option>
-                            <option value="مكتب المعاون الثاني">مكتب المعاون الثاني</option>
-                        </select>
-                        <SmartInput name="detailedDestination" placeholder="الجهة التفصيلية (قسم / شعبة / وحدة)" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" options={Array.from(new Set(inquiries.map(i => i.detailedDestination)))} />
-                        <textarea name="purpose" placeholder="الغرض من المراجعة" className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none mb-4" rows={3}></textarea>
-                        <textarea name="notes" placeholder="ملاحظات (اختياري)" className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none mb-4" rows={2}></textarea>
-                    </div>
-                    {isUploadingInquiry && <div className="text-center mt-2 text-indigo-500 font-bold text-sm animate-pulse">جاري الحفظ والرفع...</div>}
+
+                        <div>
+                            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">رقم الهاتف (11 رقم) *</label>
+                            <SmartInput name="visitorPhone" defaultValue={inquiryAutofill?.visitorPhone || ''} numericOnly maxLength={11} minLength={11} required type="tel" placeholder="مثال: 07701234567" className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30" dir="ltr" options={Array.from(new Set(inquiries.map(i => i.visitorPhone)))} />
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">الجهة المقصودة *</label>
+                                <select name="destination" required defaultValue={inquiryAutofill?.destination || ''} className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer">
+                                    <option value="" disabled>اختر الجهة...</option>
+                                    <option value="هيأة الشؤون القانونية">هيأة الشؤون القانونية</option>
+                                    <option value="هيأة الشؤون المالية">هيأة الشؤون المالية</option>
+                                    <option value="هيأة التجهيز">هيأة التجهيز</option>
+                                    <option value="هيأة الدراسات">هيأة الدراسات</option>
+                                    <option value="هيأة ادارة وتنمية البشرية">هيأة ادارة وتنمية البشرية</option>
+                                    <option value="هيأة المواد">هيأة المواد</option>
+                                    <option value="قسم البحوث المركزي">قسم البحوث المركزي</option>
+                                    <option value="قسم البيئة المركزي">قسم البيئة المركزي</option>
+                                    <option value="قسم الخدمات">قسم الخدمات</option>
+                                    <option value="قسم التنسيق والمتابعة المركزي">قسم التنسيق والمتابعة المركزي</option>
+                                    <option value="قسم المطابقة المركزي">قسم المطابقة المركزي</option>
+                                    <option value="قسم الاعلام المركزي">قسم الاعلام المركزي</option>
+                                    <option value="مكتب المدير العام">مكتب المدير العام</option>
+                                    <option value="مكتب المعاون الاول">مكتب المعاون الاول</option>
+                                    <option value="مكتب المعاون الثاني">مكتب المعاون الثاني</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">الجهة التفصيلية</label>
+                                <SmartInput name="detailedDestination" placeholder="الجهة التفصيلية (قسم / شعبة / وحدة)" className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30" options={Array.from(new Set(inquiries.map(i => i.detailedDestination)))} />
+                            </div>
+                        </div>
+
+                        <div>
+                            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">الغرض من المراجعة *</label>
+                            <textarea name="purpose" required placeholder="بيان الغرض من المراجعة..." className="w-full rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 p-3 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 custom-scrollbar resize-none" rows={2}></textarea>
+                        </div>
+
+                        <div>
+                            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">ملاحظات (اختياري)</label>
+                            <textarea name="notes" placeholder="ملاحظات إضافية إن وجدت..." className="w-full rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 p-3 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 custom-scrollbar resize-none" rows={2}></textarea>
+                        </div>
+
+                        <div>
+                            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">صورة الهوية (اختياري)</label>
+                            <input type="file" name="visitorIdImage" accept="image/*" className="w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 dark:file:bg-indigo-900/30 dark:file:text-indigo-400 border border-slate-300/70 dark:border-slate-700/80 rounded-xl p-1 bg-white/60 dark:bg-[#080d19]/60" />
+                        </div>
+
+                        {isUploadingInquiry && <div className="text-center text-indigo-500 font-bold text-xs animate-pulse">جاري الحفظ والرفع...</div>}
                     </BasicModal>
                 )}
             </AnimatePresence>

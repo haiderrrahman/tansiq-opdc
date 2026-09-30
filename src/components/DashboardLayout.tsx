@@ -526,12 +526,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
          <div className={`absolute top-[25%] right-[20%] w-[25rem] h-[25rem] rounded-full filter blur-[100px] blob-blue-fast transition-all duration-500 mix-blend-multiply opacity-70 dark:mix-blend-screen dark:opacity-100`}></div>
       </div>
 
-      {isMobileMenuOpen && !isHomePage && ( <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[45] lg:hidden print:hidden" onClick={() => setIsMobileMenuOpen(false)} /> )}
+      {isMobileMenuOpen && ( <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[45] lg:hidden print:hidden" onClick={() => setIsMobileMenuOpen(false)} /> )}
 
-      {!isHomePage && (
+      {(!isHomePage || isMobileMenuOpen) && (
         <aside className={`fixed lg:relative inset-y-0 right-0 flex-shrink-0 flex flex-col shadow-[10px_0_40px_rgba(0,0,0,0.05)] transition-all duration-300 z-50 h-full print:hidden bg-white/80 backdrop-blur-xl border-l border-slate-200 dark:bg-slate-900/95 dark:border-slate-800
             ${isMobileMenuOpen ? "translate-x-0 w-72 opacity-100 pointer-events-auto overflow-visible" : "translate-x-full w-0 opacity-0 pointer-events-none overflow-hidden"}
-            ${isSidebarOpen ? "lg:translate-x-0 lg:w-72 lg:opacity-100 lg:pointer-events-auto lg:overflow-visible" : "lg:translate-x-full lg:w-0 lg:opacity-0 lg:pointer-events-none lg:overflow-hidden"}
+            ${(!isHomePage && isSidebarOpen) ? "lg:translate-x-0 lg:w-72 lg:opacity-100 lg:pointer-events-auto lg:overflow-visible" : "lg:translate-x-full lg:w-0 lg:opacity-0 lg:pointer-events-none lg:overflow-hidden"}
         `}>
            <div className={`flex h-20 items-center justify-between border-b p-4 min-w-[18rem] relative bg-white/50 border-slate-100 dark:bg-[#0a0f1c]/40 dark:border-slate-800`}>
               <Link href="/" prefetch={true} className={`flex flex-col items-center group cursor-pointer w-full text-center p-2 rounded-xl transition-colors hover:bg-slate-100 dark:hover:bg-slate-800`}>
@@ -873,76 +873,95 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       )}
 
       <div className="flex-1 flex flex-col h-screen overflow-hidden w-full relative z-10 print:h-auto print:overflow-visible">
-        <header className={`sticky top-0 z-40 h-20 flex-shrink-0 flex items-center justify-between px-4 sm:px-6 shadow-sm w-full print:hidden transition-colors duration-500 bg-white/90 backdrop-blur-xl border-b border-slate-200/80 dark:bg-slate-900/80 dark:border-slate-700`}>
-           <div className="flex-1 flex items-center justify-start gap-3">
+        <header className={`sticky top-0 z-40 h-16 sm:h-20 flex-shrink-0 flex items-center justify-between px-3 sm:px-6 shadow-sm w-full print:hidden transition-colors duration-500 bg-white/90 backdrop-blur-xl border-b border-slate-200/80 dark:bg-slate-900/80 dark:border-slate-700`}>
+           {/* الجهة اليمنى: أزرار التحكم الأساسية */}
+           <div className="flex items-center gap-1.5 sm:gap-2.5 flex-shrink-0">
+              {/* زر الرجوع للخلف عند التواجد خارج الصفحة الرئيسية */}
               {!isHomePage && ( 
-                  <>
-                    <button onClick={() => { setIsSidebarOpen(!isSidebarOpen); setIsMobileMenuOpen(!isMobileMenuOpen); }} className={`p-2 rounded-xl transition-all flex items-center justify-center border bg-white border-slate-200 text-slate-600 hover:text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-400`}>
-                        <Menu className="h-6 w-6" />
-                    </button>
-                    <button onClick={() => router.back()} className={`p-2 rounded-xl transition-all flex items-center justify-center border bg-white border-slate-200 text-slate-600 hover:text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-400`} title="الرجوع">
-                        <ArrowRight className="h-5 w-5" />
-                    </button>
-                  </>
+                 <button onClick={() => router.back()} className={`p-2 rounded-xl transition-all flex items-center justify-center border bg-white border-slate-200 text-slate-600 hover:text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-400 shadow-sm`} title="الرجوع">
+                    <ArrowRight className="h-4 w-4 sm:h-5 sm:w-5" />
+                 </button>
               )}
-              <button onClick={() => window.location.reload()} className={`p-2.5 rounded-full transition-all flex items-center justify-center border shadow-sm bg-white border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-emerald-500 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-emerald-400`} title="تحديث النظام">
-                  <RefreshCcw className="w-5 h-5" />
-              </button>
-              <button onClick={toggleTheme} className={`p-2.5 rounded-full transition-all flex items-center justify-center border shadow-sm bg-white border-slate-200 text-indigo-500 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-amber-400 dark:hover:bg-slate-700`}>
-                  {theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
-              </button>
-              <button onClick={() => setShowNotifications(true)} className={`relative p-2.5 rounded-full transition-all flex items-center justify-center border shadow-sm bg-white border-slate-200 text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-cyan-400 dark:hover:bg-slate-700`}>
-                  <Bell className="w-5 h-5" />
-                  {unreadNotifs.length > 0 && <span className="absolute -top-1 -right-1 bg-rose-500 text-white text-[10px] font-black w-5 h-5 flex items-center justify-center rounded-full animate-bounce">{unreadNotifs.length}</span>}
-              </button>
-              {/* زر وبادج ملفي الشخصي في الهيدر - سهل ومباشر للدخول بنقرة واحدة */}
-              <Link 
-                 href="/employee-profile" 
-                 prefetch={true}
-                 title="الانتقال إلى ملفي الشخصي"
-                 className={`flex items-center gap-2 p-1 pl-2.5 sm:pl-3.5 pr-1 rounded-full border shadow-sm transition-all duration-300 group cursor-pointer ${
-                    pathname === '/employee-profile'
-                       ? 'bg-gradient-to-r from-cyan-600 to-blue-600 text-white border-transparent ring-2 ring-cyan-400/50 shadow-cyan-500/30'
-                       : 'bg-white border-cyan-400/60 hover:border-cyan-500 hover:bg-cyan-50/60 dark:bg-[#0a0f1c]/80 dark:border-cyan-500/40 dark:hover:border-cyan-400 dark:hover:bg-slate-800/80 shadow-cyan-500/10'
-                 }`}
-              >
-                 <div className={`h-8 w-8 sm:h-9 sm:w-9 rounded-full border-2 shadow-sm flex items-center justify-center overflow-hidden flex-shrink-0 transition-transform group-hover:scale-105 ${
-                    pathname === '/employee-profile' ? 'border-white bg-white/20' : 'border-cyan-600 bg-white dark:border-cyan-500 dark:bg-slate-800'
-                 }`}>
-                    {displayPhoto ? <img src={displayPhoto} className="w-full h-full object-cover" alt="Profile" /> : <UserCircle className={`w-full h-full ${pathname === '/employee-profile' ? 'text-white' : 'text-cyan-600 dark:text-cyan-500'}`} />}
-                 </div>
-                 <div className="text-right">
-                     <div className="flex items-center gap-1">
-                        <span className={`text-[9px] font-black px-1.5 py-0.2 rounded-full ${
-                           pathname === '/employee-profile' ? 'bg-white/25 text-white' : 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
-                        }`}>ملفي الشخصي</span>
-                     </div>
-                     <p className={`text-[10px] sm:text-[11px] font-black truncate max-w-[80px] sm:max-w-[120px] ${
-                        pathname === '/employee-profile' ? 'text-white' : 'text-slate-800 dark:text-slate-200'
-                     }`}>{displayFullName}</p>
-                 </div>
-              </Link>
 
-              {/* زر سريع لإعدادات الحساب */}
-              <button 
-                 onClick={() => setShowProfileModal(true)} 
-                 className="p-2 rounded-xl text-slate-400 hover:text-cyan-600 hover:bg-slate-100 dark:hover:text-cyan-400 dark:hover:bg-slate-800 transition-colors hidden sm:flex items-center justify-center"
-                 title="إعدادات الحساب السريعة"
-              >
-                 <Settings className="w-4 h-4" />
+              {/* زر القائمة الجانبية للشاشات الكبيرة فقط (في الموبايل موجودة في الشريط السفلي) */}
+              {!isHomePage && (
+                 <button onClick={() => setIsSidebarOpen(!isSidebarOpen)} className={`hidden lg:flex p-2 rounded-xl transition-all items-center justify-center border bg-white border-slate-200 text-slate-600 hover:text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-400 shadow-sm`} title="تبديل القائمة الجانبية">
+                    <Menu className="h-5 w-5" />
+                 </button>
+              )}
+
+              {/* زر تحديث الصفحة */}
+              <button onClick={() => window.location.reload()} className={`p-2 sm:p-2.5 rounded-full transition-all flex items-center justify-center border shadow-sm bg-white border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-emerald-500 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-emerald-400`} title="تحديث النظام">
+                 <RefreshCcw className="w-4 h-4 sm:w-5 sm:h-5" />
               </button>
+
+              {/* زر تبديل الوضع الليلي والنهاري */}
+              <button onClick={toggleTheme} className={`p-2 sm:p-2.5 rounded-full transition-all flex items-center justify-center border shadow-sm bg-white border-slate-200 text-indigo-500 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-amber-400 dark:hover:bg-slate-700`} title="تبديل المظهر">
+                 {theme === 'dark' ? <Sun className="w-4 h-4 sm:w-5 sm:h-5" /> : <Moon className="w-4 h-4 sm:w-5 sm:h-5" />}
+              </button>
+
+              {/* الإشعارات: تظهر في الهيدر على الشاشات الكبيرة فقط لأنها موجودة في الشريط السفلي بالموبايل */}
+              <button onClick={() => setShowNotifications(true)} className={`hidden lg:flex relative p-2.5 rounded-full transition-all items-center justify-center border shadow-sm bg-white border-slate-200 text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-cyan-400 dark:hover:bg-slate-700`} title="الإشعارات">
+                 <Bell className="w-5 h-5" />
+                 {unreadNotifs.length > 0 && <span className="absolute -top-1 -right-1 bg-rose-500 text-white text-[10px] font-black w-5 h-5 flex items-center justify-center rounded-full animate-bounce">{unreadNotifs.length}</span>}
+              </button>
+
+              {/* بادج ملفي الشخصي: يظهر في الهيدر للشاشات الكبيرة فقط لأن الموبايل لديه زر ملفي الشخصي في المنتصف بالأسفل */}
+              <div className="hidden lg:flex items-center gap-2">
+                 <Link 
+                    href="/employee-profile" 
+                    prefetch={true}
+                    title="الانتقال إلى ملفي الشخصي"
+                    className={`flex items-center gap-2 p-1 pl-3 pr-1 rounded-full border shadow-sm transition-all duration-300 group cursor-pointer ${
+                       pathname === '/employee-profile'
+                          ? 'bg-gradient-to-r from-cyan-600 to-blue-600 text-white border-transparent ring-2 ring-cyan-400/50 shadow-cyan-500/30'
+                          : 'bg-white border-cyan-400/60 hover:border-cyan-500 hover:bg-cyan-50/60 dark:bg-[#0a0f1c]/80 dark:border-cyan-500/40 dark:hover:border-cyan-400 dark:hover:bg-slate-800/80 shadow-cyan-500/10'
+                    }`}
+                 >
+                    <div className={`h-8 w-8 rounded-full border-2 shadow-sm flex items-center justify-center overflow-hidden flex-shrink-0 transition-transform group-hover:scale-105 ${
+                       pathname === '/employee-profile' ? 'border-white bg-white/20' : 'border-cyan-600 bg-white dark:border-cyan-500 dark:bg-slate-800'
+                    }`}>
+                       {displayPhoto ? <img src={displayPhoto} className="w-full h-full object-cover" alt="Profile" /> : <UserCircle className={`w-full h-full ${pathname === '/employee-profile' ? 'text-white' : 'text-cyan-600 dark:text-cyan-500'}`} />}
+                    </div>
+                    <div className="text-right">
+                        <div className="flex items-center gap-1">
+                           <span className={`text-[9px] font-black px-1.5 py-0.2 rounded-full ${
+                              pathname === '/employee-profile' ? 'bg-white/25 text-white' : 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
+                           }`}>ملفي الشخصي</span>
+                        </div>
+                        <p className={`text-[11px] font-black truncate max-w-[110px] ${
+                           pathname === '/employee-profile' ? 'text-white' : 'text-slate-800 dark:text-slate-200'
+                        }`}>{displayFullName}</p>
+                    </div>
+                 </Link>
+                 <button 
+                    onClick={() => setShowProfileModal(true)} 
+                    className="p-2 rounded-xl text-slate-400 hover:text-cyan-600 hover:bg-slate-100 dark:hover:text-cyan-400 dark:hover:bg-slate-800 transition-colors"
+                    title="إعدادات الحساب السريعة"
+                 >
+                    <Settings className="w-4 h-4" />
+                 </button>
+              </div>
            </div>
            
-           <div className="flex-1 flex flex-col items-center justify-center gap-0.5">
-              <img src="/logo.svg" alt="شعار الشركة" className="h-10 w-auto object-contain drop-shadow-sm" />
-              <span className={`hidden sm:block text-[11px] font-black tracking-wide text-slate-900 dark:text-white`}>
+           {/* الوسط: شعار النظام والشركة */}
+           <div className="flex flex-col items-center justify-center gap-0.5 mx-2 flex-shrink min-w-0">
+              <img src="/logo.svg" alt="شعار الشركة" className="h-8 sm:h-10 w-auto object-contain drop-shadow-sm" />
+              <span className={`hidden md:block text-[11px] font-black tracking-wide text-slate-900 dark:text-white truncate`}>
                  وزارة النفط - شركة توزيع المنتجات النفطية
               </span>
            </div>
            
-           <div className="flex-1 flex items-center justify-end">
-              <button onClick={handleLogout} className={`px-4 py-2.5 rounded-xl transition-all font-bold border flex items-center gap-2 text-sm shadow-sm bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white border-rose-200 dark:bg-rose-500/10 dark:text-rose-400 dark:border-rose-500/30 dark:hover:bg-rose-600 dark:hover:text-white`}>
-                 <span className="hidden sm:block">تسجيل الخروج</span> <LogOut className="h-4 w-4" />
+           {/* الجهة اليسرى: زر تسجيل الخروج الظاهر دائماً بوضوح تام وبدون أي اختفاء */}
+           <div className="flex items-center justify-end flex-shrink-0">
+              <button 
+                 onClick={handleLogout} 
+                 className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl transition-all font-black border flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm shadow-sm bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white border-rose-200 dark:bg-rose-500/15 dark:text-rose-400 dark:border-rose-500/30 dark:hover:bg-rose-600 dark:hover:text-white flex-shrink-0 cursor-pointer active:scale-95"
+                 title="تسجيل الخروج من النظام"
+              >
+                 <LogOut className="h-4 w-4" />
+                 <span>خروج</span>
+                 <span className="hidden sm:inline">من النظام</span>
               </button>
            </div>
         </header>
@@ -951,12 +970,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
            {children}
         </main>
 
-        {/* شريط التنقل السفلي الفخم للهواتف الذكية - يضمن الوصول لملفي الشخصي بلمسة واحدة */}
+        {/* شريط التنقل السفلي الفخم للهواتف الذكية - خالي من التكرار وسهل الوصول */}
         <nav 
           aria-label="شريط التنقل السريع للهواتف" 
           className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border-t border-slate-200/80 dark:border-slate-800 shadow-[0_-5px_25px_rgba(0,0,0,0.12)] px-4 py-2 flex items-center justify-around print:hidden"
         >
-           {/* الرئيسية */}
+           {/* 1. الرئيسية */}
            <Link 
               href="/" 
               prefetch={true}
@@ -972,7 +991,23 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               <span className="text-[10px]">الرئيسية</span>
            </Link>
 
-           {/* الزر المميز لملفي الشخصي في المنتصف مرتفع وبارز */}
+           {/* 2. الإشعارات مع شارة العدد غير المقروء */}
+           <button 
+              onClick={() => setShowNotifications(true)}
+              className="flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white font-bold relative"
+           >
+              <div className="p-1 rounded-lg relative">
+                 <Bell className="w-5 h-5" />
+                 {unreadNotifs.length > 0 && (
+                    <span className="absolute -top-1 -right-1 bg-rose-500 text-white text-[9px] font-black w-4 h-4 flex items-center justify-center rounded-full animate-bounce">
+                       {unreadNotifs.length}
+                    </span>
+                 )}
+              </div>
+              <span className="text-[10px]">الإشعارات</span>
+           </button>
+
+           {/* 3. الزر المميز لملفي الشخصي في المنتصف مرتفع وبارز */}
            <Link 
               href="/employee-profile" 
               prefetch={true}
@@ -993,46 +1028,18 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-emerald-400 rounded-full border-2 border-white dark:border-slate-900"></span>
            </Link>
 
-           {/* الإشعارات */}
+           {/* 4. القائمة لفتح درج الشعب والأقسام */}
            <button 
-              onClick={() => setShowNotifications(true)}
-              className="flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white font-bold relative"
+              onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+              className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl font-bold transition-all ${
+                 isMobileMenuOpen ? 'text-cyan-600 dark:text-cyan-400 font-black' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white'
+              }`}
            >
-              <div className="p-1 rounded-lg relative">
-                 <Bell className="w-5 h-5" />
-                 {unreadNotifs.length > 0 && (
-                    <span className="absolute -top-1 -right-1 bg-rose-500 text-white text-[9px] font-black w-4 h-4 flex items-center justify-center rounded-full">
-                       {unreadNotifs.length}
-                    </span>
-                 )}
+              <div className="p-1 rounded-lg">
+                 <Menu className="w-5 h-5" />
               </div>
-              <span className="text-[10px]">الإشعارات</span>
+              <span className="text-[10px]">القائمة</span>
            </button>
-
-           {/* الشعب والوحدات أو تسجيل الخروج */}
-           {!isHomePage ? (
-              <button 
-                 onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-                 className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl font-bold transition-all ${
-                    isMobileMenuOpen ? 'text-cyan-600 dark:text-cyan-400' : 'text-slate-500 dark:text-slate-400'
-                 }`}
-              >
-                 <div className="p-1 rounded-lg">
-                    <Menu className="w-5 h-5" />
-                 </div>
-                 <span className="text-[10px]">القائمة</span>
-              </button>
-           ) : (
-              <button 
-                 onClick={handleLogout}
-                 className="flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl text-rose-500 font-bold"
-              >
-                 <div className="p-1 rounded-lg">
-                    <LogOut className="w-5 h-5" />
-                 </div>
-                 <span className="text-[10px]">خروج</span>
-              </button>
-           )}
         </nav>
       </div>
 
