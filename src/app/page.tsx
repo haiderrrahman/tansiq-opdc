@@ -53,6 +53,7 @@ export default function MainPortal() {
   const canAccessPerformance = isAdmin || perms['performance_spss'] === 'view' || perms['performance_spss'] === 'edit';
 
   const divisions = [
+    { id: 'department-followup', name: 'مكتب مدير القسم', subtitle: 'السيد علي صباح حسن', btnLabel: 'دخول لمكتب المدير', icon: <LayoutDashboard className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-blue-600 dark:text-blue-400', iconBg: 'bg-blue-500/20', link: '/departments/department-followup', show: canAccessNational || isAdmin || ['department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(profile?.role) },
     { id: 'admin', name: 'شعبة الإدارة والحاسبة', btnLabel: 'دخول للشعبة', icon: <Cpu className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-slate-600 dark:text-slate-300', iconBg: 'bg-slate-500/20', link: '/departments/admin', show: canAccessAdmin },
     { id: 'logistics', name: 'شعبة المتابعة اللوجستية', btnLabel: 'دخول للشعبة', icon: <Layers className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-cyan-600 dark:text-cyan-400', iconBg: 'bg-cyan-500/20', link: '/departments/logistics', show: canAccessLogistics },
     { id: 'private-transport', name: 'شعبة النقل الأهلي', btnLabel: 'دخول للشعبة', icon: <Bus className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-yellow-600 dark:text-yellow-400', iconBg: 'bg-yellow-500/20', link: '/departments/private-transport', show: canAccessPrivateTrans },
@@ -62,7 +63,6 @@ export default function MainPortal() {
     { id: 'western', name: 'شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى', btnLabel: 'دخول للشعبة', icon: <Map className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-orange-600 dark:text-orange-400', iconBg: 'bg-orange-500/20', link: '/departments/western', show: canAccessWestern },
     { id: 'middle-euphrates', name: 'شعبة متابعة فروع الفرات الأوسط', btnLabel: 'دخول للشعبة', icon: <Droplets className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-teal-600 dark:text-teal-400', iconBg: 'bg-teal-500/20', link: '/departments/middle-euphrates', show: canAccessMiddle },
     { id: 'performance', name: 'وحدة الجودة وتقييم الأداء المؤسسي', btnLabel: 'دخول للوحدة', icon: <TrendingUp className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-emerald-600 dark:text-emerald-400', iconBg: 'bg-emerald-500/20', link: '/departments/performance', show: canAccessPerformance },
-    { id: 'department-followup', name: 'مكتب مدير القسم', btnLabel: 'دخول للقسم', icon: <LayoutDashboard className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-blue-600 dark:text-blue-400', iconBg: 'bg-blue-500/20', link: '/departments/department-followup', show: canAccessNational || isAdmin || ['department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(profile?.role) },
     { id: 'users', name: 'إدارة المستخدمين والصلاحيات', btnLabel: 'دخول للإدارة', icon: <ShieldCheck className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-indigo-600 dark:text-indigo-400', iconBg: 'bg-indigo-500/20', link: '/users', show: isAdmin },
 
     { id: 'about', name: 'عن النظام', btnLabel: '', icon: <Info className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-slate-600 dark:text-slate-400', iconBg: 'bg-slate-500/20', link: '#', isModal: true, show: true },
@@ -138,6 +138,7 @@ export default function MainPortal() {
                   <div className="relative z-10 flex flex-col items-center justify-center text-center space-y-2 sm:space-y-4 h-full">
                      <div className={`p-3 sm:p-4 rounded-2xl border shadow-xl group-hover:scale-110 transition-transform duration-300 ${div.iconColor} bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700`}>{div.icon}</div>
                      <h3 className={`text-[11px] sm:text-base font-black leading-snug drop-shadow-md transition-colors text-slate-800 dark:text-white`}>{div.name}</h3>
+                     {(div as any).subtitle && <p className="text-[10px] sm:text-xs font-bold text-blue-600 dark:text-blue-400 mt-0.5">{(div as any).subtitle}</p>}
                      <div className="pt-1 sm:pt-2">
                         {div.id === 'about' ? (
                            <span className={`px-3 py-1 sm:px-4 sm:py-1.5 text-[9px] sm:text-xs font-bold rounded-full border flex items-center justify-center gap-1 sm:gap-1.5 transition-colors bg-slate-100 text-slate-600 border-slate-200 dark:bg-[#0a0f1c]/50 dark:text-slate-300 dark:border-slate-600`}><Info className="w-2.5 h-2.5 sm:w-3 sm:h-3"/> حول النظام</span>

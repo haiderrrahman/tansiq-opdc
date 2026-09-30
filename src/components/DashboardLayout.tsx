@@ -708,13 +708,33 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               {/* القائمة الجانبية للموقف الكلي للشعب */}
               {isDepartmentFollowup && (
                  <>
-                    <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-blue-700 border-slate-200 dark:text-blue-400 dark:border-slate-800`}><LayoutDashboard className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">مكتب مدير القسم</h3></div>
-                    <NavItem theme={theme} href="/departments/department-followup?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية للقسم" active={currentTab === 'home' && !isFuelReports} />
+                    <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-blue-700 border-slate-200 dark:text-blue-400 dark:border-slate-800`}>
+                        <LayoutDashboard className="w-5 h-5" />
+                        <div>
+                           <h3 className="font-black text-sm whitespace-nowrap">مكتب مدير القسم</h3>
+                           <p className="text-[10px] font-bold text-slate-400">السيد علي صباح حسن</p>
+                        </div>
+                    </div>
+                    <NavItem theme={theme} href="/departments/department-followup?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية للمكتب" active={currentTab === 'home' && !isFuelReports} />
                     
-                    {/* متابعة إنجاز البريد */}
-                    {(currentRole === 'admin' || canView('mail_tracking')) && (
-                       <NavItem theme={theme} href="/departments/department-followup?tab=mail_tracking" icon={<Clock className="w-5 h-5"/>} label="متابعة إنجاز البريد" active={currentTab === 'mail_tracking'} />
-                    )}
+                    {/* بريد وتهميش مدير القسم */}
+                    <NavItem theme={theme} href="/departments/department-followup?tab=manager_mail" icon={<Mail className="w-5 h-5 text-rose-400"/>} label="بريد وتهميش المدير" active={currentTab === 'manager_mail'} />
+
+                    {/* متابعة إنجاز البريد المركزي */}
+                    <NavItem theme={theme} href="/departments/department-followup?tab=mail_tracking" icon={<Clock className="w-5 h-5 text-indigo-400"/>} label="متابعة إنجاز البريد" active={currentTab === 'mail_tracking'} />
+
+                    {/* تقييم مسؤولي الشعب والوكلاء */}
+                    <NavItem theme={theme} href="/departments/department-followup?tab=evaluations" icon={<Award className="w-5 h-5 text-amber-400"/>} label="تقييم مسؤولي الشعب" active={currentTab === 'evaluations'} />
+
+                    {/* بريد موظفي مكتب المدير المحال */}
+                    <NavItem theme={theme} href="/departments/department-followup?tab=staff_mail" icon={<Send className="w-5 h-5 text-teal-400"/>} label="بريد موظفي المكتب" active={currentTab === 'staff_mail'} />
+
+                    {/* تقييم موظفي مكتب المدير */}
+                    <NavItem theme={theme} href="/departments/department-followup?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-emerald-400"/>} label="تقييم موظفي المكتب" active={currentTab === 'staff_evaluations'} />
+
+                    {/* احتياجات مكتب المدير */}
+                    <NavItem theme={theme} href="/departments/department-followup?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات مكتب المدير" active={currentTab === 'stationery'} />
+                    
 
                     {/* الموقف الكلي للشعب */}
                     {(currentRole === 'admin' || canView('national_center_reports')) && (
