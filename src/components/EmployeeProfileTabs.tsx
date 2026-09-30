@@ -10,6 +10,7 @@ import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { BookOpen, ClipboardList, Users, Send, GraduationCap, TrendingUp, Plane, Calendar, Clock, Plus, Trash2, ArrowRight, CheckCircle, Briefcase, X, Lightbulb, Key, UserCircle, UploadCloud, Lock, Check } from 'lucide-react';
 import BasicModal from './BasicModal';
 import HomeCard from './HomeCard';
+import EmployeeForwardedMailTab from './EmployeeForwardedMailTab';
 
 const compressImage = async (file: File): Promise<string> => {
     return new Promise((resolve, reject) => {
@@ -380,6 +381,18 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                             </button>
                         )}
                     </div>
+                </div>
+            ) : activeTab === 'employee_forwarded_mail' ? (
+                <div className="animate-in fade-in duration-300">
+                    <div className="flex items-center gap-4 mb-6 border-b border-slate-200 dark:border-slate-700 pb-4">
+                        <button onClick={handleBackClick} className="p-2 bg-slate-100 dark:bg-slate-800 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors">
+                            <ArrowRight className="w-5 h-5 text-slate-700 dark:text-slate-300" />
+                        </button>
+                        <h3 className="text-xl font-black text-slate-800 dark:text-white">
+                            البريد والكتب الرسمية المحالة إلى عهدتك
+                        </h3>
+                    </div>
+                    <EmployeeForwardedMailTab />
                 </div>
             ) : (
                 <div className="animate-in fade-in slide-in-from-bottom-4 duration-300">

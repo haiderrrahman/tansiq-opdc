@@ -12,6 +12,7 @@ import Link from 'next/link';
 import { AnimatePresence, motion } from 'motion/react';
 import { logActivity } from '@/lib/activityLog';
 import { BRANCH_REPORTS, CATEGORY_TITLES } from '@/lib/branchReports';
+import TheatricalMailAlert from '@/components/TheatricalMailAlert';
 
 const getDeptRoute = (dept: string) => {
     switch(dept) {
@@ -1042,6 +1043,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
            </button>
         </nav>
       </div>
+      <TheatricalMailAlert />
 
       <AnimatePresence>
          {toastNotif && (

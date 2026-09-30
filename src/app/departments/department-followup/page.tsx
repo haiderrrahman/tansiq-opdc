@@ -4,12 +4,13 @@ import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import Link from 'next/link';
-import { Globe, Clock, LayoutDashboard, Mail, Briefcase, ClipboardList, BookOpen, GraduationCap, TrendingUp, CheckCircle, Plane, Calendar, X, Plus, Lightbulb, Users, Radio, Archive, Send } from 'lucide-react';
+import { Globe, Clock, LayoutDashboard, Mail, Briefcase, ClipboardList, BookOpen, GraduationCap, TrendingUp, CheckCircle, Plane, Calendar, X, Plus, Lightbulb, Users, Radio, Archive, Send, Award } from 'lucide-react';
 import MailTrackingTab from '../admin/components/MailTrackingTab';
 import BranchMailbox from '@/components/BranchMailbox';
 import BranchMailSystem from '@/components/BranchMailSystem';
 import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
 import EmployeeProfileTabs from '@/components/EmployeeProfileTabs';
+import DivisionHeadsEvaluationTab from '@/components/DivisionHeadsEvaluationTab';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, orderBy, query } from 'firebase/firestore';
 
@@ -60,71 +61,6 @@ function DepartmentFollowupContent() {
     <DashboardLayout>
       <div className="flex h-screen items-center justify-center text-slate-500 font-bold text-xl">
         لا توجد صلاحية للوصول إلى هذه الصفحة
-
-            {activeTab === 'incoming_mail' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
-                    <BranchMailSystem departmentName="مكتب مدير القسم" mode="incoming" />
-                </div>
-            )}
-            {activeTab === 'outgoing_mail' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
-                    <BranchMailSystem departmentName="مكتب مدير القسم" mode="outgoing" />
-                </div>
-            )}
-            {activeTab === 'archive_unit' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
-                    <div className="flex items-center gap-3 mb-4">
-                        <Archive className="w-8 h-8 text-emerald-600 dark:text-emerald-400" />
-                        <h2 className="text-2xl font-black text-slate-800 dark:text-white">وحدة الأرشفة</h2>
-                    </div>
-                    <p className="text-sm text-slate-500 dark:text-slate-400 font-bold -mt-4 mb-4 bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-4 py-3">
-                        📁 يُؤرشف هنا كل البريد الوارد المنجز (من وحدة الوارد) والبريد الصادر المنجز (من وحدة الصادر)
-                    </p>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div className="bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-emerald-500/30 p-5">
-                            <h4 className="font-black text-emerald-500 mb-4 flex items-center gap-2"><Archive className="w-5 h-5"/> أرشيف الوارد المركزي</h4>
-                            <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">تصفح جميع الكتب الواردة المنجزة</p>
-                            <button onClick={() => router.push('/departments/department-followup?tab=incoming_mail')} className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold flex items-center gap-2 transition-colors">
-                                <Archive className="w-4 h-4"/> فتح الأرشيف
-                            </button>
-                        </div>
-                        <div className="bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-cyan-500/30 p-5">
-                            <h4 className="font-black text-cyan-500 mb-4 flex items-center gap-2"><Archive className="w-5 h-5"/> أرشيف الصادر المركزي</h4>
-                            <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">تصفح جميع الكتب الصادرة المنجزة</p>
-                            <button onClick={() => router.push('/departments/department-followup?tab=outgoing_mail')} className="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl font-bold flex items-center gap-2 transition-colors">
-                                <Archive className="w-4 h-4"/> فتح الأرشيف
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-            {activeTab === 'papers_unit' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
-                    <div className="flex items-center gap-3 mb-4">
-                        <Radio className="w-8 h-8 text-sky-500 dark:text-sky-400" />
-                        <h2 className="text-2xl font-black text-slate-800 dark:text-white">وحدة الإبراق</h2>
-                    </div>
-                    <p className="text-sm text-slate-500 dark:text-slate-400 font-bold -mt-4 mb-4 bg-sky-500/10 border border-sky-500/20 rounded-xl px-4 py-3">
-                        📡 وحدة الإبراق هي نقطة استقبال البريد الخارجي وتحوله لوحدة الوارد → مكتب مدير القسم. كذلك تستقبل البريد الصادر الخارجي بعد توقيع مدير القسم.
-                    </p>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div className="bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-sky-500/30 p-5">
-                            <h4 className="font-black text-sky-500 mb-4 flex items-center gap-2"><Mail className="w-5 h-5"/> استقبال البريد الخارجي الوارد</h4>
-                            <p className="text-sm text-slate-500 dark:text-slate-400">الكتب الواردة من خارج القسم عبر وحدة الإبراق</p>
-                            <button onClick={() => router.push('/departments/department-followup?tab=incoming_mail')} className="mt-4 px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl font-bold flex items-center gap-2 transition-colors">
-                                <Mail className="w-4 h-4"/> عرض الوارد
-                            </button>
-                        </div>
-                        <div className="bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-cyan-500/30 p-5">
-                            <h4 className="font-black text-cyan-500 mb-4 flex items-center gap-2"><Send className="w-5 h-5"/> إرسال البريد الخارجي الصادر</h4>
-                            <p className="text-sm text-slate-500 dark:text-slate-400">الكتب الصادرة إلى خارج القسم عبر وحدة الإبراق</p>
-                            <button onClick={() => router.push('/departments/department-followup?tab=outgoing_mail')} className="mt-4 px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl font-bold flex items-center gap-2 transition-colors">
-                                <Send className="w-4 h-4"/> عرض الصادر
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
       </div>
     </DashboardLayout>
   );
@@ -197,7 +133,17 @@ function DepartmentFollowupContent() {
                     <div className="mt-4 px-6 py-2 rounded-xl text-sm font-bold opacity-0 group-hover:opacity-100 transition-all duration-300 translate-y-4 group-hover:translate-y-0 text-white bg-purple-500 shadow-lg shadow-purple-500/30">دخول للطلبات</div>
                   </Link>
                 )}
-</div>
+
+                {isDeptManager && (
+                  <Link href="/departments/department-followup?tab=evaluations" className="relative overflow-hidden group rounded-3xl p-6 sm:p-8 flex flex-col items-center justify-center text-center cursor-pointer transition-all duration-300 border bg-amber-500/20 border-amber-500/50 hover:-translate-y-2 hover:shadow-xl hover:shadow-amber-500/20">
+                    <div className="mb-4 sm:mb-6 p-4 rounded-2xl transition-transform duration-300 group-hover:scale-110 bg-white/10 dark:bg-slate-800/50">
+                      <Award className="w-10 h-10 sm:w-12 sm:h-12 text-amber-400"/>
+                    </div>
+                    <h3 className="text-lg sm:text-xl font-black mb-2 text-slate-800 dark:text-white group-hover:text-amber-500 dark:group-hover:text-amber-300 transition-colors">تقييم مسؤولي الشعب والوكلاء</h3>
+                    <div className="mt-4 px-6 py-2 rounded-xl text-sm font-bold opacity-0 group-hover:opacity-100 transition-all duration-300 translate-y-4 group-hover:translate-y-0 text-slate-950 bg-amber-500 shadow-lg shadow-amber-500/30">دخول لمنظومة التقييم</div>
+                  </Link>
+                )}
+              </div>
             </div>
           </>
         )}
@@ -262,6 +208,16 @@ function DepartmentFollowupContent() {
                 <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60">
                    <BranchMailbox departmentName="مكتب مدير القسم" theme={theme} />
                 </div>
+            </div>
+        )}
+
+        {activeTab === 'evaluations' && canTrackMail && (
+            <div className="space-y-6 animate-in fade-in duration-300 mt-6">
+                <div className="flex items-center gap-4 mb-6">
+                   <button onClick={() => router.push('/departments/department-followup')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة للوحة القسم</button>
+                   <h2 className="text-xl font-black text-slate-800 dark:text-white">تقييم مسؤولي الشعب والوكلاء</h2>
+                </div>
+                <DivisionHeadsEvaluationTab />
             </div>
         )}
 

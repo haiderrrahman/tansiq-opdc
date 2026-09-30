@@ -8,6 +8,8 @@ import { AnimatePresence } from 'motion/react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import jsQR from 'jsqr';
+import { isSameDepartment, getStaffForDepartment } from '@/lib/departments';
+import { soundEffects } from '@/lib/soundEffects';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 
@@ -79,7 +81,27 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
 
     useEffect(() => {
         const qUsers = query(collection(db, 'users_login'), where('department', '==', departmentName), where('isActive', '==', true));
-        const unsubUsers = onSnapshot(qUsers, (snap) => setBranchUsers(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
+        const unsubUsers = onSnapshot(qUsers, (snap) => {
+            const loginUsers = snap.docs.map(d => ({ id: d.id, ...d.data() } as any));
+            const officialStaff = getStaffForDepartment(departmentName).map(s => ({
+                id: s.id,
+                name: s.name,
+                jobTitle: s.jobTitle,
+                position: s.position,
+                unit: s.unit,
+                role: s.role,
+                department: s.department
+            }));
+
+            const mergedMap = new Map();
+            officialStaff.forEach(s => mergedMap.set(s.name.trim(), s));
+            loginUsers.forEach((u: any) => {
+                const existing = u.name ? mergedMap.get(u.name.trim()) : null;
+                mergedMap.set(u.name ? u.name.trim() : u.id, { ...(existing || {}), ...u });
+            });
+
+            setBranchUsers(Array.from(mergedMap.values()));
+        });
         return () => unsubUsers();
     }, [departmentName]);
 
@@ -96,8 +118,9 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
             if (mode === 'incoming') {
                 filteredMail = allMail.filter(m => {
                     const forwards = safeArray(m.forwardedTo);
-                    const myForward = forwards.find(f => (typeof f === 'string' ? f : f.department) === departmentName);
-                    if (!myForward) return false;
+                    const myForward = forwards.find(f => isSameDepartment(typeof f === 'string' ? f : f.department, departmentName));
+                    const isForStaff = m.targetEmployeeDepartment && isSameDepartment(m.targetEmployeeDepartment, departmentName);
+                    if (!myForward && !isForStaff) return false;
                     
                     const hasIncomingPermission = hasPerm(profile?.permissions, DEPT_INCOMING_PERMISSION_MAP[departmentName]);
                     const canViewAllBranchMail = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'branch_manager', 'deputy_branch_manager', 'unit_manager'].includes(currentRole) || hasIncomingPermission;
@@ -213,16 +236,20 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
 
         try {
             const assignedUser = branchUsers.find(u => u.id === assignUserUid);
+            const employeeName = assignedUser?.name || assignedUser?.email || 'الموظف المعني';
+            const employeeId = assignedUser?.id || assignUserUid;
+            const employeeRole = assignedUser?.jobTitle || assignedUser?.position || assignedUser?.role || 'موظف';
+
             const updatedForwards = safeArray(viewMail.forwardedTo).map(f => {
                 const fDept = typeof f === 'string' ? f : f.department;
-                if (fDept === departmentName) {
+                if (isSameDepartment(fDept, departmentName)) {
                     const currentAssignments = safeArray(f.assignments);
                     return {
                         ...f,
                         assignments: [...currentAssignments, {
-                            assignedToUid: assignedUser.id,
-                            assignedToName: assignedUser.name || assignedUser.email,
-                            assignedToRole: assignedUser.role,
+                            assignedToUid: employeeId,
+                            assignedToName: employeeName,
+                            assignedToRole: employeeRole,
                             directive: assignDirective || 'يرجى الاطلاع واتخاذ اللازم.',
                             status: 'قيد الإنجاز',
                             timestamp: new Date().toISOString()
@@ -233,15 +260,30 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
             });
 
             await updateDoc(doc(db, 'admin_mail', viewMail.id), {
-                forwardedTo: updatedForwards
+                forwardedTo: updatedForwards,
+                targetEmployeeId: employeeId,
+                targetEmployeeName: employeeName,
+                targetEmployeeDepartment: departmentName,
+                branchHeadMargin: assignDirective || 'يرجى الاطلاع واتخاذ اللازم.',
+                stage: 'assigned_to_employee',
+                status: `محال للموظف: ${employeeName}`
             });
 
-            setViewMail({ ...viewMail, forwardedTo: updatedForwards });
+            soundEffects.playSuccessChime();
+            setViewMail({ 
+                ...viewMail, 
+                forwardedTo: updatedForwards,
+                targetEmployeeId: employeeId,
+                targetEmployeeName: employeeName,
+                targetEmployeeDepartment: departmentName,
+                branchHeadMargin: assignDirective || 'يرجى الاطلاع واتخاذ اللازم.'
+            });
             setShowAssignForm(false);
             setAssignUserUid('');
             setAssignDirective('');
-            globalShowAlert('تم إحالة البريد للموظف بنجاح', 'success');
+            globalShowAlert(`تم إحالة البريد بنجاح إلى الزميل (${employeeName})`, 'success');
         } catch(error) {
+            console.error(error);
             globalShowAlert('حدث خطأ أثناء إحالة البريد');
         }
     };
@@ -374,6 +416,63 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
         } catch (error) {
             console.error(error);
             globalShowAlert('حدث خطأ أثناء مصادقة الكتاب');
+        }
+    };
+
+    const handleSignOutgoingDirector = async () => {
+        if (!viewMail) return;
+        try {
+            const signerName = profile?.name || user?.displayName || 'علي صباح حسن';
+            const signerPosition = profile?.position || 'مدير قسم التنسيق والمتابعة المركزي';
+            const signatureData = {
+                name: signerName,
+                role: signerPosition,
+                timestamp: new Date().toISOString(),
+                signatureType: 'director_official'
+            };
+
+            await updateDoc(doc(db, 'admin_mail', viewMail.id), {
+                managerSignature: signatureData,
+                status: 'تم التوقيع والتصدير رسمياً',
+                isSigned: true,
+                signedAt: new Date().toISOString()
+            });
+
+            soundEffects.playSuccessChime();
+            setViewMail({ ...viewMail, managerSignature: signatureData, status: 'تم التوقيع والتصدير رسمياً' });
+            globalShowAlert(`تم توقيع ومصادقة الكتاب الصادر رسمياً بختم (${signerName})`, 'success');
+        } catch (err) {
+            console.error(err);
+            globalShowAlert('حدث خطأ أثناء توقيع الكتاب');
+        }
+    };
+
+    const handleSignBranchMemo = async () => {
+        if (!viewMail) return;
+        try {
+            const signerName = profile?.name || user?.displayName || 'مسؤول الشعبة';
+            const signerPosition = profile?.position || `مسؤول ${departmentName}`;
+            const signatureData = {
+                name: signerName,
+                role: signerPosition,
+                department: departmentName,
+                timestamp: new Date().toISOString(),
+                signatureType: 'branch_head'
+            };
+
+            await updateDoc(doc(db, 'admin_mail', viewMail.id), {
+                branchHeadSignature: signatureData,
+                status: 'تم توقيع ومصادقة مسؤول الشعبة',
+                isBranchSigned: true,
+                signedAt: new Date().toISOString()
+            });
+
+            soundEffects.playSuccessChime();
+            setViewMail({ ...viewMail, branchHeadSignature: signatureData, status: 'تم توقيع ومصادقة مسؤول الشعبة' });
+            globalShowAlert(`تم توقيع ومصادقة المذكرة بختم ${signerPosition}`, 'success');
+        } catch (err) {
+            console.error(err);
+            globalShowAlert('حدث خطأ أثناء توقيع المذكرة');
         }
     };
 
@@ -519,6 +618,8 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
                 party: incomingMailData.party,
                 subject: incomingMailData.subject,
                 type: 'وارد',
+                stage: 'awaiting_director_margin',
+                status: 'بانتظار تهميش الإدارة العليا',
                 attachment: attachment,
                 timestamp: serverTimestamp(),
                 forwardedTo: [
@@ -646,7 +747,19 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
                                     <td className="p-4 font-mono">{m.number}</td>
                                     <td className="p-4 text-slate-500 dark:text-slate-400">{m.date}</td>
                                     <td className="p-4 max-w-[150px] truncate" title={displayParty}>{displayParty}</td>
-                                    <td className="p-4 max-w-[200px] truncate" title={m.subject}>{m.subject}</td>
+                                    <td className="p-4 max-w-[220px]">
+        <div className="font-bold text-slate-800 dark:text-white truncate" title={m.subject}>{m.subject}</div>
+        {m.targetEmployeeName && (
+            <div className="mt-1 flex items-center gap-1 text-[11px] font-black text-purple-600 dark:text-purple-400">
+                <span>👤 محال للموظف: {m.targetEmployeeName}</span>
+                {Array.isArray(m.readReceipts) && m.readReceipts.some((r: any) => r.userId === m.targetEmployeeId || r.userName === m.targetEmployeeName) ? (
+                    <span className="text-emerald-500 font-bold">(تم الاطلاع)</span>
+                ) : (
+                    <span className="text-amber-500 font-bold">(بانتظار قراءته)</span>
+                )}
+            </div>
+        )}
+    </td>
                                     <td className="p-4">
                                         <span className={`px-2.5 py-1 rounded-lg text-xs font-black border flex items-center gap-1 w-max ${isCompleted ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20' : 'bg-amber-500/10 text-amber-500 border-amber-500/20'}`}>
                                             {isCompleted ? <CheckCircle className="w-3 h-3"/> : <Clock className="w-3 h-3"/>}
@@ -764,7 +877,23 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
                                 </div>
 
                                 {mode === 'incoming' && (() => {
-                                    const myForward = safeArray(viewMail.forwardedTo).find(f => (typeof f === 'string' ? f : f.department) === departmentName);
+                                    let myForward = safeArray(viewMail.forwardedTo).find(f => isSameDepartment(typeof f === 'string' ? f : f.department, departmentName));
+                                    
+                                    // If directed directly to employee in this department by director
+                                    if ((!myForward || typeof myForward === 'string') && viewMail.targetEmployeeDepartment && isSameDepartment(viewMail.targetEmployeeDepartment, departmentName)) {
+                                        myForward = {
+                                            department: departmentName,
+                                            directive: viewMail.directorMargin || 'محال مباشرة من قبل السيد مدير القسم لموظف في الشعبة',
+                                            status: viewMail.employeeStatus || 'قيد الإنجاز',
+                                            assignments: [{
+                                                assignedToUid: viewMail.targetEmployeeId,
+                                                assignedToName: viewMail.targetEmployeeName,
+                                                directive: viewMail.directorMargin || 'يرجى الاطلاع واتخاذ اللازم',
+                                                status: viewMail.employeeStatus || 'قيد الإنجاز'
+                                            }]
+                                        };
+                                    }
+
                                     if (!myForward || typeof myForward === 'string') return null;
                                     
                                     const currentRole = profile?.role || user?.role;
@@ -979,17 +1108,82 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
                                     );
                                 })()}
                                 
-                                {mode === 'outgoing' && viewMail.managerSignature && (
-                                    <div className="bg-sky-50 dark:bg-sky-900/10 p-5 rounded-2xl border border-sky-200 dark:border-sky-800/30 flex justify-end">
-                                        <div className="inline-block p-4 bg-white dark:bg-slate-800 rounded-xl border-2 border-sky-200 dark:border-sky-800 shadow-md transform rotate-[-2deg]">
-                                            <div className="border-b-2 border-dashed border-sky-100 dark:border-sky-700 pb-2 mb-2">
-                                                <p className="text-xs font-black text-sky-600 dark:text-sky-400 text-center">مصادقة مدير القسم</p>
+                                {mode === 'outgoing' && (() => {
+                                    const currentRole = profile?.role || user?.role;
+                                    const canSignDirector = ['admin', 'department_manager', 'director', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole);
+                                    const canSignBranchHead = ['admin', 'branch_manager', 'deputy_branch_manager'].includes(currentRole);
+
+                                    return (
+                                        <div className="space-y-4">
+                                            {/* Signature Actions */}
+                                            <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
+                                                {/* External Official Mail - Director / Deputy sign button */}
+                                                {viewMail.isExternal && !viewMail.managerSignature && canSignDirector && (
+                                                    <button 
+                                                        onClick={handleSignOutgoingDirector}
+                                                        className="px-6 py-3 bg-gradient-to-r from-amber-500 to-yellow-600 hover:from-amber-400 hover:to-yellow-500 text-slate-950 font-black rounded-xl shadow-lg shadow-amber-500/30 transition-all flex items-center gap-2"
+                                                    >
+                                                        <PenTool className="w-5 h-5"/> مصادقة وتوقيع مدير القسم / الوكيل (تصدير خارجي)
+                                                    </button>
+                                                )}
+
+                                                {/* Internal Division Memo - Branch Head sign button */}
+                                                {!viewMail.isExternal && !viewMail.branchHeadSignature && canSignBranchHead && (
+                                                    <button 
+                                                        onClick={handleSignBranchMemo}
+                                                        className="px-6 py-3 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-black rounded-xl shadow-lg shadow-cyan-500/30 transition-all flex items-center gap-2"
+                                                    >
+                                                        <PenTool className="w-5 h-5"/> مصادقة وتوقيع مسؤول الشعبة (مذكرة داخلية)
+                                                    </button>
+                                                )}
                                             </div>
-                                            <p className="text-sm font-black text-slate-800 dark:text-white text-center">{viewMail.managerSignature.name}</p>
-                                            <p className="text-[10px] text-slate-400 text-center mt-2 font-mono" dir="ltr">{new Date(viewMail.managerSignature.timestamp).toLocaleString('en-GB')}</p>
+
+                                            {/* Official Director Signature Stamp */}
+                                            {viewMail.managerSignature && (
+                                                <div className="bg-amber-500/10 p-5 rounded-2xl border border-amber-500/30 flex flex-col sm:flex-row items-center justify-between gap-4">
+                                                    <div className="flex items-center gap-3">
+                                                        <div className="w-12 h-12 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-500">
+                                                            <PenTool className="w-6 h-6" />
+                                                        </div>
+                                                        <div>
+                                                            <p className="text-xs font-black text-amber-600 dark:text-amber-400">مصادقة وتوقيع الإدارة العليا (معتمد رسمياً)</p>
+                                                            <p className="text-base font-black text-slate-900 dark:text-white mt-0.5">{viewMail.managerSignature.name}</p>
+                                                            <p className="text-xs font-bold text-slate-500">{viewMail.managerSignature.role || 'مدير قسم التنسيق والمتابعة المركزي'}</p>
+                                                        </div>
+                                                    </div>
+                                                    <div className="inline-block p-3 bg-white dark:bg-slate-800 rounded-xl border border-amber-500/40 shadow-sm text-center">
+                                                        <div className="text-[10px] font-black text-amber-600 dark:text-amber-400">الختم الرقمي المصدق</div>
+                                                        <p className="text-[10px] text-slate-400 mt-1 font-mono" dir="ltr">
+                                                            {new Date(viewMail.managerSignature.timestamp).toLocaleString('ar-IQ')}
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                            )}
+
+                                            {/* Branch Head Signature Stamp */}
+                                            {viewMail.branchHeadSignature && (
+                                                <div className="bg-cyan-500/10 p-5 rounded-2xl border border-cyan-500/30 flex flex-col sm:flex-row items-center justify-between gap-4">
+                                                    <div className="flex items-center gap-3">
+                                                        <div className="w-12 h-12 rounded-xl bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center text-cyan-500">
+                                                            <CheckCircle className="w-6 h-6" />
+                                                        </div>
+                                                        <div>
+                                                            <p className="text-xs font-black text-cyan-600 dark:text-cyan-400">توقيع ومصادقة مسؤول الشعبة</p>
+                                                            <p className="text-base font-black text-slate-900 dark:text-white mt-0.5">{viewMail.branchHeadSignature.name}</p>
+                                                            <p className="text-xs font-bold text-slate-500">{viewMail.branchHeadSignature.role}</p>
+                                                        </div>
+                                                    </div>
+                                                    <div className="inline-block p-3 bg-white dark:bg-slate-800 rounded-xl border border-cyan-500/40 shadow-sm text-center">
+                                                        <div className="text-[10px] font-black text-cyan-600 dark:text-cyan-400">مذكرة شعبة معتمدة</div>
+                                                        <p className="text-[10px] text-slate-400 mt-1 font-mono" dir="ltr">
+                                                            {new Date(viewMail.branchHeadSignature.timestamp).toLocaleString('ar-IQ')}
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                            )}
                                         </div>
-                                    </div>
-                                )}
+                                    );
+                                })()}
 
                                 {viewMail.attachment && (
                                     <div className="border border-slate-200 dark:border-slate-700 rounded-2xl overflow-hidden bg-slate-50 dark:bg-slate-800">

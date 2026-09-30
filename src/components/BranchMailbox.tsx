@@ -3,7 +3,10 @@
 import React, { useEffect, useState } from 'react';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, query, orderBy, doc, updateDoc, addDoc, serverTimestamp } from 'firebase/firestore';
-import { Mail, Eye, X, CheckCircle, Clock, Download, FileText, Send, AlertTriangle, BookOpen } from 'lucide-react';
+import { Mail, Eye, X, CheckCircle, Clock, Download, FileText, Send, AlertTriangle, BookOpen, User, Sparkles, Building2, Search, Check } from 'lucide-react';
+import { STAFF_DATA } from '@/lib/staffData';
+import { OFFICIAL_DEPARTMENTS } from '@/lib/departments';
+import { soundEffects } from '@/lib/soundEffects';
 import { AnimatePresence } from 'motion/react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
@@ -24,6 +27,9 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
     const [showForwardForm, setShowForwardForm] = useState(false);
     const [targetDepts, setTargetDepts] = useState<string[]>([]);
     const [forwardDirective, setForwardDirective] = useState('');
+    const [referralTargetType, setReferralTargetType] = useState<'branch' | 'employee'>('branch');
+    const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>('');
+    const [employeeSearchTerm, setEmployeeSearchTerm] = useState<string>('');
 
     useEffect(() => {
         const q = query(collection(db, 'admin_mail'), orderBy('timestamp', 'desc'));
@@ -105,56 +111,116 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
 
     const handleRerouteMail = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!viewMail || targetDepts.length === 0) return;
+        if (!viewMail) return;
+
+        if (referralTargetType === 'branch' && targetDepts.length === 0) {
+            globalShowAlert('يرجى تحديد شعبة واحدة على الأقل للإحالة');
+            return;
+        }
+
+        if (referralTargetType === 'employee' && !selectedEmployeeId) {
+            globalShowAlert('يرجى تحديد الموظف المعني للإحالة المباشرة');
+            return;
+        }
         
         try {
+            const timestamp = new Date().toISOString();
+            const signerName = profile?.name || user?.displayName || user?.email || 'مدير قسم التنسيق والمتابعة المركزي';
+            const signerTitle = departmentName === 'مكتب مدير القسم' ? 'مدير قسم التنسيق والمتابعة المركزي' : 'مسؤول الشعبة';
+            const directiveText = forwardDirective || 'يرجى الاطلاع واتخاذ اللازم حسب الاختصاص والضوابط.';
+
             const updatedForwards = safeArray(viewMail.forwardedTo).map(f => {
                 const fDept = typeof f === 'string' ? f : f.department;
                 if (fDept === departmentName) {
                     return {
                         ...f,
                         status: 'منجز',
-                        completionNote: 'تمت إعادة التوجيه للجهات المختصة',
-                        completionDate: new Date().toISOString()
+                        completionNote: referralTargetType === 'employee' ? 'تم التهميش والإحالة المباشرة للموظف المعني' : 'تم التهميش والإحالة للشعبة المعنية',
+                        completionDate: timestamp
                     };
                 }
                 return f;
             });
 
-            const newTargets = [...targetDepts];
-            if (departmentName === 'مكتب مدير القسم' && !newTargets.includes('الإدارة والحاسبة')) {
-                newTargets.push('الإدارة والحاسبة (نسخة للأرشفة)'); // Will route to Admin unit
-            }
-
-            for (const dept of newTargets) {
-                const actualDept = dept === 'الإدارة والحاسبة (نسخة للأرشفة)' ? 'الإدارة والحاسبة' : dept;
-                const actualDirective = dept === 'الإدارة والحاسبة (نسخة للأرشفة)' ? 'يرجى الاطلاع والحفظ في وحدة الأرشفة.' : (forwardDirective || 'تم التوجيه للجهة المعنية.');
-                
+            if (departmentName === 'مكتب مدير القسم' && !updatedForwards.some(f => (typeof f === 'string' ? f : f.department) === 'الإدارة والحاسبة')) {
                 updatedForwards.push({
-                    department: actualDept,
-                    directive: actualDirective,
-                    timestamp: new Date().toISOString(),
-                    status: 'قيد الإنجاز',
-                    reroutedFrom: departmentName,
-                    signature: {
-                        name: profile?.name || user?.email || 'المدير',
-                        title: departmentName === 'مكتب مدير القسم' ? 'مدير القسم / تهميش' : 'مسؤول شعبة / إعادة توجيه',
-                        timestamp: new Date().toISOString()
-                    }
+                    department: 'الإدارة والحاسبة',
+                    directive: 'نسخة للأرشفة والتوثيق المركزي',
+                    timestamp: timestamp,
+                    status: 'منجز',
+                    reroutedFrom: departmentName
                 });
             }
 
+            let updatePayload: any = {
+                directorMargin: {
+                    marginText: directiveText,
+                    marginedBy: signerName,
+                    marginedByTitle: signerTitle,
+                    timestamp: timestamp,
+                    targetType: referralTargetType
+                },
+                stage: referralTargetType === 'employee' ? 'forwarded_employee' : 'forwarded_branch',
+                status: referralTargetType === 'employee' ? 'محال للموظف' : 'محال للشعبة'
+            };
+
+            if (referralTargetType === 'employee') {
+                const emp = STAFF_DATA.find(s => s.id === selectedEmployeeId || s.name === selectedEmployeeId);
+                if (emp) {
+                    updatePayload.targetEmployeeId = emp.id;
+                    updatePayload.targetEmployeeName = emp.name;
+                    updatePayload.targetEmployeeDepartment = emp.department;
+                    updatePayload.targetEmployeePosition = emp.position || emp.jobTitle;
+                    updatePayload.supervisorSeen = false;
+
+                    updatedForwards.push({
+                        department: emp.department,
+                        forEmployee: emp.name,
+                        employeeId: emp.id,
+                        directive: directiveText,
+                        timestamp: timestamp,
+                        status: 'قيد الإنجاز',
+                        reroutedFrom: departmentName,
+                        signature: {
+                            name: signerName,
+                            title: signerTitle,
+                            timestamp: timestamp
+                        }
+                    });
+                }
+            } else {
+                for (const dept of targetDepts) {
+                    updatedForwards.push({
+                        department: dept,
+                        directive: directiveText,
+                        timestamp: timestamp,
+                        status: 'قيد الإنجاز',
+                        reroutedFrom: departmentName,
+                        signature: {
+                            name: signerName,
+                            title: signerTitle,
+                            timestamp: timestamp
+                        }
+                    });
+                }
+            }
+
+            updatePayload.forwardedTo = updatedForwards;
+
             await updateDoc(doc(db, 'admin_mail', viewMail.id), {
-                forwardedTo: updatedForwards
+                ...updatePayload
             });
 
-            setViewMail({ ...viewMail, forwardedTo: updatedForwards });
+            soundEffects.playSuccessChime();
+            setViewMail({ ...viewMail, ...updatePayload });
             setShowRerouteForm(false);
             setTargetDepts([]);
+            setSelectedEmployeeId('');
             setForwardDirective('');
-            globalShowAlert('تم توجيه البريد بنجاح', 'success');
+            globalShowAlert(referralTargetType === 'employee' ? 'تم تهميش الكتاب وإحالته للموظف بنجاح (مع إشعار مسؤوله المباشر)' : 'تم تهميش الكتاب وإحالته للشعبة بنجاح', 'success');
         } catch (error) {
-            globalShowAlert('حدث خطأ أثناء إعادة توجيه البريد');
+            console.error(error);
+            globalShowAlert('حدث خطأ أثناء تهميش وإحالة الكتاب');
         }
     };
 
@@ -396,50 +462,183 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                                             )}
 
                                             {showRerouteForm && (
-                                                <form onSubmit={handleRerouteMail} className="mt-6 bg-white dark:bg-slate-800 p-5 rounded-2xl border border-indigo-200 dark:border-indigo-800/50 shadow-inner animate-in fade-in slide-in-from-top-4 duration-300">
-                                                    <h5 className="text-sm font-black text-indigo-600 dark:text-indigo-400 mb-4 flex items-center gap-2"><Send className="w-4 h-4"/> إعادة توجيه لشعبة أخرى</h5>
-                                                    <div className="space-y-4">
-                                                        <div>
-                                                            <label className="block text-xs font-bold text-indigo-500 dark:text-indigo-300 mb-2">الجهات المراد التحويل إليها *</label>
-                                                            <div className="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto custom-scrollbar p-2 border border-indigo-200 dark:border-indigo-700 rounded-xl bg-slate-50/50 dark:bg-slate-900/50">
-                                                                {[
-                                                                    'الإدارة والحاسبة',
-                                                                    'الفرع الجنوبي',
-                                                                    'فرع الفرات الأوسط',
-                                                                    'الفرع المركزي',
-                                                                    'الفرع الغربي',
-                                                                    'متابعة الحوضيات',
-                                                                    'متابعة النقل الأهلي',
-                                                                    'وحدة تقييم الأداء'
-                                                                ].map(dept => (
-                                                                    <label key={dept} className="flex items-center gap-2 cursor-pointer text-sm font-bold text-slate-700 dark:text-slate-300">
-                                                                        <input 
-                                                                            type="checkbox" 
-                                                                            checked={targetDepts.includes(dept)}
-                                                                            onChange={(e) => {
-                                                                                if (e.target.checked) setTargetDepts([...targetDepts, dept]);
-                                                                                else setTargetDepts(targetDepts.filter(d => d !== dept));
-                                                                            }}
-                                                                            className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300"
-                                                                        />
-                                                                        {dept}
-                                                                    </label>
-                                                                ))}
-                                                            </div>
-                                                        </div>
-                                                        <div>
-                                                            <label className="block text-xs font-bold text-indigo-500 dark:text-indigo-300 mb-1">توجيه / هامش التحويل (اختياري)</label>
-                                                            <textarea value={forwardDirective} onChange={e => setForwardDirective(e.target.value)} rows={2} className="w-full rounded-xl border border-indigo-200 dark:border-indigo-700 bg-white dark:bg-slate-800 p-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 resize-none" placeholder="اكتب هامش التحويل للشعبة الأخرى، ليطلع عليه مدير القسم..."></textarea>
-                                                        </div>
-                                                        <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
-                                                            <button type="button" onClick={() => setShowRerouteForm(false)} className="px-4 py-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl font-bold transition-colors">إلغاء</button>
-                                                            <button type="submit" className="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-black rounded-xl shadow-lg shadow-indigo-500/30 transition-all flex items-center gap-2">
-                                                                <Send className="w-4 h-4"/> إرسال للشعبة
-                                                            </button>
-                                                        </div>
-                                                    </div>
-                                                </form>
-                                            )}
+    <form onSubmit={handleRerouteMail} className="mt-6 bg-white dark:bg-slate-800 p-6 rounded-3xl border-2 border-indigo-500/40 dark:border-indigo-500/30 shadow-2xl animate-in fade-in slide-in-from-top-4 duration-300">
+        <div className="flex items-center justify-between pb-3 mb-4 border-b border-indigo-100 dark:border-slate-700">
+            <h5 className="text-base font-black text-indigo-700 dark:text-indigo-400 flex items-center gap-2">
+                <Sparkles className="w-5 h-5 text-amber-500" />
+                <span>مركز تهميش الإدارة العليا والإحالة الرسمية</span>
+            </h5>
+            <span className="text-xs font-bold text-slate-400">قسم التنسيق والمتابعة المركزي</span>
+        </div>
+
+        <div className="space-y-4">
+            <div>
+                <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-2">
+                    تحديد وجهة الإحالة الرئيسية *
+                </label>
+                <div className="grid grid-cols-2 gap-3 p-1.5 bg-slate-100 dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700">
+                    <button
+                        type="button"
+                        onClick={() => setReferralTargetType('branch')}
+                        className={`py-2.5 px-3 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition-all ${
+                            referralTargetType === 'branch'
+                                ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
+                                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                    >
+                        <Building2 className="w-4 h-4" />
+                        <span>إحالة إلى شعبة / فروع</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => setReferralTargetType('employee')}
+                        className={`py-2.5 px-3 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition-all ${
+                            referralTargetType === 'employee'
+                                ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
+                                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                    >
+                        <User className="w-4 h-4" />
+                        <span>إحالة مباشرة لموظف بملفه الشخصي</span>
+                    </button>
+                </div>
+            </div>
+
+            {referralTargetType === 'branch' && (
+                <div>
+                    <label className="block text-xs font-bold text-indigo-600 dark:text-indigo-400 mb-2">
+                        حدد الشعب المعنية بالإحالة (يمكن اختيار أكثر من شعبة) *
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto custom-scrollbar p-3 border border-indigo-200 dark:border-slate-700 rounded-2xl bg-slate-50/50 dark:bg-slate-900/50">
+                        {OFFICIAL_DEPARTMENTS.filter(d => d.id !== 'director_office').map(dept => (
+                            <label key={dept.id} className="flex items-center gap-2.5 p-2 rounded-xl hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer text-xs font-bold text-slate-700 dark:text-slate-200">
+                                <input 
+                                    type="checkbox" 
+                                    checked={targetDepts.includes(dept.name)}
+                                    onChange={(e) => {
+                                        if (e.target.checked) setTargetDepts([...targetDepts, dept.name]);
+                                        else setTargetDepts(targetDepts.filter(d => d !== dept.name));
+                                    }}
+                                    className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300"
+                                />
+                                <span>{dept.name}</span>
+                            </label>
+                        ))}
+                    </div>
+                </div>
+            )}
+
+            {referralTargetType === 'employee' && (
+                <div className="space-y-3">
+                    <label className="block text-xs font-bold text-indigo-600 dark:text-indigo-400">
+                        اختيار الموظف المعني من ملاك القسم (72 موظفاً) *
+                    </label>
+
+                    <div className="relative">
+                        <Search className="w-4 h-4 absolute right-3 top-3 text-slate-400" />
+                        <input
+                            type="text"
+                            value={employeeSearchTerm}
+                            onChange={(e) => setEmployeeSearchTerm(e.target.value)}
+                            placeholder="ابحث باسم الموظف أو العنوان الوظيفي..."
+                            className="w-full h-10 pr-9 pl-4 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                    </div>
+
+                    <div className="max-h-52 overflow-y-auto custom-scrollbar border border-indigo-200 dark:border-slate-700 rounded-2xl divide-y divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-900">
+                        {STAFF_DATA
+                            .filter(s => 
+                                !employeeSearchTerm || 
+                                s.name.includes(employeeSearchTerm) || 
+                                s.department.includes(employeeSearchTerm) || 
+                                s.jobTitle.includes(employeeSearchTerm)
+                            )
+                            .map(emp => {
+                                const isSelected = selectedEmployeeId === emp.id;
+                                return (
+                                    <div
+                                        key={emp.id}
+                                        onClick={() => setSelectedEmployeeId(emp.id)}
+                                        className={`p-3 flex items-center justify-between cursor-pointer transition-colors ${
+                                            isSelected
+                                                ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 font-black'
+                                                : 'hover:bg-slate-50 dark:hover:bg-slate-800/60 text-slate-700 dark:text-slate-300'
+                                        }`}
+                                    >
+                                        <div>
+                                            <p className="text-xs font-black">{emp.name}</p>
+                                            <p className="text-[11px] text-slate-400 mt-0.5">
+                                                {emp.jobTitle} • {emp.position || emp.department}
+                                            </p>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500">
+                                                {emp.department}
+                                            </span>
+                                            {isSelected && <Check className="w-4 h-4 text-indigo-600" />}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                    </div>
+
+                    {selectedEmployeeId && (() => {
+                        const sel = STAFF_DATA.find(s => s.id === selectedEmployeeId);
+                        return sel ? (
+                            <div className="p-3 bg-indigo-500/10 border border-indigo-500/30 rounded-xl text-xs flex items-center justify-between">
+                                <span className="font-bold text-indigo-700 dark:text-indigo-300">
+                                    الموظف المختار: <strong className="font-black">{sel.name}</strong> ({sel.department})
+                                </span>
+                                <span className="text-[11px] text-amber-600 dark:text-amber-400 font-bold">
+                                    👁️ سيظهر الكتاب تلقائياً لمسؤول شعبته
+                                </span>
+                            </div>
+                        ) : null;
+                    })()}
+                </div>
+            )}
+
+            <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
+                    قوالب تهميش المدير السريعة (انقر للاختيار التلقائي)
+                </label>
+                <div className="flex flex-wrap gap-1.5 mb-2">
+                    {[
+                        'للاطلاع واتخاذ اللازم حسب الاختصاص والضوابط.',
+                        'للإجابة بالسرعة الممكنة خلال 48 ساعة من تاريخه.',
+                        'لتشكيل لجنة وتدقيق كافة الأوليات وتزويدنا بالمحضر.',
+                        'لإجراء الكشف الموقعي وموافاتنا بالموقف التفصيلي.',
+                        'للحفظ والأرشفة في السجلات المركزية.'
+                    ].map((preset, idx) => (
+                        <button
+                            key={idx}
+                            type="button"
+                            onClick={() => setForwardDirective(preset)}
+                            className="px-2.5 py-1 text-[11px] font-bold rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-indigo-400 hover:bg-indigo-50 dark:hover:bg-slate-800 transition-colors"
+                        >
+                            {preset.slice(0, 28)}...
+                        </button>
+                    ))}
+                </div>
+                <textarea 
+                    value={forwardDirective} 
+                    onChange={e => setForwardDirective(e.target.value)} 
+                    rows={3} 
+                    className="w-full rounded-2xl border border-indigo-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none" 
+                    placeholder="اكتب نص التهميش والتوجيه الإداري هنا..."
+                ></textarea>
+            </div>
+
+            <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
+                <button type="button" onClick={() => setShowRerouteForm(false)} className="px-5 py-2.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl font-bold text-xs sm:text-sm transition-colors">إلغاء</button>
+                <button type="submit" className="px-6 py-2.5 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white font-black rounded-xl shadow-lg shadow-indigo-500/30 transition-all flex items-center gap-2 text-xs sm:text-sm">
+                    <Send className="w-4 h-4"/> اعتماد التهميش والإحالة الرسمية
+                </button>
+            </div>
+        </div>
+    </form>
+)}
                                         </div>
                                     );
                                 })()}

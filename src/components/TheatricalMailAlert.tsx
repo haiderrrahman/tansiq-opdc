@@ -1,0 +1,275 @@
+"use client";
+
+import React, { useEffect, useState } from 'react';
+import { db } from '@/lib/firebase';
+import { collection, query, orderBy, onSnapshot, doc, updateDoc } from 'firebase/firestore';
+import { useAuth } from '@/modules/auth/AuthContext';
+import { soundEffects } from '@/lib/soundEffects';
+import { Mail, Sparkles, X, ArrowLeft, Eye, Clock, Building, User, FileText, CheckCircle2 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { normalizeDepartmentName, isSameDepartment } from '@/lib/departments';
+
+export default function TheatricalMailAlert() {
+    const { user, profile } = useAuth() as any;
+    const router = useRouter();
+    const [activeAlertMail, setActiveAlertMail] = useState<any | null>(null);
+    const [dismissedMailIds, setDismissedMailIds] = useState<string[]>([]);
+    const [viewAttachment, setViewAttachment] = useState<string | null>(null);
+
+    // التحقق من الحساب والأدوار
+    const currentRole = profile?.role || user?.role || '';
+    const currentName = profile?.name || user?.displayName || '';
+    const currentUid = user?.uid;
+    const currentDept = normalizeDepartmentName(profile?.department || '');
+
+    const isDirectorOrDeputy = ['department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'admin'].includes(currentRole);
+    const isBranchManager = ['branch_manager', 'deputy_branch_manager'].includes(currentRole);
+
+    useEffect(() => {
+        if (typeof window !== 'undefined') {
+            const stored = sessionStorage.getItem('opdc_theatrical_dismissed');
+            if (stored) {
+                try {
+                    setDismissedMailIds(JSON.parse(stored));
+                } catch {}
+            }
+        }
+    }, []);
+
+    useEffect(() => {
+        if (!user) return;
+
+        const q = query(collection(db, 'admin_mail'), orderBy('timestamp', 'desc'));
+        const unsubscribe = onSnapshot(q, (snapshot) => {
+            const allMail = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+
+            // البحث عن بريد يستوجب إشعاراً مسرحياً للمستخدم الحالي
+            for (const m of allMail as any[]) {
+                // إذا تم تأجيله في هذه الجلسة مسبقاً نتخطاه
+                if (dismissedMailIds.includes(m.id)) continue;
+
+                // الحالة 1: موظف محال إليه كتاب مباشرة في ملفه الشخصي ولم يفتحه بعد
+                const isAssignedToMe = 
+                    m.targetEmployeeId === currentUid || 
+                    (m.targetEmployeeName && currentName && m.targetEmployeeName.trim() === currentName.trim()) ||
+                    (Array.isArray(m.forwardedTo) && m.forwardedTo.some((f: any) => 
+                        Array.isArray(f.assignments) && f.assignments.some((a: any) => a.assignedToUid === currentUid && a.status !== 'منجز')
+                    ));
+
+                const myReadReceipt = Array.isArray(m.readReceipts) && m.readReceipts.some((r: any) => r.userId === currentUid);
+
+                if (isAssignedToMe && !myReadReceipt) {
+                    triggerAlert(m, 'employee');
+                    return;
+                }
+
+                // الحالة 2: مدير القسم أو الوكيل - كتاب وارد خارجي جديد بانتظار التهميش
+                if (isDirectorOrDeputy && (m.status === 'بانتظار تهميش الإدارة العليا' || m.stage === 'awaiting_director_margin' || (m.type === 'وارد' && !m.directorMargin && !m.stage))) {
+                    triggerAlert(m, 'director');
+                    return;
+                }
+
+                // الحالة 3: مسؤول شعبة - كتاب محال إلى شعبته حديثاً ولم تقرأه الشعبة بعد
+                if (isBranchManager && currentDept) {
+                    const isForMyDept = Array.isArray(m.forwardedTo) && m.forwardedTo.some((f: any) => {
+                        const d = typeof f === 'string' ? f : f.department;
+                        return isSameDepartment(d, currentDept) && !f.readAt;
+                    });
+
+                    // أو كتاب محال لأحد موظفي شعبته ولم يسبق إشعاره به
+                    const isForMyStaff = m.targetEmployeeDepartment && isSameDepartment(m.targetEmployeeDepartment, currentDept) && !m.supervisorSeen;
+
+                    if (isForMyDept || isForMyStaff) {
+                        triggerAlert(m, isForMyStaff ? 'supervisor_staff_mail' : 'branch');
+                        return;
+                    }
+                }
+            }
+        });
+
+        return () => unsubscribe();
+    }, [user, currentUid, currentName, currentRole, currentDept, dismissedMailIds]);
+
+    const triggerAlert = (mailItem: any, alertType: string) => {
+        setActiveAlertMail({ ...mailItem, _alertType: alertType });
+        soundEffects.playTheatricalChime();
+    };
+
+    const handleDismiss = () => {
+        if (!activeAlertMail) return;
+        const newDismissed = [...dismissedMailIds, activeAlertMail.id];
+        setDismissedMailIds(newDismissed);
+        if (typeof window !== 'undefined') {
+            sessionStorage.setItem('opdc_theatrical_dismissed', JSON.stringify(newDismissed));
+        }
+        setActiveAlertMail(null);
+    };
+
+    const handleOpenAndMarkRead = async () => {
+        if (!activeAlertMail) return;
+        const mailId = activeAlertMail.id;
+        const mailType = activeAlertMail._alertType;
+
+        try {
+            // تسجيل ختم القراءة في Firestore
+            const receipts = Array.isArray(activeAlertMail.readReceipts) ? [...activeAlertMail.readReceipts] : [];
+            if (!receipts.some((r: any) => r.userId === currentUid)) {
+                receipts.push({
+                    userId: currentUid || 'unknown',
+                    userName: currentName || 'موظف',
+                    userRole: currentRole || '',
+                    userDept: currentDept || '',
+                    readAt: new Date().toISOString()
+                });
+            }
+
+            // تحديث قراءة الشعبة إذا كان مسؤول شعبة
+            let updatedForwards = Array.isArray(activeAlertMail.forwardedTo) ? [...activeAlertMail.forwardedTo] : [];
+            if (mailType === 'branch' && currentDept) {
+                updatedForwards = updatedForwards.map(f => {
+                    const d = typeof f === 'string' ? f : f.department;
+                    if (isSameDepartment(d, currentDept) && !f.readAt) {
+                        return { ...f, readAt: new Date().toISOString(), readBy: currentName };
+                    }
+                    return f;
+                });
+            }
+
+            await updateDoc(doc(db, 'admin_mail', mailId), {
+                readReceipts: receipts,
+                forwardedTo: updatedForwards,
+                ...(mailType === 'supervisor_staff_mail' ? { supervisorSeen: true } : {})
+            });
+        } catch (e) {
+            console.error("Failed to update read status:", e);
+        }
+
+        handleDismiss();
+
+        // التوجيه إلى الشاشة المناسبة
+        if (mailType === 'employee') {
+            router.push('/employee-profile?tab=employee_forwarded_mail');
+        } else if (mailType === 'director') {
+            router.push('/departments/department-followup?tab=manager_mail');
+        } else if (mailType === 'supervisor_staff_mail') {
+            router.push('/departments/department-followup?tab=mail_tracking');
+        }
+    };
+
+    if (!activeAlertMail) return null;
+
+    const alertType = activeAlertMail._alertType;
+    let badgeText = "إشعار بريد وارد رسمي";
+    let badgeColor = "bg-cyan-500/20 text-cyan-300 border-cyan-500/40";
+    let targetDesc = "";
+
+    if (alertType === 'employee') {
+        badgeText = "⚡ كتاب رسمي محال إلى ملفك الشخصي بتهميش الإدارة العليا";
+        badgeColor = "bg-emerald-500/20 text-emerald-300 border-emerald-500/40";
+        targetDesc = "تم توجيه هذا الكتاب إلى عهدتك للمتابعة والإنجاز.";
+    } else if (alertType === 'director') {
+        badgeText = "🏛️ بريد وارد خارجي جديد بانتظار تهميشكم ومصادقتكم";
+        badgeColor = "bg-amber-500/20 text-amber-300 border-amber-500/40";
+        targetDesc = "ورد من جهة خارجية عبر وحدة الوارد ويحتاج إلى توجيه وتهميش.";
+    } else if (alertType === 'branch') {
+        badgeText = "📂 بريد وارد محال إلى شعبتكم بتهميش مدير القسم";
+        badgeColor = "bg-cyan-500/20 text-cyan-300 border-cyan-500/40";
+        targetDesc = "يرجى الاطلاع وتكليف الموظف المعني أو اتخاذ الإجراء اللازم.";
+    } else if (alertType === 'supervisor_staff_mail') {
+        badgeText = `👁️ إشعار إشرافي: كتاب محال إلى الموظف (${activeAlertMail.targetEmployeeName || 'أحد موظفيكم'})`;
+        badgeColor = "bg-purple-500/20 text-purple-300 border-purple-500/40";
+        targetDesc = "بصفتك مسؤول الشعبة، تم إحاطتك علماً بهذا الكتاب الوارد لموظفكم.";
+    }
+
+    return (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-300">
+            <div className="relative w-full max-w-2xl bg-gradient-to-b from-slate-900 via-slate-900 to-[#080d1a] border-2 border-cyan-500/60 rounded-[2.5rem] shadow-[0_0_50px_rgba(6,182,212,0.35)] overflow-hidden p-6 sm:p-8 animate-in zoom-in-95 duration-300">
+                {/* خلفية جمالية مشعة */}
+                <div className="absolute top-0 right-0 -mr-20 -mt-20 w-60 h-60 bg-cyan-500/20 rounded-full blur-3xl pointer-events-none"></div>
+                <div className="absolute bottom-0 left-0 -ml-20 -mb-20 w-60 h-60 bg-amber-500/15 rounded-full blur-3xl pointer-events-none"></div>
+
+                {/* زر الإغلاق / التأجيل */}
+                <button 
+                    onClick={handleDismiss}
+                    className="absolute top-6 left-6 p-2 rounded-2xl bg-slate-800/80 hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 border border-slate-700 hover:border-rose-500/40 transition-colors"
+                    title="تأجيل الإشعار"
+                >
+                    <X className="w-5 h-5" />
+                </button>
+
+                {/* رأس الإشعار المسرحي */}
+                <div className="flex items-center gap-4 mb-6">
+                    <div className="relative">
+                        <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-cyan-600 to-blue-500 flex items-center justify-center shadow-lg shadow-cyan-500/30">
+                            <Mail className="w-8 h-8 text-white animate-bounce" />
+                        </div>
+                        <div className="absolute -bottom-1 -right-1 p-1 bg-amber-500 rounded-lg text-white shadow-md">
+                            <Sparkles className="w-3.5 h-3.5" />
+                        </div>
+                    </div>
+
+                    <div className="flex-1">
+                        <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black border mb-2 ${badgeColor}`}>
+                            <span>{badgeText}</span>
+                        </div>
+                        <h2 className="text-xl sm:text-2xl font-black text-white leading-tight">
+                            {activeAlertMail.subject || 'كتاب رسمي بدون موضوع'}
+                        </h2>
+                        <p className="text-xs text-slate-400 mt-1">{targetDesc}</p>
+                    </div>
+                </div>
+
+                {/* تفاصيل الكتاب في بطاقات منسقة */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6 bg-slate-800/50 p-4 rounded-2xl border border-slate-700/60 text-xs sm:text-sm">
+                    <div className="flex items-center gap-2 text-slate-300">
+                        <FileText className="w-4 h-4 text-cyan-400 shrink-0" />
+                        <span className="font-bold text-slate-400">رقم الكتاب:</span>
+                        <span className="font-black text-white font-mono">{activeAlertMail.number || activeAlertMail.incomingNumber || 'بلا رقم'}</span>
+                    </div>
+
+                    <div className="flex items-center gap-2 text-slate-300">
+                        <Clock className="w-4 h-4 text-cyan-400 shrink-0" />
+                        <span className="font-bold text-slate-400">تاريخ الكتاب:</span>
+                        <span className="font-black text-white">{activeAlertMail.date || activeAlertMail.incomingDate || '-'}</span>
+                    </div>
+
+                    <div className="flex items-center gap-2 text-slate-300 col-span-full">
+                        <Building className="w-4 h-4 text-amber-400 shrink-0" />
+                        <span className="font-bold text-slate-400">الجهة الصادرة:</span>
+                        <span className="font-black text-amber-300">{activeAlertMail.party || activeAlertMail.externalParty || 'جهة خارجية'}</span>
+                    </div>
+
+                    {activeAlertMail.directorMargin && (
+                        <div className="col-span-full bg-amber-500/10 border border-amber-500/30 p-3 rounded-xl">
+                            <span className="block font-black text-amber-400 mb-1 text-xs">
+                                ✍️ تهميش الإدارة العليا ({activeAlertMail.directorMargin.marginedBy || 'مدير القسم'}):
+                            </span>
+                            <p className="text-sm font-bold text-white whitespace-pre-line">
+                                {`"${activeAlertMail.directorMargin.marginText || activeAlertMail.directorMargin}"`}
+                            </p>
+                        </div>
+                    )}
+                </div>
+
+                {/* أزرار الإجراء */}
+                <div className="flex flex-col sm:flex-row items-center gap-3">
+                    <button
+                        onClick={handleOpenAndMarkRead}
+                        className="w-full sm:flex-1 py-3.5 px-6 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/30 hover:scale-[1.02] transition-all"
+                    >
+                        <Eye className="w-5 h-5" />
+                        <span>فتح وقراءة الكتاب وتثبيت الختم فوراً</span>
+                        <ArrowLeft className="w-4 h-4" />
+                    </button>
+
+                    <button
+                        onClick={handleDismiss}
+                        className="w-full sm:w-auto py-3.5 px-6 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-sm border border-slate-700 hover:border-slate-600 transition-colors"
+                    >
+                        تأجيل الإشعار
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}

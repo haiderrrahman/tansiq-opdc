@@ -1,0 +1,710 @@
+"use client";
+
+import React, { useState, useEffect, useMemo } from 'react';
+import { db } from '@/lib/firebase';
+import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, deleteDoc, doc } from 'firebase/firestore';
+import { useAuth } from '@/modules/auth/AuthContext';
+import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
+import { soundEffects } from '@/lib/soundEffects';
+import { 
+    Award, Star, CheckCircle, Trash2, Calendar, FileText, 
+    Printer, TrendingUp, ShieldCheck, ChevronDown, 
+    User, Sparkles, AlertTriangle
+} from 'lucide-react';
+
+export interface Evaluatee {
+    id: string;
+    name: string;
+    position: string;
+    department: string;
+    type: 'deputy' | 'division_head' | 'unit_head';
+}
+
+export const EVALUATEES_LIST: Evaluatee[] = [
+    {
+        id: 'mohammed_mohsin',
+        name: 'محمد محسن هاشم',
+        position: 'وكيل مدير قسم أول / مسؤول شعبة الفرات الأوسط',
+        department: 'أقسام المتابعة (الفرات الأوسط)',
+        type: 'deputy'
+    },
+    {
+        id: 'hazim_aamir',
+        name: 'حازم عامر جعفر',
+        position: 'وكيل مدير قسم ثاني / مسؤول شعبة المتابعة المركزية',
+        department: 'أقسام المتابعة (المركزية)',
+        type: 'deputy'
+    },
+    {
+        id: 'manar_yahya',
+        name: 'منار يحيى كاظم',
+        position: 'مسؤول شعبة الإدارة والحاسبة',
+        department: 'الإدارة والحاسبة',
+        type: 'division_head'
+    },
+    {
+        id: 'mohammed_ahmed_kadhim',
+        name: 'محمد أحمد كاظم',
+        position: 'مسؤول شعبة متابعة الحوضيات',
+        department: 'شعبة متابعة الحوضيات',
+        type: 'division_head'
+    },
+    {
+        id: 'yasser_mahdi',
+        name: 'ياسر مهدي صادق',
+        position: 'مسؤول شعبة النقل الأهلي',
+        department: 'شعبة متابعة النقل الأهلي',
+        type: 'division_head'
+    },
+    {
+        id: 'haider_rahman',
+        name: 'حيدر رحمن خليف',
+        position: 'مسؤول شعبة المتابعة اللوجستية',
+        department: 'الشعبة اللوجستية',
+        type: 'division_head'
+    },
+    {
+        id: 'mohammed_ridha',
+        name: 'محمد رضى فاضل',
+        position: 'مسؤول شعبة متابعة المنطقة الجنوبية وفرع واسط',
+        department: 'أقسام المتابعة (الجنوبية وواسط)',
+        type: 'division_head'
+    },
+    {
+        id: 'ali_jabbar',
+        name: 'علي جبار سلمان',
+        position: 'مسؤول شعبة متابعة المنطقة الغربية وفرع كركوك وديالى',
+        department: 'أقسام المتابعة (الغربية)',
+        type: 'division_head'
+    },
+    {
+        id: 'mohammed_khalid',
+        name: 'محمد خالد هلال',
+        position: 'مسؤول وحدة الجودة وتقييم الأداء المؤسسي',
+        department: 'وحدة تقييم الأداء',
+        type: 'unit_head'
+    }
+];
+
+export default function DivisionHeadsEvaluationTab() {
+    const { user, profile } = useAuth() as any;
+    const [evaluations, setEvaluations] = useState<any[]>([]);
+    const [loading, setLoading] = useState(true);
+
+    // Selected evaluatee for new evaluation
+    const [selectedEvaluateeId, setSelectedEvaluateeId] = useState<string>(EVALUATEES_LIST[0].id);
+    const [evalPeriod, setEvalPeriod] = useState<string>('تقييم دوري 2026');
+
+    // 4 Criteria Scores (0 to 25 each, totaling 100)
+    const [scoreMailSpeed, setScoreMailSpeed] = useState<number>(23);
+    const [scoreReportsAccuracy, setScoreReportsAccuracy] = useState<number>(24);
+    const [scoreTeamDiscipline, setScoreTeamDiscipline] = useState<number>(24);
+    const [scoreInitiative, setScoreInitiative] = useState<number>(23);
+    const [notes, setNotes] = useState<string>('أداء متميز في إدارة مهام الشعبة وتنفيذ توجيهات القسم بدقة وسرعة.');
+    const [saving, setSaving] = useState(false);
+
+    // Filter/Print state
+    const [filterEvaluatee, setFilterEvaluatee] = useState<string>('all');
+    const [printingDoc, setPrintingDoc] = useState<any | null>(null);
+
+    const isDirectorOrAdmin = useMemo(() => {
+        const role = profile?.role || user?.role;
+        return ['admin', 'department_manager', 'director', 'deputy_manager_1', 'deputy_manager_2'].includes(role);
+    }, [profile, user]);
+
+    useEffect(() => {
+        const q = query(collection(db, 'division_heads_evaluations'), orderBy('timestamp', 'desc'));
+        const unsub = onSnapshot(q, (snapshot) => {
+            const data = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+            setEvaluations(data);
+            setLoading(false);
+        }, (err) => {
+            console.error(err);
+            setLoading(false);
+        });
+        return () => unsub();
+    }, []);
+
+    const totalScore = Number(scoreMailSpeed || 0) + Number(scoreReportsAccuracy || 0) + Number(scoreTeamDiscipline || 0) + Number(scoreInitiative || 0);
+
+    const getGradeLevel = (score: number) => {
+        if (score >= 90) return { label: 'ممتاز', color: 'text-emerald-500 bg-emerald-500/10 border-emerald-500/30' };
+        if (score >= 80) return { label: 'جيد جداً', color: 'text-cyan-500 bg-cyan-500/10 border-cyan-500/30' };
+        if (score >= 70) return { label: 'جيد', color: 'text-amber-500 bg-amber-500/10 border-amber-500/30' };
+        if (score >= 60) return { label: 'متوسط', color: 'text-orange-500 bg-orange-500/10 border-orange-500/30' };
+        return { label: 'يحتاج متابعة وتطوير', color: 'text-rose-500 bg-rose-500/10 border-rose-500/30' };
+    };
+
+    const handleSaveEvaluation = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!isDirectorOrAdmin) {
+            globalShowAlert('عذراً، صلاحية تقييم مسؤولي الشعب والوكلاء محصورة بمدير القسم والوكلاء فقط.');
+            return;
+        }
+
+        const target = EVALUATEES_LIST.find(e => e.id === selectedEvaluateeId);
+        if (!target) return;
+
+        setSaving(true);
+        try {
+            const grade = getGradeLevel(totalScore).label;
+            const evalRecord = {
+                evaluateeId: target.id,
+                evaluateeName: target.name,
+                evaluateePosition: target.position,
+                evaluateeDepartment: target.department,
+                evaluateeType: target.type,
+                period: evalPeriod,
+                scoreMailSpeed: Number(scoreMailSpeed),
+                scoreReportsAccuracy: Number(scoreReportsAccuracy),
+                scoreTeamDiscipline: Number(scoreTeamDiscipline),
+                scoreInitiative: Number(scoreInitiative),
+                totalScore: Number(totalScore),
+                grade: grade,
+                notes: notes,
+                evaluatorName: profile?.name || 'علي صباح حسن',
+                evaluatorPosition: profile?.position || 'مدير قسم التنسيق والمتابعة المركزي',
+                evaluatorRole: profile?.role || 'department_manager',
+                timestamp: serverTimestamp(),
+                createdAt: new Date().toISOString()
+            };
+
+            await addDoc(collection(db, 'division_heads_evaluations'), evalRecord);
+            soundEffects.playSuccessChime();
+            globalShowAlert(`تم تثبيت تقييم الأخ (${target.name}) بنجاح بدرجة ${totalScore}% (${grade})`, 'success');
+            setNotes('');
+        } catch (error) {
+            console.error(error);
+            globalShowAlert('حدث خطأ أثناء حفظ التقييم.');
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const handleDeleteEvaluation = (id: string, name: string) => {
+        if (!isDirectorOrAdmin) return;
+        globalShowConfirm(`هل أنت متأكد من حذف سجل تقييم (${name})؟`, async () => {
+            try {
+                await deleteDoc(doc(db, 'division_heads_evaluations', id));
+                globalShowAlert('تم حذف التقييم بنجاح.', 'success');
+            } catch (err) {
+                console.error(err);
+                globalShowAlert('حدث خطأ أثناء حذف السجل.');
+            }
+        });
+    };
+
+    const filteredEvaluations = useMemo(() => {
+        if (filterEvaluatee === 'all') return evaluations;
+        return evaluations.filter(ev => ev.evaluateeId === filterEvaluatee);
+    }, [evaluations, filterEvaluatee]);
+
+    const targetPerson = EVALUATEES_LIST.find(e => e.id === selectedEvaluateeId);
+
+    return (
+        <div className="space-y-8 animate-in fade-in duration-300" dir="rtl">
+            {/* Header Badge */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-gradient-to-r from-amber-500/10 via-yellow-500/10 to-amber-500/5 p-6 rounded-3xl border border-amber-500/20 shadow-xl">
+                <div className="flex items-center gap-4">
+                    <div className="w-14 h-14 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-500 shadow-inner">
+                        <Award className="w-8 h-8" />
+                    </div>
+                    <div>
+                        <h2 className="text-2xl font-black text-slate-800 dark:text-white flex items-center gap-2">
+                            منظومة تقييم مسؤولي الشعب والوكلاء
+                            <span className="text-xs font-bold px-3 py-1 rounded-full bg-amber-500 text-slate-950 font-mono">
+                                حصري لمدير القسم
+                            </span>
+                        </h2>
+                        <p className="text-sm font-bold text-slate-500 dark:text-slate-400 mt-1">
+                            تقييم أداء مسؤولي الشعب الـ 8، والوكيل الأول، والوكيل الثاني، ووحدة الجودة وفقاً لمعايير الإنجاز المؤسسي
+                        </p>
+                    </div>
+                </div>
+
+                <div className="flex items-center gap-3">
+                    <button 
+                        onClick={() => window.print()} 
+                        className="px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2 transition-all no-print"
+                    >
+                        <Printer className="w-4 h-4 text-amber-500" />
+                        طباعة الكشف العام
+                    </button>
+                </div>
+            </div>
+
+            {/* Evaluation Form for Director / Deputies */}
+            {isDirectorOrAdmin && (
+                <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl rounded-[2rem] p-6 sm:p-8 border border-slate-200 dark:border-slate-800 shadow-xl no-print">
+                    <div className="flex items-center gap-2 mb-6 pb-3 border-b border-slate-200 dark:border-slate-800">
+                        <Star className="w-6 h-6 text-amber-500 fill-amber-500" />
+                        <h3 className="text-lg font-black text-slate-800 dark:text-white">
+                            استمارة التقييم والتقدير الدوري
+                        </h3>
+                    </div>
+
+                    <form onSubmit={handleSaveEvaluation} className="space-y-6">
+                        {/* Target Selection & Period */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">
+                                    اختر المسؤول أو الوكيل المراد تقييمه *
+                                </label>
+                                <div className="relative">
+                                    <select 
+                                        value={selectedEvaluateeId}
+                                        onChange={(e) => setSelectedEvaluateeId(e.target.value)}
+                                        className="w-full h-12 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-4 text-sm font-black text-slate-800 dark:text-white focus:outline-none focus:border-amber-500 appearance-none cursor-pointer"
+                                    >
+                                        <optgroup label="الوكلاء (مستوى الإدارة العليا)">
+                                            {EVALUATEES_LIST.filter(e => e.type === 'deputy').map(e => (
+                                                <option key={e.id} value={e.id}>
+                                                    ⭐ {e.name} - {e.position}
+                                                </option>
+                                            ))}
+                                        </optgroup>
+                                        <optgroup label="مسؤولو الشعب والوحدات">
+                                            {EVALUATEES_LIST.filter(e => e.type !== 'deputy').map(e => (
+                                                <option key={e.id} value={e.id}>
+                                                    🏢 {e.name} - {e.position}
+                                                </option>
+                                            ))}
+                                        </optgroup>
+                                    </select>
+                                    <ChevronDown className="w-5 h-5 absolute left-3 top-3.5 text-slate-400 pointer-events-none" />
+                                </div>
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">
+                                    فترة التقييم / المناسبة *
+                                </label>
+                                <input 
+                                    type="text"
+                                    value={evalPeriod}
+                                    onChange={(e) => setEvalPeriod(e.target.value)}
+                                    placeholder="مثال: تقييم شهر آذار 2026 / الربع الأول"
+                                    className="w-full h-12 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-4 text-sm font-black text-slate-800 dark:text-white focus:outline-none focus:border-amber-500"
+                                    required
+                                />
+                            </div>
+                        </div>
+
+                        {/* Selected Target Info Pill */}
+                        {targetPerson && (
+                            <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20">
+                                <div className="flex items-center gap-3">
+                                    <div className="w-10 h-10 rounded-xl bg-amber-500/20 flex items-center justify-center text-amber-500 font-black">
+                                        <User className="w-5 h-5" />
+                                    </div>
+                                    <div>
+                                        <h4 className="font-black text-slate-800 dark:text-white text-base">
+                                            {targetPerson.name}
+                                        </h4>
+                                        <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                                            {targetPerson.position} • {targetPerson.department}
+                                        </p>
+                                    </div>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <span className="text-xs font-black px-3 py-1.5 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400">
+                                        {targetPerson.type === 'deputy' ? 'وكيل مدير قسم' : 'مسؤول شعبة / وحدة'}
+                                    </span>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* The 4 Criteria Sliders / Inputs */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
+                            {/* Criterion 1 */}
+                            <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
+                                <div className="flex justify-between items-center">
+                                    <label className="text-xs font-black text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                                        <FileText className="w-4 h-4 text-indigo-500" />
+                                        1. سرعة وجودة إنجاز البريد والتهميشات
+                                    </label>
+                                    <span className="text-sm font-black font-mono text-indigo-500">
+                                        {scoreMailSpeed} / 25
+                                    </span>
+                                </div>
+                                <input 
+                                    type="range" 
+                                    min="0" 
+                                    max="25" 
+                                    value={scoreMailSpeed}
+                                    onChange={(e) => setScoreMailSpeed(Number(e.target.value))}
+                                    className="w-full accent-indigo-500 cursor-pointer"
+                                />
+                                <p className="text-[11px] font-bold text-slate-400">
+                                    مدى سرعة إحالة البريد للكوادر، والرد على الكتب الرسمية وتفادي التأخير.
+                                </p>
+                            </div>
+
+                            {/* Criterion 2 */}
+                            <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
+                                <div className="flex justify-between items-center">
+                                    <label className="text-xs font-black text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                                        <TrendingUp className="w-4 h-4 text-cyan-500" />
+                                        2. دقة وانتظام المواقف اليومية والتقارير
+                                    </label>
+                                    <span className="text-sm font-black font-mono text-cyan-500">
+                                        {scoreReportsAccuracy} / 25
+                                    </span>
+                                </div>
+                                <input 
+                                    type="range" 
+                                    min="0" 
+                                    max="25" 
+                                    value={scoreReportsAccuracy}
+                                    onChange={(e) => setScoreReportsAccuracy(Number(e.target.value))}
+                                    className="w-full accent-cyan-500 cursor-pointer"
+                                />
+                                <p className="text-[11px] font-bold text-slate-400">
+                                    دقة الأرقام والبيانات الصادرة، وانتظام إرسال المواقف في التوقيتات المحددة.
+                                </p>
+                            </div>
+
+                            {/* Criterion 3 */}
+                            <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
+                                <div className="flex justify-between items-center">
+                                    <label className="text-xs font-black text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                                        <ShieldCheck className="w-4 h-4 text-emerald-500" />
+                                        3. إدارة الكادر والانضباط الإداري
+                                    </label>
+                                    <span className="text-sm font-black font-mono text-emerald-500">
+                                        {scoreTeamDiscipline} / 25
+                                    </span>
+                                </div>
+                                <input 
+                                    type="range" 
+                                    min="0" 
+                                    max="25" 
+                                    value={scoreTeamDiscipline}
+                                    onChange={(e) => setScoreTeamDiscipline(Number(e.target.value))}
+                                    className="w-full accent-emerald-500 cursor-pointer"
+                                />
+                                <p className="text-[11px] font-bold text-slate-400">
+                                    متابعة بصمة الحضور، انضباط كادر الشعبة، وتوزيع المهام بكفاءة.
+                                </p>
+                            </div>
+
+                            {/* Criterion 4 */}
+                            <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
+                                <div className="flex justify-between items-center">
+                                    <label className="text-xs font-black text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                                        <Sparkles className="w-4 h-4 text-amber-500" />
+                                        4. المبادرة وحل المشكلات الميدانية
+                                    </label>
+                                    <span className="text-sm font-black font-mono text-amber-500">
+                                        {scoreInitiative} / 25
+                                    </span>
+                                </div>
+                                <input 
+                                    type="range" 
+                                    min="0" 
+                                    max="25" 
+                                    value={scoreInitiative}
+                                    onChange={(e) => setScoreInitiative(Number(e.target.value))}
+                                    className="w-full accent-amber-500 cursor-pointer"
+                                />
+                                <p className="text-[11px] font-bold text-slate-400">
+                                    الاستجابة للاختناقات التسويقية، المبادرات التطويرية، والتنسيق المباشر.
+                                </p>
+                            </div>
+                        </div>
+
+                        {/* Total Score & Rating Banner */}
+                        <div className="p-5 rounded-2xl bg-gradient-to-r from-slate-900 to-slate-950 text-white border border-slate-700 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-xl">
+                            <div>
+                                <p className="text-xs font-bold text-slate-400">المجموع الكلي للتقييم</p>
+                                <div className="flex items-baseline gap-2 mt-1">
+                                    <span className="text-4xl font-black font-mono text-amber-400">
+                                        {totalScore}
+                                    </span>
+                                    <span className="text-lg font-bold text-slate-400">/ 100</span>
+                                </div>
+                            </div>
+
+                            <div className="flex items-center gap-3">
+                                <span className="text-xs font-bold text-slate-400">التقدير المستحق:</span>
+                                <span className={`px-4 py-2 rounded-xl text-sm font-black border ${getGradeLevel(totalScore).color}`}>
+                                    {getGradeLevel(totalScore).label}
+                                </span>
+                            </div>
+                        </div>
+
+                        {/* Notes & Directives */}
+                        <div>
+                            <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">
+                                توجيهات وتوصيات مدير القسم للمسؤول / الوكيل
+                            </label>
+                            <textarea 
+                                value={notes}
+                                onChange={(e) => setNotes(e.target.value)}
+                                rows={3}
+                                placeholder="اكتب الملاحظات أو التوصيات الخاصة بتحسين الأداء أو كتب الشكر والتقدير..."
+                                className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-amber-500"
+                            />
+                        </div>
+
+                        {/* Submit Button */}
+                        <div className="flex justify-end pt-2">
+                            <button 
+                                type="submit" 
+                                disabled={saving}
+                                className="px-8 py-3.5 bg-gradient-to-r from-amber-500 to-yellow-600 hover:from-amber-400 hover:to-yellow-500 text-slate-950 font-black rounded-xl shadow-lg shadow-amber-500/30 transition-all flex items-center gap-2"
+                            >
+                                <CheckCircle className="w-5 h-5" />
+                                {saving ? 'جاري الحفظ والاعتماد...' : 'اعتماد وتثبيت التقييم رسمياً'}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            )}
+
+            {/* Historical Evaluations Table */}
+            <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl rounded-[2rem] p-6 sm:p-8 border border-slate-200 dark:border-slate-800 shadow-xl">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
+                    <div>
+                        <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">
+                            <FileText className="w-6 h-6 text-amber-500" />
+                            سجل التقييمات المعتمدة لمسؤولي الشعب والوكلاء
+                        </h3>
+                        <p className="text-xs font-bold text-slate-400 mt-1">
+                            جميع التقييمات الصادرة والموثقة من قبل مدير قسم التنسيق والمتابعة المركزي
+                        </p>
+                    </div>
+
+                    {/* Filter by Evaluatee */}
+                    <div className="w-full sm:w-auto">
+                        <select 
+                            value={filterEvaluatee}
+                            onChange={(e) => setFilterEvaluatee(e.target.value)}
+                            className="w-full sm:w-64 h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 text-xs font-black text-slate-800 dark:text-white focus:outline-none focus:border-amber-500"
+                        >
+                            <option value="all">عرض جميع القيادات والشعب ({evaluations.length})</option>
+                            {EVALUATEES_LIST.map(e => (
+                                <option key={e.id} value={e.id}>{e.name} - {e.department}</option>
+                            ))}
+                        </select>
+                    </div>
+                </div>
+
+                {loading ? (
+                    <div className="py-12 flex justify-center items-center">
+                        <div className="w-8 h-8 rounded-full border-4 border-amber-500 border-t-transparent animate-spin" />
+                    </div>
+                ) : filteredEvaluations.length === 0 ? (
+                    <div className="py-12 text-center text-slate-400 font-bold">
+                        لا توجد تقييمات مسجلة لهذه الفئة حتى الآن.
+                    </div>
+                ) : (
+                    <div className="overflow-x-auto custom-scrollbar">
+                        <table className="w-full text-right text-sm">
+                            <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-amber-600 dark:text-amber-400">
+                                <tr>
+                                    <th className="p-4 font-black">الاسم والمنصب</th>
+                                    <th className="p-4 font-black">الشعبة / التبعية</th>
+                                    <th className="p-4 font-black">الفترة</th>
+                                    <th className="p-4 font-black text-center">الدرجة الكلية</th>
+                                    <th className="p-4 font-black text-center">التقدير</th>
+                                    <th className="p-4 font-black">المقيّم</th>
+                                    <th className="p-4 font-black">تاريخ الاعتماد</th>
+                                    <th className="p-4 font-black text-center no-print">إجراءات</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-slate-700 dark:text-slate-300 font-bold">
+                                {filteredEvaluations.map(ev => {
+                                    const grade = getGradeLevel(ev.totalScore || 0);
+                                    return (
+                                        <tr key={ev.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors">
+                                            <td className="p-4">
+                                                <div className="font-black text-slate-900 dark:text-white">
+                                                    {ev.evaluateeName}
+                                                </div>
+                                                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                                                    {ev.evaluateePosition}
+                                                </div>
+                                            </td>
+                                            <td className="p-4 text-xs">
+                                                {ev.evaluateeDepartment}
+                                            </td>
+                                            <td className="p-4 text-xs font-mono">
+                                                {ev.period}
+                                            </td>
+                                            <td className="p-4 text-center">
+                                                <span className="font-mono font-black text-base text-amber-500">
+                                                    {ev.totalScore}%
+                                                </span>
+                                            </td>
+                                            <td className="p-4 text-center">
+                                                <span className={`px-2.5 py-1 rounded-lg text-xs font-black border ${grade.color}`}>
+                                                    {ev.grade || grade.label}
+                                                </span>
+                                            </td>
+                                            <td className="p-4 text-xs">
+                                                {ev.evaluatorName || 'مدير القسم'}
+                                            </td>
+                                            <td className="p-4 text-xs font-mono text-slate-500">
+                                                {ev.createdAt ? new Date(ev.createdAt).toLocaleDateString('ar-IQ') : '-'}
+                                            </td>
+                                            <td className="p-4 text-center no-print">
+                                                <div className="flex items-center justify-center gap-2">
+                                                    <button 
+                                                        onClick={() => setPrintingDoc(ev)}
+                                                        title="عرض وطباعة بطاقة التقييم الرسمية"
+                                                        className="p-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-500 transition-colors"
+                                                    >
+                                                        <Printer className="w-4 h-4" />
+                                                    </button>
+                                                    {isDirectorOrAdmin && (
+                                                        <button 
+                                                            onClick={() => handleDeleteEvaluation(ev.id, ev.evaluateeName)}
+                                                            title="حذف التقييم"
+                                                            className="p-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 transition-colors"
+                                                        >
+                                                            <Trash2 className="w-4 h-4" />
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </div>
+
+            {/* Official Printable Assessment Card Modal */}
+            {printingDoc && (
+                <div className="fixed inset-0 z-[400] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 overflow-y-auto">
+                    <div className="bg-white text-slate-900 rounded-[2rem] shadow-2xl w-full max-w-2xl overflow-hidden border border-slate-300 animate-in zoom-in-95 font-sans" dir="rtl">
+                        {/* Header Controls (No Print) */}
+                        <div className="p-4 bg-slate-100 border-b border-slate-200 flex justify-between items-center no-print">
+                            <span className="font-black text-sm text-slate-700">معاينة بطاقة التقييم الرسمية</span>
+                            <div className="flex items-center gap-2">
+                                <button 
+                                    onClick={() => window.print()} 
+                                    className="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-xl font-bold text-xs flex items-center gap-1.5"
+                                >
+                                    <Printer className="w-4 h-4" /> طباعة
+                                </button>
+                                <button 
+                                    onClick={() => setPrintingDoc(null)} 
+                                    className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-xl font-bold text-xs"
+                                >
+                                    إغلاق
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* Printable Content */}
+                        <div className="p-8 sm:p-10 space-y-6">
+                            {/* Iraqi Ministry & Company Header */}
+                            <div className="text-center border-b-2 border-slate-900 pb-4">
+                                <h3 className="font-black text-base text-slate-900">جمهورية العراق - وزارة النفط</h3>
+                                <h4 className="font-black text-lg text-slate-900">شركة توزيع المنتجات النفطية</h4>
+                                <h5 className="font-black text-sm text-amber-700">قسم التنسيق والمتابعة المركزي</h5>
+                                <div className="mt-2 text-xs font-bold text-slate-600 font-mono">
+                                    استمارة تقييم الأداء والتميز القيادي • {printingDoc.period}
+                                </div>
+                            </div>
+
+                            {/* Candidate Info Box */}
+                            <div className="grid grid-cols-2 gap-4 p-4 rounded-xl bg-slate-50 border border-slate-300 text-sm">
+                                <div>
+                                    <span className="font-bold text-slate-500 block text-xs">اسم المسؤول / الوكيل:</span>
+                                    <span className="font-black text-slate-900 text-base">{printingDoc.evaluateeName}</span>
+                                </div>
+                                <div>
+                                    <span className="font-bold text-slate-500 block text-xs">العنوان والمنصب:</span>
+                                    <span className="font-black text-slate-900">{printingDoc.evaluateePosition}</span>
+                                </div>
+                                <div>
+                                    <span className="font-bold text-slate-500 block text-xs">الشعبة / الوحدة:</span>
+                                    <span className="font-bold text-slate-900">{printingDoc.evaluateeDepartment}</span>
+                                </div>
+                                <div>
+                                    <span className="font-bold text-slate-500 block text-xs">تاريخ التقييم:</span>
+                                    <span className="font-bold text-slate-900 font-mono">
+                                        {printingDoc.createdAt ? new Date(printingDoc.createdAt).toLocaleDateString('ar-IQ') : '-'}
+                                    </span>
+                                </div>
+                            </div>
+
+                            {/* Score Breakdown Table */}
+                            <table className="w-full text-sm border-collapse border border-slate-300">
+                                <thead>
+                                    <tr className="bg-slate-100 text-slate-900 font-black">
+                                        <th className="border border-slate-300 p-2 text-right">المحور التقييمي</th>
+                                        <th className="border border-slate-300 p-2 text-center w-28">الدرجة العليا</th>
+                                        <th className="border border-slate-300 p-2 text-center w-28">الدرجة الممنوحة</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td className="border border-slate-300 p-2 font-bold">1. سرعة وجودة إنجاز البريد والتهميشات</td>
+                                        <td className="border border-slate-300 p-2 text-center font-mono">25</td>
+                                        <td className="border border-slate-300 p-2 text-center font-black font-mono">{printingDoc.scoreMailSpeed}</td>
+                                    </tr>
+                                    <tr>
+                                        <td className="border border-slate-300 p-2 font-bold">2. دقة وانتظام المواقف اليومية والتقارير</td>
+                                        <td className="border border-slate-300 p-2 text-center font-mono">25</td>
+                                        <td className="border border-slate-300 p-2 text-center font-black font-mono">{printingDoc.scoreReportsAccuracy}</td>
+                                    </tr>
+                                    <tr>
+                                        <td className="border border-slate-300 p-2 font-bold">3. إدارة الكادر والانضباط الإداري والتنظيمي</td>
+                                        <td className="border border-slate-300 p-2 text-center font-mono">25</td>
+                                        <td className="border border-slate-300 p-2 text-center font-black font-mono">{printingDoc.scoreTeamDiscipline}</td>
+                                    </tr>
+                                    <tr>
+                                        <td className="border border-slate-300 p-2 font-bold">4. المبادرة المؤسسية وحل المشكلات الميدانية</td>
+                                        <td className="border border-slate-300 p-2 text-center font-mono">25</td>
+                                        <td className="border border-slate-300 p-2 text-center font-black font-mono">{printingDoc.scoreInitiative}</td>
+                                    </tr>
+                                    <tr className="bg-slate-100 font-black">
+                                        <td className="border border-slate-300 p-2 text-right">المجموع الكلي والتقدير العام</td>
+                                        <td className="border border-slate-300 p-2 text-center font-mono">100</td>
+                                        <td className="border border-slate-300 p-2 text-center font-black font-mono text-base text-amber-700">
+                                            {printingDoc.totalScore}% ({printingDoc.grade})
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+
+                            {/* Director Notes */}
+                            {printingDoc.notes && (
+                                <div className="p-4 rounded-xl border border-slate-300 bg-slate-50">
+                                    <span className="font-black text-xs text-slate-700 block mb-1">
+                                        توجيهات وتوصيات السيد مدير القسم:
+                                    </span>
+                                    <p className="text-sm font-bold text-slate-800 leading-relaxed">
+                                        {printingDoc.notes}
+                                    </p>
+                                </div>
+                            )}
+
+                            {/* Official Signature Stamp Box */}
+                            <div className="flex justify-between items-end pt-6">
+                                <div className="text-center">
+                                    <p className="text-xs font-bold text-slate-500">وحدة الجودة وتقييم الأداء</p>
+                                    <div className="w-28 h-12 border-b border-dashed border-slate-400 mt-2" />
+                                </div>
+
+                                <div className="text-center">
+                                    <p className="text-xs font-black text-slate-700">{printingDoc.evaluatorPosition || 'مدير قسم التنسيق والمتابعة المركزي'}</p>
+                                    <p className="text-sm font-black text-slate-900 mt-1">{printingDoc.evaluatorName || 'علي صباح حسن'}</p>
+                                    <div className="mt-2 inline-block px-4 py-1.5 rounded-lg border-2 border-amber-600 text-amber-700 text-xs font-black">
+                                        معتمد ومصادق إلكترونياً
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}

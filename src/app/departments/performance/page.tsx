@@ -14,6 +14,7 @@ import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordMana
 import ArchivesTab from '@/app/departments/logistics/components/ArchivesTab';
 import OrgChart from '@/components/OrgChart';
 import StaffTable from '@/components/StaffTable';
+import DivisionHeadsEvaluationTab from '@/components/DivisionHeadsEvaluationTab';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 
 const fmt = (d: any) => { if (!d) return '-'; const x = d.toDate ? d.toDate() : new Date(d); return isNaN(x.getTime()) ? '-' : x.toLocaleString('ar-IQ'); };
@@ -96,6 +97,7 @@ function PerformanceContent() {
               <HomeCard href="/departments/performance?tab=committees" icon={<Users className="w-10 h-10 text-teal-400"/>} title="الموقف الشهري للجان" desc="متابعة وتحديث مواقف اللجان وتقاريرها الدورية." />
               <HomeCard href="/departments/performance?tab=courses" icon={<GraduationCap className="w-10 h-10 text-indigo-400"/>} title="الدورات" desc="إدارة دورات الموظفين وإضافتها." />
               <HomeCard href="/departments/performance?tab=bonuses_title" icon={<TrendingUp className="w-10 h-10 text-pink-400"/>} title="العلاوات وتغيير عنوان" desc="متابعة وإضافة علاوات وتغيير العناوين الوظيفية." />
+              <HomeCard href="/departments/performance?tab=division_heads_evaluations" icon={<Award className="w-10 h-10 text-amber-400"/>} title="تقييم مسؤولي الشعب والوكلاء" desc="استعراض وإدارة تقييمات الأداء للقيادات الإدارية في القسم." />
               <div className="p-5 rounded-2xl bg-white/50 dark:bg-[#0a0f1c]/50 border border-slate-200/50 dark:border-slate-700/50"><p className="text-slate-500 dark:text-slate-400 font-bold text-sm">معدل الجودة العام</p><p className="text-5xl font-black text-yellow-500 dark:text-yellow-400 mt-4">{avgQuality}%</p><p className="mt-2 text-sm font-bold text-slate-600 dark:text-slate-300">{scoreLevel(avgQuality)}</p></div>
             </div>
 
@@ -128,6 +130,77 @@ function PerformanceContent() {
               </h2>
             </div>
             <StaffTable canEdit={canEdit} canDelete={isAdmin} />
+          </div>
+        )}
+
+        {activeTab === 'division_heads_evaluations' && (
+          <div className="space-y-6 animate-in fade-in duration-300">
+            <div className="flex items-center gap-4 mb-4">
+              <button onClick={() => router.push('/departments/performance?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لوحدة تقييم الأداء</button>
+            </div>
+            <DivisionHeadsEvaluationTab />
+          </div>
+        )}
+
+        {activeTab === 'archive' && (
+          <div className="space-y-6 animate-in fade-in duration-300">
+            <div className="flex items-center gap-4 mb-4">
+              <button onClick={() => router.push('/departments/performance?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لوحدة تقييم الأداء</button>
+            </div>
+            <BranchMailSystem departmentName="وحدة تقييم الأداء" mode="incoming" />
+          </div>
+        )}
+
+        {activeTab === 'spss' && (
+          <div className="space-y-6 animate-in fade-in duration-300">
+            <div className="flex items-center justify-between gap-4 mb-4">
+              <button onClick={() => router.push('/departments/performance?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لوحدة تقييم الأداء</button>
+              <button onClick={exportSpssCsv} className="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl font-bold text-sm flex items-center gap-2"><Download className="w-4 h-4"/> تصدير بيانات SPSS (CSV)</button>
+            </div>
+            {canEdit && (
+              <form onSubmit={addSpss} className="p-6 rounded-2xl bg-white/60 dark:bg-[#0a0f1c]/60 border border-cyan-500/30 space-y-4">
+                <h4 className="font-black text-cyan-500 text-lg">إدخال متغير إحصائي لـ SPSS</h4>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <input name="fileName" required placeholder="اسم ملف SPSS" className={input} />
+                  <input name="variableName" required placeholder="اسم المتغير (Code)" className={input} />
+                  <input name="variableLabel" required placeholder="وصف المتغير (Label)" className={input} />
+                  <input name="department" required placeholder="الشعبة / الوحدة" className={input} />
+                  <input name="month" required placeholder="الشهر" className={input} />
+                  <input name="sampleSize" type="number" required placeholder="حجم العينة N" className={input} />
+                  <input name="mean" type="number" step="0.01" required placeholder="المتوسط الحسابي Mean" className={input} />
+                  <input name="stdDev" type="number" step="0.01" required placeholder="الانحراف المعياري Std. Dev" className={input} />
+                  <input name="score" type="number" required placeholder="الدرجة المئوية 0-100" className={input} />
+                </div>
+                <input name="notes" placeholder="ملاحظات وتفسير إحصائي" className={input} />
+                <div className="flex justify-end"><button type="submit" className="px-6 py-2.5 bg-cyan-600 hover:bg-cyan-500 text-white font-black rounded-xl">حفظ المتغير</button></div>
+              </form>
+            )}
+            <DataTable rows={spssRows} columns={[['fileName','الملف'],['variableName','المتغير'],['variableLabel','الوصف'],['department','الشعبة'],['sampleSize','العينة'],['mean','المتوسط'],['score','الدرجة']]} collectionName="performance_spss_files" canEdit={canEdit} />
+          </div>
+        )}
+
+        {activeTab === 'quality' && (
+          <div className="space-y-6 animate-in fade-in duration-300">
+            <div className="flex items-center gap-4 mb-4">
+              <button onClick={() => router.push('/departments/performance?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لوحدة تقييم الأداء</button>
+            </div>
+            {canEdit && (
+              <form onSubmit={addQuality} className="p-6 rounded-2xl bg-white/60 dark:bg-[#0a0f1c]/60 border border-emerald-500/30 space-y-4">
+                <h4 className="font-black text-emerald-500 text-lg">إدخال مؤشر أداء وجودة</h4>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <input name="indicator" required placeholder="اسم المؤشر" className={input} />
+                  <input name="department" required placeholder="الشعبة المعنية" className={input} />
+                  <input name="month" required placeholder="الشهر / الربع" className={input} />
+                  <input name="target" type="number" required placeholder="المستهدف Target" className={input} />
+                  <input name="achieved" type="number" required placeholder="المتحقق Achieved" className={input} />
+                  <input name="weight" type="number" required placeholder="وزن المؤشر %" className={input} />
+                  <input name="score" type="number" required placeholder="درجة التقييم 0-100" className={input} />
+                </div>
+                <input name="qualityNotes" placeholder="ملاحظات الجودة والتحسين" className={input} />
+                <div className="flex justify-end"><button type="submit" className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-black rounded-xl">حفظ المؤشر</button></div>
+              </form>
+            )}
+            <DataTable rows={qualityRows} columns={[['indicator','المؤشر'],['department','الشعبة'],['month','الشهر'],['target','المستهدف'],['achieved','المتحقق'],['weight','الوزن %'],['score','الدرجة']]} collectionName="performance_quality_evaluations" canEdit={canEdit} />
           </div>
         )}
 
