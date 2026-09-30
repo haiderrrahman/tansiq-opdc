@@ -1,0 +1,1102 @@
+"use client";
+
+import React, { useState, useEffect, useMemo } from 'react';
+import { db } from '@/lib/firebase';
+import { collection, query, where, orderBy, onSnapshot, addDoc, doc, deleteDoc, updateDoc } from 'firebase/firestore';
+import { useAuth } from '@/modules/auth/AuthContext';
+import { getStaffForDepartment, DIVISION_HEADS } from '@/lib/departments';
+import { globalShowAlert } from '@/components/UIProvider';
+import { soundEffects } from '@/lib/soundEffects';
+import { 
+    Award, Star, User, Calendar, CheckCircle2, AlertTriangle, 
+    FileText, Printer, Plus, Trash2, Edit3, Search, Filter, 
+    TrendingUp, ShieldCheck, ChevronRight, X, Sparkles, Building2
+} from 'lucide-react';
+
+interface DivisionStaffEvaluationTabProps {
+    departmentName: string;
+}
+
+export default function DivisionStaffEvaluationTab({ departmentName }: DivisionStaffEvaluationTabProps) {
+    const { user, profile } = useAuth() as any;
+    const [evaluations, setEvaluations] = useState<any[]>([]);
+    const [loading, setLoading] = useState(true);
+
+    // Active sub-tab in evaluation view
+    const [activeSubTab, setActiveSubTab] = useState<'list' | 'new_incentive' | 'new_work'>('list');
+    const [filterType, setFilterType] = useState<'all' | 'incentive' | 'work'>('all');
+    const [filterStaff, setFilterStaff] = useState<string>('all');
+    const [searchQuery, setSearchQuery] = useState('');
+
+    // Modal / View
+    const [selectedEval, setSelectedEval] = useState<any | null>(null);
+    const [isPrinting, setIsPrinting] = useState(false);
+
+    // Staff list for this division
+    const staffList = useMemo(() => {
+        return getStaffForDepartment(departmentName);
+    }, [departmentName]);
+
+    // Current Head of this division from directory
+    const currentHeadInfo = useMemo(() => {
+        const h = DIVISION_HEADS.find(dh => dh.department === departmentName);
+        return h || { head: profile?.name || 'مسؤول الشعبة', deputy: 'وكيل مسؤول الشعبة' };
+    }, [departmentName, profile]);
+
+    // Form state for Incentive Evaluation
+    const [incentiveForm, setIncentiveForm] = useState({
+        staffId: '',
+        staffName: '',
+        monthPeriod: new Date().toLocaleDateString('ar-IQ', { month: 'long', year: 'numeric' }),
+        attendanceScore: 25,     // الدوام والانضباط (من 25)
+        completionScore: 25,     // سرعة ودقة الإنجاز (من 25)
+        cooperationScore: 25,    // التعاون والجهد الإضافي (من 25)
+        disciplineScore: 25,     // الالتزام بالتعليمات والضوابط (من 25)
+        incentiveStatus: 'full', // 'full' | 'partial' | 'withheld'
+        evaluatorName: profile?.name || currentHeadInfo.head,
+        evaluatorRole: 'مسؤول الشعبة',
+        notes: '',
+    });
+
+    // Form state for Work Performance Evaluation
+    const [workForm, setWorkForm] = useState({
+        staffId: '',
+        staffName: '',
+        evalPeriod: `التقييم الدوري لسنة ${new Date().getFullYear()}`,
+        technicalQualityScore: 25,   // جودة وكفاءة العمل وإعداد المواقف (من 25)
+        attendanceDisciplineScore: 25, // الانضباط بالبصمة والسلوك المهني (من 25)
+        initiativeScore: 25,         // المبادرة وتحمل المسؤولية (من 25)
+        responsivenessScore: 25,      // سرعة التجاوب والتطوير الذاتي (من 25)
+        evaluatorName: profile?.name || currentHeadInfo.head,
+        evaluatorRole: 'مسؤول الشعبة',
+        strengths: '',
+        improvementAreas: '',
+        recommendations: 'علاوة / ترقية مستحقة',
+        notes: '',
+    });
+
+    // Load evaluations from Firestore
+    useEffect(() => {
+        let unsubscribe = () => {};
+        try {
+            const q = query(
+                collection(db, 'division_staff_evaluations'),
+                where('departmentName', '==', departmentName),
+                orderBy('createdAt', 'desc')
+            );
+            unsubscribe = onSnapshot(q, (snapshot) => {
+                const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                setEvaluations(list);
+                setLoading(false);
+            }, (err) => {
+                console.error("Firestore error loading evaluations, using local storage fallback:", err);
+                // Fallback to local storage
+                const local = localStorage.getItem(`evals_${departmentName}`);
+                if (local) {
+                    try { setEvaluations(JSON.parse(local)); } catch (e) {}
+                }
+                setLoading(false);
+            });
+        } catch (e) {
+            console.error("Firestore setup error:", e);
+            const local = localStorage.getItem(`evals_${departmentName}`);
+            if (local) {
+                try { setEvaluations(JSON.parse(local)); } catch (err) {}
+            }
+            setLoading(false);
+        }
+
+        return () => unsubscribe();
+    }, [departmentName]);
+
+    // Calculate total scores
+    const incentiveTotal = useMemo(() => {
+        return (Number(incentiveForm.attendanceScore) || 0) +
+               (Number(incentiveForm.completionScore) || 0) +
+               (Number(incentiveForm.cooperationScore) || 0) +
+               (Number(incentiveForm.disciplineScore) || 0);
+    }, [incentiveForm]);
+
+    const workTotal = useMemo(() => {
+        return (Number(workForm.technicalQualityScore) || 0) +
+               (Number(workForm.attendanceDisciplineScore) || 0) +
+               (Number(workForm.initiativeScore) || 0) +
+               (Number(workForm.responsivenessScore) || 0);
+    }, [workForm]);
+
+    const getWorkGrade = (total: number) => {
+        if (total >= 90) return { grade: 'ممتاز', color: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30' };
+        if (total >= 80) return { grade: 'جيد جداً', color: 'text-blue-400 bg-blue-500/10 border-blue-500/30' };
+        if (total >= 70) return { grade: 'جيد', color: 'text-cyan-400 bg-cyan-500/10 border-cyan-500/30' };
+        if (total >= 60) return { grade: 'متوسط', color: 'text-amber-400 bg-amber-500/10 border-amber-500/30' };
+        return { grade: 'ضعيف', color: 'text-rose-400 bg-rose-500/10 border-rose-500/30' };
+    };
+
+    const getIncentiveStatusBadge = (status: string, total: number) => {
+        if (status === 'withheld' || total < 60) {
+            return { text: 'حجب الحافز', color: 'text-rose-400 bg-rose-500/20 border-rose-500/40' };
+        }
+        if (status === 'partial' || total < 75) {
+            return { text: 'استحقاق جزئي (75%)', color: 'text-amber-400 bg-amber-500/20 border-amber-500/40' };
+        }
+        if (total >= 90) {
+            return { text: 'استحقاق كامل + شكر وتقدير', color: 'text-emerald-400 bg-emerald-500/20 border-emerald-500/40' };
+        }
+        return { text: 'استحقاق كامل (100%)', color: 'text-blue-400 bg-blue-500/20 border-blue-500/40' };
+    };
+
+    // Save Incentive Evaluation
+    const handleSaveIncentive = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!incentiveForm.staffName) {
+            globalShowAlert('يرجى اختيار الموظف المراد تقييمه أولاً.');
+            return;
+        }
+
+        const newEval = {
+            type: 'incentive',
+            departmentName,
+            staffId: incentiveForm.staffId,
+            staffName: incentiveForm.staffName,
+            period: incentiveForm.monthPeriod,
+            scores: {
+                attendance: Number(incentiveForm.attendanceScore),
+                completion: Number(incentiveForm.completionScore),
+                cooperation: Number(incentiveForm.cooperationScore),
+                discipline: Number(incentiveForm.disciplineScore),
+            },
+            totalScore: incentiveTotal,
+            incentiveStatus: incentiveTotal < 60 ? 'withheld' : incentiveForm.incentiveStatus,
+            evaluatorName: incentiveForm.evaluatorName || currentHeadInfo.head,
+            evaluatorRole: incentiveForm.evaluatorRole || 'مسؤول الشعبة',
+            notes: incentiveForm.notes,
+            createdAt: new Date().toISOString(),
+            dateFormatted: new Date().toLocaleDateString('ar-IQ'),
+        };
+
+        try {
+            await addDoc(collection(db, 'division_staff_evaluations'), newEval);
+            soundEffects.playSuccessChime();
+            globalShowAlert(`تم حفظ تقييم الحافز للموظف (${incentiveForm.staffName}) بنجاح.`);
+            setActiveSubTab('list');
+            // Reset
+            setIncentiveForm(prev => ({ ...prev, staffId: '', staffName: '', notes: '' }));
+        } catch (err) {
+            console.error("Error saving evaluation:", err);
+            // Save locally
+            const updated = [newEval, ...evaluations];
+            setEvaluations(updated);
+            localStorage.setItem(`evals_${departmentName}`, JSON.stringify(updated));
+            soundEffects.playSuccessChime();
+            globalShowAlert(`تم حفظ التقييم محلياً بنجاح.`);
+            setActiveSubTab('list');
+        }
+    };
+
+    // Save Work Evaluation
+    const handleSaveWork = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!workForm.staffName) {
+            globalShowAlert('يرجى اختيار الموظف المراد تقييمه أولاً.');
+            return;
+        }
+
+        const gradeInfo = getWorkGrade(workTotal);
+
+        const newEval = {
+            type: 'work',
+            departmentName,
+            staffId: workForm.staffId,
+            staffName: workForm.staffName,
+            period: workForm.evalPeriod,
+            scores: {
+                technicalQuality: Number(workForm.technicalQualityScore),
+                attendanceDiscipline: Number(workForm.attendanceDisciplineScore),
+                initiative: Number(workForm.initiativeScore),
+                responsiveness: Number(workForm.responsivenessScore),
+            },
+            totalScore: workTotal,
+            grade: gradeInfo.grade,
+            strengths: workForm.strengths,
+            improvementAreas: workForm.improvementAreas,
+            recommendations: workForm.recommendations,
+            evaluatorName: workForm.evaluatorName || currentHeadInfo.head,
+            evaluatorRole: workForm.evaluatorRole || 'مسؤول الشعبة',
+            notes: workForm.notes,
+            createdAt: new Date().toISOString(),
+            dateFormatted: new Date().toLocaleDateString('ar-IQ'),
+        };
+
+        try {
+            await addDoc(collection(db, 'division_staff_evaluations'), newEval);
+            soundEffects.playSuccessChime();
+            globalShowAlert(`تم حفظ تقييم العمل والأداء للموظف (${workForm.staffName}) بنجاح.`);
+            setActiveSubTab('list');
+            // Reset
+            setWorkForm(prev => ({ ...prev, staffId: '', staffName: '', notes: '', strengths: '', improvementAreas: '' }));
+        } catch (err) {
+            console.error("Error saving work evaluation:", err);
+            const updated = [newEval, ...evaluations];
+            setEvaluations(updated);
+            localStorage.setItem(`evals_${departmentName}`, JSON.stringify(updated));
+            soundEffects.playSuccessChime();
+            globalShowAlert(`تم حفظ التقييم محلياً بنجاح.`);
+            setActiveSubTab('list');
+        }
+    };
+
+    // Delete evaluation
+    const handleDelete = async (id: string, name: string) => {
+        if (!confirm(`هل أنت متأكد من حذف استمارة تقييم الموظف (${name})؟`)) return;
+        try {
+            if (id) {
+                await deleteDoc(doc(db, 'division_staff_evaluations', id));
+            }
+            const updated = evaluations.filter(e => e.id !== id);
+            setEvaluations(updated);
+            localStorage.setItem(`evals_${departmentName}`, JSON.stringify(updated));
+            globalShowAlert('تم حذف التقييم بنجاح.');
+        } catch (e) {
+            console.error("Failed to delete eval:", e);
+        }
+    };
+
+    // Filter evaluations
+    const filteredEvaluations = useMemo(() => {
+        return evaluations.filter(item => {
+            const matchesType = filterType === 'all' || item.type === filterType;
+            const matchesStaff = filterStaff === 'all' || item.staffName === filterStaff || item.staffId === filterStaff;
+            const matchesSearch = !searchQuery.trim() || 
+                (item.staffName && item.staffName.toLowerCase().includes(searchQuery.toLowerCase())) ||
+                (item.period && item.period.toLowerCase().includes(searchQuery.toLowerCase())) ||
+                (item.notes && item.notes.toLowerCase().includes(searchQuery.toLowerCase()));
+            return matchesType && matchesStaff && matchesSearch;
+        });
+    }, [evaluations, filterType, filterStaff, searchQuery]);
+
+    // Handle print view
+    const triggerPrint = (ev: any) => {
+        setSelectedEval(ev);
+        setTimeout(() => {
+            window.print();
+        }, 300);
+    };
+
+    return (
+        <div className="space-y-6">
+            {/* Header */}
+            <div className="rounded-3xl p-6 border shadow-xl bg-gradient-to-l from-slate-900 via-slate-800 to-slate-900 border-slate-700 relative overflow-hidden no-print">
+                <div className="absolute top-0 right-0 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20"></div>
+                <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6 relative z-10">
+                    <div className="flex items-center gap-4">
+                        <div className="w-16 h-16 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center shadow-lg text-amber-400">
+                            <Award className="w-8 h-8" />
+                        </div>
+                        <div>
+                            <div className="flex items-center gap-2">
+                                <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-amber-500/20 border border-amber-500/40 text-amber-300">
+                                    نظام التقييم الداخلي للشعبة
+                                </span>
+                                <span className="text-xs text-slate-400 font-bold">بإشراف مسؤول الشعبة والوكيل</span>
+                            </div>
+                            <h2 className="text-2xl font-black text-white mt-1">تقييم موظفي {departmentName}</h2>
+                            <p className="text-sm font-semibold text-slate-300 mt-1">
+                                تقييم الحافز الشهري وتقييم الأداء والعمل الدوري لكافة كوادر الشعبة ({staffList.length} موظفاً)
+                            </p>
+                        </div>
+                    </div>
+
+                    {/* Action buttons */}
+                    <div className="flex items-center gap-3 flex-wrap">
+                        <button
+                            onClick={() => setActiveSubTab('list')}
+                            className={`px-4 py-2.5 rounded-xl font-black text-sm flex items-center gap-2 transition-all ${
+                                activeSubTab === 'list' 
+                                ? 'bg-amber-500 text-slate-950 shadow-lg shadow-amber-500/30 scale-105' 
+                                : 'bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700'
+                            }`}
+                        >
+                            <FileText className="w-4 h-4" />
+                            سجل التقييمات ({evaluations.length})
+                        </button>
+
+                        <button
+                            onClick={() => setActiveSubTab('new_incentive')}
+                            className={`px-4 py-2.5 rounded-xl font-black text-sm flex items-center gap-2 transition-all ${
+                                activeSubTab === 'new_incentive' 
+                                ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/30 scale-105' 
+                                : 'bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 border border-emerald-500/40'
+                            }`}
+                        >
+                            <Sparkles className="w-4 h-4" />
+                            تقييم حافز جديد
+                        </button>
+
+                        <button
+                            onClick={() => setActiveSubTab('new_work')}
+                            className={`px-4 py-2.5 rounded-xl font-black text-sm flex items-center gap-2 transition-all ${
+                                activeSubTab === 'new_work' 
+                                ? 'bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/30 scale-105' 
+                                : 'bg-cyan-500/20 text-cyan-300 hover:bg-cyan-500/30 border border-cyan-500/40'
+                            }`}
+                        >
+                            <Star className="w-4 h-4" />
+                            تقييم عمل جديد
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            {/* Sub-View: Form for Incentive */}
+            {activeSubTab === 'new_incentive' && (
+                <div className="rounded-3xl p-6 sm:p-8 border shadow-xl bg-slate-900/90 border-slate-700 animate-in fade-in duration-300 no-print">
+                    <div className="flex items-center justify-between border-b border-slate-800 pb-4 mb-6">
+                        <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-black">
+                                <Sparkles className="w-5 h-5" />
+                            </div>
+                            <div>
+                                <h3 className="text-xl font-black text-white">استمارة تقييم الحافز الشهري لكادر الشعبة</h3>
+                                <p className="text-xs text-slate-400 font-bold">تحديد درجة الاستحقاق من 100 مع توصية مسؤول الشعبة</p>
+                            </div>
+                        </div>
+                        <button onClick={() => setActiveSubTab('list')} className="text-slate-400 hover:text-white p-2">
+                            <X className="w-5 h-5" />
+                        </button>
+                    </div>
+
+                    <form onSubmit={handleSaveIncentive} className="space-y-6">
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                            {/* Select staff member */}
+                            <div>
+                                <label className="block text-sm font-black text-slate-300 mb-2">اسم الموظف المراد تقييمه *</label>
+                                <select
+                                    required
+                                    value={incentiveForm.staffName}
+                                    onChange={(e) => {
+                                        const selected = staffList.find(s => s.name === e.target.value);
+                                        setIncentiveForm(prev => ({
+                                            ...prev,
+                                            staffName: e.target.value,
+                                            staffId: selected ? String(selected.id) : ''
+                                        }));
+                                    }}
+                                    className="w-full bg-slate-800 border border-slate-700 text-white rounded-xl px-4 py-3 font-bold focus:border-emerald-500 outline-none"
+                                >
+                                    <option value="">-- اختر موظف من كادر الشعبة ({staffList.length}) --</option>
+                                    {staffList.map((st) => (
+                                        <option key={st.id} value={st.name}>
+                                            {st.name} - ({st.jobTitle || st.position || 'موظف'})
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            {/* Evaluation Period */}
+                            <div>
+                                <label className="block text-sm font-black text-slate-300 mb-2">فترة التقييم (الشهر / السنة) *</label>
+                                <input
+                                    type="text"
+                                    required
+                                    value={incentiveForm.monthPeriod}
+                                    onChange={(e) => setIncentiveForm(prev => ({ ...prev, monthPeriod: e.target.value }))}
+                                    placeholder="مثال: تشرين الأول 2026"
+                                    className="w-full bg-slate-800 border border-slate-700 text-white rounded-xl px-4 py-3 font-bold focus:border-emerald-500 outline-none"
+                                />
+                            </div>
+
+                            {/* Evaluator name */}
+                            <div>
+                                <label className="block text-sm font-black text-slate-300 mb-2">اسم المقيّم (مسؤول الشعبة / الوكيل)</label>
+                                <input
+                                    type="text"
+                                    value={incentiveForm.evaluatorName}
+                                    onChange={(e) => setIncentiveForm(prev => ({ ...prev, evaluatorName: e.target.value }))}
+                                    className="w-full bg-slate-800 border border-slate-700 text-white rounded-xl px-4 py-3 font-bold focus:border-emerald-500 outline-none"
+                                />
+                            </div>
+                        </div>
+
+                        {/* Criteria Grid */}
+                        <div className="bg-slate-800/50 p-6 rounded-2xl border border-slate-700/60 space-y-6">
+                            <h4 className="text-base font-black text-emerald-400 flex items-center gap-2">
+                                <Award className="w-5 h-5" />
+                                معايير استحقاق الحافز (المجموع الكلي من 100)
+                            </h4>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                {/* Criterion 1 */}
+                                <div className="p-4 rounded-xl bg-slate-800 border border-slate-700/80 space-y-2">
+                                    <div className="flex justify-between items-center">
+                                        <label className="text-sm font-black text-white">1. الالتزام بالدوام الرسمي والانضباط وعدم التأخير</label>
+                                        <span className="text-emerald-400 font-black text-lg">{incentiveForm.attendanceScore} / 25</span>
+                                    </div>
+                                    <input 
+                                        type="range" min="0" max="25" step="1"
+                                        value={incentiveForm.attendanceScore}
+                                        onChange={(e) => setIncentiveForm(prev => ({ ...prev, attendanceScore: Number(e.target.value) }))}
+                                        className="w-full accent-emerald-500 cursor-pointer"
+                                    />
+                                    <p className="text-xs text-slate-400 font-bold">بصمة الحضور، عدم الغياب بدون عذر، وتواجد في مكان العمل</p>
+                                </div>
+
+                                {/* Criterion 2 */}
+                                <div className="p-4 rounded-xl bg-slate-800 border border-slate-700/80 space-y-2">
+                                    <div className="flex justify-between items-center">
+                                        <label className="text-sm font-black text-white">2. سرعة وجودة إنجاز المهام والبريد المحال</label>
+                                        <span className="text-emerald-400 font-black text-lg">{incentiveForm.completionScore} / 25</span>
+                                    </div>
+                                    <input 
+                                        type="range" min="0" max="25" step="1"
+                                        value={incentiveForm.completionScore}
+                                        onChange={(e) => setIncentiveForm(prev => ({ ...prev, completionScore: Number(e.target.value) }))}
+                                        className="w-full accent-emerald-500 cursor-pointer"
+                                    />
+                                    <p className="text-xs text-slate-400 font-bold">متابعة الكتب والبريد الوارد الموجه للشعبة وإنجازه فوراً</p>
+                                </div>
+
+                                {/* Criterion 3 */}
+                                <div className="p-4 rounded-xl bg-slate-800 border border-slate-700/80 space-y-2">
+                                    <div className="flex justify-between items-center">
+                                        <label className="text-sm font-black text-white">3. التعاون وروح الفريق وبذل الجهد الإضافي</label>
+                                        <span className="text-emerald-400 font-black text-lg">{incentiveForm.cooperationScore} / 25</span>
+                                    </div>
+                                    <input 
+                                        type="range" min="0" max="25" step="1"
+                                        value={incentiveForm.cooperationScore}
+                                        onChange={(e) => setIncentiveForm(prev => ({ ...prev, cooperationScore: Number(e.target.value) }))}
+                                        className="w-full accent-emerald-500 cursor-pointer"
+                                    />
+                                    <p className="text-xs text-slate-400 font-bold">التنسيق مع باقي أفراد الشعبة وتغطية العمل عند الحاجة</p>
+                                </div>
+
+                                {/* Criterion 4 */}
+                                <div className="p-4 rounded-xl bg-slate-800 border border-slate-700/80 space-y-2">
+                                    <div className="flex justify-between items-center">
+                                        <label className="text-sm font-black text-white">4. الالتزام بالتعليمات والضوابط الإدارية</label>
+                                        <span className="text-emerald-400 font-black text-lg">{incentiveForm.disciplineScore} / 25</span>
+                                    </div>
+                                    <input 
+                                        type="range" min="0" max="25" step="1"
+                                        value={incentiveForm.disciplineScore}
+                                        onChange={(e) => setIncentiveForm(prev => ({ ...prev, disciplineScore: Number(e.target.value) }))}
+                                        className="w-full accent-emerald-500 cursor-pointer"
+                                    />
+                                    <p className="text-xs text-slate-400 font-bold">السرية الإدارية وتطبيق توجيهات القسم ومسؤول الشعبة بدقة</p>
+                                </div>
+                            </div>
+
+                            {/* Total Result Bar */}
+                            <div className="p-5 rounded-2xl bg-gradient-to-r from-slate-900 to-slate-800 border border-emerald-500/40 flex flex-col sm:flex-row items-center justify-between gap-4">
+                                <div>
+                                    <span className="text-xs font-bold text-slate-400">الدرجة النهائية للحافز:</span>
+                                    <div className="flex items-baseline gap-2">
+                                        <span className="text-3xl font-black text-emerald-400">{incentiveTotal}</span>
+                                        <span className="text-sm font-bold text-slate-400">من 100</span>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <span className="text-xs font-bold text-slate-400 block mb-1">الموقف والاستحقاق المقترح:</span>
+                                    <span className={`px-4 py-2 rounded-xl text-sm font-black border inline-block ${getIncentiveStatusBadge(incentiveForm.incentiveStatus, incentiveTotal).color}`}>
+                                        {getIncentiveStatusBadge(incentiveForm.incentiveStatus, incentiveTotal).text}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Notes & Justifications */}
+                        <div>
+                            <label className="block text-sm font-black text-slate-300 mb-2">ملاحظات ومبررات مسؤول الشعبة (اختياري)</label>
+                            <textarea
+                                rows={2}
+                                value={incentiveForm.notes}
+                                onChange={(e) => setIncentiveForm(prev => ({ ...prev, notes: e.target.value }))}
+                                placeholder="أضف أي تفاصيل أو أسباب لزيادة أو حجب الحافز..."
+                                className="w-full bg-slate-800 border border-slate-700 text-white rounded-xl px-4 py-3 font-bold focus:border-emerald-500 outline-none"
+                            ></textarea>
+                        </div>
+
+                        {/* Submit */}
+                        <div className="flex justify-end gap-3 pt-4 border-t border-slate-800">
+                            <button
+                                type="button"
+                                onClick={() => setActiveSubTab('list')}
+                                className="px-6 py-2.5 rounded-xl text-slate-400 hover:text-white font-bold"
+                            >
+                                إلغاء
+                            </button>
+                            <button
+                                type="submit"
+                                className="px-8 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black flex items-center gap-2 shadow-lg shadow-emerald-500/30 transition-transform active:scale-95"
+                            >
+                                <CheckCircle2 className="w-5 h-5" />
+                                اعتماد وحفظ استمارة تقييم الحافز
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            )}
+
+            {/* Sub-View: Form for Work Performance */}
+            {activeSubTab === 'new_work' && (
+                <div className="rounded-3xl p-6 sm:p-8 border shadow-xl bg-slate-900/90 border-slate-700 animate-in fade-in duration-300 no-print">
+                    <div className="flex items-center justify-between border-b border-slate-800 pb-4 mb-6">
+                        <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center font-black">
+                                <Star className="w-5 h-5" />
+                            </div>
+                            <div>
+                                <h3 className="text-xl font-black text-white">استمارة تقييم أداء وعمل الموظف الدوري</h3>
+                                <p className="text-xs text-slate-400 font-bold">تقييم الكفاءة والإنتاجية المهنية من 100 لتحديد العلاوات والترقيات</p>
+                            </div>
+                        </div>
+                        <button onClick={() => setActiveSubTab('list')} className="text-slate-400 hover:text-white p-2">
+                            <X className="w-5 h-5" />
+                        </button>
+                    </div>
+
+                    <form onSubmit={handleSaveWork} className="space-y-6">
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                            {/* Select staff member */}
+                            <div>
+                                <label className="block text-sm font-black text-slate-300 mb-2">اسم الموظف المراد تقييمه *</label>
+                                <select
+                                    required
+                                    value={workForm.staffName}
+                                    onChange={(e) => {
+                                        const selected = staffList.find(s => s.name === e.target.value);
+                                        setWorkForm(prev => ({
+                                            ...prev,
+                                            staffName: e.target.value,
+                                            staffId: selected ? String(selected.id) : ''
+                                        }));
+                                    }}
+                                    className="w-full bg-slate-800 border border-slate-700 text-white rounded-xl px-4 py-3 font-bold focus:border-cyan-500 outline-none"
+                                >
+                                    <option value="">-- اختر موظف من كادر الشعبة ({staffList.length}) --</option>
+                                    {staffList.map((st) => (
+                                        <option key={st.id} value={st.name}>
+                                            {st.name} - ({st.jobTitle || st.position || 'موظف'})
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            {/* Evaluation Period */}
+                            <div>
+                                <label className="block text-sm font-black text-slate-300 mb-2">الفترة التقييمية *</label>
+                                <input
+                                    type="text"
+                                    required
+                                    value={workForm.evalPeriod}
+                                    onChange={(e) => setWorkForm(prev => ({ ...prev, evalPeriod: e.target.value }))}
+                                    placeholder="مثال: النصف الأول لعام 2026"
+                                    className="w-full bg-slate-800 border border-slate-700 text-white rounded-xl px-4 py-3 font-bold focus:border-cyan-500 outline-none"
+                                />
+                            </div>
+
+                            {/* Evaluator name */}
+                            <div>
+                                <label className="block text-sm font-black text-slate-300 mb-2">اسم المقيّم (مسؤول الشعبة / الوكيل)</label>
+                                <input
+                                    type="text"
+                                    value={workForm.evaluatorName}
+                                    onChange={(e) => setWorkForm(prev => ({ ...prev, evaluatorName: e.target.value }))}
+                                    className="w-full bg-slate-800 border border-slate-700 text-white rounded-xl px-4 py-3 font-bold focus:border-cyan-500 outline-none"
+                                />
+                            </div>
+                        </div>
+
+                        {/* Criteria Grid */}
+                        <div className="bg-slate-800/50 p-6 rounded-2xl border border-slate-700/60 space-y-6">
+                            <h4 className="text-base font-black text-cyan-400 flex items-center gap-2">
+                                <Award className="w-5 h-5" />
+                                معايير تقييم الأداء والعمل المهني (المجموع من 100)
+                            </h4>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                {/* Criterion 1 */}
+                                <div className="p-4 rounded-xl bg-slate-800 border border-slate-700/80 space-y-2">
+                                    <div className="flex justify-between items-center">
+                                        <label className="text-sm font-black text-white">1. الكفاءة الفنية ودقة إعداد المواقف والكتب</label>
+                                        <span className="text-cyan-400 font-black text-lg">{workForm.technicalQualityScore} / 25</span>
+                                    </div>
+                                    <input 
+                                        type="range" min="0" max="25" step="1"
+                                        value={workForm.technicalQualityScore}
+                                        onChange={(e) => setWorkForm(prev => ({ ...prev, technicalQualityScore: Number(e.target.value) }))}
+                                        className="w-full accent-cyan-500 cursor-pointer"
+                                    />
+                                    <p className="text-xs text-slate-400 font-bold">جودة الصياغة، خلو التقارير من الأخطاء، والتمكن من اختصاص الشعبة</p>
+                                </div>
+
+                                {/* Criterion 2 */}
+                                <div className="p-4 rounded-xl bg-slate-800 border border-slate-700/80 space-y-2">
+                                    <div className="flex justify-between items-center">
+                                        <label className="text-sm font-black text-white">2. الالتزام الوظيفي والبصمة والسلوك المهني</label>
+                                        <span className="text-cyan-400 font-black text-lg">{workForm.attendanceDisciplineScore} / 25</span>
+                                    </div>
+                                    <input 
+                                        type="range" min="0" max="25" step="1"
+                                        value={workForm.attendanceDisciplineScore}
+                                        onChange={(e) => setWorkForm(prev => ({ ...prev, attendanceDisciplineScore: Number(e.target.value) }))}
+                                        className="w-full accent-cyan-500 cursor-pointer"
+                                    />
+                                    <p className="text-xs text-slate-400 font-bold">احترام أوقات العمل الرسمية وحسن التعامل مع الزملاء والمراجعين</p>
+                                </div>
+
+                                {/* Criterion 3 */}
+                                <div className="p-4 rounded-xl bg-slate-800 border border-slate-700/80 space-y-2">
+                                    <div className="flex justify-between items-center">
+                                        <label className="text-sm font-black text-white">3. المبادرة وتحمل المسؤولية وحل المشكلات</label>
+                                        <span className="text-cyan-400 font-black text-lg">{workForm.initiativeScore} / 25</span>
+                                    </div>
+                                    <input 
+                                        type="range" min="0" max="25" step="1"
+                                        value={workForm.initiativeScore}
+                                        onChange={(e) => setWorkForm(prev => ({ ...prev, initiativeScore: Number(e.target.value) }))}
+                                        className="w-full accent-cyan-500 cursor-pointer"
+                                    />
+                                    <p className="text-xs text-slate-400 font-bold">اقتراح حلول عملية لمعوقات العمل وتطوير آليات الإنجاز بالشعبة</p>
+                                </div>
+
+                                {/* Criterion 4 */}
+                                <div className="p-4 rounded-xl bg-slate-800 border border-slate-700/80 space-y-2">
+                                    <div className="flex justify-between items-center">
+                                        <label className="text-sm font-black text-white">4. سرعة التجاوب والتطوير الذاتي ومواكبة البرامج</label>
+                                        <span className="text-cyan-400 font-black text-lg">{workForm.responsivenessScore} / 25</span>
+                                    </div>
+                                    <input 
+                                        type="range" min="0" max="25" step="1"
+                                        value={workForm.responsivenessScore}
+                                        onChange={(e) => setWorkForm(prev => ({ ...prev, responsivenessScore: Number(e.target.value) }))}
+                                        className="w-full accent-cyan-500 cursor-pointer"
+                                    />
+                                    <p className="text-xs text-slate-400 font-bold">القدرة على استخدام النظام الإلكتروني وحفظ وأرشفة المعاملات</p>
+                                </div>
+                            </div>
+
+                            {/* Total Result Bar */}
+                            <div className="p-5 rounded-2xl bg-gradient-to-r from-slate-900 to-slate-800 border border-cyan-500/40 flex flex-col sm:flex-row items-center justify-between gap-4">
+                                <div>
+                                    <span className="text-xs font-bold text-slate-400">الدرجة الإجمالية للتقييم:</span>
+                                    <div className="flex items-baseline gap-2">
+                                        <span className="text-3xl font-black text-cyan-400">{workTotal}</span>
+                                        <span className="text-sm font-bold text-slate-400">من 100</span>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <span className="text-xs font-bold text-slate-400 block mb-1">التقدير العام المستحق:</span>
+                                    <span className={`px-4 py-2 rounded-xl text-base font-black border inline-block ${getWorkGrade(workTotal).color}`}>
+                                        {getWorkGrade(workTotal).grade}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Qualitative Feedback */}
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                            <div>
+                                <label className="block text-sm font-black text-slate-300 mb-2">أبرز نقاط القوة</label>
+                                <textarea
+                                    rows={2}
+                                    value={workForm.strengths}
+                                    onChange={(e) => setWorkForm(prev => ({ ...prev, strengths: e.target.value }))}
+                                    placeholder="مثال: سرعة إعداد المواقف اليومية بدقة عالية"
+                                    className="w-full bg-slate-800 border border-slate-700 text-white rounded-xl px-4 py-3 font-bold focus:border-cyan-500 outline-none"
+                                ></textarea>
+                            </div>
+
+                            <div>
+                                <label className="block text-sm font-black text-slate-300 mb-2">الجوانب التي تحتاج إلى تطوير</label>
+                                <textarea
+                                    rows={2}
+                                    value={workForm.improvementAreas}
+                                    onChange={(e) => setWorkForm(prev => ({ ...prev, improvementAreas: e.target.value }))}
+                                    placeholder="مثال: تعزيز المهارات في جداول إكسل المتقدمة"
+                                    className="w-full bg-slate-800 border border-slate-700 text-white rounded-xl px-4 py-3 font-bold focus:border-cyan-500 outline-none"
+                                ></textarea>
+                            </div>
+
+                            <div>
+                                <label className="block text-sm font-black text-slate-300 mb-2">التوصيات الإدارية</label>
+                                <select
+                                    value={workForm.recommendations}
+                                    onChange={(e) => setWorkForm(prev => ({ ...prev, recommendations: e.target.value }))}
+                                    className="w-full bg-slate-800 border border-slate-700 text-white rounded-xl px-4 py-3 font-bold focus:border-cyan-500 outline-none"
+                                >
+                                    <option value="علاوة / ترقية سنوية مستحقة">علاوة / ترقية سنوية مستحقة</option>
+                                    <option value="كتاب شكر وتقدير للجهود المتميزة">كتاب شكر وتقدير للجهود المتميزة</option>
+                                    <option value="إشراك الموظف في دورات تطويرية تخصصية">إشراك الموظف في دورات تطويرية تخصصية</option>
+                                    <option value="إنذار أو تنبيه لتحسين مستوى الأداء">إنذار أو تنبيه لتحسين مستوى الأداء</option>
+                                    <option value="تثبيت على الملاك الدائم">تثبيت على الملاك الدائم</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        {/* Submit */}
+                        <div className="flex justify-end gap-3 pt-4 border-t border-slate-800">
+                            <button
+                                type="button"
+                                onClick={() => setActiveSubTab('list')}
+                                className="px-6 py-2.5 rounded-xl text-slate-400 hover:text-white font-bold"
+                            >
+                                إلغاء
+                            </button>
+                            <button
+                                type="submit"
+                                className="px-8 py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black flex items-center gap-2 shadow-lg shadow-cyan-500/30 transition-transform active:scale-95"
+                            >
+                                <CheckCircle2 className="w-5 h-5" />
+                                اعتماد وحفظ استمارة تقييم العمل
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            )}
+
+            {/* Sub-View: Evaluations Archive & Records List */}
+            {activeSubTab === 'list' && (
+                <div className="space-y-6">
+                    {/* Filters bar */}
+                    <div className="rounded-2xl p-4 border bg-slate-900/80 border-slate-800 flex flex-col md:flex-row items-center justify-between gap-4 no-print">
+                        <div className="flex items-center gap-2 flex-wrap w-full md:w-auto">
+                            <span className="text-xs font-bold text-slate-400 flex items-center gap-1">
+                                <Filter className="w-3.5 h-3.5 text-amber-400" />
+                                تصفية حسب:
+                            </span>
+
+                            {/* Type filter */}
+                            <div className="flex bg-slate-800 p-1 rounded-xl border border-slate-700 text-xs font-bold">
+                                <button
+                                    onClick={() => setFilterType('all')}
+                                    className={`px-3 py-1.5 rounded-lg transition-colors ${filterType === 'all' ? 'bg-amber-500 text-slate-950 font-black' : 'text-slate-300 hover:text-white'}`}
+                                >
+                                    الكل ({evaluations.length})
+                                </button>
+                                <button
+                                    onClick={() => setFilterType('incentive')}
+                                    className={`px-3 py-1.5 rounded-lg transition-colors ${filterType === 'incentive' ? 'bg-emerald-500 text-slate-950 font-black' : 'text-slate-300 hover:text-white'}`}
+                                >
+                                    الحافز ({evaluations.filter(e => e.type === 'incentive').length})
+                                </button>
+                                <button
+                                    onClick={() => setFilterType('work')}
+                                    className={`px-3 py-1.5 rounded-lg transition-colors ${filterType === 'work' ? 'bg-cyan-500 text-slate-950 font-black' : 'text-slate-300 hover:text-white'}`}
+                                >
+                                    العمل والأداء ({evaluations.filter(e => e.type === 'work').length})
+                                </button>
+                            </div>
+
+                            {/* Staff filter */}
+                            <select
+                                value={filterStaff}
+                                onChange={(e) => setFilterStaff(e.target.value)}
+                                className="bg-slate-800 border border-slate-700 text-white rounded-xl px-3 py-2 text-xs font-bold outline-none"
+                            >
+                                <option value="all">كافة كوادر الشعبة ({staffList.length})</option>
+                                {staffList.map(st => (
+                                    <option key={st.id} value={st.name}>{st.name}</option>
+                                ))}
+                            </select>
+                        </div>
+
+                        {/* Search input */}
+                        <div className="relative w-full md:w-72">
+                            <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
+                            <input
+                                type="text"
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                placeholder="بحث باسم الموظف أو الفترة..."
+                                className="w-full bg-slate-800 border border-slate-700 rounded-xl pr-9 pl-4 py-2 text-xs text-white placeholder-slate-500 font-bold focus:border-amber-500 outline-none"
+                            />
+                        </div>
+                    </div>
+
+                    {/* Records Table */}
+                    {loading ? (
+                        <div className="p-12 text-center text-slate-400 font-bold flex flex-col items-center justify-center gap-3">
+                            <div className="animate-spin rounded-full h-8 w-8 border-2 border-amber-500 border-t-transparent"></div>
+                            <span>جاري تحميل سجلات التقييم...</span>
+                        </div>
+                    ) : filteredEvaluations.length === 0 ? (
+                        <div className="p-12 rounded-3xl border border-slate-800 bg-slate-900/60 text-center space-y-4">
+                            <div className="w-16 h-16 rounded-2xl bg-amber-500/10 text-amber-400 flex items-center justify-center mx-auto border border-amber-500/20">
+                                <Award className="w-8 h-8" />
+                            </div>
+                            <h3 className="text-lg font-black text-white">لا توجد تقييمات محفوظة تطابق خيارات البحث</h3>
+                            <p className="text-sm font-semibold text-slate-400 max-w-md mx-auto">
+                                يمكنك البدء بإضافة تقييم حافز شهري أو تقييم عمل لأي موظف في {departmentName} عبر الأزرار في الأعلى.
+                            </p>
+                        </div>
+                    ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                            {filteredEvaluations.map((ev) => {
+                                const isIncentive = ev.type === 'incentive';
+                                return (
+                                    <div 
+                                        key={ev.id}
+                                        className="rounded-2xl p-5 border bg-slate-900/80 border-slate-800 hover:border-slate-700 transition-all flex flex-col justify-between shadow-lg relative overflow-hidden group"
+                                    >
+                                        <div className="space-y-4">
+                                            {/* Badge and Date */}
+                                            <div className="flex items-center justify-between">
+                                                <span className={`px-2.5 py-1 rounded-lg text-xs font-black border flex items-center gap-1.5 ${
+                                                    isIncentive 
+                                                    ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400' 
+                                                    : 'bg-cyan-500/15 border-cyan-500/30 text-cyan-400'
+                                                }`}>
+                                                    {isIncentive ? <Sparkles className="w-3.5 h-3.5" /> : <Star className="w-3.5 h-3.5" />}
+                                                    {isIncentive ? 'تقييم حافز' : 'تقييم عمل'}
+                                                </span>
+                                                <span className="text-xs font-bold text-slate-500">{ev.dateFormatted || ev.period}</span>
+                                            </div>
+
+                                            {/* Staff info */}
+                                            <div>
+                                                <div className="flex items-center gap-2">
+                                                    <div className="w-8 h-8 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-300 font-black text-xs">
+                                                        <User className="w-4 h-4 text-amber-400" />
+                                                    </div>
+                                                    <div>
+                                                        <h4 className="text-base font-black text-white group-hover:text-amber-400 transition-colors">
+                                                            {ev.staffName}
+                                                        </h4>
+                                                        <p className="text-xs text-slate-400 font-bold">{ev.period}</p>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            {/* Score Result */}
+                                            <div className="p-3.5 rounded-xl bg-slate-800/60 border border-slate-700/60 flex items-center justify-between">
+                                                <div>
+                                                    <span className="text-[11px] font-bold text-slate-400 block">الدرجة الممنوحة:</span>
+                                                    <div className="flex items-baseline gap-1">
+                                                        <span className="text-2xl font-black text-white">{ev.totalScore}</span>
+                                                        <span className="text-xs font-bold text-slate-400">/ 100</span>
+                                                    </div>
+                                                </div>
+                                                <div className="text-left">
+                                                    <span className="text-[11px] font-bold text-slate-400 block">النتيجة:</span>
+                                                    {isIncentive ? (
+                                                        <span className={`px-2 py-0.5 rounded text-xs font-black border ${getIncentiveStatusBadge(ev.incentiveStatus, ev.totalScore).color}`}>
+                                                            {getIncentiveStatusBadge(ev.incentiveStatus, ev.totalScore).text}
+                                                        </span>
+                                                    ) : (
+                                                        <span className={`px-2 py-0.5 rounded text-xs font-black border ${getWorkGrade(ev.totalScore).color}`}>
+                                                            {ev.grade || getWorkGrade(ev.totalScore).grade}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            {/* Notes / Evaluator */}
+                                            {ev.notes && (
+                                                <p className="text-xs text-slate-300 line-clamp-2 bg-slate-800/30 p-2.5 rounded-lg border border-slate-800">
+                                                    &ldquo;{ev.notes}&rdquo;
+                                                </p>
+                                            )}
+
+                                            <div className="text-xs text-slate-400 font-bold flex items-center justify-between border-t border-slate-800/80 pt-2">
+                                                <span>المقيّم: {ev.evaluatorName || currentHeadInfo.head}</span>
+                                                <span className="text-slate-500">({ev.evaluatorRole || 'مسؤول الشعبة'})</span>
+                                            </div>
+                                        </div>
+
+                                        {/* Actions */}
+                                        <div className="flex items-center justify-between gap-2 mt-4 pt-3 border-t border-slate-800">
+                                            <button
+                                                onClick={() => triggerPrint(ev)}
+                                                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-colors"
+                                            >
+                                                <Printer className="w-3.5 h-3.5 text-amber-400" />
+                                                طباعة الاستمارة
+                                            </button>
+
+                                            <button
+                                                onClick={() => handleDelete(ev.id, ev.staffName)}
+                                                className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                                                title="حذف التقييم"
+                                            >
+                                                <Trash2 className="w-4 h-4" />
+                                            </button>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
+            )}
+
+            {/* Official Print Modal / Printable View */}
+            {selectedEval && (
+                <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 print:p-0 print:bg-white print:static">
+                    <div className="bg-white text-slate-900 rounded-3xl max-w-2xl w-full p-8 shadow-2xl space-y-6 print:shadow-none print:p-4 print:max-w-none print:w-full">
+                        {/* Header Official Letterhead */}
+                        <div className="flex items-center justify-between border-b-2 border-slate-900 pb-4">
+                            <div className="text-right">
+                                <h4 className="text-sm font-black text-slate-900">جمهورية العراق</h4>
+                                <h4 className="text-sm font-black text-slate-900">وزارة النفط - شركة توزيع المنتجات النفطية</h4>
+                                <h4 className="text-xs font-bold text-slate-700">قسم التنسيق والمتابعة المركزي</h4>
+                                <h4 className="text-xs font-black text-slate-900 mt-1">{departmentName}</h4>
+                            </div>
+                            <div className="w-16 h-16 rounded-full border-2 border-slate-900 flex items-center justify-center font-black text-xs text-center p-1">
+                                شعار الشركة
+                            </div>
+                            <div className="text-left text-xs font-bold text-slate-700">
+                                <div>التاريخ: {selectedEval.dateFormatted || new Date().toLocaleDateString('ar-IQ')}</div>
+                                <div>الاستمارة: {selectedEval.type === 'incentive' ? 'حافز شهري' : 'أداء مهني'}</div>
+                            </div>
+                        </div>
+
+                        {/* Title */}
+                        <div className="text-center space-y-1">
+                            <h3 className="text-xl font-black underline decoration-2 underline-offset-4">
+                                {selectedEval.type === 'incentive' ? 'استمارة تقييم الحافز الشهري' : 'استمارة تقييم الأداء والعمل الدوري'}
+                            </h3>
+                            <p className="text-xs font-bold text-slate-600">الفترة: {selectedEval.period}</p>
+                        </div>
+
+                        {/* Employee details */}
+                        <div className="bg-slate-100 p-4 rounded-xl border border-slate-300 grid grid-cols-2 gap-4 text-sm font-bold">
+                            <div>اسم الموظف: <span className="font-black text-slate-900">{selectedEval.staffName}</span></div>
+                            <div>الشعبة التابع لها: <span className="font-black text-slate-900">{departmentName}</span></div>
+                            <div>المقيّم: <span className="font-black text-slate-900">{selectedEval.evaluatorName || currentHeadInfo.head}</span></div>
+                            <div>الصفة: <span className="font-black text-slate-900">{selectedEval.evaluatorRole || 'مسؤول الشعبة'}</span></div>
+                        </div>
+
+                        {/* Detailed Scores */}
+                        <div className="space-y-2">
+                            <h4 className="font-black text-sm border-b pb-1">تفاصيل الدرجات الممنوحة:</h4>
+                            {selectedEval.type === 'incentive' ? (
+                                <table className="w-full text-xs text-right border-collapse border border-slate-300">
+                                    <thead>
+                                        <tr className="bg-slate-200">
+                                            <th className="border border-slate-300 p-2">المعيار</th>
+                                            <th className="border border-slate-300 p-2 w-28 text-center">الدرجة القصوى</th>
+                                            <th className="border border-slate-300 p-2 w-28 text-center">الدرجة الممنوحة</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr>
+                                            <td className="border border-slate-300 p-2 font-bold">1. الالتزام بالدوام الرسمي والانضباط</td>
+                                            <td className="border border-slate-300 p-2 text-center">25</td>
+                                            <td className="border border-slate-300 p-2 text-center font-black">{selectedEval.scores?.attendance || 25}</td>
+                                        </tr>
+                                        <tr>
+                                            <td className="border border-slate-300 p-2 font-bold">2. سرعة وجودة إنجاز المعاملات والبريد</td>
+                                            <td className="border border-slate-300 p-2 text-center">25</td>
+                                            <td className="border border-slate-300 p-2 text-center font-black">{selectedEval.scores?.completion || 25}</td>
+                                        </tr>
+                                        <tr>
+                                            <td className="border border-slate-300 p-2 font-bold">3. التعاون وروح الفريق والجهد الإضافي</td>
+                                            <td className="border border-slate-300 p-2 text-center">25</td>
+                                            <td className="border border-slate-300 p-2 text-center font-black">{selectedEval.scores?.cooperation || 25}</td>
+                                        </tr>
+                                        <tr>
+                                            <td className="border border-slate-300 p-2 font-bold">4. الالتزام بالتعليمات والسرية المهنية</td>
+                                            <td className="border border-slate-300 p-2 text-center">25</td>
+                                            <td className="border border-slate-300 p-2 text-center font-black">{selectedEval.scores?.discipline || 25}</td>
+                                        </tr>
+                                        <tr className="bg-slate-100 font-black">
+                                            <td className="border border-slate-300 p-2">المجموع الكلي</td>
+                                            <td className="border border-slate-300 p-2 text-center">100</td>
+                                            <td className="border border-slate-300 p-2 text-center text-sm">{selectedEval.totalScore}</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            ) : (
+                                <table className="w-full text-xs text-right border-collapse border border-slate-300">
+                                    <thead>
+                                        <tr className="bg-slate-200">
+                                            <th className="border border-slate-300 p-2">المعيار المهني</th>
+                                            <th className="border border-slate-300 p-2 w-28 text-center">الدرجة القصوى</th>
+                                            <th className="border border-slate-300 p-2 w-28 text-center">الدرجة الممنوحة</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr>
+                                            <td className="border border-slate-300 p-2 font-bold">1. الكفاءة الفنية وإعداد المواقف والتقارير</td>
+                                            <td className="border border-slate-300 p-2 text-center">25</td>
+                                            <td className="border border-slate-300 p-2 text-center font-black">{selectedEval.scores?.technicalQuality || 25}</td>
+                                        </tr>
+                                        <tr>
+                                            <td className="border border-slate-300 p-2 font-bold">2. الالتزام الوظيفي والبصمة والسلوك المهني</td>
+                                            <td className="border border-slate-300 p-2 text-center">25</td>
+                                            <td className="border border-slate-300 p-2 text-center font-black">{selectedEval.scores?.attendanceDiscipline || 25}</td>
+                                        </tr>
+                                        <tr>
+                                            <td className="border border-slate-300 p-2 font-bold">3. المبادرة وتحمل المسؤولية وحل المشكلات</td>
+                                            <td className="border border-slate-300 p-2 text-center">25</td>
+                                            <td className="border border-slate-300 p-2 text-center font-black">{selectedEval.scores?.initiative || 25}</td>
+                                        </tr>
+                                        <tr>
+                                            <td className="border border-slate-300 p-2 font-bold">4. سرعة التجاوب والتطوير الذاتي ومواكبة البرامج</td>
+                                            <td className="border border-slate-300 p-2 text-center">25</td>
+                                            <td className="border border-slate-300 p-2 text-center font-black">{selectedEval.scores?.responsiveness || 25}</td>
+                                        </tr>
+                                        <tr className="bg-slate-100 font-black">
+                                            <td className="border border-slate-300 p-2">المجموع الكلي والتقدير</td>
+                                            <td className="border border-slate-300 p-2 text-center">100</td>
+                                            <td className="border border-slate-300 p-2 text-center text-sm">{selectedEval.totalScore} ({selectedEval.grade})</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            )}
+                        </div>
+
+                        {/* Final Decision / Recommendation */}
+                        <div className="bg-slate-50 p-4 rounded-xl border border-slate-300 space-y-1">
+                            <span className="text-xs font-bold text-slate-500">القرار والتوصية المعتمدة:</span>
+                            <p className="text-sm font-black text-slate-900">
+                                {selectedEval.type === 'incentive' 
+                                    ? getIncentiveStatusBadge(selectedEval.incentiveStatus, selectedEval.totalScore).text
+                                    : (selectedEval.recommendations || 'علاوة وترقية مستحقة')}
+                            </p>
+                            {selectedEval.notes && (
+                                <p className="text-xs text-slate-700 mt-2 font-semibold">ملاحظات: {selectedEval.notes}</p>
+                            )}
+                        </div>
+
+                        {/* Signatures */}
+                        <div className="pt-8 flex justify-between items-center text-center text-xs font-black">
+                            <div>
+                                <p>الموظف المقيَّم</p>
+                                <p className="mt-8 text-slate-600 font-bold">{selectedEval.staffName}</p>
+                            </div>
+                            <div>
+                                <p>مسؤول الشعبة</p>
+                                <p className="mt-8 text-slate-900 font-black">{selectedEval.evaluatorName || currentHeadInfo.head}</p>
+                            </div>
+                            <div>
+                                <p>مدير قسم التنسيق والمتابعة المركزي</p>
+                                <p className="mt-8 text-slate-900 font-black">علي صباح حسن</p>
+                            </div>
+                        </div>
+
+                        {/* Modal Action Buttons */}
+                        <div className="no-print pt-4 border-t flex justify-end gap-3">
+                            <button
+                                onClick={() => setSelectedEval(null)}
+                                className="px-5 py-2 rounded-xl text-slate-600 hover:text-slate-900 font-bold text-sm"
+                            >
+                                إغلاق
+                            </button>
+                            <button
+                                onClick={() => window.print()}
+                                className="px-6 py-2.5 rounded-xl bg-slate-900 text-white font-black text-sm flex items-center gap-2 hover:bg-slate-800"
+                            >
+                                <Printer className="w-4 h-4" />
+                                طباعة الاستمارة الآن
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}

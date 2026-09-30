@@ -4,7 +4,7 @@
 import React, { useState, Suspense, useRef, useEffect } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { Briefcase, Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, ArrowLeft, Sparkles, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Banknote, PieChart, BarChart2, Calendar, Play, Check, UserPlus, DownloadCloud, CheckCircle, Plane, Table2, GraduationCap, Lightbulb } from 'lucide-react';
+import { Briefcase, Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, ArrowLeft, Sparkles, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Banknote, PieChart, BarChart2, Calendar, Play, Check, UserPlus, DownloadCloud, CheckCircle, Plane, Table2, GraduationCap, Lightbulb, Award } from 'lucide-react';
 import { auth, db } from '@/lib/firebase';
 import { signOut, updatePassword, updateProfile } from 'firebase/auth';
 import { doc, onSnapshot, updateDoc, collection, query, orderBy, where, limit } from 'firebase/firestore';
@@ -605,10 +605,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  <>
                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-cyan-700 border-slate-200 dark:text-cyan-400 dark:border-slate-800`}><Layers className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">شعبة المتابعة اللوجستية</h3></div>
                     <NavItem theme={theme} href="/departments/logistics?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية للشعبة" active={currentTab === 'home'} />
+                    <NavItem theme={theme} href="/departments/logistics?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
+                    <NavItem theme={theme} href="/departments/logistics?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
                      {(canView('archive') || canView('logistics_incoming_mail') || canView('logistics_outgoing_mail')) && <NavItem theme={theme} href="/departments/logistics?tab=archive" icon={<Archive className="w-5 h-5 text-emerald-400"/>} label="البريد الوارد والصادر" active={currentTab === 'archive'} />}
                      {canView('logistics_instructions_circulars') && <NavItem theme={theme} href="/departments/logistics?tab=instructions_circulars" icon={<BookOpen className="w-5 h-5 text-blue-400"/>} label="التعليمات والتعاميم" active={currentTab === 'instructions_circulars'} />}
                      {canView('logistics_forms') && <NavItem theme={theme} href="/departments/logistics?tab=forms" icon={<ClipboardList className="w-5 h-5 text-emerald-400"/>} label="ملء المعلومات" active={currentTab === 'forms'} />}
-                     {canView('logistics_stationery') && <NavItem theme={theme} href="/departments/logistics?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات القسم" active={currentTab === 'stationery'} />}
+                     {canView('logistics_stationery') && <NavItem theme={theme} href="/departments/logistics?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الشعبة" active={currentTab === 'stationery'} />}
                     {canView('committees') && (
                           <NavItem theme={theme} href="/departments/logistics?tab=committees" icon={<ShieldCheck className="w-5 h-5"/>} label="وحدة متابعة اللجان التحقيقية" active={currentTab === 'committees'} />
                     )}
@@ -650,6 +652,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  <>
                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 ${divisionConfig.color}`}><MapPin className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">{divisionConfig.title}</h3></div>
                     <NavItem theme={theme} href={`${divisionConfig.path}?tab=home`} icon={<Home className="w-5 h-5"/>} label="الرئيسية للشعبة" active={currentTab === 'home'} />
+                    <NavItem theme={theme} href={`${divisionConfig.path}?tab=staff_mail`} icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
+                    <NavItem theme={theme} href={`${divisionConfig.path}?tab=staff_evaluations`} icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
                      {canView(`${divisionConfig.permission.replace('_follow_up', '')}_incoming_mail`) && <NavItem theme={theme} href={`${divisionConfig.path}?tab=incoming_mail`} icon={<Mail className="w-5 h-5 text-rose-400"/>} label="البريد الوارد" active={currentTab === 'incoming_mail'} />}
                      {canView(`${divisionConfig.permission.replace('_follow_up', '')}_outgoing_mail`) && <NavItem theme={theme} href={`${divisionConfig.path}?tab=outgoing_mail`} icon={<Send className="w-5 h-5 text-sky-400"/>} label="البريد الصادر" active={currentTab === 'outgoing_mail'} />}
                      {canView(`${divisionConfig.permission.replace('_follow_up', '')}_archive`) && <NavItem theme={theme} href={`${divisionConfig.path}?tab=archive`} icon={<Archive className="w-5 h-5 text-emerald-400"/>} label="إدارة الأرشفة" active={currentTab === 'archive'} />}
@@ -672,7 +676,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
                      {canView(`${divisionConfig.permission.replace('_follow_up', '')}_instructions_circulars`) && <NavItem theme={theme} href={`${divisionConfig.path}?tab=instructions_circulars`} icon={<BookOpen className="w-5 h-5 text-blue-400"/>} label="التعليمات والتعاميم" active={currentTab === 'instructions_circulars'} />}
                      {canView(`${divisionConfig.permission.replace('_follow_up', '')}_forms`) && <NavItem theme={theme} href={`${divisionConfig.path}?tab=forms`} icon={<ClipboardList className="w-5 h-5 text-emerald-400"/>} label="ملء المعلومات" active={currentTab === 'forms'} />}
-                     {canView(`${divisionConfig.permission.replace('_follow_up', '')}_stationery`) && <NavItem theme={theme} href={`${divisionConfig.path}?tab=stationery`} icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات القسم" active={currentTab === 'stationery'} />}
+                     {canView(`${divisionConfig.permission.replace('_follow_up', '')}_stationery`) && <NavItem theme={theme} href={`${divisionConfig.path}?tab=stationery`} icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الشعبة" active={currentTab === 'stationery'} />}
                      {divisionConfig.path === '/departments/central' && canView('admin_inquiries') && (
                         <NavItem theme={theme} href="/departments/central?tab=inquiries" icon={<Search className="w-5 h-5 text-indigo-400"/>} label="متابعة الاستعلامات" active={currentTab === 'inquiries'} />
                      )}
@@ -757,10 +761,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  <>
                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-yellow-700 border-slate-200 dark:text-yellow-400 dark:border-slate-800`}><TrendingUp className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">وحدة الجودة وتقييم الأداء المؤسسي</h3></div>
                     <NavItem theme={theme} href="/departments/performance?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home'} />
+                    <NavItem theme={theme} href="/departments/performance?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد كوادر الوحدة المحال" active={currentTab === 'staff_mail'} />
+                    <NavItem theme={theme} href="/departments/performance?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم كوادر الوحدة" active={currentTab === 'staff_evaluations'} />
                     {(canView('performance_archive') || canView('performance_incoming_mail') || canView('performance_outgoing_mail')) && <NavItem theme={theme} href="/departments/performance?tab=archive" icon={<Archive className="w-5 h-5 text-emerald-400"/>} label="البريد الوارد والصادر" active={currentTab === 'archive'} />}
                     {canView('performance_instructions_circulars') && <NavItem theme={theme} href="/departments/performance?tab=instructions_circulars" icon={<BookOpen className="w-5 h-5 text-blue-400"/>} label="التعليمات والتعاميم" active={currentTab === 'instructions_circulars'} />}
                     {canView('performance_forms') && <NavItem theme={theme} href="/departments/performance?tab=forms" icon={<ClipboardList className="w-5 h-5 text-emerald-400"/>} label="ملء المعلومات" active={currentTab === 'forms'} />}
-                    {canView('performance_stationery') && <NavItem theme={theme} href="/departments/performance?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات القسم" active={currentTab === 'stationery'} />}
+                    {canView('performance_stationery') && <NavItem theme={theme} href="/departments/performance?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الوحدة" active={currentTab === 'stationery'} />}
                     {canView('performance_employees') && <NavItem theme={theme} href="/departments/performance?tab=employees" icon={<Users className="w-5 h-5"/>} label="إدارة الموظفين" active={currentTab === 'employees'} />}
                     {canView('performance_committees') && <NavItem theme={theme} href="/departments/performance?tab=committees" icon={<Users className="w-5 h-5 text-teal-400"/>} label="الموقف الشهري للجان" active={currentTab === 'committees'} />}
                      {canView('performance_courses') && <NavItem theme={theme} href="/departments/performance?tab=courses" icon={<GraduationCap className="w-5 h-5 text-indigo-400"/>} label="الدورات" active={currentTab === 'courses'} />}
@@ -775,6 +781,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  <>
                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-purple-700 border-slate-200 dark:text-purple-400 dark:border-slate-800`}><FileSignature className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">شعبة متابعة النقل الأهلي</h3></div>
                     <NavItem theme={theme} href="/departments/private-transport?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home'} />
+                    <NavItem theme={theme} href="/departments/private-transport?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
+                    <NavItem theme={theme} href="/departments/private-transport?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
                     {canView('private_transport_incoming_mail') && <NavItem theme={theme} href="/departments/private-transport?tab=incoming_mail" icon={<Mail className="w-5 h-5 text-rose-400"/>} label="البريد الوارد" active={currentTab === 'incoming_mail'} />}
                     {canView('private_transport_outgoing_mail') && <NavItem theme={theme} href="/departments/private-transport?tab=outgoing_mail" icon={<Send className="w-5 h-5 text-sky-400"/>} label="البريد الصادر" active={currentTab === 'outgoing_mail'} />}
                     {canView('private_transport_archive') && <NavItem theme={theme} href="/departments/private-transport?tab=archive" icon={<Archive className="w-5 h-5 text-emerald-400"/>} label="إدارة الأرشفة" active={currentTab === 'archive'} />}
@@ -785,7 +793,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     {canView('private_transport_tanker_reports') && <NavItem theme={theme} href='/departments/private-transport?tab=tanker_reports' icon={<AlertTriangle className="w-5 h-5"/>} label="تقارير الحوادث والمعوقات" active={currentTab === 'tanker_reports'} />}
                     {canView('private_transport_instructions_circulars') && <NavItem theme={theme} href="/departments/private-transport?tab=instructions_circulars" icon={<BookOpen className="w-5 h-5 text-blue-400"/>} label="التعليمات والتعاميم" active={currentTab === 'instructions_circulars'} />}
                     {canView('private_transport_forms') && <NavItem theme={theme} href="/departments/private-transport?tab=forms" icon={<ClipboardList className="w-5 h-5 text-emerald-400"/>} label="ملء المعلومات" active={currentTab === 'forms'} />}
-                    {canView('private_transport_stationery') && <NavItem theme={theme} href="/departments/private-transport?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات القسم" active={currentTab === 'stationery'} />}
+                    {canView('private_transport_stationery') && <NavItem theme={theme} href="/departments/private-transport?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الشعبة" active={currentTab === 'stationery'} />}
                  </>
               )}
 
@@ -802,6 +810,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  <>
                      <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-slate-600 border-slate-200 dark:text-slate-400 dark:border-slate-800`}><Cpu className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">شعبة الإدارة والحاسبة</h3></div>
                      <NavItem theme={theme} href="/departments/admin?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home'} />
+                      <NavItem theme={theme} href="/departments/admin?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
+                      <NavItem theme={theme} href="/departments/admin?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
                      {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('admin_services') || canView('admin_stationery')) && (
                         <>
                            {(['department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || canView('admin_stationery')) && <NavItem theme={theme} href="/departments/admin?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات القسم" active={currentTab === 'stationery'} />}
@@ -846,6 +856,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  <>
                      <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-rose-700 border-slate-200 dark:text-rose-400 dark:border-slate-800`}><Truck className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">شعبة متابعة الحوضيات</h3></div>
                      <NavItem theme={theme} href="/departments/tankers?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home'} />
+                      <NavItem theme={theme} href="/departments/tankers?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
+                      <NavItem theme={theme} href="/departments/tankers?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
                      {canView('tankers_incoming_mail') && <NavItem theme={theme} href="/departments/tankers?tab=incoming_mail" icon={<Mail className="w-5 h-5 text-rose-400"/>} label="البريد الوارد" active={currentTab === 'incoming_mail'} />}
                      {canView('tankers_outgoing_mail') && <NavItem theme={theme} href="/departments/tankers?tab=outgoing_mail" icon={<Send className="w-5 h-5 text-sky-400"/>} label="البريد الصادر" active={currentTab === 'outgoing_mail'} />}
                      {canView('u_tankers_archive') && <NavItem theme={theme} href="/departments/tankers?tab=archive" icon={<Archive className="w-5 h-5 text-slate-400"/>} label="إدارة الأرشفة" active={currentTab === 'archive'} />}
@@ -858,7 +870,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                      {canView('tankers_corrections') && <NavItem theme={theme} href="/departments/tankers?tab=corrections" icon={<AlertTriangle className="w-5 h-5 text-amber-400"/>} label="طلبات التصحيح" active={currentTab === 'corrections'} />}
                      {canView('tankers_instructions_circulars') && <NavItem theme={theme} href="/departments/tankers?tab=instructions_circulars" icon={<BookOpen className="w-5 h-5 text-blue-400"/>} label="التعليمات والتعاميم" active={currentTab === 'instructions_circulars'} />}
                      {canView('tankers_forms') && <NavItem theme={theme} href="/departments/tankers?tab=forms" icon={<ClipboardList className="w-5 h-5 text-emerald-400"/>} label="ملء المعلومات" active={currentTab === 'forms'} />}
-                     {canView('tankers_stationery') && <NavItem theme={theme} href="/departments/tankers?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات القسم" active={currentTab === 'stationery'} />}
+                     {canView('tankers_stationery') && <NavItem theme={theme} href="/departments/tankers?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الشعبة" active={currentTab === 'stationery'} />}
                  </>
               )}
 

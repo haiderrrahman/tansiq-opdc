@@ -1,12 +1,15 @@
 "use client";
-import { Briefcase, Send, Mail, PenTool, ClipboardList, BookOpen, Truck, MessageSquare, AlertTriangle, Monitor, Clock, MapPin, FileSignature, Plus, X, Archive, Users, GraduationCap, TrendingUp, CheckCircle, Plane, Calendar, Lightbulb } from 'lucide-react';
-
+import { 
+  Briefcase, Send, Mail, PenTool, ClipboardList, BookOpen, Truck, 
+  MessageSquare, AlertTriangle, Monitor, Clock, MapPin, FileSignature, 
+  Plus, X, Archive, Users, GraduationCap, TrendingUp, CheckCircle, 
+  Plane, Calendar, Lightbulb, Award 
+} from 'lucide-react';
 
 import React, { useState, useEffect, Suspense, useRef } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
-
 
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, addDoc, serverTimestamp, query, orderBy } from 'firebase/firestore';
@@ -15,9 +18,9 @@ import { AnimatePresence } from 'motion/react';
 import Link from 'next/link';
 import BranchMailSystem from '@/components/BranchMailSystem';
 import BroadcastsComponent from '@/components/BroadcastsComponent';
-import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
-import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
-import EmployeeProfileTabs from '@/components/EmployeeProfileTabs';
+import { globalShowAlert } from '@/components/UIProvider';
+import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
+import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
 
 const formatDateSafe = (date: any) => { if (!date) return '-'; const d = date.toDate ? date.toDate() : new Date(date); return isNaN(d.getTime()) ? '-' : d.toLocaleString('ar-IQ'); };
 
@@ -25,7 +28,7 @@ function TankersContent() {
   const { user, profile, loading } = useAuth() as any;
   const router = useRouter();
   const searchParams = useSearchParams();
-  const activeTab = searchParams.get('tab') || 'home'; // تم تغيير التبويب الافتراضي إلى home
+  const activeTab = searchParams.get('tab') || 'home';
   const theme = 'rose';
 
   const dbUser = profile || user || {};
@@ -48,23 +51,25 @@ function TankersContent() {
   useEffect(() => {
     if (!user) return;
     try {
-        const qMsg = query(collection(db, 'tankers_chat'), orderBy('timestamp', 'asc'));
-        const unsub1 = onSnapshot(qMsg, (s) => setMessages(s.docs.map(d => ({ id: d.id, ...d.data() }))), (error) => console.error("Chat error:", error));
-        
-        const qReq = query(collection(db, 'tankers_requests'), orderBy('timestamp', 'desc'));
-        const unsub2 = onSnapshot(qReq, (s) => setRequests(s.docs.map(d => ({ id: d.id, ...d.data() }))), (error) => console.error("Req error:", error));
-        
-        return () => { unsub1(); unsub2(); };
-    } catch (e) {
-        console.error("Firestore init error", e);
-    }
+        const q = query(collection(db, 'tankers_chat'), orderBy('timestamp', 'asc'));
+        const unsub = onSnapshot(q, (snapshot) => {
+            setMessages(snapshot.docs.map(doc => doc.data()));
+            setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
+        });
+        return () => unsub();
+    } catch(e) {}
   }, [user]);
 
   useEffect(() => {
-    if (activeTab === 'chat') {
-        messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-    }
-  }, [messages, activeTab]);
+    if (!user) return;
+    try {
+        const q = query(collection(db, 'tankers_requests'), orderBy('timestamp', 'desc'));
+        const unsub = onSnapshot(q, (snapshot) => {
+            setRequests(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+        });
+        return () => unsub();
+    } catch(e) {}
+  }, [user]);
 
   const handleSendMessage = async (e: React.FormEvent) => {
       e.preventDefault();
@@ -104,8 +109,22 @@ function TankersContent() {
         
         <div className="flex items-center gap-4 mb-8 relative z-10">
            <div className="h-14 w-14 rounded-2xl bg-white/80 dark:bg-[#0a0f1c]/80 backdrop-blur-md border border-slate-300/60 dark:border-slate-600/60 flex items-center justify-center shadow-xl"><Truck className="w-7 h-7 text-rose-400 drop-shadow-[0_0_10px_rgba(244,63,94,0.5)]" /></div>
-           <div><h2 className="text-2xl sm:text-3xl font-black text-slate-800 dark:text-white tracking-tight drop-shadow-md">شعبة متابعة الحوضيات</h2><p className="text-sm font-bold text-rose-400 mt-1">إدارة الدخول، طلبات الواجهة، وتصحيح المواقع والمستندات</p></div>
+           <div><h2 className="text-2xl sm:text-3xl font-black text-slate-800 dark:text-white tracking-tight drop-shadow-md">شعبة متابعة الحوضيات</h2><p className="text-sm font-bold text-rose-400 mt-1">إدارة الدخول، طلبات الواجهة، وتصحيح المواقع والرقابة على كوادر الشعبة</p></div>
         </div>
+
+        {/* بريد موظفي الشعبة المحال */}
+        {activeTab === 'staff_mail' && (
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+                <DivisionStaffForwardedMailTab departmentName="شعبة متابعة الحوضيات" />
+            </div>
+        )}
+
+        {/* تقييم موظفي الشعبة */}
+        {activeTab === 'staff_evaluations' && (
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+                <DivisionStaffEvaluationTab departmentName="شعبة متابعة الحوضيات" />
+            </div>
+        )}
 
         {['home', 'tankers_system_folder', 'chat', 'corrections'].includes(activeTab) && (
             <div className="bg-slate-50/60 dark:bg-slate-800/60 backdrop-blur-2xl rounded-[2.5rem] border border-slate-300/60 dark:border-slate-600/60 p-6 sm:p-10 shadow-[0_8px_30px_rgb(0,0,0,0.4)] min-h-[60vh] relative z-10 flex flex-col">
@@ -124,8 +143,12 @@ function TankersContent() {
                       </div>
                   </div>
                   <div>
-                      <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700 mt-8">ملف الموظف</h3>
+                      <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700 mt-8">إدارة وأعمال الشعبة</h3>
                       <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-3 sm:gap-6 justify-center">
+                     
+                     <HomeCard id="staff_mail" title="بريد موظفي الشعبة المحال" desc="متابعة لحظية لقراءة وإنجاز كتب أفراد الشعبة" icon={<Mail className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} bg="bg-amber-500/20" borderC="border-amber-500/50" />
+                     <HomeCard id="staff_evaluations" title="تقييم موظفي الشعبة" desc="استمارة تقييم الحافز وتقييم الأداء والعمل الدوري" icon={<Award className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>} bg="bg-yellow-500/20" borderC="border-yellow-500/50" />
+
                      {/* المجلد الرئيسي لنظام الحوضيات */}
                      {(canViewTab('tankers_chat') || canViewTab('tankers_corrections')) && (
                         <HomeCard id="tankers_system_folder" title="نظام متابعة الحوضيات" desc="المشرفين، الطلبات، ورابط النظام" icon={<Truck className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
@@ -133,19 +156,9 @@ function TankersContent() {
 
                      {canViewTab('tankers_incoming_mail') && <HomeCard id="incoming_mail" title="البريد الوارد" desc="البريد المحول للشعبة" icon={<Mail className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />}
                      {canViewTab('tankers_outgoing_mail') && <HomeCard id="outgoing_mail" title="البريد الصادر" desc="إنشاء بريد صادر جديد" icon={<Send className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-sky-400"/>} bg="bg-sky-500/20" borderC="border-sky-500/50" />}
-                     {canViewTab('tankers_stationery') && <HomeCard id="stationery" title="احتياجات القسم" desc="قرطاسية وأثاث وحاسبات" icon={<PenTool className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-purple-400"/>} bg="bg-purple-500/20" borderC="border-purple-500/50" />}
+                     {canViewTab('tankers_stationery') && <HomeCard id="stationery" title="احتياجات الشعبة" desc="قرطاسية وأثاث وحاسبات وتجهيزات" icon={<PenTool className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-purple-400"/>} bg="bg-purple-500/20" borderC="border-purple-500/50" />}
                      {canViewTab('tankers_forms') && <HomeCard id="forms" title="ملء المعلومات" desc="استمارات ونماذج الشعبة" icon={<ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />}
                      {canViewTab('tankers_instructions_circulars') && <HomeCard id="instructions_circulars" title="التعليمات والتعاميم" desc="استعراض التعليمات الإدارية" icon={<BookOpen className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />}
-                     
-                     <HomeCard id="attendance" title="حضور الموظفين" desc="" icon={<CheckCircle className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />
-                     <HomeCard id="missions" title="الايفادات" desc="" icon={<Plane className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-cyan-400"/>} bg="bg-cyan-500/20" borderC="border-cyan-500/50" />
-                     <HomeCard id="leaves" title="الاجازات" desc="" icon={<Calendar className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
-                     <HomeCard id="time_offs" title="الزمنيات" desc="" icon={<Clock className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-lime-400"/>} bg="bg-lime-500/20" borderC="border-lime-500/50" />
-                     <HomeCard id="overtime" title="الساعات الاضافية" desc="" icon={<Clock className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-orange-400"/>} bg="bg-orange-500/20" borderC="border-orange-500/50" />
-                     <HomeCard id="work_duties" title="واجبات العمل" desc="" icon={<Briefcase className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />
-                     <HomeCard id="absences" title="الغيابات" desc="" icon={<X className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-red-400"/>} bg="bg-red-500/20" borderC="border-red-500/50" />
-                     <HomeCard id="sick_leaves" title="المرضيات" desc="" icon={<Plus className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-pink-400"/>} bg="bg-pink-500/20" borderC="border-pink-500/50" />
-                     <HomeCard id="suggestions" title="اقتراحات الموظف" desc="" icon={<Lightbulb className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-yellow-400"/>} bg="bg-yellow-500/20" borderC="border-yellow-500/50" />
                   </div>
                   </div>
                </div>
@@ -158,7 +171,6 @@ function TankersContent() {
                      <button onClick={() => router.push('?tab=home')} className="px-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition font-bold text-sm border border-slate-300 dark:border-slate-600">عودة للصفحة الرئيسية</button>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-3 sm:gap-6 justify-center">
-                     {/* بطاقة رابط النظام الخارجي */}
                      <a href="https://tankers.e-iraq.net/" target="_blank" rel="noopener noreferrer" className="group relative bg-rose-500/20 backdrop-blur-xl p-5 sm:p-6 rounded-[2rem] border border-rose-500/50 shadow-[0_8px_30px_rgb(0,0,0,0.2)] transition-all duration-300 hover:-translate-y-2 hover:shadow-[0_15px_40px_rgba(244,63,94,0.25)] overflow-hidden text-center flex flex-col items-center">
                         <div className="absolute top-0 right-0 w-32 h-32 opacity-0 group-hover:opacity-30 rounded-full blur-3xl transition-opacity duration-500 -translate-y-1/2 translate-x-1/2 bg-white dark:bg-slate-900">
                         </div>
@@ -173,10 +185,7 @@ function TankersContent() {
                         </div>
                      </a>
 
-                     {/* بطاقة الدردشة */}
                      {canViewTab('tankers_chat') && <HomeCard id="chat" title="مجموعة المشرفين" icon={<MessageSquare className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-fuchsia-400"/>} bg="bg-fuchsia-500/20" borderC="border-fuchsia-500/50" badge="نشط الآن" badgeColor="fuchsia" />}
-                     
-                     {/* بطاقة التصحيحات */}
                      {canViewTab('tankers_corrections') && <HomeCard id="corrections" title="طلبات تصحيح المواقع" icon={<AlertTriangle className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-amber-400"/>} bg="bg-amber-500/20" borderC="border-amber-500/50" badge="نماذج تفاعلية" badgeColor="amber" />}
                   </div>
                </div>
@@ -208,25 +217,26 @@ function TankersContent() {
                                  <div key={i} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
                                      <div className={`max-w-[75%] rounded-2xl p-4 shadow-md ${isMe ? 'bg-rose-600 text-white rounded-br-sm' : 'bg-slate-700/80 text-slate-100 rounded-bl-sm'}`}>
                                          {!isMe && (
-                                            <div className="flex items-center gap-2 mb-1">
-                                               <p className="text-[10px] font-black text-rose-300">{msg.senderName}</p>
-                                               {msg.isAdmin && <span className="text-[8px] bg-rose-500/20 text-rose-200 px-1.5 py-0.5 rounded border border-rose-500/30">أدمن</span>}
-                                               {msg.isGuest && msg.phone && <span className="text-[8px] bg-slate-500/30 text-slate-300 px-1.5 py-0.5 rounded border border-slate-500/50">{msg.phone}</span>}
+                                            <div className="flex items-center gap-2 mb-1 border-b border-white/10 pb-1">
+                                               <span className="text-[10px] font-black text-rose-400">{msg.senderName}</span>
+                                               {msg.isAdmin && <span className="text-[9px] bg-rose-500/30 text-rose-300 px-1.5 py-0.5 rounded border border-rose-500/40">مسؤول</span>}
                                             </div>
                                          )}
-                                         <p className="text-sm font-bold leading-relaxed">{msg.text}</p>
-                                         <p className={`text-[9px] mt-2 text-right ${isMe ? 'text-rose-200' : 'text-slate-400'}`}>{formatDateSafe(msg.timestamp)}</p>
+                                         <p className="text-sm font-bold whitespace-pre-wrap leading-relaxed">{msg.text}</p>
+                                         <span className="text-[9px] opacity-70 block text-left mt-2 font-mono">{formatDateSafe(msg.timestamp)}</span>
                                      </div>
                                  </div>
-                             )
+                             );
                          })
                      )}
                      <div ref={messagesEndRef} />
                   </div>
 
-                  <form onSubmit={handleSendMessage} className="flex gap-3">
-                     <input type="text" value={newMessage} onChange={(e) => setNewMessage(e.target.value)} placeholder="اكتب رسالتك هنا (مثال: أرجو فتح الواجهة)..." className="flex-1 bg-white/80 dark:bg-[#0a0f1c]/80 border border-slate-300/60 dark:border-slate-600/60 rounded-2xl px-5 text-sm font-bold text-slate-800 dark:text-white focus:border-rose-500 outline-none shadow-inner" />
-                     <button type="submit" disabled={!newMessage.trim()} className="px-6 bg-rose-600 hover:bg-rose-500 text-white rounded-2xl flex items-center justify-center shadow-lg shadow-rose-500/30 transition-all disabled:opacity-50"><Send className="w-5 h-5 rtl:rotate-180" /></button>
+                  <form onSubmit={handleSendMessage} className="flex gap-2">
+                     <input type="text" value={newMessage} onChange={(e) => setNewMessage(e.target.value)} placeholder="اكتب رسالتك للمشرفين هنا..." className="flex-1 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 py-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/50 shadow-inner" />
+                     <button type="submit" className="px-6 py-3 bg-rose-600 hover:bg-rose-500 text-white rounded-2xl font-black text-sm transition shadow-lg shadow-rose-500/30 flex items-center gap-2">
+                        <Send className="w-4 h-4" /> إرسال
+                     </button>
                   </form>
                </div>
             )}
@@ -234,67 +244,69 @@ function TankersContent() {
             {/* تبويب التصحيحات */}
             {activeTab === 'corrections' && canViewTab('tankers_corrections') && (
                <div className="space-y-6 animate-in fade-in duration-300">
-                  <div className="flex justify-between items-center mb-6 pb-4 border-b border-slate-200/50 dark:border-slate-700/50">
-                     <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><AlertTriangle className="w-5 h-5 text-rose-400"/> طلبات تصحيح المواقع والمستندات</h3>
-                     <button onClick={() => setShowReqForm(true)} className="px-5 py-2.5 bg-rose-600 hover:bg-rose-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-rose-500/30"><Plus className="w-4 h-4"/> إرسال طلب تصحيح</button>
+                  <div className="flex justify-between items-center pb-4 border-b border-slate-200/50 dark:border-slate-700/50">
+                     <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><AlertTriangle className="w-5 h-5 text-amber-400"/> طلبات تصحيح المواقع والمسارات</h3>
+                     <button onClick={() => setShowReqForm(true)} className="px-5 py-2.5 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-black transition flex items-center gap-2 shadow-lg shadow-rose-500/30">
+                        <Plus className="w-4 h-4" /> تقديم طلب جديد
+                     </button>
                   </div>
 
-                  <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                      {requests.length === 0 ? (
-                         <div className="col-span-full py-10 text-center text-slate-500 font-bold bg-white/40 dark:bg-[#0a0f1c]/40 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">لا توجد طلبات تصحيح سابقة.</div>
+                         <div className="col-span-full py-12 text-center text-slate-500 font-bold">لا توجد طلبات تصحيح مسجلة حالياً.</div>
                      ) : (
-                         requests.map((req, i) => (
-                            <div key={i} className="bg-white/60 dark:bg-[#0a0f1c]/60 p-5 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-lg relative overflow-hidden group">
-                               <div className={`absolute top-0 right-0 w-1.5 h-full ${req.status === 'pending' ? 'bg-amber-500' : 'bg-emerald-500'}`}></div>
-                               <div className="flex items-center gap-2 mb-3">
-                                  {req.type === 'موقع' ? <MapPin className="w-5 h-5 text-sky-400"/> : <FileSignature className="w-5 h-5 text-purple-400"/>}
-                                  <h4 className="font-black text-slate-800 dark:text-white">تصحيح {req.type}</h4>
-                               </div>
-                               <p className="text-sm text-slate-600 dark:text-slate-300 font-bold mb-4 line-clamp-3 bg-slate-50/50 dark:bg-slate-800/50 p-3 rounded-xl">{req.details}</p>
-                               <div className="flex justify-between items-center text-[10px] font-bold border-t border-slate-200/50 dark:border-slate-700/50 pt-3">
-                                  <span className="text-slate-400 flex items-center gap-1"><Clock className="w-3 h-3"/> {formatDateSafe(req.timestamp)}</span>
-                                  <span className={`px-2 py-1 rounded-md ${req.status === 'pending' ? 'bg-amber-500/10 text-amber-400 border border-amber-500/30' : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30'}`}>{req.status === 'pending' ? 'قيد المراجعة' : 'تم التصحيح'}</span>
-                               </div>
-                            </div>
+                         requests.map((req) => (
+                             <div key={req.id} className="p-5 rounded-2xl bg-white/60 dark:bg-[#0a0f1c]/60 border border-slate-300/60 dark:border-slate-600/60 space-y-3">
+                                 <div className="flex justify-between items-start">
+                                     <span className="px-3 py-1 bg-amber-500/10 text-amber-400 border border-amber-500/30 text-xs font-bold rounded-lg">{req.type}</span>
+                                     <span className="text-[10px] text-slate-400 font-mono">{formatDateSafe(req.timestamp)}</span>
+                                 </div>
+                                 <p className="text-sm font-bold text-slate-700 dark:text-slate-300">{req.details}</p>
+                                 <div className="text-xs text-slate-500 pt-2 border-t border-slate-200 dark:border-slate-700 flex justify-between">
+                                     <span>مقدم الطلب: {req.senderName}</span>
+                                     <span className="text-amber-500 font-black">قيد المعالجة</span>
+                                 </div>
+                             </div>
                          ))
                      )}
                   </div>
                </div>
             )}
 
-        </div>
-        )}
-      </div>
-
-      <AnimatePresence>
-         {showReqForm && (
-            <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95">
-               <div className="bg-slate-50/90 dark:bg-slate-800/90 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-md overflow-hidden border border-slate-300/60 dark:border-slate-600/60">
-                  <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40"><h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2"><AlertTriangle className="w-5 h-5 text-rose-400"/> إرسال طلب تصحيح</h3><button type="button" onClick={() => setShowReqForm(false)} className="text-slate-500 dark:text-slate-400 hover:text-rose-400 p-2 hover:bg-slate-700 rounded-xl transition-all"><X className="w-5 h-5" /></button></div>
-                  <form onSubmit={handleSubmitRequest} className="p-6">
-                     <label className="font-bold text-xs mb-2 block text-slate-400">نوع التصحيح المطلوب</label>
-                     <select name="reqType" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 shadow-inner">
-                        <option value="موقع">تصحيح موقع (GPS)</option>
-                        <option value="مستند">تصحيح مستند / معلومات</option>
-                     </select>
-                     
-                     <label className="font-bold text-xs mb-2 block text-slate-400">التفاصيل والمعلومات الصحيحة</label>
-                     <textarea name="details" required rows={4} placeholder="اكتب تفاصيل الخطأ والمعلومات الصحيحة ليتم تعديلها..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 shadow-inner custom-scrollbar resize-none"></textarea>
-                     
-                     <div className="flex justify-end gap-3 mt-2 pt-4 border-t border-slate-200/50 dark:border-slate-700/50">
-                        <button type="button" onClick={() => setShowReqForm(false)} className="px-5 py-2.5 text-slate-300 font-bold border border-slate-300 dark:border-slate-600 rounded-xl hover:bg-slate-700 transition-all">إلغاء</button>
-                        <button type="submit" className="px-5 py-2.5 bg-rose-600 text-white font-black rounded-xl shadow-lg shadow-rose-500/30 hover:bg-rose-500 transition-all">إرسال الطلب</button>
-                     </div>
-                  </form>
-               </div>
             </div>
-         )}
+        )}
 
-         
-      </AnimatePresence>
+        {/* Modal طلب تصحيح */}
+        <AnimatePresence>
+          {showReqForm && (
+             <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md">
+                <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-300 dark:border-slate-700 p-6 sm:p-8 max-w-lg w-full shadow-2xl relative">
+                   <div className="flex justify-between items-center mb-6 pb-3 border-b border-slate-200 dark:border-slate-800">
+                      <h4 className="text-lg font-black text-slate-800 dark:text-white flex items-center gap-2"><AlertTriangle className="w-5 h-5 text-rose-500"/> تقديم طلب تصحيح مسار أو موقع</h4>
+                      <button onClick={() => setShowReqForm(false)} className="text-slate-400 hover:text-white transition"><X className="w-5 h-5"/></button>
+                   </div>
+                   <form onSubmit={handleSubmitRequest} className="space-y-4">
+                      <label className="font-bold text-xs mb-2 block text-slate-400">نوع الطلب</label>
+                      <select name="reqType" className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 shadow-inner">
+                         <option value="تصحيح إحداثيات محطة">تصحيح إحداثيات محطة</option>
+                         <option value="تصحيح مسار حوضية">تصحيح مسار حوضية</option>
+                         <option value="تعديل معلومات سائق">تعديل معلومات سائق</option>
+                         <option value="أخرى">أخرى</option>
+                      </select>
+                      
+                      <label className="font-bold text-xs mb-2 block text-slate-400">التفاصيل والمعلومات الصحيحة</label>
+                      <textarea name="details" required rows={4} placeholder="اكتب تفاصيل الخطأ والمعلومات الصحيحة ليتم تعديلها..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 shadow-inner custom-scrollbar resize-none"></textarea>
+                      
+                      <div className="flex justify-end gap-3 mt-2 pt-4 border-t border-slate-200/50 dark:border-slate-700/50">
+                         <button type="button" onClick={() => setShowReqForm(false)} className="px-5 py-2.5 text-slate-300 font-bold border border-slate-300 dark:border-slate-600 rounded-xl hover:bg-slate-700 transition-all">إلغاء</button>
+                         <button type="submit" className="px-5 py-2.5 bg-rose-600 text-white font-black rounded-xl shadow-lg shadow-rose-500/30 hover:bg-rose-500 transition-all">إرسال الطلب</button>
+                      </div>
+                   </form>
+                </div>
+             </div>
+          )}
+        </AnimatePresence>
 
-    
-        
         {activeTab === 'incoming_mail' && canViewTab('tankers_incoming_mail') && (
            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
                <BranchMailSystem departmentName="شعبة متابعة الحوضيات" mode="incoming" theme="rose" />
@@ -310,20 +322,7 @@ function TankersContent() {
                <BroadcastsComponent departmentName="شعبة متابعة الحوضيات" activeTab={activeTab} isAdmin={false} />
            </div>
         )}
-        {['suggestions'].includes(activeTab) && (
-            <div className="rounded-[2.5rem] p-6 shadow-xl border bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60 mt-6 animate-in fade-in">
-                <CentralEmployeeRecordManager activeTab={activeTab.replace('_emp', '')} onBack={() => router.push('?tab=home')} />
-            </div>
-        )}
-
-        {['missions', 'leaves', 'time_offs', 'attendance', 'overtime', 'work_duties', 'absences', 'sick_leaves'].includes(activeTab) && (
-            <div className="rounded-[2.5rem] p-6 shadow-xl border bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60 mt-6 animate-in fade-in">
-                <CentralEmployeeRecordManager activeTab={activeTab} onBack={() => router.push('?tab=home')} />
-            </div>
-        )}
-
-        
-        
+      </div>
     </DashboardLayout>
   );
 }

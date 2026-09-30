@@ -11,12 +11,14 @@ import BroadcastsComponent from '@/components/BroadcastsComponent';
 import { db, storage } from '@/lib/firebase';
 import { collection, addDoc, onSnapshot, query, orderBy, deleteDoc, doc, updateDoc, serverTimestamp, where, arrayUnion } from 'firebase/firestore';
 import { ref, uploadBytes, uploadString, getDownloadURL } from 'firebase/storage';
-import { Briefcase, Cpu, BookOpen, Megaphone, PenTool, Mail, ClipboardList, Plus, X, Search, Clock, FileText, Trash2, Send, Eye, Download, CheckCircle, QrCode, MessageSquare, User, Fingerprint, Archive, Radio, Table2, Users, GraduationCap, TrendingUp, Plane, Calendar, Lightbulb } from 'lucide-react';
+import { Briefcase, Cpu, BookOpen, Megaphone, PenTool, Mail, ClipboardList, Plus, X, Search, Clock, FileText, Trash2, Send, Eye, Download, CheckCircle, QrCode, MessageSquare, User, Fingerprint, Archive, Radio, Table2, Users, GraduationCap, TrendingUp, Plane, Calendar, Lightbulb, Award } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import StaffTable from '@/components/StaffTable';
 import EmployeeProfileTabs from '@/components/EmployeeProfileTabs';
 import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
+import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
+import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 
@@ -523,10 +525,14 @@ function AdminContent() {
                       </div>
                   </div>
 
-                  {/* ملف الموظف */}
+                  {/* إدارة وأعمال الشعبة والخدمات المركزية */}
                   <div>
-                      <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700 mt-8">ملف الموظف</h3>
+                      <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700 mt-8">إدارة وأعمال الشعبة والخدمات المركزية</h3>
                       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6 justify-center">
+                         {/* بريد موظفي الشعبة المحال */}
+                         <HomeCard id="staff_mail" title="بريد موظفي الشعبة المحال" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-amber-400"/>} bg="bg-amber-500/20" borderC="border-amber-500/50" />
+                         {/* تقييم موظفي الشعبة */}
+                         <HomeCard id="staff_evaluations" title="تقييم موظفي الشعبة" icon={<Award className="w-10 h-10 sm:w-12 sm:h-12 text-yellow-400"/>} bg="bg-yellow-500/20" borderC="border-yellow-500/50" />
                          {/* الأيقونات المتوزعة مركزياً من شعبة الإدارة */}
                          {(isDeptManager || canView('admin_incoming_mail')) && (
                             <HomeCard id="admin_forwarded_mail" title="البريد المحول للإدارة" icon={<Send className="w-10 h-10 sm:w-12 sm:h-12 text-teal-400"/>} bg="bg-teal-500/20" borderC="border-teal-500/50" />
@@ -537,7 +543,7 @@ function AdminContent() {
                          {(isDeptManager || canView('admin_forms')) && (
                             <HomeCard id="forms" title="ملء المعلومات والاستمارات" icon={<ClipboardList className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />
                          )}
-                         {/* ملف الموظف الشخصي */}
+                         {/* احتياجات القسم المجمعة */}
                          {(isDeptManager || canView('admin_stationery')) && (
                             <HomeCard id="stationery" title="احتياجات القسم" icon={<PenTool className="w-10 h-10 sm:w-12 sm:h-12 text-purple-400"/>} bg="bg-purple-500/20" borderC="border-purple-500/50" />
                          )}
@@ -664,6 +670,24 @@ function AdminContent() {
 
             {['stationery'].includes(activeTab) && (
                 <BroadcastsComponent departmentName="الإدارة والحاسبة" activeTab={activeTab} isAdmin={true} />
+            )}
+
+            {activeTab === 'staff_mail' && (
+                <div className="space-y-6 animate-in fade-in duration-300">
+                    <div className="flex items-center gap-4 mb-4">
+                        <button onClick={() => router.push('/departments/admin?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لشعبة الإدارة والحاسبة</button>
+                    </div>
+                    <DivisionStaffForwardedMailTab departmentName="الإدارة والحاسبة" />
+                </div>
+            )}
+
+            {activeTab === 'staff_evaluations' && (
+                <div className="space-y-6 animate-in fade-in duration-300">
+                    <div className="flex items-center gap-4 mb-4">
+                        <button onClick={() => router.push('/departments/admin?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لشعبة الإدارة والحاسبة</button>
+                    </div>
+                    <DivisionStaffEvaluationTab departmentName="الإدارة والحاسبة" />
+                </div>
             )}
 
             {/* التبويبات المركزية - مدخلاتها مركزية من شعبة الإدارة ووحدة تقييم الأداء */}

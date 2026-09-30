@@ -1,6 +1,10 @@
 "use client";
-import { Briefcase, Send, Mail, PenTool, ClipboardList, BookOpen, ShieldCheck, Droplet, Factory, Zap, MapPin, FileDown, FileSpreadsheet, Warehouse, Wrench, GraduationCap, TrendingUp, CheckCircle, Plane, Calendar, Clock, X, Plus, Lightbulb, Users } from 'lucide-react';
-
+import { 
+  Briefcase, Search, Send, Mail, PenTool, ClipboardList, BookOpen, 
+  ShieldCheck, Droplet, Factory, Zap, MapPin, FileDown, FileSpreadsheet, 
+  Building, Wrench, Warehouse, Truck, GraduationCap, TrendingUp, 
+  CheckCircle, Plane, Calendar, Clock, X, Plus, Lightbulb, Users, Award 
+} from 'lucide-react';
 
 import React, { Suspense, useEffect, useState } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
@@ -8,30 +12,31 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 
 import Link from 'next/link';
-import AdminSecurity from '../southern/components/AdminSecurity';
-import ProductsMovement from '../southern/components/ProductsMovement';
-import FactoriesDepts from '../southern/components/FactoriesDepts';
-import StationsGenerators from '../southern/components/StationsGenerators';
+import AdminSecurity from './components/AdminSecurity';
+import ProductsMovement from './components/ProductsMovement';
+import FactoriesDepts from './components/FactoriesDepts';
+import StationsGenerators from './components/StationsGenerators';
 
 const DEPARTMENTS = ['البصرة', 'ميسان', 'ذي قار', 'واسط'];
 const PERMISSION_KEY = 'southern_follow_up';
-const COLLECTION_PREFIX = 'south';
+const COLLECTION_PREFIX = 'southern';
 
 import { exportAllEmptyReportsXlsx } from '@/lib/xlsxReports';
 import { BRANCH_REPORTS } from '@/lib/branchReports';
 
 import BranchMailSystem from '@/components/BranchMailSystem';
 import BroadcastsComponent from '@/components/BroadcastsComponent';
-import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
-import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
-import EmployeeProfileTabs from '@/components/EmployeeProfileTabs';
+import { globalShowAlert } from '@/components/UIProvider';
+import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
+import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
 
 function SouthernContent() {
   const { user, profile, loading } = useAuth() as any;
+  const dbUser = profile || user || {};
   const router = useRouter();
   const searchParams = useSearchParams();
   const activeTab = searchParams.get('tab') || 'home';
-  const unauthorizedTab = false;
+  const [unauthorizedTab, setUnauthorizedTab] = useState(false);
   const [theme, setTheme] = useState('dark');
 
   useEffect(() => {
@@ -44,7 +49,6 @@ function SouthernContent() {
 
   useEffect(() => { if (!loading && !user) router.replace('/auth/login'); }, [user, loading, router]);
 
-  const dbUser = profile || user || {};
   const canView = dbUser?.role === 'admin' || dbUser?.permissions?.[PERMISSION_KEY] === 'view' || dbUser?.permissions?.[PERMISSION_KEY] === 'edit';
 
   const canViewTab = (key: string) => {
@@ -54,7 +58,7 @@ function SouthernContent() {
   };
 
   const handleDownloadAllEmpty = () => {
-    exportAllEmptyReportsXlsx('الشعبة الجنوبية', BRANCH_REPORTS, DEPARTMENTS).catch(e => {
+    exportAllEmptyReportsXlsx('شعبة متابعة الجنوبية وواسط', BRANCH_REPORTS, DEPARTMENTS).catch(e => {
       console.error(e);
       globalShowAlert('حدث خطأ أثناء تنزيل المواقف الفارغة.');
     });
@@ -65,8 +69,8 @@ function SouthernContent() {
       <div className="max-w-[1600px] mx-auto space-y-6 pb-20 animate-in fade-in duration-200">
         {activeTab === 'home' && <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 relative z-10 no-print">
           <div className="flex items-center gap-4">
-            <div className="h-14 w-14 rounded-2xl flex items-center justify-center border shadow-sm bg-cyan-500/20 border-cyan-500/50"><MapPin className="w-7 h-7 text-cyan-400" /></div>
-            <div><h2 className={`text-2xl font-black tracking-tight text-slate-900 dark:text-white`}>شعبة متابعة الجنوبية</h2><p className={`text-sm font-bold mt-1 text-cyan-700 dark:text-cyan-400`}>البصرة، ميسان، ذي قار، واسط</p></div>
+            <div className="h-14 w-14 rounded-2xl flex items-center justify-center border shadow-sm bg-emerald-500/20 border-emerald-500/50"><MapPin className="w-7 h-7 text-emerald-400" /></div>
+            <div><h2 className={`text-2xl font-black tracking-tight text-slate-900 dark:text-white`}>شعبة متابعة المنطقة الجنوبية وفرع واسط</h2><p className={`text-sm font-bold mt-1 text-emerald-700 dark:text-emerald-400`}>البصرة، ميسان، ذي قار، واسط</p></div>
           </div>
         </div>}
 
@@ -80,42 +84,33 @@ function SouthernContent() {
                 </div>
             </div>
             <div className="w-full">
-                <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700 mt-8">ملف الموظف</h3>
+                <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700 mt-8">إدارة وأعمال الشعبة</h3>
                 <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 justify-center items-stretch">
-            {(canViewTab('southern_admin') || canViewTab('southern_products') || canViewTab('southern_factories') || canViewTab('southern_stations')) && (
-                <HomeCard href="/departments/southern?tab=positions" theme={theme} title="المواقف" desc="الإدارة والأمن، حركة المنتجات، المعامل، المحطات" icon={<FileSpreadsheet className="w-8 h-8 sm:w-12 sm:h-12 text-teal-400"/>} />
-            )}
-                {canViewTab('southern_incoming_mail') && <HomeCard href="/departments/southern?tab=incoming_mail" theme={theme} title="البريد الوارد" desc="البريد المحول للشعبة" icon={<Mail className="w-8 h-8 sm:w-12 sm:h-12 text-rose-400"/>} />}
-            {(canViewTab('southern_forms') || canViewTab('southern_instructions_circulars')) && <HomeCard href="/departments/southern?tab=services" theme={theme} title="ملف الموظف" desc="طلبات، تعاميم، ومعلومات" icon={<Briefcase className="w-8 h-8 sm:w-12 sm:h-12 text-orange-400"/>} />}
-            {canViewTab('southern_stationery') && <HomeCard href="/departments/southern?tab=stationery" theme={theme} title="احتياجات القسم" desc="قرطاسية وأثاث وحاسبات" icon={<PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>} />}
-            {canViewTab('southern_outgoing_mail') && <HomeCard href="/departments/southern?tab=outgoing_mail" theme={theme} title="البريد الصادر" desc="إنشاء بريد صادر جديد" icon={<Send className="w-8 h-8 sm:w-12 sm:h-12 text-sky-400"/>} />}
-          </div></div></div> : <div className="text-center text-slate-400 font-black p-10">لا توجد صلاحية لعرض هذه الشعبة</div>}
-        </div>}
-        
-        {activeTab === 'services' && (
-          <div className={`rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60`}>
-             <div className="flex items-center justify-between mb-6 flex-wrap gap-4">
-                <div className="flex items-center gap-3">
-                   <div className="w-10 h-10 rounded-xl bg-orange-500/20 flex items-center justify-center">
-                       <Briefcase className="w-5 h-5 text-orange-400"/>
-                   </div>
-                   <h3 className="text-xl font-black text-slate-800 dark:text-white">ملف الموظف</h3>
+                  <HomeCard href="/departments/southern?tab=staff_mail" theme={theme} title="بريد موظفي الشعبة المحال" desc="متابعة لحظية لقراءة وإنجاز كتب أفراد الشعبة" icon={<Mail className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} />
+                  <HomeCard href="/departments/southern?tab=staff_evaluations" theme={theme} title="تقييم موظفي الشعبة" desc="استمارة تقييم الحافز وتقييم الأداء والعمل الدوري" icon={<Award className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>} />
+                  {(canViewTab('southern_admin') || canViewTab('southern_products') || canViewTab('southern_factories') || canViewTab('southern_stations')) && (
+                      <HomeCard href="/departments/southern?tab=positions" theme={theme} title="المواقف" desc="الإدارة والأمن، حركة المنتجات، المعامل، المحطات" icon={<FileSpreadsheet className="w-8 h-8 sm:w-12 sm:h-12 text-teal-400"/>} />
+                  )}
+                  {canViewTab('southern_incoming_mail') && <HomeCard href="/departments/southern?tab=incoming_mail" theme={theme} title="البريد الوارد" desc="البريد المحول للشعبة" icon={<Mail className="w-8 h-8 sm:w-12 sm:h-12 text-rose-400"/>} />}
+                  {canViewTab('southern_outgoing_mail') && <HomeCard href="/departments/southern?tab=outgoing_mail" theme={theme} title="البريد الصادر" desc="إنشاء بريد صادر جديد" icon={<Send className="w-8 h-8 sm:w-12 sm:h-12 text-sky-400"/>} />}
+                  {canViewTab('southern_stationery') && <HomeCard href="/departments/southern?tab=stationery" theme={theme} title="احتياجات الشعبة" desc="قرطاسية وأثاث وحاسبات وتجهيزات" icon={<PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>} />}
                 </div>
-             </div>
-             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6 justify-center items-stretch">
-                {canViewTab('southern_forms') && <HomeCard href="/departments/southern?tab=forms" theme={theme} title="ملء المعلومات" desc="استمارات ونماذج الشعبة" icon={<ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>} />}
-                {canViewTab('southern_instructions_circulars') && <HomeCard href="/departments/southern?tab=instructions_circulars" theme={theme} title="التعليمات والتعاميم" desc="استعراض التعليمات الإدارية" icon={<BookOpen className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400"/>} />}
-                <HomeCard href="/departments/southern?tab=attendance" theme={theme} title="حضور الموظفين" desc="" icon={<CheckCircle className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>} />
-                <HomeCard href="/departments/southern?tab=missions" theme={theme} title="الايفادات" desc="" icon={<Plane className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} />
-                <HomeCard href="/departments/southern?tab=leaves" theme={theme} title="الاجازات" desc="" icon={<Calendar className="w-8 h-8 sm:w-12 sm:h-12 text-rose-400"/>} />
-                <HomeCard href="/departments/southern?tab=time_offs" theme={theme} title="الزمنيات" desc="" icon={<Clock className="w-8 h-8 sm:w-12 sm:h-12 text-lime-400"/>} />
-                <HomeCard href="/departments/southern?tab=overtime" theme={theme} title="الساعات الاضافية" desc="" icon={<Clock className="w-8 h-8 sm:w-12 sm:h-12 text-orange-400"/>} />
-                <HomeCard href="/departments/southern?tab=work_duties" theme={theme} title="واجبات العمل" desc="" icon={<Briefcase className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400"/>} />
-                <HomeCard href="/departments/southern?tab=absences" theme={theme} title="الغيابات" desc="" icon={<X className="w-8 h-8 sm:w-12 sm:h-12 text-red-400"/>} />
-                <HomeCard href="/departments/southern?tab=sick_leaves" theme={theme} title="المرضيات" desc="" icon={<Plus className="w-8 h-8 sm:w-12 sm:h-12 text-pink-400"/>} />
-                <HomeCard href="/departments/southern?tab=suggestions" theme={theme} title="اقتراحات الموظف" desc="" icon={<Lightbulb className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>} />
-             </div>
-          </div>
+            </div>
+          </div> : <div className="text-center text-slate-400 font-black p-10">لا توجد صلاحية لعرض هذه الشعبة</div>}
+        </div>}
+
+        {/* بريد موظفي الشعبة المحال */}
+        {!unauthorizedTab && activeTab === 'staff_mail' && (
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+                <DivisionStaffForwardedMailTab departmentName="شعبة متابعة الجنوبية وواسط" />
+            </div>
+        )}
+
+        {/* تقييم موظفي الشعبة */}
+        {!unauthorizedTab && activeTab === 'staff_evaluations' && (
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+                <DivisionStaffEvaluationTab departmentName="شعبة متابعة الجنوبية وواسط" />
+            </div>
         )}
         
         {activeTab === 'positions' && canViewTab('southern_positions') && (
@@ -143,8 +138,6 @@ function SouthernContent() {
           </div>
         )}
 
-        
-
         {activeTab === 'admin' && canViewTab('southern_admin') && <Panel theme={theme}><AdminSecurity dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="southern_admin" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
         {activeTab === 'products' && canViewTab('southern_products') && <Panel theme={theme}><ProductsMovement dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="southern_products" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
         {activeTab === 'factories' && canViewTab('southern_factories') && <Panel theme={theme}><FactoriesDepts dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="southern_factories" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
@@ -155,20 +148,6 @@ function SouthernContent() {
                 <BroadcastsComponent departmentName="شعبة متابعة الجنوبية وواسط" activeTab={activeTab} isAdmin={false} />
             </div>
         )}
-
-        {!unauthorizedTab && ['suggestions'].includes(activeTab) && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-                <CentralEmployeeRecordManager activeTab={activeTab.replace('_emp', '')} onBack={() => router.push('/departments/southern?tab=services')} />
-            </div>
-        )}
-
-        {!unauthorizedTab && ['missions', 'leaves', 'time_offs', 'attendance', 'overtime', 'work_duties', 'absences', 'sick_leaves'].includes(activeTab) && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-                <CentralEmployeeRecordManager activeTab={activeTab} onBack={() => router.push('/departments/southern?tab=services')} />
-            </div>
-        )}
-
-        
 
         {!unauthorizedTab && activeTab === 'incoming_mail' && canViewTab('southern_incoming_mail') && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">

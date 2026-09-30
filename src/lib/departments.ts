@@ -99,3 +99,77 @@ export function getStaffForDepartment(deptName: string): StaffMember[] {
     const norm = normalizeDepartmentName(deptName);
     return STAFF_DATA.filter(s => normalizeDepartmentName(s.department) === norm);
 }
+
+export interface DivisionHeadInfo {
+    id: string;
+    department: string;
+    head: string;
+    deputy: string;
+    headTitle: string;
+}
+
+export const DIVISION_HEADS: DivisionHeadInfo[] = [
+    {
+        id: 'admin',
+        department: 'الإدارة والحاسبة',
+        head: 'منار يحيى كاظم',
+        deputy: 'وكيل مسؤول الشعبة',
+        headTitle: 'مسؤول شعبة الإدارة والحاسبة'
+    },
+    {
+        id: 'logistics',
+        department: 'شعبة المتابعة اللوجستية',
+        head: 'حيدر رحمن خليف',
+        deputy: 'وكيل مسؤول الشعبة',
+        headTitle: 'مسؤول شعبة المتابعة اللوجستية'
+    },
+    {
+        id: 'central',
+        department: 'المتابعة المركزية',
+        head: 'حازم عامر جعفر',
+        deputy: 'وكيل مسؤول الشعبة',
+        headTitle: 'مسؤول شعبة المتابعة المركزية'
+    },
+    {
+        id: 'southern',
+        department: 'شعبة متابعة الجنوبية وواسط',
+        head: 'محمد رضى فاضل',
+        deputy: 'وكيل مسؤول الشعبة',
+        headTitle: 'مسؤول شعبة متابعة الجنوبية وواسط'
+    },
+    {
+        id: 'middle_euphrates',
+        department: 'شعبة متابعة الفرات الاوسط',
+        head: 'محمد محسن هاشم',
+        deputy: 'وكيل مسؤول الشعبة',
+        headTitle: 'مسؤول شعبة متابعة الفرات الاوسط'
+    },
+    {
+        id: 'western',
+        department: 'متابعة الغربية وكركوك',
+        head: 'علي جبار سلمان',
+        deputy: 'وكيل مسؤول الشعبة',
+        headTitle: 'مسؤول شعبة متابعة المنطقة الغربية'
+    },
+    {
+        id: 'tankers',
+        department: 'شعبة متابعة الحوضيات',
+        head: 'محمد أحمد كاظم',
+        deputy: 'وكيل مسؤول الشعبة',
+        headTitle: 'مسؤول شعبة متابعة الحوضيات'
+    },
+    {
+        id: 'private_transport',
+        department: 'شعبة متابعة النقل الأهلي',
+        head: 'ياسر مهدي صادق',
+        deputy: 'وكيل مسؤول الشعبة',
+        headTitle: 'مسؤول شعبة متابعة النقل الأهلي'
+    },
+    {
+        id: 'performance',
+        department: 'وحدة تقييم الأداء',
+        head: 'محمد خالد هلال',
+        deputy: 'وكيل مسؤول الوحدة',
+        headTitle: 'مسؤول وحدة تقييم الأداء'
+    }
+];

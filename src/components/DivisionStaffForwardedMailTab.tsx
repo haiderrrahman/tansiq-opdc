@@ -1,0 +1,595 @@
+"use client";
+
+import React, { useState, useEffect, useMemo } from 'react';
+import { db } from '@/lib/firebase';
+import { collection, query, orderBy, onSnapshot, doc, updateDoc } from 'firebase/firestore';
+import { useAuth } from '@/modules/auth/AuthContext';
+import { isSameDepartment, getStaffForDepartment } from '@/lib/departments';
+import { globalShowAlert } from '@/components/UIProvider';
+import { soundEffects } from '@/lib/soundEffects';
+import { 
+    Mail, Eye, Clock, CheckCircle2, AlertCircle, FileText, 
+    User, Download, Send, Search, Filter, Printer, ExternalLink,
+    ChevronDown, X, MessageSquare, CheckCircle, ShieldCheck
+} from 'lucide-react';
+
+interface DivisionStaffForwardedMailTabProps {
+    departmentName: string;
+}
+
+export default function DivisionStaffForwardedMailTab({ departmentName }: DivisionStaffForwardedMailTabProps) {
+    const { user, profile } = useAuth() as any;
+    const [mailList, setMailList] = useState<any[]>([]);
+    const [loading, setLoading] = useState(true);
+
+    // Filters
+    const [selectedStaffFilter, setSelectedStaffFilter] = useState<string>('all');
+    const [statusFilter, setStatusFilter] = useState<'all' | 'unread' | 'read' | 'completed' | 'in_progress'>('all');
+    const [searchQuery, setSearchQuery] = useState('');
+
+    // Modal
+    const [selectedMail, setSelectedMail] = useState<any | null>(null);
+    const [divisionHeadNote, setDivisionHeadNote] = useState('');
+    const [updatingNote, setUpdatingNote] = useState(false);
+
+    // Official Staff list for this division
+    const divisionStaff = useMemo(() => {
+        return getStaffForDepartment(departmentName);
+    }, [departmentName]);
+
+    useEffect(() => {
+        const q = query(collection(db, 'admin_mail'), orderBy('timestamp', 'desc'));
+        const unsubscribe = onSnapshot(q, (snapshot) => {
+            const allMail = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+
+            // تصفية البريد المحال إلى أي موظف تابع لهذه الشعبة حصراً
+            const staffNames = new Set(divisionStaff.map(s => s.name.trim()));
+            const staffIds = new Set(divisionStaff.map(s => s.id));
+
+            const divisionStaffMail = allMail.filter((m: any) => {
+                // 1. إذا كان القسم المستهدف للشخص يطابق هذه الشعبة
+                const isTargetDept = m.targetEmployeeDepartment && isSameDepartment(m.targetEmployeeDepartment, departmentName);
+
+                // 2. إذا كان اسم أو معرّف الموظف يطابق كادر هذه الشعبة
+                const isTargetStaffMember = (m.targetEmployeeName && staffNames.has(m.targetEmployeeName.trim())) ||
+                                            (m.targetEmployeeId && staffIds.has(m.targetEmployeeId));
+
+                // 3. فحص الإحالات الداخلية ضمن forwardedTo
+                const hasInternalAssignment = Array.isArray(m.forwardedTo) && m.forwardedTo.some((f: any) => {
+                    const fDept = typeof f === 'string' ? f : f.department;
+                    if (isSameDepartment(fDept, departmentName)) {
+                        return Array.isArray(f.assignments) && f.assignments.length > 0;
+                    }
+                    return false;
+                });
+
+                return isTargetDept || isTargetStaffMember || hasInternalAssignment;
+            });
+
+            setMailList(divisionStaffMail);
+            setLoading(false);
+        }, (err) => {
+            console.error("Failed to load division staff mail:", err);
+            setLoading(false);
+        });
+
+        return () => unsubscribe();
+    }, [departmentName, divisionStaff]);
+
+    // الموظف قرأ الكتاب أم لا
+    const getReadStatus = (m: any) => {
+        const receipts = Array.isArray(m.readReceipts) ? m.readReceipts : [];
+        const targetName = m.targetEmployeeName?.trim();
+        const targetId = m.targetEmployeeId;
+
+        const receipt = receipts.find((r: any) => 
+            (targetId && r.userId === targetId) || 
+            (targetName && r.userName && r.userName.trim() === targetName)
+        );
+
+        if (receipt) {
+            return {
+                isRead: true,
+                reader: receipt.userName || targetName || 'الموظف',
+                readAt: receipt.readAt ? new Date(receipt.readAt).toLocaleString('ar-IQ') : 'تم الاطلاع'
+            };
+        }
+        return { isRead: false, reader: null, readAt: null };
+    };
+
+    // الموظف أنجز المعاملة أم لا
+    const getCompletionStatus = (m: any) => {
+        const actions = Array.isArray(m.employeeActions) ? m.employeeActions : [];
+        const isCompleted = m.employeeStatus === 'منجز' || actions.some((a: any) => a.status === 'منجز');
+        const latestAction = actions[actions.length - 1];
+
+        return {
+            isCompleted,
+            actionNote: latestAction?.actionNote || m.completionNote || null,
+            replyLetterNumber: latestAction?.replyLetterNumber || m.replyNumber || null,
+            completedAt: latestAction?.completedAt ? new Date(latestAction.completedAt).toLocaleString('ar-IQ') : null
+        };
+    };
+
+    // Filtered Mail
+    const filteredMail = useMemo(() => {
+        return mailList.filter((m: any) => {
+            const readInfo = getReadStatus(m);
+            const compInfo = getCompletionStatus(m);
+
+            // Filter by Staff Member
+            if (selectedStaffFilter !== 'all') {
+                const matchesTarget = m.targetEmployeeId === selectedStaffFilter || 
+                                     (m.targetEmployeeName && m.targetEmployeeName.trim() === selectedStaffFilter.trim());
+                if (!matchesTarget) return false;
+            }
+
+            // Filter by Status
+            if (statusFilter === 'unread' && readInfo.isRead) return false;
+            if (statusFilter === 'read' && !readInfo.isRead) return false;
+            if (statusFilter === 'completed' && !compInfo.isCompleted) return false;
+            if (statusFilter === 'in_progress' && compInfo.isCompleted) return false;
+
+            // Search Query
+            if (searchQuery.trim()) {
+                const q = searchQuery.toLowerCase();
+                const matchSubject = m.subject?.toLowerCase().includes(q);
+                const matchNumber = m.number?.toLowerCase().includes(q);
+                const matchStaff = m.targetEmployeeName?.toLowerCase().includes(q);
+                const matchParty = m.party?.toLowerCase().includes(q);
+                if (!matchSubject && !matchNumber && !matchStaff && !matchParty) return false;
+            }
+
+            return true;
+        });
+    }, [mailList, selectedStaffFilter, statusFilter, searchQuery]);
+
+    // إرسال توجيه / متابعة إضافية من مسؤول الشعبة للموظف
+    const handleAddDivisionHeadNote = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!selectedMail || !divisionHeadNote.trim()) return;
+
+        setUpdatingNote(true);
+        try {
+            const supervisorName = profile?.name || user?.displayName || 'مسؤول الشعبة';
+            const supervisorMargin = `${divisionHeadNote} (توجيه مسؤول الشعبة: ${supervisorName})`;
+
+            await updateDoc(doc(db, 'admin_mail', selectedMail.id), {
+                branchHeadMargin: supervisorMargin,
+                lastSupervisorUpdate: new Date().toISOString()
+            });
+
+            soundEffects.playSuccessChime();
+            globalShowAlert('تم تثبيت توجيه ومتابعة مسؤول الشعبة بنجاح', 'success');
+            setSelectedMail({ ...selectedMail, branchHeadMargin: supervisorMargin });
+            setDivisionHeadNote('');
+        } catch (err) {
+            console.error(err);
+            globalShowAlert('حدث خطأ أثناء حفظ التوجيه');
+        } finally {
+            setUpdatingNote(false);
+        }
+    };
+
+    return (
+        <div className="space-y-6 animate-in fade-in duration-300" dir="rtl">
+            {/* Header Card */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-gradient-to-r from-purple-500/10 via-indigo-500/10 to-purple-500/5 p-6 rounded-3xl border border-purple-500/20 shadow-xl">
+                <div className="flex items-center gap-4">
+                    <div className="w-14 h-14 rounded-2xl bg-purple-500/20 border border-purple-500/40 flex items-center justify-center text-purple-400 shadow-inner">
+                        <Eye className="w-8 h-8" />
+                    </div>
+                    <div>
+                        <h2 className="text-2xl font-black text-slate-800 dark:text-white flex items-center gap-2">
+                            بريد موظفي الشعبة المحال
+                            <span className="text-xs font-bold px-3 py-1 rounded-full bg-purple-500 text-white font-mono">
+                                قاعدة إشراف مسؤول الشعبة
+                            </span>
+                        </h2>
+                        <p className="text-sm font-bold text-slate-500 dark:text-slate-400 mt-1">
+                            متابعة رقابية حية ومباشرة لكافة الكتب والمعاملات المحالة إلى كادر {departmentName} لحظياً
+                        </p>
+                    </div>
+                </div>
+
+                <div className="flex items-center gap-3">
+                    <button 
+                        onClick={() => window.print()} 
+                        className="px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2 transition-all no-print"
+                    >
+                        <Printer className="w-4 h-4 text-purple-500" />
+                        طباعة كشف المتابعة
+                    </button>
+                </div>
+            </div>
+
+            {/* Quick Metrics Bar */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 no-print">
+                <div className="p-5 rounded-2xl bg-white/80 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 shadow-sm">
+                    <p className="text-xs font-bold text-slate-500 dark:text-slate-400">إجمالي البريد المحال للكادر</p>
+                    <p className="text-2xl font-black text-purple-500 mt-1 font-mono">{mailList.length}</p>
+                </div>
+                <div className="p-5 rounded-2xl bg-white/80 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 shadow-sm">
+                    <p className="text-xs font-bold text-slate-500 dark:text-slate-400">كتب تم قراءتها من الموظف</p>
+                    <p className="text-2xl font-black text-emerald-500 mt-1 font-mono">
+                        {mailList.filter(m => getReadStatus(m).isRead).length}
+                    </p>
+                </div>
+                <div className="p-5 rounded-2xl bg-white/80 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 shadow-sm">
+                    <p className="text-xs font-bold text-slate-500 dark:text-slate-400">كتب بانتظار قراءة الموظف</p>
+                    <p className="text-2xl font-black text-amber-500 mt-1 font-mono">
+                        {mailList.filter(m => !getReadStatus(m).isRead).length}
+                    </p>
+                </div>
+                <div className="p-5 rounded-2xl bg-white/80 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 shadow-sm">
+                    <p className="text-xs font-bold text-slate-500 dark:text-slate-400">المعاملات المنجزة كلياً</p>
+                    <p className="text-2xl font-black text-cyan-500 mt-1 font-mono">
+                        {mailList.filter(m => getCompletionStatus(m).isCompleted).length}
+                    </p>
+                </div>
+            </div>
+
+            {/* Filter & Search Bar */}
+            <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 no-print">
+                {/* Search */}
+                <div className="relative flex-1">
+                    <Search className="w-4 h-4 absolute right-3.5 top-3 text-slate-400 pointer-events-none" />
+                    <input 
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="بحث برقم الكتاب، الموضوع، اسم الموظف، أو الجهة..."
+                        className="w-full h-10 pr-10 pl-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-purple-500"
+                    />
+                </div>
+
+                {/* Filter by Staff */}
+                <div className="w-full md:w-64">
+                    <select
+                        value={selectedStaffFilter}
+                        onChange={(e) => setSelectedStaffFilter(e.target.value)}
+                        className="w-full h-10 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-black text-slate-800 dark:text-white focus:outline-none focus:border-purple-500"
+                    >
+                        <option value="all">كل موظفي الشعبة ({divisionStaff.length})</option>
+                        {divisionStaff.map(s => (
+                            <option key={s.id} value={s.name}>👤 {s.name} {s.unit ? `(${s.unit})` : ''}</option>
+                        ))}
+                    </select>
+                </div>
+
+                {/* Filter by Status Chips */}
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
+                    <button 
+                        onClick={() => setStatusFilter('all')}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all ${statusFilter === 'all' ? 'bg-purple-600 text-white shadow-md shadow-purple-500/30' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}
+                    >
+                        الكل
+                    </button>
+                    <button 
+                        onClick={() => setStatusFilter('unread')}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all ${statusFilter === 'unread' ? 'bg-amber-600 text-white shadow-md shadow-amber-500/30' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}
+                    >
+                        لم يُقرأ بعد
+                    </button>
+                    <button 
+                        onClick={() => setStatusFilter('read')}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all ${statusFilter === 'read' ? 'bg-emerald-600 text-white shadow-md shadow-emerald-500/30' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}
+                    >
+                        تم الاطلاع
+                    </button>
+                    <button 
+                        onClick={() => setStatusFilter('in_progress')}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all ${statusFilter === 'in_progress' ? 'bg-cyan-600 text-white shadow-md shadow-cyan-500/30' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}
+                    >
+                        قيد الإنجاز
+                    </button>
+                    <button 
+                        onClick={() => setStatusFilter('completed')}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all ${statusFilter === 'completed' ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/30' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}
+                    >
+                        منجز
+                    </button>
+                </div>
+            </div>
+
+            {/* Staff Mail Table */}
+            <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl rounded-[2rem] p-6 border border-slate-200 dark:border-slate-800 shadow-xl">
+                {loading ? (
+                    <div className="py-16 flex justify-center items-center">
+                        <div className="w-8 h-8 rounded-full border-4 border-purple-500 border-t-transparent animate-spin" />
+                    </div>
+                ) : filteredMail.length === 0 ? (
+                    <div className="py-16 text-center text-slate-400 font-bold space-y-2">
+                        <Mail className="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto" />
+                        <p>لا يوجد بريد محال لكوادر الشعبة وفق خيارات التصفية الحالية.</p>
+                    </div>
+                ) : (
+                    <div className="overflow-x-auto custom-scrollbar">
+                        <table className="w-full text-right text-sm">
+                            <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-purple-700 dark:text-purple-300">
+                                <tr>
+                                    <th className="p-4 font-black">الموظف المعني</th>
+                                    <th className="p-4 font-black">رقم وتاريخ الكتاب</th>
+                                    <th className="p-4 font-black">الجهة والموضوع</th>
+                                    <th className="p-4 font-black text-center">حالة القراءة</th>
+                                    <th className="p-4 font-black text-center">موقف الإنجاز</th>
+                                    <th className="p-4 font-black">هامش المدير والشعبة</th>
+                                    <th className="p-4 font-black text-center no-print">إجراءات</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-slate-700 dark:text-slate-300 font-bold">
+                                {filteredMail.map((m: any) => {
+                                    const readInfo = getReadStatus(m);
+                                    const compInfo = getCompletionStatus(m);
+
+                                    return (
+                                        <tr key={m.id} className="hover:bg-purple-500/5 transition-colors">
+                                            {/* Employee Name */}
+                                            <td className="p-4">
+                                                <div className="flex items-center gap-2">
+                                                    <div className="w-8 h-8 rounded-xl bg-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center font-black text-xs">
+                                                        <User className="w-4 h-4" />
+                                                    </div>
+                                                    <div>
+                                                        <p className="font-black text-slate-900 dark:text-white">
+                                                            {m.targetEmployeeName || 'موظف في الشعبة'}
+                                                        </p>
+                                                        <p className="text-[11px] text-slate-400">
+                                                            {m.targetEmployeeDepartment || departmentName}
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                            </td>
+
+                                            {/* Mail Number & Date */}
+                                            <td className="p-4 font-mono text-xs">
+                                                <span className="font-black text-slate-900 dark:text-white block">{m.number}</span>
+                                                <span className="text-slate-400">{m.date}</span>
+                                            </td>
+
+                                            {/* Party & Subject */}
+                                            <td className="p-4 max-w-xs">
+                                                <span className="text-xs text-purple-600 dark:text-purple-400 font-bold block">{m.party || 'وارد خارجي'}</span>
+                                                <span className="font-black text-slate-900 dark:text-white line-clamp-1" title={m.subject}>
+                                                    {m.subject}
+                                                </span>
+                                            </td>
+
+                                            {/* Read Status */}
+                                            <td className="p-4 text-center">
+                                                {readInfo.isRead ? (
+                                                    <div className="inline-flex flex-col items-center">
+                                                        <span className="px-2.5 py-1 rounded-lg text-xs font-black bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
+                                                            <CheckCircle className="w-3 h-3" /> تم الاطلاع
+                                                        </span>
+                                                        <span className="text-[10px] text-slate-400 font-mono mt-0.5" title={readInfo.readAt || ''}>
+                                                            {readInfo.readAt?.split(' ')[0]}
+                                                        </span>
+                                                    </div>
+                                                ) : (
+                                                    <span className="px-2.5 py-1 rounded-lg text-xs font-black bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 flex items-center gap-1 mx-auto w-fit">
+                                                        <Clock className="w-3 h-3" /> لم يُقرأ بعد
+                                                    </span>
+                                                )}
+                                            </td>
+
+                                            {/* Completion Status */}
+                                            <td className="p-4 text-center">
+                                                {compInfo.isCompleted ? (
+                                                    <div className="inline-flex flex-col items-center">
+                                                        <span className="px-2.5 py-1 rounded-lg text-xs font-black bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 flex items-center gap-1">
+                                                            <CheckCircle2 className="w-3 h-3" /> تم الإنجاز
+                                                        </span>
+                                                        {compInfo.replyLetterNumber && (
+                                                            <span className="text-[10px] text-indigo-500 font-mono mt-0.5">
+                                                                كتاب رد: {compInfo.replyLetterNumber}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                ) : (
+                                                    <span className="px-2.5 py-1 rounded-lg text-xs font-black bg-slate-500/10 text-slate-600 dark:text-slate-400 border border-slate-500/20 flex items-center gap-1 mx-auto w-fit">
+                                                        <Clock className="w-3 h-3" /> قيد المتابعة
+                                                    </span>
+                                                )}
+                                            </td>
+
+                                            {/* Margins */}
+                                            <td className="p-4 max-w-xs text-xs space-y-1">
+                                                {m.directorMargin && (
+                                                    <p className="text-amber-600 dark:text-amber-400 line-clamp-1" title={m.directorMargin}>
+                                                        <span className="font-black">المدير:</span> {m.directorMargin}
+                                                    </p>
+                                                )}
+                                                {m.branchHeadMargin && (
+                                                    <p className="text-cyan-600 dark:text-cyan-400 line-clamp-1" title={m.branchHeadMargin}>
+                                                        <span className="font-black">المسؤول:</span> {m.branchHeadMargin}
+                                                    </p>
+                                                )}
+                                            </td>
+
+                                            {/* Actions */}
+                                            <td className="p-4 text-center no-print">
+                                                <button
+                                                    onClick={() => setSelectedMail(m)}
+                                                    className="px-3 py-1.5 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-xs font-black flex items-center gap-1.5 shadow-md shadow-purple-500/20 transition-all mx-auto"
+                                                >
+                                                    <Eye className="w-3.5 h-3.5" />
+                                                    معاينة وتوجيه
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </div>
+
+            {/* Modal: Full Mail Inspection & Adding Supervisor Directive */}
+            {selectedMail && (
+                <div className="fixed inset-0 z-[400] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 overflow-y-auto">
+                    <div className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white rounded-[2.5rem] shadow-2xl w-full max-w-3xl overflow-hidden border border-slate-200 dark:border-slate-800 animate-in zoom-in-95 font-sans" dir="rtl">
+                        {/* Header */}
+                        <div className="p-5 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center">
+                            <div className="flex items-center gap-3">
+                                <div className="w-10 h-10 rounded-xl bg-purple-500/20 text-purple-400 flex items-center justify-center">
+                                    <Mail className="w-5 h-5" />
+                                </div>
+                                <div>
+                                    <h3 className="font-black text-base">تفاصيل البريد المحال للموظف</h3>
+                                    <p className="text-xs text-slate-400 font-mono">كتاب رقم: {selectedMail.number} بتاريخ: {selectedMail.date}</p>
+                                </div>
+                            </div>
+                            <button 
+                                onClick={() => setSelectedMail(null)}
+                                className="p-2 text-slate-400 hover:text-rose-500 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                            >
+                                <X className="w-5 h-5" />
+                            </button>
+                        </div>
+
+                        {/* Content */}
+                        <div className="p-6 space-y-6 max-h-[75vh] overflow-y-auto custom-scrollbar">
+                            {/* Summary Grid */}
+                            <div className="grid grid-cols-2 gap-4 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/60 text-xs">
+                                <div>
+                                    <span className="text-slate-400 block font-bold mb-1">الموظف المكلف:</span>
+                                    <span className="font-black text-slate-900 dark:text-white text-sm">{selectedMail.targetEmployeeName || 'موظف في الشعبة'}</span>
+                                </div>
+                                <div>
+                                    <span className="text-slate-400 block font-bold mb-1">الجهة الوارد منها:</span>
+                                    <span className="font-black text-slate-900 dark:text-white">{selectedMail.party || 'وارد خارجي'}</span>
+                                </div>
+                                <div className="col-span-2">
+                                    <span className="text-slate-400 block font-bold mb-1">موضوع الكتاب:</span>
+                                    <span className="font-black text-slate-900 dark:text-white text-sm">{selectedMail.subject}</span>
+                                </div>
+                            </div>
+
+                            {/* Director Margin */}
+                            {selectedMail.directorMargin && (
+                                <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-1">
+                                    <span className="font-black text-xs text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
+                                        <ShieldCheck className="w-4 h-4" /> هامش وتوجيه السيد مدير القسم
+                                    </span>
+                                    <p className="text-sm font-bold text-slate-800 dark:text-slate-200 leading-relaxed">
+                                        {selectedMail.directorMargin}
+                                    </p>
+                                </div>
+                            )}
+
+                            {/* Existing Branch Head Margin */}
+                            {selectedMail.branchHeadMargin && (
+                                <div className="p-4 rounded-2xl bg-purple-500/10 border border-purple-500/30 space-y-1">
+                                    <span className="font-black text-xs text-purple-600 dark:text-purple-400 flex items-center gap-1.5">
+                                        <MessageSquare className="w-4 h-4" /> هامش مسؤول الشعبة المباشر
+                                    </span>
+                                    <p className="text-sm font-bold text-slate-800 dark:text-slate-200 leading-relaxed">
+                                        {selectedMail.branchHeadMargin}
+                                    </p>
+                                </div>
+                            )}
+
+                            {/* Reading Status & Action Status Card */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                {/* Reading Status */}
+                                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+                                    <span className="text-xs font-bold text-slate-400 block mb-2">موقف قراءة واطلاع الموظف</span>
+                                    {getReadStatus(selectedMail).isRead ? (
+                                        <div className="space-y-1">
+                                            <span className="px-3 py-1 rounded-xl text-xs font-black bg-emerald-500/20 text-emerald-500 border border-emerald-500/30 inline-flex items-center gap-1">
+                                                <CheckCircle className="w-3.5 h-3.5" /> تم الاطلاع وتثبيت الختم
+                                            </span>
+                                            <p className="text-xs font-bold text-slate-500 mt-2">
+                                                المطلع: {getReadStatus(selectedMail).reader}
+                                            </p>
+                                            <p className="text-[11px] text-slate-400 font-mono">
+                                                التوقيت: {getReadStatus(selectedMail).readAt}
+                                            </p>
+                                        </div>
+                                    ) : (
+                                        <span className="px-3 py-1 rounded-xl text-xs font-black bg-amber-500/20 text-amber-500 border border-amber-500/30 inline-flex items-center gap-1">
+                                            <Clock className="w-3.5 h-3.5" /> بانتظار قراءة الموظف
+                                        </span>
+                                    )}
+                                </div>
+
+                                {/* Action Taken */}
+                                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+                                    <span className="text-xs font-bold text-slate-400 block mb-2">الإجراء المتخذ من قبل الموظف</span>
+                                    {getCompletionStatus(selectedMail).isCompleted ? (
+                                        <div className="space-y-1">
+                                            <span className="px-3 py-1 rounded-xl text-xs font-black bg-indigo-500/20 text-indigo-500 border border-indigo-500/30 inline-flex items-center gap-1">
+                                                <CheckCircle2 className="w-3.5 h-3.5" /> المعاملة منجزة رسمياً
+                                            </span>
+                                            {getCompletionStatus(selectedMail).replyLetterNumber && (
+                                                <p className="text-xs font-bold text-slate-700 dark:text-slate-300 mt-2">
+                                                    رقم كتاب الرد: <span className="font-mono text-indigo-500">{getCompletionStatus(selectedMail).replyLetterNumber}</span>
+                                                </p>
+                                            )}
+                                            {getCompletionStatus(selectedMail).actionNote && (
+                                                <p className="text-xs text-slate-500 mt-1">
+                                                    ملاحظات الإنجاز: {getCompletionStatus(selectedMail).actionNote}
+                                                </p>
+                                            )}
+                                        </div>
+                                    ) : (
+                                        <span className="px-3 py-1 rounded-xl text-xs font-black bg-slate-500/20 text-slate-400 border border-slate-500/30 inline-flex items-center gap-1">
+                                            <Clock className="w-3.5 h-3.5" /> قيد المتابعة والإنجاز
+                                        </span>
+                                    )}
+                                </div>
+                            </div>
+
+                            {/* Attachment Preview */}
+                            {selectedMail.attachment && (
+                                <div className="border border-slate-200 dark:border-slate-700 rounded-2xl p-4 bg-slate-50 dark:bg-slate-800/40">
+                                    <div className="flex justify-between items-center mb-3">
+                                        <span className="font-black text-xs text-slate-600 dark:text-slate-300">مرفق الكتاب الرسمي</span>
+                                        <a 
+                                            href={selectedMail.attachment} 
+                                            download={`كتاب_${selectedMail.number}`}
+                                            className="px-3 py-1 rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-400 font-black text-xs flex items-center gap-1 hover:bg-purple-500/20 transition-colors"
+                                        >
+                                            <Download className="w-3.5 h-3.5" /> تنزيل المرفق
+                                        </a>
+                                    </div>
+                                    {selectedMail.attachment.startsWith('data:application/pdf') ? (
+                                        <iframe src={selectedMail.attachment} className="w-full h-80 rounded-xl border border-slate-300 dark:border-slate-700" />
+                                    ) : (
+                                        <img src={selectedMail.attachment} alt="المرفق" className="max-h-80 mx-auto rounded-xl object-contain border border-slate-300 dark:border-slate-700" />
+                                    )}
+                                </div>
+                            )}
+
+                            {/* Supervisor Directive Form */}
+                            <form onSubmit={handleAddDivisionHeadNote} className="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+                                <label className="block text-xs font-black text-purple-600 dark:text-purple-400">
+                                    إضافة توجيه / استعجال من مسؤول الشعبة للموظف:
+                                </label>
+                                <div className="flex gap-2">
+                                    <input 
+                                        type="text"
+                                        value={divisionHeadNote}
+                                        onChange={(e) => setDivisionHeadNote(e.target.value)}
+                                        placeholder="اكتب التوجيه أو طلب استعجال الإنجاز هنا..."
+                                        className="flex-1 h-11 px-4 rounded-xl border border-purple-200 dark:border-purple-800 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-purple-500"
+                                    />
+                                    <button 
+                                        type="submit" 
+                                        disabled={updatingNote || !divisionHeadNote.trim()}
+                                        className="px-5 h-11 bg-purple-600 hover:bg-purple-500 text-white font-black rounded-xl text-xs flex items-center gap-1.5 transition-all shadow-md shadow-purple-500/20 disabled:opacity-50"
+                                    >
+                                        <Send className="w-4 h-4" />
+                                        توجيه الهامش
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}

@@ -15,6 +15,8 @@ import ArchivesTab from '@/app/departments/logistics/components/ArchivesTab';
 import OrgChart from '@/components/OrgChart';
 import StaffTable from '@/components/StaffTable';
 import DivisionHeadsEvaluationTab from '@/components/DivisionHeadsEvaluationTab';
+import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
+import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 
 const fmt = (d: any) => { if (!d) return '-'; const x = d.toDate ? d.toDate() : new Date(d); return isNaN(x.getTime()) ? '-' : x.toLocaleString('ar-IQ'); };
@@ -101,11 +103,12 @@ function PerformanceContent() {
               <div className="p-5 rounded-2xl bg-white/50 dark:bg-[#0a0f1c]/50 border border-slate-200/50 dark:border-slate-700/50"><p className="text-slate-500 dark:text-slate-400 font-bold text-sm">معدل الجودة العام</p><p className="text-5xl font-black text-yellow-500 dark:text-yellow-400 mt-4">{avgQuality}%</p><p className="mt-2 text-sm font-bold text-slate-600 dark:text-slate-300">{scoreLevel(avgQuality)}</p></div>
             </div>
 
-            <h3 className="text-xl font-black mb-4 border-b pb-2 mt-8 text-slate-800 dark:text-white border-slate-200 dark:border-slate-700">ملف الموظف</h3>
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+            <h3 className="text-xl font-black mb-4 border-b pb-2 mt-8 text-slate-800 dark:text-white border-slate-200 dark:border-slate-700">إدارة وأعمال الوحدة</h3>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               {(canViewTab('performance_archive') || canViewTab('performance_incoming_mail') || canViewTab('performance_outgoing_mail')) && <HomeCard href="/departments/performance?tab=archive" icon={<Archive className="w-10 h-10 text-emerald-400"/>} title="البريد الوارد والصادر" desc="إدارة البريد المحول والأرشفة المحلية" />}
-              {(canViewTab('performance_stationery') || canViewTab('performance_forms') || canViewTab('performance_instructions_circulars')) && <HomeCard href="/departments/performance?tab=services" title="ملف الموظف" desc="طلبات، تعاميم، ومعلومات" icon={<Briefcase className="w-10 h-10 text-orange-400"/>} />}
-              {canViewTab('performance_stationery') && <HomeCard href="/departments/performance?tab=stationery" icon={<PenTool className="w-10 h-10 text-purple-400"/>} title="احتياجات القسم" desc="قرطاسية وأثاث وحاسبات" />}
+              <HomeCard href="/departments/performance?tab=staff_mail" icon={<Mail className="w-10 h-10 text-amber-400"/>} title="بريد كوادر الوحدة المحال" desc="متابعة لحظية لقراءة وإنجاز كتب أفراد الوحدة" />
+              <HomeCard href="/departments/performance?tab=staff_evaluations" icon={<Award className="w-10 h-10 text-yellow-400"/>} title="تقييم كوادر الوحدة" desc="استمارة تقييم الحافز وتقييم الأداء والعمل الدوري" />
+              {canViewTab('performance_stationery') && <HomeCard href="/departments/performance?tab=stationery" icon={<PenTool className="w-10 h-10 text-purple-400"/>} title="احتياجات الوحدة" desc="قرطاسية وأثاث وحاسبات وتجهيزات" />}
             </div>
           </div>
         )}
@@ -208,6 +211,33 @@ function PerformanceContent() {
             <div className="space-y-6 animate-in fade-in duration-300">
                 <CentralEmployeeRecordManager activeTab={activeTab} onBack={() => router.push('/departments/performance?tab=home')} />
             </div>
+        )}
+
+        {activeTab === 'staff_mail' && (
+          <div className="space-y-6 animate-in fade-in duration-300">
+            <div className="flex items-center gap-4 mb-4">
+              <button onClick={() => router.push('/departments/performance?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لوحدة تقييم الأداء</button>
+            </div>
+            <DivisionStaffForwardedMailTab departmentName="وحدة تقييم الأداء" />
+          </div>
+        )}
+
+        {activeTab === 'staff_evaluations' && (
+          <div className="space-y-6 animate-in fade-in duration-300">
+            <div className="flex items-center gap-4 mb-4">
+              <button onClick={() => router.push('/departments/performance?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لوحدة تقييم الأداء</button>
+            </div>
+            <DivisionStaffEvaluationTab departmentName="وحدة تقييم الأداء" />
+          </div>
+        )}
+
+        {activeTab === 'stationery' && (
+          <div className="space-y-6 animate-in fade-in duration-300">
+            <div className="flex items-center gap-4 mb-4">
+              <button onClick={() => router.push('/departments/performance?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لوحدة تقييم الأداء</button>
+            </div>
+            <BroadcastsComponent departmentName="وحدة تقييم الأداء" activeTab="stationery" isAdmin={false} />
+          </div>
         )}
       </div>
     </div>

@@ -158,8 +158,14 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
         'instruction': <BookOpen className="w-6 h-6 text-blue-400"/>
     };
     
+    const getStationeryTitle = () => {
+        if (isAdmin || departmentName === 'الإدارة والحاسبة') return 'احتياجات القسم المجمعة (قرطاسية، أثاث، وحاسبات وتجهيزات)';
+        if (departmentName.includes('وحدة')) return 'احتياجات الوحدة (قرطاسية، أثاث، وحاسبات وتجهيزات)';
+        return 'احتياجات الشعبة (قرطاسية، أثاث، وحاسبات وتجهيزات)';
+    };
+
     const titles: any = {
-        'stationery': 'طلبات واحتياجات الشعبة (قرطاسية، أثاث، وحاسبات)',
+        'stationery': getStationeryTitle(),
         'form': 'ملء المعلومات والاستمارات',
         'instruction': 'التعليمات والتعاميم المركزية'
     };
