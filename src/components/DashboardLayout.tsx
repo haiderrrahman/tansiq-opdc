@@ -4,7 +4,7 @@
 import React, { useState, Suspense, useRef, useEffect } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { Briefcase, Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, ArrowLeft, Sparkles, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Banknote, PieChart, BarChart2, Calendar, Play, Check, UserPlus, DownloadCloud, CheckCircle, Plane, Table2, GraduationCap, Lightbulb, Award, Network } from 'lucide-react';
+import { Briefcase, Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, ArrowLeft, Sparkles, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Banknote, PieChart, BarChart2, Calendar, Play, Check, CheckCheck, UserPlus, DownloadCloud, CheckCircle, Plane, Table2, GraduationCap, Lightbulb, Award, Network } from 'lucide-react';
 import { auth, db } from '@/lib/firebase';
 import { signOut, updatePassword, updateProfile } from 'firebase/auth';
 import { doc, onSnapshot, updateDoc, collection, query, orderBy, where, limit } from 'firebase/firestore';
@@ -230,6 +230,20 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
           const newRead = [...prev, id];
           localStorage.setItem('readNotifs', JSON.stringify(newRead));
           return newRead;
+      });
+  };
+
+  const markAllAsRead = (e?: React.MouseEvent) => {
+      if (e) e.stopPropagation();
+      const allIds = displayNotifs.map((n: any) => n.id).filter(Boolean);
+      setReadNotifs(prev => {
+          const merged = Array.from(new Set([...prev, ...allIds]));
+          try {
+              localStorage.setItem('readNotifs', JSON.stringify(merged));
+          } catch (err) {
+              console.error('Failed to save read notifications', err);
+          }
+          return merged;
       });
   };
 
@@ -1190,8 +1204,33 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95">
                <div className={`w-full max-w-lg max-h-[85vh] rounded-[2.5rem] shadow-2xl overflow-hidden border flex flex-col bg-slate-100/95 backdrop-blur-2xl border-slate-200 dark:bg-[#0a0f1c]/95 dark:border-slate-700`}>
                   <div className={`px-6 py-4 border-b flex justify-between items-center border-slate-200 dark:border-slate-800 bg-white/50 dark:bg-slate-900/50`}>
-                     <h3 className={`text-xl font-black flex items-center gap-2 text-slate-800 dark:text-white`}><Bell className={`w-5 h-5 text-amber-500`}/> الإشعارات</h3>
-                     <button onClick={() => setShowNotifications(false)} className={`p-2 rounded-xl transition-colors hover:bg-rose-500/10 text-slate-500 hover:text-rose-500 dark:hover:bg-slate-800 dark:text-slate-400 dark:hover:text-rose-400`}><X className="h-5 w-5" /></button>
+                     <div className="flex items-center gap-2.5">
+                        <h3 className={`text-xl font-black flex items-center gap-2 text-slate-800 dark:text-white`}><Bell className={`w-5 h-5 text-amber-500`}/> الإشعارات</h3>
+                        {unreadNotifs.length > 0 && (
+                           <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-rose-500 text-white font-mono shadow-sm">
+                              {unreadNotifs.length}
+                           </span>
+                        )}
+                     </div>
+                     <div className="flex items-center gap-2">
+                        {unreadNotifs.length > 0 ? (
+                           <button 
+                              type="button"
+                              onClick={markAllAsRead}
+                              className="px-3 py-1.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 bg-cyan-500/15 text-cyan-700 hover:bg-cyan-500/25 dark:bg-cyan-500/20 dark:text-cyan-300 dark:hover:bg-cyan-500/30 border border-cyan-500/30 active:scale-95 shadow-sm"
+                              title="تحديد جميع الإشعارات كمقروءة"
+                           >
+                              <CheckCheck className="w-4 h-4" />
+                              <span>قراءة الكل</span>
+                           </button>
+                        ) : displayNotifs.length > 0 ? (
+                           <span className="text-[11px] font-bold text-slate-400 dark:text-slate-500 flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-200/50 dark:bg-slate-800/50">
+                              <CheckCheck className="w-3.5 h-3.5 text-emerald-500" />
+                              <span>الكل مقروء</span>
+                           </span>
+                        ) : null}
+                        <button onClick={() => setShowNotifications(false)} className={`p-2 rounded-xl transition-colors hover:bg-rose-500/10 text-slate-500 hover:text-rose-500 dark:hover:bg-slate-800 dark:text-slate-400 dark:hover:text-rose-400`} title="إغلاق"><X className="h-5 w-5" /></button>
+                     </div>
                   </div>
                   <div className="p-5 overflow-y-auto custom-scrollbar flex-1 space-y-3">
                      {displayNotifs.length === 0 ? (
