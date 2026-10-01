@@ -70,10 +70,12 @@ function FuelReportsContent() {
   const { user, profile } = useAuth() as any;
   const router = useRouter();
   const searchParams = useSearchParams();
-
   const activeReportKey = searchParams.get('report') || '';
   const currentTab = searchParams.get('tab') || (activeReportKey ? 'iraq_master' : 'home');
   const activeReport = BRANCH_REPORTS.find((r) => r.key === activeReportKey) || null;
+
+  const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(profile?.role);
+  const canAccess = isLeadership || profile?.permissions?.['national_center_reports'] === 'view' || profile?.permissions?.['national_center_reports'] === 'edit';
 
   const [theme, setTheme] = useState('dark');
   const [selectedMonth, setSelectedMonth] = useState(todayMonth());
@@ -330,6 +332,23 @@ function FuelReportsContent() {
       w.document.close();
     }
   };
+
+  if (!canAccess) {
+    return (
+      <DashboardLayout>
+        <div className="max-w-2xl mx-auto p-8 mt-16 text-center rounded-[2rem] border bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 shadow-2xl">
+          <Globe className="w-16 h-16 text-rose-500 mx-auto mb-4" />
+          <h2 className="text-2xl font-black text-slate-800 dark:text-white mb-2">غير مصرح بالدخول</h2>
+          <p className="text-sm font-bold text-slate-500 dark:text-slate-400 mb-6 leading-relaxed">
+            عذراً، لا تملك صلاحية استعراض الموقف الكلي للشعب. يرجى مراجعة إدارة النظام لمنحك الصلاحية.
+          </p>
+          <Link href="/" className="px-6 py-2.5 bg-cyan-600 hover:bg-cyan-500 text-white font-bold rounded-xl inline-flex items-center gap-2">
+            العودة للرئيسية
+          </Link>
+        </div>
+      </DashboardLayout>
+    );
+  }
 
   return (
     <DashboardLayout>

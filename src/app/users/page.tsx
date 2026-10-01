@@ -30,7 +30,9 @@ const PERMISSION_GROUPS = [
       { key: 'u_incoming', label: 'وحدة الوارد', shortLabel: 'وحدة الوارد', indent: 1, icon: <Mail className="w-4 h-4" /> },
       { key: 'u_outgoing', label: 'وحدة الصادر', shortLabel: 'وحدة الصادر', indent: 1, icon: <Send className="w-4 h-4" /> },
       { key: 'u_archive', label: 'وحدة الأرشفة', shortLabel: 'وحدة الأرشفة', indent: 1, icon: <Archive className="w-4 h-4" /> },
-      { key: 'u_papers', label: 'وحدة الأوراق', shortLabel: 'وحدة الأوراق', indent: 1, icon: <FileText className="w-4 h-4" /> },
+      { key: 'u_papers', label: 'وحدة الإبراق والأوراق الرسمية', shortLabel: 'وحدة الإبراق', indent: 1, icon: <Radio className="w-4 h-4" /> },
+      { key: 'admin_instructions', label: 'التعليمات والتعاميم المركزية', shortLabel: 'التعليمات والتعاميم', indent: 1, icon: <BookOpen className="w-4 h-4" /> },
+      { key: 'admin_forms', label: 'ملء المعلومات والاستمارات', shortLabel: 'ملء المعلومات', indent: 1, icon: <ClipboardList className="w-4 h-4" /> },
     ]
   },
   {

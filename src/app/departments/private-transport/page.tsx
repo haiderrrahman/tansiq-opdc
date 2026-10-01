@@ -28,7 +28,6 @@ function PrivateTransportContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const activeTab = searchParams.get('tab') || 'home';
-  const unauthorizedTab = false;
   const [theme, setTheme] = useState('dark');
   const [drivers, setDrivers] = useState<any[]>([]);
   const [tankers, setTankers] = useState<any[]>([]);
@@ -61,6 +60,41 @@ function PrivateTransportContent() {
     const p = dbUser?.permissions?.[key];
     return p === 'view' || p === 'edit';
   };
+
+  const tabPermMap: Record<string, string> = {
+    drivers: 'private_transport_drivers',
+    reliability: 'private_transport_reliability',
+    accreditation_stations: 'private_transport_accreditation_stations',
+    ban_lift: 'private_transport_ban_lift',
+    tanker_reports: 'private_transport_tanker_reports',
+    incoming_mail: 'private_transport_incoming_mail',
+    outgoing_mail: 'private_transport_outgoing_mail',
+    archive: 'private_transport_archive',
+    stationery: 'private_transport_stationery',
+    instructions_circulars: 'private_transport_instructions_circulars',
+    forms: 'private_transport_forms',
+  };
+
+  let unauthorizedTab = false;
+  if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'unit_accreditation', 'unit_bans', 'unit_admin', 'unit_loading_sites', 'missions', 'leaves', 'time_offs', 'attendance', 'overtime', 'work_duties', 'absences', 'sick_leaves', 'suggestions'].includes(activeTab)) {
+    if (tabPermMap[activeTab] && !canViewTab(tabPermMap[activeTab])) {
+      unauthorizedTab = true;
+    }
+  }
+  if (activeTab === 'unit_accreditation' && !canViewTab('private_transport_reliability') && !canViewTab('private_transport_accreditation_stations') && !canViewTab('private_transport_drivers')) {
+    unauthorizedTab = true;
+  }
+  if (activeTab === 'unit_bans' && !canViewTab('private_transport_ban_lift')) {
+    unauthorizedTab = true;
+  }
+  if (activeTab === 'unit_admin' && !canViewTab('private_transport_incoming_mail') && !canViewTab('private_transport_outgoing_mail') && !canViewTab('private_transport_archive')) {
+    unauthorizedTab = true;
+  }
+  if (activeTab === 'unit_loading_sites' && !canViewTab('private_transport_tanker_reports')) {
+    unauthorizedTab = true;
+  }
+
+  const hasAnyUnit = canViewTab('private_transport_reliability') || canViewTab('private_transport_accreditation_stations') || canViewTab('private_transport_drivers') || canViewTab('private_transport_ban_lift') || canViewTab('private_transport_incoming_mail') || canViewTab('private_transport_outgoing_mail') || canViewTab('private_transport_archive') || canViewTab('private_transport_tanker_reports');
 
   const addDriver = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -138,6 +172,12 @@ function PrivateTransportContent() {
             </div>
         )}
 
+        {unauthorizedTab && (
+          <div className={`rounded-3xl p-8 text-center font-black border ${theme === 'dark' ? 'bg-rose-500/10 border-rose-500/30 text-rose-200' : 'bg-rose-50 border-rose-200 text-rose-700'}`}>
+            ليست لديك صلاحية لفتح هذه الواجهة.
+          </div>
+        )}
+
         {/* الصفحة الرئيسية للشعبة */}
         {activeTab === 'home' && (
           <>
@@ -153,11 +193,13 @@ function PrivateTransportContent() {
             <div className={`${card} p-4 sm:p-8 min-h-[55vh] no-print`}>
               <div className="w-full space-y-8">
                 {/* 1. وحدات الشعبة الأربعة */}
+                {hasAnyUnit && (
                 <div className="w-full">
                   <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700">وحدات الشعبة</h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 justify-center items-stretch max-w-6xl mx-auto">
                     
                     {/* وحدة الاعتمادية: تضم موقف اعتماد الحوضيات واعتماد المحطات الأهلية */}
+                    {(canViewTab('private_transport_reliability') || canViewTab('private_transport_accreditation_stations') || canViewTab('private_transport_drivers')) && (
                     <Link href="/departments/private-transport?tab=unit_accreditation" className="group relative p-5 sm:p-6 rounded-[2rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center justify-between h-full bg-white border-slate-200 hover:border-emerald-400 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-emerald-500/50">
                       <div className="flex flex-col items-center">
                         <div className="p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-400">
@@ -170,8 +212,10 @@ function PrivateTransportContent() {
                         {tankers.length} حوضية معتمدة
                       </span>
                     </Link>
+                    )}
 
                     {/* وحدة المنع: تضم المنع ورفع المنع */}
+                    {canViewTab('private_transport_ban_lift') && (
                     <Link href="/departments/private-transport?tab=unit_bans" className="group relative p-5 sm:p-6 rounded-[2rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center justify-between h-full bg-white border-slate-200 hover:border-rose-400 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-rose-500/50">
                       <div className="flex flex-col items-center">
                         <div className="p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-rose-500/10 border-rose-500/20 text-rose-600 dark:text-rose-400">
@@ -184,8 +228,10 @@ function PrivateTransportContent() {
                         {banLifts.length} موقف منع مسجل
                       </span>
                     </Link>
+                    )}
 
                     {/* وحدة الإدارة: تضم البريد الوارد والبريد الصادر والأرشفة */}
+                    {(canViewTab('private_transport_incoming_mail') || canViewTab('private_transport_outgoing_mail') || canViewTab('private_transport_archive')) && (
                     <Link href="/departments/private-transport?tab=unit_admin" className="group relative p-5 sm:p-6 rounded-[2rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center justify-between h-full bg-white border-slate-200 hover:border-blue-400 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-blue-500/50">
                       <div className="flex flex-col items-center">
                         <div className="p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-blue-500/10 border-blue-500/20 text-blue-600 dark:text-blue-400">
@@ -198,8 +244,10 @@ function PrivateTransportContent() {
                         مراسلات الشعبة
                       </span>
                     </Link>
+                    )}
 
                     {/* وحدة متابعة مواقع التحميل والتفريغ: تضم الحوادث والمعوقات */}
+                    {canViewTab('private_transport_tanker_reports') && (
                     <Link href="/departments/private-transport?tab=unit_loading_sites" className="group relative p-5 sm:p-6 rounded-[2rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center justify-between h-full bg-white border-slate-200 hover:border-amber-400 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-amber-500/50">
                       <div className="flex flex-col items-center">
                         <div className="p-4 rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-amber-500/10 border-amber-500/20 text-amber-600 dark:text-amber-400">
@@ -212,9 +260,11 @@ function PrivateTransportContent() {
                         {tankerReports.length} تقرير مسجل
                       </span>
                     </Link>
+                    )}
 
                   </div>
                 </div>
+                )}
 
                 {/* 2. إدارة وأعمال الشعبة */}
                 <div className="w-full">
@@ -236,6 +286,7 @@ function PrivateTransportContent() {
                       <p className="text-xs font-bold mt-2 text-slate-500 dark:text-slate-400">استمارة تقييم الحافز وتقييم الأداء الدوري</p>
                     </Link>
 
+                    {canViewTab('private_transport_stationery') && (
                     <Link href="/departments/private-transport?tab=stationery" className="group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50">
                       <div className="p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700">
                         <PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400" />
@@ -243,7 +294,9 @@ function PrivateTransportContent() {
                       <h3 className="text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white">احتياجات الشعبة</h3>
                       <p className="text-xs font-bold mt-2 text-slate-500 dark:text-slate-400">قرطاسية وأثاث وحاسبات وتجهيزات</p>
                     </Link>
+                    )}
 
+                    {canViewTab('private_transport_instructions_circulars') && (
                     <Link href="/departments/private-transport?tab=instructions_circulars" className="group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50">
                       <div className="p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700">
                         <BookOpen className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400" />
@@ -251,7 +304,9 @@ function PrivateTransportContent() {
                       <h3 className="text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white">التعليمات والتعاميم</h3>
                       <p className="text-xs font-bold mt-2 text-slate-500 dark:text-slate-400">استعراض التعليمات الإدارية والتعاميم</p>
                     </Link>
+                    )}
 
+                    {canViewTab('private_transport_forms') && (
                     <Link href="/departments/private-transport?tab=forms" className="group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50">
                       <div className="p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 dark:bg-[#0a0f1c]/80 dark:border-slate-700">
                         <ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400" />
@@ -259,6 +314,7 @@ function PrivateTransportContent() {
                       <h3 className="text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white">ملء المعلومات</h3>
                       <p className="text-xs font-bold mt-2 text-slate-500 dark:text-slate-400">استمارات ونماذج الشعبة</p>
                     </Link>
+                    )}
                   </div>
                 </div>
               </div>
@@ -407,16 +463,18 @@ function PrivateTransportContent() {
                 </Link>
               )}
 
-              <Link href="/departments/private-transport?tab=archive" className="group p-6 rounded-[2rem] border shadow-md hover:-translate-y-1 hover:shadow-xl transition-all bg-white border-slate-200 hover:border-emerald-400 dark:bg-slate-900/60 dark:border-slate-700 text-center flex flex-col items-center">
-                <div className="p-4 rounded-3xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 group-hover:scale-105 transition-transform">
-                  <Archive className="w-12 h-12" />
-                </div>
-                <h3 className="text-lg font-black mt-4 text-slate-900 dark:text-white">أرشيف ومراسلات الشعبة</h3>
-                <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-2">استعراض الأرشيف الكامل لكتب ومراسلات الشعبة</p>
-                <span className="mt-4 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-400 text-xs font-black border border-emerald-500/30">
-                  الأرشيف
-                </span>
-              </Link>
+              {canViewTab('private_transport_archive') && (
+                <Link href="/departments/private-transport?tab=archive" className="group p-6 rounded-[2rem] border shadow-md hover:-translate-y-1 hover:shadow-xl transition-all bg-white border-slate-200 hover:border-emerald-400 dark:bg-slate-900/60 dark:border-slate-700 text-center flex flex-col items-center">
+                  <div className="p-4 rounded-3xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 group-hover:scale-105 transition-transform">
+                    <Archive className="w-12 h-12" />
+                  </div>
+                  <h3 className="text-lg font-black mt-4 text-slate-900 dark:text-white">أرشيف ومراسلات الشعبة</h3>
+                  <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-2">استعراض الأرشيف الكامل لكتب ومراسلات الشعبة</p>
+                  <span className="mt-4 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-400 text-xs font-black border border-emerald-500/30">
+                    الأرشيف
+                  </span>
+                </Link>
+              )}
             </div>
           </div>
         )}
@@ -832,7 +890,7 @@ function PrivateTransportContent() {
               </div>
             </div>
         )}
-        {!unauthorizedTab && activeTab === 'archive' && (
+        {!unauthorizedTab && activeTab === 'archive' && canViewTab('private_transport_archive') && (
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-700">
                 <span className="font-bold text-sm text-slate-600 dark:text-slate-300">أرشيف ومراسلات الشعبة - وحدة الإدارة</span>

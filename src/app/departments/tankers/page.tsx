@@ -41,6 +41,33 @@ function TankersContent() {
     return p === 'view' || p === 'edit';
   };
 
+  const tabPermMap: Record<string, string> = {
+    chat: 'tankers_chat',
+    corrections: 'tankers_corrections',
+    baghdad: 'u_tankers_baghdad',
+    middle: 'u_tankers_middle',
+    south: 'u_tankers_south',
+    west: 'u_tankers_west',
+    archive: 'u_tankers_archive',
+    incoming_mail: 'tankers_incoming_mail',
+    outgoing_mail: 'tankers_outgoing_mail',
+    stationery: 'tankers_stationery',
+    forms: 'tankers_forms',
+    instructions_circulars: 'tankers_instructions_circulars',
+  };
+
+  let unauthorizedTab = false;
+  if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'tankers_system_folder'].includes(activeTab)) {
+    if (tabPermMap[activeTab] && !canViewTab(tabPermMap[activeTab])) {
+      unauthorizedTab = true;
+    }
+  }
+  if (activeTab === 'tankers_system_folder' && !canViewTab('tankers_system') && !canViewTab('tankers_chat') && !canViewTab('tankers_corrections')) {
+    unauthorizedTab = true;
+  }
+
+  const hasAnyUnit = canViewTab('u_tankers_baghdad') || canViewTab('u_tankers_middle') || canViewTab('u_tankers_south') || canViewTab('u_tankers_west') || canViewTab('u_tankers_archive');
+
   const [messages, setMessages] = useState<any[]>([]);
   const [newMessage, setNewMessage] = useState('');
   const [requests, setRequests] = useState<any[]>([]);
@@ -113,26 +140,33 @@ function TankersContent() {
            <div><h2 className="text-2xl sm:text-3xl font-black text-slate-800 dark:text-white tracking-tight drop-shadow-md">شعبة متابعة الحوضيات</h2><p className="text-sm font-bold text-rose-400 mt-1">إدارة الدخول، طلبات الواجهة، وتصحيح المواقع والرقابة على كوادر الشعبة</p></div>
         </div>
 
+        {unauthorizedTab && (
+          <div className="rounded-3xl p-8 text-center font-black border bg-rose-500/10 border-rose-500/30 text-rose-200">
+            ليست لديك صلاحية لفتح هذه الواجهة.
+          </div>
+        )}
+
         {/* بريد موظفي الشعبة المحال */}
-        {activeTab === 'staff_mail' && (
+        {!unauthorizedTab && activeTab === 'staff_mail' && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
                 <DivisionStaffForwardedMailTab departmentName="شعبة متابعة الحوضيات" />
             </div>
         )}
 
         {/* تقييم موظفي الشعبة */}
-        {activeTab === 'staff_evaluations' && (
+        {!unauthorizedTab && activeTab === 'staff_evaluations' && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
                 <DivisionStaffEvaluationTab departmentName="شعبة متابعة الحوضيات" />
             </div>
         )}
 
-        {['home', 'tankers_system_folder', 'chat', 'corrections'].includes(activeTab) && (
+        {!unauthorizedTab && ['home', 'tankers_system_folder', 'chat', 'corrections'].includes(activeTab) && (
             <div className="bg-slate-50/60 dark:bg-slate-800/60 backdrop-blur-2xl rounded-[2.5rem] border border-slate-300/60 dark:border-slate-600/60 p-6 sm:p-10 shadow-[0_8px_30px_rgb(0,0,0,0.4)] min-h-[60vh] relative z-10 flex flex-col">
 
             {/* التبويب الرئيسي: البطاقات والأيقونات */}
             {activeTab === 'home' && (
                <div className="space-y-8 animate-in fade-in duration-300">
+                  {hasAnyUnit && (
                   <div className="mb-8">
                       <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700">وحدات الشعبة</h3>
                       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-3 sm:gap-6 justify-center">
@@ -143,6 +177,7 @@ function TankersContent() {
                      {canViewTab('u_tankers_archive') && <HomeCard id="archive" title="وحدة إدارة الأرشفة" icon={<Archive className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />}
                       </div>
                   </div>
+                  )}
                   <div>
                       <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700 mt-8">إدارة وأعمال الشعبة</h3>
                       <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-3 sm:gap-6 justify-center">
@@ -151,7 +186,7 @@ function TankersContent() {
                      <HomeCard id="staff_evaluations" title="تقييم موظفي الشعبة" desc="استمارة تقييم الحافز وتقييم الأداء والعمل الدوري" icon={<Award className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>} bg="bg-yellow-500/20" borderC="border-yellow-500/50" />
 
                      {/* المجلد الرئيسي لنظام الحوضيات */}
-                     {(canViewTab('tankers_chat') || canViewTab('tankers_corrections')) && (
+                     {(canViewTab('tankers_system') || canViewTab('tankers_chat') || canViewTab('tankers_corrections')) && (
                         <HomeCard id="tankers_system_folder" title="نظام متابعة الحوضيات" desc="المشرفين، الطلبات، ورابط النظام" icon={<Truck className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
                      )}
 
@@ -172,6 +207,7 @@ function TankersContent() {
                      <button onClick={() => router.push('?tab=home')} className="px-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition font-bold text-sm border border-slate-300 dark:border-slate-600">عودة للصفحة الرئيسية</button>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-3 sm:gap-6 justify-center">
+                     {canViewTab('tankers_system') && (
                      <a href="https://tankers.e-iraq.net/" target="_blank" rel="noopener noreferrer" className="group relative bg-rose-500/20 backdrop-blur-xl p-5 sm:p-6 rounded-[2rem] border border-rose-500/50 shadow-[0_8px_30px_rgb(0,0,0,0.2)] transition-all duration-300 hover:-translate-y-2 hover:shadow-[0_15px_40px_rgba(244,63,94,0.25)] overflow-hidden text-center flex flex-col items-center">
                         <div className="absolute top-0 right-0 w-32 h-32 opacity-0 group-hover:opacity-30 rounded-full blur-3xl transition-opacity duration-500 -translate-y-1/2 translate-x-1/2 bg-white dark:bg-slate-900">
                         </div>
@@ -185,6 +221,7 @@ function TankersContent() {
                            </span>
                         </div>
                      </a>
+                     )}
 
                      {canViewTab('tankers_chat') && <HomeCard id="chat" title="مجموعة المشرفين" icon={<MessageSquare className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-fuchsia-400"/>} bg="bg-fuchsia-500/20" borderC="border-fuchsia-500/50" badge="نشط الآن" badgeColor="fuchsia" />}
                      {canViewTab('tankers_corrections') && <HomeCard id="corrections" title="طلبات تصحيح المواقع" icon={<AlertTriangle className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-amber-400"/>} bg="bg-amber-500/20" borderC="border-amber-500/50" badge="نماذج تفاعلية" badgeColor="amber" />}

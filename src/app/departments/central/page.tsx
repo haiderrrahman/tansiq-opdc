@@ -3,7 +3,7 @@ import {
   Briefcase, Search, Send, Mail, PenTool, ClipboardList, BookOpen, 
   ShieldCheck, Droplet, Factory, Zap, MapPin, FileDown, FileSpreadsheet, 
   Building, Wrench, Warehouse, Truck, GraduationCap, TrendingUp, 
-  CheckCircle, Plane, Calendar, Clock, X, Plus, Lightbulb, Users, Award 
+  CheckCircle, Plane, Calendar, Clock, X, Plus, Lightbulb, Users, Award, Archive 
 } from 'lucide-react';
 
 import React, { Suspense, useEffect, useState } from 'react';
@@ -37,7 +37,6 @@ function CentralContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const activeTab = searchParams.get('tab') || 'home';
-  const [unauthorizedTab, setUnauthorizedTab] = useState(false);
   const [theme, setTheme] = useState('dark');
 
   const displayFullName = dbUser?.name || user?.displayName || user?.name || 'مستخدم';
@@ -62,6 +61,40 @@ function CentralContent() {
     return p === 'view' || p === 'edit';
   };
 
+  const tabPermMap: Record<string, string> = {
+    positions: 'central_positions',
+    admin: 'central_admin',
+    products: 'central_products',
+    factories: 'central_factories',
+    stations: 'central_stations',
+    u_tech_hq: 'u_tech_hq',
+    u_tech_baghdad: 'u_tech_baghdad',
+    u_elec_stations: 'u_elec_stations',
+    u_depots_private_trans: 'u_depots_private_trans',
+    u_heavy_trans: 'u_heavy_trans',
+    incoming_mail: 'central_incoming_mail',
+    outgoing_mail: 'central_outgoing_mail',
+    archive: 'central_archive',
+    stationery: 'central_stationery',
+    instructions_circulars: 'central_instructions_circulars',
+    forms: 'central_forms',
+  };
+
+  let unauthorizedTab = false;
+  if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'inquiries', 'archive'].includes(activeTab)) {
+    if (tabPermMap[activeTab] && !canViewTab(tabPermMap[activeTab])) {
+      unauthorizedTab = true;
+    }
+  }
+  if (activeTab === 'inquiries' && !canViewTab('central_inquiries') && !canViewTab('admin_inquiries')) {
+    unauthorizedTab = true;
+  }
+  if (activeTab === 'archive' && !canViewTab('central_archive') && !canViewTab('u_central_archive')) {
+    unauthorizedTab = true;
+  }
+
+  const hasAnyUnit = canViewTab('u_tech_hq') || canViewTab('u_tech_baghdad') || canViewTab('u_elec_stations') || canViewTab('u_depots_private_trans') || canViewTab('u_heavy_trans');
+
   const handleDownloadAllEmpty = () => {
     exportAllEmptyReportsXlsx('الشعبة المركزية', BRANCH_REPORTS, DEPARTMENTS).catch(e => {
       console.error(e);
@@ -72,6 +105,12 @@ function CentralContent() {
   return (
     <DashboardLayout>
       <div className="max-w-[1600px] mx-auto space-y-6 pb-20 animate-in fade-in duration-200">
+        {unauthorizedTab && (
+          <div className="rounded-3xl p-8 text-center font-black border bg-rose-500/10 border-rose-500/30 text-rose-200">
+            ليست لديك صلاحية لفتح هذه الواجهة.
+          </div>
+        )}
+
         {activeTab === 'home' && <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 relative z-10 no-print">
           <div className="flex items-center gap-4">
             <div className="h-14 w-14 rounded-2xl flex items-center justify-center border shadow-sm bg-cyan-500/20 border-cyan-500/50"><MapPin className="w-7 h-7 text-cyan-400" /></div>
@@ -81,6 +120,7 @@ function CentralContent() {
 
         {activeTab === 'home' && <div className={`rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60`}>
           {canView ? <div className="space-y-8 w-full">
+            {hasAnyUnit && (
             <div className="w-full">
                 <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700">وحدات الشعبة</h3>
                 <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-6 justify-center items-stretch">
@@ -91,6 +131,7 @@ function CentralContent() {
                     {canViewTab('u_heavy_trans') && <HomeCard href="/departments/central?tab=u_heavy_trans" theme={theme} title="وحدة متابعة نشاط النقل والتكييل" icon={<Truck className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="عمليات التكييل وحركة النقل الثقيل" />}
                 </div>
             </div>
+            )}
             <div className="w-full">
                 <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700 mt-8">إدارة وأعمال الشعبة</h3>
                 <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 justify-center items-stretch">
@@ -101,10 +142,11 @@ function CentralContent() {
                   )}
                   {canViewTab('central_incoming_mail') && <HomeCard href="/departments/central?tab=incoming_mail" theme={theme} title="البريد الوارد" desc="البريد المحول للشعبة" icon={<Mail className="w-8 h-8 sm:w-12 sm:h-12 text-rose-400"/>} />}
                   {canViewTab('central_outgoing_mail') && <HomeCard href="/departments/central?tab=outgoing_mail" theme={theme} title="البريد الصادر" desc="إنشاء بريد صادر جديد" icon={<Send className="w-8 h-8 sm:w-12 sm:h-12 text-sky-400"/>} />}
+                  {(canViewTab('central_archive') || canViewTab('u_central_archive')) && <HomeCard href="/departments/central?tab=archive" theme={theme} title="إدارة الأرشفة والمراسلات" desc="استعراض الأرشيف الكامل لكتب ومراسلات الشعبة" icon={<Archive className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>} />}
                   {canViewTab('central_stationery') && <HomeCard href="/departments/central?tab=stationery" theme={theme} title="احتياجات الشعبة" desc="قرطاسية وأثاث وحاسبات وتجهيزات" icon={<PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>} />}
                   {canViewTab('central_instructions_circulars') && <HomeCard href="/departments/central?tab=instructions_circulars" theme={theme} title="التعليمات والتعاميم" desc="استعراض التعليمات والضوابط الإدارية" icon={<BookOpen className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400"/>} />}
                   {canViewTab('central_forms') && <HomeCard href="/departments/central?tab=forms" theme={theme} title="ملء المعلومات" desc="النماذج والاستمارات الرسمية" icon={<ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>} />}
-                  <HomeCard href="/departments/central?tab=inquiries" theme={theme} title="متابعة الاستعلامات" desc="طلبات مراجعي الشعبة" icon={<Search className="w-8 h-8 sm:w-12 sm:h-12 text-indigo-400"/>} />
+                  {(canViewTab('central_inquiries') || canViewTab('admin_inquiries')) && <HomeCard href="/departments/central?tab=inquiries" theme={theme} title="متابعة الاستعلامات" desc="طلبات مراجعي الشعبة" icon={<Search className="w-8 h-8 sm:w-12 sm:h-12 text-indigo-400"/>} />}
                 </div>
             </div>
           </div> : <div className="text-center text-slate-400 font-black p-10">لا توجد صلاحية لعرض هذه الشعبة</div>}
@@ -171,13 +213,19 @@ function CentralContent() {
             </div>
         )}
         
-        {!unauthorizedTab && activeTab === 'inquiries' && (
+        {!unauthorizedTab && activeTab === 'archive' && (canViewTab('central_archive') || canViewTab('u_central_archive')) && (
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+                <BranchMailSystem departmentName="المتابعة المركزية" mode="incoming" theme={theme} />
+            </div>
+        )}
+
+        {!unauthorizedTab && activeTab === 'inquiries' && (canViewTab('central_inquiries') || canViewTab('admin_inquiries')) && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
                 <InquiriesModule displayFullName={displayFullName} resolveUserName={resolveUserName} />
             </div>
         )}
 
-        {['u_tech_hq', 'u_tech_baghdad', 'u_elec_stations', 'u_depots_private_trans', 'u_heavy_trans'].includes(activeTab) && (
+        {!unauthorizedTab && ['u_tech_hq', 'u_tech_baghdad', 'u_elec_stations', 'u_depots_private_trans', 'u_heavy_trans'].includes(activeTab) && canViewTab(activeTab) && (
             <div className="rounded-3xl p-6 sm:p-8 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 space-y-6 animate-in fade-in duration-300">
                 <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-700">
                     <div className="flex items-center gap-3">

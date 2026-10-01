@@ -3,7 +3,7 @@ import {
   Briefcase, Search, Send, Mail, PenTool, ClipboardList, BookOpen, 
   ShieldCheck, Droplet, Factory, Zap, MapPin, FileDown, FileSpreadsheet, 
   Building, Wrench, Warehouse, Truck, GraduationCap, TrendingUp, 
-  CheckCircle, Plane, Calendar, Clock, X, Plus, Lightbulb, Users, Award 
+  CheckCircle, Plane, Calendar, Clock, X, Plus, Lightbulb, Users, Award, Archive 
 } from 'lucide-react';
 
 import React, { Suspense, useEffect, useState } from 'react';
@@ -36,7 +36,6 @@ function MiddleEuphratesContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const activeTab = searchParams.get('tab') || 'home';
-  const [unauthorizedTab, setUnauthorizedTab] = useState(false);
   const [theme, setTheme] = useState('dark');
 
   useEffect(() => {
@@ -58,6 +57,31 @@ function MiddleEuphratesContent() {
     return p === 'view' || p === 'edit';
   };
 
+  const tabPermMap: Record<string, string> = {
+    positions: 'middle_euphrates_positions',
+    admin: 'middle_euphrates_admin',
+    products: 'middle_euphrates_products',
+    factories: 'middle_euphrates_factories',
+    stations: 'middle_euphrates_stations',
+    u_depots_middle: 'u_depots_middle',
+    u_tech_middle: 'u_tech_middle',
+    incoming_mail: 'middle_euphrates_incoming_mail',
+    outgoing_mail: 'middle_euphrates_outgoing_mail',
+    archive: 'middle_euphrates_archive',
+    stationery: 'middle_euphrates_stationery',
+    instructions_circulars: 'middle_euphrates_instructions_circulars',
+    forms: 'middle_euphrates_forms',
+  };
+
+  let unauthorizedTab = false;
+  if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations'].includes(activeTab)) {
+    if (tabPermMap[activeTab] && !canViewTab(tabPermMap[activeTab])) {
+      unauthorizedTab = true;
+    }
+  }
+
+  const hasAnyUnit = canViewTab('u_depots_middle') || canViewTab('u_tech_middle');
+
   const handleDownloadAllEmpty = () => {
     exportAllEmptyReportsXlsx('شعبة متابعة الفرات الأوسط', BRANCH_REPORTS, DEPARTMENTS).catch(e => {
       console.error(e);
@@ -68,6 +92,12 @@ function MiddleEuphratesContent() {
   return (
     <DashboardLayout>
       <div className="max-w-[1600px] mx-auto space-y-6 pb-20 animate-in fade-in duration-200">
+        {unauthorizedTab && (
+          <div className="rounded-3xl p-8 text-center font-black border bg-rose-500/10 border-rose-500/30 text-rose-200">
+            ليست لديك صلاحية لفتح هذه الواجهة.
+          </div>
+        )}
+
         {activeTab === 'home' && <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 relative z-10 no-print">
           <div className="flex items-center gap-4">
             <div className="h-14 w-14 rounded-2xl flex items-center justify-center border shadow-sm bg-teal-500/20 border-teal-500/50"><MapPin className="w-7 h-7 text-teal-400" /></div>
@@ -77,6 +107,7 @@ function MiddleEuphratesContent() {
 
         {activeTab === 'home' && <div className={`rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60`}>
           {canView ? <div className="space-y-8 w-full">
+            {hasAnyUnit && (
             <div className="w-full">
                 <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700">وحدات الشعبة</h3>
                 <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-6 justify-center items-stretch">
@@ -84,6 +115,7 @@ function MiddleEuphratesContent() {
                     {canViewTab('u_tech_middle') && <HomeCard href="/departments/middle-euphrates?tab=u_tech_middle" theme={theme} title="وحدة المتابعة الفنية لهيأة توزيع الفرات الأوسط" icon={<Wrench className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="المتابعة الفنية لفروع الفرات الأوسط" />}
                 </div>
             </div>
+            )}
             <div className="w-full">
                 <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700 mt-8">إدارة وأعمال الشعبة</h3>
                 <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 justify-center items-stretch">
@@ -94,6 +126,7 @@ function MiddleEuphratesContent() {
                   )}
                   {canViewTab('middle_euphrates_incoming_mail') && <HomeCard href="/departments/middle-euphrates?tab=incoming_mail" theme={theme} title="البريد الوارد" desc="البريد المحول للشعبة" icon={<Mail className="w-8 h-8 sm:w-12 sm:h-12 text-rose-400"/>} />}
                   {canViewTab('middle_euphrates_outgoing_mail') && <HomeCard href="/departments/middle-euphrates?tab=outgoing_mail" theme={theme} title="البريد الصادر" desc="إنشاء بريد صادر جديد" icon={<Send className="w-8 h-8 sm:w-12 sm:h-12 text-sky-400"/>} />}
+                  {canViewTab('middle_euphrates_archive') && <HomeCard href="/departments/middle-euphrates?tab=archive" theme={theme} title="إدارة الأرشفة والمراسلات" desc="استعراض الأرشيف الكامل لكتب ومراسلات الشعبة" icon={<Archive className="w-8 h-8 sm:w-12 sm:h-12 text-teal-400"/>} />}
                   {canViewTab('middle_euphrates_stationery') && <HomeCard href="/departments/middle-euphrates?tab=stationery" theme={theme} title="احتياجات الشعبة" desc="قرطاسية وأثاث وحاسبات وتجهيزات" icon={<PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>} />}
                   {canViewTab('middle_euphrates_instructions_circulars') && <HomeCard href="/departments/middle-euphrates?tab=instructions_circulars" theme={theme} title="التعليمات والتعاميم" desc="استعراض التعليمات والضوابط الإدارية" icon={<BookOpen className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400"/>} />}
                   {canViewTab('middle_euphrates_forms') && <HomeCard href="/departments/middle-euphrates?tab=forms" theme={theme} title="ملء المعلومات" desc="النماذج والاستمارات الرسمية" icon={<ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>} />}
@@ -162,8 +195,13 @@ function MiddleEuphratesContent() {
                 <BranchMailSystem departmentName="شعبة متابعة الفرات الاوسط" mode="outgoing" theme={theme} />
             </div>
         )}
+        {!unauthorizedTab && activeTab === 'archive' && canViewTab('middle_euphrates_archive') && (
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+                <BranchMailSystem departmentName="شعبة متابعة الفرات الاوسط" mode="incoming" theme={theme} />
+            </div>
+        )}
 
-        {['u_depots_middle', 'u_tech_middle'].includes(activeTab) && (
+        {!unauthorizedTab && ['u_depots_middle', 'u_tech_middle'].includes(activeTab) && canViewTab(activeTab) && (
             <div className="rounded-3xl p-6 sm:p-8 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 space-y-6 animate-in fade-in duration-300">
                 <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-700">
                     <div className="flex items-center gap-3">

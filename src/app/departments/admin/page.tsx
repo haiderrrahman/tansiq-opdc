@@ -497,7 +497,9 @@ function AdminContent() {
                       <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700">وحدات الشعبة</h3>
                       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 sm:gap-6 justify-center">
                          {/* وحدة البصمة */}
-                         <HomeCard id="fingerprint" title="وحدة البصمة" icon={<Fingerprint className="w-10 h-10 sm:w-12 sm:h-12 text-violet-400"/>} bg="bg-violet-500/20" borderC="border-violet-500/50" />
+                         {(isDeptManager || canView('u_fingerprint') || ['fp_attendance', 'fp_missions', 'fp_leaves', 'fp_time_offs', 'fp_overtime', 'fp_work_duties', 'fp_absences', 'fp_sick_leaves', 'fp_staff_table'].some(k => canView(k))) && (
+                            <HomeCard id="fingerprint" title="وحدة البصمة" icon={<Fingerprint className="w-10 h-10 sm:w-12 sm:h-12 text-violet-400"/>} bg="bg-violet-500/20" borderC="border-violet-500/50" />
+                         )}
                          {/* وحدة الوارد - تستقبل من وحدة الإبراق وتحول لمدير القسم */}
                          {(isDeptManager || canView('admin_incoming_mail') || canView('u_incoming')) ? (
                             <HomeCard id="incoming_mail" title="وحدة الوارد" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
@@ -567,15 +569,15 @@ function AdminContent() {
                         📋 بيانات البصمة تُدخل مركزياً من جهاز البصمة وتتوزع تلقائياً على ملف كل موظف في الشعبة
                     </p>
                     <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6 justify-center">
-                        <HomeCard id="attendance" title="حضور الموظفين" icon={<CheckCircle className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />
-                        <HomeCard id="missions" title="الايفادات" icon={<Plane className="w-10 h-10 sm:w-12 sm:h-12 text-cyan-400"/>} bg="bg-cyan-500/20" borderC="border-cyan-500/50" />
-                        <HomeCard id="leaves" title="الاجازات" icon={<Calendar className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
-                        <HomeCard id="time_offs" title="الزمنيات" icon={<Clock className="w-10 h-10 sm:w-12 sm:h-12 text-lime-400"/>} bg="bg-lime-500/20" borderC="border-lime-500/50" />
-                        <HomeCard id="overtime" title="الساعات الاضافية" icon={<Clock className="w-10 h-10 sm:w-12 sm:h-12 text-orange-400"/>} bg="bg-orange-500/20" borderC="border-orange-500/50" />
-                        <HomeCard id="work_duties" title="واجبات العمل" icon={<Briefcase className="w-10 h-10 sm:w-12 sm:h-12 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />
-                        <HomeCard id="absences" title="الغيابات" icon={<X className="w-10 h-10 sm:w-12 sm:h-12 text-red-400"/>} bg="bg-red-500/20" borderC="border-red-500/50" />
-                        <HomeCard id="sick_leaves" title="المرضيات" icon={<Plus className="w-10 h-10 sm:w-12 sm:h-12 text-pink-400"/>} bg="bg-pink-500/20" borderC="border-pink-500/50" />
-                        <HomeCard id="staff_table" title="ملاك ومنتسبي القسم" icon={<Table2 className="w-10 h-10 sm:w-12 sm:h-12 text-indigo-400"/>} bg="bg-indigo-500/20" borderC="border-indigo-500/50" />
+                        {(isDeptManager || canView('fp_attendance')) && <HomeCard id="attendance" title="حضور الموظفين" icon={<CheckCircle className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />}
+                        {(isDeptManager || canView('fp_missions')) && <HomeCard id="missions" title="الايفادات" icon={<Plane className="w-10 h-10 sm:w-12 sm:h-12 text-cyan-400"/>} bg="bg-cyan-500/20" borderC="border-cyan-500/50" />}
+                        {(isDeptManager || canView('fp_leaves')) && <HomeCard id="leaves" title="الاجازات" icon={<Calendar className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />}
+                        {(isDeptManager || canView('fp_time_offs')) && <HomeCard id="time_offs" title="الزمنيات" icon={<Clock className="w-10 h-10 sm:w-12 sm:h-12 text-lime-400"/>} bg="bg-lime-500/20" borderC="border-lime-500/50" />}
+                        {(isDeptManager || canView('fp_overtime')) && <HomeCard id="overtime" title="الساعات الاضافية" icon={<Clock className="w-10 h-10 sm:w-12 sm:h-12 text-orange-400"/>} bg="bg-orange-500/20" borderC="border-orange-500/50" />}
+                        {(isDeptManager || canView('fp_work_duties')) && <HomeCard id="work_duties" title="واجبات العمل" icon={<Briefcase className="w-10 h-10 sm:w-12 sm:h-12 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />}
+                        {(isDeptManager || canView('fp_absences')) && <HomeCard id="absences" title="الغيابات" icon={<X className="w-10 h-10 sm:w-12 sm:h-12 text-red-400"/>} bg="bg-red-500/20" borderC="border-red-500/50" />}
+                        {(isDeptManager || canView('fp_sick_leaves')) && <HomeCard id="sick_leaves" title="المرضيات" icon={<Plus className="w-10 h-10 sm:w-12 sm:h-12 text-pink-400"/>} bg="bg-pink-500/20" borderC="border-pink-500/50" />}
+                        {(isDeptManager || canView('fp_staff_table')) && <HomeCard id="staff_table" title="ملاك ومنتسبي القسم" icon={<Table2 className="w-10 h-10 sm:w-12 sm:h-12 text-indigo-400"/>} bg="bg-indigo-500/20" borderC="border-indigo-500/50" />}
                     </div>
                 </div>
             )}

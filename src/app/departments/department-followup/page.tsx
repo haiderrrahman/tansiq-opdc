@@ -52,14 +52,11 @@ function DepartmentFollowupContent() {
     } catch (e) { console.error(e); }
   }, [user]);
 
-  const isAdminRole = user?.role === 'admin' || profile?.role === 'admin';
-  const isDeptManager = ['department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(profile?.role);
+  const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(profile?.role);
   const perms = profile?.permissions || {};
-  
-  const canAccessNational = isAdminRole || isDeptManager || perms['national_center_reports'] === 'view' || perms['national_center_reports'] === 'edit';
-  const canTrackMail = isDeptManager || isAdminRole;
+  const canView = (key: string) => isLeadership || perms[key] === 'view' || perms[key] === 'edit';
 
-  const canAccessPage = canAccessNational || canTrackMail || true;
+  const isTabUnauthorized = activeTab !== 'home' && !['staff_mail', 'staff_evaluations'].includes(activeTab) && !canView(activeTab);
 
   if (loading || !user) return (
     <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-[#050810]">
@@ -122,52 +119,60 @@ function DepartmentFollowupContent() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 justify-center items-stretch">
                   
                   {/* 1. بريد وتهميش مدير القسم */}
-                  <DirectorCard 
-                    href="/departments/department-followup?tab=manager_mail"
-                    icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400" />}
-                    title="بريد وتهميش مدير القسم"
-                    desc="استعراض الكتب الرسمية الواردة، كتابة الهامش الإلكتروني، التوقيع، وتوجيه الإحالات الفورية للشعب والكوادر"
-                    btnLabel="الهامش والتوجيه"
-                    bg="bg-rose-500/15"
-                    borderC="border-rose-500/40 hover:border-rose-400"
-                    btnColor="bg-rose-500 text-white shadow-rose-500/30"
-                  />
+                  {canView('manager_mail') && (
+                    <DirectorCard 
+                      href="/departments/department-followup?tab=manager_mail"
+                      icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400" />}
+                      title="بريد وتهميش مدير القسم"
+                      desc="استعراض الكتب الرسمية الواردة، كتابة الهامش الإلكتروني، التوقيع، وتوجيه الإحالات الفورية للشعب والكوادر"
+                      btnLabel="الهامش والتوجيه"
+                      bg="bg-rose-500/15"
+                      borderC="border-rose-500/40 hover:border-rose-400"
+                      btnColor="bg-rose-500 text-white shadow-rose-500/30"
+                    />
+                  )}
 
                   {/* 2. متابعة إنجاز البريد المركزي */}
-                  <DirectorCard 
-                    href="/departments/department-followup?tab=mail_tracking"
-                    icon={<Clock className="w-10 h-10 sm:w-12 sm:h-12 text-indigo-400" />}
-                    title="متابعة إنجاز البريد"
-                    desc="الرقابة الشاملة على إنجاز الكتب المحالة لكافة الشعب والكوادر، ونسب الإنجاز، والمعاملات المتأخرة والردود"
-                    btnLabel="لوحة متابعة الإنجاز"
-                    bg="bg-indigo-500/15"
-                    borderC="border-indigo-500/40 hover:border-indigo-400"
-                    btnColor="bg-indigo-500 text-white shadow-indigo-500/30"
-                  />
+                  {canView('mail_tracking') && (
+                    <DirectorCard 
+                      href="/departments/department-followup?tab=mail_tracking"
+                      icon={<Clock className="w-10 h-10 sm:w-12 sm:h-12 text-indigo-400" />}
+                      title="متابعة إنجاز البريد"
+                      desc="الرقابة الشاملة على إنجاز الكتب المحالة لكافة الشعب والكوادر، ونسب الإنجاز، والمعاملات المتأخرة والردود"
+                      btnLabel="لوحة متابعة الإنجاز"
+                      bg="bg-indigo-500/15"
+                      borderC="border-indigo-500/40 hover:border-indigo-400"
+                      btnColor="bg-indigo-500 text-white shadow-indigo-500/30"
+                    />
+                  )}
 
                   {/* 3. تقييم مسؤولي الشعب والوكلاء */}
-                  <DirectorCard 
-                    href="/departments/department-followup?tab=evaluations"
-                    icon={<Award className="w-10 h-10 sm:w-12 sm:h-12 text-amber-400" />}
-                    title="تقييم مسؤولي الشعب والوكلاء"
-                    desc="منظومة تقييم الأداء القيادي للوكلاء ومسؤولي الشعب التسعة، ومطابقة المعايير واعتماد الاستمارات الرسمية"
-                    btnLabel="منظومة التقييم القيادي"
-                    bg="bg-amber-500/15"
-                    borderC="border-amber-500/40 hover:border-amber-400"
-                    btnColor="bg-amber-500 text-slate-950 shadow-amber-500/30"
-                  />
+                  {canView('evaluations') && (
+                    <DirectorCard 
+                      href="/departments/department-followup?tab=evaluations"
+                      icon={<Award className="w-10 h-10 sm:w-12 sm:h-12 text-amber-400" />}
+                      title="تقييم مسؤولي الشعب والوكلاء"
+                      desc="منظومة تقييم الأداء القيادي للوكلاء ومسؤولي الشعب التسعة، ومطابقة المعايير واعتماد الاستمارات الرسمية"
+                      btnLabel="منظومة التقييم القيادي"
+                      bg="bg-amber-500/15"
+                      borderC="border-amber-500/40 hover:border-amber-400"
+                      btnColor="bg-amber-500 text-slate-950 shadow-amber-500/30"
+                    />
+                  )}
 
                   {/* 4. الموقف الكلي للشعب والتقارير */}
-                  <DirectorCard 
-                    href="/departments/fuel-reports"
-                    icon={<Globe className="w-10 h-10 sm:w-12 sm:h-12 text-blue-400" />}
-                    title="الموقف الكلي للشعب والتقارير"
-                    desc="تقارير السيد الوزير والسيد الوكيل، والمواقف الوقودية، والمستودعات والمحطات، والتحليل الذكي"
-                    btnLabel="عرض الموقف الكلي"
-                    bg="bg-blue-500/15"
-                    borderC="border-blue-500/40 hover:border-blue-400"
-                    btnColor="bg-blue-500 text-white shadow-blue-500/30"
-                  />
+                  {canView('national_center_reports') && (
+                    <DirectorCard 
+                      href="/departments/fuel-reports"
+                      icon={<Globe className="w-10 h-10 sm:w-12 sm:h-12 text-blue-400" />}
+                      title="الموقف الكلي للشعب والتقارير"
+                      desc="تقارير السيد الوزير والسيد الوكيل، والمواقف الوقودية، والمستودعات والمحطات، والتحليل الذكي"
+                      btnLabel="عرض الموقف الكلي"
+                      bg="bg-blue-500/15"
+                      borderC="border-blue-500/40 hover:border-blue-400"
+                      btnColor="bg-blue-500 text-white shadow-blue-500/30"
+                    />
+                  )}
                 </div>
               </div>
 
@@ -205,16 +210,18 @@ function DepartmentFollowupContent() {
                   />
 
                   {/* 7. احتياجات مكتب المدير */}
-                  <DirectorCard 
-                    href="/departments/department-followup?tab=stationery"
-                    icon={<PenTool className="w-10 h-10 sm:w-12 sm:h-12 text-purple-400" />}
-                    title="احتياجات مكتب المدير"
-                    desc="طلبات القرطاسية والأثاث والحاسبات والتجهيزات الفنية الخاصة بمكتب مدير القسم"
-                    btnLabel="طلبات التجهيز"
-                    bg="bg-purple-500/15"
-                    borderC="border-purple-500/40 hover:border-purple-400"
-                    btnColor="bg-purple-500 text-white shadow-purple-500/30"
-                  />
+                  {canView('stationery') && (
+                    <DirectorCard 
+                      href="/departments/department-followup?tab=stationery"
+                      icon={<PenTool className="w-10 h-10 sm:w-12 sm:h-12 text-purple-400" />}
+                      title="احتياجات مكتب المدير"
+                      desc="طلبات القرطاسية والأثاث والحاسبات والتجهيزات الفنية الخاصة بمكتب مدير القسم"
+                      btnLabel="طلبات التجهيز"
+                      bg="bg-purple-500/15"
+                      borderC="border-purple-500/40 hover:border-purple-400"
+                      btnColor="bg-purple-500 text-white shadow-purple-500/30"
+                    />
+                  )}
                 </div>
               </div>
 
@@ -222,10 +229,16 @@ function DepartmentFollowupContent() {
           </>
         )}
 
+        {isTabUnauthorized && (
+          <div className="rounded-3xl p-8 text-center font-black border bg-rose-50 border-rose-200 text-rose-700 dark:bg-rose-500/10 dark:border-rose-500/30 dark:text-rose-200 mt-6">
+            ليست لديك صلاحية للوصول إلى هذا التبويب.
+          </div>
+        )}
+
         {/* عرض المحتوى بحسب التبويب النشط */}
 
         {/* 1. بريد وتهميش مدير القسم */}
-        {activeTab === 'manager_mail' && (
+        {activeTab === 'manager_mail' && canView('manager_mail') && (
             <div className="space-y-6 animate-in fade-in duration-300 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
@@ -243,7 +256,7 @@ function DepartmentFollowupContent() {
         )}
 
         {/* 2. متابعة إنجاز البريد المركزي */}
-        {activeTab === 'mail_tracking' && (
+        {activeTab === 'mail_tracking' && canView('mail_tracking') && (
             <div className="space-y-6 animate-in fade-in duration-300 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
@@ -261,7 +274,7 @@ function DepartmentFollowupContent() {
         )}
 
         {/* 3. تقييم مسؤولي الشعب والوكلاء */}
-        {activeTab === 'evaluations' && (
+        {activeTab === 'evaluations' && canView('evaluations') && (
             <div className="space-y-6 animate-in fade-in duration-300 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
@@ -315,7 +328,7 @@ function DepartmentFollowupContent() {
         )}
 
         {/* 6. احتياجات مكتب المدير */}
-        {activeTab === 'stationery' && (
+        {activeTab === 'stationery' && canView('stationery') && (
             <div className="space-y-6 animate-in fade-in duration-300 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
