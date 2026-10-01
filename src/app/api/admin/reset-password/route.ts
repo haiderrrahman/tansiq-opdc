@@ -7,7 +7,7 @@ export async function POST(req: NextRequest) {
   try {
     const authHeader = req.headers.get('authorization') || '';
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
-    if (!token) throw new Error('غير مصرح');
+    if (!token) throw new Error('غير مصرح: يرجى تسجيل الدخول');
 
     const adminAuth = getAdminAuth();
     const adminDb = getAdminDb();
@@ -17,21 +17,29 @@ export async function POST(req: NextRequest) {
     const userDoc = await adminDb.collection('users_login').doc(decoded.uid).get();
     const userData = userDoc.data();
     
-    // Allow only admin
-    if (userData?.role !== 'admin' && decoded.email !== 'haider.opdc@gmail.com' && decoded.uid !== '1') {
-      throw new Error('صلاحيات غير كافية');
+    // Allow only admin, department_manager, or system superadmin
+    if (userData?.role !== 'admin' && userData?.role !== 'department_manager' && decoded.email !== 'haider.opdc@gmail.com') {
+      throw new Error('صلاحيات غير كافية: العملية تتطلب صلاحية إدارة النظام');
     }
 
-    const { uid } = await req.json();
+    const { uid, newPassword } = await req.json();
     if (!uid) {
-      return NextResponse.json({ error: 'UID is required' }, { status: 400 });
+      return NextResponse.json({ error: 'معرف المستخدم (UID) مطلوب' }, { status: 400 });
+    }
+
+    const passwordToSet = newPassword ? String(newPassword).trim() : '11112222';
+    if (passwordToSet.length < 8) {
+      return NextResponse.json({ error: 'كلمة المرور يجب أن تتكون من 8 خانات على الأقل' }, { status: 400 });
     }
 
     await adminAuth.updateUser(uid, {
-      password: '11112222'
+      password: passwordToSet,
     });
 
-    return NextResponse.json({ success: true, message: 'تم إعادة تعيين كلمة المرور بنجاح إلى 11112222' });
+    return NextResponse.json({ 
+      success: true, 
+      message: `تم إعادة تعيين كلمة المرور بنجاح إلى: ${passwordToSet}` 
+    });
 
   } catch (error: any) {
     console.error('Error resetting password:', error);

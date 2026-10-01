@@ -13,6 +13,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { logActivity } from '@/lib/activityLog';
 import { BRANCH_REPORTS, CATEGORY_TITLES } from '@/lib/branchReports';
 import TheatricalMailAlert from '@/components/TheatricalMailAlert';
+import { compressAvatarFile } from '@/lib/imageCompression';
 
 const getDeptRoute = (dept: string) => {
     switch(dept) {
@@ -29,12 +30,17 @@ const getDeptRoute = (dept: string) => {
     }
 };
 
-const processFileUpload = (e: React.ChangeEvent<HTMLInputElement>, callback: (base64: string) => void) => { 
+const processFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, callback: (base64: string) => void) => { 
   const file = e.target.files?.[0]; 
   if (!file) return;
-  const reader = new FileReader();
-  reader.onloadend = () => callback(reader.result as string);
-  reader.readAsDataURL(file);
+  try {
+    const compressed = await compressAvatarFile(file);
+    callback(compressed);
+  } catch {
+    const reader = new FileReader();
+    reader.onloadend = () => callback(reader.result as string);
+    reader.readAsDataURL(file);
+  }
 };
 
 const FUEL_REPORT_ICONS: Record<string, any> = {

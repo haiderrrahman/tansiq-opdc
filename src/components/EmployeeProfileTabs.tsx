@@ -11,40 +11,10 @@ import { BookOpen, ClipboardList, Users, Send, GraduationCap, TrendingUp, Plane,
 import BasicModal from './BasicModal';
 import HomeCard from './HomeCard';
 import EmployeeForwardedMailTab from './EmployeeForwardedMailTab';
+import { compressAvatarFile } from '@/lib/imageCompression';
 
 const compressImage = async (file: File): Promise<string> => {
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.readAsDataURL(file);
-        reader.onload = (e) => {
-            const img = new Image();
-            img.src = e.target?.result as string;
-            img.onload = () => {
-                const canvas = document.createElement('canvas');
-                let width = img.width;
-                let height = img.height;
-                const maxDim = 400;
-                if (width > height) {
-                    if (width > maxDim) {
-                        height = Math.round((height * maxDim) / width);
-                        width = maxDim;
-                    }
-                } else {
-                    if (height > maxDim) {
-                        width = Math.round((width * maxDim) / height);
-                        height = maxDim;
-                    }
-                }
-                canvas.width = width;
-                canvas.height = height;
-                const ctx = canvas.getContext('2d');
-                ctx?.drawImage(img, 0, 0, width, height);
-                resolve(canvas.toDataURL('image/jpeg', 0.8));
-            };
-            img.onerror = () => reject(new Error('فشل قراءة الصورة'));
-        };
-        reader.onerror = () => reject(new Error('فشل رفع الملف'));
-    });
+    return compressAvatarFile(file);
 };
 
 export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { employeeId: string, isAdmin: boolean, onBack?: () => void }) {

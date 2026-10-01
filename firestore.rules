@@ -129,7 +129,13 @@ service cloud.firestore {
       allow get:    if true;
       allow list:   if isAdmin() || isDepartmentManager() || hasPerm('admin_inquiries') || hasPerm('central_follow_up');
       allow create: if isActiveUser();
-      allow update: if true;
+      // تحديث المعاملة: الإدارة والموظف المصرح له يملك التعديل الكامل،
+      // بينما المراجع عبر كود QR يُسمح له فقط بإضافة ملاحظات المراجع أو تأكيد الاستلام دون إمكانية تعديل البيانات الأصلية.
+      allow update: if isAdmin() || isDepartmentManager() || hasPerm('admin_inquiries') || hasPerm('central_follow_up') ||
+        (
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['notes', 'hasUnreadNotes', 'actionTaken', 'actionTakenBy', 'actionTakenDate', 'actionTakenTimestamp'])
+        );
       allow delete: if isAdmin();
     }
 

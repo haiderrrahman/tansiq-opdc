@@ -24,67 +24,13 @@ import html2canvas from 'html2canvas';
 
 import { QRCodeSVG } from 'qrcode.react';
 import { logActivity } from '@/lib/activityLog';
+import { compressDocumentScan, compressAvatarFile } from '@/lib/imageCompression';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 const formatDateSafe = (date: any) => { if (!date) return '-'; const d = date.toDate ? date.toDate() : new Date(date); return isNaN(d.getTime()) ? '-' : d.toLocaleString('ar-IQ'); };
 
-const compressImageAsBase64 = async (file: File, maxWidth = 600, maxHeight = 600, quality = 0.4): Promise<string> => {
-    return new Promise((resolve, reject) => {
-        const timeoutId = setTimeout(() => reject(new Error("انتهى وقت معالجة الصورة")), 8000);
-
-        try {
-            const reader = new FileReader();
-            reader.readAsDataURL(file);
-            reader.onload = (event) => {
-                const img = new Image();
-                img.src = event.target?.result as string;
-                img.onload = () => {
-                    try {
-                        const canvas = document.createElement('canvas');
-                        let width = img.width;
-                        let height = img.height;
-                        if (width > height) { if (width > maxWidth) { height *= maxWidth / width; width = maxWidth; } }
-                        else { if (height > maxHeight) { width *= maxHeight / height; height = maxHeight; } }
-                        canvas.width = width;
-                        canvas.height = height;
-                        const ctx = canvas.getContext('2d');
-                        ctx?.drawImage(img, 0, 0, width, height);
-                        const dataUrl = canvas.toDataURL('image/jpeg', quality);
-                        clearTimeout(timeoutId);
-                        if (dataUrl.length > 900000) {
-                            reject(new Error("حجم الصورة كبير جداً. الرجاء اختيار صورة أصغر."));
-                        } else {
-                            resolve(dataUrl);
-                        }
-                    } catch (e) {
-                        clearTimeout(timeoutId);
-                        const result = event.target?.result as string;
-                        if (result && result.length > 900000) {
-                            reject(new Error("حجم الصورة كبير جداً. الرجاء اختيار صورة أصغر."));
-                        } else {
-                            resolve(result);
-                        }
-                    }
-                };
-                img.onerror = () => {
-                    clearTimeout(timeoutId);
-                    const result = event.target?.result as string;
-                    if (result && result.length > 900000) {
-                        reject(new Error("حجم الصورة كبير جداً ولا يمكن قراءتها. الرجاء اختيار صورة أصغر."));
-                    } else {
-                        resolve(result);
-                    }
-                };
-            };
-            reader.onerror = () => {
-                clearTimeout(timeoutId);
-                reject(new Error("حدث خطأ أثناء قراءة الملف"));
-            };
-        } catch (e) {
-            clearTimeout(timeoutId);
-            reject(new Error("تعذر معالجة الملف المرفق"));
-        }
-    });
+const compressImageAsBase64 = async (file: File): Promise<string> => {
+    return compressAvatarFile(file);
 };
 
 function SmartInput({ name, placeholder, defaultValue, type = 'text', options = [], className, required = false, dir, onSelect }: any) {
@@ -267,12 +213,18 @@ function AdminContent() {
       });
   };
 
-  const handleFileUpload = (e: any, setBase64: any) => {
+  const handleFileUpload = async (e: any, setBase64: any) => {
       const file = e.target.files?.[0];
       if (!file) return;
-      const reader = new FileReader();
-      reader.onloadend = () => setBase64(reader.result);
-      reader.readAsDataURL(file);
+      try {
+          const compressed = await compressDocumentScan(file);
+          setBase64(compressed);
+      } catch (err) {
+          console.error(err);
+          const reader = new FileReader();
+          reader.onloadend = () => setBase64(reader.result);
+          reader.readAsDataURL(file);
+      }
   };
 
   const handleAddInstruction = async (e: any) => {

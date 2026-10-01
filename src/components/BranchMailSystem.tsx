@@ -10,6 +10,7 @@ import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import jsQR from 'jsqr';
 import { isSameDepartment, getStaffForDepartment } from '@/lib/departments';
 import { soundEffects } from '@/lib/soundEffects';
+import { compressDocumentScan } from '@/lib/imageCompression';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 
@@ -537,12 +538,18 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
         }
     };
 
-    const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
-        const reader = new FileReader();
-        reader.onloadend = () => setAttachment(reader.result as string);
-        reader.readAsDataURL(file);
+        try {
+            const compressed = await compressDocumentScan(file);
+            setAttachment(compressed);
+        } catch (err) {
+            console.error('Compression error:', err);
+            const reader = new FileReader();
+            reader.onloadend = () => setAttachment(reader.result as string);
+            reader.readAsDataURL(file);
+        }
     };
 
     const handleScanner = async () => {
@@ -552,8 +559,10 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
             if (!response.ok) throw new Error('Scanner service error');
             const data = await response.json();
             if (data && data.image) {
-                setAttachment(data.image);
-                globalShowAlert('تم سحب المستند. جاري فحص رمز QR...', 'success');
+                // ضغط صورة السكنر لضمان دقة وضوح النصوص والأختام مع خفض الحجم إلى حدود 150-250KB
+                const compressedImage = await compressDocumentScan(data.image);
+                setAttachment(compressedImage);
+                globalShowAlert('تم سحب المستند وضغطه بنجاح. جاري فحص رمز QR...', 'success');
                 const img = new Image();
                 img.onload = () => {
                     const canvas = document.createElement('canvas');
@@ -594,7 +603,7 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
                         }
                     }
                 };
-                img.src = data.image;
+                img.src = compressedImage;
             } else {
                 throw new Error('Invalid response');
             }
