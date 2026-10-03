@@ -6,7 +6,7 @@ import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { db } from '@/lib/firebase';
 import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc } from 'firebase/firestore';
-import { Archive, Briefcase,  BarChart3, ClipboardCheck, Download, Home, Plus, Trash2, TrendingUp, Users, UserPlus, FolderOpen, Award, FileBadge, GraduationCap, X, CheckCircle, UploadCloud, Send, Mail, PenTool, ClipboardList, BookOpen, Network, Table2, Upload, FileDown  } from 'lucide-react';
+import { Archive, Briefcase,  BarChart3, ClipboardCheck, Download, Home, Plus, Trash2, TrendingUp, Users, UserPlus, FolderOpen, Award, FileBadge, GraduationCap, X, CheckCircle, UploadCloud, Send, Mail, PenTool, ClipboardList, BookOpen, Network, Table2, Upload, FileDown, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import BranchMailSystem from '@/components/BranchMailSystem';
 import BroadcastsComponent from '@/components/BroadcastsComponent';
@@ -230,75 +230,100 @@ function PerformanceContent() {
     const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'performance-spss-data.csv'; a.click(); URL.revokeObjectURL(url);
   };
 
-  const card = `rounded-[2rem] border shadow-xl bg-white/90 border-slate-200 text-slate-900 dark:bg-slate-800/60 dark:border-slate-600/60 dark:text-white`;
   const input = `w-full rounded-xl px-3 py-2 text-sm font-bold border outline-none bg-slate-50 border-slate-200 text-slate-900 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-white`;
 
-  return <DashboardLayout>
-    <div className="max-w-screen-2xl mx-auto space-y-6 pb-20">
-      <div className="flex items-center gap-4 relative z-10"><div className="h-14 w-14 rounded-2xl bg-yellow-500/20 border border-yellow-500/50 flex items-center justify-center"><TrendingUp className="w-7 h-7 text-yellow-400" /></div><div><h2 className="text-3xl font-black text-slate-800 dark:text-white drop-shadow-md">وحدة تقييم الأداء</h2><p className="text-sm font-bold text-slate-500 dark:text-slate-400 mt-1">ملفات SPSS وتقييم الأداء والجودة</p></div></div>
-      <div className={`${card} p-6 sm:p-8 relative z-10 min-h-[60vh]`}>
+  return (
+    <DashboardLayout>
+      <div className="max-w-[1600px] mx-auto space-y-6 pb-20 animate-in fade-in duration-500">
+        {/* الترويسة */}
+        {activeTab === 'home' && (
+          <div className="flex items-center gap-4 mb-6 relative z-10 no-print">
+             <div className={`h-14 w-14 rounded-2xl flex items-center justify-center shadow-xl border ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-600/60' : 'bg-white border-slate-200'}`}>
+                 <TrendingUp className={`w-7 h-7 ${theme === 'dark' ? 'text-emerald-400' : 'text-emerald-600'}`} />
+             </div>
+             <div>
+                 <h2 className={`text-2xl font-black transition-colors ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>وحدة الجودة وتقييم الأداء المؤسسي</h2>
+                 <p className={`text-sm font-bold mt-1 transition-colors ${theme === 'dark' ? 'text-emerald-400' : 'text-emerald-700'}`}>متابعة وتقييم أداء الشعب والوحدات، التحليل الإحصائي SPSS، مؤشرات الجودة وملاك القسم</p>
+             </div>
+          </div>
+        )}
+
+        {/* البطاقات الرئيسية */}
+        {activeTab === 'home' && (
+           <div className={`rounded-[2.5rem] p-4 sm:p-8 shadow-xl border transition-colors ${theme === 'dark' ? 'bg-slate-800/60 border-slate-600/60' : 'bg-white/80 border-slate-200'}`}>
+              <div className="space-y-8 w-full">
+                  {hasAnyUnit && (
+                  <div className="w-full">
+                      <h3 className={`text-xl font-black mb-4 border-b pb-2 ${theme === 'dark' ? 'text-white border-slate-700' : 'text-slate-800'}`}>وحدات الشعبة</h3>
+                      <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-3 sm:gap-6 justify-center">
+                          {canViewTab('performance_org_chart') && <HomeCard id="org_chart" theme={theme} title="مخطط هيكلية القسم" icon={<Network className="w-8 h-8 sm:w-12 sm:h-12 text-violet-400"/>} desc="هيكلية قسم التنسيق والمتابعة المركزي والشعب والوحدات" bg={theme === 'dark' ? 'bg-violet-500/20' : 'bg-violet-50'} borderC={theme === 'dark' ? 'border-violet-500/50' : 'border-violet-200'} />}
+                          {canViewTab('performance_staff_directory') && <HomeCard id="staff_directory" theme={theme} title="جدول ملاك ومنتسبي القسم" icon={<Table2 className="w-8 h-8 sm:w-12 sm:h-12 text-orange-400"/>} desc="أسماء وعناوين ومواقع عمل كافة كوادر ومنتسبي القسم" bg={theme === 'dark' ? 'bg-orange-500/20' : 'bg-orange-50'} borderC={theme === 'dark' ? 'border-orange-500/50' : 'border-orange-200'} />}
+                          {canViewTab('performance_spss_file') && <HomeCard id="spss" theme={theme} title="ملف SPSS الإحصائي" icon={<BarChart3 className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} desc="المتغيرات والنتائج الإحصائية ونماذج Excel و CSV" bg={theme === 'dark' ? 'bg-cyan-500/20' : 'bg-cyan-50'} borderC={theme === 'dark' ? 'border-cyan-500/50' : 'border-cyan-200'} />}
+                          {canViewTab('performance_quality') && <HomeCard id="quality" theme={theme} title="تقييم الأداء والجودة" icon={<ClipboardCheck className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>} desc="مؤشرات، أهداف، تحقق، أوزان ودرجات وتقييم نوعي" bg={theme === 'dark' ? 'bg-emerald-500/20' : 'bg-emerald-50'} borderC={theme === 'dark' ? 'border-emerald-500/50' : 'border-emerald-200'} />}
+                          {canViewTab('performance_committees') && <HomeCard id="committees" theme={theme} title="الموقف الشهري للجان" icon={<ShieldCheck className="w-8 h-8 sm:w-12 sm:h-12 text-teal-400"/>} desc="متابعة وتحديث مواقف اللجان التحقيقية والدائمية وتقاريرها" bg={theme === 'dark' ? 'bg-teal-500/20' : 'bg-teal-50'} borderC={theme === 'dark' ? 'border-teal-500/50' : 'border-teal-200'} />}
+                          {canViewTab('performance_courses') && <HomeCard id="courses" theme={theme} title="الدورات التدريبية" icon={<GraduationCap className="w-8 h-8 sm:w-12 sm:h-12 text-indigo-400"/>} desc="إدارة دورات الموظفين وتطوير الكفاءات والمهارات" bg={theme === 'dark' ? 'bg-indigo-500/20' : 'bg-indigo-50'} borderC={theme === 'dark' ? 'border-indigo-500/50' : 'border-indigo-200'} />}
+                          {canViewTab('performance_bonuses') && <HomeCard id="bonuses_title" theme={theme} title="العلاوات وتغيير عنوان" icon={<TrendingUp className="w-8 h-8 sm:w-12 sm:h-12 text-pink-400"/>} desc="متابعة وإضافة علاوات وتغيير العناوين الوظيفية" bg={theme === 'dark' ? 'bg-pink-500/20' : 'bg-pink-50'} borderC={theme === 'dark' ? 'border-pink-500/50' : 'border-pink-200'} />}
+                          {canViewTab('performance_division_heads_evaluations') && <HomeCard id="division_heads_evaluations" theme={theme} title="تقييم مسؤولي الشعب والوكلاء" icon={<Award className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} desc="استعراض وإدارة استمارات تقييم الأداء القيادي بالقسم" bg={theme === 'dark' ? 'bg-amber-500/20' : 'bg-amber-50'} borderC={theme === 'dark' ? 'border-amber-500/50' : 'border-amber-200'} />}
+                          {canViewTab('performance_quality') && (
+                            <div className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-300 hover:-translate-y-2 hover:shadow-xl overflow-hidden text-center flex flex-col items-center justify-center ${theme === 'dark' ? 'bg-amber-500/20 border-amber-500/50 text-white' : 'bg-amber-50 border-amber-200 text-slate-900'}`}>
+                              <p className="text-xs sm:text-sm font-bold text-amber-600 dark:text-amber-400">معدل الجودة العام</p>
+                              <p className="text-4xl sm:text-5xl font-black text-amber-500 dark:text-yellow-400 mt-2">{avgQuality}%</p>
+                              <span className="mt-2 text-xs font-black px-3 py-1 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                                {scoreLevel(avgQuality)}
+                              </span>
+                            </div>
+                          )}
+                      </div>
+                  </div>
+                  )}
+
+                  <div className="w-full">
+                      <h3 className={`text-xl font-black mb-4 border-b pb-2 mt-8 ${theme === 'dark' ? 'text-white border-slate-700' : 'text-slate-800'}`}>إدارة وأعمال الشعبة</h3>
+                      <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 justify-center">
+                          {(canViewTab('performance_archive') || canViewTab('performance_incoming_mail') || canViewTab('performance_outgoing_mail')) && <HomeCard id="archive" theme={theme} title="البريد الوارد والصادر" desc="إدارة البريد المحول والأرشفة المحلية" icon={<Archive className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>} bg={theme === 'dark' ? 'bg-emerald-500/20' : 'bg-emerald-50'} borderC={theme === 'dark' ? 'border-emerald-500/50' : 'border-emerald-200'} />}
+                          <HomeCard id="staff_mail" theme={theme} title="بريد موظفي الشعبة المحال" desc="متابعة لحظية لقراءة وإنجاز كتب أفراد الشعبة" icon={<Mail className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} bg={theme === 'dark' ? 'bg-amber-500/20' : 'bg-amber-50'} borderC={theme === 'dark' ? 'border-amber-500/50' : 'border-amber-200'} />
+                          <HomeCard id="staff_evaluations" theme={theme} title="تقييم موظفي الشعبة" desc="استمارة تقييم الحافز وتقييم الأداء والعمل الدوري" icon={<Award className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>} bg={theme === 'dark' ? 'bg-yellow-500/20' : 'bg-yellow-50'} borderC={theme === 'dark' ? 'border-yellow-500/50' : 'border-yellow-200'} />
+                          {canViewTab('performance_stationery') && <HomeCard id="stationery" theme={theme} title="احتياجات الشعبة" desc="قرطاسية وأثاث وحاسبات وتجهيزات" icon={<PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>} bg={theme === 'dark' ? 'bg-purple-500/20' : 'bg-purple-50'} borderC={theme === 'dark' ? 'border-purple-500/50' : 'border-purple-200'} />}
+                      </div>
+                  </div>
+              </div>
+           </div>
+        )}
+
         {unauthorizedTab && (
-          <div className="rounded-3xl p-8 text-center font-black border bg-rose-500/10 border-rose-500/30 text-rose-200">
+          <div className={`rounded-3xl p-8 text-center font-black border ${theme === 'dark' ? 'bg-rose-500/10 border-rose-500/30 text-rose-200' : 'bg-rose-50 border-rose-200 text-rose-700'}`}>
             ليست لديك صلاحية لفتح هذه الواجهة.
           </div>
         )}
 
-        {!unauthorizedTab && activeTab === 'home' && (
-          <div className="space-y-6">
-            {hasAnyUnit && (
-              <>
-                <h3 className="text-xl font-black mb-4 border-b pb-2 text-slate-800 dark:text-white border-slate-200 dark:border-slate-700">وحدات الشعبة</h3>
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                  {canViewTab('performance_org_chart') && <HomeCard href="/departments/performance?tab=org_chart" icon={<Network className="w-10 h-10 text-violet-400"/>} title="هيكلية القسم" desc="مخطط هيكلية قسم التنسيق والمتابعة المركزي والشعب والوحدات." />}
-                  {canViewTab('performance_staff_directory') && <HomeCard href="/departments/performance?tab=staff_directory" icon={<Table2 className="w-10 h-10 text-orange-400"/>} title="جدول ملاك ومنتسبي القسم" desc="جدول بأسماء جميع منتسبي قسم التنسيق والمتابعة المركزي وعناوينهم." />}
-                  {canViewTab('performance_spss_file') && <HomeCard href="/departments/performance?tab=spss" icon={<BarChart3 className="w-10 h-10 text-cyan-400"/>} title="ملف SPSS" desc="إدخال متغيرات ونتائج إحصائية قابلة للتصدير CSV واستيرادها في SPSS." />}
-                  {canViewTab('performance_quality') && <HomeCard href="/departments/performance?tab=quality" icon={<ClipboardCheck className="w-10 h-10 text-emerald-400"/>} title="تقييم الأداء والجودة" desc="مؤشرات، أهداف، تحقق، وزن، درجة وتقييم نوعي." />}
-                  {canViewTab('performance_committees') && <HomeCard href="/departments/performance?tab=committees" icon={<Users className="w-10 h-10 text-teal-400"/>} title="الموقف الشهري للجان" desc="متابعة وتحديث مواقف اللجان وتقاريرها الدورية." />}
-                  {canViewTab('performance_courses') && <HomeCard href="/departments/performance?tab=courses" icon={<GraduationCap className="w-10 h-10 text-indigo-400"/>} title="الدورات" desc="إدارة دورات الموظفين وإضافتها." />}
-                  {canViewTab('performance_bonuses') && <HomeCard href="/departments/performance?tab=bonuses_title" icon={<TrendingUp className="w-10 h-10 text-pink-400"/>} title="العلاوات وتغيير عنوان" desc="متابعة وإضافة علاوات وتغيير العناوين الوظيفية." />}
-                  {canViewTab('performance_division_heads_evaluations') && <HomeCard href="/departments/performance?tab=division_heads_evaluations" icon={<Award className="w-10 h-10 text-amber-400"/>} title="تقييم مسؤولي الشعب والوكلاء" desc="استعراض وإدارة تقييمات الأداء للقيادات الإدارية في القسم." />}
-                  {canViewTab('performance_quality') && (
-                    <div className="p-5 rounded-2xl bg-white/50 dark:bg-[#0a0f1c]/50 border border-slate-200/50 dark:border-slate-700/50"><p className="text-slate-500 dark:text-slate-400 font-bold text-sm">معدل الجودة العام</p><p className="text-5xl font-black text-yellow-500 dark:text-yellow-400 mt-4">{avgQuality}%</p><p className="mt-2 text-sm font-bold text-slate-600 dark:text-slate-300">{scoreLevel(avgQuality)}</p></div>
-                  )}
-                </div>
-              </>
-            )}
-
-            <h3 className="text-xl font-black mb-4 border-b pb-2 mt-8 text-slate-800 dark:text-white border-slate-200 dark:border-slate-700">إدارة وأعمال الوحدة</h3>
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-              {(canViewTab('performance_archive') || canViewTab('performance_incoming_mail') || canViewTab('performance_outgoing_mail')) && <HomeCard href="/departments/performance?tab=archive" icon={<Archive className="w-10 h-10 text-emerald-400"/>} title="البريد الوارد والصادر" desc="إدارة البريد المحول والأرشفة المحلية" />}
-              <HomeCard href="/departments/performance?tab=staff_mail" icon={<Mail className="w-10 h-10 text-amber-400"/>} title="بريد كوادر الوحدة المحال" desc="متابعة لحظية لقراءة وإنجاز كتب أفراد الوحدة" />
-              <HomeCard href="/departments/performance?tab=staff_evaluations" icon={<Award className="w-10 h-10 text-yellow-400"/>} title="تقييم كوادر الوحدة" desc="استمارة تقييم الحافز وتقييم الأداء والعمل الدوري" />
-              {canViewTab('performance_stationery') && <HomeCard href="/departments/performance?tab=stationery" icon={<PenTool className="w-10 h-10 text-purple-400"/>} title="احتياجات الوحدة" desc="قرطاسية وأثاث وحاسبات وتجهيزات" />}
-            </div>
-          </div>
-        )}
         {!unauthorizedTab && activeTab === 'org_chart' && canViewTab('performance_org_chart') && (
-          <div className="space-y-6">
-            <div className="flex items-center gap-3 mb-6">
-              <Network className="w-8 h-8 text-violet-600 dark:text-violet-400" />
-              <h2 className="text-2xl font-black text-slate-800 dark:text-white">
-                مخطط هيكلية قسم التنسيق والمتابعة المركزي
-              </h2>
+          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 space-y-6">
+            <div className="flex items-center justify-between gap-4 mb-4">
+              <button onClick={() => router.push('/departments/performance?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لوحدة تقييم الأداء</button>
+              <div className="flex items-center gap-2">
+                <Network className="w-6 h-6 text-violet-500" />
+                <h2 className="text-xl font-black text-slate-800 dark:text-white">مخطط هيكلية قسم التنسيق والمتابعة المركزي</h2>
+              </div>
             </div>
             <OrgChart canEdit={canEdit} />
           </div>
         )}
 
         {!unauthorizedTab && activeTab === 'staff_directory' && canViewTab('performance_staff_directory') && (
-          <div className="space-y-6">
-            <div className="flex items-center gap-3 mb-6">
-              <Table2 className="w-8 h-8 text-orange-600 dark:text-orange-400" />
-              <h2 className="text-2xl font-black text-slate-800 dark:text-white">
-                جدول ملاك ومنتسبي وعقود القسم
-              </h2>
+          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 space-y-6">
+            <div className="flex items-center justify-between gap-4 mb-4">
+              <button onClick={() => router.push('/departments/performance?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لوحدة تقييم الأداء</button>
+              <div className="flex items-center gap-2">
+                <Table2 className="w-6 h-6 text-orange-500" />
+                <h2 className="text-xl font-black text-slate-800 dark:text-white">جدول ملاك ومنتسبي وعقود القسم</h2>
+              </div>
             </div>
             <StaffTable canEdit={canEdit} canDelete={isAdmin} />
           </div>
         )}
 
         {!unauthorizedTab && activeTab === 'division_heads_evaluations' && canViewTab('performance_division_heads_evaluations') && (
-          <div className="space-y-6 animate-in fade-in duration-300">
+          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 space-y-6 animate-in fade-in duration-300">
             <div className="flex items-center gap-4 mb-4">
               <button onClick={() => router.push('/departments/performance?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لوحدة تقييم الأداء</button>
             </div>
@@ -307,7 +332,7 @@ function PerformanceContent() {
         )}
 
         {!unauthorizedTab && activeTab === 'archive' && (canViewTab('performance_archive') || canViewTab('performance_incoming_mail') || canViewTab('performance_outgoing_mail')) && (
-          <div className="space-y-6 animate-in fade-in duration-300">
+          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 space-y-6 animate-in fade-in duration-300">
             <div className="flex items-center gap-4 mb-4">
               <button onClick={() => router.push('/departments/performance?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لوحدة تقييم الأداء</button>
             </div>
@@ -316,7 +341,7 @@ function PerformanceContent() {
         )}
 
         {!unauthorizedTab && activeTab === 'spss' && canViewTab('performance_spss_file') && (
-          <div className="space-y-6 animate-in fade-in duration-300">
+          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 space-y-6 animate-in fade-in duration-300">
             <input
               type="file"
               ref={spssFileRef}
@@ -383,7 +408,7 @@ function PerformanceContent() {
         )}
 
         {!unauthorizedTab && activeTab === 'quality' && canViewTab('performance_quality') && (
-          <div className="space-y-6 animate-in fade-in duration-300">
+          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 space-y-6 animate-in fade-in duration-300">
             <input
               type="file"
               ref={qualityFileRef}
@@ -447,7 +472,7 @@ function PerformanceContent() {
         )}
 
         {!unauthorizedTab && activeTab === 'committees' && canViewTab('performance_committees') && (
-          <div className="space-y-6 animate-in fade-in duration-300">
+          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 space-y-6 animate-in fade-in duration-300">
             <div className="flex items-center gap-4 mb-4">
               <button onClick={() => router.push('/departments/performance?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لوحدة تقييم الأداء</button>
             </div>
@@ -456,13 +481,13 @@ function PerformanceContent() {
         )}
 
         {!unauthorizedTab && ['courses', 'bonuses_title'].includes(activeTab) && canViewTab(tabPermMap[activeTab]) && (
-            <div className="space-y-6 animate-in fade-in duration-300">
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 space-y-6 animate-in fade-in duration-300">
                 <CentralEmployeeRecordManager activeTab={activeTab} onBack={() => router.push('/departments/performance?tab=home')} />
             </div>
         )}
 
         {!unauthorizedTab && activeTab === 'staff_mail' && (
-          <div className="space-y-6 animate-in fade-in duration-300">
+          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 space-y-6 animate-in fade-in duration-300">
             <div className="flex items-center gap-4 mb-4">
               <button onClick={() => router.push('/departments/performance?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لوحدة تقييم الأداء</button>
             </div>
@@ -471,7 +496,7 @@ function PerformanceContent() {
         )}
 
         {!unauthorizedTab && activeTab === 'staff_evaluations' && (
-          <div className="space-y-6 animate-in fade-in duration-300">
+          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 space-y-6 animate-in fade-in duration-300">
             <div className="flex items-center gap-4 mb-4">
               <button onClick={() => router.push('/departments/performance?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لوحدة تقييم الأداء</button>
             </div>
@@ -480,7 +505,7 @@ function PerformanceContent() {
         )}
 
         {!unauthorizedTab && activeTab === 'stationery' && canViewTab('performance_stationery') && (
-          <div className="space-y-6 animate-in fade-in duration-300">
+          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 space-y-6 animate-in fade-in duration-300">
             <div className="flex items-center gap-4 mb-4">
               <button onClick={() => router.push('/departments/performance?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لوحدة تقييم الأداء</button>
             </div>
@@ -488,11 +513,28 @@ function PerformanceContent() {
           </div>
         )}
       </div>
-    </div>
-  </DashboardLayout>;
+    </DashboardLayout>
+  );
 }
 
-function HomeCard({ href, icon, title, desc }: any) { return <Link href={href} className="group p-5 rounded-2xl bg-white/50 dark:bg-[#0a0f1c]/50 border border-slate-200/50 dark:border-slate-700/50 shadow-lg hover:-translate-y-1 transition-all"><div className="mb-4 group-hover:scale-110 transition-transform">{icon}</div><h3 className="text-sm sm:text-lg font-black mb-2">{title}</h3><p className="text-xs text-slate-500 font-bold leading-relaxed">{desc}</p></Link>; }
+function HomeCard({ id, href, title, desc, icon, bg, borderC, theme }: any) { 
+  const linkHref = href || `/departments/performance?tab=${id}`;
+  return (
+    <Link href={linkHref}>
+      <div className={`group relative ${bg} p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border ${borderC} shadow-md transition-all duration-300 hover:-translate-y-2 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full`}>
+         <div className="absolute top-0 right-0 w-32 h-32 opacity-0 group-hover:opacity-30 rounded-full blur-3xl transition-opacity duration-500 -translate-y-1/2 translate-x-1/2 bg-white dark:bg-slate-900"></div>
+         <div className="relative z-10 flex flex-col items-center space-y-4">
+            <div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-110 transition-transform duration-300 ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-700' : 'bg-white border-slate-100'}`}>
+                {icon}
+            </div>
+            <h3 className={`text-sm sm:text-lg font-black leading-snug transition-colors ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>{title}</h3>
+            {desc && <p className={`text-xs font-bold transition-colors ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>{desc}</p>}
+         </div>
+      </div>
+    </Link>
+  );
+}
+
 function DataTable({ rows, columns, collectionName, canEdit }: any) { return <div className="overflow-x-auto rounded-2xl border border-slate-200/50 dark:border-slate-700/50 bg-white/50 dark:bg-[#0a0f1c]/50"><table className="w-full text-sm text-right"><thead className="bg-slate-50/80 dark:bg-slate-800/80 text-cyan-700 dark:text-cyan-300"><tr>{columns.map((c:any)=><th key={c[0]} className="p-3 font-black whitespace-nowrap">{c[1]}</th>)}<th className="p-3 font-black">التقييم</th><th className="p-3 font-black">التاريخ</th>{canEdit && <th className="p-3 font-black">حذف</th>}</tr></thead><tbody>{rows.length===0?<tr><td colSpan={columns.length+3} className="p-8 text-center text-slate-500 font-bold">لا توجد بيانات.</td></tr>:rows.map((r:any)=><tr key={r.id} className="border-t border-slate-200/50 dark:border-slate-700/50 hover:bg-slate-50/30 dark:bg-slate-800/30">{columns.map((c:any)=><td key={c[0]} className="p-3 font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">{r[c[0]] ?? '-'}</td>)}<td className="p-3 font-black text-yellow-500 dark:text-yellow-400">{scoreLevel(num(r.score))}</td><td className="p-3 text-slate-500 dark:text-slate-400 font-bold whitespace-nowrap">{fmt(r.timestamp)}</td>{canEdit && <td className="p-3"><button onClick={()=>{ globalShowConfirm('حذف السجل؟', async () => { deleteDoc(doc(db, collectionName, r.id)); }) }} className="p-2 rounded-lg bg-rose-500/20 text-rose-600 dark:text-rose-400"><Trash2 className="w-4 h-4"/></button></td>}</tr>)}</tbody></table></div>; }
 
 export default function PerformancePage() { return <Suspense fallback={<div className="h-screen bg-slate-50 dark:bg-[#0f172a]"/>}><PerformanceContent /></Suspense>; }
