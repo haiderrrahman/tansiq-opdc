@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, doc, updateDoc, deleteDoc, getDocs, where } from 'firebase/firestore';
+import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, doc, updateDoc, deleteDoc, getDocs, getDoc, where } from 'firebase/firestore';
 import { Plus, Trash2, Clock, PenTool, ClipboardList, BookOpen, ChevronLeft, Save, Send, ShieldCheck, ChevronDown, ChevronUp, Users, Download, FileText, Eye, CheckCircle, X } from 'lucide-react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
@@ -18,6 +18,28 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
     const [broadcasts, setBroadcasts] = useState<any[]>([]);
     const [responses, setResponses] = useState<any[]>([]);
     const [selectedBroadcast, setSelectedBroadcast] = useState<any>(null);
+    const [resolvedAttachment, setResolvedAttachment] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (!selectedBroadcast) {
+            setResolvedAttachment(null);
+            return;
+        }
+        if (selectedBroadcast.attachment) {
+            setResolvedAttachment(selectedBroadcast.attachment);
+        } else if (selectedBroadcast.mailId) {
+            // جلب المرفق مرجعياً من البريد الأصلي لمنع تكرار تخزين الملفات وتضخم قاعدة البيانات
+            getDoc(doc(db, 'admin_mail', selectedBroadcast.mailId))
+                .then(snap => {
+                    if (snap.exists()) {
+                        setResolvedAttachment(snap.data()?.attachment || null);
+                    }
+                })
+                .catch(err => console.error("Error resolving mail attachment:", err));
+        } else {
+            setResolvedAttachment(null);
+        }
+    }, [selectedBroadcast]);
     
     // Forms
     const [showCreateModal, setShowCreateModal] = useState(false);
@@ -237,12 +259,12 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
                         <div className="text-slate-700 dark:text-slate-300 whitespace-pre-wrap leading-relaxed text-sm p-4 bg-slate-50 dark:bg-slate-900 rounded-xl mb-4 border border-slate-100 dark:border-slate-800">
                             {selectedBroadcast.details || 'لا توجد تفاصيل.'}
                         </div>
-                        {selectedBroadcast.attachment && (
+                        {resolvedAttachment && (
                             <div className="mb-6">
                                 <h5 className="text-sm font-black text-slate-700 dark:text-slate-300 mb-3 flex items-center gap-2">
                                     <FileText className="w-4 h-4 text-blue-500"/> المرفق (مهم للاطلاع)
                                 </h5>
-                                <a href={selectedBroadcast.attachment} target="_blank" rel="noopener noreferrer" 
+                                <a href={resolvedAttachment} target="_blank" rel="noopener noreferrer" 
                                     onClick={async () => {
                                         if (!isAdmin && currentType === 'instruction' && selectedBroadcast.status === 'published') {
                                             if (!selectedBroadcast.readReceipts || !selectedBroadcast.readReceipts[departmentName]) {

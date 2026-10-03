@@ -239,7 +239,7 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                     creatorId: profile?.uid || user?.uid,
                     department: 'الإدارة والحاسبة',
                     status: 'pending_admin',
-                    attachment: viewMail.attachment || null,
+                    attachment: null, // مرجعي من البريد الأصلي عبر mailId لمنع تكرار وتضخم قاعدة البيانات
                     mailId: viewMail.id
                 });
                 
