@@ -151,16 +151,27 @@ export default function CentralEmployeeRecordManager({ activeTab, onBack }: { ac
                         </button>
                     )}
                     {config.icon}
-                    <h3 className="text-xl font-black text-slate-800 dark:text-white">{config.title} (مركزياً)</h3>
+                    <div>
+                        <h3 className="text-xl font-black text-slate-800 dark:text-white">
+                            {config.title} {activeTab === 'suggestions' ? '(واردة من الموظفين)' : '(مركزياً)'}
+                        </h3>
+                        {activeTab === 'suggestions' && (
+                            <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-0.5">
+                                ترد هذه المقترحات والأفكار التطويرية مباشرة من الحسابات والملفات الشخصية للموظفين للاطلاع والتوجيه
+                            </p>
+                        )}
+                    </div>
                 </div>
-                <button onClick={() => setShowAddModal(true)} className={`px-5 py-2.5 bg-${config.bg}-600 hover:bg-${config.bg}-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-${config.bg}-500/30`}>
-                    <Plus className="w-4 h-4"/> إضافة وتوزيع جديد
-                </button>
+                {activeTab !== 'suggestions' && (
+                    <button onClick={() => setShowAddModal(true)} className={`px-5 py-2.5 bg-${config.bg}-600 hover:bg-${config.bg}-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-${config.bg}-500/30`}>
+                        <Plus className="w-4 h-4"/> إضافة وتوزيع جديد
+                    </button>
+                )}
             </div>
 
             {records.length === 0 ? (
                 <div className="py-12 text-center text-slate-500 font-bold bg-slate-50 dark:bg-slate-900/50 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700">
-                    لا توجد سجلات حالياً في هذا القسم
+                    {activeTab === 'suggestions' ? 'لا توجد مقترحات واردة من الموظفين حالياً' : 'لا توجد سجلات حالياً في هذا القسم'}
                 </div>
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

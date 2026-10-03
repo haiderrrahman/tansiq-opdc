@@ -758,6 +758,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
                     {/* احتياجات وتجهيزات مدير القسم */}
                     {canView('stationery') && <NavItem theme={theme} href="/departments/department-followup?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="الاحتياجات والتجهيزات" active={currentTab === 'stationery'} />}
+
+                    {/* اقتراحات الموظفين */}
+                    <NavItem theme={theme} href="/departments/department-followup?tab=suggestions" icon={<Lightbulb className="w-5 h-5 text-yellow-400"/>} label="اقتراحات الموظفين" active={currentTab === 'suggestions'} />
                     
 
                     {/* الموقف الكلي للشعب */}

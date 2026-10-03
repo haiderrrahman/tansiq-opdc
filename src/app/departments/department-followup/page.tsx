@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { 
   Globe, Clock, LayoutDashboard, Mail, Briefcase, 
   Archive, Send, Award, PenTool, Radio, ShieldCheck, 
-  Sparkles, CheckCircle, ArrowLeft, ArrowRight, UserCheck
+  Sparkles, CheckCircle, ArrowLeft, ArrowRight, UserCheck, Lightbulb
 } from 'lucide-react';
 import MailTrackingTab from '../admin/components/MailTrackingTab';
 import BranchMailbox from '@/components/BranchMailbox';
@@ -17,6 +17,7 @@ import DivisionHeadsEvaluationTab from '@/components/DivisionHeadsEvaluationTab'
 import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
 import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
 import BroadcastsComponent from '@/components/BroadcastsComponent';
+import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, orderBy, query } from 'firebase/firestore';
 
@@ -56,7 +57,7 @@ function DepartmentFollowupContent() {
   const perms = profile?.permissions || {};
   const canView = (key: string) => isLeadership || perms[key] === 'view' || perms[key] === 'edit';
 
-  const isTabUnauthorized = activeTab !== 'home' && !['staff_mail', 'staff_evaluations'].includes(activeTab) && !canView(activeTab);
+  const isTabUnauthorized = activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'suggestions'].includes(activeTab) && !canView(activeTab);
 
   if (loading || !user) return (
     <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-[#050810]">
@@ -183,7 +184,7 @@ function DepartmentFollowupContent() {
                   <span>إدارة وأعمال كوادر مدير القسم</span>
                 </h3>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 justify-center items-stretch">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 justify-center items-stretch">
                   
                   {/* 5. بريد موظفي مدير القسم المحال */}
                   <DirectorCard 
@@ -222,6 +223,18 @@ function DepartmentFollowupContent() {
                       btnColor="bg-purple-500 text-white shadow-purple-500/30"
                     />
                   )}
+
+                  {/* 8. اقتراحات الموظفين للاطلاع */}
+                  <DirectorCard 
+                    href="/departments/department-followup?tab=suggestions"
+                    icon={<Lightbulb className="w-10 h-10 sm:w-12 sm:h-12 text-yellow-400" />}
+                    title="اقتراحات الموظفين"
+                    desc="استعراض ومتابعة كافة المقترحات والأفكار التطويرية المقدمة من كوادر ومنتسبي القسم للاطلاع عليها والتوجيه بشأنها"
+                    btnLabel="استعراض المقترحات"
+                    bg="bg-yellow-500/15"
+                    borderC="border-yellow-500/40 hover:border-yellow-400"
+                    btnColor="bg-yellow-500 text-slate-950 shadow-yellow-500/30"
+                  />
                 </div>
               </div>
 
@@ -341,6 +354,24 @@ function DepartmentFollowupContent() {
                 </div>
                 <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60">
                    <BroadcastsComponent departmentName="مكتب مدير القسم" activeTab="stationery" isAdmin={false} />
+                </div>
+            </div>
+        )}
+
+        {/* 7. اقتراحات الموظفين للاطلاع */}
+        {activeTab === 'suggestions' && (
+            <div className="space-y-6 animate-in fade-in duration-300 mt-6">
+                <div className="flex items-center gap-4 mb-6">
+                   <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
+                     <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
+                   </button>
+                   <div>
+                     <h2 className="text-xl font-black text-slate-800 dark:text-white">اقتراحات الموظفين</h2>
+                     <p className="text-xs font-bold text-slate-500">استعراض المقترحات والأفكار التطويرية المقدمة من كوادر ومنتسبي القسم للاطلاع والتوجيه</p>
+                   </div>
+                </div>
+                <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60">
+                   <CentralEmployeeRecordManager activeTab="suggestions" />
                 </div>
             </div>
         )}
