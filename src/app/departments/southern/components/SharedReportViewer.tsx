@@ -5,7 +5,7 @@ import { db } from '@/lib/firebase';
 import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc, writeBatch, getDocs, where } from 'firebase/firestore';
 import { AlertCircle, ArrowRight, CheckCircle2, Download, FileDown, FileText, Plus, Printer, Save, Trash2, Upload, X } from 'lucide-react';
 import { DIVISION_LABELS, type BranchReportConfig, type ReportField } from '@/lib/branchReports';
-import { cellToFieldValue, exportReportXlsx, readReportWorkbook, sanitizeXlsxFileName } from '@/lib/xlsxReports';
+import { cellToFieldValue, exportReportXlsx, readReportWorkbook, sanitizeXlsxFileName, parseExcelFileForFields } from '@/lib/xlsxReports';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { logActivity } from '@/lib/activityLog';
 
@@ -141,6 +141,24 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   const [editingItem, setEditingItem] = useState<any>(null);
   const [toast, setToast] = useState<Toast>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const modalFileRef = useRef<HTMLInputElement>(null);
+
+  const handleFillModalFromExcel = async (file: File) => {
+    try {
+      const items = await parseExcelFileForFields(file, fields);
+      if (items.length > 0) {
+        setEditingItem((prev: any) => ({ ...(prev || {}), ...items[0] }));
+        showToast('تمت تعبئة حقول النموذج بنجاح من ملف Excel');
+      } else {
+        showToast('لم يتم العثور على بيانات مطابقة في ملف Excel', 'error');
+      }
+    } catch (e: any) {
+      console.error(e);
+      showToast('تعذر قراءة ملف Excel', 'error');
+    } finally {
+      if (modalFileRef.current) modalFileRef.current.value = '';
+    }
+  };
 
   const isWeekly = report.period === 'weekly';
   const weekRange = useMemo(() => getWeekRange(selectedMonth, selectedWeek), [selectedMonth, selectedWeek]);
@@ -255,9 +273,22 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
 
   const exportXls = async (onlyTemplate = false) => {
     try {
-      const exportRows = onlyTemplate 
-        ? (DEPARTMENTS || []).map((dept: string) => ({ branch: dept }))
-        : rows;
+      let exportRows: any[] = [];
+      if (onlyTemplate) {
+        if (report.key === 'weekly_quantities') {
+          const prods = ['سوبر', 'محسن', 'عادي', 'نفط أبيض', 'زيت الغاز', 'الغاز السائل'];
+          const branchesList = (DEPARTMENTS && DEPARTMENTS.length > 0) ? DEPARTMENTS : ['الفرع'];
+          exportRows = branchesList.flatMap((dept: string) =>
+            prods.map(prod => ({ branch: dept, product: prod }))
+          );
+        } else {
+          exportRows = (DEPARTMENTS && DEPARTMENTS.length > 0)
+            ? DEPARTMENTS.map((dept: string) => ({ branch: dept }))
+            : Array.from({ length: 5 }, () => ({}));
+        }
+      } else {
+        exportRows = rows;
+      }
 
       const divName = divisionLabel;
       const periodStr = isWeekly ? `${makeWeekId(selectedMonth, selectedWeek)}` : selectedMonth;
@@ -266,7 +297,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       const fullMeta = `${divName} | ${periodLabel}`;
 
       await exportReportXlsx({
-        fileName: `${onlyTemplate ? 'نموذج_فارغ' : 'تصدير'}_${sanitizeXlsxFileName(report.title)}_${periodStr}`,
+        fileName: `${onlyTemplate ? 'نموذج_إكسل_فارغ' : 'تصدير_موقف'}_${sanitizeXlsxFileName(report.title)}_${periodStr}`,
         sheetName: sanitizeXlsxFileName(report.title),
         title: fullTitle,
         meta: fullMeta,
@@ -275,8 +306,8 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         totals: onlyTemplate ? [{ key: 'dummy', value: '' }] : totals,
         templateRows: 0,
       });
-      await logActivity(dbUser, 'تصدير إكسل', `تم تصدير تقرير: ${report.title}`);
-      showToast(onlyTemplate ? 'تم تنزيل نموذج Excel فارغ' : 'تم حفظ ملف Excel');
+      await logActivity(dbUser, 'تصدير إكسل', `تم ${onlyTemplate ? 'تنزيل نموذج إكسل فارغ' : 'تصدير الموقف'}: ${report.title}`);
+      showToast(onlyTemplate ? 'تم تنزيل نموذج Excel فارغ بنجاح' : 'تم حفظ وتصدير ملف Excel بنجاح');
     } catch (error) {
       console.error(error);
       showToast('تعذر إنشاء ملف Excel', 'error');
@@ -380,9 +411,15 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           {isWeekly && <select value={selectedWeek} onChange={(e) => setSelectedWeek(Number(e.target.value))} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-800 dark:text-white">{[1,2,3,4].map((w) => { const r = getWeekRange(selectedMonth, w); return <option key={w} value={w}>{r.label}</option>; })}</select>}
           <button type="button" onClick={handleSavePdf} className="px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-800 dark:text-white font-black flex items-center gap-2"><Printer className="w-4 h-4"/>طباعة</button>
           <button type="button" onClick={handleSavePdf} className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black flex items-center gap-2"><FileText className="w-4 h-4"/>حفظ PDF</button>
-          <button type="button" onClick={() => exportXls(false)} className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black flex items-center gap-2"><Download className="w-4 h-4"/>حفظ Excel</button>
-          <button type="button" onClick={() => exportXls(true)} className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black flex items-center gap-2"><FileDown className="w-4 h-4"/>Excel فارغ</button>
-          {canEdit && <><input ref={fileRef} type="file" accept=".xlsx,.xls,.html,.csv,.txt" className="hidden" onChange={(e) => e.target.files?.[0] && importExcelLikeFile(e.target.files[0])} /><button type="button" onClick={() => fileRef.current?.click()} className="px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-black flex items-center gap-2"><Upload className="w-4 h-4"/>استيراد Excel</button><button type="button" onClick={() => { setEditingItem(null); setShowForm(true); }} className="px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-black flex items-center gap-2"><Plus className="w-4 h-4"/>إدخال يدوي</button></>}
+          <button type="button" onClick={() => exportXls(true)} className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black flex items-center gap-2 shadow-md transition-all"><FileDown className="w-4 h-4"/>تنزيل نموذج إكسل فارغ</button>
+          <button type="button" onClick={() => exportXls(false)} className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black flex items-center gap-2 shadow-md transition-all"><Download className="w-4 h-4"/>تصدير الموقف إكسل</button>
+          {canEdit && (
+            <>
+              <input ref={fileRef} type="file" accept=".xlsx,.xls,.html,.csv,.txt" className="hidden" onChange={(e) => e.target.files?.[0] && importExcelLikeFile(e.target.files[0])} />
+              <button type="button" onClick={() => fileRef.current?.click()} className="px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-black flex items-center gap-2 shadow-md transition-all"><Upload className="w-4 h-4"/>استيراد إكسل مملوء بالمعلومات</button>
+              <button type="button" onClick={() => { setEditingItem(null); setShowForm(true); }} className="px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-black flex items-center gap-2 shadow-md transition-all"><Plus className="w-4 h-4"/>إدخال يدوي</button>
+            </>
+          )}
         </div>
       </div>
 
@@ -590,8 +627,32 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
 
       {showForm && <div className="fixed inset-0 z-[250] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
         <div className="w-full max-w-5xl max-h-[90vh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-[2rem] shadow-2xl p-6">
-          <div className="flex items-center justify-between mb-5"><h3 className="text-xl font-black text-slate-800 dark:text-white">{editingItem ? 'تعديل الإدخال' : 'إدخال يدوي'}</h3><button type="button" onClick={() => { setShowForm(false); setEditingItem(null); }} className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-white"><X className="w-5 h-5"/></button></div>
-          <form onSubmit={handleSubmit} className="grid grid-cols-2 md:grid-cols-2 gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+            <h3 className="text-xl font-black text-slate-800 dark:text-white">{editingItem ? 'تعديل الإدخال' : 'إدخال يدوي'}</h3>
+            <div className="flex items-center gap-2">
+              <input
+                ref={modalFileRef}
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) handleFillModalFromExcel(f);
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => modalFileRef.current?.click()}
+                className="px-3.5 py-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 font-bold text-xs flex items-center gap-1.5 transition-colors"
+                title="استيراد وتعبئة حقول هذا السجل مباشرة من ملف إكسل"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>ملء الحقول من ملف Excel</span>
+              </button>
+              <button type="button" onClick={() => { setShowForm(false); setEditingItem(null); }} className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-white"><X className="w-5 h-5"/></button>
+            </div>
+          </div>
+          <form key={editingItem ? JSON.stringify(editingItem) : 'empty'} onSubmit={handleSubmit} className="grid grid-cols-2 md:grid-cols-2 gap-4">
             {fields.map((field) => <div key={field.name} className={field.type === 'textarea' ? 'md:col-span-2' : ''}>
               <label className="block text-xs font-black text-slate-300 mb-2">{field.label}</label>
               {field.type === 'select' ? <select name={field.name} defaultValue={editingItem?.[field.name] ?? ''} required={field.required} className={inputClass}><option value="">اختر</option>{(field.options || []).map((opt) => <option key={opt} value={opt}>{opt}</option>)}</select> : field.type === 'textarea' ? <textarea name={field.name} defaultValue={editingItem?.[field.name] ?? ''} rows={3} className={inputClass} /> : <input name={field.name} type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text'} step="any" defaultValue={editingItem?.[field.name] ?? ''} required={field.required} className={inputClass} />}

@@ -78,7 +78,7 @@ function DepartmentFollowupContent() {
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">مكتب مدير القسم</h2>
+                    <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">مدير القسم</h2>
                     <span className="text-xs px-2.5 py-0.5 rounded-full font-bold bg-blue-500/20 text-blue-700 dark:text-blue-300 border border-blue-500/30 flex items-center gap-1">
                       <Sparkles className="w-3 h-3 text-blue-500" /> الإدارة العليا
                     </span>
@@ -176,46 +176,46 @@ function DepartmentFollowupContent() {
                 </div>
               </div>
 
-              {/* ثانياً: إدارة وأعمال مكتب المدير */}
+              {/* ثانياً: إدارة وأعمال مدير القسم */}
               <div>
                 <h3 className="text-lg sm:text-xl font-black mb-4 border-b pb-2 text-slate-900 dark:text-white border-slate-200 dark:border-slate-700 flex items-center gap-2">
                   <UserCheck className="w-5 h-5 text-teal-500" />
-                  <span>إدارة وأعمال كوادر مكتب مدير القسم</span>
+                  <span>إدارة وأعمال كوادر مدير القسم</span>
                 </h3>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 justify-center items-stretch">
                   
-                  {/* 5. بريد موظفي مكتب المدير المحال */}
+                  {/* 5. بريد موظفي مدير القسم المحال */}
                   <DirectorCard 
                     href="/departments/department-followup?tab=staff_mail"
                     icon={<Send className="w-10 h-10 sm:w-12 sm:h-12 text-teal-400" />}
-                    title="بريد موظفي مكتب المدير المحال"
-                    desc="الرقابة اللحظية على الكتب المحالة لكادر مكتب المدير (محمود تركي، قيس رياض، نزار صبار) وحالة القراءة والإنجاز"
-                    btnLabel="بريد كادر المكتب"
+                    title="بريد موظفي مدير القسم المحال"
+                    desc="الرقابة اللحظية على الكتب المحالة لكادر مدير القسم (محمود تركي، قيس رياض، نزار صبار) وحالة القراءة والإنجاز"
+                    btnLabel="بريد كادر المدير"
                     bg="bg-teal-500/15"
                     borderC="border-teal-500/40 hover:border-teal-400"
                     btnColor="bg-teal-500 text-white shadow-teal-500/30"
                   />
 
-                  {/* 6. تقييم موظفي مكتب المدير */}
+                  {/* 6. تقييم موظفي مدير القسم */}
                   <DirectorCard 
                     href="/departments/department-followup?tab=staff_evaluations"
                     icon={<Award className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400" />}
-                    title="تقييم موظفي مكتب المدير"
-                    desc="استمارة تقييم الحافز وتقييم الأداء والعمل الدوري لكادر مكتب مدير قسم التنسيق والمتابعة المركزي"
-                    btnLabel="تقييم كادر المكتب"
+                    title="تقييم موظفي مدير القسم"
+                    desc="استمارة تقييم الحافز وتقييم الأداء والعمل الدوري لكادر مدير قسم التنسيق والمتابعة المركزي"
+                    btnLabel="تقييم كادر المدير"
                     bg="bg-emerald-500/15"
                     borderC="border-emerald-500/40 hover:border-emerald-400"
                     btnColor="bg-emerald-500 text-white shadow-emerald-500/30"
                   />
 
-                  {/* 7. احتياجات مكتب المدير */}
+                  {/* 7. احتياجات مدير القسم */}
                   {canView('stationery') && (
                     <DirectorCard 
                       href="/departments/department-followup?tab=stationery"
                       icon={<PenTool className="w-10 h-10 sm:w-12 sm:h-12 text-purple-400" />}
-                      title="احتياجات مكتب المدير"
-                      desc="طلبات القرطاسية والأثاث والحاسبات والتجهيزات الفنية الخاصة بمكتب مدير القسم"
+                      title="احتياجات مدير القسم"
+                      desc="طلبات القرطاسية والأثاث والحاسبات والتجهيزات الفنية الخاصة بمدير القسم"
                       btnLabel="طلبات التجهيز"
                       bg="bg-purple-500/15"
                       borderC="border-purple-500/40 hover:border-purple-400"
@@ -242,7 +242,7 @@ function DepartmentFollowupContent() {
             <div className="space-y-6 animate-in fade-in duration-300 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
-                     <ArrowRight className="w-4 h-4" /> العودة لمكتب مدير القسم
+                     <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
                    </button>
                    <div>
                      <h2 className="text-xl font-black text-slate-800 dark:text-white">بريد وتهميش مدير القسم</h2>
@@ -260,7 +260,7 @@ function DepartmentFollowupContent() {
             <div className="space-y-6 animate-in fade-in duration-300 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
-                     <ArrowRight className="w-4 h-4" /> العودة لمكتب مدير القسم
+                     <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
                    </button>
                    <div>
                      <h2 className="text-xl font-black text-slate-800 dark:text-white">متابعة إنجاز البريد</h2>
@@ -278,7 +278,7 @@ function DepartmentFollowupContent() {
             <div className="space-y-6 animate-in fade-in duration-300 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
-                     <ArrowRight className="w-4 h-4" /> العودة لمكتب مدير القسم
+                     <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
                    </button>
                    <div>
                      <h2 className="text-xl font-black text-slate-800 dark:text-white">تقييم مسؤولي الشعب والوكلاء</h2>
@@ -291,16 +291,16 @@ function DepartmentFollowupContent() {
             </div>
         )}
 
-        {/* 4. بريد موظفي مكتب المدير المحال */}
+        {/* 4. بريد موظفي مدير القسم المحال */}
         {activeTab === 'staff_mail' && (
             <div className="space-y-6 animate-in fade-in duration-300 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
-                     <ArrowRight className="w-4 h-4" /> العودة لمكتب مدير القسم
+                     <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
                    </button>
                    <div>
-                     <h2 className="text-xl font-black text-slate-800 dark:text-white">بريد موظفي مكتب المدير المحال</h2>
-                     <p className="text-xs font-bold text-slate-500">متابعة لحظية لقراءة وإنجاز كتب كوادر مكتب المدير</p>
+                     <h2 className="text-xl font-black text-slate-800 dark:text-white">بريد موظفي مدير القسم المحال</h2>
+                     <p className="text-xs font-bold text-slate-500">متابعة لحظية لقراءة وإنجاز كتب كوادر مدير القسم</p>
                    </div>
                 </div>
                 <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60">
@@ -309,16 +309,16 @@ function DepartmentFollowupContent() {
             </div>
         )}
 
-        {/* 5. تقييم موظفي مكتب المدير */}
+        {/* 5. تقييم موظفي مدير القسم */}
         {activeTab === 'staff_evaluations' && (
             <div className="space-y-6 animate-in fade-in duration-300 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
-                     <ArrowRight className="w-4 h-4" /> العودة لمكتب مدير القسم
+                     <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
                    </button>
                    <div>
-                     <h2 className="text-xl font-black text-slate-800 dark:text-white">تقييم موظفي مكتب المدير</h2>
-                     <p className="text-xs font-bold text-slate-500">استمارة تقييم الحافز وتقييم الأداء والعمل الدوري لكادر مكتب المدير</p>
+                     <h2 className="text-xl font-black text-slate-800 dark:text-white">تقييم موظفي مدير القسم</h2>
+                     <p className="text-xs font-bold text-slate-500">استمارة تقييم الحافز وتقييم الأداء والعمل الدوري لكادر مدير قسم التنسيق والمتابعة المركزي</p>
                    </div>
                 </div>
                 <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60">
@@ -327,16 +327,16 @@ function DepartmentFollowupContent() {
             </div>
         )}
 
-        {/* 6. احتياجات مكتب المدير */}
+        {/* 6. احتياجات مدير القسم */}
         {activeTab === 'stationery' && canView('stationery') && (
             <div className="space-y-6 animate-in fade-in duration-300 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
-                     <ArrowRight className="w-4 h-4" /> العودة لمكتب مدير القسم
+                     <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
                    </button>
                    <div>
-                     <h2 className="text-xl font-black text-slate-800 dark:text-white">احتياجات مكتب المدير</h2>
-                     <p className="text-xs font-bold text-slate-500">طلبات القرطاسية والأثاث والحاسبات والتجهيزات لمكتب مدير القسم</p>
+                     <h2 className="text-xl font-black text-slate-800 dark:text-white">احتياجات مدير القسم</h2>
+                     <p className="text-xs font-bold text-slate-500">طلبات القرطاسية والأثاث والحاسبات والتجهيزات لمدير القسم</p>
                    </div>
                 </div>
                 <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60">

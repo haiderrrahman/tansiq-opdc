@@ -1,8 +1,7 @@
 "use client";
-import { Briefcase, Award, Send, Mail, PenTool, ClipboardList, BookOpen, Users, Truck, ClipboardCheck, Plus, Trash2, Search, Building2, Ban, AlertTriangle, FileText, MapPin, ShieldAlert, CheckCircle, GraduationCap, TrendingUp, Plane, Calendar, Clock, X, Lightbulb, Archive } from 'lucide-react';
+import { Briefcase, Award, Send, Mail, PenTool, ClipboardList, BookOpen, Users, Truck, ClipboardCheck, Plus, Trash2, Search, Building2, Ban, AlertTriangle, FileText, MapPin, ShieldAlert, CheckCircle, GraduationCap, TrendingUp, Plane, Calendar, Clock, X, Lightbulb, Archive, Download, Upload, FileDown } from 'lucide-react';
 
-
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState, useRef } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
@@ -19,9 +18,41 @@ import BranchMailSystem from '@/components/BranchMailSystem';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
 import EmployeeProfileTabs from '@/components/EmployeeProfileTabs';
+import { exportReportXlsx, exportBlankExcelTemplate, parseExcelFileForFields, type XlsxField } from '@/lib/xlsxReports';
 
 const fmt = (d: any) => { if (!d) return '-'; const x = d.toDate ? d.toDate() : new Date(d); return isNaN(x.getTime()) ? '-' : x.toLocaleDateString('ar-IQ'); };
 const num = (v: any) => { const n = Number(String(v || '').replace(/,/g, '')); return Number.isFinite(n) ? n : 0; };
+
+const DRIVERS_FIELDS: XlsxField[] = [
+  { name: 'driverName', label: 'اسم السائق الكامل', aliases: ['اسم السائق', 'السائق', 'الاسم'] },
+  { name: 'nationalId', label: 'الرقم الوطني', aliases: ['الرقم الموحد', 'الهوية', 'رقم الهوية'] },
+  { name: 'phone', label: 'رقم الهاتف', aliases: ['الهاتف', 'الموبايل', 'رقم الموبايل'] },
+  { name: 'licenseNo', label: 'رقم رخصة القيادة', aliases: ['رقم الإجازة', 'الإجازة', 'رخصة القيادة'] },
+  { name: 'vehiclePlate', label: 'رقم اللوحة', aliases: ['رقم المركبة', 'اللوحة', 'رقم الحوضية'] },
+  { name: 'companyName', label: 'اسم الشركة الناقلة', aliases: ['الشركة الناقلة', 'الشركة'] },
+  { name: 'governorate', label: 'المحافظة', aliases: ['الفرع', 'الموقع'] },
+  { name: 'notes', label: 'ملاحظات', aliases: ['الملاحظات', 'driverNotes'] },
+];
+
+const RELIABILITY_FIELDS: XlsxField[] = [
+  { name: 'date', label: 'التاريخ', aliases: ['تاريخ الموقف', 'اليوم'] },
+  { name: 'companyName', label: 'اسم الشركة الناقلة', aliases: ['الشركة الناقلة', 'الشركة'] },
+  { name: 'approvedCount', label: 'عدد الحوضيات المعتمدة', type: 'number', total: true, aliases: ['المعتمدة', 'حوضيات معتمدة'] },
+  { name: 'cancelledCount', label: 'عدد الحوضيات الملغاة', type: 'number', total: true, aliases: ['الملغاة', 'حوضيات ملغاة'] },
+];
+
+const BAN_LIFT_FIELDS: XlsxField[] = [
+  { name: 'date', label: 'التاريخ', aliases: ['تاريخ الموقف', 'اليوم'] },
+  { name: 'banCount', label: 'إجمالي حالات المنع', type: 'number', total: true, aliases: ['حالات المنع', 'المنع'] },
+  { name: 'liftCount', label: 'إجمالي حالات رفع المنع', type: 'number', total: true, aliases: ['حالات رفع المنع', 'رفع المنع'] },
+];
+
+const TANKER_REPORTS_FIELDS: XlsxField[] = [
+  { name: 'date', label: 'التاريخ', aliases: ['تاريخ الموقف', 'اليوم'] },
+  { name: 'accidentCount', label: 'عدد الحوادث', type: 'number', total: true, aliases: ['الحوادث', 'عدد الحوادث'] },
+  { name: 'obstacleCount', label: 'عدد المعوقات', type: 'number', total: true, aliases: ['المعوقات', 'عدد المعوقات'] },
+  { name: 'notes', label: 'الملاحظات', aliases: ['ملاحظات مختصرة', 'ملاحظات'] },
+];
 
 function PrivateTransportContent() {
   const { user, profile, loading } = useAuth() as any;
@@ -34,6 +65,167 @@ function PrivateTransportContent() {
   const [banLifts, setBanLifts] = useState<any[]>([]);
   const [tankerReports, setTankerReports] = useState<any[]>([]);
   const [searchDrivers, setSearchDrivers] = useState('');
+
+  const driversFileRef = useRef<HTMLInputElement>(null);
+  const reliabilityFileRef = useRef<HTMLInputElement>(null);
+  const banLiftFileRef = useRef<HTMLInputElement>(null);
+  const tankerReportsFileRef = useRef<HTMLInputElement>(null);
+
+  const handleDownloadBlankTemplate = async (type: 'drivers' | 'reliability' | 'ban_lift' | 'tanker_reports') => {
+    try {
+      if (type === 'drivers') {
+        await exportBlankExcelTemplate({
+          fileName: 'نموذج_إكسل_فارغ_موقف_السواق_الأهليين',
+          title: 'شركة توزيع المنتجات النفطية / شعبة متابعة النقل الأهلي / موقف السواق الأهليين',
+          fields: DRIVERS_FIELDS,
+        });
+      } else if (type === 'reliability') {
+        await exportBlankExcelTemplate({
+          fileName: 'نموذج_إكسل_فارغ_اعتمادية_الحوضيات',
+          title: 'شركة توزيع المنتجات النفطية / شعبة متابعة النقل الأهلي / موقف اعتمادية الحوضيات',
+          fields: RELIABILITY_FIELDS,
+        });
+      } else if (type === 'ban_lift') {
+        await exportBlankExcelTemplate({
+          fileName: 'نموذج_إكسل_فارغ_المنع_ورفع_المنع',
+          title: 'شركة توزيع المنتجات النفطية / شعبة متابعة النقل الأهلي / موقف المنع ورفع المنع',
+          fields: BAN_LIFT_FIELDS,
+        });
+      } else if (type === 'tanker_reports') {
+        await exportBlankExcelTemplate({
+          fileName: 'نموذج_إكسل_فارغ_تقارير_الحوادث_والمعوقات',
+          title: 'شركة توزيع المنتجات النفطية / شعبة متابعة النقل الأهلي / تقارير الحوادث والمعوقات',
+          fields: TANKER_REPORTS_FIELDS,
+        });
+      }
+    } catch (e) {
+      console.error(e);
+      globalShowAlert('حدث خطأ أثناء تنزيل النموذج الفارغ', 'error');
+    }
+  };
+
+  const handleImportExcelData = async (file: File, type: 'drivers' | 'reliability' | 'ban_lift' | 'tanker_reports') => {
+    try {
+      if (type === 'drivers') {
+        const rows = await parseExcelFileForFields(file, DRIVERS_FIELDS);
+        if (!rows.length) return globalShowAlert('لم يتم العثور على سجلات مطابقة في الملف', 'error');
+        for (const row of rows) {
+          await addDoc(collection(db, 'private_transport_drivers'), {
+            driverName: row.driverName || '',
+            nationalId: row.nationalId || '',
+            phone: row.phone || '',
+            licenseNo: row.licenseNo || '',
+            vehiclePlate: row.vehiclePlate || '',
+            companyName: row.companyName || '',
+            governorate: row.governorate || '',
+            notes: row.notes || '',
+            createdBy: user?.uid,
+            timestamp: serverTimestamp(),
+          });
+        }
+        globalShowAlert(`تم استيراد ${rows.length} سائق بنجاح`, 'success');
+      } else if (type === 'reliability') {
+        const rows = await parseExcelFileForFields(file, RELIABILITY_FIELDS);
+        if (!rows.length) return globalShowAlert('لم يتم العثور على سجلات مطابقة في الملف', 'error');
+        for (const row of rows) {
+          await addDoc(collection(db, 'private_transport_tankers_daily'), {
+            date: row.date || new Date().toISOString().slice(0, 10),
+            companyName: row.companyName || '',
+            approvedCount: num(row.approvedCount),
+            cancelledCount: num(row.cancelledCount),
+            createdBy: user?.uid,
+            timestamp: serverTimestamp(),
+          });
+        }
+        globalShowAlert(`تم استيراد ${rows.length} موقف بنجاح`, 'success');
+      } else if (type === 'ban_lift') {
+        const rows = await parseExcelFileForFields(file, BAN_LIFT_FIELDS);
+        if (!rows.length) return globalShowAlert('لم يتم العثور على سجلات مطابقة في الملف', 'error');
+        for (const row of rows) {
+          await addDoc(collection(db, 'private_transport_ban_lifts'), {
+            date: row.date || new Date().toISOString().slice(0, 10),
+            banCount: num(row.banCount),
+            liftCount: num(row.liftCount),
+            createdBy: user?.uid,
+            timestamp: serverTimestamp(),
+          });
+        }
+        globalShowAlert(`تم استيراد ${rows.length} موقف بنجاح`, 'success');
+      } else if (type === 'tanker_reports') {
+        const rows = await parseExcelFileForFields(file, TANKER_REPORTS_FIELDS);
+        if (!rows.length) return globalShowAlert('لم يتم العثور على سجلات مطابقة في الملف', 'error');
+        for (const row of rows) {
+          await addDoc(collection(db, 'private_transport_tanker_reports'), {
+            date: row.date || new Date().toISOString().slice(0, 10),
+            accidentCount: num(row.accidentCount),
+            obstacleCount: num(row.obstacleCount),
+            notes: row.notes || '',
+            createdBy: user?.uid,
+            timestamp: serverTimestamp(),
+          });
+        }
+        globalShowAlert(`تم استيراد ${rows.length} موقف بنجاح`, 'success');
+      }
+    } catch (e) {
+      console.error(e);
+      globalShowAlert('تعذر استيراد البيانات من ملف Excel', 'error');
+    }
+  };
+
+  const handleExportDataExcel = async (type: 'drivers' | 'reliability' | 'ban_lift' | 'tanker_reports') => {
+    try {
+      if (type === 'drivers') {
+        await exportReportXlsx({
+          fileName: 'موقف_السواق_الأهليين',
+          title: 'شركة توزيع المنتجات النفطية / شعبة متابعة النقل الأهلي / موقف السواق الأهليين',
+          fields: DRIVERS_FIELDS,
+          rows: filteredDrivers,
+        });
+      } else if (type === 'reliability') {
+        const sumApproved = tankers.reduce((s, r) => s + num(r.approvedCount), 0);
+        const sumCancelled = tankers.reduce((s, r) => s + num(r.cancelledCount), 0);
+        await exportReportXlsx({
+          fileName: 'موقف_اعتمادية_الحوضيات',
+          title: 'شركة توزيع المنتجات النفطية / شعبة متابعة النقل الأهلي / موقف اعتمادية الحوضيات',
+          fields: RELIABILITY_FIELDS,
+          rows: tankers,
+          totals: [
+            { label: 'approvedCount', value: sumApproved },
+            { label: 'cancelledCount', value: sumCancelled },
+          ],
+        });
+      } else if (type === 'ban_lift') {
+        const sumBan = banLifts.reduce((s, r) => s + num(r.banCount), 0);
+        const sumLift = banLifts.reduce((s, r) => s + num(r.liftCount), 0);
+        await exportReportXlsx({
+          fileName: 'موقف_المنع_ورفع_المنع',
+          title: 'شركة توزيع المنتجات النفطية / شعبة متابعة النقل الأهلي / موقف المنع ورفع المنع',
+          fields: BAN_LIFT_FIELDS,
+          rows: banLifts,
+          totals: [
+            { label: 'banCount', value: sumBan },
+            { label: 'liftCount', value: sumLift },
+          ],
+        });
+      } else if (type === 'tanker_reports') {
+        const sumAccidents = tankerReports.reduce((s, r) => s + num(r.accidentCount), 0);
+        const sumObstacles = tankerReports.reduce((s, r) => s + num(r.obstacleCount), 0);
+        await exportReportXlsx({
+          fileName: 'تقارير_الحوادث_والمعوقات',
+          title: 'شركة توزيع المنتجات النفطية / شعبة متابعة النقل الأهلي / تقارير الحوادث والمعوقات',
+          fields: TANKER_REPORTS_FIELDS,
+          rows: tankerReports,
+          totals: [
+            { label: 'accidentCount', value: sumAccidents },
+            { label: 'obstacleCount', value: sumObstacles },
+          ],
+        });
+      }
+    } catch (e) {
+      console.error(e);
+      globalShowAlert('حدث خطأ أثناء تصدير البيانات إلى إكسل', 'error');
+    }
+  };
 
   useEffect(() => {
     const t = localStorage.getItem('opdc_theme') || 'dark'; setTheme(t);
@@ -502,13 +694,60 @@ function PrivateTransportContent() {
 
         {activeTab === 'drivers' && canViewTab('private_transport_drivers') && (
           <div className="space-y-6">
-            <div className="flex items-center gap-4">
-              <div className="h-14 w-14 rounded-2xl bg-purple-500/20 border border-purple-500/50 flex items-center justify-center">
-                <Users className="w-7 h-7 text-purple-400" />
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-700">
+              <div className="flex items-center gap-4">
+                <div className="h-14 w-14 rounded-2xl bg-purple-500/20 border border-purple-500/50 flex items-center justify-center">
+                  <Users className="w-7 h-7 text-purple-400" />
+                </div>
+                <div>
+                  <h2 className={`text-2xl font-black text-slate-900 dark:text-white`}>موقف السواق الأهليين</h2>
+                  <p className="text-sm text-slate-400 font-bold mt-1">قاعدة بيانات سواق شركات النقل الأهلي</p>
+                </div>
               </div>
-              <div>
-                <h2 className={`text-2xl font-black text-slate-900 dark:text-white`}>موقف السواق الأهليين</h2>
-                <p className="text-sm text-slate-400 font-bold mt-1">قاعدة بيانات سواق شركات النقل الأهلي</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={driversFileRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) handleImportExcelData(f, 'drivers');
+                    e.target.value = '';
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => handleDownloadBlankTemplate('drivers')}
+                  className="px-3 py-2 rounded-xl border border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+                  title="تنزيل نموذج إكسل فارغ لإدخال السواق"
+                >
+                  <FileDown className="w-4 h-4" />
+                  <span>تنزيل نموذج إكسل فارغ</span>
+                </button>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => driversFileRef.current?.click()}
+                    className="px-3 py-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+                    title="استيراد ملف إكسل مملوء بالمعلومات لإضافتها إلى قاعدة البيانات"
+                  >
+                    <Upload className="w-4 h-4" />
+                    <span>استيراد إكسل مملوء بالمعلومات</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleExportDataExcel('drivers')}
+                  className="px-3 py-2 rounded-xl border border-purple-500/30 bg-purple-500/10 hover:bg-purple-500/20 text-purple-600 dark:text-purple-400 font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+                  title="تصدير الموقف الحالي إلى ملف إكسل"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>تصدير الموقف إكسل</span>
+                </button>
+                <Link href="/departments/private-transport?tab=unit_accreditation" className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs transition">
+                  ← عودة للوحدة
+                </Link>
               </div>
             </div>
 
@@ -593,11 +832,51 @@ function PrivateTransportContent() {
                   <p className="text-sm text-slate-400 font-bold mt-1">الموقف اليومي المختصر لاعتمادية الحوضيات وفحصها</p>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
-                <Link href="/departments/private-transport?tab=unit_accreditation" className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-emerald-600 dark:text-emerald-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs transition">
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={reliabilityFileRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) handleImportExcelData(f, 'reliability');
+                    e.target.value = '';
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => handleDownloadBlankTemplate('reliability')}
+                  className="px-3 py-2 rounded-xl border border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+                  title="تنزيل نموذج إكسل فارغ لإدخال اعتمادية الحوضيات"
+                >
+                  <FileDown className="w-4 h-4" />
+                  <span>تنزيل نموذج إكسل فارغ</span>
+                </button>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => reliabilityFileRef.current?.click()}
+                    className="px-3 py-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+                    title="استيراد ملف إكسل مملوء بالمعلومات لإضافتها إلى قاعدة البيانات"
+                  >
+                    <Upload className="w-4 h-4" />
+                    <span>استيراد إكسل مملوء بالمعلومات</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleExportDataExcel('reliability')}
+                  className="px-3 py-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+                  title="تصدير الموقف الحالي إلى ملف إكسل"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>تصدير الموقف إكسل</span>
+                </button>
+                <Link href="/departments/private-transport?tab=unit_accreditation" className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-emerald-600 dark:text-emerald-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs transition">
                   ← العودة لوحدة الاعتمادية
                 </Link>
-                <Link href="/departments/private-transport?tab=home" className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs transition">
+                <Link href="/departments/private-transport?tab=home" className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs transition">
                   الرئيسية للشعبة
                 </Link>
               </div>
@@ -700,11 +979,51 @@ function PrivateTransportContent() {
                   <p className="text-sm text-slate-400 font-bold mt-1">الموقف اليومي لحالات المنع ورفع المنع</p>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
-                <Link href="/departments/private-transport?tab=unit_bans" className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-rose-600 dark:text-rose-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs transition">
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={banLiftFileRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) handleImportExcelData(f, 'ban_lift');
+                    e.target.value = '';
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => handleDownloadBlankTemplate('ban_lift')}
+                  className="px-3 py-2 rounded-xl border border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+                  title="تنزيل نموذج إكسل فارغ لحالات المنع ورفع المنع"
+                >
+                  <FileDown className="w-4 h-4" />
+                  <span>تنزيل نموذج إكسل فارغ</span>
+                </button>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => banLiftFileRef.current?.click()}
+                    className="px-3 py-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+                    title="استيراد ملف إكسل مملوء بالمعلومات لإضافتها إلى قاعدة البيانات"
+                  >
+                    <Upload className="w-4 h-4" />
+                    <span>استيراد إكسل مملوء بالمعلومات</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleExportDataExcel('ban_lift')}
+                  className="px-3 py-2 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+                  title="تصدير الموقف الحالي إلى ملف إكسل"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>تصدير الموقف إكسل</span>
+                </button>
+                <Link href="/departments/private-transport?tab=unit_bans" className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-rose-600 dark:text-rose-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs transition">
                   ← العودة لوحدة المنع
                 </Link>
-                <Link href="/departments/private-transport?tab=home" className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs transition">
+                <Link href="/departments/private-transport?tab=home" className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs transition">
                   الرئيسية للشعبة
                 </Link>
               </div>
@@ -769,7 +1088,47 @@ function PrivateTransportContent() {
                   <p className="text-sm text-slate-400 font-bold mt-1">الموقف اليومي للحوادث والمعوقات</p>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={tankerReportsFileRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) handleImportExcelData(f, 'tanker_reports');
+                    e.target.value = '';
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => handleDownloadBlankTemplate('tanker_reports')}
+                  className="px-3 py-2 rounded-xl border border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+                  title="تنزيل نموذج إكسل فارغ لتقارير الحوادث والمعوقات"
+                >
+                  <FileDown className="w-4 h-4" />
+                  <span>تنزيل نموذج إكسل فارغ</span>
+                </button>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => tankerReportsFileRef.current?.click()}
+                    className="px-3 py-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+                    title="استيراد ملف إكسل مملوء بالمعلومات لإضافتها إلى قاعدة البيانات"
+                  >
+                    <Upload className="w-4 h-4" />
+                    <span>استيراد إكسل مملوء بالمعلومات</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleExportDataExcel('tanker_reports')}
+                  className="px-3 py-2 rounded-xl border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+                  title="تصدير الموقف الحالي إلى ملف إكسل"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>تصدير الموقف إكسل</span>
+                </button>
                 <Link href="/departments/private-transport?tab=unit_loading_sites" className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-amber-600 dark:text-amber-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs transition">
                   ← العودة لوحدة متابعة مواقع التحميل والتفريغ
                 </Link>

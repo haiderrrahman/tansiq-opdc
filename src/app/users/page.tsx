@@ -205,14 +205,14 @@ const PERMISSION_GROUPS = [
     ]
   },
   {
-    title: 'مكتب مدير القسم',
+    title: 'مدير القسم',
     permissions: [
-      { key: 'department_followup', label: 'الرئيسية لمكتب المدير', shortLabel: 'الرئيسية للمكتب', indent: 0, icon: <LayoutDashboard className="w-4 h-4" /> },
+      { key: 'department_followup', label: 'الرئيسية لمدير القسم', shortLabel: 'الرئيسية لمدير القسم', indent: 0, icon: <LayoutDashboard className="w-4 h-4" /> },
       { key: 'manager_mail', label: 'بريد وتهميش مدير القسم', shortLabel: 'بريد وتهميش المدير', indent: 1, icon: <Mail className="w-4 h-4 text-rose-400" /> },
       { key: 'mail_tracking', label: 'متابعة إنجاز البريد المركزي', shortLabel: 'متابعة إنجاز البريد', indent: 1, icon: <Clock className="w-4 h-4 text-indigo-400" /> },
       { key: 'evaluations', label: 'تقييم مسؤولي الشعب والوكلاء', shortLabel: 'تقييم مسؤولي الشعب', indent: 1, icon: <Award className="w-4 h-4 text-amber-400" /> },
       { key: 'national_center_reports', label: 'الموقف الكلي للشعب', shortLabel: 'الموقف الكلي للشعب', indent: 1, icon: <BarChart3 className="w-4 h-4 text-blue-400" /> },
-      { key: 'stationery', label: 'احتياجات مكتب المدير', shortLabel: 'احتياجات المكتب', indent: 1, icon: <PenTool className="w-4 h-4 text-purple-400" /> },
+      { key: 'stationery', label: 'احتياجات مدير القسم', shortLabel: 'احتياجات مدير القسم', indent: 1, icon: <PenTool className="w-4 h-4 text-purple-400" /> },
     ]
   }
 ];

@@ -735,11 +735,11 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-blue-700 border-slate-200 dark:text-blue-400 dark:border-slate-800`}>
                         <LayoutDashboard className="w-5 h-5" />
                         <div>
-                           <h3 className="font-black text-sm whitespace-nowrap">مكتب مدير القسم</h3>
+                           <h3 className="font-black text-sm whitespace-nowrap">مدير القسم</h3>
                            <p className="text-[10px] font-bold text-slate-400">السيد علي صباح حسن</p>
                         </div>
                     </div>
-                    <NavItem theme={theme} href="/departments/department-followup?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية للمكتب" active={currentTab === 'home' && !isFuelReports} />
+                    <NavItem theme={theme} href="/departments/department-followup?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home' && !isFuelReports} />
                     
                     {/* بريد وتهميش مدير القسم */}
                     {canView('manager_mail') && <NavItem theme={theme} href="/departments/department-followup?tab=manager_mail" icon={<Mail className="w-5 h-5 text-rose-400"/>} label="بريد وتهميش المدير" active={currentTab === 'manager_mail'} />}
@@ -750,14 +750,14 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     {/* تقييم مسؤولي الشعب والوكلاء */}
                     {canView('evaluations') && <NavItem theme={theme} href="/departments/department-followup?tab=evaluations" icon={<Award className="w-5 h-5 text-amber-400"/>} label="تقييم مسؤولي الشعب" active={currentTab === 'evaluations'} />}
 
-                    {/* بريد موظفي مكتب المدير المحال */}
-                    <NavItem theme={theme} href="/departments/department-followup?tab=staff_mail" icon={<Send className="w-5 h-5 text-teal-400"/>} label="بريد موظفي المكتب" active={currentTab === 'staff_mail'} />
+                    {/* بريد موظفي مدير القسم المحال */}
+                    <NavItem theme={theme} href="/departments/department-followup?tab=staff_mail" icon={<Send className="w-5 h-5 text-teal-400"/>} label="بريد الموظفين المحال" active={currentTab === 'staff_mail'} />
 
-                    {/* تقييم موظفي مكتب المدير */}
-                    <NavItem theme={theme} href="/departments/department-followup?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-emerald-400"/>} label="تقييم موظفي المكتب" active={currentTab === 'staff_evaluations'} />
+                    {/* تقييم موظفي مدير القسم */}
+                    <NavItem theme={theme} href="/departments/department-followup?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-emerald-400"/>} label="تقييم الموظفين" active={currentTab === 'staff_evaluations'} />
 
-                    {/* احتياجات مكتب المدير */}
-                    {canView('stationery') && <NavItem theme={theme} href="/departments/department-followup?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات مكتب المدير" active={currentTab === 'stationery'} />}
+                    {/* احتياجات وتجهيزات مدير القسم */}
+                    {canView('stationery') && <NavItem theme={theme} href="/departments/department-followup?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="الاحتياجات والتجهيزات" active={currentTab === 'stationery'} />}
                     
 
                     {/* الموقف الكلي للشعب */}

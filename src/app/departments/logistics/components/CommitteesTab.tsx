@@ -1,12 +1,27 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, addDoc, updateDoc, serverTimestamp, query, orderBy, deleteDoc, doc, getDocs } from 'firebase/firestore';
-import { Users, Search, Trash2, Edit, CheckCircle2, AlertCircle, FileText, Plus, X, Printer, ChevronRight, ChevronLeft, BellRing, Layers, Zap, Archive, Download, Clock } from 'lucide-react';
+import { Users, Search, Trash2, Edit, CheckCircle2, AlertCircle, FileText, Plus, X, Printer, ChevronRight, ChevronLeft, BellRing, Layers, Zap, Archive, Download, Clock, Upload, FileDown } from 'lucide-react';
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Legend } from 'recharts';
 import { AnimatePresence, motion } from 'motion/react';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
+import { exportReportXlsx, exportBlankExcelTemplate, parseExcelFileForFields, type XlsxField } from '@/lib/xlsxReports';
+
+const COMMITTEES_FIELDS: XlsxField[] = [
+  { name: 'adminOrderNumber', label: 'رقم الأمر الإداري', aliases: ['رقم الامر الاداري', 'الامر الاداري', 'رقم الامر'] },
+  { name: 'adminOrderDate', label: 'تاريخ الأمر الإداري', aliases: ['تاريخ الامر الاداري', 'تاريخ الامر', 'التاريخ'] },
+  { name: 'headName', label: 'رئيس اللجنة', aliases: ['اسم رئيس اللجنة', 'الرئيس'] },
+  { name: 'workplace', label: 'مقر عمله', aliases: ['مقر العمل', 'جهة العمل', 'القسم'] },
+  { name: 'type', label: 'نوع اللجنة (دائمية/تحقيقية)', aliases: ['النوع', 'نوع اللجنة'] },
+  { name: 'name', label: 'اسم أو موضوع اللجنة', aliases: ['اسم اللجنة', 'الموضوع'] },
+  { name: 'issues', label: 'القضايا', aliases: ['القضية', 'موضوع القضية'] },
+  { name: 'issueAdminOrder', label: 'رقم وتاريخ الأمر للقضايا', aliases: ['أمر القضايا', 'امر القضايا'] },
+  { name: 'latestActions', label: 'آخر الإجراءات', aliases: ['اخر الاجراءات', 'الاجراءات'] },
+  { name: 'status', label: 'حالة اللجنة (منجز/قيد التحقيق)', aliases: ['الحالة', 'حالة التحقيق'] },
+  { name: 'notes', label: 'الملاحظات', aliases: ['ملاحظات', 'الوصف'] },
+];
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 const formatDateSafe = (dateStr: any) => { if (!dateStr) return '-'; const d = new Date(dateStr); return isNaN(d.getTime()) ? '-' : d.toLocaleDateString('ar-IQ'); };
@@ -101,6 +116,57 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
   const [showExportReminder, setShowExportReminder] = useState(false);
 
   const canEditComms = dbUser?.role === 'admin' || dbUser?.permissions?.committees === 'edit';
+  const committeesFileRef = useRef<HTMLInputElement>(null);
+
+  const handleDownloadBlankTemplate = async () => {
+    try {
+      await exportBlankExcelTemplate({
+        fileName: 'نموذج_إكسل_فارغ_موقف_اللجان',
+        title: 'شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي / الموقف التفصيلي للجان',
+        fields: COMMITTEES_FIELDS,
+      });
+    } catch (e) {
+      console.error(e);
+      globalShowAlert('حدث خطأ أثناء تنزيل النموذج الفارغ', 'error');
+    }
+  };
+
+  const handleImportExcel = async (file: File) => {
+    try {
+      const items = await parseExcelFileForFields(file, COMMITTEES_FIELDS);
+      if (!items.length) return globalShowAlert('لم يتم العثور على سجلات مطابقة في الملف', 'error');
+      for (const item of items) {
+        const commRef = await addDoc(collection(db, 'committees'), {
+          adminOrderNumber: item.adminOrderNumber || '',
+          adminOrderDate: item.adminOrderDate || new Date().toISOString().slice(0, 10),
+          headName: item.headName || '',
+          workplace: item.workplace || '',
+          type: item.type || 'تحقيقية',
+          name: item.name || '',
+          description: item.notes || '',
+          status: item.status || 'in-progress',
+          createdBy: user?.uid || 'system',
+          createdAt: serverTimestamp(),
+          updatedAt: new Date().toISOString(),
+        });
+
+        if (item.issues || item.latestActions || item.issueAdminOrder) {
+          await addDoc(collection(db, `committees/${commRef.id}/actions`), {
+            issues: item.issues || '',
+            issueAdminOrder: item.issueAdminOrder || '',
+            latestActions: item.latestActions || '',
+            investigationStatus: item.status || 'قيد التحقيق',
+            notes: item.notes || '',
+            timestamp: new Date().toISOString(),
+          });
+        }
+      }
+      globalShowAlert(`تم استيراد ${items.length} لجنة بنجاح`, 'success');
+    } catch (e) {
+      console.error(e);
+      globalShowAlert('تعذر استيراد اللجان من ملف Excel', 'error');
+    }
+  };
 
   useEffect(() => {
     const unsub = onSnapshot(query(collection(db, 'committees'), orderBy('adminOrderDate', 'desc')), (s) => setCommittees(s.docs.map(d => ({ id: d.id, ...d.data() }))));
@@ -440,6 +506,35 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
                   <option value="pending">قيد التحقيق / متأخرة</option>
               </select>
               <input type="text" placeholder="بحث بالاسم، الجهة، القرار..." value={searchQuery} onChange={(e)=>setSearchQuery(e.target.value)} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-3 py-2 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500 w-48 sm:w-auto" />
+              <input
+                ref={committeesFileRef}
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) handleImportExcel(f);
+                  e.target.value = '';
+                }}
+              />
+              <button
+                type="button"
+                onClick={handleDownloadBlankTemplate}
+                className="px-3.5 py-2 bg-blue-600/20 text-blue-600 dark:text-blue-400 border border-blue-500/30 hover:bg-blue-600/30 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+                title="تنزيل نموذج إكسل فارغ لإدخال اللجان"
+              >
+                <FileDown className="w-4 h-4"/> تنزيل نموذج إكسل فارغ
+              </button>
+              {canEditComms && (
+                <button
+                  type="button"
+                  onClick={() => committeesFileRef.current?.click()}
+                  className="px-3.5 py-2 bg-emerald-600/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 hover:bg-emerald-600/30 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+                  title="استيراد لجان من ملف إكسل مملوء بالمعلومات"
+                >
+                  <Upload className="w-4 h-4"/> استيراد إكسل مملوء بالمعلومات
+                </button>
+              )}
               <button onClick={handleExportExcel} className="px-4 py-2.5 bg-amber-600 text-white rounded-xl font-black text-sm flex items-center gap-2 hover:bg-amber-500 shadow-lg"><Download className="w-4 h-4"/> إكسل</button>
               <button onClick={handlePrint} className="px-4 py-2.5 bg-slate-700 text-slate-800 dark:text-white rounded-xl font-black text-sm flex items-center gap-2 hover:bg-slate-600 shadow-lg"><Printer className="w-4 h-4"/> طباعة</button>
               {canEditComms && <button onClick={() => { setEditingItem(null); setCNameInput(''); setCHeadInput(''); setShowCommitteeForm(true); }} className="px-4 py-2.5 bg-cyan-600 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg hover:bg-cyan-500"><Plus className="w-4 h-4"/> لجنة جديدة</button>}

@@ -1,12 +1,12 @@
 "use client";
 
-import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState, useRef } from 'react';
 import DashboardLayout from '@/components/DashboardLayout';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { db } from '@/lib/firebase';
 import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc } from 'firebase/firestore';
-import { Archive, Briefcase,  BarChart3, ClipboardCheck, Download, Home, Plus, Trash2, TrendingUp, Users, UserPlus, FolderOpen, Award, FileBadge, GraduationCap, X, CheckCircle, UploadCloud, Send, Mail, PenTool, ClipboardList, BookOpen, Network, Table2  } from 'lucide-react';
+import { Archive, Briefcase,  BarChart3, ClipboardCheck, Download, Home, Plus, Trash2, TrendingUp, Users, UserPlus, FolderOpen, Award, FileBadge, GraduationCap, X, CheckCircle, UploadCloud, Send, Mail, PenTool, ClipboardList, BookOpen, Network, Table2, Upload, FileDown  } from 'lucide-react';
 import Link from 'next/link';
 import BranchMailSystem from '@/components/BranchMailSystem';
 import BroadcastsComponent from '@/components/BroadcastsComponent';
@@ -17,12 +17,38 @@ import StaffTable from '@/components/StaffTable';
 import DivisionHeadsEvaluationTab from '@/components/DivisionHeadsEvaluationTab';
 import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
 import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
+import CommitteesTab from '@/app/departments/logistics/components/CommitteesTab';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
+import { exportReportXlsx, exportBlankExcelTemplate, parseExcelFileForFields, type XlsxField } from '@/lib/xlsxReports';
 
 const fmt = (d: any) => { if (!d) return '-'; const x = d.toDate ? d.toDate() : new Date(d); return isNaN(x.getTime()) ? '-' : x.toLocaleString('ar-IQ'); };
 const num = (v: any) => { const n = Number(String(v || '').replace(/,/g, '')); return Number.isFinite(n) ? n : 0; };
 const scoreLevel = (score: number) => score >= 90 ? 'ممتاز' : score >= 80 ? 'جيد جداً' : score >= 70 ? 'جيد' : score >= 60 ? 'متوسط' : 'يحتاج متابعة';
 const csvEscape = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+
+const SPSS_FIELDS: XlsxField[] = [
+  { name: 'fileName', label: 'اسم ملف SPSS', aliases: ['الملف', 'اسم الملف'] },
+  { name: 'variableName', label: 'اسم المتغير (Code)', aliases: ['المتغير', 'كود المتغير'] },
+  { name: 'variableLabel', label: 'وصف المتغير (Label)', aliases: ['الوصف', 'وصف المتغير'] },
+  { name: 'department', label: 'الشعبة / الوحدة', aliases: ['الشعبة', 'الوحدة', 'القسم'] },
+  { name: 'month', label: 'الشهر', aliases: ['الشهر'] },
+  { name: 'sampleSize', label: 'حجم العينة N', type: 'number', total: true, aliases: ['العينة', 'حجم العينة'] },
+  { name: 'mean', label: 'المتوسط الحسابي Mean', type: 'number', aliases: ['المتوسط', 'Mean'] },
+  { name: 'stdDev', label: 'الانحراف المعياري Std. Dev', type: 'number', aliases: ['الانحراف', 'StdDev'] },
+  { name: 'score', label: 'الدرجة المئوية 0-100', type: 'number', aliases: ['الدرجة', 'النسبة'] },
+  { name: 'notes', label: 'ملاحظات وتفسير إحصائي', aliases: ['الملاحظات', 'ملاحظات'] },
+];
+
+const QUALITY_FIELDS: XlsxField[] = [
+  { name: 'indicator', label: 'اسم المؤشر', aliases: ['المؤشر', 'اسم المؤشر'] },
+  { name: 'department', label: 'الشعبة المعنية', aliases: ['الشعبة', 'القسم', 'الجهة'] },
+  { name: 'month', label: 'الشهر / الربع', aliases: ['الشهر', 'الفترة'] },
+  { name: 'target', label: 'المستهدف Target', type: 'number', aliases: ['المستهدف', 'Target'] },
+  { name: 'achieved', label: 'المتحقق Achieved', type: 'number', aliases: ['المتحقق', 'المتحقق الفعلي'] },
+  { name: 'weight', label: 'وزن المؤشر %', type: 'number', total: true, aliases: ['الوزن', 'وزن المؤشر'] },
+  { name: 'score', label: 'درجة التقييم 0-100', type: 'number', aliases: ['الدرجة', 'التقييم'] },
+  { name: 'qualityNotes', label: 'ملاحظات الجودة والتحسين', aliases: ['الملاحظات', 'ملاحظات'] },
+];
 
 function PerformanceContent() {
   const { user, loading, profile } = useAuth() as any;
@@ -32,6 +58,8 @@ function PerformanceContent() {
   const [theme, setTheme] = useState('dark');
   const [spssRows, setSpssRows] = useState<any[]>([]);
   const [qualityRows, setQualityRows] = useState<any[]>([]);
+  const spssFileRef = useRef<HTMLInputElement>(null);
+  const qualityFileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { const t = localStorage.getItem('opdc_theme') || 'dark'; setTheme(t); const h = () => setTheme(localStorage.getItem('opdc_theme') || 'dark'); window.addEventListener('themeChange', h); return () => window.removeEventListener('themeChange', h); }, []);
   useEffect(() => { if (!loading && !user) router.push('/auth/login'); }, [user, loading, router]);
@@ -79,6 +107,99 @@ function PerformanceContent() {
 
   const avgQuality = useMemo(() => qualityRows.length ? Math.round(qualityRows.reduce((a, r) => a + num(r.score), 0) / qualityRows.length) : 0, [qualityRows]);
   if (loading || !user) return null;
+
+  const handleDownloadBlankTemplate = async (type: 'spss' | 'quality') => {
+    try {
+      if (type === 'spss') {
+        await exportBlankExcelTemplate({
+          fileName: 'نموذج_إكسل_فارغ_SPSS',
+          title: 'شركة توزيع المنتجات النفطية / وحدة تقييم الأداء / ملف متغيرات SPSS',
+          fields: SPSS_FIELDS,
+        });
+      } else {
+        await exportBlankExcelTemplate({
+          fileName: 'نموذج_إكسل_فارغ_تقييم_الأداء_والجودة',
+          title: 'شركة توزيع المنتجات النفطية / وحدة تقييم الأداء / مؤشرات تقييم الأداء والجودة',
+          fields: QUALITY_FIELDS,
+        });
+      }
+    } catch (e) {
+      console.error(e);
+      globalShowAlert('حدث خطأ أثناء تنزيل النموذج الفارغ', 'error');
+    }
+  };
+
+  const handleImportExcel = async (file: File, type: 'spss' | 'quality') => {
+    try {
+      if (type === 'spss') {
+        const items = await parseExcelFileForFields(file, SPSS_FIELDS);
+        if (!items.length) return globalShowAlert('لم يتم العثور على سجلات مطابقة في الملف', 'error');
+        for (const item of items) {
+          await addDoc(collection(db, 'performance_spss_files'), {
+            fileName: item.fileName || 'SPSS_Import',
+            variableName: item.variableName || '',
+            variableLabel: item.variableLabel || '',
+            department: item.department || '',
+            month: item.month || new Date().toISOString().slice(0, 7),
+            sampleSize: num(item.sampleSize),
+            mean: num(item.mean),
+            stdDev: num(item.stdDev),
+            score: num(item.score),
+            notes: item.notes || '',
+            createdBy: user?.uid,
+            userName: profile?.name || user?.email || 'مستخدم',
+            timestamp: serverTimestamp(),
+          });
+        }
+        globalShowAlert(`تم استيراد ${items.length} متغير SPSS بنجاح`, 'success');
+      } else {
+        const items = await parseExcelFileForFields(file, QUALITY_FIELDS);
+        if (!items.length) return globalShowAlert('لم يتم العثور على سجلات مطابقة في الملف', 'error');
+        for (const item of items) {
+          await addDoc(collection(db, 'performance_quality_evaluations'), {
+            indicator: item.indicator || '',
+            department: item.department || '',
+            month: item.month || new Date().toISOString().slice(0, 7),
+            target: num(item.target),
+            achieved: num(item.achieved),
+            weight: num(item.weight),
+            score: num(item.score),
+            qualityNotes: item.qualityNotes || '',
+            createdBy: user?.uid,
+            userName: profile?.name || user?.email || 'مستخدم',
+            timestamp: serverTimestamp(),
+          });
+        }
+        globalShowAlert(`تم استيراد ${items.length} مؤشر جودة بنجاح`, 'success');
+      }
+    } catch (e) {
+      console.error(e);
+      globalShowAlert('تعذر استيراد البيانات من ملف Excel', 'error');
+    }
+  };
+
+  const handleExportExcel = async (type: 'spss' | 'quality') => {
+    try {
+      if (type === 'spss') {
+        await exportReportXlsx({
+          fileName: 'بيانات_SPSS',
+          title: 'شركة توزيع المنتجات النفطية / وحدة تقييم الأداء / ملف متغيرات SPSS',
+          fields: SPSS_FIELDS,
+          rows: spssRows,
+        });
+      } else {
+        await exportReportXlsx({
+          fileName: 'تقييم_الأداء_والجودة',
+          title: 'شركة توزيع المنتجات النفطية / وحدة تقييم الأداء / مؤشرات تقييم الأداء والجودة',
+          fields: QUALITY_FIELDS,
+          rows: qualityRows,
+        });
+      }
+    } catch (e) {
+      console.error(e);
+      globalShowAlert('حدث خطأ أثناء تصدير البيانات إلى إكسل', 'error');
+    }
+  };
 
   const addSpss = async (e: any) => {
     e.preventDefault();
@@ -196,9 +317,48 @@ function PerformanceContent() {
 
         {!unauthorizedTab && activeTab === 'spss' && canViewTab('performance_spss_file') && (
           <div className="space-y-6 animate-in fade-in duration-300">
-            <div className="flex items-center justify-between gap-4 mb-4">
+            <input
+              type="file"
+              ref={spssFileRef}
+              accept=".xlsx, .xls, .csv"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) handleImportExcel(file, 'spss');
+                e.target.value = '';
+              }}
+            />
+            <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
               <button onClick={() => router.push('/departments/performance?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لوحدة تقييم الأداء</button>
-              <button onClick={exportSpssCsv} className="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl font-bold text-sm flex items-center gap-2"><Download className="w-4 h-4"/> تصدير بيانات SPSS (CSV)</button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleDownloadBlankTemplate('spss')}
+                  className="px-4 py-2 bg-slate-700/60 hover:bg-slate-700 text-slate-200 hover:text-white rounded-xl font-bold text-sm flex items-center gap-2 border border-slate-600 transition-colors shadow-sm"
+                >
+                  <FileDown className="w-4 h-4 text-cyan-400" />
+                  تنزيل نموذج إكسل فارغ
+                </button>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => spssFileRef.current?.click()}
+                    className="px-4 py-2 bg-emerald-600/90 hover:bg-emerald-600 text-white rounded-xl font-bold text-sm flex items-center gap-2 border border-emerald-500/40 transition-colors shadow-sm"
+                  >
+                    <Upload className="w-4 h-4" />
+                    استيراد إكسل مملوء بالمعلومات
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleExportExcel('spss')}
+                  className="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl font-bold text-sm flex items-center gap-2 shadow-sm"
+                >
+                  <Download className="w-4 h-4" />
+                  تصدير بيانات SPSS (إكسل)
+                </button>
+                <button onClick={exportSpssCsv} className="px-3 py-2 bg-slate-800/80 hover:bg-slate-700 text-slate-300 rounded-xl font-bold text-xs flex items-center gap-1.5 border border-slate-700"><Download className="w-3.5 h-3.5"/> CSV</button>
+              </div>
             </div>
             {canEdit && (
               <form onSubmit={addSpss} className="p-6 rounded-2xl bg-white/60 dark:bg-[#0a0f1c]/60 border border-cyan-500/30 space-y-4">
@@ -224,8 +384,47 @@ function PerformanceContent() {
 
         {!unauthorizedTab && activeTab === 'quality' && canViewTab('performance_quality') && (
           <div className="space-y-6 animate-in fade-in duration-300">
-            <div className="flex items-center gap-4 mb-4">
+            <input
+              type="file"
+              ref={qualityFileRef}
+              accept=".xlsx, .xls, .csv"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) handleImportExcel(file, 'quality');
+                e.target.value = '';
+              }}
+            />
+            <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
               <button onClick={() => router.push('/departments/performance?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لوحدة تقييم الأداء</button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleDownloadBlankTemplate('quality')}
+                  className="px-4 py-2 bg-slate-700/60 hover:bg-slate-700 text-slate-200 hover:text-white rounded-xl font-bold text-sm flex items-center gap-2 border border-slate-600 transition-colors shadow-sm"
+                >
+                  <FileDown className="w-4 h-4 text-emerald-400" />
+                  تنزيل نموذج إكسل فارغ
+                </button>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => qualityFileRef.current?.click()}
+                    className="px-4 py-2 bg-emerald-600/90 hover:bg-emerald-600 text-white rounded-xl font-bold text-sm flex items-center gap-2 border border-emerald-500/40 transition-colors shadow-sm"
+                  >
+                    <Upload className="w-4 h-4" />
+                    استيراد إكسل مملوء بالمعلومات
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleExportExcel('quality')}
+                  className="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl font-bold text-sm flex items-center gap-2 shadow-sm"
+                >
+                  <Download className="w-4 h-4" />
+                  تصدير تقييم الأداء (إكسل)
+                </button>
+              </div>
             </div>
             {canEdit && (
               <form onSubmit={addQuality} className="p-6 rounded-2xl bg-white/60 dark:bg-[#0a0f1c]/60 border border-emerald-500/30 space-y-4">
@@ -247,7 +446,16 @@ function PerformanceContent() {
           </div>
         )}
 
-        {!unauthorizedTab && ['committees', 'courses', 'bonuses_title'].includes(activeTab) && canViewTab(tabPermMap[activeTab]) && (
+        {!unauthorizedTab && activeTab === 'committees' && canViewTab('performance_committees') && (
+          <div className="space-y-6 animate-in fade-in duration-300">
+            <div className="flex items-center gap-4 mb-4">
+              <button onClick={() => router.push('/departments/performance?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لوحدة تقييم الأداء</button>
+            </div>
+            <CommitteesTab dbUser={profile || user} user={user} />
+          </div>
+        )}
+
+        {!unauthorizedTab && ['courses', 'bonuses_title'].includes(activeTab) && canViewTab(tabPermMap[activeTab]) && (
             <div className="space-y-6 animate-in fade-in duration-300">
                 <CentralEmployeeRecordManager activeTab={activeTab} onBack={() => router.push('/departments/performance?tab=home')} />
             </div>

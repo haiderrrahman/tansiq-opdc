@@ -1,8 +1,9 @@
 import * as ExcelJS from 'exceljs';
+import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
 import { BranchReportConfig } from './branchReports';
 
-export type XlsxField = { name: string; label: string; type?: string; total?: boolean };
+export type XlsxField = { name: string; label: string; type?: string; total?: boolean; aliases?: string[] };
 
 const safeText = (value: any) => String(value ?? '');
 const toNumber = (value: any) => Number(safeText(value).replace(/,/g, '').trim()) || 0;
@@ -254,55 +255,80 @@ const readText = async (file: File) => {
 
 export async function readReportWorkbook(file: File, fields: XlsxField[]) {
   const lower = file.name.toLowerCase();
-  const labels = fields.map((f) => f.label.trim());
+  const normalize = (s: any) => String(s || '').replace(/\s+/g, ' ').trim();
+  const labels = fields.map((f) => normalize(f.label));
 
-  if (lower.endsWith('.xlsx')) {
+  // 1. First try with SheetJS XLSX (handles .xlsx, .xls, .csv seamlessly)
+  try {
     const arrayBuffer = await file.arrayBuffer();
-    const workbook = new ExcelJS.Workbook();
-    await workbook.xlsx.load(arrayBuffer);
-    const worksheet = workbook.worksheets[0];
-    if (!worksheet) throw new Error('الملف فارغ');
-
-    const tableRows: string[][] = [];
-    worksheet.eachRow((row) => {
-      const rowData: string[] = [];
-      row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-        let val = cell.value;
-        if (cell.isMerged && cell.master) {
-          val = cell.master.value;
+    const wb = XLSX.read(arrayBuffer, { type: 'array', cellDates: true });
+    if (wb && wb.SheetNames && wb.SheetNames.length > 0) {
+      const sheetName = wb.SheetNames[0];
+      const ws = wb.Sheets[sheetName];
+      const rawRows: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+      if (rawRows && rawRows.length > 0) {
+        // Find header row matching field labels or aliases
+        let headerIndex = rawRows.findIndex((row) => {
+          const rowStrings = (row || []).map(normalize);
+          const matchCount = labels.filter(label => rowStrings.includes(label)).length;
+          const aliasMatchCount = fields.filter(f => f.aliases && f.aliases.some(a => rowStrings.includes(normalize(a)))).length;
+          return (matchCount + aliasMatchCount) >= Math.max(1, Math.min(2, labels.length));
+        });
+        if (headerIndex >= 0) {
+          const header = (rawRows[headerIndex] || []).map(normalize);
+          const rows = rawRows.slice(headerIndex + 1).filter(r => r && r.some((c: any) => c !== '' && c !== null && c !== undefined && c !== 'لا توجد بيانات'));
+          return { header, rows };
         }
-        if (val && typeof val === 'object') {
-          if ('result' in val) {
-            val = (val as any).result;
-          } else if ('richText' in val) {
-            val = (val as any).richText.map((t: any) => t.text).join('');
-          }
-        }
-        // ExcelJS sometimes returns dates for calculated numbers, just toString them
-        if (val instanceof Date) {
-          val = val.toISOString(); // just in case it's actually a date
-        }
-        rowData[colNumber - 1] = val !== null && val !== undefined ? String(val) : '';
-      });
-      tableRows.push(rowData);
-    });
-
-    let headerIndex = tableRows.findIndex((row) => labels.filter((label) => row.includes(label)).length >= Math.max(1, Math.min(3, labels.length)));
-    if (headerIndex < 0) headerIndex = 0;
-    const header = tableRows[headerIndex] || [];
-    const rows = tableRows.slice(headerIndex + 1).filter((row) => row.some((cell) => cell && cell !== 'لا توجد بيانات'));
-    return { header, rows };
+      }
+    }
+  } catch (err) {
+    console.warn('SheetJS read fallback:', err);
   }
 
+  // 2. Fallback to ExcelJS for .xlsx
+  if (lower.endsWith('.xlsx')) {
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+      const workbook = new ExcelJS.Workbook();
+      await workbook.xlsx.load(arrayBuffer);
+      const worksheet = workbook.worksheets[0];
+      if (worksheet) {
+        const tableRows: string[][] = [];
+        worksheet.eachRow((row) => {
+          const rowData: string[] = [];
+          row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+            let val = cell.value;
+            if (cell.isMerged && cell.master) val = cell.master.value;
+            if (val && typeof val === 'object') {
+              if ('result' in val) val = (val as any).result;
+              else if ('richText' in val) val = (val as any).richText.map((t: any) => t.text).join('');
+            }
+            if (val instanceof Date) val = val.toISOString().slice(0, 10);
+            rowData[colNumber - 1] = val !== null && val !== undefined ? String(val) : '';
+          });
+          tableRows.push(rowData);
+        });
+
+        let headerIndex = tableRows.findIndex((row) => labels.filter((label) => row.includes(label)).length >= 1);
+        if (headerIndex < 0) headerIndex = 0;
+        const header = (tableRows[headerIndex] || []).map(normalize);
+        const rows = tableRows.slice(headerIndex + 1).filter((row) => row.some((cell) => cell && cell !== 'لا توجد بيانات'));
+        return { header, rows };
+      }
+    } catch (err) {
+      console.warn('ExcelJS read fallback:', err);
+    }
+  }
+
+  // 3. Fallback for text/HTML/CSV
   const text = await readText(file);
-  
   if (/<table|<tr|<td|<th/i.test(text)) {
     const parser = new DOMParser();
     const doc = parser.parseFromString(text, 'text/html');
     const tableRows = Array.from(doc.querySelectorAll('tr')).map((tr) =>
-      Array.from(tr.querySelectorAll('th,td')).map((td) => (td.textContent || '').replace(/\s+/g, ' ').trim())
+      Array.from(tr.querySelectorAll('th,td')).map((td) => normalize(td.textContent || ''))
     ).filter((row) => row.some(Boolean));
-    let headerIndex = tableRows.findIndex((row) => labels.filter((label) => row.includes(label)).length >= Math.max(1, Math.min(3, labels.length)));
+    let headerIndex = tableRows.findIndex((row) => labels.filter((label) => row.includes(label)).length >= 1);
     if (headerIndex < 0) headerIndex = 0;
     const header = tableRows[headerIndex] || [];
     const rows = tableRows.slice(headerIndex + 1).filter((row) => row.some((cell) => cell && cell !== 'لا توجد بيانات'));
@@ -311,7 +337,7 @@ export async function readReportWorkbook(file: File, fields: XlsxField[]) {
 
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const table = lines.map(parseCsvLine).filter((row) => row.some(Boolean));
-  let headerIndex = table.findIndex((row) => labels.filter((label) => row.includes(label)).length >= Math.max(1, Math.min(3, labels.length)));
+  let headerIndex = table.findIndex((row) => labels.filter((label) => row.includes(label)).length >= 1);
   if (headerIndex < 0) headerIndex = 0;
   return { header: table[headerIndex] || [], rows: table.slice(headerIndex + 1) };
 }
@@ -319,4 +345,67 @@ export async function readReportWorkbook(file: File, fields: XlsxField[]) {
 export function cellToFieldValue(value: any, type?: string) {
   if (type === 'number') return toNumber(value);
   return safeText(value).trim();
+}
+
+/**
+ * دالة ذكية وشاملة لقراءة أي ملف إكسل وتحويله إلى كائنات جاهزة لقواعد البيانات ومطابقة حقول الموقف
+ */
+export async function parseExcelFileForFields(file: File, fields: XlsxField[]): Promise<any[]> {
+  const { header, rows } = await readReportWorkbook(file, fields);
+  const normalize = (s: any) => String(s || '').replace(/\s+/g, ' ').trim();
+  const normalizedHeaders = (header || []).map(normalize);
+
+  const parsedItems: any[] = [];
+
+  for (const row of rows || []) {
+    const item: Record<string, any> = {};
+    let hasData = false;
+
+    fields.forEach((field) => {
+      let idx = normalizedHeaders.indexOf(normalize(field.label));
+      if (idx === -1 && field.aliases) {
+        idx = normalizedHeaders.findIndex(h => field.aliases!.some(a => normalize(a) === h));
+      }
+      let val = idx >= 0 ? row[idx] : '';
+      if (val && typeof val === 'object' && 'richText' in val) {
+        val = (val as any).richText.map((t: any) => t.text).join('');
+      }
+      const finalVal = cellToFieldValue(val, field.type);
+      item[field.name] = finalVal;
+      if (finalVal !== '' && finalVal !== null && finalVal !== undefined && finalVal !== 0 && finalVal !== '0') {
+        hasData = true;
+      }
+    });
+
+    if (hasData) {
+      parsedItems.push(item);
+    }
+  }
+
+  return parsedItems;
+}
+
+/**
+ * دالة لتنزيل نموذج إكسل فارغ لأي موقف أو وحدة
+ */
+export async function exportBlankExcelTemplate(options: {
+  fileName: string;
+  sheetName?: string;
+  title: string;
+  meta?: string;
+  fields: XlsxField[];
+  defaultRows?: any[];
+}) {
+  const rows = (options.defaultRows && options.defaultRows.length > 0)
+    ? options.defaultRows
+    : Array.from({ length: 5 }, () => ({}));
+  await exportReportXlsx({
+    fileName: options.fileName,
+    sheetName: options.sheetName,
+    title: options.title,
+    meta: options.meta,
+    fields: options.fields,
+    rows,
+    totals: [],
+  });
 }

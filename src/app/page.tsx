@@ -56,7 +56,7 @@ export default function MainPortal() {
   const canAccessPerformance = isExecutive || userDept.includes('تقييم الأداء') || perms['performance_spss'] === 'view' || perms['performance_spss'] === 'edit' || Object.keys(perms).some(k => k.startsWith('performance_'));
 
   const divisions = [
-    { id: 'department-followup', name: 'مكتب مدير القسم', subtitle: 'السيد علي صباح حسن', btnLabel: 'دخول لمكتب المدير', icon: <LayoutDashboard className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-blue-600 dark:text-blue-400', iconBg: 'bg-blue-500/20', link: '/departments/department-followup', show: canAccessDepartmentFollowup },
+    { id: 'department-followup', name: 'مدير القسم', subtitle: 'السيد علي صباح حسن', btnLabel: 'دخول لمدير القسم', icon: <LayoutDashboard className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-blue-600 dark:text-blue-400', iconBg: 'bg-blue-500/20', link: '/departments/department-followup', show: canAccessDepartmentFollowup },
     { id: 'admin', name: 'شعبة الإدارة والحاسبة', btnLabel: 'دخول للشعبة', icon: <Cpu className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-slate-600 dark:text-slate-300', iconBg: 'bg-slate-500/20', link: '/departments/admin', show: canAccessAdmin },
     { id: 'logistics', name: 'شعبة المتابعة اللوجستية', btnLabel: 'دخول للشعبة', icon: <Layers className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-cyan-600 dark:text-cyan-400', iconBg: 'bg-cyan-500/20', link: '/departments/logistics', show: canAccessLogistics },
     { id: 'tankers', name: 'شعبة متابعة الحوضيات', btnLabel: 'دخول للشعبة', icon: <Truck className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-rose-600 dark:text-rose-400', iconBg: 'bg-rose-500/20', link: '/departments/tankers', show: canAccessTankers },

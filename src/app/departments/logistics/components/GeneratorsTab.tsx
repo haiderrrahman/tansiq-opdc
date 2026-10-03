@@ -1,11 +1,21 @@
-"use client";
-
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, addDoc, updateDoc, serverTimestamp, deleteDoc, doc } from 'firebase/firestore';
-import { Zap, Plus, Trash2, Edit, Printer, X } from 'lucide-react';
+import { Zap, Plus, Trash2, Edit, Printer, X, Download, Upload, FileDown } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
+import { exportReportXlsx, exportBlankExcelTemplate, parseExcelFileForFields, type XlsxField } from '@/lib/xlsxReports';
+
+const GENERATORS_FIELDS: XlsxField[] = [
+  { name: 'province', label: 'الفروع / المحافظة', aliases: ['الفرع', 'المحافظة', 'الفروع'] },
+  { name: 'registeredCount', label: 'عدد المولدات المسجلة', type: 'number', total: true, aliases: ['المسجلة'] },
+  { name: 'suppliedCount', label: 'عدد المولدات المجهزة', type: 'number', total: true, aliases: ['المجهزة'] },
+  { name: 'totalCapacityKV', label: 'القدرة الكلية للمولدات KV', type: 'number', total: true, aliases: ['سعاتها', 'القدرة'] },
+  { name: 'allocatedQuantity', label: 'الكمية المخصصة باللتر', type: 'number', aliases: ['المخصصة'] },
+  { name: 'totalSuppliedActualLiters', label: 'الكمية الكلية المجهزة الفعلي / لتر', type: 'number', total: true, aliases: ['المجهزة الفعلي'] },
+  { name: 'registeredGasOilActual', label: 'كمية زيت الغاز المسجل الفعلي', type: 'number', total: true, aliases: ['زيت الغاز الفعلي', 'زيت الغاز المسجل'] },
+  { name: 'notes', label: 'الملاحظات', aliases: ['ملاحظات'] },
+];
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 const getThisMonthSafe = () => { try { return new Date().toISOString().slice(0, 7); } catch(e) { return '2026-01'; } };
@@ -136,14 +146,119 @@ export default function GeneratorsTab({ dbUser }: any) {
 
   const currentMonthGens = useMemo(() => safeArray(generatorReports).filter(g => g.month === genMonthFilter), [generatorReports, genMonthFilter]);
 
+  const generatorsFileRef = useRef<HTMLInputElement>(null);
+
+  const handleDownloadBlankTemplate = async () => {
+    try {
+      await exportBlankExcelTemplate({
+        fileName: `نموذج_إكسل_فارغ_المولدات_السكنية_${genMonthFilter}`,
+        title: `شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي / الموقف الشهري للمولدات السكنية - شهر ${genMonthFilter}`,
+        fields: GENERATORS_FIELDS,
+        defaultRows: DEPARTMENTS.filter(d => d.startsWith('فرع')).map(d => ({ province: d.replace('فرع ', '') })),
+      });
+    } catch (e) {
+      console.error(e);
+      globalShowAlert('حدث خطأ أثناء تنزيل النموذج الفارغ', 'error');
+    }
+  };
+
+  const handleImportExcel = async (file: File) => {
+    try {
+      const items = await parseExcelFileForFields(file, GENERATORS_FIELDS);
+      if (!items.length) return globalShowAlert('لم يتم العثور على سجلات مطابقة في الملف', 'error');
+      for (const item of items) {
+        await addDoc(collection(db, 'generator_reports'), {
+          province: item.province || '',
+          registeredCount: Number(item.registeredCount) || 0,
+          suppliedCount: Number(item.suppliedCount) || 0,
+          totalCapacityKV: Number(item.totalCapacityKV) || 0,
+          allocatedQuantity: Number(item.allocatedQuantity) || 0,
+          totalSuppliedActualLiters: Number(item.totalSuppliedActualLiters) || 0,
+          registeredGasOilActual: Number(item.registeredGasOilActual) || 0,
+          notes: item.notes || '',
+          month: genMonthFilter,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      globalShowAlert(`تم استيراد ${items.length} إحصائية بنجاح`, 'success');
+    } catch (e) {
+      console.error(e);
+      globalShowAlert('تعذر استيراد البيانات من ملف Excel', 'error');
+    }
+  };
+
+  const handleExportExcel = async () => {
+    try {
+      const sumRegistered = currentMonthGens.reduce((acc, g) => acc + (Number(g.registeredCount) || 0), 0);
+      const sumSupplied = currentMonthGens.reduce((acc, g) => acc + (Number(g.suppliedCount) || 0), 0);
+      const sumCapacity = currentMonthGens.reduce((acc, g) => acc + (Number(g.totalCapacityKV) || 0), 0);
+      const sumActualSupplied = currentMonthGens.reduce((acc, g) => acc + (Number(g.totalSuppliedActualLiters) || 0), 0);
+      const sumRegisteredGasOil = currentMonthGens.reduce((acc, g) => acc + (Number(g.registeredGasOilActual) || 0), 0);
+
+      await exportReportXlsx({
+        fileName: `الموقف_الشهري_للمولدات_السكنية_${genMonthFilter}`,
+        title: `شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي / الموقف الشهري للمولدات السكنية - شهر ${genMonthFilter}`,
+        fields: GENERATORS_FIELDS,
+        rows: currentMonthGens,
+        totals: [
+          { label: 'registeredCount', value: sumRegistered },
+          { label: 'suppliedCount', value: sumSupplied },
+          { label: 'totalCapacityKV', value: sumCapacity },
+          { label: 'totalSuppliedActualLiters', value: sumActualSupplied },
+          { label: 'registeredGasOilActual', value: sumRegisteredGasOil },
+        ],
+      });
+    } catch (e) {
+      console.error(e);
+      globalShowAlert('حدث خطأ أثناء تصدير البيانات إلى إكسل', 'error');
+    }
+  };
+
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4 no-print bg-white/60 dark:bg-[#0a0f1c]/60 p-3 sm:p-4 rounded-2xl sm:rounded-3xl border border-slate-200/50 dark:border-slate-700/50">
          <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><Zap className="w-5 h-5 text-emerald-400"/> المولدات السكنية</h3>
-         <div className="flex gap-2">
+         <div className="flex flex-wrap items-center gap-2">
             <input type="month" value={genMonthFilter} onChange={(e)=>setGenMonthFilter(e.target.value)} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-3 py-2 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500" />
-            <button onClick={handlePrint} className="px-5 py-2.5 bg-slate-700 text-slate-800 dark:text-white rounded-xl font-black text-sm flex items-center gap-2 hover:bg-slate-600"><Printer className="w-4 h-4"/> طباعة التقرير</button>
-            {canEditGens && <button onClick={() => { setEditingItem(null); setShowGenForm(true); }} className="px-5 py-2.5 bg-emerald-600 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg hover:bg-emerald-500"><Plus className="w-4 h-4"/> إدخال إحصائية</button>}
+            <input
+              ref={generatorsFileRef}
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) handleImportExcel(f);
+                e.target.value = '';
+              }}
+            />
+            <button
+              type="button"
+              onClick={handleDownloadBlankTemplate}
+              className="px-3.5 py-2 bg-blue-600/20 text-blue-600 dark:text-blue-400 border border-blue-500/30 hover:bg-blue-600/30 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+              title="تنزيل نموذج إكسل فارغ لإدخال إحصائيات المولدات"
+            >
+              <FileDown className="w-4 h-4"/> تنزيل نموذج إكسل فارغ
+            </button>
+            {canEditGens && (
+              <button
+                type="button"
+                onClick={() => generatorsFileRef.current?.click()}
+                className="px-3.5 py-2 bg-emerald-600/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 hover:bg-emerald-600/30 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+                title="استيراد إحصائيات من ملف إكسل مملوء بالمعلومات"
+              >
+                <Upload className="w-4 h-4"/> استيراد إكسل مملوء بالمعلومات
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              className="px-3.5 py-2 bg-purple-600/20 text-purple-600 dark:text-purple-400 border border-purple-500/30 hover:bg-purple-600/30 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+              title="تصدير الموقف الحالي إلى ملف إكسل"
+            >
+              <Download className="w-4 h-4"/> تصدير الموقف إكسل
+            </button>
+            <button onClick={handlePrint} className="px-4 py-2 bg-slate-700 text-slate-800 dark:text-white rounded-xl font-black text-xs flex items-center gap-1.5 hover:bg-slate-600"><Printer className="w-4 h-4"/> طباعة</button>
+            {canEditGens && <button onClick={() => { setEditingItem(null); setShowGenForm(true); }} className="px-4 py-2 bg-emerald-600 text-white rounded-xl font-black text-xs flex items-center gap-1.5 shadow-lg hover:bg-emerald-500"><Plus className="w-4 h-4"/> إدخال إحصائية</button>}
          </div>
       </div>
 

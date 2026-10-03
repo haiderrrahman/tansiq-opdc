@@ -1,11 +1,20 @@
-"use client";
-
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, addDoc, updateDoc, serverTimestamp, deleteDoc, doc, query, orderBy } from 'firebase/firestore';
-import { FileText, Plus, Trash2, Edit, X, Printer, Paperclip } from 'lucide-react';
+import { FileText, Plus, Trash2, Edit, X, Printer, Paperclip, Download, Upload, FileDown } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
+import { exportReportXlsx, exportBlankExcelTemplate, parseExcelFileForFields, type XlsxField } from '@/lib/xlsxReports';
+
+const REPORTS_FIELDS: XlsxField[] = [
+  { name: 'department', label: 'الجهة / القسم', aliases: ['القسم', 'الجهة', 'الدائرة'] },
+  { name: 'bookNumberDate', label: 'رقم وتاريخ الكتاب', aliases: ['رقم وتاريخ', 'الكتاب', 'العدد والتاريخ'] },
+  { name: 'subject', label: 'الموضوع', aliases: ['موضوع الكتاب', 'الموضوع'] },
+  { name: 'source', label: 'الجهة الوارد منها', aliases: ['الوارد منها', 'جهة الورود', 'المصدر'] },
+  { name: 'concernedParty', label: 'المعنية بالإجراء', aliases: ['الجهة المعنية', 'المعنية'] },
+  { name: 'executionStatus', label: 'حالة الإنجاز', aliases: ['الحالة', 'موقف الإنجاز'] },
+  { name: 'nonExecutionReason', label: 'توضيح / سبب عدم الإنجاز', aliases: ['السبب', 'توضيح', 'الملاحظات'] },
+];
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 const safeStringIncludes = (source: any, query: any) => { if (source == null) return false; if (query == null || query === '') return true; return String(source).toLowerCase().includes(String(query).toLowerCase()); };
@@ -116,6 +125,62 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
   const titleText = type === 'minister' ? 'السيد الوزير' : 'السيد الوكيل';
   const colorTheme = type === 'minister' ? 'purple' : 'pink';
 
+  const reportsFileRef = useRef<HTMLInputElement>(null);
+
+  const handleDownloadBlankTemplate = async () => {
+    try {
+      await exportBlankExcelTemplate({
+        fileName: `نموذج_إكسل_فارغ_تقارير_${type === 'minister' ? 'الوزير' : 'الوكيل'}_${reportMonthFilter}`,
+        title: `شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي / تقارير ${titleText} - شهر ${reportMonthFilter}`,
+        fields: REPORTS_FIELDS,
+        defaultRows: (DEPARTMENTS || []).slice(0, 5).map((d: any) => ({ department: d })),
+      });
+    } catch (e) {
+      console.error(e);
+      globalShowAlert('حدث خطأ أثناء تنزيل النموذج الفارغ', 'error');
+    }
+  };
+
+  const handleImportExcel = async (file: File) => {
+    try {
+      const items = await parseExcelFileForFields(file, REPORTS_FIELDS);
+      if (!items.length) return globalShowAlert('لم يتم العثور على سجلات مطابقة في الملف', 'error');
+      for (const item of items) {
+        await addDoc(collection(db, 'official_reports'), {
+          type,
+          department: item.department || '',
+          bookNumberDate: item.bookNumberDate || '',
+          subject: item.subject || '',
+          source: item.source || '',
+          concernedParty: item.concernedParty || '',
+          executionStatus: item.executionStatus || 'قيد الإنجاز',
+          nonExecutionReason: item.nonExecutionReason || '',
+          month: reportMonthFilter,
+          updatedAt: serverTimestamp(),
+          timestamp: serverTimestamp(),
+        });
+      }
+      globalShowAlert(`تم استيراد ${items.length} تقرير بنجاح`, 'success');
+    } catch (e) {
+      console.error(e);
+      globalShowAlert('تعذر استيراد البيانات من ملف Excel', 'error');
+    }
+  };
+
+  const handleExportExcel = async () => {
+    try {
+      await exportReportXlsx({
+        fileName: `تقارير_${type === 'minister' ? 'الوزير' : 'الوكيل'}_${reportMonthFilter}`,
+        title: `شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي / تقارير ${titleText} - شهر ${reportMonthFilter}`,
+        fields: REPORTS_FIELDS,
+        rows: filteredReports,
+      });
+    } catch (e) {
+      console.error(e);
+      globalShowAlert('حدث خطأ أثناء تصدير البيانات إلى إكسل', 'error');
+    }
+  };
+
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       <datalist id={`subj-${type}`}>{uniqueSubjects.map((n: any, i: number) => <option key={i} value={n} />)}</datalist>
@@ -123,11 +188,48 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
 
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4 no-print bg-white/60 dark:bg-[#0a0f1c]/60 p-3 sm:p-4 rounded-2xl sm:rounded-3xl border border-slate-200/50 dark:border-slate-700/50">
          <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><FileText className={`w-5 h-5 text-${colorTheme}-400`}/> تقارير {titleText}</h3>
-         <div className="flex flex-wrap gap-2">
+         <div className="flex flex-wrap items-center gap-2">
             <input type="text" placeholder="بحث..." value={searchQuery} onChange={(e)=>setSearchQuery(e.target.value)} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-3 py-2 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500 w-32 sm:w-auto" />
             <input type="month" value={reportMonthFilter} onChange={(e)=>setReportMonthFilter(e.target.value)} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-3 py-2 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500" />
-            <button onClick={handlePrint} className="px-5 py-2.5 bg-slate-700 text-slate-800 dark:text-white rounded-xl font-black text-sm flex items-center gap-2 hover:bg-slate-600"><Printer className="w-4 h-4"/> طباعة التقرير</button>
-            {canEdit && <button onClick={() => { setEditingItem(null); setRepSourceInput(''); setRepSubjInput(''); setShowReportForm(true); }} className={`px-5 py-2.5 bg-${colorTheme}-600 text-slate-800 dark:text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg hover:bg-${colorTheme}-500`}><Plus className="w-4 h-4"/> إضافة تقرير</button>}
+            <input
+              ref={reportsFileRef}
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) handleImportExcel(f);
+                e.target.value = '';
+              }}
+            />
+            <button
+              type="button"
+              onClick={handleDownloadBlankTemplate}
+              className="px-3.5 py-2 bg-blue-600/20 text-blue-600 dark:text-blue-400 border border-blue-500/30 hover:bg-blue-600/30 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+              title="تنزيل نموذج إكسل فارغ لإدخال تقارير المراسلات"
+            >
+              <FileDown className="w-4 h-4"/> تنزيل نموذج إكسل فارغ
+            </button>
+            {canEdit && (
+              <button
+                type="button"
+                onClick={() => reportsFileRef.current?.click()}
+                className="px-3.5 py-2 bg-emerald-600/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 hover:bg-emerald-600/30 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+                title="استيراد تقارير من ملف إكسل مملوء بالمعلومات"
+              >
+                <Upload className="w-4 h-4"/> استيراد إكسل مملوء بالمعلومات
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              className="px-3.5 py-2 bg-purple-600/20 text-purple-600 dark:text-purple-400 border border-purple-500/30 hover:bg-purple-600/30 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+              title="تصدير الموقف الحالي إلى ملف إكسل"
+            >
+              <Download className="w-4 h-4"/> تصدير الموقف إكسل
+            </button>
+            <button onClick={handlePrint} className="px-4 py-2 bg-slate-700 text-slate-800 dark:text-white rounded-xl font-black text-xs flex items-center gap-1.5 hover:bg-slate-600"><Printer className="w-4 h-4"/> طباعة</button>
+            {canEdit && <button onClick={() => { setEditingItem(null); setRepSourceInput(''); setRepSubjInput(''); setShowReportForm(true); }} className={`px-4 py-2 bg-${colorTheme}-600 text-white rounded-xl font-black text-xs flex items-center gap-1.5 shadow-lg hover:bg-${colorTheme}-500`}><Plus className="w-4 h-4"/> إضافة تقرير</button>}
          </div>
       </div>
       <div className="overflow-x-auto custom-scrollbar bg-white/80 dark:bg-[#0a0f1c]/80 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-2xl">
