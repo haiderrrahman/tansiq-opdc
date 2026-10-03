@@ -60,6 +60,7 @@ function PerformanceContent() {
   const [qualityRows, setQualityRows] = useState<any[]>([]);
   const spssFileRef = useRef<HTMLInputElement>(null);
   const qualityFileRef = useRef<HTMLInputElement>(null);
+  const [perfArchiveTab, setPerfArchiveTab] = useState<'incoming' | 'outgoing'>('incoming');
 
   useEffect(() => { const t = localStorage.getItem('opdc_theme') || 'dark'; setTheme(t); const h = () => setTheme(localStorage.getItem('opdc_theme') || 'dark'); window.addEventListener('themeChange', h); return () => window.removeEventListener('themeChange', h); }, []);
   useEffect(() => { if (!loading && !user) router.push('/auth/login'); }, [user, loading, router]);
@@ -333,10 +334,34 @@ function PerformanceContent() {
 
         {!unauthorizedTab && activeTab === 'archive' && (canViewTab('performance_archive') || canViewTab('performance_incoming_mail') || canViewTab('performance_outgoing_mail')) && (
           <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 space-y-6 animate-in fade-in duration-300">
-            <div className="flex items-center gap-4 mb-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4 pb-4 border-b border-slate-200 dark:border-slate-700/60">
               <button onClick={() => router.push('/departments/performance?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لوحدة تقييم الأداء</button>
+              <div className="flex items-center gap-2 p-1.5 bg-slate-100 dark:bg-slate-900/90 rounded-2xl border border-slate-200 dark:border-slate-700/60">
+                <button
+                  type="button"
+                  onClick={() => setPerfArchiveTab('incoming')}
+                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition-all ${
+                    perfArchiveTab === 'incoming'
+                      ? 'bg-rose-600 text-white shadow-md shadow-rose-600/30'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  البريد الوارد
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPerfArchiveTab('outgoing')}
+                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition-all ${
+                    perfArchiveTab === 'outgoing'
+                      ? 'bg-sky-600 text-white shadow-md shadow-sky-600/30'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  البريد الصادر
+                </button>
+              </div>
             </div>
-            <BranchMailSystem departmentName="وحدة تقييم الأداء" mode="incoming" />
+            <BranchMailSystem departmentName="وحدة تقييم الأداء" mode={perfArchiveTab} allowAddIncoming={false} />
           </div>
         )}
 

@@ -572,7 +572,7 @@ function AdminContent() {
 
             {activeTab === 'incoming_mail' && (
                 <div className="space-y-6 animate-in fade-in duration-300">
-                    <BranchMailSystem departmentName="الإدارة والحاسبة" mode="incoming" />
+                    <BranchMailSystem departmentName="الإدارة والحاسبة" mode="incoming" allowAddIncoming={true} />
                 </div>
             )}
 

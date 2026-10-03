@@ -18,6 +18,7 @@ export default function BranchAdminArchiveHub({
   initialSubTab = 'incoming'
 }: BranchAdminArchiveHubProps) {
   const [subTab, setSubTab] = useState<'incoming' | 'outgoing' | 'archive'>(initialSubTab);
+  const [archiveSubView, setArchiveSubView] = useState<'incoming' | 'outgoing'>('incoming');
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
@@ -82,26 +83,55 @@ export default function BranchAdminArchiveHub({
       {/* Tab Contents */}
       {subTab === 'incoming' && (
         <div className="rounded-3xl p-4 sm:p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-          <BranchMailSystem departmentName={departmentName} mode="incoming" theme={theme} />
+          <BranchMailSystem departmentName={departmentName} mode="incoming" theme={theme} allowAddIncoming={false} />
         </div>
       )}
 
       {subTab === 'outgoing' && (
         <div className="rounded-3xl p-4 sm:p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-          <BranchMailSystem departmentName={departmentName} mode="outgoing" theme={theme} />
+          <BranchMailSystem departmentName={departmentName} mode="outgoing" theme={theme} allowAddIncoming={false} />
         </div>
       )}
 
       {subTab === 'archive' && (
         <div className="space-y-4">
           <div className="rounded-3xl p-4 sm:p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-            <div className="mb-4 p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl flex items-center gap-3">
-              <Archive className="w-5 h-5 text-emerald-400 flex-shrink-0" />
-              <p className="text-xs sm:text-sm font-bold text-emerald-600 dark:text-emerald-400">
-                سجل المراسلات والأرشيف الكامل لشعبة ({departmentName}): استعراض وبحث الكتب الإدارية الواردة والمنجزة ومتابعة أرقام الإجابات
-              </p>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 p-4 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl">
+              <div className="flex items-center gap-3">
+                <Archive className="w-5 h-5 text-emerald-400 flex-shrink-0" />
+                <div>
+                  <h4 className="text-sm font-black text-slate-800 dark:text-white">سجل المراسلات والأرشيف لشعبة ({departmentName})</h4>
+                  <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-0.5">
+                    استعراض الكتب الرسمية الواردة والمنجزة ومتابعة أرقام الإجابات (البريد الوارد يدخل مركزياً عبر وحدة الوارد)
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 bg-white/80 dark:bg-slate-900/80 p-1 rounded-xl border border-slate-200 dark:border-slate-700/60 self-start sm:self-auto">
+                <button
+                  type="button"
+                  onClick={() => setArchiveSubView('incoming')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all ${
+                    archiveSubView === 'incoming'
+                      ? 'bg-emerald-600 text-white shadow'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  أرشيف الوارد
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setArchiveSubView('outgoing')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all ${
+                    archiveSubView === 'outgoing'
+                      ? 'bg-sky-600 text-white shadow'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  أرشيف الصادر
+                </button>
+              </div>
             </div>
-            <BranchMailSystem departmentName={departmentName} mode="incoming" theme={theme} />
+            <BranchMailSystem departmentName={departmentName} mode={archiveSubView} theme={theme} allowAddIncoming={false} />
           </div>
         </div>
       )}

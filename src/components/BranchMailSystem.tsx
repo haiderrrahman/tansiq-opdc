@@ -54,7 +54,17 @@ const hasPerm = (permissions: any, permKey: string): boolean => {
     return false;
 };
 
-export default function BranchMailSystem({ departmentName, mode = 'incoming', theme = 'dark' }: { departmentName: string, mode: 'incoming' | 'outgoing', theme?: string }) {
+export default function BranchMailSystem({ 
+    departmentName, 
+    mode = 'incoming', 
+    theme = 'dark',
+    allowAddIncoming = false 
+}: { 
+    departmentName: string, 
+    mode: 'incoming' | 'outgoing', 
+    theme?: string,
+    allowAddIncoming?: boolean 
+}) {
     const [mail, setMail] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [viewMail, setViewMail] = useState<any>(null);
@@ -675,7 +685,7 @@ export default function BranchMailSystem({ departmentName, mode = 'incoming', th
                             يوجد {uncompletedCount} بريد قيد الإنجاز
                         </span>
                     )}
-                    {mode === 'incoming' && (['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(profile?.role || user?.role) || hasPerm(profile?.permissions, DEPT_INCOMING_PERMISSION_MAP[departmentName])) && (
+                    {allowAddIncoming && mode === 'incoming' && (['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(profile?.role || user?.role) || hasPerm(profile?.permissions, DEPT_INCOMING_PERMISSION_MAP[departmentName])) && (
                         <button onClick={() => setShowIncomingMailForm(true)} className="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-indigo-500/30">
                             <Plus className="w-4 h-4"/> إضافة بريد وارد
                         </button>
