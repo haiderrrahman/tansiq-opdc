@@ -3,7 +3,7 @@ import {
   Briefcase, Search, Send, Mail, PenTool, ClipboardList, BookOpen, 
   ShieldCheck, Droplet, Factory, Zap, MapPin, FileDown, FileSpreadsheet, 
   Building, Wrench, Warehouse, Truck, GraduationCap, TrendingUp, 
-  CheckCircle, Plane, Calendar, Clock, X, Plus, Lightbulb, Users, Award, Archive 
+  CheckCircle, Plane, Calendar, Clock, X, Plus, Lightbulb, Users, Award, Archive, FolderArchive 
 } from 'lucide-react';
 
 import React, { Suspense, useEffect, useState } from 'react';
@@ -25,6 +25,7 @@ import { exportAllEmptyReportsXlsx } from '@/lib/xlsxReports';
 import { BRANCH_REPORTS } from '@/lib/branchReports';
 
 import BranchMailSystem from '@/components/BranchMailSystem';
+import BranchAdminArchiveHub from '@/components/BranchAdminArchiveHub';
 import BroadcastsComponent from '@/components/BroadcastsComponent';
 import { globalShowAlert } from '@/components/UIProvider';
 import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
@@ -74,7 +75,7 @@ function WesternContent() {
   };
 
   let unauthorizedTab = false;
-  if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations'].includes(activeTab)) {
+  if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'admin_archive'].includes(activeTab)) {
     if (tabPermMap[activeTab] && !canViewTab(tabPermMap[activeTab])) {
       unauthorizedTab = true;
     }
@@ -124,12 +125,10 @@ function WesternContent() {
                   {(canViewTab('western_admin') || canViewTab('western_products') || canViewTab('western_factories') || canViewTab('western_stations')) && (
                       <HomeCard href="/departments/western?tab=positions" theme={theme} title="المواقف" desc="الإدارة والأمن، حركة المنتجات، المعامل، المحطات" icon={<FileSpreadsheet className="w-8 h-8 sm:w-12 sm:h-12 text-teal-400"/>} />
                   )}
-                  {canViewTab('western_incoming_mail') && <HomeCard href="/departments/western?tab=incoming_mail" theme={theme} title="البريد الوارد" desc="البريد المحول للشعبة" icon={<Mail className="w-8 h-8 sm:w-12 sm:h-12 text-rose-400"/>} />}
-                  {canViewTab('western_outgoing_mail') && <HomeCard href="/departments/western?tab=outgoing_mail" theme={theme} title="البريد الصادر" desc="إنشاء بريد صادر جديد" icon={<Send className="w-8 h-8 sm:w-12 sm:h-12 text-sky-400"/>} />}
-                  {canViewTab('western_archive') && <HomeCard href="/departments/western?tab=archive" theme={theme} title="إدارة الأرشفة والمراسلات" desc="استعراض الأرشيف الكامل لكتب ومراسلات الشعبة" icon={<Archive className="w-8 h-8 sm:w-12 sm:h-12 text-orange-400"/>} />}
+                  {(canViewTab('western_incoming_mail') || canViewTab('western_outgoing_mail') || canViewTab('western_archive') || canViewTab('western_admin')) && (
+                      <HomeCard href="/departments/western?tab=admin_archive" theme={theme} title="الإدارة والأرشفة" desc="البريد الوارد، البريد الصادر، الأرشفة والمراسلات" icon={<FolderArchive className="w-8 h-8 sm:w-12 sm:h-12 text-indigo-400"/>} />
+                  )}
                   {canViewTab('western_stationery') && <HomeCard href="/departments/western?tab=stationery" theme={theme} title="احتياجات الشعبة" desc="قرطاسية وأثاث وحاسبات وتجهيزات" icon={<PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>} />}
-                  {canViewTab('western_instructions_circulars') && <HomeCard href="/departments/western?tab=instructions_circulars" theme={theme} title="التعليمات والتعاميم" desc="استعراض التعليمات والضوابط الإدارية" icon={<BookOpen className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400"/>} />}
-                  {canViewTab('western_forms') && <HomeCard href="/departments/western?tab=forms" theme={theme} title="ملء المعلومات" desc="النماذج والاستمارات الرسمية" icon={<ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>} />}
                 </div>
             </div>
           </div> : <div className="text-center text-slate-400 font-black p-10">لا توجد صلاحية لعرض هذه الشعبة</div>}
@@ -179,26 +178,19 @@ function WesternContent() {
         {activeTab === 'factories' && canViewTab('western_factories') && <Panel theme={theme}><FactoriesDepts dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="western_factories" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
         {activeTab === 'stations' && canViewTab('western_stations') && <Panel theme={theme}><StationsGenerators dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="western_stations" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
 
-        {!unauthorizedTab && ['stationery', 'forms', 'instructions_circulars'].includes(activeTab) && canViewTab(`western_${activeTab}`) && (
+        {!unauthorizedTab && activeTab === 'stationery' && canViewTab('western_stationery') && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
                 <BroadcastsComponent departmentName="متابعة الغربية وكركوك" activeTab={activeTab} isAdmin={false} />
             </div>
         )}
 
-        {!unauthorizedTab && activeTab === 'incoming_mail' && canViewTab('western_incoming_mail') && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-                <BranchMailSystem departmentName="متابعة الغربية وكركوك" mode="incoming" theme={theme} />
-            </div>
-        )}
-        {!unauthorizedTab && activeTab === 'outgoing_mail' && canViewTab('western_outgoing_mail') && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-                <BranchMailSystem departmentName="متابعة الغربية وكركوك" mode="outgoing" theme={theme} />
-            </div>
-        )}
-        {!unauthorizedTab && activeTab === 'archive' && canViewTab('western_archive') && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-                <BranchMailSystem departmentName="متابعة الغربية وكركوك" mode="incoming" theme={theme} />
-            </div>
+        {!unauthorizedTab && ['admin_archive', 'incoming_mail', 'outgoing_mail', 'archive'].includes(activeTab) && (
+            <BranchAdminArchiveHub 
+              departmentName="متابعة الغربية وكركوك" 
+              theme={theme} 
+              title="الإدارة والأرشفة"
+              initialSubTab={activeTab === 'outgoing_mail' ? 'outgoing' : activeTab === 'archive' ? 'archive' : 'incoming'}
+            />
         )}
 
         {!unauthorizedTab && ['u_depots_west', 'u_tech_west'].includes(activeTab) && canViewTab(activeTab) && (

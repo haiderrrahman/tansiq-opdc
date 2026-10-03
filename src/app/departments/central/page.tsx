@@ -3,7 +3,7 @@ import {
   Briefcase, Search, Send, Mail, PenTool, ClipboardList, BookOpen, 
   ShieldCheck, Droplet, Factory, Zap, MapPin, FileDown, FileSpreadsheet, 
   Building, Wrench, Warehouse, Truck, GraduationCap, TrendingUp, 
-  CheckCircle, Plane, Calendar, Clock, X, Plus, Lightbulb, Users, Award, Archive 
+  CheckCircle, Plane, Calendar, Clock, X, Plus, Lightbulb, Users, Award, Archive, FolderArchive 
 } from 'lucide-react';
 
 import React, { Suspense, useEffect, useState } from 'react';
@@ -25,6 +25,7 @@ import { exportAllEmptyReportsXlsx } from '@/lib/xlsxReports';
 import { BRANCH_REPORTS } from '@/lib/branchReports';
 
 import BranchMailSystem from '@/components/BranchMailSystem';
+import BranchAdminArchiveHub from '@/components/BranchAdminArchiveHub';
 import BroadcastsComponent from '@/components/BroadcastsComponent';
 import InquiriesModule from '@/components/InquiriesModule';
 import { globalShowAlert } from '@/components/UIProvider';
@@ -81,7 +82,7 @@ function CentralContent() {
   };
 
   let unauthorizedTab = false;
-  if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'inquiries', 'archive'].includes(activeTab)) {
+  if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'inquiries', 'archive', 'admin_archive'].includes(activeTab)) {
     if (tabPermMap[activeTab] && !canViewTab(tabPermMap[activeTab])) {
       unauthorizedTab = true;
     }
@@ -140,12 +141,10 @@ function CentralContent() {
                   {(canViewTab('central_admin') || canViewTab('central_products') || canViewTab('central_factories') || canViewTab('central_stations')) && (
                       <HomeCard href="/departments/central?tab=positions" theme={theme} title="المواقف" desc="الإدارة والأمن، حركة المنتجات، المعامل، المحطات" icon={<FileSpreadsheet className="w-8 h-8 sm:w-12 sm:h-12 text-teal-400"/>} />
                   )}
-                  {canViewTab('central_incoming_mail') && <HomeCard href="/departments/central?tab=incoming_mail" theme={theme} title="البريد الوارد" desc="البريد المحول للشعبة" icon={<Mail className="w-8 h-8 sm:w-12 sm:h-12 text-rose-400"/>} />}
-                  {canViewTab('central_outgoing_mail') && <HomeCard href="/departments/central?tab=outgoing_mail" theme={theme} title="البريد الصادر" desc="إنشاء بريد صادر جديد" icon={<Send className="w-8 h-8 sm:w-12 sm:h-12 text-sky-400"/>} />}
-                  {(canViewTab('central_archive') || canViewTab('u_central_archive')) && <HomeCard href="/departments/central?tab=archive" theme={theme} title="إدارة الأرشفة والمراسلات" desc="استعراض الأرشيف الكامل لكتب ومراسلات الشعبة" icon={<Archive className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>} />}
+                  {(canViewTab('central_incoming_mail') || canViewTab('central_outgoing_mail') || canViewTab('central_archive') || canViewTab('u_central_archive') || canViewTab('central_admin')) && (
+                      <HomeCard href="/departments/central?tab=admin_archive" theme={theme} title="الإدارة والأرشفة" desc="البريد الوارد، البريد الصادر، الأرشفة والمراسلات" icon={<FolderArchive className="w-8 h-8 sm:w-12 sm:h-12 text-indigo-400"/>} />
+                  )}
                   {canViewTab('central_stationery') && <HomeCard href="/departments/central?tab=stationery" theme={theme} title="احتياجات الشعبة" desc="قرطاسية وأثاث وحاسبات وتجهيزات" icon={<PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>} />}
-                  {canViewTab('central_instructions_circulars') && <HomeCard href="/departments/central?tab=instructions_circulars" theme={theme} title="التعليمات والتعاميم" desc="استعراض التعليمات والضوابط الإدارية" icon={<BookOpen className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400"/>} />}
-                  {canViewTab('central_forms') && <HomeCard href="/departments/central?tab=forms" theme={theme} title="ملء المعلومات" desc="النماذج والاستمارات الرسمية" icon={<ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>} />}
                   {(canViewTab('central_inquiries') || canViewTab('admin_inquiries')) && <HomeCard href="/departments/central?tab=inquiries" theme={theme} title="متابعة الاستعلامات" desc="طلبات مراجعي الشعبة" icon={<Search className="w-8 h-8 sm:w-12 sm:h-12 text-indigo-400"/>} />}
                 </div>
             </div>
@@ -196,27 +195,19 @@ function CentralContent() {
         {activeTab === 'factories' && canViewTab('central_factories') && <Panel theme={theme}><FactoriesDepts dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="central_factories" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
         {activeTab === 'stations' && canViewTab('central_stations') && <Panel theme={theme}><StationsGenerators dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="central_stations" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
 
-        {!unauthorizedTab && ['stationery', 'forms', 'instructions_circulars'].includes(activeTab) && canViewTab(`central_${activeTab}`) && (
+        {!unauthorizedTab && activeTab === 'stationery' && canViewTab('central_stationery') && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
                 <BroadcastsComponent departmentName="المتابعة المركزية" activeTab={activeTab} isAdmin={false} />
             </div>
         )}
 
-        {!unauthorizedTab && activeTab === 'incoming_mail' && canViewTab('central_incoming_mail') && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-                <BranchMailSystem departmentName="المتابعة المركزية" mode="incoming" theme={theme} />
-            </div>
-        )}
-        {!unauthorizedTab && activeTab === 'outgoing_mail' && canViewTab('central_outgoing_mail') && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-                <BranchMailSystem departmentName="المتابعة المركزية" mode="outgoing" theme={theme} />
-            </div>
-        )}
-        
-        {!unauthorizedTab && activeTab === 'archive' && (canViewTab('central_archive') || canViewTab('u_central_archive')) && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-                <BranchMailSystem departmentName="المتابعة المركزية" mode="incoming" theme={theme} />
-            </div>
+        {!unauthorizedTab && ['admin_archive', 'incoming_mail', 'outgoing_mail', 'archive'].includes(activeTab) && (
+            <BranchAdminArchiveHub 
+              departmentName="المتابعة المركزية" 
+              theme={theme} 
+              title="الإدارة والأرشفة"
+              initialSubTab={activeTab === 'outgoing_mail' ? 'outgoing' : activeTab === 'archive' ? 'archive' : 'incoming'}
+            />
         )}
 
         {!unauthorizedTab && activeTab === 'inquiries' && (canViewTab('central_inquiries') || canViewTab('admin_inquiries')) && (

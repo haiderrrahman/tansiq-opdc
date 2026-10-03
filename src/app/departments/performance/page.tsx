@@ -149,8 +149,6 @@ function PerformanceContent() {
               <HomeCard href="/departments/performance?tab=staff_mail" icon={<Mail className="w-10 h-10 text-amber-400"/>} title="بريد كوادر الوحدة المحال" desc="متابعة لحظية لقراءة وإنجاز كتب أفراد الوحدة" />
               <HomeCard href="/departments/performance?tab=staff_evaluations" icon={<Award className="w-10 h-10 text-yellow-400"/>} title="تقييم كوادر الوحدة" desc="استمارة تقييم الحافز وتقييم الأداء والعمل الدوري" />
               {canViewTab('performance_stationery') && <HomeCard href="/departments/performance?tab=stationery" icon={<PenTool className="w-10 h-10 text-purple-400"/>} title="احتياجات الوحدة" desc="قرطاسية وأثاث وحاسبات وتجهيزات" />}
-              {canViewTab('performance_instructions_circulars') && <HomeCard href="/departments/performance?tab=instructions_circulars" icon={<BookOpen className="w-10 h-10 text-blue-400"/>} title="التعليمات والتعاميم" desc="استعراض التعليمات والضوابط الإدارية" />}
-              {canViewTab('performance_forms') && <HomeCard href="/departments/performance?tab=forms" icon={<ClipboardList className="w-10 h-10 text-emerald-400"/>} title="ملء المعلومات" desc="النماذج والاستمارات الرسمية" />}
             </div>
           </div>
         )}
@@ -273,7 +271,7 @@ function PerformanceContent() {
           </div>
         )}
 
-        {!unauthorizedTab && ['stationery', 'forms', 'instructions_circulars'].includes(activeTab) && canViewTab(`performance_${activeTab}`) && (
+        {!unauthorizedTab && activeTab === 'stationery' && canViewTab('performance_stationery') && (
           <div className="space-y-6 animate-in fade-in duration-300">
             <div className="flex items-center gap-4 mb-4">
               <button onClick={() => router.push('/departments/performance?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لوحدة تقييم الأداء</button>

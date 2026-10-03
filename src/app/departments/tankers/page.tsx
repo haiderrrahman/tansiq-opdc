@@ -17,6 +17,7 @@ import { collection, onSnapshot, addDoc, serverTimestamp, query, orderBy } from 
 import { AnimatePresence } from 'motion/react';
 import Link from 'next/link';
 import BranchMailSystem from '@/components/BranchMailSystem';
+import BranchAdminArchiveHub from '@/components/BranchAdminArchiveHub';
 import BroadcastsComponent from '@/components/BroadcastsComponent';
 import { globalShowAlert } from '@/components/UIProvider';
 import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
@@ -57,10 +58,13 @@ function TankersContent() {
   };
 
   let unauthorizedTab = false;
-  if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'tankers_system_folder'].includes(activeTab)) {
+  if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'tankers_system_folder', 'archive'].includes(activeTab)) {
     if (tabPermMap[activeTab] && !canViewTab(tabPermMap[activeTab])) {
       unauthorizedTab = true;
     }
+  }
+  if (activeTab === 'archive' && !canViewTab('u_tankers_archive') && !canViewTab('tankers_incoming_mail') && !canViewTab('tankers_outgoing_mail')) {
+    unauthorizedTab = true;
   }
   if (activeTab === 'tankers_system_folder' && !canViewTab('tankers_system') && !canViewTab('tankers_chat') && !canViewTab('tankers_corrections')) {
     unauthorizedTab = true;
@@ -174,7 +178,18 @@ function TankersContent() {
                      {canViewTab('u_tankers_middle') && <HomeCard id="middle" title="وحدة متابعة الحوضيات / الفرات الأوسط" icon={<Truck className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />}
                      {canViewTab('u_tankers_south') && <HomeCard id="south" title="وحدة متابعة الحوضيات / الجنوبية" icon={<Truck className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />}
                      {canViewTab('u_tankers_west') && <HomeCard id="west" title="وحدة متابعة الحوضيات / الغربية" icon={<Truck className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />}
-                     {canViewTab('u_tankers_archive') && <HomeCard id="archive" title="وحدة إدارة الأرشفة" icon={<Archive className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />}
+                     {canViewTab('u_tankers_archive') && (
+                        <HomeCard 
+                          id="archive" 
+                          title="وحدة إدارة الأرشفة" 
+                          desc="البريد الوارد، البريد الصادر، الأرشفة والمراسلات" 
+                          icon={<Archive className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400"/>} 
+                          bg="bg-rose-500/20" 
+                          borderC="border-rose-500/50" 
+                          badge="أرشفة وبريد" 
+                          badgeColor="rose" 
+                        />
+                     )}
                       </div>
                   </div>
                   )}
@@ -190,11 +205,7 @@ function TankersContent() {
                         <HomeCard id="tankers_system_folder" title="نظام متابعة الحوضيات" desc="المشرفين، الطلبات، ورابط النظام" icon={<Truck className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
                      )}
 
-                     {canViewTab('tankers_incoming_mail') && <HomeCard id="incoming_mail" title="البريد الوارد" desc="البريد المحول للشعبة" icon={<Mail className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />}
-                     {canViewTab('tankers_outgoing_mail') && <HomeCard id="outgoing_mail" title="البريد الصادر" desc="إنشاء بريد صادر جديد" icon={<Send className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-sky-400"/>} bg="bg-sky-500/20" borderC="border-sky-500/50" />}
                      {canViewTab('tankers_stationery') && <HomeCard id="stationery" title="احتياجات الشعبة" desc="قرطاسية وأثاث وحاسبات وتجهيزات" icon={<PenTool className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-purple-400"/>} bg="bg-purple-500/20" borderC="border-purple-500/50" />}
-                     {canViewTab('tankers_forms') && <HomeCard id="forms" title="ملء المعلومات" desc="استمارات ونماذج الشعبة" icon={<ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />}
-                     {canViewTab('tankers_instructions_circulars') && <HomeCard id="instructions_circulars" title="التعليمات والتعاميم" desc="استعراض التعليمات الإدارية" icon={<BookOpen className="w-8 h-8 sm:w-12 sm:h-12 sm:w-14 sm:h-14 text-blue-400"/>} bg="bg-blue-500/20" borderC="border-blue-500/50" />}
                   </div>
                   </div>
                </div>
@@ -391,7 +402,7 @@ function TankersContent() {
           )}
         </AnimatePresence>
 
-        {activeTab === 'archive' && canViewTab('u_tankers_archive') && (
+        {['archive', 'incoming_mail', 'outgoing_mail'].includes(activeTab) && (canViewTab('u_tankers_archive') || canViewTab('tankers_incoming_mail') || canViewTab('tankers_outgoing_mail')) && (
            <div className="space-y-4">
                <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-700">
                   <span className="font-bold text-sm text-slate-600 dark:text-slate-300">وحدة إدارة الأرشفة</span>
@@ -399,23 +410,16 @@ function TankersContent() {
                      الرئيسية للشعبة
                   </Link>
                </div>
-               <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-                   <BranchMailSystem departmentName="شعبة متابعة الحوضيات" mode="incoming" theme="rose" />
-               </div>
+               <BranchAdminArchiveHub 
+                 departmentName="شعبة متابعة الحوضيات" 
+                 theme="rose" 
+                 title="وحدة إدارة الأرشفة"
+                 initialSubTab={activeTab === 'outgoing_mail' ? 'outgoing' : 'incoming'}
+               />
            </div>
         )}
 
-        {activeTab === 'incoming_mail' && canViewTab('tankers_incoming_mail') && (
-           <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-               <BranchMailSystem departmentName="شعبة متابعة الحوضيات" mode="incoming" theme="rose" />
-           </div>
-        )}
-        {activeTab === 'outgoing_mail' && canViewTab('tankers_outgoing_mail') && (
-           <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-               <BranchMailSystem departmentName="شعبة متابعة الحوضيات" mode="outgoing" theme="rose" />
-           </div>
-        )}
-        {['stationery', 'forms', 'instructions_circulars'].includes(activeTab) && canViewTab(`tankers_${activeTab}`) && (
+        {activeTab === 'stationery' && canViewTab('tankers_stationery') && (
            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
                <BroadcastsComponent departmentName="شعبة متابعة الحوضيات" activeTab={activeTab} isAdmin={false} />
            </div>
