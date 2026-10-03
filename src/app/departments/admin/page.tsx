@@ -11,7 +11,7 @@ import BroadcastsComponent from '@/components/BroadcastsComponent';
 import { db, storage } from '@/lib/firebase';
 import { collection, addDoc, onSnapshot, query, orderBy, deleteDoc, doc, updateDoc, serverTimestamp, where, arrayUnion } from 'firebase/firestore';
 import { ref, uploadBytes, uploadString, getDownloadURL } from 'firebase/storage';
-import { Briefcase, Cpu, BookOpen, Megaphone, PenTool, Mail, ClipboardList, Plus, X, Search, Clock, FileText, Trash2, Send, Eye, Download, CheckCircle, QrCode, MessageSquare, User, Fingerprint, Archive, Radio, Table2, Users, GraduationCap, TrendingUp, Plane, Calendar, Lightbulb, Award } from 'lucide-react';
+import { Briefcase, Cpu, BookOpen, Megaphone, PenTool, Mail, ClipboardList, Plus, X, Search, Clock, FileText, Trash2, Send, Eye, Download, CheckCircle, QrCode, MessageSquare, User, Fingerprint, Archive, Radio, Table2, Users, GraduationCap, TrendingUp, Plane, Calendar, Lightbulb, Award, Printer } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import StaffTable from '@/components/StaffTable';
@@ -224,6 +224,24 @@ function AdminContent() {
           const reader = new FileReader();
           reader.onloadend = () => setBase64(reader.result);
           reader.readAsDataURL(file);
+      }
+  };
+
+  const handleDirectScan = async () => {
+      globalShowAlert('جاري الاتصال بالسكنر...', 'info');
+      try {
+          const response = await fetch('http://127.0.0.1:8000/scan', { signal: AbortSignal.timeout(5000) });
+          if (!response.ok) throw new Error('Scanner service error');
+          const data = await response.json();
+          if (data && data.image) {
+              const compressed = await compressDocumentScan(data.image);
+              setMailAttachment(compressed);
+              globalShowAlert('تم سحب المستند من السكنر وضغطه بنجاح!', 'success');
+          } else {
+              throw new Error('لم يتم استلام صورة من السكنر');
+          }
+      } catch {
+          globalShowAlert('تعذر الاتصال ببرنامج السكنر (تأكد من تشغيل OPDC Scanner Bridge على هذه الحاسبة)', 'error');
       }
   };
 
@@ -750,8 +768,18 @@ function AdminContent() {
                    </div>
                    <div className="md:col-span-2">
                        <label className="block text-xs font-bold text-slate-500 mb-2">سحب سكنر / المرفق (صورة أو PDF)</label>
-                       <input type="file" accept="image/jpeg,image/png,application/pdf" capture="environment" onChange={(e) => handleFileUpload(e, setMailAttachment)} className="w-full text-sm font-bold text-slate-500 dark:text-slate-400 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-black file:bg-rose-500/20 file:text-rose-400 hover:file:bg-rose-500/30" />
-                       {mailAttachment && <p className="text-xs text-emerald-500 mt-2 font-bold flex items-center gap-1"><Clock className="w-3 h-3"/> تم إرفاق الملف بنجاح</p>}
+                       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                           <input type="file" accept="image/jpeg,image/png,application/pdf" capture="environment" onChange={(e) => handleFileUpload(e, setMailAttachment)} className="flex-1 text-sm font-bold text-slate-500 dark:text-slate-400 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-black file:bg-rose-500/20 file:text-rose-400 hover:file:bg-rose-500/30" />
+                           <button
+                               type="button"
+                               onClick={handleDirectScan}
+                               className="px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all whitespace-nowrap cursor-pointer"
+                           >
+                               <Printer className="w-4 h-4" />
+                               <span>سحب مباشر من السكنر</span>
+                           </button>
+                       </div>
+                       {mailAttachment && <p className="text-xs text-emerald-500 mt-2 font-bold flex items-center gap-1"><Clock className="w-3 h-3"/> تم إرفاق وضغط الملف بنجاح</p>}
                    </div>
                </div>
             </BasicModal>
@@ -1000,7 +1028,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
             let imageUrl = editInquiry.visitorIdImage || '';
             const rawFile = (form.elements.namedItem('visitorIdImage') as HTMLInputElement)?.files?.[0];
             if (rawFile) {
-                imageUrl = await compressImageAsBase64(rawFile);
+                imageUrl = await compressDocumentScan(rawFile);
             }
 
             const updates: any = {
