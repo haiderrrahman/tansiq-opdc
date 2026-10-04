@@ -1,20 +1,24 @@
 "use client";
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { 
   Building, GitBranch, Users, Download, ZoomIn, ZoomOut, RotateCcw, 
-  Search, ShieldCheck, Printer, Check, Monitor, Target, Truck, Car, MapPin, Package, Award
+  Search, ShieldCheck, Printer, Check, Monitor, Target, Truck, Car, MapPin, Package, 
+  Award, Edit3, Plus, Trash2, Save, RefreshCw, X, ChevronDown, ChevronUp, CheckCircle2, Layers
 } from 'lucide-react';
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
-import { globalShowAlert } from '@/components/UIProvider';
+import { db } from '@/lib/firebase';
+import { doc, getDoc, setDoc, onSnapshot, serverTimestamp } from 'firebase/firestore';
+import { useAuth } from '@/modules/auth/AuthContext';
+import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 
-interface UnitItem {
+export interface UnitItem {
   id: string;
   name: string;
 }
 
-interface BranchColumn {
+export interface BranchColumn {
   id: string;
   name: string;
   badge?: string;
@@ -29,13 +33,14 @@ interface BranchColumn {
   units: UnitItem[];
 }
 
-// ─── OFFICIAL STRUCTURE MATCHING THE OFFICIAL DOCUMENT EXACTLY ───────────────
-const OFFICIAL_CHART_DATA: {
+export interface OrgChartData {
   title: string;
   verticalUnit: { id: string; name: string; type: string };
   branches: BranchColumn[];
-  stats: { branchesCount: number; verticalUnitsCount: number; connectedUnitsCount: number };
-} = {
+}
+
+// ─── OFFICIAL STRUCTURE MATCHING THE OFFICIAL DOCUMENT EXACTLY ───────────────
+export const OFFICIAL_CHART_DATA: OrgChartData = {
   title: "مخطط هيكلة قسم التنسيق والمتابعة المركزي",
   verticalUnit: {
     id: "indep_quality",
@@ -169,8 +174,8 @@ const OFFICIAL_CHART_DATA: {
         lineColor: "border-slate-400 dark:border-slate-500"
       },
       units: [
-        { id: "u_depots_south", name: "وحدة متابعة المستودعات" },
-        { id: "u_tech_south", name: "وحدة المتابعة الفنية لهيأة توزيع المنطقة الجنوبية وفرع واسط" },
+        { id: "u_depots_southern", name: "وحدة متابعة المستودعات" },
+        { id: "u_tech_southern", name: "وحدة المتابعة الفنية لهيأة توزيع المنطقة الجنوبية وفرع واسط" },
       ]
     },
     // العمود 8 (اليسار)
@@ -186,31 +191,65 @@ const OFFICIAL_CHART_DATA: {
         lineColor: "border-slate-400 dark:border-slate-500"
       },
       units: [
-        { id: "u_investigation", name: "وحدة متابعة اللجان التحقيقية" },
-        { id: "u_audit", name: "وحدة المتابعة التقنية للأنظمة والبرامج الخاصة بالحوضيات" },
+        { id: "u_committees_invest", name: "وحدة متابعة اللجان التحقيقية" },
+        { id: "u_tech_tankers", name: "وحدة المتابعة التقنية للأنظمة والبرامج الخاصة بالحوضيات" },
         { id: "u_correspondence", name: "وحدة متابعة اجابات المراسلات" },
       ]
-    }
-  ],
-  stats: {
-    branchesCount: 8,
-    verticalUnitsCount: 1,
-    connectedUnitsCount: 28
-  }
+    },
+  ]
 };
 
 export default function OrgChart({ canEdit = true }: { canEdit?: boolean }) {
+  const { user, profile } = useAuth() as any;
   const chartRef = useRef<HTMLDivElement>(null);
   const [zoomLevel, setZoomLevel] = useState(1);
   const [searchTerm, setSearchTerm] = useState('');
   const [isExporting, setIsExporting] = useState(false);
+
+  // Dynamic Chart Data state (stored in Firestore)
+  const [chartData, setChartData] = useState<OrgChartData>(OFFICIAL_CHART_DATA);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+
+  // Edit / Add States
+  const [selectedBranchId, setSelectedBranchId] = useState<string>('');
+  const [newUnitName, setNewUnitName] = useState('');
+  const [newBranchName, setNewBranchName] = useState('');
+  const [savingChanges, setSavingChanges] = useState(false);
+
+  const isAdminOrManager = profile?.role === 'admin' || 
+    ['department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(profile?.role) ||
+    profile?.permissions?.performance_org_chart === 'edit';
+
+  // Listen to Firestore for custom org chart changes
+  useEffect(() => {
+    const unsub = onSnapshot(doc(db, 'system_settings', 'org_chart'), (snap) => {
+      if (snap.exists()) {
+        const data = snap.data() as OrgChartData;
+        if (data && data.branches && Array.isArray(data.branches)) {
+          setChartData(data);
+          if (!selectedBranchId && data.branches.length > 0) {
+            setSelectedBranchId(data.branches[0].id);
+          }
+        }
+      }
+    }, (err) => {
+      console.warn("Firestore org_chart read warning:", err.message);
+    });
+
+    return () => unsub();
+  }, [selectedBranchId]);
 
   // Zoom controls
   const handleZoomIn = () => setZoomLevel(prev => Math.min(prev + 0.1, 1.5));
   const handleZoomOut = () => setZoomLevel(prev => Math.max(prev - 0.1, 0.6));
   const handleResetZoom = () => setZoomLevel(1);
 
-  // Export PDF
+  // Dynamic Statistics
+  const branchesCount = chartData.branches.length;
+  const verticalUnitsCount = 1;
+  const connectedUnitsCount = chartData.branches.reduce((acc, b) => acc + (b.units?.length || 0), 0);
+
+  // Export PDF with high-fidelity Arabic support (zero letter-spacing, unclipped height)
   const exportPDF = async () => {
     const chart = chartRef.current;
     if (!chart) return;
@@ -223,7 +262,18 @@ export default function OrgChart({ canEdit = true }: { canEdit?: boolean }) {
       const canvas = await html2canvas(chart, {
         scale: 2,
         useCORS: true,
-        backgroundColor: '#ffffff'
+        backgroundColor: '#0b1222',
+        width: chart.scrollWidth,
+        height: chart.scrollHeight,
+        windowWidth: chart.scrollWidth + 100,
+        windowHeight: chart.scrollHeight + 100,
+        onclone: (clonedDoc) => {
+          // Force all text in cloned DOM to have letter-spacing: 0px so Arabic letters never disconnect
+          const allText = clonedDoc.querySelectorAll('*');
+          allText.forEach((el: any) => {
+            el.style.letterSpacing = '0px';
+          });
+        }
       });
 
       chart.style.transform = prevTransform;
@@ -237,7 +287,7 @@ export default function OrgChart({ canEdit = true }: { canEdit?: boolean }) {
 
       pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height);
       pdf.save(`مخطط_هيكلة_قسم_التنسيق_والمتابعة_المركزي_${new Date().toISOString().split('T')[0]}.pdf`);
-      globalShowAlert("تم تصدير الهيكلية كملف PDF بنجاح", "success");
+      globalShowAlert("تم تصدير الهيكلية كملف PDF بنجاح عالي الدقة", "success");
     } catch (err) {
       console.error(err);
       globalShowAlert("حدث خطأ أثناء تصدير ملف PDF", "error");
@@ -246,7 +296,7 @@ export default function OrgChart({ canEdit = true }: { canEdit?: boolean }) {
     }
   };
 
-  // Export Image
+  // Export Image with high-fidelity Arabic support
   const exportImage = async () => {
     const chart = chartRef.current;
     if (!chart) return;
@@ -259,7 +309,17 @@ export default function OrgChart({ canEdit = true }: { canEdit?: boolean }) {
       const canvas = await html2canvas(chart, {
         scale: 2,
         useCORS: true,
-        backgroundColor: '#ffffff'
+        backgroundColor: '#0b1222',
+        width: chart.scrollWidth,
+        height: chart.scrollHeight,
+        windowWidth: chart.scrollWidth + 100,
+        windowHeight: chart.scrollHeight + 100,
+        onclone: (clonedDoc) => {
+          const allText = clonedDoc.querySelectorAll('*');
+          allText.forEach((el: any) => {
+            el.style.letterSpacing = '0px';
+          });
+        }
       });
 
       chart.style.transform = prevTransform;
@@ -283,6 +343,149 @@ export default function OrgChart({ canEdit = true }: { canEdit?: boolean }) {
     return text.toLowerCase().includes(searchTerm.toLowerCase());
   };
 
+  // Save changes to Firestore
+  const handleSaveToFirestore = async (updatedData: OrgChartData) => {
+    setSavingChanges(true);
+    try {
+      await setDoc(doc(db, 'system_settings', 'org_chart'), {
+        ...updatedData,
+        updatedAt: serverTimestamp(),
+        updatedBy: profile?.name || user?.displayName || 'مدير النظام'
+      });
+      setChartData(updatedData);
+      globalShowAlert("تم حفظ وتحديث الهيكلية التنظيمية بنجاح", "success");
+    } catch (err: any) {
+      console.error(err);
+      globalShowAlert("فشل في حفظ التغييرات بقاعدة البيانات", "error");
+    } finally {
+      setSavingChanges(false);
+    }
+  };
+
+  // Add a unit to a branch
+  const handleAddUnit = () => {
+    if (!newUnitName.trim()) {
+      globalShowAlert("يرجى كتابة اسم الوحدة", "warning");
+      return;
+    }
+    const bId = selectedBranchId || chartData.branches[0]?.id;
+    if (!bId) return;
+
+    const newUnit: UnitItem = {
+      id: `u_${Date.now()}`,
+      name: newUnitName.trim()
+    };
+
+    const updatedBranches = chartData.branches.map(b => {
+      if (b.id === bId) {
+        return {
+          ...b,
+          units: [...b.units, newUnit]
+        };
+      }
+      return b;
+    });
+
+    const updatedData: OrgChartData = {
+      ...chartData,
+      branches: updatedBranches
+    };
+
+    handleSaveToFirestore(updatedData);
+    setNewUnitName('');
+  };
+
+  // Delete a unit
+  const handleDeleteUnit = (branchId: string, unitId: string, unitName: string) => {
+    globalShowConfirm(`هل أنت متأكد من حذف (${unitName}) من الهيكلية؟`, () => {
+      const updatedBranches = chartData.branches.map(b => {
+        if (b.id === branchId) {
+          return {
+            ...b,
+            units: b.units.filter(u => u.id !== unitId)
+          };
+        }
+        return b;
+      });
+
+      handleSaveToFirestore({
+        ...chartData,
+        branches: updatedBranches
+      });
+    });
+  };
+
+  // Add a new Branch
+  const handleAddBranch = () => {
+    if (!newBranchName.trim()) {
+      globalShowAlert("يرجى كتابة اسم الشعبة الجديدة", "warning");
+      return;
+    }
+
+    const newBranch: BranchColumn = {
+      id: `branch_${Date.now()}`,
+      name: newBranchName.trim(),
+      colorTheme: {
+        headerBg: "bg-slate-800 dark:bg-slate-700",
+        headerText: "text-white",
+        border: "border-slate-600 dark:border-slate-500",
+        unitBg: "bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-700/80",
+        unitText: "text-slate-800 dark:text-slate-200",
+        lineColor: "border-slate-400 dark:border-slate-500"
+      },
+      units: []
+    };
+
+    const updatedData: OrgChartData = {
+      ...chartData,
+      branches: [...chartData.branches, newBranch]
+    };
+
+    handleSaveToFirestore(updatedData);
+    setNewBranchName('');
+  };
+
+  // Rename a branch
+  const handleRenameBranch = (branchId: string, currentName: string) => {
+    const newName = window.prompt("تعديل اسم الشعبة:", currentName);
+    if (!newName || !newName.trim() || newName.trim() === currentName) return;
+
+    const updatedBranches = chartData.branches.map(b => {
+      if (b.id === branchId) {
+        return { ...b, name: newName.trim() };
+      }
+      return b;
+    });
+
+    handleSaveToFirestore({ ...chartData, branches: updatedBranches });
+  };
+
+  // Rename a unit
+  const handleRenameUnit = (branchId: string, unitId: string, currentName: string) => {
+    const newName = window.prompt("تعديل اسم الوحدة:", currentName);
+    if (!newName || !newName.trim() || newName.trim() === currentName) return;
+
+    const updatedBranches = chartData.branches.map(b => {
+      if (b.id === branchId) {
+        return {
+          ...b,
+          units: b.units.map(u => u.id === unitId ? { ...u, name: newName.trim() } : u)
+        };
+      }
+      return b;
+    });
+
+    handleSaveToFirestore({ ...chartData, branches: updatedBranches });
+  };
+
+  // Reset to Official structure
+  const handleResetToOfficial = () => {
+    globalShowConfirm("هل تريد بالتأكيد إعادة ضبط الهيكلية إلى الهيكل الرسمي المعتمد في الوثيقة؟", () => {
+      handleSaveToFirestore(OFFICIAL_CHART_DATA);
+      setIsEditModalOpen(false);
+    });
+  };
+
   return (
     <div className="space-y-4" dir="rtl">
       {/* Top Toolbar */}
@@ -301,6 +504,18 @@ export default function OrgChart({ canEdit = true }: { canEdit?: boolean }) {
 
         {/* Zoom & Action Controls */}
         <div className="flex flex-wrap items-center gap-2">
+          {/* Edit / Add Button for Authorized Roles */}
+          {isAdminOrManager && (
+            <button
+              onClick={() => setIsEditModalOpen(true)}
+              className="px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 transition flex items-center gap-1.5 shadow-sm"
+              title="تعديل أو إضافة شعب ووحدات على الهيكلية"
+            >
+              <Edit3 className="w-4 h-4 text-amber-500" />
+              <span>تعديل وإضافة على الهيكلية</span>
+            </button>
+          )}
+
           {/* Zoom Buttons */}
           <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
             <button
@@ -355,47 +570,66 @@ export default function OrgChart({ canEdit = true }: { canEdit?: boolean }) {
       <div className="overflow-x-auto custom-scrollbar bg-slate-100/70 dark:bg-[#080d19] rounded-[2.5rem] border border-slate-200 dark:border-slate-800/80 p-6 sm:p-10 shadow-inner">
         <div 
           ref={chartRef}
-          style={{ transform: `scale(${zoomLevel})`, transformOrigin: 'top center' }}
+          id="org-chart-canvas"
+          style={{ 
+            transform: `scale(${zoomLevel})`, 
+            transformOrigin: 'top center',
+            letterSpacing: '0px'
+          }}
           className="min-w-[1450px] mx-auto p-8 rounded-3xl bg-white dark:bg-[#0b1222] border border-slate-300 dark:border-slate-800 shadow-2xl transition-transform duration-200 text-slate-900 dark:text-white"
         >
-          {/* ── 1. TOP HEADER & VERTICAL UNIT ── */}
-          <div className="relative flex justify-center items-center mb-10">
-            {/* Top Central Department Box */}
-            <div className="relative z-10 px-10 py-5 bg-white dark:bg-[#0f172a] rounded-2xl border-4 border-slate-800 dark:border-slate-400 shadow-2xl text-center max-w-md w-full">
-              <h1 className="text-xl sm:text-2xl font-black tracking-wide text-slate-900 dark:text-white">
-                {OFFICIAL_CHART_DATA.title}
-              </h1>
-              <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-1">
-                شركة توزيع المنتجات النفطية • قسم التنسيق والمتابعة المركزي
-              </p>
-            </div>
-
-            {/* Vertical Independent Unit (Upper Right - Matching Paper) */}
-            <div className="absolute right-0 top-1/2 -translate-y-1/2 flex items-center">
-              <div className="w-16 h-0.5 bg-slate-700 dark:bg-slate-400" />
-              <div className={`px-5 py-3.5 bg-amber-50 dark:bg-amber-950/40 rounded-xl border-2 border-amber-600 dark:border-amber-400 shadow-lg text-center ${isMatch(OFFICIAL_CHART_DATA.verticalUnit.name) ? 'ring-4 ring-amber-400 animate-pulse' : ''}`}>
-                <p className="text-xs sm:text-sm font-black text-amber-900 dark:text-amber-200">
-                  {OFFICIAL_CHART_DATA.verticalUnit.name}
+          {/* ── 1. TOP HEADER & DIRECTLY CONNECTED VERTICAL UNIT ── */}
+          <div className="relative flex justify-center items-center mb-10 w-full">
+            {/* The flex row links the Vertical Unit to the Department Box */}
+            <div className="flex items-center justify-center relative">
+              {/* Child 1 in RTL: وحدة الجودة (placed on the RIGHT of the Department Box) */}
+              <div 
+                className={`px-5 py-3.5 bg-amber-50 dark:bg-amber-950/40 rounded-xl border-2 border-amber-600 dark:border-amber-400 shadow-lg text-center flex-shrink-0 z-10 ${
+                  isMatch(chartData.verticalUnit.name) ? 'ring-4 ring-amber-400 animate-pulse' : ''
+                }`}
+              >
+                <p className="text-xs sm:text-sm font-black text-amber-900 dark:text-amber-200 leading-tight" style={{ letterSpacing: '0px' }}>
+                  {chartData.verticalUnit.name}
                 </p>
-                <span className="text-[10px] font-bold px-2 py-0.5 bg-amber-200/60 dark:bg-amber-800/60 text-amber-950 dark:text-amber-100 rounded-md mt-1 inline-block">
-                  {OFFICIAL_CHART_DATA.verticalUnit.type}
+                <span className="text-[10px] font-bold px-2 py-0.5 bg-amber-200/60 dark:bg-amber-800/60 text-amber-950 dark:text-amber-100 rounded-md mt-1 inline-block" style={{ letterSpacing: '0px' }}>
+                  {chartData.verticalUnit.type}
                 </span>
               </div>
-            </div>
 
-            {/* Stem Line Dropping from Department Box */}
-            <div className="absolute top-full left-1/2 -translate-x-1/2 w-0.5 h-10 bg-slate-700 dark:bg-slate-400" />
+              {/* Child 2 in RTL: Horizontal connector line directly joining Vertical Unit into Department Box */}
+              <div className="w-12 sm:w-16 h-0.5 bg-slate-700 dark:bg-slate-400 flex-shrink-0" />
+
+              {/* Child 3 in RTL: Top Central Department Box */}
+              <div className="relative z-10 px-8 sm:px-10 py-5 bg-white dark:bg-[#0f172a] rounded-2xl border-4 border-slate-800 dark:border-slate-400 shadow-2xl text-center max-w-md w-full flex-shrink-0">
+                <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white leading-tight" style={{ letterSpacing: '0px' }}>
+                  {chartData.title}
+                </h1>
+                <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-1" style={{ letterSpacing: '0px' }}>
+                  شركة توزيع المنتجات النفطية • قسم التنسيق والمتابعة المركزي
+                </p>
+
+                {/* Vertical Stem Line Dropping from Department Box to horizontal line */}
+                <div className="absolute top-full left-1/2 -translate-x-1/2 w-0.5 h-10 bg-slate-700 dark:bg-slate-400" />
+              </div>
+
+              {/* Child 4 in RTL: Left balancing invisible spacer (same width as unit + line) for perfect 50% alignment */}
+              <div className="w-[280px] hidden xl:block invisible pointer-events-none flex-shrink-0" />
+            </div>
           </div>
 
           {/* ── 2. MAIN HORIZONTAL TRUNK LINE ── */}
           <div className="relative mb-8">
-            {/* The continuous horizontal bar across all 8 columns */}
             <div className="mx-auto w-[92%] h-0.5 bg-slate-700 dark:bg-slate-400" />
           </div>
 
-          {/* ── 3. THE 8 COLUMNS GRID ── */}
-          <div className="grid grid-cols-8 gap-3 sm:gap-4 items-start relative">
-            {OFFICIAL_CHART_DATA.branches.map((branch, colIdx) => (
+          {/* ── 3. DYNAMIC BRANCHES GRID ── */}
+          <div 
+            className="grid gap-3 sm:gap-4 items-start relative"
+            style={{ 
+              gridTemplateColumns: `repeat(${chartData.branches.length}, minmax(0, 1fr))` 
+            }}
+          >
+            {chartData.branches.map((branch, colIdx) => (
               <div key={branch.id} className="relative flex flex-col items-center">
                 {/* Vertical Drop Line connecting from Horizontal Trunk */}
                 <div className="w-0.5 h-8 bg-slate-700 dark:bg-slate-400 -mt-8 mb-0" />
@@ -406,17 +640,17 @@ export default function OrgChart({ canEdit = true }: { canEdit?: boolean }) {
                     isMatch(branch.name) ? 'ring-4 ring-indigo-400 ring-offset-2' : ''
                   }`}
                 >
-                  <span className="text-[10px] font-bold px-2 py-0.5 bg-white/20 rounded-md mb-1">
+                  <span className="text-[10px] font-bold px-2 py-0.5 bg-white/20 rounded-md mb-1" style={{ letterSpacing: '0px' }}>
                     الشعبة #{colIdx + 1}
                   </span>
-                  <h3 className="font-black text-xs sm:text-sm leading-snug">
+                  <h3 className="font-black text-xs sm:text-sm leading-snug" style={{ letterSpacing: '0px' }}>
                     {branch.name}
                   </h3>
                 </div>
 
                 {/* Vertical Stem Line Connecting All Units */}
                 <div className="w-full flex flex-col items-center mt-0">
-                  {branch.units.map((unit, uIdx) => (
+                  {branch.units.map((unit) => (
                     <div key={unit.id} className="w-full flex flex-col items-center">
                       {/* Vertical connector line between units */}
                       <div className="w-0.5 h-6 bg-slate-500 dark:bg-slate-500" />
@@ -427,7 +661,7 @@ export default function OrgChart({ canEdit = true }: { canEdit?: boolean }) {
                           isMatch(unit.name) ? 'bg-amber-200 dark:bg-amber-900/60 ring-2 ring-amber-500 font-black' : ''
                         }`}
                       >
-                        <span className="text-xs font-bold leading-tight">
+                        <span className="text-xs font-bold leading-tight" style={{ letterSpacing: '0px' }}>
                           {unit.name}
                         </span>
                       </div>
@@ -439,34 +673,32 @@ export default function OrgChart({ canEdit = true }: { canEdit?: boolean }) {
           </div>
 
           {/* ── 4. OFFICIAL STATISTICS TABLE (BOTTOM RIGHT - MATCHING PAPER) ── */}
-          <div className="mt-14 pt-6 border-t border-slate-200 dark:border-slate-800 flex justify-between items-end">
-            <div className="text-xs font-bold text-slate-400">
-              قسم التنسيق والمتابعة المركزي • الهيكل التنظيمي المعتمد رسمياً
-            </div>
-
-            {/* Official Stats Box */}
-            <div className="w-64 rounded-2xl overflow-hidden border-2 border-slate-800 dark:border-slate-600 bg-white dark:bg-slate-900 shadow-xl">
-              <div className="bg-slate-800 dark:bg-slate-700 text-white px-3 py-1.5 text-center text-xs font-black">
-                إحصائية التشكيلات
-              </div>
-              <table className="w-full text-xs font-bold divide-y divide-slate-200 dark:divide-slate-800">
+          <div className="mt-14 pt-8 border-t border-slate-300/60 dark:border-slate-800 flex justify-end">
+            <div className="w-80 bg-white dark:bg-[#0f172a] rounded-2xl border-2 border-slate-700 dark:border-slate-500 shadow-xl overflow-hidden text-xs">
+              <table className="w-full text-right border-collapse">
                 <tbody>
-                  <tr className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
-                    <td className="p-2 text-right text-slate-700 dark:text-slate-300">عدد الشعب:</td>
-                    <td className="p-2 text-center font-black text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-800/40 w-16">
-                      {OFFICIAL_CHART_DATA.stats.branchesCount}
+                  <tr className="border-b border-slate-300 dark:border-slate-700">
+                    <td className="p-2.5 font-black text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-slate-800/60 w-3/4">
+                      عدد الشعب:
+                    </td>
+                    <td className="p-2.5 font-black text-center text-slate-900 dark:text-white bg-white dark:bg-slate-900 border-r border-slate-300 dark:border-slate-700 text-sm">
+                      {branchesCount}
                     </td>
                   </tr>
-                  <tr className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
-                    <td className="p-2 text-right text-slate-700 dark:text-slate-300">عدد الوحدات الرأسية:</td>
-                    <td className="p-2 text-center font-black text-amber-600 dark:text-amber-400 bg-slate-50 dark:bg-slate-800/40 w-16">
-                      {OFFICIAL_CHART_DATA.stats.verticalUnitsCount}
+                  <tr className="border-b border-slate-300 dark:border-slate-700">
+                    <td className="p-2.5 font-black text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-slate-800/60">
+                      عدد الوحدات الرأسية:
+                    </td>
+                    <td className="p-2.5 font-black text-center text-slate-900 dark:text-white bg-white dark:bg-slate-900 border-r border-slate-300 dark:border-slate-700 text-sm">
+                      {verticalUnitsCount}
                     </td>
                   </tr>
-                  <tr className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
-                    <td className="p-2 text-right text-slate-700 dark:text-slate-300">عدد الوحدات المرتبطة بالشعب:</td>
-                    <td className="p-2 text-center font-black text-indigo-600 dark:text-indigo-400 bg-slate-50 dark:bg-slate-800/40 w-16">
-                      {OFFICIAL_CHART_DATA.stats.connectedUnitsCount}
+                  <tr>
+                    <td className="p-2.5 font-black text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-slate-800/60">
+                      عدد الوحدات المرتبطة بالشعب:
+                    </td>
+                    <td className="p-2.5 font-black text-center text-slate-900 dark:text-white bg-white dark:bg-slate-900 border-r border-slate-300 dark:border-slate-700 text-sm">
+                      {connectedUnitsCount}
                     </td>
                   </tr>
                 </tbody>
@@ -475,6 +707,171 @@ export default function OrgChart({ canEdit = true }: { canEdit?: boolean }) {
           </div>
         </div>
       </div>
+
+      {/* ── MODAL: EDIT & ADD TO ORG CHART ── */}
+      {isEditModalOpen && (
+        <div className="fixed inset-0 z-[400] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95 font-sans" dir="rtl">
+          <div className="bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-[2.5rem] shadow-2xl w-full max-w-3xl overflow-hidden border border-slate-300/60 dark:border-slate-700 max-h-[85vh] flex flex-col">
+            {/* Modal Header */}
+            <div className="px-6 py-4 border-b border-slate-200/60 dark:border-slate-700/60 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40 flex-shrink-0">
+              <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">
+                <Edit3 className="w-5 h-5 text-amber-500" />
+                <span>إدارة وتعديل الهيكلية التنظيمية</span>
+              </h3>
+              <button 
+                type="button" 
+                onClick={() => setIsEditModalOpen(false)} 
+                className="text-slate-500 hover:text-rose-400 p-2 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-xl transition"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-6 space-y-6 overflow-y-auto custom-scrollbar flex-1">
+              {/* 1. Add Unit Section */}
+              <div className="p-5 bg-white dark:bg-slate-800/70 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-3">
+                <h4 className="text-sm font-black text-slate-800 dark:text-white flex items-center gap-2">
+                  <Plus className="w-4 h-4 text-teal-500" />
+                  <span>إضافة وحدة جديدة إلى شعبة معينة</span>
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">اختر الشعبة</label>
+                    <select
+                      value={selectedBranchId}
+                      onChange={e => setSelectedBranchId(e.target.value)}
+                      className="w-full h-10 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-teal-500"
+                    >
+                      {chartData.branches.map(b => (
+                        <option key={b.id} value={b.id}>{b.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">اسم الوحدة الجديدة</label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={newUnitName}
+                        onChange={e => setNewUnitName(e.target.value)}
+                        placeholder="مثال: وحدة المتابعة الميدانية..."
+                        className="flex-1 h-10 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-teal-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddUnit}
+                        disabled={savingChanges}
+                        className="px-4 py-2 bg-teal-600 hover:bg-teal-500 text-white rounded-xl font-bold text-xs flex items-center gap-1 shadow-md shadow-teal-600/30 whitespace-nowrap"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> إضافة الوحدة
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* 2. Add Branch Section */}
+              <div className="p-5 bg-white dark:bg-slate-800/70 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-3">
+                <h4 className="text-sm font-black text-slate-800 dark:text-white flex items-center gap-2">
+                  <Layers className="w-4 h-4 text-indigo-500" />
+                  <span>إضافة شعبة جديدة بالكامل</span>
+                </h4>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newBranchName}
+                    onChange={e => setNewBranchName(e.target.value)}
+                    placeholder="مثال: شعبة التحول الرقمي والذكاء الاصطناعي..."
+                    className="flex-1 h-10 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddBranch}
+                    disabled={savingChanges}
+                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold text-xs flex items-center gap-1 shadow-md shadow-indigo-600/30 whitespace-nowrap"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> إضافة الشعبة
+                  </button>
+                </div>
+              </div>
+
+              {/* 3. Existing Branches & Units List with Inline Edit/Delete */}
+              <div className="space-y-3">
+                <h4 className="text-sm font-black text-slate-800 dark:text-white">
+                  الشعب والوحدات الحالية (اضغط لتعديل الاسم أو حذف وحدة):
+                </h4>
+                <div className="space-y-3 max-h-64 overflow-y-auto custom-scrollbar p-1">
+                  {chartData.branches.map((branch, bIdx) => (
+                    <div key={branch.id} className="p-3 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-black text-indigo-600 dark:text-indigo-400">#{bIdx + 1}</span>
+                          <span className="text-xs font-black text-slate-800 dark:text-white">{branch.name}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRenameBranch(branch.id, branch.name)}
+                          className="p-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded text-slate-500 hover:text-indigo-500 transition text-[11px] font-bold flex items-center gap-1"
+                        >
+                          <Edit3 className="w-3 h-3" /> تعديل اسم الشعبة
+                        </button>
+                      </div>
+
+                      {/* Units of this branch */}
+                      <div className="pr-4 flex flex-wrap gap-1.5">
+                        {branch.units.map((unit) => (
+                          <div 
+                            key={unit.id}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-slate-100 dark:bg-slate-700/60 rounded-lg text-[11px] font-bold text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-600"
+                          >
+                            <span>{unit.name}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleRenameUnit(branch.id, unit.id, unit.name)}
+                              className="text-slate-400 hover:text-indigo-500 p-0.5"
+                              title="تعديل الاسم"
+                            >
+                              <Edit3 className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteUnit(branch.id, unit.id, unit.name)}
+                              className="text-slate-400 hover:text-rose-500 p-0.5"
+                              title="حذف الوحدة"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="px-6 py-4 border-t border-slate-200/60 dark:border-slate-700/60 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40 flex-shrink-0">
+              <button
+                type="button"
+                onClick={handleResetToOfficial}
+                className="px-4 py-2 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
+              >
+                <RefreshCw className="w-3.5 h-3.5" /> استعادة الهيكل الرسمي
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsEditModalOpen(false)}
+                className="px-5 py-2 bg-slate-800 dark:bg-slate-700 hover:bg-slate-700 dark:hover:bg-slate-600 text-white rounded-xl text-xs font-bold transition"
+              >
+                إغلاق
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

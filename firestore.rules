@@ -207,8 +207,12 @@ service cloud.firestore {
       allow write: if isAdmin() || canEditPerm('performance_spss');
     }
     match /department_staff_committees/{docId} {
-      allow read:  if isAdmin() || isDepartmentManager() || hasPerm('performance_committees') || hasPerm('performance_spss');
+      allow read:  if isActiveUser();
       allow write: if isAdmin() || isDepartmentManager() || canEditPerm('performance_committees') || canEditPerm('performance_spss');
+    }
+    match /system_settings/{docId} {
+      allow read:  if isActiveUser();
+      allow write: if isAdmin() || isDepartmentManager() || hasPerm('performance_org_chart') || hasPerm('performance_spss');
     }
     match /division_heads_evaluations/{docId} {
       allow read:  if isAdmin() || isDepartmentManager() || hasPerm('performance_division_heads_evaluations') || hasPerm('performance_spss');

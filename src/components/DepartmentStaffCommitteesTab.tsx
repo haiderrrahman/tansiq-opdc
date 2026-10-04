@@ -29,6 +29,8 @@ export interface CommitteeRecord {
   committeeType: 'دائمة' | 'مؤقتة' | 'تحقيقية' | 'فنية' | 'تدقيقية' | string;
   status: 'مستمرة' | 'منجزة' | 'ملغاة' | string;
   notes?: string;
+  nominatedBy?: string;
+  nominationStatus?: string;
   createdAt?: any;
 }
 
@@ -38,6 +40,7 @@ const COMMITTEE_FIELDS: XlsxField[] = [
   { name: 'jobTitle', label: 'العنوان الوظيفي', aliases: ['العنوان', 'الوظيفة'] },
   { name: 'committeeName', label: 'اسم اللجنة المكلف بها', aliases: ['اسم اللجنة', 'اللجنة'] },
   { name: 'roleInCommittee', label: 'صفة الموظف في اللجنة', aliases: ['الصفة', 'الدور'] },
+  { name: 'nominatedBy', label: 'جهة الترشيح والتكليف', aliases: ['جهة الترشيح', 'الترشيح', 'رشحه'] },
   { name: 'committeeType', label: 'نوع اللجنة', aliases: ['النوع'] },
   { name: 'orderNumber', label: 'رقم الأمر الإداري', aliases: ['الأمر الإداري', 'رقم الأمر'] },
   { name: 'orderDate', label: 'تاريخ الأمر الإداري', aliases: ['تاريخ الأمر', 'التاريخ'] },
@@ -66,7 +69,9 @@ export default function DepartmentStaffCommitteesTab({ dbUser, user }: { dbUser?
     orderDate: new Date().toISOString().split('T')[0],
     committeeType: 'دائمة',
     status: 'مستمرة',
-    notes: ''
+    notes: '',
+    nominatedBy: 'مدير القسم',
+    nominationStatus: 'مرشح من قبل مدير القسم'
   });
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -154,19 +159,22 @@ export default function DepartmentStaffCommitteesTab({ dbUser, user }: { dbUser?
   }, [records]);
 
   // Open modal for add
-  const handleOpenAdd = (defaultEmployee?: { name: string; department: string; jobTitle: string }) => {
+  const handleOpenAdd = (defaultEmployee?: { name: string; department: string; jobTitle: string; id?: string }) => {
     setEditingRecord(null);
     setFormData({
       employeeName: defaultEmployee?.name || '',
       department: defaultEmployee?.department || 'شعبة الادارة والحاسبة',
       jobTitle: defaultEmployee?.jobTitle || '',
+      employeeId: defaultEmployee?.id || '',
       committeeName: '',
       roleInCommittee: 'عضو',
       orderNumber: '',
       orderDate: new Date().toISOString().split('T')[0],
       committeeType: 'دائمة',
       status: 'مستمرة',
-      notes: ''
+      notes: '',
+      nominatedBy: 'مدير القسم',
+      nominationStatus: 'مرشح من قبل مدير القسم'
     });
     setShowModal(true);
   };
@@ -640,6 +648,11 @@ export default function DepartmentStaffCommitteesTab({ dbUser, user }: { dbUser?
                           {com.roleInCommittee}
                         </span>
 
+                        <span className="px-2 py-0.5 rounded-md bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/20 text-[10px] font-black inline-flex items-center gap-1">
+                          <Award className="w-3 h-3 text-purple-500" />
+                          ترشيح: {com.nominatedBy || 'مدير القسم'}
+                        </span>
+
                         <span className="px-2 py-0.5 rounded-md bg-slate-200/60 dark:bg-slate-700/60 text-slate-600 dark:text-slate-300">
                           {com.committeeType}
                         </span>
@@ -893,6 +906,44 @@ export default function DepartmentStaffCommitteesTab({ dbUser, user }: { dbUser?
                     <option value="منجزة">منجزة</option>
                     <option value="قيد التشكيل">قيد التشكيل</option>
                     <option value="ملغاة">ملغاة</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Nomination Details */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-3 bg-purple-500/5 border border-purple-500/20 rounded-2xl">
+                <div>
+                  <label className="block text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
+                    <Award className="w-4 h-4 text-purple-500" />
+                    جهة الترشيح والتكليف
+                  </label>
+                  <select
+                    value={formData.nominatedBy || 'مدير القسم'}
+                    onChange={e => setFormData({ ...formData, nominatedBy: e.target.value })}
+                    className="w-full h-11 rounded-xl border border-purple-300 dark:border-purple-600/60 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-purple-700 dark:text-purple-300 focus:outline-none focus:border-purple-500"
+                  >
+                    <option value="مدير القسم">مدير القسم (ترشيح ومصادقة مباشرة)</option>
+                    <option value="أمر إداري وزاري">أمر إداري وزاري</option>
+                    <option value="وكيل مدير قسم أول">وكيل مدير قسم أول</option>
+                    <option value="وكيل مدير قسم ثاني">وكيل مدير قسم ثاني</option>
+                    <option value="مسؤول الشعبة المعنية">مسؤول الشعبة المعنية</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                    حالة الترشيح والاعتماد
+                  </label>
+                  <select
+                    value={formData.nominationStatus || 'مرشح من قبل مدير القسم'}
+                    onChange={e => setFormData({ ...formData, nominationStatus: e.target.value })}
+                    className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-teal-500"
+                  >
+                    <option value="مرشح من قبل مدير القسم">مرشح من قبل مدير القسم</option>
+                    <option value="معتمد ومصادق عليه">معتمد ومصادق عليه</option>
+                    <option value="قيد التكليف الرسمي">قيد التكليف الرسمي</option>
+                    <option value="مكلف رسمياً">مكلف رسمياً</option>
                   </select>
                 </div>
               </div>
