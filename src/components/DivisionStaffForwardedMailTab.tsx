@@ -4,7 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { db } from '@/lib/firebase';
 import { collection, query, orderBy, onSnapshot, doc, updateDoc } from 'firebase/firestore';
 import { useAuth } from '@/modules/auth/AuthContext';
-import { isSameDepartment, getStaffForDepartment } from '@/lib/departments';
+import { isSameDepartment, getStaffForDepartment, isSupervisoryRole } from '@/lib/departments';
 import { globalShowAlert } from '@/components/UIProvider';
 import { soundEffects } from '@/lib/soundEffects';
 import { 
@@ -171,6 +171,25 @@ export default function DivisionStaffForwardedMailTab({ departmentName }: Divisi
             setUpdatingNote(false);
         }
     };
+
+    const isSupervisory = isSupervisoryRole(profile?.role || user?.role);
+    if (!loading && !isSupervisory) {
+        return (
+            <div className="bg-slate-900/90 border border-purple-500/30 rounded-3xl p-10 text-center shadow-2xl backdrop-blur-xl max-w-2xl mx-auto my-12" dir="rtl">
+                <div className="w-20 h-20 rounded-3xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-center mx-auto mb-6 text-purple-400">
+                    <ShieldCheck className="w-10 h-10" />
+                </div>
+                <h3 className="text-2xl font-black text-white mb-3">خاص بالقيادة والإشراف الإداري</h3>
+                <p className="text-slate-300 font-medium leading-relaxed mb-6">
+                    عذراً، سجل بريد موظفي الشعبة المحال مخصص لمسؤول الشعبة والوكيل ومدير القسم والوكلاء حصراً لمتابعة الإنجاز الرقابي. يمكنك استعراض بريدك الخاص المحال إليك مباشرة عبر ملفك الشخصي.
+                </p>
+                <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold text-slate-400">
+                    <span>دورك الحالي:</span>
+                    <span className="text-purple-400 font-black">{profile?.role || user?.role || 'موظف'}</span>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="space-y-6 animate-in fade-in duration-300" dir="rtl">

@@ -26,6 +26,7 @@ import html2canvas from 'html2canvas';
 import { QRCodeSVG } from 'qrcode.react';
 import { logActivity } from '@/lib/activityLog';
 import { compressDocumentScan, compressAvatarFile } from '@/lib/imageCompression';
+import { isSupervisoryRole } from '@/lib/departments';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 const formatDateSafe = (date: any) => { if (!date) return '-'; const d = date.toDate ? date.toDate() : new Date(date); return isNaN(d.getTime()) ? '-' : d.toLocaleString('ar-IQ'); };
@@ -151,6 +152,7 @@ function AdminContent() {
 
   const currentRole = dbUserData?.role || profile?.role || user?.role;
   const isDeptManager = ['department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole);
+  const isSupervisory = isSupervisoryRole(currentRole);
   const displayFullName = dbUserData?.name || profile?.name || user?.displayName || user?.name || 'مستخدم';
   // ✅ إزالة uid==='master' — الصلاحيات تعتمد فقط على role
   const isAdminRole = currentRole === 'admin';
@@ -286,18 +288,25 @@ function AdminContent() {
       e.preventDefault(); 
       try {
          const form = e.currentTarget;
+         const isIncoming = showMailForm.type === 'وارد';
+         const defaultStatus = isIncoming ? 'بانتظار تهميش الإدارة العليا' : ((form.elements.namedItem('status') as HTMLSelectElement)?.value || 'قيد الإجراء');
+         const stage = isIncoming ? 'awaiting_director_margin' : 'registered';
+
          await addDoc(collection(db, 'admin_mail'), { 
              type: showMailForm.type, 
              subject: form.elements.namedItem('subject').value, 
              number: form.elements.namedItem('number').value, 
              date: form.elements.namedItem('date').value, 
              party: form.elements.namedItem('party').value,
+             inboundRegistryNumber: (form.elements.namedItem('inboundRegistryNumber') as HTMLInputElement)?.value || '',
+             timeReceived: (form.elements.namedItem('timeReceived') as HTMLInputElement)?.value || new Date().toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' }),
              referenceNumber: (form.elements.namedItem('referenceNumber') as HTMLInputElement)?.value || '',
              bookType: (form.elements.namedItem('bookType') as HTMLSelectElement)?.value || 'عادي',
              category: (form.elements.namedItem('category') as HTMLSelectElement)?.value || 'إداري',
              attachmentsCount: (form.elements.namedItem('attachmentsCount') as HTMLInputElement)?.value || '1',
              deliveryMethod: (form.elements.namedItem('deliveryMethod') as HTMLSelectElement)?.value || 'معتمد',
-             status: (form.elements.namedItem('status') as HTMLSelectElement)?.value || 'قيد الإجراء',
+             status: defaultStatus,
+             stage: stage,
              notes: (form.elements.namedItem('notes') as HTMLTextAreaElement)?.value || '',
              attachment: mailAttachment,
              timestamp: serverTimestamp(), 
@@ -305,6 +314,7 @@ function AdminContent() {
          });
          setShowMailForm({show: false, type: 'وارد'});
          setMailAttachment(null);
+         globalShowAlert(`تم تسجيل كتاب ${showMailForm.type} بنجاح وإحالته للمسار الإداري المعتمد`, "success");
       } catch(err) { globalShowAlert("حدث خطأ، تأكد من صلاحيات الفايربيس", "error"); }
   };
 
@@ -502,10 +512,14 @@ function AdminContent() {
                   <div>
                       <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700 mt-8">إدارة وأعمال الشعبة والخدمات المركزية</h3>
                       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6 justify-center">
-                         {/* بريد موظفي الشعبة المحال */}
-                         <HomeCard id="staff_mail" title="بريد موظفي الشعبة المحال" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-amber-400"/>} bg="bg-amber-500/20" borderC="border-amber-500/50" />
-                         {/* تقييم موظفي الشعبة */}
-                         <HomeCard id="staff_evaluations" title="تقييم موظفي الشعبة" icon={<Award className="w-10 h-10 sm:w-12 sm:h-12 text-yellow-400"/>} bg="bg-yellow-500/20" borderC="border-yellow-500/50" />
+                         {isSupervisory && (
+                            <>
+                               {/* بريد موظفي الشعبة المحال */}
+                               <HomeCard id="staff_mail" title="بريد موظفي الشعبة المحال" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-amber-400"/>} bg="bg-amber-500/20" borderC="border-amber-500/50" />
+                               {/* تقييم موظفي الشعبة */}
+                               <HomeCard id="staff_evaluations" title="تقييم موظفي الشعبة" icon={<Award className="w-10 h-10 sm:w-12 sm:h-12 text-yellow-400"/>} bg="bg-yellow-500/20" borderC="border-yellow-500/50" />
+                            </>
+                         )}
                          {/* الأيقونات المتوزعة مركزياً من شعبة الإدارة */}
                          {(isDeptManager || canView('admin_incoming_mail')) && (
                             <HomeCard id="admin_forwarded_mail" title="البريد المحول للإدارة" icon={<Send className="w-10 h-10 sm:w-12 sm:h-12 text-teal-400"/>} bg="bg-teal-500/20" borderC="border-teal-500/50" />
@@ -646,21 +660,33 @@ function AdminContent() {
             )}
 
             {activeTab === 'staff_mail' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
-                    <div className="flex items-center gap-4 mb-4">
-                        <button onClick={() => router.push('/departments/admin?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لشعبة الإدارة والحاسبة</button>
+                isSupervisory ? (
+                    <div className="space-y-6 animate-in fade-in duration-300">
+                        <div className="flex items-center gap-4 mb-4">
+                            <button onClick={() => router.push('/departments/admin?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لشعبة الإدارة والحاسبة</button>
+                        </div>
+                        <DivisionStaffForwardedMailTab departmentName="الإدارة والحاسبة" />
                     </div>
-                    <DivisionStaffForwardedMailTab departmentName="الإدارة والحاسبة" />
-                </div>
+                ) : (
+                    <div className="rounded-3xl p-8 text-center font-black border bg-rose-50 border-rose-200 text-rose-700 dark:bg-rose-500/10 dark:border-rose-500/30 dark:text-rose-200">
+                        ليست لديك صلاحية للوصول إلى هذا التبويب.
+                    </div>
+                )
             )}
 
             {activeTab === 'staff_evaluations' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
-                    <div className="flex items-center gap-4 mb-4">
-                        <button onClick={() => router.push('/departments/admin?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لشعبة الإدارة والحاسبة</button>
+                isSupervisory ? (
+                    <div className="space-y-6 animate-in fade-in duration-300">
+                        <div className="flex items-center gap-4 mb-4">
+                            <button onClick={() => router.push('/departments/admin?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لشعبة الإدارة والحاسبة</button>
+                        </div>
+                        <DivisionStaffEvaluationTab departmentName="الإدارة والحاسبة" />
                     </div>
-                    <DivisionStaffEvaluationTab departmentName="الإدارة والحاسبة" />
-                </div>
+                ) : (
+                    <div className="rounded-3xl p-8 text-center font-black border bg-rose-50 border-rose-200 text-rose-700 dark:bg-rose-500/10 dark:border-rose-500/30 dark:text-rose-200">
+                        ليست لديك صلاحية للوصول إلى هذا التبويب.
+                    </div>
+                )
             )}
 
             {/* التبويبات المركزية - مدخلاتها مركزية من شعبة الإدارة ووحدة تقييم الأداء */}

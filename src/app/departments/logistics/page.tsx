@@ -17,6 +17,7 @@ import BranchMailSystem from '@/components/BranchMailSystem';
 import BroadcastsComponent from '@/components/BroadcastsComponent';
 import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
 import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
+import { isSupervisoryRole } from '@/lib/departments';
 
 // استدعاء مكونات اللوجستية
 import CommitteesTab from './components/CommitteesTab';
@@ -53,15 +54,17 @@ function LogisticsContent() {
   if (loading || !user || !dbUser) return null;
 
   const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(dbUser?.role);
+  const isSupervisory = isSupervisoryRole(dbUser?.role);
   const canView = (module: string) => isLeadership || dbUser?.role === 'admin' || dbUser?.permissions?.[module] === 'view' || dbUser?.permissions?.[module] === 'edit';
   const canViewTab = canView;
 
   const visibleCards = [
     { id: 'archive', perm: 'archive_merged', title: 'البريد الوارد والصادر', desc: 'إدارة البريد المحول والأرشفة المحلية', icon: <Archive className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>, bg: theme === 'dark' ? 'bg-emerald-500/20' : 'bg-emerald-50', borderC: theme === 'dark' ? 'border-emerald-500/50' : 'border-emerald-200' },
-    { id: 'staff_mail', perm: 'always_true', title: 'بريد موظفي الشعبة المحال', desc: 'متابعة لحظية لقراءة وإنجاز كتب أفراد الشعبة', icon: <Mail className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>, bg: theme === 'dark' ? 'bg-amber-500/20' : 'bg-amber-50', borderC: theme === 'dark' ? 'border-amber-500/50' : 'border-amber-200' },
-    { id: 'staff_evaluations', perm: 'always_true', title: 'تقييم موظفي الشعبة', desc: 'استمارة تقييم الحافز وتقييم الأداء والعمل الدوري', icon: <Award className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>, bg: theme === 'dark' ? 'bg-yellow-500/20' : 'bg-yellow-50', borderC: theme === 'dark' ? 'border-yellow-500/50' : 'border-yellow-200' },
+    { id: 'staff_mail', perm: 'is_supervisory', title: 'بريد موظفي الشعبة المحال', desc: 'متابعة لحظية لقراءة وإنجاز كتب أفراد الشعبة', icon: <Mail className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>, bg: theme === 'dark' ? 'bg-amber-500/20' : 'bg-amber-50', borderC: theme === 'dark' ? 'border-amber-500/50' : 'border-amber-200' },
+    { id: 'staff_evaluations', perm: 'is_supervisory', title: 'تقييم موظفي الشعبة', desc: 'استمارة تقييم الحافز وتقييم الأداء والعمل الدوري', icon: <Award className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>, bg: theme === 'dark' ? 'bg-yellow-500/20' : 'bg-yellow-50', borderC: theme === 'dark' ? 'border-yellow-500/50' : 'border-yellow-200' },
     { id: 'stationery', perm: 'logistics_stationery', title: 'احتياجات الشعبة', desc: 'قرطاسية وأثاث وحاسبات وتجهيزات', icon: <PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>, bg: theme === 'dark' ? 'bg-purple-500/20' : 'bg-purple-50', borderC: theme === 'dark' ? 'border-purple-500/50' : 'border-purple-200' },
   ].filter((card) => {
+    if (card.perm === 'is_supervisory') return isSupervisory;
     if (card.perm === 'always_true') return true;
     if (card.perm === 'archive_merged') return canView('archive') || canView('logistics_incoming_mail') || canView('logistics_outgoing_mail');
     return canView(card.perm);
@@ -76,6 +79,9 @@ function LogisticsContent() {
   };
   
   let unauthorizedTab = activeTab !== 'home' && activeRequiresPerm[activeTab] && !canView(activeRequiresPerm[activeTab]);
+  if (['staff_mail', 'staff_evaluations'].includes(activeTab) && !isSupervisory) {
+    unauthorizedTab = true;
+  }
   if (activeTab === 'archive' && !canView('archive') && !canView('logistics_incoming_mail') && !canView('logistics_outgoing_mail')) {
     unauthorizedTab = true;
   }

@@ -22,6 +22,7 @@ import BroadcastsComponent from '@/components/BroadcastsComponent';
 import { globalShowAlert } from '@/components/UIProvider';
 import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
 import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
+import { isSupervisoryRole } from '@/lib/departments';
 
 const formatDateSafe = (date: any) => { if (!date) return '-'; const d = date.toDate ? date.toDate() : new Date(date); return isNaN(d.getTime()) ? '-' : d.toLocaleString('ar-IQ'); };
 
@@ -34,6 +35,7 @@ function TankersContent() {
 
   const dbUser = profile || user || {};
   const isAdmin = dbUser?.role === 'admin' || ['department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(dbUser?.role);
+  const isSupervisory = isSupervisoryRole(dbUser?.role);
   const canView = isAdmin || dbUser?.permissions?.['tankers_follow_up'] === 'view' || dbUser?.permissions?.['tankers_follow_up'] === 'edit';
 
   const canViewTab = (key: string) => {
@@ -58,6 +60,9 @@ function TankersContent() {
   };
 
   let unauthorizedTab = false;
+  if (['staff_mail', 'staff_evaluations'].includes(activeTab) && !isSupervisory) {
+    unauthorizedTab = true;
+  }
   if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'tankers_system_folder', 'archive'].includes(activeTab)) {
     if (tabPermMap[activeTab] && !canViewTab(tabPermMap[activeTab])) {
       unauthorizedTab = true;
@@ -197,8 +202,12 @@ function TankersContent() {
                       <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700 mt-8">إدارة وأعمال الشعبة</h3>
                       <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-3 sm:gap-6 justify-center">
                      
-                     <HomeCard id="staff_mail" title="بريد موظفي الشعبة المحال" desc="متابعة لحظية لقراءة وإنجاز كتب أفراد الشعبة" icon={<Mail className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} bg="bg-amber-500/20" borderC="border-amber-500/50" />
-                     <HomeCard id="staff_evaluations" title="تقييم موظفي الشعبة" desc="استمارة تقييم الحافز وتقييم الأداء والعمل الدوري" icon={<Award className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>} bg="bg-yellow-500/20" borderC="border-yellow-500/50" />
+                     {isSupervisory && (
+                       <>
+                         <HomeCard id="staff_mail" title="بريد موظفي الشعبة المحال" desc="متابعة لحظية لقراءة وإنجاز كتب أفراد الشعبة" icon={<Mail className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} bg="bg-amber-500/20" borderC="border-amber-500/50" />
+                         <HomeCard id="staff_evaluations" title="تقييم موظفي الشعبة" desc="استمارة تقييم الحافز وتقييم الأداء والعمل الدوري" icon={<Award className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>} bg="bg-yellow-500/20" borderC="border-yellow-500/50" />
+                       </>
+                     )}
 
                      {/* المجلد الرئيسي لنظام الحوضيات */}
                      {(canViewTab('tankers_system') || canViewTab('tankers_chat') || canViewTab('tankers_corrections')) && (

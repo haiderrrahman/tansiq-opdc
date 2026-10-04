@@ -7,7 +7,7 @@ import { useAuth } from '@/modules/auth/AuthContext';
 import { soundEffects } from '@/lib/soundEffects';
 import { Mail, Sparkles, X, ArrowLeft, Eye, Clock, Building, User, FileText, CheckCircle2, ChevronDown, ChevronUp } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { normalizeDepartmentName, isSameDepartment } from '@/lib/departments';
+import { normalizeDepartmentName, isSameDepartment, getDepartmentPageRoute } from '@/lib/departments';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 
 export default function TheatricalMailAlert() {
@@ -157,7 +157,11 @@ export default function TheatricalMailAlert() {
         } else if (mailType === 'director') {
             router.push('/departments/department-followup?tab=manager_mail');
         } else if (mailType === 'supervisor_staff_mail') {
-            router.push('/departments/department-followup?tab=mail_tracking');
+            const baseRoute = getDepartmentPageRoute(currentDept);
+            router.push(`${baseRoute}?tab=staff_mail`);
+        } else if (mailType === 'branch') {
+            const baseRoute = getDepartmentPageRoute(currentDept);
+            router.push(`${baseRoute}?tab=archive`);
         }
     };
 

@@ -20,6 +20,7 @@ import BroadcastsComponent from '@/components/BroadcastsComponent';
 import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, orderBy, query } from 'firebase/firestore';
+import { isSupervisoryRole } from '@/lib/departments';
 
 function DepartmentFollowupContent() {
   const { user, profile, loading } = useAuth() as any;
@@ -54,10 +55,14 @@ function DepartmentFollowupContent() {
   }, [user]);
 
   const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(profile?.role);
+  const isSupervisory = isSupervisoryRole(profile?.role);
   const perms = profile?.permissions || {};
   const canView = (key: string) => isLeadership || perms[key] === 'view' || perms[key] === 'edit';
 
-  const isTabUnauthorized = activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'suggestions'].includes(activeTab) && !canView(activeTab);
+  const isTabUnauthorized = activeTab !== 'home' && (
+    (['staff_mail', 'staff_evaluations'].includes(activeTab) && !isSupervisory) ||
+    (!['staff_mail', 'staff_evaluations', 'suggestions'].includes(activeTab) && !canView(activeTab))
+  );
 
   if (loading || !user) return (
     <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-[#050810]">
@@ -186,29 +191,33 @@ function DepartmentFollowupContent() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 justify-center items-stretch">
                   
-                  {/* 5. بريد موظفي مدير القسم المحال */}
-                  <DirectorCard 
-                    href="/departments/department-followup?tab=staff_mail"
-                    icon={<Send className="w-10 h-10 sm:w-12 sm:h-12 text-teal-400" />}
-                    title="بريد موظفي مدير القسم المحال"
-                    desc="الرقابة اللحظية على الكتب المحالة لكادر مدير القسم (محمود تركي، قيس رياض، نزار صبار) وحالة القراءة والإنجاز"
-                    btnLabel="بريد كادر المدير"
-                    bg="bg-teal-500/15"
-                    borderC="border-teal-500/40 hover:border-teal-400"
-                    btnColor="bg-teal-500 text-white shadow-teal-500/30"
-                  />
+                  {isSupervisory && (
+                    <>
+                      {/* 5. بريد موظفي مدير القسم المحال */}
+                      <DirectorCard 
+                        href="/departments/department-followup?tab=staff_mail"
+                        icon={<Send className="w-10 h-10 sm:w-12 sm:h-12 text-teal-400" />}
+                        title="بريد موظفي مدير القسم المحال"
+                        desc="الرقابة اللحظية على الكتب المحالة لكادر مدير القسم (محمود تركي، قيس رياض، نزار صبار) وحالة القراءة والإنجاز"
+                        btnLabel="بريد كادر المدير"
+                        bg="bg-teal-500/15"
+                        borderC="border-teal-500/40 hover:border-teal-400"
+                        btnColor="bg-teal-500 text-white shadow-teal-500/30"
+                      />
 
-                  {/* 6. تقييم موظفي مدير القسم */}
-                  <DirectorCard 
-                    href="/departments/department-followup?tab=staff_evaluations"
-                    icon={<Award className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400" />}
-                    title="تقييم موظفي مدير القسم"
-                    desc="استمارة تقييم الحافز وتقييم الأداء والعمل الدوري لكادر مدير قسم التنسيق والمتابعة المركزي"
-                    btnLabel="تقييم كادر المدير"
-                    bg="bg-emerald-500/15"
-                    borderC="border-emerald-500/40 hover:border-emerald-400"
-                    btnColor="bg-emerald-500 text-white shadow-emerald-500/30"
-                  />
+                      {/* 6. تقييم موظفي مدير القسم */}
+                      <DirectorCard 
+                        href="/departments/department-followup?tab=staff_evaluations"
+                        icon={<Award className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400" />}
+                        title="تقييم موظفي مدير القسم"
+                        desc="استمارة تقييم الحافز وتقييم الأداء والعمل الدوري لكادر مدير قسم التنسيق والمتابعة المركزي"
+                        btnLabel="تقييم كادر المدير"
+                        bg="bg-emerald-500/15"
+                        borderC="border-emerald-500/40 hover:border-emerald-400"
+                        btnColor="bg-emerald-500 text-white shadow-emerald-500/30"
+                      />
+                    </>
+                  )}
 
                   {/* 7. احتياجات مدير القسم */}
                   {canView('stationery') && (
@@ -305,7 +314,7 @@ function DepartmentFollowupContent() {
         )}
 
         {/* 4. بريد موظفي مدير القسم المحال */}
-        {activeTab === 'staff_mail' && (
+        {!isTabUnauthorized && isSupervisory && activeTab === 'staff_mail' && (
             <div className="space-y-6 animate-in fade-in duration-300 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
@@ -323,7 +332,7 @@ function DepartmentFollowupContent() {
         )}
 
         {/* 5. تقييم موظفي مدير القسم */}
-        {activeTab === 'staff_evaluations' && (
+        {!isTabUnauthorized && isSupervisory && activeTab === 'staff_evaluations' && (
             <div className="space-y-6 animate-in fade-in duration-300 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">

@@ -15,6 +15,7 @@ import { BRANCH_REPORTS, CATEGORY_TITLES } from '@/lib/branchReports';
 import TheatricalMailAlert from '@/components/TheatricalMailAlert';
 import { compressAvatarFile } from '@/lib/imageCompression';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
+import { isSupervisoryRole, isExecutiveMarginRole } from '@/lib/departments';
 
 const getDeptRoute = (dept: string) => {
     switch(dept) {
@@ -128,6 +129,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   }, [user]);
 
   const currentRole = dbUserData?.role || profile?.role || user?.role;
+  const isSupervisory = isSupervisoryRole(currentRole);
 
   // ===== INBOX LOGIC =====
   const [inboxMail, setInboxMail] = useState<any[]>([]);
@@ -302,9 +304,30 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 });
             });
 
+            // ✅ إشعار خاص بالموظف: كتاب رسمي محال إلى عهدته للمتابعة والإنجاز
+            const myAssignedMails = allMail.filter((m: any) => {
+                const isTargetDirectly = m.targetEmployeeId === user?.uid || (m.targetEmployeeName && profile?.name && m.targetEmployeeName.trim() === profile.name.trim());
+                const hasBranchAssignment = Array.isArray(m.forwardedTo) && m.forwardedTo.some((f: any) =>
+                    Array.isArray(f.assignments) && f.assignments.some((a: any) => 
+                        (a.assignedToUid === user?.uid || (a.assignedToName && profile?.name && a.assignedToName.trim() === profile.name.trim())) && a.status !== 'منجز'
+                    )
+                );
+                return (isTargetDirectly || hasBranchAssignment) && m.employeeStatus !== 'منجز';
+            });
+
+            myAssignedMails.forEach((m: any) => {
+                notifs.push({
+                    id: `emp_assigned_${m.id}`,
+                    type: 'emp_assigned',
+                    title: '📬 كتاب رسمي محال إلى عهدتك',
+                    message: `تم تحويل الكتاب رقم (${m.number || 'بلا رقم'}) بخصوص "${m.subject || 'بدون موضوع'}" إلى عهدتك للمتابعة والإنجاز.`,
+                    timestamp: m.timestamp?.seconds ? m.timestamp.seconds * 1000 : Date.now()
+                });
+            });
+
             // ✅ إشعار تهميش القسم: يظهر للمبرمج ومدير القسم ووكلاء مدير القسم حصراً
-            const isExecutiveMarginRole = ['admin', 'programmer', 'developer', 'department_manager', 'director', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole);
-            if (isExecutiveMarginRole) {
+            const isExecutiveMargin = isExecutiveMarginRole(currentRole);
+            if (isExecutiveMargin) {
                 const awaitingMarginMails = allMail.filter((m: any) => 
                     m.stage === 'awaiting_director_margin' || 
                     m.status === 'بانتظار تهميش الإدارة العليا' || 
@@ -650,8 +673,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  <>
                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-cyan-700 border-slate-200 dark:text-cyan-400 dark:border-slate-800`}><Layers className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">شعبة المتابعة اللوجستية</h3></div>
                     <NavItem theme={theme} href="/departments/logistics?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية للشعبة" active={currentTab === 'home'} />
-                    <NavItem theme={theme} href="/departments/logistics?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
-                    <NavItem theme={theme} href="/departments/logistics?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
+                    {isSupervisory && (
+                       <>
+                          <NavItem theme={theme} href="/departments/logistics?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
+                          <NavItem theme={theme} href="/departments/logistics?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
+                       </>
+                    )}
                      {(canView('archive') || canView('logistics_incoming_mail') || canView('logistics_outgoing_mail')) && <NavItem theme={theme} href="/departments/logistics?tab=archive" icon={<Archive className="w-5 h-5 text-emerald-400"/>} label="البريد الوارد والصادر" active={currentTab === 'archive'} />}
                      {canView('logistics_stationery') && <NavItem theme={theme} href="/departments/logistics?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الشعبة" active={currentTab === 'stationery'} />}
                     {canView('committees') && (
@@ -695,8 +722,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  <>
                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 ${divisionConfig.color}`}><MapPin className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">{divisionConfig.title}</h3></div>
                     <NavItem theme={theme} href={`${divisionConfig.path}?tab=home`} icon={<Home className="w-5 h-5"/>} label="الرئيسية للشعبة" active={currentTab === 'home'} />
-                    <NavItem theme={theme} href={`${divisionConfig.path}?tab=staff_mail`} icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
-                    <NavItem theme={theme} href={`${divisionConfig.path}?tab=staff_evaluations`} icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
+                    {isSupervisory && (
+                       <>
+                          <NavItem theme={theme} href={`${divisionConfig.path}?tab=staff_mail`} icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
+                          <NavItem theme={theme} href={`${divisionConfig.path}?tab=staff_evaluations`} icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
+                       </>
+                    )}
                      {(canView(`${divisionConfig.permission.replace('_follow_up', '')}_incoming_mail`) ||
                        canView(`${divisionConfig.permission.replace('_follow_up', '')}_outgoing_mail`) ||
                        canView(`${divisionConfig.permission.replace('_follow_up', '')}_archive`)) && (
@@ -776,10 +807,10 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     {canView('evaluations') && <NavItem theme={theme} href="/departments/department-followup?tab=evaluations" icon={<Award className="w-5 h-5 text-amber-400"/>} label="تقييم مسؤولي الشعب" active={currentTab === 'evaluations'} />}
 
                     {/* بريد موظفي مدير القسم المحال */}
-                    <NavItem theme={theme} href="/departments/department-followup?tab=staff_mail" icon={<Send className="w-5 h-5 text-teal-400"/>} label="بريد الموظفين المحال" active={currentTab === 'staff_mail'} />
+                    {isSupervisory && <NavItem theme={theme} href="/departments/department-followup?tab=staff_mail" icon={<Send className="w-5 h-5 text-teal-400"/>} label="بريد الموظفين المحال" active={currentTab === 'staff_mail'} />}
 
                     {/* تقييم موظفي مدير القسم */}
-                    <NavItem theme={theme} href="/departments/department-followup?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-emerald-400"/>} label="تقييم الموظفين" active={currentTab === 'staff_evaluations'} />
+                    {isSupervisory && <NavItem theme={theme} href="/departments/department-followup?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-emerald-400"/>} label="تقييم الموظفين" active={currentTab === 'staff_evaluations'} />}
 
                     {/* احتياجات وتجهيزات مدير القسم */}
                     {canView('stationery') && <NavItem theme={theme} href="/departments/department-followup?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="الاحتياجات والتجهيزات" active={currentTab === 'stationery'} />}
@@ -844,8 +875,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     
                     <div className="pt-2 mt-2 border-t border-slate-200 dark:border-slate-800">
                        <span className="text-[10px] font-black text-slate-400 px-2 block mb-1">إدارة وأعمال الوحدة</span>
-                       <NavItem theme={theme} href="/departments/performance?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد كوادر الوحدة المحال" active={currentTab === 'staff_mail'} />
-                       <NavItem theme={theme} href="/departments/performance?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم كوادر الوحدة" active={currentTab === 'staff_evaluations'} />
+                       {isSupervisory && (
+                          <>
+                             <NavItem theme={theme} href="/departments/performance?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد كوادر الوحدة المحال" active={currentTab === 'staff_mail'} />
+                             <NavItem theme={theme} href="/departments/performance?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم كوادر الوحدة" active={currentTab === 'staff_evaluations'} />
+                          </>
+                       )}
                        {(canView('performance_archive') || canView('performance_incoming_mail') || canView('performance_outgoing_mail')) && <NavItem theme={theme} href="/departments/performance?tab=archive" icon={<Archive className="w-5 h-5 text-emerald-400"/>} label="البريد الوارد والصادر" active={currentTab === 'archive'} />}
                        {canView('performance_stationery') && <NavItem theme={theme} href="/departments/performance?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الوحدة" active={currentTab === 'stationery'} />}
                     </div>
@@ -913,8 +948,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     {/* إدارة وأعمال الشعبة */}
                     <div className="pt-2 mt-2 border-t border-slate-200 dark:border-slate-800">
                        <span className="text-[10px] font-black text-slate-400 px-2 block mb-1">إدارة وأعمال الشعبة</span>
-                       <NavItem theme={theme} href="/departments/private-transport?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
-                       <NavItem theme={theme} href="/departments/private-transport?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
+                       {isSupervisory && (
+                          <>
+                             <NavItem theme={theme} href="/departments/private-transport?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
+                             <NavItem theme={theme} href="/departments/private-transport?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
+                          </>
+                       )}
                        {canView('private_transport_stationery') && <NavItem theme={theme} href="/departments/private-transport?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الشعبة" active={currentTab === 'stationery'} />}
                     </div>
                  </>
@@ -969,8 +1008,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                      {/* إدارة وأعمال الشعبة والخدمات المركزية */}
                      <div className="pt-2 mt-2 border-t border-slate-200 dark:border-slate-800">
                         <span className="text-[10px] font-black text-slate-400 px-2 block mb-1">إدارة وأعمال الشعبة والخدمات المركزية</span>
-                        <NavItem theme={theme} href="/departments/admin?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
-                        <NavItem theme={theme} href="/departments/admin?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
+                        {isSupervisory && (
+                           <>
+                              <NavItem theme={theme} href="/departments/admin?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
+                              <NavItem theme={theme} href="/departments/admin?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
+                           </>
+                        )}
                         <NavItem theme={theme} href="/departments/admin?tab=admin_forwarded_mail" icon={<Send className="w-5 h-5 text-teal-400"/>} label="البريد المحول للإدارة" active={currentTab === 'admin_forwarded_mail'} />
                         {canView('admin_instructions') && <NavItem theme={theme} href="/departments/admin?tab=instructions_circulars" icon={<BookOpen className="w-5 h-5 text-blue-400"/>} label="التعليمات والتعاميم المركزية" active={currentTab === 'instructions_circulars'} />}
                         {canView('admin_forms') && <NavItem theme={theme} href="/departments/admin?tab=forms" icon={<ClipboardList className="w-5 h-5 text-emerald-400"/>} label="ملء المعلومات والاستمارات" active={currentTab === 'forms'} />}
@@ -1011,8 +1054,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                      {/* البريد والخدمات */}
                      <div className="pt-2 mt-2 border-t border-slate-200 dark:border-slate-800">
                         <span className="text-[10px] font-black text-slate-400 px-2 block mb-1">إدارة وأعمال الشعبة</span>
-                        <NavItem theme={theme} href="/departments/tankers?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
-                        <NavItem theme={theme} href="/departments/tankers?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
+                        {isSupervisory && (
+                           <>
+                              <NavItem theme={theme} href="/departments/tankers?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
+                              <NavItem theme={theme} href="/departments/tankers?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
+                           </>
+                        )}
                         {canView('tankers_stationery') && <NavItem theme={theme} href="/departments/tankers?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الشعبة" active={currentTab === 'stationery'} />}
                      </div>
                  </>
@@ -1276,6 +1323,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                                  setShowNotifications(false); 
                                  markAsRead(n.id);
                                  if (n.type === 'dept_margin') router.push('/departments/department-followup?tab=manager_mail');
+                                 if (n.type === 'emp_assigned') router.push('/employee-profile?tab=employee_forwarded_mail');
                                  else if (n.type === 'mail') setShowInbox(true); 
                                  else if (n.type === 'inquiry') router.push('/departments/central?tab=inquiries');
                                  else if (n.type === 'weekly' || n.type === 'monthly') router.push(`${getDeptRoute(n.dept)}?tab=positions`);

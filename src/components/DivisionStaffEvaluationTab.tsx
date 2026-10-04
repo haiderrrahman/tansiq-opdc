@@ -4,7 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { db } from '@/lib/firebase';
 import { collection, query, where, orderBy, onSnapshot, addDoc, doc, deleteDoc, updateDoc } from 'firebase/firestore';
 import { useAuth } from '@/modules/auth/AuthContext';
-import { getStaffForDepartment, DIVISION_HEADS } from '@/lib/departments';
+import { getStaffForDepartment, DIVISION_HEADS, isSupervisoryRole } from '@/lib/departments';
 import { globalShowAlert } from '@/components/UIProvider';
 import { soundEffects } from '@/lib/soundEffects';
 import { 
@@ -281,6 +281,25 @@ export default function DivisionStaffEvaluationTab({ departmentName }: DivisionS
             window.print();
         }, 300);
     };
+
+    const isSupervisory = isSupervisoryRole(profile?.role || user?.role);
+    if (!loading && !isSupervisory) {
+        return (
+            <div className="bg-slate-900/90 border border-amber-500/30 rounded-3xl p-10 text-center shadow-2xl backdrop-blur-xl max-w-2xl mx-auto my-12" dir="rtl">
+                <div className="w-20 h-20 rounded-3xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center mx-auto mb-6 text-amber-400">
+                    <ShieldCheck className="w-10 h-10" />
+                </div>
+                <h3 className="text-2xl font-black text-white mb-3">خاص بالقيادة والإشراف حصراً</h3>
+                <p className="text-slate-300 font-medium leading-relaxed mb-6">
+                    عذراً، تقييم موظفي الشعبة واستمارات الحافز مخصصة لمسؤول الشعبة، وكيل مسؤول الشعبة، ومدير القسم والوكلاء فقط لضمان سرية التقييمات الإدارية.
+                </p>
+                <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold text-slate-400">
+                    <span>دورك الحالي:</span>
+                    <span className="text-amber-400 font-black">{profile?.role || user?.role || 'موظف'}</span>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="space-y-6">

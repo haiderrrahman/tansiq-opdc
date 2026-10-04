@@ -173,3 +173,57 @@ export const DIVISION_HEADS: DivisionHeadInfo[] = [
         headTitle: 'مسؤول وحدة تقييم الأداء'
     }
 ];
+
+/**
+ * فحص الصلاحية الإشرافية والقيادية (مسؤول شعبة، وكيل شعبة، مدير قسم، وكيل مدير قسم، والمبرمج)
+ * يُستخدم لحجب "تقييم موظفي الشعبة" و"بريد موظفي الشعبة المحال" عن الموظفين العاديين
+ */
+export function isSupervisoryRole(role?: string): boolean {
+    if (!role) return false;
+    const r = role.toLowerCase().trim();
+    const supervisoryRoles = [
+        'admin', 'programmer', 'developer',
+        'department_manager', 'director',
+        'deputy_manager_1', 'deputy_manager_2',
+        'branch_manager', 'unit_manager',
+        'deputy_branch_manager', 'deputy_unit_manager',
+        'مدير قسم', 'مدير القسم', 'وكيل مدير قسم', 'وكيل مدير القسم',
+        'مسؤول شعبة', 'مسؤول الشعبة', 'وكيل مسؤول شعبة', 'وكيل شعبة',
+        'مسؤول وحدة', 'مسؤول الوحدة', 'وكيل مسؤول وحدة'
+    ];
+    return supervisoryRoles.includes(r);
+}
+
+/**
+ * فحص صلاحية تهميش ومصادقة الإدارة العليا (المبرمج، مدير القسم، ووكلاء مدير القسم حصراً)
+ */
+export function isExecutiveMarginRole(role?: string): boolean {
+    if (!role) return false;
+    const r = role.toLowerCase().trim();
+    const executiveRoles = [
+        'admin', 'programmer', 'developer',
+        'department_manager', 'director',
+        'deputy_manager_1', 'deputy_manager_2',
+        'مدير قسم', 'مدير القسم', 'وكيل مدير قسم', 'وكيل مدير القسم'
+    ];
+    return executiveRoles.includes(r);
+}
+
+/**
+ * الحصول على مسار صفحة الشعبة في النظام
+ */
+export function getDepartmentPageRoute(departmentName: string): string {
+    const norm = normalizeDepartmentName(departmentName || '');
+    if (norm.includes('لوجست')) return '/departments/logistics';
+    if (norm.includes('حوض')) return '/departments/tankers';
+    if (norm.includes('أهلي') || norm.includes('اهلي')) return '/departments/private-transport';
+    if (norm.includes('جنوب')) return '/departments/southern';
+    if (norm.includes('فرات')) return '/departments/middle-euphrates';
+    if (norm.includes('غرب')) return '/departments/western';
+    if (norm.includes('مركز')) return '/departments/central';
+    if (norm.includes('جودة') || norm.includes('أداء') || norm.includes('اداء')) return '/departments/performance';
+    if (norm.includes('إدار') || norm.includes('ادار') || norm.includes('حاسب')) return '/departments/admin';
+    return '/departments/department-followup';
+}
+
+

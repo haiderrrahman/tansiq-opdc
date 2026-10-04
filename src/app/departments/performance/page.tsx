@@ -20,6 +20,7 @@ import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab'
 import DepartmentStaffCommitteesTab from '@/components/DepartmentStaffCommitteesTab';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { exportReportXlsx, exportBlankExcelTemplate, parseExcelFileForFields, type XlsxField } from '@/lib/xlsxReports';
+import { isSupervisoryRole } from '@/lib/departments';
 
 const fmt = (d: any) => { if (!d) return '-'; const x = d.toDate ? d.toDate() : new Date(d); return isNaN(x.getTime()) ? '-' : x.toLocaleString('ar-IQ'); };
 const num = (v: any) => { const n = Number(String(v || '').replace(/,/g, '')); return Number.isFinite(n) ? n : 0; };
@@ -72,6 +73,7 @@ function PerformanceContent() {
   }, [user]);
 
   const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(profile?.role);
+  const isSupervisory = isSupervisoryRole(profile?.role);
   const isAdmin = profile?.role === 'admin';
   const canEdit = isLeadership || profile?.permissions?.performance_spss === 'edit';
   const canViewTab = (key: string) => {
@@ -95,6 +97,9 @@ function PerformanceContent() {
   };
 
   let unauthorizedTab = false;
+  if (['staff_mail', 'staff_evaluations'].includes(activeTab) && !isSupervisory) {
+    unauthorizedTab = true;
+  }
   if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'archive'].includes(activeTab)) {
     if (tabPermMap[activeTab] && !canViewTab(tabPermMap[activeTab])) {
       unauthorizedTab = true;
@@ -282,8 +287,12 @@ function PerformanceContent() {
                       <h3 className={`text-xl font-black mb-4 border-b pb-2 mt-8 ${theme === 'dark' ? 'text-white border-slate-700' : 'text-slate-800'}`}>إدارة وأعمال الشعبة</h3>
                       <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 justify-center">
                           {(canViewTab('performance_archive') || canViewTab('performance_incoming_mail') || canViewTab('performance_outgoing_mail')) && <HomeCard id="archive" theme={theme} title="البريد الوارد والصادر" desc="إدارة البريد المحول والأرشفة المحلية" icon={<Archive className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>} bg={theme === 'dark' ? 'bg-emerald-500/20' : 'bg-emerald-50'} borderC={theme === 'dark' ? 'border-emerald-500/50' : 'border-emerald-200'} />}
-                          <HomeCard id="staff_mail" theme={theme} title="بريد موظفي الشعبة المحال" desc="متابعة لحظية لقراءة وإنجاز كتب أفراد الشعبة" icon={<Mail className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} bg={theme === 'dark' ? 'bg-amber-500/20' : 'bg-amber-50'} borderC={theme === 'dark' ? 'border-amber-500/50' : 'border-amber-200'} />
-                          <HomeCard id="staff_evaluations" theme={theme} title="تقييم موظفي الشعبة" desc="استمارة تقييم الحافز وتقييم الأداء والعمل الدوري" icon={<Award className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>} bg={theme === 'dark' ? 'bg-yellow-500/20' : 'bg-yellow-50'} borderC={theme === 'dark' ? 'border-yellow-500/50' : 'border-yellow-200'} />
+                          {isSupervisory && (
+                            <>
+                              <HomeCard id="staff_mail" theme={theme} title="بريد موظفي الشعبة المحال" desc="متابعة لحظية لقراءة وإنجاز كتب أفراد الشعبة" icon={<Mail className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} bg={theme === 'dark' ? 'bg-amber-500/20' : 'bg-amber-50'} borderC={theme === 'dark' ? 'border-amber-500/50' : 'border-amber-200'} />
+                              <HomeCard id="staff_evaluations" theme={theme} title="تقييم موظفي الشعبة" desc="استمارة تقييم الحافز وتقييم الأداء والعمل الدوري" icon={<Award className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>} bg={theme === 'dark' ? 'bg-yellow-500/20' : 'bg-yellow-50'} borderC={theme === 'dark' ? 'border-yellow-500/50' : 'border-yellow-200'} />
+                            </>
+                          )}
                           {canViewTab('performance_stationery') && <HomeCard id="stationery" theme={theme} title="احتياجات الشعبة" desc="قرطاسية وأثاث وحاسبات وتجهيزات" icon={<PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>} bg={theme === 'dark' ? 'bg-purple-500/20' : 'bg-purple-50'} borderC={theme === 'dark' ? 'border-purple-500/50' : 'border-purple-200'} />}
                       </div>
                   </div>

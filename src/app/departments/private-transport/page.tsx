@@ -19,6 +19,7 @@ import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
 import EmployeeProfileTabs from '@/components/EmployeeProfileTabs';
 import { exportReportXlsx, exportBlankExcelTemplate, parseExcelFileForFields, type XlsxField } from '@/lib/xlsxReports';
+import { isSupervisoryRole } from '@/lib/departments';
 
 const fmt = (d: any) => { if (!d) return '-'; const x = d.toDate ? d.toDate() : new Date(d); return isNaN(x.getTime()) ? '-' : x.toLocaleDateString('ar-IQ'); };
 const num = (v: any) => { const n = Number(String(v || '').replace(/,/g, '')); return Number.isFinite(n) ? n : 0; };
@@ -244,6 +245,7 @@ function PrivateTransportContent() {
 
   const dbUser = profile || user || {};
   const isAdmin = dbUser?.role === 'admin' || ['department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(dbUser?.role);
+  const isSupervisory = isSupervisoryRole(dbUser?.role);
   const isBranchManager = ['branch_manager', 'deputy_branch_manager'].includes(dbUser?.role) && (dbUser?.department === 'شعبة متابعة النقل الأهلي' || !dbUser?.department);
   const canEdit = isAdmin || isBranchManager || dbUser?.permissions?.transport_contracts === 'edit' || dbUser?.permissions?.private_transport === 'edit';
 
@@ -268,6 +270,9 @@ function PrivateTransportContent() {
   };
 
   let unauthorizedTab = false;
+  if (['staff_mail', 'staff_evaluations'].includes(activeTab) && !isSupervisory) {
+    unauthorizedTab = true;
+  }
   if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'unit_accreditation', 'unit_bans', 'unit_admin', 'unit_loading_sites', 'missions', 'leaves', 'time_offs', 'attendance', 'overtime', 'work_duties', 'absences', 'sick_leaves', 'suggestions'].includes(activeTab)) {
     if (tabPermMap[activeTab] && !canViewTab(tabPermMap[activeTab])) {
       unauthorizedTab = true;
@@ -462,21 +467,25 @@ function PrivateTransportContent() {
                 <div className="w-full">
                   <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700 mt-8">إدارة وأعمال الشعبة</h3>
                   <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-6 justify-center items-stretch max-w-6xl mx-auto">
-                    <Link href="/departments/private-transport?tab=staff_mail" className="group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-purple-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-purple-500/50">
-                      <div className="p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-amber-500 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-amber-400">
-                        <Mail className="w-8 h-8 sm:w-12 sm:h-12" />
-                      </div>
-                      <h3 className="text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white">بريد موظفي الشعبة المحال</h3>
-                      <p className="text-xs font-bold mt-2 text-slate-500 dark:text-slate-400">متابعة لحظية لقراءة وإنجاز كتب أفراد الشعبة</p>
-                    </Link>
+                    {isSupervisory && (
+                      <>
+                        <Link href="/departments/private-transport?tab=staff_mail" className="group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-purple-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-purple-500/50">
+                          <div className="p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-amber-500 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-amber-400">
+                            <Mail className="w-8 h-8 sm:w-12 sm:h-12" />
+                          </div>
+                          <h3 className="text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white">بريد موظفي الشعبة المحال</h3>
+                          <p className="text-xs font-bold mt-2 text-slate-500 dark:text-slate-400">متابعة لحظية لقراءة وإنجاز كتب أفراد الشعبة</p>
+                        </Link>
 
-                    <Link href="/departments/private-transport?tab=staff_evaluations" className="group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-purple-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-purple-500/50">
-                      <div className="p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-yellow-500 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-yellow-400">
-                        <Award className="w-8 h-8 sm:w-12 sm:h-12" />
-                      </div>
-                      <h3 className="text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white">تقييم موظفي الشعبة</h3>
-                      <p className="text-xs font-bold mt-2 text-slate-500 dark:text-slate-400">استمارة تقييم الحافز وتقييم الأداء الدوري</p>
-                    </Link>
+                        <Link href="/departments/private-transport?tab=staff_evaluations" className="group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-purple-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-purple-500/50">
+                          <div className="p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-yellow-500 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-yellow-400">
+                            <Award className="w-8 h-8 sm:w-12 sm:h-12" />
+                          </div>
+                          <h3 className="text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white">تقييم موظفي الشعبة</h3>
+                          <p className="text-xs font-bold mt-2 text-slate-500 dark:text-slate-400">استمارة تقييم الحافز وتقييم الأداء الدوري</p>
+                        </Link>
+                      </>
+                    )}
 
                     {canViewTab('private_transport_stationery') && (
                     <Link href="/departments/private-transport?tab=stationery" className="group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-slate-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-slate-500/50">

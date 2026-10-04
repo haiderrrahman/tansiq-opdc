@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, query, orderBy, doc, updateDoc, addDoc, serverTimestamp } from 'firebase/firestore';
 import { Mail, Eye, X, CheckCircle, Clock, Download, FileText, Send, AlertTriangle, BookOpen, User, Sparkles, Building2, Search, Check } from 'lucide-react';
@@ -24,6 +24,10 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
     const [showRerouteForm, setShowRerouteForm] = useState(false);
     const { user, profile } = useAuth() as any;
     
+    // Filters & Search
+    const [statusFilter, setStatusFilter] = useState<'all' | 'pending_margin' | 'in_progress' | 'completed'>('all');
+    const [searchQuery, setSearchQuery] = useState('');
+
     // States for Forwarding
     const [showForwardForm, setShowForwardForm] = useState(false);
     const [targetDepts, setTargetDepts] = useState<string[]>([]);
@@ -37,6 +41,13 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
         const unsub = onSnapshot(q, (snap) => {
             const allMail = snap.docs.map(d => ({ id: d.id, ...d.data() } as any));
             const filteredMail = allMail.filter(m => {
+                if (departmentName === 'مكتب مدير القسم') {
+                    const isAwaitingMargin = m.status === 'بانتظار تهميش الإدارة العليا' || m.stage === 'awaiting_director_margin' || (m.type === 'وارد' && !m.directorMargin);
+                    const forwards = safeArray(m.forwardedTo);
+                    const isForwardedToDirector = forwards.some(f => (typeof f === 'string' ? f : f.department) === 'مكتب مدير القسم');
+                    const isMarginedByDirector = !!m.directorMargin;
+                    return isAwaitingMargin || isForwardedToDirector || isMarginedByDirector;
+                }
                 const forwards = safeArray(m.forwardedTo);
                 return forwards.some(f => (typeof f === 'string' ? f : f.department) === departmentName);
             });
@@ -48,6 +59,35 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
         });
         return () => unsub();
     }, [departmentName]);
+
+    const filteredList = useMemo(() => {
+        return mail.filter(m => {
+            const myForward = safeArray(m.forwardedTo).find(f => (typeof f === 'string' ? f : f.department) === departmentName);
+            const isCompleted = myForward ? myForward.status === 'منجز' : (m.status === 'محال للشعبة' || m.status === 'محال للموظف' || !!m.directorMargin);
+            const isAwaitingMargin = m.status === 'بانتظار تهميش الإدارة العليا' || m.stage === 'awaiting_director_margin' || (m.type === 'وارد' && !m.directorMargin);
+
+            if (statusFilter === 'pending_margin' && !isAwaitingMargin) return false;
+            if (statusFilter === 'in_progress' && (isCompleted || isAwaitingMargin)) return false;
+            if (statusFilter === 'completed' && !isCompleted) return false;
+
+            if (searchQuery.trim()) {
+                const q = searchQuery.toLowerCase();
+                const num = m.number?.toLowerCase() || '';
+                const subj = m.subject?.toLowerCase() || '';
+                const party = m.party?.toLowerCase() || '';
+                if (!num.includes(q) && !subj.includes(q) && !party.includes(q)) return false;
+            }
+            return true;
+        });
+    }, [mail, statusFilter, searchQuery, departmentName]);
+
+    const uncompletedCount = useMemo(() => {
+        return mail.filter(m => {
+            const myForward = safeArray(m.forwardedTo).find(f => (typeof f === 'string' ? f : f.department) === departmentName);
+            if (myForward) return myForward.status !== 'منجز';
+            return m.status === 'بانتظار تهميش الإدارة العليا' || m.stage === 'awaiting_director_margin' || (m.type === 'وارد' && !m.directorMargin);
+        }).length;
+    }, [mail, departmentName]);
 
     const handleViewMail = async (m: any) => {
         setViewMail(m);
@@ -276,22 +316,80 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
         return <div className="p-10 flex justify-center"><div className="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div></div>;
     }
 
-    const uncompletedCount = mail.filter(m => {
-        const myForward = safeArray(m.forwardedTo).find(f => (typeof f === 'string' ? f : f.department) === departmentName);
-        return myForward && myForward.status !== 'منجز';
-    }).length;
-
     return (
         <div className="space-y-6 animate-in fade-in duration-300">
-            <div className="flex flex-col sm:flex-row justify-between items-center gap-4 mb-6 pb-4 border-b border-slate-200/50 dark:border-slate-700/50">
+            <div className="flex flex-col sm:flex-row justify-between items-center gap-4 mb-2 pb-4 border-b border-slate-200/50 dark:border-slate-700/50">
                 <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3">
                     <Mail className="w-6 h-6 text-indigo-400"/> البريد المحول ({departmentName})
                 </h3>
                 {uncompletedCount > 0 && (
                     <span className="px-4 py-2 bg-rose-500/10 border border-rose-500/20 text-rose-500 rounded-xl text-sm font-black animate-pulse">
-                        يوجد {uncompletedCount} بريد قيد الإنجاز
+                        يوجد {uncompletedCount} بريد قيد الإنجاز / بانتظار التهميش
                     </span>
                 )}
+            </div>
+
+            {/* Search & Status Filter Toolbar */}
+            <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 bg-white/40 dark:bg-slate-800/40 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700">
+                <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                        type="button"
+                        onClick={() => setStatusFilter('all')}
+                        className={`px-3.5 py-1.5 rounded-xl font-bold text-xs transition-all ${
+                            statusFilter === 'all'
+                                ? 'bg-indigo-600 text-white shadow-md'
+                                : 'bg-slate-200 dark:bg-slate-700/70 text-slate-700 dark:text-slate-300 hover:bg-slate-300'
+                        }`}
+                    >
+                        الكل ({mail.length})
+                    </button>
+                    {departmentName === 'مكتب مدير القسم' && (
+                        <button
+                            type="button"
+                            onClick={() => setStatusFilter('pending_margin')}
+                            className={`px-3.5 py-1.5 rounded-xl font-bold text-xs transition-all ${
+                                statusFilter === 'pending_margin'
+                                    ? 'bg-amber-500 text-slate-950 shadow-md font-black'
+                                    : 'bg-amber-500/10 text-amber-500 border border-amber-500/30 hover:bg-amber-500/20'
+                            }`}
+                        >
+                            بانتظار التهميش ({mail.filter(m => m.status === 'بانتظار تهميش الإدارة العليا' || m.stage === 'awaiting_director_margin' || (m.type === 'وارد' && !m.directorMargin)).length})
+                        </button>
+                    )}
+                    <button
+                        type="button"
+                        onClick={() => setStatusFilter('in_progress')}
+                        className={`px-3.5 py-1.5 rounded-xl font-bold text-xs transition-all ${
+                            statusFilter === 'in_progress'
+                                ? 'bg-sky-600 text-white shadow-md'
+                                : 'bg-sky-500/10 text-sky-500 border border-sky-500/30 hover:bg-sky-500/20'
+                        }`}
+                    >
+                        قيد الإنجاز
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setStatusFilter('completed')}
+                        className={`px-3.5 py-1.5 rounded-xl font-bold text-xs transition-all ${
+                            statusFilter === 'completed'
+                                ? 'bg-emerald-600 text-white shadow-md'
+                                : 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/30 hover:bg-emerald-500/20'
+                        }`}
+                    >
+                        المنجز
+                    </button>
+                </div>
+
+                <div className="relative w-full md:w-80">
+                    <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={e => setSearchQuery(e.target.value)}
+                        placeholder="بحث برقم الكتاب، الموضوع، الجهة..."
+                        className="w-full pr-10 pl-3 py-2 text-xs font-bold rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
+                    />
+                </div>
             </div>
 
             <div className="overflow-x-auto custom-scrollbar bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl">
@@ -307,23 +405,36 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                         </tr>
                     </thead>
                     <tbody className="text-slate-600 dark:text-slate-200 font-bold divide-y divide-slate-200 dark:divide-slate-700/50">
-                        {mail.length === 0 ? (
-                            <tr><td colSpan={6} className="p-8 text-center text-slate-500 dark:text-slate-400 font-bold">لا يوجد بريد محول.</td></tr>
-                        ) : mail.map(m => {
+                        {filteredList.length === 0 ? (
+                            <tr><td colSpan={6} className="p-8 text-center text-slate-500 dark:text-slate-400 font-bold">لا يوجد بريد يطابق البحث أو التصفية الحالية.</td></tr>
+                        ) : filteredList.map(m => {
                             const myForward = safeArray(m.forwardedTo).find(f => (typeof f === 'string' ? f : f.department) === departmentName);
-                            const isCompleted = myForward?.status === 'منجز';
+                            const isCompleted = myForward ? myForward.status === 'منجز' : (m.status === 'محال للشعبة' || m.status === 'محال للموظف' || !!m.directorMargin);
+                            const isAwaitingMargin = m.status === 'بانتظار تهميش الإدارة العليا' || m.stage === 'awaiting_director_margin' || (m.type === 'وارد' && !m.directorMargin);
                             
                             return (
                                 <tr key={m.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors">
-                                    <td className="p-4 font-mono">{m.number}</td>
+                                    <td className="p-4 font-mono font-black">{m.number}</td>
                                     <td className="p-4 text-slate-500 dark:text-slate-400">{m.date}</td>
                                     <td className="p-4 max-w-[150px] truncate" title={m.party}>{m.party || '-'}</td>
                                     <td className="p-4 max-w-[200px] truncate" title={m.subject}>{m.subject}</td>
                                     <td className="p-4">
-                                        <span className={`px-2.5 py-1 rounded-lg text-xs font-black border flex items-center gap-1 w-max ${isCompleted ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20' : 'bg-amber-500/10 text-amber-500 border-amber-500/20'}`}>
-                                            {isCompleted ? <CheckCircle className="w-3 h-3"/> : <Clock className="w-3 h-3"/>}
-                                            {isCompleted ? 'منجز' : 'قيد الإنجاز'}
-                                        </span>
+                                        {isAwaitingMargin ? (
+                                            <span className="px-2.5 py-1 rounded-lg text-xs font-black border flex items-center gap-1 w-max bg-amber-500/10 text-amber-500 border-amber-500/20">
+                                                <Clock className="w-3 h-3"/>
+                                                بانتظار التهميش
+                                            </span>
+                                        ) : isCompleted ? (
+                                            <span className="px-2.5 py-1 rounded-lg text-xs font-black border flex items-center gap-1 w-max bg-emerald-500/10 text-emerald-500 border-emerald-500/20">
+                                                <CheckCircle className="w-3 h-3"/>
+                                                منجز
+                                            </span>
+                                        ) : (
+                                            <span className="px-2.5 py-1 rounded-lg text-xs font-black border flex items-center gap-1 w-max bg-sky-500/10 text-sky-500 border-sky-500/20">
+                                                <Clock className="w-3 h-3"/>
+                                                قيد الإنجاز
+                                            </span>
+                                        )}
                                     </td>
                                     <td className="p-4 text-center">
                                         <button onClick={() => handleViewMail(m)} className="p-2 bg-indigo-500/10 text-indigo-500 rounded-xl hover:bg-indigo-500 hover:text-white transition-colors" title="عرض التفاصيل">
@@ -368,9 +479,16 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
 
                                 {(() => {
                                     const myForward = safeArray(viewMail.forwardedTo).find(f => (typeof f === 'string' ? f : f.department) === departmentName);
-                                    if (!myForward || typeof myForward === 'string') return null;
+                                    const isDirectorOffice = departmentName === 'مكتب مدير القسم';
+                                    if (!myForward && !isDirectorOffice) return null;
                                     
-                                    const isCompleted = myForward.status === 'منجز';
+                                    const isCompleted = myForward ? myForward.status === 'منجز' : (viewMail.status === 'محال للشعبة' || viewMail.status === 'محال للموظف' || !!viewMail.directorMargin);
+                                    const directiveText = myForward?.directive || viewMail.directorMargin?.marginText || 'الكتاب بانتظار تهميش ومصادقة الإدارة العليا وتوجيهه للجهة المختصة.';
+                                    const signatureInfo = myForward?.signature || (viewMail.directorMargin ? {
+                                        name: viewMail.directorMargin.marginedBy,
+                                        title: viewMail.directorMargin.marginedByTitle,
+                                        timestamp: viewMail.directorMargin.timestamp
+                                    } : null);
                                     
                                     return (
                                         <div className="bg-indigo-50 dark:bg-indigo-900/10 p-5 rounded-2xl border border-indigo-200 dark:border-indigo-800/30">
@@ -378,28 +496,28 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                                                 <h4 className="font-black text-indigo-600 dark:text-indigo-400 flex items-center gap-2"><Mail className="w-5 h-5"/> التوجيه والهامش</h4>
                                                 <span className={`px-3 py-1 rounded-xl text-xs font-black flex items-center gap-1 ${isCompleted ? 'bg-emerald-500 text-white' : 'bg-amber-500 text-white'}`}>
                                                     {isCompleted ? <CheckCircle className="w-3 h-3"/> : <Clock className="w-3 h-3"/>}
-                                                    {isCompleted ? 'تم الإنجاز' : 'قيد الإنجاز'}
+                                                    {isCompleted ? 'تم الإنجاز / التهميش' : 'بانتظار التهميش أو قيد الإنجاز'}
                                                 </span>
                                             </div>
                                             
                                             <p className="text-sm font-bold text-slate-700 dark:text-slate-300 bg-white/50 dark:bg-[#0a0f1c]/50 p-4 rounded-xl border border-indigo-100 dark:border-indigo-800/20 mb-4 leading-relaxed">
-                                                {myForward.directive}
+                                                {directiveText}
                                             </p>
                                             
-                                            {myForward.signature && (
+                                            {signatureInfo && (
                                                 <div className="flex justify-end">
                                                     <div className="inline-block p-4 bg-white dark:bg-slate-800 rounded-xl border-2 border-indigo-200 dark:border-indigo-800 shadow-md transform rotate-[-2deg]">
                                                         <div className="border-b-2 border-dashed border-indigo-100 dark:border-indigo-700 pb-2 mb-2">
                                                             <p className="text-xs font-black text-indigo-600 dark:text-indigo-400 text-center">ختم المصادقة الإلكترونية</p>
                                                         </div>
-                                                        <p className="text-sm font-black text-slate-800 dark:text-white text-center">{myForward.signature.name}</p>
-                                                        <p className="text-xs font-bold text-slate-500 dark:text-slate-400 text-center mt-1">{myForward.signature.title}</p>
-                                                        <p className="text-[10px] text-slate-400 text-center mt-2 font-mono" dir="ltr">{new Date(myForward.signature.timestamp).toLocaleString('en-GB')}</p>
+                                                        <p className="text-sm font-black text-slate-800 dark:text-white text-center">{signatureInfo.name}</p>
+                                                        <p className="text-xs font-bold text-slate-500 dark:text-slate-400 text-center mt-1">{signatureInfo.title}</p>
+                                                        <p className="text-[10px] text-slate-400 text-center mt-2 font-mono" dir="ltr">{new Date(signatureInfo.timestamp).toLocaleString('en-GB')}</p>
                                                     </div>
                                                 </div>
                                             )}
 
-                                            {isCompleted && (
+                                            {isCompleted && myForward && (
                                                 <div className="mt-6 pt-4 border-t border-indigo-200/50 dark:border-indigo-800/30">
                                                     <h5 className="text-sm font-black text-emerald-600 dark:text-emerald-400 mb-2">معلومات الإنجاز:</h5>
                                                     <div className="bg-emerald-50 dark:bg-emerald-900/10 p-4 rounded-xl border border-emerald-100 dark:border-emerald-800/20">
@@ -413,14 +531,16 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                                             {!isCompleted && !showCompleteForm && !showRerouteForm && (
                                                 <div className="mt-6 flex flex-wrap justify-end gap-3">
                                                     <button onClick={() => setShowRerouteForm(true)} className="px-5 py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-black rounded-xl shadow-lg shadow-indigo-500/30 transition-all flex items-center gap-2">
-                                                        <Send className="w-5 h-5"/> إعادة توجيه (لشعبة أخرى)
+                                                        <Send className="w-5 h-5"/> {isDirectorOffice ? 'تهميش وإحالة رسمية' : 'إعادة توجيه (لشعبة أخرى)'}
                                                     </button>
                                                     <button onClick={handleForwardAsCircular} className="px-5 py-3 bg-fuchsia-600 hover:bg-fuchsia-500 text-white font-black rounded-xl shadow-lg shadow-fuchsia-500/30 transition-all flex items-center gap-2">
                                                         <BookOpen className="w-5 h-5"/> تحويل كتعميم
                                                     </button>
-                                                    <button onClick={() => setShowCompleteForm(true)} className="px-6 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-black rounded-xl shadow-lg shadow-emerald-500/30 transition-all flex items-center gap-2">
-                                                        <CheckCircle className="w-5 h-5"/> إنجاز الموقف
-                                                    </button>
+                                                    {myForward && (
+                                                        <button onClick={() => setShowCompleteForm(true)} className="px-6 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-black rounded-xl shadow-lg shadow-emerald-500/30 transition-all flex items-center gap-2">
+                                                            <CheckCircle className="w-5 h-5"/> إنجاز الموقف
+                                                        </button>
+                                                    )}
                                                 </div>
                                             )}
 
