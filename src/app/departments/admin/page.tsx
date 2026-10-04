@@ -19,6 +19,7 @@ import EmployeeProfileTabs from '@/components/EmployeeProfileTabs';
 import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
 import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
 import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
+import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 
@@ -937,18 +938,13 @@ function AdminContent() {
                       )}
 
                       {viewMailModal.attachment && (
-                          <div className="border border-slate-200/50 dark:border-slate-700/50 rounded-2xl overflow-hidden bg-slate-100/50 dark:bg-slate-900/50">
-                              <div className="p-3 bg-slate-200/50 dark:bg-slate-800/50 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center">
-                                  <span className="font-bold text-sm text-slate-600 dark:text-slate-300">المرفق</span>
-                                  <a href={viewMailModal.attachment} download={`attachment_${viewMailModal.number}`} className="text-blue-500 hover:text-blue-600 text-xs font-black flex items-center gap-1"><Download className="w-3 h-3"/> تحميل</a>
-                              </div>
-                              <div className="p-4 flex justify-center">
-                                  {viewMailModal.attachment.startsWith('data:application/pdf') ? (
-                                      <iframe src={viewMailModal.attachment} className="w-full h-96 rounded-xl border border-slate-300 dark:border-slate-700"></iframe>
-                                  ) : (
-                                      <img src={viewMailModal.attachment} alt="المرفق" className="max-w-full rounded-xl shadow-lg border border-slate-300 dark:border-slate-700 max-h-96 object-contain" />
-                                  )}
-                              </div>
+                          <div className="space-y-2">
+                              <h4 className="text-sm font-black text-slate-800 dark:text-white">مرفق الكتاب الرسمي:</h4>
+                              <DocumentZoomViewer 
+                                  src={viewMailModal.attachment}
+                                  alt={`مرفق كتاب ${viewMailModal.number || ''}`}
+                                  filename={`كتاب_${viewMailModal.number || 'رسمي'}`}
+                              />
                           </div>
                       )}
                   </div>

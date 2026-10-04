@@ -68,7 +68,7 @@ service cloud.firestore {
 
     // ─── المستخدمين ───────────────────────────────────────────────────────────
     match /users_login/{userId} {
-      allow read:   if isAdmin() || isDepartmentManager() || (isActiveUser() && request.auth.uid == userId);
+      allow read:   if isActiveUser();
       allow create: if isAdmin();
       allow delete: if isAdmin();
       allow update: if isAdmin()
@@ -134,7 +134,7 @@ service cloud.firestore {
       allow update: if isAdmin() || isDepartmentManager() || hasPerm('admin_inquiries') || hasPerm('central_follow_up') ||
         (
           request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['notes', 'hasUnreadNotes', 'actionTaken', 'actionTakenBy', 'actionTakenDate', 'actionTakenTimestamp'])
+            .hasOnly(['notes', 'externalNotes', 'hasUnreadNotes', 'actionTaken', 'actionTakenBy', 'actionTakenDate', 'actionTakenTimestamp'])
         );
       allow delete: if isAdmin();
     }

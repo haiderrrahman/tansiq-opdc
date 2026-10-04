@@ -7,6 +7,7 @@ import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert } from '@/components/UIProvider';
 import { soundEffects } from '@/lib/soundEffects';
 import { Mail, CheckCircle2, Clock, Eye, Download, Send, AlertCircle, FileText, UserCheck, Check, X, Building, ArrowLeft } from 'lucide-react';
+import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 
 export default function EmployeeForwardedMailTab() {
     const { user, profile } = useAuth() as any;
@@ -311,20 +312,11 @@ export default function EmployeeForwardedMailTab() {
                             {selectedMail.attachment ? (
                                 <div className="space-y-2">
                                     <h4 className="text-sm font-black text-slate-800 dark:text-white">مرفق الكتاب الرسمي:</h4>
-                                    <div className="border rounded-2xl overflow-hidden bg-slate-100 dark:bg-slate-950 flex items-center justify-center min-h-[300px]">
-                                        <img 
-                                            src={selectedMail.attachment} 
-                                            alt="مرفق الكتاب" 
-                                            className="max-w-full max-h-[60vh] object-contain"
-                                        />
-                                    </div>
-                                    <a
-                                        href={selectedMail.attachment}
-                                        download={`كتاب_${selectedMail.number || 'رسمي'}.jpg`}
-                                        className="inline-flex items-center gap-2 px-4 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold transition-colors"
-                                    >
-                                        <Download className="w-4 h-4" /> تحميل المرفق إلى جهازك
-                                    </a>
+                                    <DocumentZoomViewer 
+                                        src={selectedMail.attachment} 
+                                        alt={`مرفق كتاب ${selectedMail.number || ''}`}
+                                        filename={`كتاب_${selectedMail.number || 'رسمي'}`}
+                                    />
                                 </div>
                             ) : (
                                 <div className="p-8 text-center text-slate-400 border border-dashed rounded-2xl">

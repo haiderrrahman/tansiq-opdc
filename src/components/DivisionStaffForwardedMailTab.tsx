@@ -12,6 +12,7 @@ import {
     User, Download, Send, Search, Filter, Printer, ExternalLink,
     ChevronDown, X, MessageSquare, CheckCircle, ShieldCheck
 } from 'lucide-react';
+import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 
 interface DivisionStaffForwardedMailTabProps {
     departmentName: string;
@@ -542,24 +543,15 @@ export default function DivisionStaffForwardedMailTab({ departmentName }: Divisi
                                 </div>
                             </div>
 
-                            {/* Attachment Preview */}
+                            {/* Attachment Preview with Zoom */}
                             {selectedMail.attachment && (
-                                <div className="border border-slate-200 dark:border-slate-700 rounded-2xl p-4 bg-slate-50 dark:bg-slate-800/40">
-                                    <div className="flex justify-between items-center mb-3">
-                                        <span className="font-black text-xs text-slate-600 dark:text-slate-300">مرفق الكتاب الرسمي</span>
-                                        <a 
-                                            href={selectedMail.attachment} 
-                                            download={`كتاب_${selectedMail.number}`}
-                                            className="px-3 py-1 rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-400 font-black text-xs flex items-center gap-1 hover:bg-purple-500/20 transition-colors"
-                                        >
-                                            <Download className="w-3.5 h-3.5" /> تنزيل المرفق
-                                        </a>
-                                    </div>
-                                    {selectedMail.attachment.startsWith('data:application/pdf') ? (
-                                        <iframe src={selectedMail.attachment} className="w-full h-80 rounded-xl border border-slate-300 dark:border-slate-700" />
-                                    ) : (
-                                        <img src={selectedMail.attachment} alt="المرفق" className="max-h-80 mx-auto rounded-xl object-contain border border-slate-300 dark:border-slate-700" />
-                                    )}
+                                <div className="space-y-2">
+                                    <h4 className="text-xs font-black text-slate-600 dark:text-slate-300">مرفق الكتاب الرسمي:</h4>
+                                    <DocumentZoomViewer 
+                                        src={selectedMail.attachment} 
+                                        alt={`مرفق كتاب ${selectedMail.number || ''}`}
+                                        filename={`كتاب_${selectedMail.number || 'رسمي'}`}
+                                    />
                                 </div>
                             )}
 

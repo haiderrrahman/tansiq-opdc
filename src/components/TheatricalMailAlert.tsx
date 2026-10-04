@@ -5,24 +5,25 @@ import { db } from '@/lib/firebase';
 import { collection, query, orderBy, onSnapshot, doc, updateDoc } from 'firebase/firestore';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { soundEffects } from '@/lib/soundEffects';
-import { Mail, Sparkles, X, ArrowLeft, Eye, Clock, Building, User, FileText, CheckCircle2 } from 'lucide-react';
+import { Mail, Sparkles, X, ArrowLeft, Eye, Clock, Building, User, FileText, CheckCircle2, ChevronDown, ChevronUp } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { normalizeDepartmentName, isSameDepartment } from '@/lib/departments';
+import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 
 export default function TheatricalMailAlert() {
     const { user, profile } = useAuth() as any;
     const router = useRouter();
     const [activeAlertMail, setActiveAlertMail] = useState<any | null>(null);
     const [dismissedMailIds, setDismissedMailIds] = useState<string[]>([]);
-    const [viewAttachment, setViewAttachment] = useState<string | null>(null);
+    const [showAttachmentPreview, setShowAttachmentPreview] = useState(false);
 
-    // التحقق من الحساب والأدوار
+    // التحقق من الحساب والأدوار (المبرمج ومدير القسم والوكلاء حصراً للتهميش)
     const currentRole = profile?.role || user?.role || '';
     const currentName = profile?.name || user?.displayName || '';
     const currentUid = user?.uid;
     const currentDept = normalizeDepartmentName(profile?.department || '');
 
-    const isDirectorOrDeputy = ['department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'admin'].includes(currentRole);
+    const isDirectorOrDeputy = ['admin', 'programmer', 'developer', 'department_manager', 'director', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole);
     const isBranchManager = ['branch_manager', 'deputy_branch_manager'].includes(currentRole);
 
     useEffect(() => {
@@ -63,14 +64,18 @@ export default function TheatricalMailAlert() {
                     return;
                 }
 
-                // الحالة 2: مدير القسم أو الوكيل - كتاب وارد خارجي جديد بانتظار التهميش
+                // الحالة 2: مدير القسم أو الوكيل أو المبرمج - كتاب وارد خارجي جديد بانتظار التهميش (حصراً)
                 if (isDirectorOrDeputy && (m.status === 'بانتظار تهميش الإدارة العليا' || m.stage === 'awaiting_director_margin' || (m.type === 'وارد' && !m.directorMargin && !m.stage))) {
                     triggerAlert(m, 'director');
                     return;
                 }
 
-                // الحالة 3: مسؤول شعبة - كتاب محال إلى شعبته حديثاً ولم تقرأه الشعبة بعد
+                // الحالة 3: مسؤول شعبة - كتاب محال إلى شعبته حديثاً ولم تقرأه الشعبة بعد (حصراً بعد تهميشه)
                 if (isBranchManager && currentDept) {
+                    // إذا كان الكتاب لا يزال بانتظار تهميش القسم، لا يظهر إشعار تهميش لمسؤول الشعبة (حصراً للمبرمج ومدير القسم والوكلاء)
+                    const isAwaitingDeptMargin = m.status === 'بانتظار تهميش الإدارة العليا' || m.stage === 'awaiting_director_margin' || (m.type === 'وارد' && !m.directorMargin);
+                    if (isAwaitingDeptMargin) continue;
+
                     const isForMyDept = Array.isArray(m.forwardedTo) && m.forwardedTo.some((f: any) => {
                         const d = typeof f === 'string' ? f : f.department;
                         return isSameDepartment(d, currentDept) && !f.readAt;
@@ -168,9 +173,9 @@ export default function TheatricalMailAlert() {
         badgeColor = "bg-emerald-500/20 text-emerald-300 border-emerald-500/40";
         targetDesc = "تم توجيه هذا الكتاب إلى عهدتك للمتابعة والإنجاز.";
     } else if (alertType === 'director') {
-        badgeText = "🏛️ بريد وارد خارجي جديد بانتظار تهميشكم ومصادقتكم";
+        badgeText = "🏛️ بريد وارد رسمي بانتظار تهميش ومصادقة القسم";
         badgeColor = "bg-amber-500/20 text-amber-300 border-amber-500/40";
-        targetDesc = "ورد من جهة خارجية عبر وحدة الوارد ويحتاج إلى توجيه وتهميش.";
+        targetDesc = "كتاب وارد عبر وحدة الوارد بانتظار تهميشكم ومصادقتكم وتوجيهه للشعبة المختصة.";
     } else if (alertType === 'branch') {
         badgeText = "📂 بريد وارد محال إلى شعبتكم بتهميش مدير القسم";
         badgeColor = "bg-cyan-500/20 text-cyan-300 border-cyan-500/40";
@@ -183,7 +188,7 @@ export default function TheatricalMailAlert() {
 
     return (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-300">
-            <div className="relative w-full max-w-2xl bg-gradient-to-b from-slate-900 via-slate-900 to-[#080d1a] border-2 border-cyan-500/60 rounded-[2.5rem] shadow-[0_0_50px_rgba(6,182,212,0.35)] overflow-hidden p-6 sm:p-8 animate-in zoom-in-95 duration-300">
+            <div className="relative w-full max-w-2xl bg-gradient-to-b from-slate-900 via-slate-900 to-[#080d1a] border-2 border-cyan-500/60 rounded-[2.5rem] shadow-[0_0_50px_rgba(6,182,212,0.35)] overflow-hidden p-6 sm:p-8 animate-in zoom-in-95 duration-300 max-h-[92vh] flex flex-col">
                 {/* خلفية جمالية مشعة */}
                 <div className="absolute top-0 right-0 -mr-20 -mt-20 w-60 h-60 bg-cyan-500/20 rounded-full blur-3xl pointer-events-none"></div>
                 <div className="absolute bottom-0 left-0 -ml-20 -mb-20 w-60 h-60 bg-amber-500/15 rounded-full blur-3xl pointer-events-none"></div>
@@ -191,14 +196,14 @@ export default function TheatricalMailAlert() {
                 {/* زر الإغلاق / التأجيل */}
                 <button 
                     onClick={handleDismiss}
-                    className="absolute top-6 left-6 p-2 rounded-2xl bg-slate-800/80 hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 border border-slate-700 hover:border-rose-500/40 transition-colors"
+                    className="absolute top-6 left-6 p-2 rounded-2xl bg-slate-800/80 hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 border border-slate-700 hover:border-rose-500/40 transition-colors z-20"
                     title="تأجيل الإشعار"
                 >
                     <X className="w-5 h-5" />
                 </button>
 
                 {/* رأس الإشعار المسرحي */}
-                <div className="flex items-center gap-4 mb-6">
+                <div className="flex items-center gap-4 mb-4 flex-shrink-0">
                     <div className="relative">
                         <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-cyan-600 to-blue-500 flex items-center justify-center shadow-lg shadow-cyan-500/30">
                             <Mail className="w-8 h-8 text-white animate-bounce" />
@@ -220,39 +225,67 @@ export default function TheatricalMailAlert() {
                 </div>
 
                 {/* تفاصيل الكتاب في بطاقات منسقة */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6 bg-slate-800/50 p-4 rounded-2xl border border-slate-700/60 text-xs sm:text-sm">
-                    <div className="flex items-center gap-2 text-slate-300">
-                        <FileText className="w-4 h-4 text-cyan-400 shrink-0" />
-                        <span className="font-bold text-slate-400">رقم الكتاب:</span>
-                        <span className="font-black text-white font-mono">{activeAlertMail.number || activeAlertMail.incomingNumber || 'بلا رقم'}</span>
-                    </div>
-
-                    <div className="flex items-center gap-2 text-slate-300">
-                        <Clock className="w-4 h-4 text-cyan-400 shrink-0" />
-                        <span className="font-bold text-slate-400">تاريخ الكتاب:</span>
-                        <span className="font-black text-white">{activeAlertMail.date || activeAlertMail.incomingDate || '-'}</span>
-                    </div>
-
-                    <div className="flex items-center gap-2 text-slate-300 col-span-full">
-                        <Building className="w-4 h-4 text-amber-400 shrink-0" />
-                        <span className="font-bold text-slate-400">الجهة الصادرة:</span>
-                        <span className="font-black text-amber-300">{activeAlertMail.party || activeAlertMail.externalParty || 'جهة خارجية'}</span>
-                    </div>
-
-                    {activeAlertMail.directorMargin && (
-                        <div className="col-span-full bg-amber-500/10 border border-amber-500/30 p-3 rounded-xl">
-                            <span className="block font-black text-amber-400 mb-1 text-xs">
-                                ✍️ تهميش الإدارة العليا ({activeAlertMail.directorMargin.marginedBy || 'مدير القسم'}):
-                            </span>
-                            <p className="text-sm font-bold text-white whitespace-pre-line">
-                                {`"${activeAlertMail.directorMargin.marginText || activeAlertMail.directorMargin}"`}
-                            </p>
+                <div className="overflow-y-auto custom-scrollbar flex-1 mb-4 space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-800/50 p-4 rounded-2xl border border-slate-700/60 text-xs sm:text-sm">
+                        <div className="flex items-center gap-2 text-slate-300">
+                            <FileText className="w-4 h-4 text-cyan-400 shrink-0" />
+                            <span className="font-bold text-slate-400">رقم الكتاب:</span>
+                            <span className="font-black text-white font-mono">{activeAlertMail.number || activeAlertMail.incomingNumber || 'بلا رقم'}</span>
                         </div>
-                    )}
+
+                        <div className="flex items-center gap-2 text-slate-300">
+                            <Clock className="w-4 h-4 text-cyan-400 shrink-0" />
+                            <span className="font-bold text-slate-400">تاريخ الكتاب:</span>
+                            <span className="font-black text-white">{activeAlertMail.date || activeAlertMail.incomingDate || '-'}</span>
+                        </div>
+
+                        <div className="flex items-center gap-2 text-slate-300 col-span-full">
+                            <Building className="w-4 h-4 text-amber-400 shrink-0" />
+                            <span className="font-bold text-slate-400">الجهة الصادرة:</span>
+                            <span className="font-black text-amber-300">{activeAlertMail.party || activeAlertMail.externalParty || 'جهة خارجية'}</span>
+                        </div>
+
+                        {activeAlertMail.directorMargin && (
+                            <div className="col-span-full bg-amber-500/10 border border-amber-500/30 p-3 rounded-xl">
+                                <span className="block font-black text-amber-400 mb-1 text-xs">
+                                    ✍️ تهميش الإدارة العليا ({activeAlertMail.directorMargin.marginedBy || 'مدير القسم'}):
+                                </span>
+                                <p className="text-sm font-bold text-white whitespace-pre-line">
+                                    {`"${activeAlertMail.directorMargin.marginText || activeAlertMail.directorMargin}"`}
+                                </p>
+                            </div>
+                        )}
+
+                        {activeAlertMail.attachment && (
+                            <div className="col-span-full">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowAttachmentPreview(!showAttachmentPreview)}
+                                    className="w-full py-2.5 px-3 rounded-xl bg-slate-800/90 hover:bg-slate-700/90 border border-slate-700 text-cyan-400 text-xs font-bold flex items-center justify-between transition-colors"
+                                >
+                                    <span className="flex items-center gap-2">
+                                        <FileText className="w-4 h-4 text-cyan-400" />
+                                        <span>معاينة مرفق الكتاب (مع أدوات التقريب والتبعيد والتدوير)</span>
+                                    </span>
+                                    {showAttachmentPreview ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                                </button>
+                                {showAttachmentPreview && (
+                                    <div className="mt-2 p-2 bg-slate-950/80 rounded-xl border border-slate-700/60">
+                                        <DocumentZoomViewer
+                                            src={activeAlertMail.attachment}
+                                            alt={`مرفق كتاب ${activeAlertMail.number || ''}`}
+                                            filename={`كتاب_${activeAlertMail.number || 'رسمي'}`}
+                                            maxHeight="max-h-[350px]"
+                                        />
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </div>
                 </div>
 
                 {/* أزرار الإجراء */}
-                <div className="flex flex-col sm:flex-row items-center gap-3">
+                <div className="flex flex-col sm:flex-row items-center gap-3 flex-shrink-0">
                     <button
                         onClick={handleOpenAndMarkRead}
                         className="w-full sm:flex-1 py-3.5 px-6 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/30 hover:scale-[1.02] transition-all"

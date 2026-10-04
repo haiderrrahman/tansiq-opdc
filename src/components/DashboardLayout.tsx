@@ -14,6 +14,7 @@ import { logActivity } from '@/lib/activityLog';
 import { BRANCH_REPORTS, CATEGORY_TITLES } from '@/lib/branchReports';
 import TheatricalMailAlert from '@/components/TheatricalMailAlert';
 import { compressAvatarFile } from '@/lib/imageCompression';
+import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 
 const getDeptRoute = (dept: string) => {
     switch(dept) {
@@ -276,6 +277,10 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             }
 
             const incomingForMe = allMail.filter((m: any) => {
+                // استبعاد الكتب التي لا تزال بانتظار تهميش الإدارة العليا من إشعارات الشعب العادية
+                const isAwaitingMargin = m.stage === 'awaiting_director_margin' || m.status === 'بانتظار تهميش الإدارة العليا' || (m.type === 'وارد' && !m.directorMargin && !m.stage);
+                if (isAwaitingMargin) return false;
+
                 const forwards = Array.isArray(m.forwardedTo) ? m.forwardedTo : [];
                 return forwards.some((f: any) => {
                     const dept = typeof f === 'string' ? f : f.department;
@@ -296,6 +301,26 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     timestamp: m.timestamp?.seconds ? m.timestamp.seconds * 1000 : Date.now()
                 });
             });
+
+            // ✅ إشعار تهميش القسم: يظهر للمبرمج ومدير القسم ووكلاء مدير القسم حصراً
+            const isExecutiveMarginRole = ['admin', 'programmer', 'developer', 'department_manager', 'director', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole);
+            if (isExecutiveMarginRole) {
+                const awaitingMarginMails = allMail.filter((m: any) => 
+                    m.stage === 'awaiting_director_margin' || 
+                    m.status === 'بانتظار تهميش الإدارة العليا' || 
+                    (m.type === 'وارد' && !m.directorMargin && !m.stage)
+                );
+
+                awaitingMarginMails.forEach((m: any) => {
+                    notifs.push({
+                        id: `dept_margin_${m.id}`,
+                        type: 'dept_margin',
+                        title: '⚡ كتاب رسمي بانتظار تهميش القسم',
+                        message: `الكتاب رقم (${m.number || 'بلا رقم'}) الوارد من (${m.party || 'جهة خارجية'}) بخصوص "${m.subject || 'بدون موضوع'}" بانتظار تهميشكم ومصادقتكم.`,
+                        timestamp: m.timestamp?.seconds ? m.timestamp.seconds * 1000 : Date.now()
+                    });
+                });
+            }
 
             const today = new Date();
             const dayOfMonth = today.getDate();
@@ -1250,7 +1275,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                              <div key={n.id || idx} onClick={() => { 
                                  setShowNotifications(false); 
                                  markAsRead(n.id);
-                                 if (n.type === 'mail') setShowInbox(true); 
+                                 if (n.type === 'dept_margin') router.push('/departments/department-followup?tab=manager_mail');
+                                 else if (n.type === 'mail') setShowInbox(true); 
                                  else if (n.type === 'inquiry') router.push('/departments/central?tab=inquiries');
                                  else if (n.type === 'weekly' || n.type === 'monthly') router.push(`${getDeptRoute(n.dept)}?tab=positions`);
                                  else if (n.type === 'broadcast') {
@@ -1266,14 +1292,14 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                                      else if (dbUserData?.permissions?.['performance_spss']) dest = '/departments/performance';
                                      router.push(`${dest}?tab=${n.tab}`);
                                  }
-                             }} className={`p-4 rounded-2xl border shadow-sm flex items-start gap-4 transition-all cursor-pointer relative overflow-hidden group ${isRead ? 'opacity-60 bg-slate-50 border-slate-200 dark:bg-slate-800 dark:border-slate-700' : n.type === 'mail' ? 'bg-white border-rose-200/50 hover:bg-rose-50/50 dark:bg-slate-900 dark:border-rose-900/30 dark:hover:bg-slate-800' : n.type === 'weekly' ? 'bg-white border-indigo-200/50 hover:bg-indigo-50/50 dark:bg-slate-900 dark:border-indigo-900/30 dark:hover:bg-slate-800' : n.type === 'monthly' ? 'bg-white border-purple-200/50 hover:bg-purple-50/50 dark:bg-slate-900 dark:border-purple-900/30 dark:hover:bg-slate-800' : n.type === 'broadcast' ? 'bg-white border-amber-200/50 hover:bg-amber-50/50 dark:bg-slate-900 dark:border-amber-900/30 dark:hover:bg-slate-800' : 'bg-white border-emerald-200/50 hover:bg-emerald-50/50 dark:bg-slate-900 dark:border-emerald-900/30 dark:hover:bg-slate-800'}`}>
-                                 {!isRead && <div className={`absolute top-0 right-0 w-1 h-full ${n.type === 'mail' ? 'bg-rose-500' : n.type === 'weekly' ? 'bg-indigo-500' : n.type === 'monthly' ? 'bg-purple-500' : n.type === 'broadcast' ? 'bg-amber-500' : 'bg-emerald-500'}`}></div>}
-                                 <div className={`p-3 rounded-full flex-shrink-0 z-10 ${n.type === 'mail' ? 'bg-rose-100/50 text-rose-500 dark:bg-rose-500/20 dark:text-rose-400' : n.type === 'weekly' ? 'bg-indigo-100/50 text-indigo-500 dark:bg-indigo-500/20 dark:text-indigo-400' : n.type === 'monthly' ? 'bg-purple-100/50 text-purple-500 dark:bg-purple-500/20 dark:text-purple-400' : n.type === 'broadcast' ? 'bg-amber-100/50 text-amber-500 dark:bg-amber-500/20 dark:text-amber-400' : 'bg-emerald-100/50 text-emerald-500 dark:bg-emerald-500/20 dark:text-emerald-400'}`}>
-                                     {n.type === 'mail' ? <Mail className="w-6 h-6"/> : n.type === 'weekly' || n.type === 'monthly' ? <FileText className="w-6 h-6"/> : n.type === 'broadcast' ? <Megaphone className="w-6 h-6"/> : <BarChart3 className="w-6 h-6"/>}
+                             }} className={`p-4 rounded-2xl border shadow-sm flex items-start gap-4 transition-all cursor-pointer relative overflow-hidden group ${isRead ? 'opacity-60 bg-slate-50 border-slate-200 dark:bg-slate-800 dark:border-slate-700' : n.type === 'dept_margin' ? 'bg-amber-500/10 border-amber-500/40 hover:bg-amber-500/20 dark:bg-amber-950/30 dark:border-amber-700/60' : n.type === 'mail' ? 'bg-white border-rose-200/50 hover:bg-rose-50/50 dark:bg-slate-900 dark:border-rose-900/30 dark:hover:bg-slate-800' : n.type === 'weekly' ? 'bg-white border-indigo-200/50 hover:bg-indigo-50/50 dark:bg-slate-900 dark:border-indigo-900/30 dark:hover:bg-slate-800' : n.type === 'monthly' ? 'bg-white border-purple-200/50 hover:bg-purple-50/50 dark:bg-slate-900 dark:border-purple-900/30 dark:hover:bg-slate-800' : n.type === 'broadcast' ? 'bg-white border-amber-200/50 hover:bg-amber-50/50 dark:bg-slate-900 dark:border-amber-900/30 dark:hover:bg-slate-800' : 'bg-white border-emerald-200/50 hover:bg-emerald-50/50 dark:bg-slate-900 dark:border-emerald-900/30 dark:hover:bg-slate-800'}`}>
+                                 {!isRead && <div className={`absolute top-0 right-0 w-1.5 h-full ${n.type === 'dept_margin' ? 'bg-amber-500' : n.type === 'mail' ? 'bg-rose-500' : n.type === 'weekly' ? 'bg-indigo-500' : n.type === 'monthly' ? 'bg-purple-500' : n.type === 'broadcast' ? 'bg-amber-500' : 'bg-emerald-500'}`}></div>}
+                                 <div className={`p-3 rounded-2xl flex-shrink-0 z-10 ${n.type === 'dept_margin' ? 'bg-amber-500/20 text-amber-500 dark:bg-amber-500/30 dark:text-amber-400 shadow-md shadow-amber-500/20' : n.type === 'mail' ? 'bg-rose-100/50 text-rose-500 dark:bg-rose-500/20 dark:text-rose-400' : n.type === 'weekly' ? 'bg-indigo-100/50 text-indigo-500 dark:bg-indigo-500/20 dark:text-indigo-400' : n.type === 'monthly' ? 'bg-purple-100/50 text-purple-500 dark:bg-purple-500/20 dark:text-purple-400' : n.type === 'broadcast' ? 'bg-amber-100/50 text-amber-500 dark:bg-amber-500/20 dark:text-amber-400' : 'bg-emerald-100/50 text-emerald-500 dark:bg-emerald-500/20 dark:text-emerald-400'}`}>
+                                     {n.type === 'dept_margin' ? <Zap className="w-6 h-6 animate-pulse"/> : n.type === 'mail' ? <Mail className="w-6 h-6"/> : n.type === 'weekly' || n.type === 'monthly' ? <FileText className="w-6 h-6"/> : n.type === 'broadcast' ? <Megaphone className="w-6 h-6"/> : <BarChart3 className="w-6 h-6"/>}
                                  </div>
                                  <div className="z-10 flex-1">
                                      <div className="flex items-center justify-between mb-1 gap-2">
-                                         <h4 className={`font-black text-sm ${n.type === 'mail' ? 'text-rose-700 dark:text-rose-300' : n.type === 'weekly' ? 'text-indigo-700 dark:text-indigo-300' : n.type === 'monthly' ? 'text-purple-700 dark:text-purple-300' : n.type === 'broadcast' ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-300'}`}>{n.title}</h4>
+                                         <h4 className={`font-black text-sm ${n.type === 'dept_margin' ? 'text-amber-600 dark:text-amber-400' : n.type === 'mail' ? 'text-rose-700 dark:text-rose-300' : n.type === 'weekly' ? 'text-indigo-700 dark:text-indigo-300' : n.type === 'monthly' ? 'text-purple-700 dark:text-purple-300' : n.type === 'broadcast' ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-300'}`}>{n.title}</h4>
                                          {n.timestamp && (
                                              <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 flex items-center gap-1 whitespace-nowrap">
                                                  <Clock className="w-3 h-3 opacity-60" />
@@ -1360,18 +1386,13 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                       </div>
 
                       {viewMailDetails.attachment && (
-                          <div className={`border rounded-2xl overflow-hidden bg-slate-100 border-slate-200 dark:bg-slate-900/50 dark:border-slate-700`}>
-                              <div className={`p-3 border-b flex justify-between items-center bg-slate-200/50 border-slate-300 dark:bg-slate-800/50 dark:border-slate-700`}>
-                                  <span className="font-bold text-sm text-slate-500">المرفق</span>
-                                  <a href={viewMailDetails.attachment} download={`attachment_${viewMailDetails.number}`} className="text-blue-500 hover:text-blue-600 text-xs font-black flex items-center gap-1"><Download className="w-3 h-3"/> تحميل</a>
-                              </div>
-                              <div className="p-4 flex justify-center">
-                                  {viewMailDetails.attachment.startsWith('data:application/pdf') ? (
-                                      <iframe src={viewMailDetails.attachment} className="w-full h-96 rounded-xl border border-slate-300 dark:border-slate-700"></iframe>
-                                  ) : (
-                                      <img src={viewMailDetails.attachment} alt="المرفق" className="max-w-full rounded-xl shadow-lg border border-slate-300 dark:border-slate-700 max-h-96 object-contain" />
-                                  )}
-                              </div>
+                          <div className="space-y-2">
+                              <h4 className="text-sm font-black text-slate-800 dark:text-white">مرفق الكتاب الرسمي:</h4>
+                              <DocumentZoomViewer 
+                                  src={viewMailDetails.attachment}
+                                  alt={`مرفق كتاب ${viewMailDetails.number || ''}`}
+                                  filename={`كتاب_${viewMailDetails.number || 'رسمي'}`}
+                              />
                           </div>
                       )}
                   </div>

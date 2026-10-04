@@ -10,6 +10,7 @@ import { soundEffects } from '@/lib/soundEffects';
 import { AnimatePresence } from 'motion/react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
+import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 
@@ -644,20 +645,13 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                                 })()}
 
                                 {viewMail.attachment && (
-                                    <div className="border border-slate-200 dark:border-slate-700 rounded-2xl overflow-hidden bg-slate-50 dark:bg-slate-800">
-                                        <div className="p-3 bg-slate-100 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 flex justify-between items-center">
-                                            <span className="font-bold text-sm text-slate-600 dark:text-slate-300">مرفقات الكتاب</span>
-                                            <a href={viewMail.attachment} download={`attachment_${viewMail.number}`} className="text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 font-black text-xs flex items-center gap-1">
-                                                <Download className="w-4 h-4"/> تحميل المرفق
-                                            </a>
-                                        </div>
-                                        <div className="p-4 flex justify-center">
-                                            {viewMail.attachment.startsWith('data:application/pdf') ? (
-                                                <iframe src={viewMail.attachment} className="w-full h-96 rounded-xl border border-slate-300 dark:border-slate-600 shadow-inner"></iframe>
-                                            ) : (
-                                                <img src={viewMail.attachment} alt="المرفق" className="max-w-full rounded-xl shadow-lg border border-slate-300 dark:border-slate-600 max-h-96 object-contain" />
-                                            )}
-                                        </div>
+                                    <div className="space-y-2">
+                                        <h4 className="text-sm font-black text-slate-800 dark:text-white">مرفق الكتاب الرسمي:</h4>
+                                        <DocumentZoomViewer 
+                                            src={viewMail.attachment} 
+                                            alt={`مرفق كتاب ${viewMail.number || ''}`}
+                                            filename={`كتاب_${viewMail.number || 'رسمي'}`}
+                                        />
                                     </div>
                                 )}
                             </div>
