@@ -195,16 +195,48 @@ service cloud.firestore {
       allow write: if isAdmin() || canEditPerm('archive');
     }
     match /performance_quality_evaluations/{docId} {
-      allow read:  if isAdmin() || hasPerm('performance_spss');
-      allow write: if isAdmin() || canEditPerm('performance_spss');
+      allow read:  if isAdmin() || hasPerm('performance_spss') || hasPerm('performance_quality');
+      allow write: if isAdmin() || canEditPerm('performance_spss') || canEditPerm('performance_quality');
     }
     match /performance_spss_files/{docId} {
-      allow read:  if isAdmin() || hasPerm('performance_spss');
-      allow write: if isAdmin() || canEditPerm('performance_spss');
+      allow read:  if isAdmin() || hasPerm('performance_spss') || hasPerm('performance_spss_file');
+      allow write: if isAdmin() || canEditPerm('performance_spss') || canEditPerm('performance_spss_file');
     }
     match /performance_employees/{docId} {
       allow read:  if isAdmin() || hasPerm('performance_spss');
       allow write: if isAdmin() || canEditPerm('performance_spss');
+    }
+    match /department_staff_committees/{docId} {
+      allow read:  if isAdmin() || isDepartmentManager() || hasPerm('performance_committees') || hasPerm('performance_spss');
+      allow write: if isAdmin() || isDepartmentManager() || canEditPerm('performance_committees') || canEditPerm('performance_spss');
+    }
+    match /division_heads_evaluations/{docId} {
+      allow read:  if isAdmin() || isDepartmentManager() || hasPerm('performance_division_heads_evaluations') || hasPerm('performance_spss');
+      allow write: if isAdmin() || isDepartmentManager() || canEditPerm('performance_division_heads_evaluations') || canEditPerm('performance_spss');
+    }
+    match /division_staff_evaluations/{docId} {
+      allow read:  if isAdmin() || isDepartmentManager() || isBranchManager() || hasPerm('staff_evaluations') || hasPerm('performance_spss');
+      allow write: if isAdmin() || isDepartmentManager() || isBranchManager() || canEditPerm('staff_evaluations') || canEditPerm('performance_spss');
+    }
+    match /employee_records/{docId} {
+      allow read:  if isAdmin() || isDepartmentManager() || hasPerm('staff_directory') || hasPerm('performance_staff_directory') || (isActiveUser() && resource.data.uid == request.auth.uid);
+      allow write: if isAdmin() || isDepartmentManager() || canEditPerm('staff_directory') || canEditPerm('performance_staff_directory');
+    }
+    match /central_employee_records/{docId} {
+      allow read:  if isAdmin() || isDepartmentManager() || hasPerm('staff_directory') || hasPerm('performance_staff_directory') || (isActiveUser() && resource.data.uid == request.auth.uid);
+      allow write: if isAdmin() || isDepartmentManager() || canEditPerm('staff_directory') || canEditPerm('performance_staff_directory');
+    }
+    match /employee_form_instances/{docId} {
+      allow read:   if isAdmin() || isDepartmentManager() || hasPerm('admin_forms') || (isActiveUser() && resource.data.userId == request.auth.uid);
+      allow create: if isActiveUser();
+      allow update: if isAdmin() || isDepartmentManager() || (isActiveUser() && resource.data.userId == request.auth.uid);
+      allow delete: if isAdmin();
+    }
+    match /admin_broadcast_responses/{docId} {
+      allow read:   if isActiveUser();
+      allow create: if isActiveUser();
+      allow update: if isAdmin() || isDepartmentManager() || (isActiveUser() && resource.data.userId == request.auth.uid);
+      allow delete: if isAdmin();
     }
     match /private_transport_companies/{docId} {
       allow read:  if isAdmin() || hasPerm('transport_contracts');
@@ -221,6 +253,18 @@ service cloud.firestore {
     match /private_transport_tankers/{docId} {
       allow read:  if isAdmin() || hasPerm('private_transport');
       allow write: if isAdmin() || canEditPerm('private_transport');
+    }
+    match /private_transport_ban_lifts/{docId} {
+      allow read:  if isAdmin() || hasPerm('private_transport') || hasPerm('transport_contracts');
+      allow write: if isAdmin() || canEditPerm('private_transport') || canEditPerm('transport_contracts');
+    }
+    match /private_transport_tanker_reports/{docId} {
+      allow read:  if isAdmin() || hasPerm('private_transport') || hasPerm('transport_contracts');
+      allow write: if isAdmin() || canEditPerm('private_transport') || canEditPerm('transport_contracts');
+    }
+    match /private_transport_tankers_daily/{docId} {
+      allow read:  if isAdmin() || hasPerm('private_transport') || hasPerm('transport_contracts');
+      allow write: if isAdmin() || canEditPerm('private_transport') || canEditPerm('transport_contracts');
     }
 
     // ─── مجموعات الفروع (branch collections by prefix) ───────────────────────
