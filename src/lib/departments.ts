@@ -226,4 +226,72 @@ export function getDepartmentPageRoute(departmentName: string): string {
     return '/departments/department-followup';
 }
 
+/**
+ * تحديد نوع التشكيل الإداري (شعبة، وحدة، مكتب، قسم)
+ */
+export function getEntityKind(departmentName?: string): 'unit' | 'office' | 'department' | 'branch' {
+    if (!departmentName) return 'branch';
+    const clean = departmentName.trim();
+    if (clean.includes('وحدة')) return 'unit';
+    if (clean.includes('مكتب')) return 'office';
+    if (clean.includes('قسم') && !clean.includes('شعبة')) return 'department';
+    return 'branch';
+}
+
+/**
+ * الحصول على التسمية العربية الصريحة لنوع التشكيل (الشعبة، الوحدة، المكتب، القسم)
+ */
+export function getEntityLabel(departmentName?: string): string {
+    const kind = getEntityKind(departmentName);
+    switch (kind) {
+        case 'unit': return 'الوحدة';
+        case 'office': return 'المكتب';
+        case 'department': return 'القسم';
+        default: return 'الشعبة';
+    }
+}
+
+/**
+ * صياغة ذكية للضمائر وحروف الجر التابعة للتشكيل الإداري
+ */
+export function getEntityNoun(departmentName?: string): {
+    the: string;        // الشعبة / الوحدة / المكتب / القسم
+    your: string;       // شعبتكم / وحدتكم / مكتبكم / إدارتكم
+    toYour: string;     // إلى شعبتكم / إلى وحدتكم / إلى مكتبكم / إلى إدارة القسم
+    headTitle: string;  // مسؤول الشعبة / مسؤول الوحدة / مدير المكتب / مدير القسم
+} {
+    const kind = getEntityKind(departmentName);
+    switch (kind) {
+        case 'unit':
+            return {
+                the: 'الوحدة',
+                your: 'وحدتكم',
+                toYour: 'إلى وحدتكم',
+                headTitle: 'مسؤول الوحدة'
+            };
+        case 'office':
+            return {
+                the: 'المكتب',
+                your: 'مكتبكم',
+                toYour: 'إلى مكتبكم',
+                headTitle: 'مدير المكتب'
+            };
+        case 'department':
+            return {
+                the: 'القسم',
+                your: 'إدارتكم',
+                toYour: 'إلى إدارة القسم',
+                headTitle: 'مدير القسم'
+            };
+        default:
+            return {
+                the: 'الشعبة',
+                your: 'شعبتكم',
+                toYour: 'إلى شعبتكم',
+                headTitle: 'مسؤول الشعبة'
+            };
+    }
+}
+
+
 

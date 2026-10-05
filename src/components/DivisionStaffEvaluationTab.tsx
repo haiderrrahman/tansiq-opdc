@@ -4,8 +4,8 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { db } from '@/lib/firebase';
 import { collection, query, where, orderBy, onSnapshot, addDoc, doc, deleteDoc, updateDoc } from 'firebase/firestore';
 import { useAuth } from '@/modules/auth/AuthContext';
-import { getStaffForDepartment, DIVISION_HEADS, isSupervisoryRole } from '@/lib/departments';
-import { globalShowAlert } from '@/components/UIProvider';
+import { getStaffForDepartment, DIVISION_HEADS, isSupervisoryRole, normalizeDepartmentName, getEntityNoun } from '@/lib/departments';
+import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { soundEffects } from '@/lib/soundEffects';
 import { 
     Award, Star, User, Calendar, CheckCircle2, AlertTriangle, 
@@ -15,9 +15,18 @@ import {
 
 interface DivisionStaffEvaluationTabProps {
     departmentName: string;
+    /** وضع وحدة تقييم الأداء: استعراض نسخ تقييمات كافة الشعب والوحدات */
+    performanceHubMode?: boolean;
 }
 
-export default function DivisionStaffEvaluationTab({ departmentName }: DivisionStaffEvaluationTabProps) {
+const PERFORMANCE_UNIT_COPY = {
+    copyToPerformanceUnit: true,
+    performanceUnitName: 'وحدة تقييم الأداء',
+};
+
+export default function DivisionStaffEvaluationTab({ departmentName, performanceHubMode = false }: DivisionStaffEvaluationTabProps) {
+    const [filterDept, setFilterDept] = useState<string>('all');
+    const entityNoun = getEntityNoun(departmentName);
     const { user, profile } = useAuth() as any;
     const [evaluations, setEvaluations] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
@@ -79,11 +88,13 @@ export default function DivisionStaffEvaluationTab({ departmentName }: DivisionS
     useEffect(() => {
         let unsubscribe = () => {};
         try {
-            const q = query(
-                collection(db, 'division_staff_evaluations'),
-                where('departmentName', '==', departmentName),
-                orderBy('createdAt', 'desc')
-            );
+            const q = performanceHubMode
+                ? query(collection(db, 'division_staff_evaluations'), orderBy('createdAt', 'desc'))
+                : query(
+                    collection(db, 'division_staff_evaluations'),
+                    where('departmentName', '==', departmentName),
+                    orderBy('createdAt', 'desc')
+                );
             unsubscribe = onSnapshot(q, (snapshot) => {
                 const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
                 setEvaluations(list);
@@ -107,7 +118,7 @@ export default function DivisionStaffEvaluationTab({ departmentName }: DivisionS
         }
 
         return () => unsubscribe();
-    }, [departmentName]);
+    }, [departmentName, performanceHubMode]);
 
     // Calculate total scores
     const incentiveTotal = useMemo(() => {
@@ -170,6 +181,8 @@ export default function DivisionStaffEvaluationTab({ departmentName }: DivisionS
             evaluatorName: incentiveForm.evaluatorName || currentHeadInfo.head,
             evaluatorRole: incentiveForm.evaluatorRole || 'مسؤول الشعبة',
             notes: incentiveForm.notes,
+            ...PERFORMANCE_UNIT_COPY,
+            performanceUnitReceivedAt: new Date().toISOString(),
             createdAt: new Date().toISOString(),
             dateFormatted: new Date().toLocaleDateString('ar-IQ'),
         };
@@ -177,7 +190,7 @@ export default function DivisionStaffEvaluationTab({ departmentName }: DivisionS
         try {
             await addDoc(collection(db, 'division_staff_evaluations'), newEval);
             soundEffects.playSuccessChime();
-            globalShowAlert(`تم حفظ تقييم الحافز للموظف (${incentiveForm.staffName}) بنجاح.`);
+            globalShowAlert(`تم حفظ تقييم الحافز للموظف (${incentiveForm.staffName}) بنجاح، وأُرسلت نسخة إلى وحدة تقييم الأداء.`, 'success');
             setActiveSubTab('list');
             // Reset
             setIncentiveForm(prev => ({ ...prev, staffId: '', staffName: '', notes: '' }));
@@ -223,6 +236,8 @@ export default function DivisionStaffEvaluationTab({ departmentName }: DivisionS
             evaluatorName: workForm.evaluatorName || currentHeadInfo.head,
             evaluatorRole: workForm.evaluatorRole || 'مسؤول الشعبة',
             notes: workForm.notes,
+            ...PERFORMANCE_UNIT_COPY,
+            performanceUnitReceivedAt: new Date().toISOString(),
             createdAt: new Date().toISOString(),
             dateFormatted: new Date().toLocaleDateString('ar-IQ'),
         };
@@ -230,7 +245,7 @@ export default function DivisionStaffEvaluationTab({ departmentName }: DivisionS
         try {
             await addDoc(collection(db, 'division_staff_evaluations'), newEval);
             soundEffects.playSuccessChime();
-            globalShowAlert(`تم حفظ تقييم العمل والأداء للموظف (${workForm.staffName}) بنجاح.`);
+            globalShowAlert(`تم حفظ تقييم العمل والأداء للموظف (${workForm.staffName}) بنجاح، وأُرسلت نسخة إلى وحدة تقييم الأداء.`, 'success');
             setActiveSubTab('list');
             // Reset
             setWorkForm(prev => ({ ...prev, staffId: '', staffName: '', notes: '', strengths: '', improvementAreas: '' }));
@@ -246,25 +261,35 @@ export default function DivisionStaffEvaluationTab({ departmentName }: DivisionS
     };
 
     // Delete evaluation
-    const handleDelete = async (id: string, name: string) => {
-        if (!confirm(`هل أنت متأكد من حذف استمارة تقييم الموظف (${name})؟`)) return;
-        try {
-            if (id) {
-                await deleteDoc(doc(db, 'division_staff_evaluations', id));
+    const handleDelete = (id: string, name: string) => {
+        globalShowConfirm(`هل أنت متأكد من حذف استمارة تقييم الموظف (${name})؟`, async () => {
+            try {
+                if (id) {
+                    await deleteDoc(doc(db, 'division_staff_evaluations', id));
+                }
+                const updated = evaluations.filter(e => e.id !== id);
+                setEvaluations(updated);
+                localStorage.setItem(`evals_${departmentName}`, JSON.stringify(updated));
+                globalShowAlert('تم حذف التقييم بنجاح.', 'success');
+            } catch (e) {
+                console.error("Failed to delete eval:", e);
             }
-            const updated = evaluations.filter(e => e.id !== id);
-            setEvaluations(updated);
-            localStorage.setItem(`evals_${departmentName}`, JSON.stringify(updated));
-            globalShowAlert('تم حذف التقييم بنجاح.');
-        } catch (e) {
-            console.error("Failed to delete eval:", e);
-        }
+        });
     };
+
+    // قائمة الشعب/الوحدات الواردة منها نسخ التقييمات (وضع وحدة تقييم الأداء)
+    const sourceDepartments = useMemo(() => {
+        const set = new Set<string>();
+        evaluations.forEach(e => { if (e.departmentName) set.add(normalizeDepartmentName(e.departmentName)); });
+        return Array.from(set);
+    }, [evaluations]);
 
     // Filter evaluations
     const filteredEvaluations = useMemo(() => {
         return evaluations.filter(item => {
             const matchesType = filterType === 'all' || item.type === filterType;
+            const matchesDept = !performanceHubMode || filterDept === 'all' || normalizeDepartmentName(item.departmentName || '') === filterDept;
+            if (!matchesDept) return false;
             const matchesStaff = filterStaff === 'all' || item.staffName === filterStaff || item.staffId === filterStaff;
             const matchesSearch = !searchQuery.trim() || 
                 (item.staffName && item.staffName.toLowerCase().includes(searchQuery.toLowerCase())) ||
@@ -272,7 +297,7 @@ export default function DivisionStaffEvaluationTab({ departmentName }: DivisionS
                 (item.notes && item.notes.toLowerCase().includes(searchQuery.toLowerCase()));
             return matchesType && matchesStaff && matchesSearch;
         });
-    }, [evaluations, filterType, filterStaff, searchQuery]);
+    }, [evaluations, filterType, filterStaff, searchQuery, filterDept, performanceHubMode]);
 
     // Handle print view
     const triggerPrint = (ev: any) => {
@@ -283,7 +308,7 @@ export default function DivisionStaffEvaluationTab({ departmentName }: DivisionS
     };
 
     const isSupervisory = isSupervisoryRole(profile?.role || user?.role);
-    if (!loading && !isSupervisory) {
+    if (!loading && !isSupervisory && !performanceHubMode) {
         return (
             <div className="bg-slate-900/90 border border-amber-500/30 rounded-3xl p-10 text-center shadow-2xl backdrop-blur-xl max-w-2xl mx-auto my-12" dir="rtl">
                 <div className="w-20 h-20 rounded-3xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center mx-auto mb-6 text-amber-400">
@@ -314,13 +339,19 @@ export default function DivisionStaffEvaluationTab({ departmentName }: DivisionS
                         <div>
                             <div className="flex items-center gap-2">
                                 <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-amber-500/20 border border-amber-500/40 text-amber-300">
-                                    نظام التقييم الداخلي للشعبة
+                                    {performanceHubMode ? 'مركز نسخ التقييمات - وحدة تقييم الأداء' : `نظام التقييم الداخلي لـ${entityNoun.the}`}
                                 </span>
-                                <span className="text-xs text-slate-400 font-bold">بإشراف مسؤول الشعبة والوكيل</span>
+                                <span className="text-xs text-slate-400 font-bold">
+                                    {performanceHubMode ? 'نسخة تلقائية من كل تقييم يصدر في الشعب والوحدات' : `بإشراف ${entityNoun.headTitle} والوكيل`}
+                                </span>
                             </div>
-                            <h2 className="text-2xl font-black text-white mt-1">تقييم موظفي {departmentName}</h2>
+                            <h2 className="text-2xl font-black text-white mt-1">
+                                {performanceHubMode ? 'نسخ تقييمات موظفي كافة الشعب والوحدات' : `تقييم موظفي ${departmentName}`}
+                            </h2>
                             <p className="text-sm font-semibold text-slate-300 mt-1">
-                                تقييم الحافز الشهري وتقييم الأداء والعمل الدوري لكافة كوادر الشعبة ({staffList.length} موظفاً)
+                                {performanceHubMode
+                                    ? `إجمالي النسخ الواردة: ${evaluations.length} استمارة من ${sourceDepartments.length} تشكيل`
+                                    : `تقييم الحافز الشهري وتقييم الأداء والعمل الدوري لكافة كوادر ${entityNoun.the} (${staffList.length} موظفاً) — تُرسل نسخة تلقائياً إلى وحدة تقييم الأداء`}
                             </p>
                         </div>
                     </div>
@@ -809,17 +840,31 @@ export default function DivisionStaffEvaluationTab({ departmentName }: DivisionS
                                 </button>
                             </div>
 
+                            {/* Department filter (performance hub) */}
+                            {performanceHubMode && (
+                                <select
+                                    value={filterDept}
+                                    onChange={(e) => setFilterDept(e.target.value)}
+                                    className="bg-slate-800 border border-amber-500/40 text-amber-200 rounded-xl px-3 py-2 text-xs font-bold outline-none"
+                                >
+                                    <option value="all">كافة الشعب والوحدات ({sourceDepartments.length})</option>
+                                    {sourceDepartments.map(d => (
+                                        <option key={d} value={d}>{d}</option>
+                                    ))}
+                                </select>
+                            )}
+
                             {/* Staff filter */}
-                            <select
+                            {!performanceHubMode && <select
                                 value={filterStaff}
                                 onChange={(e) => setFilterStaff(e.target.value)}
                                 className="bg-slate-800 border border-slate-700 text-white rounded-xl px-3 py-2 text-xs font-bold outline-none"
                             >
-                                <option value="all">كافة كوادر الشعبة ({staffList.length})</option>
+                                <option value="all">كافة كوادر {entityNoun.the} ({staffList.length})</option>
                                 {staffList.map(st => (
                                     <option key={st.id} value={st.name}>{st.name}</option>
                                 ))}
-                            </select>
+                            </select>}
                         </div>
 
                         {/* Search input */}
@@ -873,6 +918,21 @@ export default function DivisionStaffEvaluationTab({ departmentName }: DivisionS
                                                 </span>
                                                 <span className="text-xs font-bold text-slate-500">{ev.dateFormatted || ev.period}</span>
                                             </div>
+
+                                            {(performanceHubMode || ev.copyToPerformanceUnit) && (
+                                                <div className="flex items-center justify-between gap-2 text-[10px] font-black">
+                                                    {performanceHubMode && (
+                                                        <span className="px-2 py-0.5 rounded-md bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 flex items-center gap-1">
+                                                            <Building2 className="w-3 h-3" /> {ev.departmentName}
+                                                        </span>
+                                                    )}
+                                                    {ev.copyToPerformanceUnit && (
+                                                        <span className="px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/30 text-amber-300 flex items-center gap-1">
+                                                            <ShieldCheck className="w-3 h-3" /> نسخة لدى وحدة تقييم الأداء
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            )}
 
                                             {/* Staff info */}
                                             <div>
@@ -961,7 +1021,7 @@ export default function DivisionStaffEvaluationTab({ departmentName }: DivisionS
                                 <h4 className="text-sm font-black text-slate-900">جمهورية العراق</h4>
                                 <h4 className="text-sm font-black text-slate-900">وزارة النفط - شركة توزيع المنتجات النفطية</h4>
                                 <h4 className="text-xs font-bold text-slate-700">قسم التنسيق والمتابعة المركزي</h4>
-                                <h4 className="text-xs font-black text-slate-900 mt-1">{departmentName}</h4>
+                                <h4 className="text-xs font-black text-slate-900 mt-1">{selectedEval.departmentName || departmentName}</h4>
                             </div>
                             <div className="w-16 h-16 rounded-full border-2 border-slate-900 flex items-center justify-center font-black text-xs text-center p-1">
                                 شعار الشركة
@@ -983,7 +1043,7 @@ export default function DivisionStaffEvaluationTab({ departmentName }: DivisionS
                         {/* Employee details */}
                         <div className="bg-slate-100 p-4 rounded-xl border border-slate-300 grid grid-cols-2 gap-4 text-sm font-bold">
                             <div>اسم الموظف: <span className="font-black text-slate-900">{selectedEval.staffName}</span></div>
-                            <div>الشعبة التابع لها: <span className="font-black text-slate-900">{departmentName}</span></div>
+                            <div>{getEntityNoun(selectedEval.departmentName || departmentName).the} التابع لها: <span className="font-black text-slate-900">{selectedEval.departmentName || departmentName}</span></div>
                             <div>المقيّم: <span className="font-black text-slate-900">{selectedEval.evaluatorName || currentHeadInfo.head}</span></div>
                             <div>الصفة: <span className="font-black text-slate-900">{selectedEval.evaluatorRole || 'مسؤول الشعبة'}</span></div>
                         </div>
@@ -1096,6 +1156,11 @@ export default function DivisionStaffEvaluationTab({ departmentName }: DivisionS
                                 <p className="mt-8 text-slate-900 font-black">علي صباح حسن</p>
                             </div>
                         </div>
+                        {selectedEval.copyToPerformanceUnit && (
+                            <p className="text-[10px] font-bold text-slate-500 text-center border-t pt-2">
+                                نسخة منه إلى: وحدة تقييم الأداء — للحفظ والمتابعة
+                            </p>
+                        )}
 
                         {/* Modal Action Buttons */}
                         <div className="no-print pt-4 border-t flex justify-end gap-3">

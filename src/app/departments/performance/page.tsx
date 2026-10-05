@@ -86,6 +86,7 @@ function PerformanceContent() {
     org_chart: 'performance_org_chart',
     staff_directory: 'performance_staff_directory',
     division_heads_evaluations: 'performance_division_heads_evaluations',
+    staff_evaluation_copies: 'performance_division_heads_evaluations',
     spss: 'performance_spss_file',
     quality: 'performance_quality',
     committees: 'performance_committees',
@@ -269,7 +270,8 @@ function PerformanceContent() {
                           {canViewTab('performance_committees') && <HomeCard id="committees" theme={theme} title="لجان موظفي القسم" icon={<Users className="w-8 h-8 sm:w-12 sm:h-12 text-teal-400"/>} desc="متابعة وإحصاء اللجان الخاصة بموظفي القسم وتكليفاتهم وملاحظاتها" bg={theme === 'dark' ? 'bg-teal-500/20' : 'bg-teal-50'} borderC={theme === 'dark' ? 'border-teal-500/50' : 'border-teal-200'} />}
                           {canViewTab('performance_courses') && <HomeCard id="courses" theme={theme} title="الدورات التدريبية" icon={<GraduationCap className="w-8 h-8 sm:w-12 sm:h-12 text-indigo-400"/>} desc="إدارة دورات الموظفين وتطوير الكفاءات والمهارات" bg={theme === 'dark' ? 'bg-indigo-500/20' : 'bg-indigo-50'} borderC={theme === 'dark' ? 'border-indigo-500/50' : 'border-indigo-200'} />}
                           {canViewTab('performance_bonuses') && <HomeCard id="bonuses_title" theme={theme} title="العلاوات وتغيير عنوان" icon={<TrendingUp className="w-8 h-8 sm:w-12 sm:h-12 text-pink-400"/>} desc="متابعة وإضافة علاوات وتغيير العناوين الوظيفية" bg={theme === 'dark' ? 'bg-pink-500/20' : 'bg-pink-50'} borderC={theme === 'dark' ? 'border-pink-500/50' : 'border-pink-200'} />}
-                          {canViewTab('performance_division_heads_evaluations') && <HomeCard id="division_heads_evaluations" theme={theme} title="تقييم مسؤولي الشعب والوكلاء" icon={<Award className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} desc="استعراض وإدارة استمارات تقييم الأداء القيادي بالقسم" bg={theme === 'dark' ? 'bg-amber-500/20' : 'bg-amber-50'} borderC={theme === 'dark' ? 'border-amber-500/50' : 'border-amber-200'} />}
+                          {canViewTab('performance_division_heads_evaluations') && <HomeCard id="division_heads_evaluations" theme={theme} title="تقييم مسؤولي الشعب والوكلاء" icon={<Award className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} desc="نسخ استمارات تقييم الأداء القيادي الصادرة من مدير القسم" bg={theme === 'dark' ? 'bg-amber-500/20' : 'bg-amber-50'} borderC={theme === 'dark' ? 'border-amber-500/50' : 'border-amber-200'} />}
+                          {canViewTab('performance_division_heads_evaluations') && <HomeCard id="staff_evaluation_copies" theme={theme} title="نسخ تقييمات موظفي الشعب" icon={<FileBadge className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>} desc="نسخة تلقائية من كل تقييم حافز أو أداء يصدر في الشعب والوحدات" bg={theme === 'dark' ? 'bg-yellow-500/20' : 'bg-yellow-50'} borderC={theme === 'dark' ? 'border-yellow-500/50' : 'border-yellow-200'} />}
                           {canViewTab('performance_quality') && (
                             <div className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-300 hover:-translate-y-2 hover:shadow-xl overflow-hidden text-center flex flex-col items-center justify-center ${theme === 'dark' ? 'bg-amber-500/20 border-amber-500/50 text-white' : 'bg-amber-50 border-amber-200 text-slate-900'}`}>
                               <p className="text-xs sm:text-sm font-bold text-amber-600 dark:text-amber-400">معدل الجودة العام</p>
@@ -338,6 +340,15 @@ function PerformanceContent() {
               <button onClick={() => router.push('/departments/performance?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لوحدة تقييم الأداء</button>
             </div>
             <DivisionHeadsEvaluationTab />
+          </div>
+        )}
+
+        {!unauthorizedTab && activeTab === 'staff_evaluation_copies' && canViewTab('performance_division_heads_evaluations') && (
+          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 space-y-6 animate-in fade-in duration-300">
+            <div className="flex items-center gap-4 mb-4">
+              <button onClick={() => router.push('/departments/performance?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لوحدة تقييم الأداء</button>
+            </div>
+            <DivisionStaffEvaluationTab departmentName="وحدة تقييم الأداء" performanceHubMode />
           </div>
         )}
 

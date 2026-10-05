@@ -165,13 +165,16 @@ export default function DivisionHeadsEvaluationTab() {
                 evaluatorName: profile?.name || 'علي صباح حسن',
                 evaluatorPosition: profile?.position || 'مدير قسم التنسيق والمتابعة المركزي',
                 evaluatorRole: profile?.role || 'department_manager',
+                copyToPerformanceUnit: true,
+                performanceUnitReceivedAt: new Date().toISOString(),
+                officialCopyNotice: 'نسخة رسمية مودعة ومحفوظة لدى وحدة تقييم الأداء والجودة المؤسسية',
                 timestamp: serverTimestamp(),
                 createdAt: new Date().toISOString()
             };
 
             await addDoc(collection(db, 'division_heads_evaluations'), evalRecord);
             soundEffects.playSuccessChime();
-            globalShowAlert(`تم تثبيت تقييم الأخ (${target.name}) بنجاح بدرجة ${totalScore}% (${grade})`, 'success');
+            globalShowAlert(`تم تثبيت تقييم (${target.name}) بنجاح بدرجة ${totalScore}% (${grade})، وإرسال نسخة رسمية محفوظة إلى وحدة تقييم الأداء.`, 'success');
             setNotes('');
         } catch (error) {
             console.error(error);

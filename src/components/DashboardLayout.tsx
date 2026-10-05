@@ -15,7 +15,7 @@ import { BRANCH_REPORTS, CATEGORY_TITLES } from '@/lib/branchReports';
 import TheatricalMailAlert from '@/components/TheatricalMailAlert';
 import { compressAvatarFile } from '@/lib/imageCompression';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
-import { isSupervisoryRole, isExecutiveMarginRole } from '@/lib/departments';
+import { isSupervisoryRole, isExecutiveMarginRole, getEntityNoun, isSameDepartment } from '@/lib/departments';
 
 const getDeptRoute = (dept: string) => {
     switch(dept) {
@@ -262,12 +262,17 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         const q = query(collection(db, 'admin_mail'), orderBy('timestamp', 'desc'));
         const unsub = onSnapshot(q, (snap) => {
             const allMail = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            const isExecutiveMargin = isExecutiveMarginRole(currentRole);
+            const userDept = (dbUserData?.department || profile?.department || user?.department || '').trim();
+            const perms = dbUserData?.permissions || profile?.permissions || {};
+
+            // تحديد التشكيلات المرتبطة بالمستخدم بشكل دقيق
             const userDepts: string[] = [];
-            if (currentRole === 'admin') {
-                // ✅ الأسماء مطابقة لما يُخزّن في Firestore (sourceDepartment)
-                userDepts.push('شعبة المتابعة اللوجستية', 'المتابعة المركزية', 'متابعة الغربية وكركوك', 'شعبة متابعة الفرات الاوسط', 'شعبة متابعة الجنوبية وواسط', 'شعبة متابعة النقل الأهلي', 'شعبة متابعة الحوضيات', 'وحدة تقييم الأداء', 'الإدارة والحاسبة');
+            if (isExecutiveMargin) {
+                // للإدارة العليا: متابعة الكتب المحالة لمكتب المدير أو إدارة القسم
+                userDepts.push('مكتب مدير القسم', 'إدارة القسم');
             } else {
-                const perms = dbUserData?.permissions || profile?.permissions || {};
+                if (userDept) userDepts.push(userDept);
                 if (perms['archive']) userDepts.push('شعبة المتابعة اللوجستية');
                 if (perms['central_follow_up']) userDepts.push('المتابعة المركزية');
                 if (perms['western_follow_up']) userDepts.push('متابعة الغربية وكركوك');
@@ -276,17 +281,18 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 if (perms['private_transport']) userDepts.push('شعبة متابعة النقل الأهلي');
                 if (perms['tankers_follow_up']) userDepts.push('شعبة متابعة الحوضيات');
                 if (perms['performance_spss']) userDepts.push('وحدة تقييم الأداء');
+                if (perms['admin_incoming_mail'] || perms['admin_staff']) userDepts.push('الإدارة والحاسبة');
             }
 
             const incomingForMe = allMail.filter((m: any) => {
-                // استبعاد الكتب التي لا تزال بانتظار تهميش الإدارة العليا من إشعارات الشعب العادية
+                // استبعاد الكتب التي لا تزال بانتظار تهميش الإدارة العليا من الإشعارات العادية
                 const isAwaitingMargin = m.stage === 'awaiting_director_margin' || m.status === 'بانتظار تهميش الإدارة العليا' || (m.type === 'وارد' && !m.directorMargin && !m.stage);
                 if (isAwaitingMargin) return false;
 
                 const forwards = Array.isArray(m.forwardedTo) ? m.forwardedTo : [];
                 return forwards.some((f: any) => {
                     const dept = typeof f === 'string' ? f : f.department;
-                    return userDepts.includes(dept);
+                    return userDepts.some(d => isSameDepartment(d, dept));
                 });
             });
             setInboxMail(incomingForMe);
@@ -294,15 +300,54 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             // Generate Notifications
             const notifs: any[] = [];
             
-            incomingForMe.forEach((m: any) => {
-                notifs.push({
-                    id: `mail_${m.id}`,
-                    type: 'mail',
-                    title: 'بريد محول جديد',
-                    message: `تم تحويل كتاب إلى شعبتك (${m.subject || 'بدون عنوان'}) بانتظار الإجراء.`,
-                    timestamp: m.timestamp?.seconds ? m.timestamp.seconds * 1000 : Date.now()
+            if (isExecutiveMargin) {
+                // 1. إشعار تهميش القسم: يظهر لمدير القسم ووكيل مدير القسم حصراً
+                const awaitingMarginMails = allMail.filter((m: any) => 
+                    m.stage === 'awaiting_director_margin' || 
+                    m.status === 'بانتظار تهميش الإدارة العليا' || 
+                    (m.type === 'وارد' && !m.directorMargin && !m.stage)
+                );
+
+                awaitingMarginMails.forEach((m: any) => {
+                    notifs.push({
+                        id: `dept_margin_${m.id}`,
+                        type: 'dept_margin',
+                        title: '⚡ كتاب رسمي بانتظار تهميش القسم',
+                        message: `الكتاب رقم (${m.number || 'بلا رقم'}) الوارد من (${m.party || 'جهة خارجية'}) بخصوص "${m.subject || 'بدون موضوع'}" بانتظار تهميشكم ومصادقتكم.`,
+                        timestamp: m.timestamp?.seconds ? m.timestamp.seconds * 1000 : Date.now()
+                    });
                 });
-            });
+
+                // 2. بريد محال خصيصاً لمكتب مدير القسم أو موجه للإدارة
+                incomingForMe.forEach((m: any) => {
+                    notifs.push({
+                        id: `exec_mail_${m.id}`,
+                        type: 'mail',
+                        title: '🏛️ بريد موجه لمكتب المدير',
+                        message: `كتاب وارد رقم (${m.number || 'بلا رقم'}) بخصوص "${m.subject || 'بدون عنوان'}" موجه لمكتب الإدارة للمتابعة.`,
+                        timestamp: m.timestamp?.seconds ? m.timestamp.seconds * 1000 : Date.now()
+                    });
+                });
+            } else {
+                // إشعار البريد المحول للشعب والوحدات (ذكي بحسب نوع التشكيل: شعبتكم / وحدتكم / مكتبكم)
+                incomingForMe.forEach((m: any) => {
+                    const forwards = Array.isArray(m.forwardedTo) ? m.forwardedTo : [];
+                    const matchedForward = forwards.find((f: any) => {
+                        const dept = typeof f === 'string' ? f : f.department;
+                        return userDepts.some(d => isSameDepartment(d, dept));
+                    });
+                    const targetDept = typeof matchedForward === 'string' ? matchedForward : matchedForward?.department || userDept || 'الشعبة';
+                    const noun = getEntityNoun(targetDept);
+
+                    notifs.push({
+                        id: `mail_${m.id}`,
+                        type: 'mail',
+                        title: 'بريد محول جديد',
+                        message: `تم تحويل كتاب ${noun.toYour} (${m.subject || 'بدون عنوان'}) بانتظار الإجراء.`,
+                        timestamp: m.timestamp?.seconds ? m.timestamp.seconds * 1000 : Date.now()
+                    });
+                });
+            }
 
             // ✅ إشعار خاص بالموظف: كتاب رسمي محال إلى عهدته للمتابعة والإنجاز
             const myAssignedMails = allMail.filter((m: any) => {
@@ -328,92 +373,76 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 });
             });
 
-            // ✅ إشعار تهميش القسم: يظهر للمبرمج ومدير القسم ووكلاء مدير القسم حصراً
-            const isExecutiveMargin = isExecutiveMarginRole(currentRole);
-            if (isExecutiveMargin) {
-                const awaitingMarginMails = allMail.filter((m: any) => 
-                    m.stage === 'awaiting_director_margin' || 
-                    m.status === 'بانتظار تهميش الإدارة العليا' || 
-                    (m.type === 'وارد' && !m.directorMargin && !m.stage)
-                );
+            // ✅ تذكيرات المواقف الأسبوعية والشهرية: تظهر حصراً لمسؤولي وكوادر تلك الشعبة فقط، ولا تظهر لمدير القسم
+            if (!isExecutiveMargin) {
+                const today = new Date();
+                const dayOfMonth = today.getDate();
 
-                awaitingMarginMails.forEach((m: any) => {
-                    notifs.push({
-                        id: `dept_margin_${m.id}`,
-                        type: 'dept_margin',
-                        title: '⚡ كتاب رسمي بانتظار تهميش القسم',
-                        message: `الكتاب رقم (${m.number || 'بلا رقم'}) الوارد من (${m.party || 'جهة خارجية'}) بخصوص "${m.subject || 'بدون موضوع'}" بانتظار تهميشكم ومصادقتكم.`,
-                        timestamp: m.timestamp?.seconds ? m.timestamp.seconds * 1000 : Date.now()
+                const reportBranchesWithPerms = [
+                    { dept: 'المتابعة المركزية', perm: 'central_positions' },
+                    { dept: 'متابعة الغربية وكركوك', perm: 'western_positions' },
+                    { dept: 'شعبة متابعة الفرات الاوسط', perm: 'middle_euphrates_positions' },
+                    { dept: 'شعبة متابعة الجنوبية وواسط', perm: 'southern_positions' }
+                ];
+
+                // 1. المواقف الأسبوعية للشعب الأربعة: أوقاتها أيام 8 و 15 و 22 و 1 بالشهر
+                let weeklyTargetDay: number | null = null;
+                if (dayOfMonth >= 1 && dayOfMonth <= 3) weeklyTargetDay = 1;
+                else if (dayOfMonth >= 8 && dayOfMonth <= 10) weeklyTargetDay = 8;
+                else if (dayOfMonth >= 15 && dayOfMonth <= 17) weeklyTargetDay = 15;
+                else if (dayOfMonth >= 22 && dayOfMonth <= 24) weeklyTargetDay = 22;
+
+                if (weeklyTargetDay !== null) {
+                    const targetDay = weeklyTargetDay;
+                    const isExactDay = dayOfMonth === targetDay;
+                    const scheduleDate = new Date(today.getFullYear(), today.getMonth(), targetDay, 8, 0, 0);
+
+                    reportBranchesWithPerms.forEach(({ dept, perm }) => {
+                        const isMyBranch = userDepts.some(d => isSameDepartment(d, dept)) || perms[perm];
+                        if (isMyBranch) {
+                            notifs.push({
+                                id: `weekly_${dept}_${today.getFullYear()}_${today.getMonth() + 1}_day_${targetDay}`,
+                                type: 'weekly',
+                                dept: dept,
+                                title: isExactDay 
+                                    ? `تذكير: الموقف الأسبوعي (يوم ${targetDay} بالشهر)` 
+                                    : `متابعة: الموقف الأسبوعي (تاريخ ${targetDay} بالشهر)`,
+                                message: isExactDay
+                                    ? `حان موعد إعداد وتسليم الموقف الأسبوعي لـ (${dept}) المحدد بتاريخ ${targetDay} من الشهر. يرجى رفعه لتجنب التأخير.`
+                                    : `تذكير بمتابعة إكمال وتسليم الموقف الأسبوعي لـ (${dept}) لتاريخ ${targetDay} من الشهر في حال عدم التسليم.`,
+                                timestamp: scheduleDate.getTime()
+                            });
+                        }
                     });
-                });
-            }
+                }
 
-            const today = new Date();
-            const dayOfMonth = today.getDate();
+                // 2. المواقف الشهرية للشعب الأربعة: موعد الإشعار يوم 15 بالشهر
+                if (dayOfMonth >= 15 && dayOfMonth <= 18) {
+                    const isExactDay = dayOfMonth === 15;
+                    const monthlyDate = new Date(today.getFullYear(), today.getMonth(), 15, 8, 0, 0);
 
-            const reportBranchesWithPerms = [
-                { dept: 'المتابعة المركزية', perm: 'central_positions' },
-                { dept: 'متابعة الغربية وكركوك', perm: 'western_positions' },
-                { dept: 'شعبة متابعة الفرات الاوسط', perm: 'middle_euphrates_positions' },
-                { dept: 'شعبة متابعة الجنوبية وواسط', perm: 'southern_positions' }
-            ];
-
-            const perms = dbUserData?.permissions || profile?.permissions || {};
-
-            // 1. المواقف الأسبوعية للشعب الأربعة: أوقاتها أيام 8 و 15 و 22 و 1 بالشهر
-            let weeklyTargetDay: number | null = null;
-            if (dayOfMonth >= 1 && dayOfMonth <= 3) weeklyTargetDay = 1;
-            else if (dayOfMonth >= 8 && dayOfMonth <= 10) weeklyTargetDay = 8;
-            else if (dayOfMonth >= 15 && dayOfMonth <= 17) weeklyTargetDay = 15;
-            else if (dayOfMonth >= 22 && dayOfMonth <= 24) weeklyTargetDay = 22;
-
-            if (weeklyTargetDay !== null) {
-                const targetDay = weeklyTargetDay;
-                const isExactDay = dayOfMonth === targetDay;
-                const scheduleDate = new Date(today.getFullYear(), today.getMonth(), targetDay, 8, 0, 0);
-
-                reportBranchesWithPerms.forEach(({ dept, perm }) => {
-                    if (currentRole === 'admin' || perms[perm]) {
-                        notifs.push({
-                            id: `weekly_${dept}_${today.getFullYear()}_${today.getMonth() + 1}_day_${targetDay}`,
-                            type: 'weekly',
-                            dept: dept,
-                            title: isExactDay 
-                                ? `تذكير: الموقف الأسبوعي (يوم ${targetDay} بالشهر)` 
-                                : `متابعة: الموقف الأسبوعي (تاريخ ${targetDay} بالشهر)`,
-                            message: isExactDay
-                                ? `حان موعد إعداد وتسليم الموقف الأسبوعي لـ (${dept}) المحدد بتاريخ ${targetDay} من الشهر. يرجى رفعه لتجنب التأخير.`
-                                : `تذكير بمتابعة إكمال وتسليم الموقف الأسبوعي لـ (${dept}) لتاريخ ${targetDay} من الشهر في حال عدم التسليم.`,
-                            timestamp: scheduleDate.getTime()
-                        });
-                    }
-                });
-            }
-
-            // 2. المواقف الشهرية للشعب الأربعة: موعد الإشعار يوم 15 بالشهر
-            if (dayOfMonth >= 15 && dayOfMonth <= 18) {
-                const isExactDay = dayOfMonth === 15;
-                const monthlyDate = new Date(today.getFullYear(), today.getMonth(), 15, 8, 0, 0);
-
-                reportBranchesWithPerms.forEach(({ dept, perm }) => {
-                    if (currentRole === 'admin' || perms[perm]) {
-                        notifs.push({
-                            id: `monthly_${dept}_${today.getFullYear()}_${today.getMonth() + 1}`,
-                            type: 'monthly',
-                            dept: dept,
-                            title: isExactDay 
-                                ? `تذكير: الموقف الشهري (يوم 15 بالشهر)`
-                                : `متابعة: الموقف الشهري (تاريخ 15 بالشهر)`,
-                            message: isExactDay
-                                ? `حان موعد إعداد وتسليم الموقف الشهري لـ (${dept}) المحدد بتاريخ 15 من الشهر. يرجى إكماله ورفعه بأقرب وقت.`
-                                : `تذكير بمتابعة إعداد وتسليم الموقف الشهري لـ (${dept}) لتاريخ 15 من الشهر في حال عدم الرفع.`,
-                            timestamp: monthlyDate.getTime()
-                        });
-                    }
-                });
+                    reportBranchesWithPerms.forEach(({ dept, perm }) => {
+                        const isMyBranch = userDepts.some(d => isSameDepartment(d, dept)) || perms[perm];
+                        if (isMyBranch) {
+                            notifs.push({
+                                id: `monthly_${dept}_${today.getFullYear()}_${today.getMonth() + 1}`,
+                                type: 'monthly',
+                                dept: dept,
+                                title: isExactDay 
+                                    ? `تذكير: الموقف الشهري (يوم 15 بالشهر)`
+                                    : `متابعة: الموقف الشهري (تاريخ 15 بالشهر)`,
+                                message: isExactDay
+                                    ? `حان موعد إعداد وتسليم الموقف الشهري لـ (${dept}) المحدد بتاريخ 15 من الشهر. يرجى إكماله ورفعه بأقرب وقت.`
+                                    : `تذكير بمتابعة إعداد وتسليم الموقف الشهري لـ (${dept}) لتاريخ 15 من الشهر في حال عدم الرفع.`,
+                                timestamp: monthlyDate.getTime()
+                            });
+                        }
+                    });
+                }
             }
 
             setMailAndScheduleNotifs(notifs);
+
         });
         return () => unsub();
     } catch (e) {}
@@ -870,6 +899,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     {canView('performance_org_chart') && <NavItem theme={theme} href="/departments/performance?tab=org_chart" icon={<Network className="w-5 h-5 text-violet-400"/>} label="هيكلية القسم" active={currentTab === 'org_chart'} />}
                     {canView('performance_staff_directory') && <NavItem theme={theme} href="/departments/performance?tab=staff_directory" icon={<Table2 className="w-5 h-5 text-orange-400"/>} label="جدول ملاك ومنتسبي القسم" active={currentTab === 'staff_directory'} />}
                     {canView('performance_division_heads_evaluations') && <NavItem theme={theme} href="/departments/performance?tab=division_heads_evaluations" icon={<Award className="w-5 h-5 text-amber-400"/>} label="تقييم مسؤولي الشعب والوكلاء" active={currentTab === 'division_heads_evaluations'} />}
+                    {canView('performance_division_heads_evaluations') && <NavItem theme={theme} href="/departments/performance?tab=staff_evaluation_copies" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="نسخ تقييمات موظفي الشعب" active={currentTab === 'staff_evaluation_copies'} />}
                     {canView('performance_spss_file') && <NavItem theme={theme} href="/departments/performance?tab=spss" icon={<BarChart3 className="w-5 h-5 text-cyan-400"/>} label="ملف SPSS" active={currentTab === 'spss'} />}
                     {canView('performance_quality') && <NavItem theme={theme} href="/departments/performance?tab=quality" icon={<ClipboardCheck className="w-5 h-5 text-emerald-400"/>} label="تقييم الأداء والجودة" active={currentTab === 'quality'} />}
                     {canView('performance_committees') && <NavItem theme={theme} href="/departments/performance?tab=committees" icon={<Users className="w-5 h-5 text-teal-400"/>} label="لجان موظفي القسم" active={currentTab === 'committees'} />}
@@ -1376,12 +1406,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95">
                <div className={`w-full max-w-4xl max-h-[90vh] rounded-[2.5rem] shadow-2xl overflow-hidden border flex flex-col bg-white/95 backdrop-blur-2xl border-slate-200 dark:bg-slate-900/95 dark:border-slate-700`}>
                   <div className={`px-6 py-4 border-b flex justify-between items-center border-slate-200 dark:border-slate-800`}>
-                     <h3 className={`text-xl font-black flex items-center gap-2 text-slate-800 dark:text-white`}><Bell className={`w-5 h-5 text-rose-600 dark:text-rose-400`}/> البريد الوارد والمحول لشعبتك</h3>
+                     <h3 className={`text-xl font-black flex items-center gap-2 text-slate-800 dark:text-white`}><Bell className={`w-5 h-5 text-rose-600 dark:text-rose-400`}/> {isExecutiveMarginRole(currentRole) ? 'البريد الوارد لمكتب وإدارة القسم' : `البريد الوارد والمحول ${getEntityNoun(dbUserData?.department || profile?.department || user?.department).toYour}`}</h3>
                      <button onClick={() => setShowInbox(false)} className={`p-2 rounded-xl transition-colors hover:bg-slate-200 text-slate-500 hover:text-rose-500 dark:hover:bg-slate-800 dark:text-slate-400 dark:hover:text-rose-400`}><X className="h-5 w-5" /></button>
                   </div>
                   <div className="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-4">
                      {inboxMail.length === 0 ? (
-                        <div className="py-10 text-center font-bold text-slate-500">لا يوجد بريد محول لشعبتك.</div>
+                        <div className="py-10 text-center font-bold text-slate-500">لا يوجد بريد محول جديد بانتظار الإجراء حالياً.</div>
                      ) : (
                         <div className="grid grid-cols-2 md:grid-cols-2 gap-4">
                            {inboxMail.map(m => (

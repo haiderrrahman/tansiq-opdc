@@ -5,7 +5,7 @@ import { db } from '@/lib/firebase';
 import { collection, onSnapshot, query, orderBy, doc, updateDoc, addDoc, serverTimestamp } from 'firebase/firestore';
 import { Mail, Eye, X, CheckCircle, Clock, Download, FileText, Send, AlertTriangle, BookOpen, User, Sparkles, Building2, Search, Check } from 'lucide-react';
 import { STAFF_DATA } from '@/lib/staffData';
-import { OFFICIAL_DEPARTMENTS } from '@/lib/departments';
+import { OFFICIAL_DEPARTMENTS, isExecutiveMarginRole } from '@/lib/departments';
 import { soundEffects } from '@/lib/soundEffects';
 import { AnimatePresence } from 'motion/react';
 import { useAuth } from '@/modules/auth/AuthContext';
@@ -163,11 +163,23 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
             globalShowAlert('يرجى تحديد الموظف المعني للإحالة المباشرة');
             return;
         }
+
+        const currentRole = profile?.role || user?.role || '';
+        const isExecutive = isExecutiveMarginRole(currentRole);
+        const isDirectorOffice = departmentName === 'مكتب مدير القسم';
+
+        if (isDirectorOffice && !isExecutive) {
+            globalShowAlert('عذراً، صلاحية التهميش والمصادقة على الكتب الرسمية محصورة بمدير القسم ووكيل مدير القسم حصراً.');
+            return;
+        }
         
         try {
             const timestamp = new Date().toISOString();
-            const signerName = profile?.name || user?.displayName || user?.email || 'مدير قسم التنسيق والمتابعة المركزي';
-            const signerTitle = departmentName === 'مكتب مدير القسم' ? 'مدير قسم التنسيق والمتابعة المركزي' : 'مسؤول الشعبة';
+            const isDeputy = ['deputy_manager_1', 'deputy_manager_2', 'وكيل مدير قسم', 'وكيل مدير القسم'].includes(currentRole.toLowerCase().trim());
+            const signerName = profile?.name || user?.displayName || (isDeputy ? 'وكيل مدير القسم' : 'علي صباح حسن');
+            const signerTitle = isDirectorOffice 
+                ? (isDeputy ? 'وكيل مدير قسم التنسيق والمتابعة المركزي' : 'مدير قسم التنسيق والمتابعة المركزي') 
+                : 'مسؤول الشعبة';
             const directiveText = forwardDirective || 'يرجى الاطلاع واتخاذ اللازم حسب الاختصاص والضوابط.';
 
             const updatedForwards = safeArray(viewMail.forwardedTo).map(f => {
@@ -183,7 +195,7 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                 return f;
             });
 
-            if (departmentName === 'مكتب مدير القسم' && !updatedForwards.some(f => (typeof f === 'string' ? f : f.department) === 'الإدارة والحاسبة')) {
+            if (isDirectorOffice && !updatedForwards.some(f => (typeof f === 'string' ? f : f.department) === 'الإدارة والحاسبة')) {
                 updatedForwards.push({
                     department: 'الإدارة والحاسبة',
                     directive: 'نسخة للأرشفة والتوثيق المركزي',
@@ -194,16 +206,20 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
             }
 
             let updatePayload: any = {
-                directorMargin: {
+                stage: referralTargetType === 'employee' ? 'forwarded_employee' : 'forwarded_branch',
+                status: referralTargetType === 'employee' ? 'محال للموظف' : 'محال للشعبة'
+            };
+
+            // تهميش الإدارة العليا حصراً لمدير القسم ووكيل مدير القسم
+            if (isExecutive) {
+                updatePayload.directorMargin = {
                     marginText: directiveText,
                     marginedBy: signerName,
                     marginedByTitle: signerTitle,
                     timestamp: timestamp,
                     targetType: referralTargetType
-                },
-                stage: referralTargetType === 'employee' ? 'forwarded_employee' : 'forwarded_branch',
-                status: referralTargetType === 'employee' ? 'محال للموظف' : 'محال للشعبة'
-            };
+                };
+            }
 
             if (referralTargetType === 'employee') {
                 const emp = STAFF_DATA.find(s => s.id === selectedEmployeeId || s.name === selectedEmployeeId);
@@ -530,7 +546,16 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
 
                                             {!isCompleted && !showCompleteForm && !showRerouteForm && (
                                                 <div className="mt-6 flex flex-wrap justify-end gap-3">
-                                                    <button onClick={() => setShowRerouteForm(true)} className="px-5 py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-black rounded-xl shadow-lg shadow-indigo-500/30 transition-all flex items-center gap-2">
+                                                    <button 
+                                                        onClick={() => {
+                                                            if (isDirectorOffice && !isExecutiveMarginRole(profile?.role || user?.role)) {
+                                                                globalShowAlert('عذراً، صلاحية التهميش والمصادقة على الكتب الرسمية محصورة بمدير القسم ووكيل مدير القسم حصراً.');
+                                                                return;
+                                                            }
+                                                            setShowRerouteForm(true);
+                                                        }} 
+                                                        className="px-5 py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-black rounded-xl shadow-lg shadow-indigo-500/30 transition-all flex items-center gap-2"
+                                                    >
                                                         <Send className="w-5 h-5"/> {isDirectorOffice ? 'تهميش وإحالة رسمية' : 'إعادة توجيه (لشعبة أخرى)'}
                                                     </button>
                                                     <button onClick={handleForwardAsCircular} className="px-5 py-3 bg-fuchsia-600 hover:bg-fuchsia-500 text-white font-black rounded-xl shadow-lg shadow-fuchsia-500/30 transition-all flex items-center gap-2">

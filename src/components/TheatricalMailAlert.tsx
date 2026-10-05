@@ -7,7 +7,7 @@ import { useAuth } from '@/modules/auth/AuthContext';
 import { soundEffects } from '@/lib/soundEffects';
 import { Mail, Sparkles, X, ArrowLeft, Eye, Clock, Building, User, FileText, CheckCircle2, ChevronDown, ChevronUp } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { normalizeDepartmentName, isSameDepartment, getDepartmentPageRoute, isExecutiveMarginRole } from '@/lib/departments';
+import { normalizeDepartmentName, isSameDepartment, getDepartmentPageRoute, isExecutiveMarginRole, getEntityNoun } from '@/lib/departments';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 
 export default function TheatricalMailAlert() {
@@ -187,13 +187,15 @@ export default function TheatricalMailAlert() {
         badgeColor = "bg-amber-500/20 text-amber-300 border-amber-500/40";
         targetDesc = "كتاب وارد عبر وحدة الوارد بانتظار تهميشكم ومصادقتكم وتوجيهه للشعبة المختصة.";
     } else if (alertType === 'branch') {
-        badgeText = "📂 بريد وارد محال إلى شعبتكم بتهميش مدير القسم";
+        const noun = getEntityNoun(currentDept);
+        badgeText = `📂 بريد وارد محال ${noun.toYour} بتهميش مدير القسم`;
         badgeColor = "bg-cyan-500/20 text-cyan-300 border-cyan-500/40";
         targetDesc = "يرجى الاطلاع وتكليف الموظف المعني أو اتخاذ الإجراء اللازم.";
     } else if (alertType === 'supervisor_staff_mail') {
+        const noun = getEntityNoun(currentDept);
         badgeText = `👁️ إشعار إشرافي: كتاب محال إلى الموظف (${activeAlertMail.targetEmployeeName || 'أحد موظفيكم'})`;
         badgeColor = "bg-purple-500/20 text-purple-300 border-purple-500/40";
-        targetDesc = "بصفتك مسؤول الشعبة، تم إحاطتك علماً بهذا الكتاب الوارد لموظفكم.";
+        targetDesc = `بصفتك ${noun.headTitle}، تم إحاطتك علماً بهذا الكتاب الوارد لموظفكم.`;
     }
 
     return (
