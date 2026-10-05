@@ -20,6 +20,8 @@ import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordMana
 import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
 import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
+import PartyAutocompleteInput from '@/components/PartyAutocompleteInput';
+import { registerKnownParty } from '@/lib/knownParties';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 
@@ -117,6 +119,7 @@ function AdminContent() {
   const [showMailForm, setShowMailForm] = useState<{show: boolean, type: 'وارد' | 'صادر'}>({show: false, type: 'وارد'});
   const [showForwardForm, setShowForwardForm] = useState<{show: boolean, mailId: string | null}>({show: false, mailId: null});
   const [mailAttachment, setMailAttachment] = useState<string | null>(null);
+  const [mailPartyInput, setMailPartyInput] = useState('');
   const [viewMailModal, setViewMailModal] = useState<any>(null);
 
   const [dbUserData, setDbUserData] = useState<any>(null);
@@ -291,13 +294,15 @@ function AdminContent() {
          const isIncoming = showMailForm.type === 'وارد';
          const defaultStatus = isIncoming ? 'بانتظار تهميش الإدارة العليا' : ((form.elements.namedItem('status') as HTMLSelectElement)?.value || 'قيد الإجراء');
          const stage = isIncoming ? 'awaiting_director_margin' : 'registered';
+         const rawParty = mailPartyInput.trim() || ((form.elements.namedItem('party') as HTMLInputElement)?.value || '').trim();
+         if (rawParty) registerKnownParty(rawParty);
 
          await addDoc(collection(db, 'admin_mail'), { 
              type: showMailForm.type, 
              subject: form.elements.namedItem('subject').value, 
              number: form.elements.namedItem('number').value, 
              date: form.elements.namedItem('date').value, 
-             party: form.elements.namedItem('party').value,
+             party: rawParty,
              inboundRegistryNumber: (form.elements.namedItem('inboundRegistryNumber') as HTMLInputElement)?.value || '',
              timeReceived: (form.elements.namedItem('timeReceived') as HTMLInputElement)?.value || new Date().toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' }),
              referenceNumber: (form.elements.namedItem('referenceNumber') as HTMLInputElement)?.value || '',
@@ -314,6 +319,7 @@ function AdminContent() {
          });
          setShowMailForm({show: false, type: 'وارد'});
          setMailAttachment(null);
+         setMailPartyInput('');
          globalShowAlert(`تم تسجيل كتاب ${showMailForm.type} بنجاح وإحالته للمسار الإداري المعتمد`, "success");
       } catch(err) { globalShowAlert("حدث خطأ، تأكد من صلاحيات الفايربيس", "error"); }
   };
@@ -728,7 +734,15 @@ function AdminContent() {
                <div className="grid grid-cols-2 md:grid-cols-2 gap-4 mb-4">
                    <div className="md:col-span-2">
                        <label className="block text-xs font-bold text-slate-500 mb-2">الجهة المرسلة / المستلمة *</label>
-                       <input name="party" required placeholder="الجهة..." className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" />
+                       <PartyAutocompleteInput
+                           id="admin-form-party"
+                           name="party"
+                           required
+                           value={mailPartyInput}
+                           onChange={setMailPartyInput}
+                           placeholder="مثال: وزارة النفط / مكتب الوزير..."
+                           className="h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none"
+                       />
                    </div>
                    <div className="md:col-span-2">
                        <label className="block text-xs font-bold text-slate-500 mb-2">موضوع الكتاب *</label>

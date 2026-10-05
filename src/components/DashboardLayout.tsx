@@ -306,6 +306,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
             // ✅ إشعار خاص بالموظف: كتاب رسمي محال إلى عهدته للمتابعة والإنجاز
             const myAssignedMails = allMail.filter((m: any) => {
+                const isAwaitingMargin = m.stage === 'awaiting_director_margin' || m.status === 'بانتظار تهميش الإدارة العليا' || (m.type === 'وارد' && !m.directorMargin && !m.stage);
+                if (isAwaitingMargin) return false;
+
                 const isTargetDirectly = m.targetEmployeeId === user?.uid || (m.targetEmployeeName && profile?.name && m.targetEmployeeName.trim() === profile.name.trim());
                 const hasBranchAssignment = Array.isArray(m.forwardedTo) && m.forwardedTo.some((f: any) =>
                     Array.isArray(f.assignments) && f.assignments.some((a: any) => 

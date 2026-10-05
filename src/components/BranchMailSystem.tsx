@@ -12,6 +12,8 @@ import { isSameDepartment, getStaffForDepartment } from '@/lib/departments';
 import { soundEffects } from '@/lib/soundEffects';
 import { compressDocumentScan } from '@/lib/imageCompression';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
+import PartyAutocompleteInput from '@/components/PartyAutocompleteInput';
+import { registerKnownParty } from '@/lib/knownParties';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 
@@ -632,6 +634,9 @@ export default function BranchMailSystem({
         const dateStr = incomingMailData.date || new Date().toISOString().split('T')[0];
 
         try {
+            if (incomingMailData.party) {
+                registerKnownParty(incomingMailData.party);
+            }
             await addDoc(collection(db, 'admin_mail'), {
                 number: incomingMailData.number || 'بلا',
                 date: dateStr,
@@ -1242,7 +1247,13 @@ export default function BranchMailSystem({
                                 
                                 <div>
                                     <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5">الجهة الوارد منها *</label>
-                                    <input required type="text" value={incomingMailData.party} onChange={e => setIncomingMailData({...incomingMailData, party: e.target.value})} className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" placeholder="مثال: وزارة النفط / الدائرة الإدارية" />
+                                    <PartyAutocompleteInput
+                                        id="branch-incoming-party"
+                                        required
+                                        value={incomingMailData.party}
+                                        onChange={(val) => setIncomingMailData({...incomingMailData, party: val})}
+                                        placeholder="مثال: وزارة النفط / الدائرة الإدارية"
+                                    />
                                 </div>
                                 
                                 <div>

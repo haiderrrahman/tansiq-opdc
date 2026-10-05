@@ -7,7 +7,7 @@ import { useAuth } from '@/modules/auth/AuthContext';
 import { soundEffects } from '@/lib/soundEffects';
 import { Mail, Sparkles, X, ArrowLeft, Eye, Clock, Building, User, FileText, CheckCircle2, ChevronDown, ChevronUp } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { normalizeDepartmentName, isSameDepartment, getDepartmentPageRoute } from '@/lib/departments';
+import { normalizeDepartmentName, isSameDepartment, getDepartmentPageRoute, isExecutiveMarginRole } from '@/lib/departments';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 
 export default function TheatricalMailAlert() {
@@ -23,8 +23,8 @@ export default function TheatricalMailAlert() {
     const currentUid = user?.uid;
     const currentDept = normalizeDepartmentName(profile?.department || '');
 
-    const isDirectorOrDeputy = ['admin', 'programmer', 'developer', 'department_manager', 'director', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole);
-    const isBranchManager = ['branch_manager', 'deputy_branch_manager'].includes(currentRole);
+    const isDirectorOrDeputy = isExecutiveMarginRole(currentRole);
+    const isBranchManager = ['branch_manager', 'deputy_branch_manager', 'مسؤول شعبة', 'مسؤول الشعبة', 'وكيل مسؤول شعبة', 'وكيل شعبة'].includes(currentRole);
 
     useEffect(() => {
         if (typeof window !== 'undefined') {
@@ -49,7 +49,23 @@ export default function TheatricalMailAlert() {
                 // إذا تم تأجيله في هذه الجلسة مسبقاً نتخطاه
                 if (dismissedMailIds.includes(m.id)) continue;
 
-                // الحالة 1: موظف محال إليه كتاب مباشرة في ملفه الشخصي ولم يفتحه بعد
+                // فحص إذا كان الكتاب بريداً وارداً بانتظار تهميش الإدارة العليا
+                const isAwaitingDeptMargin = 
+                    m.status === 'بانتظار تهميش الإدارة العليا' || 
+                    m.stage === 'awaiting_director_margin' || 
+                    (m.type === 'وارد' && !m.directorMargin && !m.stage);
+
+                if (isAwaitingDeptMargin) {
+                    // إشعار البريد الوارد بانتظار التهميش يظهر لمدير القسم ووكيل مدير القسم (والمبرمج) حصراً
+                    if (isDirectorOrDeputy) {
+                        triggerAlert(m, 'director');
+                        return;
+                    }
+                    // يمنع إشعار أي موظف أو مسؤول شعبة آخر طالما الكتاب بانتظار التهميش
+                    continue;
+                }
+
+                // الحالة 1: موظف محال إليه كتاب مباشرة في ملفه الشخصي بعد التهميش ولم يفتحه بعد
                 const isAssignedToMe = 
                     m.targetEmployeeId === currentUid || 
                     (m.targetEmployeeName && currentName && m.targetEmployeeName.trim() === currentName.trim()) ||
@@ -64,18 +80,8 @@ export default function TheatricalMailAlert() {
                     return;
                 }
 
-                // الحالة 2: مدير القسم أو الوكيل أو المبرمج - كتاب وارد خارجي جديد بانتظار التهميش (حصراً)
-                if (isDirectorOrDeputy && (m.status === 'بانتظار تهميش الإدارة العليا' || m.stage === 'awaiting_director_margin' || (m.type === 'وارد' && !m.directorMargin && !m.stage))) {
-                    triggerAlert(m, 'director');
-                    return;
-                }
-
-                // الحالة 3: مسؤول شعبة - كتاب محال إلى شعبته حديثاً ولم تقرأه الشعبة بعد (حصراً بعد تهميشه)
+                // الحالة 2: مسؤول شعبة - كتاب محال إلى شعبته حديثاً بعد التهميش ولم تقرأه الشعبة بعد
                 if (isBranchManager && currentDept) {
-                    // إذا كان الكتاب لا يزال بانتظار تهميش القسم، لا يظهر إشعار تهميش لمسؤول الشعبة (حصراً للمبرمج ومدير القسم والوكلاء)
-                    const isAwaitingDeptMargin = m.status === 'بانتظار تهميش الإدارة العليا' || m.stage === 'awaiting_director_margin' || (m.type === 'وارد' && !m.directorMargin);
-                    if (isAwaitingDeptMargin) continue;
-
                     const isForMyDept = Array.isArray(m.forwardedTo) && m.forwardedTo.some((f: any) => {
                         const d = typeof f === 'string' ? f : f.department;
                         return isSameDepartment(d, currentDept) && !f.readAt;

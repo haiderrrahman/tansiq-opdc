@@ -5,7 +5,7 @@ import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import { db, auth } from '@/lib/firebase';
-import { collection, onSnapshot, doc, updateDoc, setDoc, deleteDoc, serverTimestamp, query, orderBy } from 'firebase/firestore';
+import { collection, onSnapshot, doc, updateDoc, setDoc, deleteDoc, serverTimestamp, query, orderBy, limit } from 'firebase/firestore';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { Briefcase, Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, FileSpreadsheet, ClipboardCheck, CheckCircle, Plane, Calendar, Clock, Table2, Network, Award, GraduationCap, TrendingUp, Globe } from 'lucide-react';
 
@@ -242,6 +242,7 @@ function UsersContent() {
   const [searchQuery, setSearchQuery] = useState('');
 
   const [resettingUser, setResettingUser] = useState<string | null>(null);
+  const [confirmResetUser, setConfirmResetUser] = useState<any | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [editingUser, setEditingUser] = useState<any>(null);
   const [showPassword, setShowPassword] = useState(false);
@@ -272,7 +273,8 @@ function UsersContent() {
     setLogsLoading(true);
     const q = query(
       collection(db, 'activity_logs'),
-      orderBy('timestamp', 'desc')
+      orderBy('timestamp', 'desc'),
+      limit(50)
     );
     const unsub = onSnapshot(q, (snap) => {
       const logs = snap.docs.map(d => ({ id: d.id, ...d.data() as any }))
@@ -400,8 +402,9 @@ function UsersContent() {
     catch (e: any) { showToast(e.message || 'خطأ', 'error'); }
   };
 
-  const handleResetPassword = async (userId: string) => {
-    if (!window.confirm('هل أنت متأكد من إعادة تعيين كلمة المرور إلى (11112222) لهذا الحساب؟')) return;
+  const handleResetPassword = async (targetUser: any) => {
+    if (!targetUser) return;
+    const userId = targetUser.id || targetUser.uid;
     setResettingUser(userId);
     try {
       const res = await fetch('/api/admin/reset-password', {
@@ -413,10 +416,11 @@ function UsersContent() {
         body: JSON.stringify({ uid: userId })
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error);
-      showToast(data.message, 'success');
+      if (!res.ok) throw new Error(data.error || 'فشلت عملية إعادة التعيين');
+      showToast(data.message || 'تمت إعادة تعيين كلمة المرور بنجاح إلى 11112222', 'success');
+      setConfirmResetUser(null);
     } catch (e: any) {
-      showToast(e.message, 'error');
+      showToast(e.message || 'حدث خطأ أثناء إعادة تعيين كلمة المرور', 'error');
     } finally {
       setResettingUser(null);
     }
@@ -569,7 +573,7 @@ function UsersContent() {
                           <button onClick={() => { setViewingLogsUser(u); setShowLogsModal(true); }} className="p-2 rounded-lg bg-emerald-100 text-emerald-600 hover:bg-emerald-600 hover:text-white dark:bg-emerald-500/20 dark:text-emerald-400 dark:hover:bg-emerald-600" title="سجل العمليات"><Activity className="w-4 h-4" /></button>
                           <button onClick={() => { setEditingUser(u); setShowModal(true); }} className="p-2 rounded-lg bg-blue-100 text-blue-600 hover:bg-blue-600 hover:text-white dark:bg-blue-500/20 dark:text-blue-400 dark:hover:bg-blue-600" title="تعديل الحساب"><Edit className="w-4 h-4" /></button>
                           <button 
-                            onClick={() => handleResetPassword(u.id)} 
+                            onClick={() => setConfirmResetUser(u)} 
                             disabled={resettingUser === u.id}
                             className="p-2 rounded-lg bg-orange-100 text-orange-600 hover:bg-orange-600 hover:text-white dark:bg-orange-500/20 dark:text-orange-400 dark:hover:bg-orange-600 transition-colors disabled:opacity-50" 
                             title="إعادة تعيين كلمة المرور (11112222)">
@@ -780,6 +784,83 @@ function UsersContent() {
                   </table>
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= نافذة تأكيد إعادة تعيين كلمة المرور الحديثة ================= */}
+      {confirmResetUser && (
+        <div className="fixed inset-0 z-[250] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-in fade-in duration-200" dir="rtl">
+          <div className="relative w-full max-w-md bg-gradient-to-b from-white via-white to-slate-50 dark:from-[#0d1424] dark:via-[#090e1a] dark:to-[#050811] rounded-3xl shadow-[0_25px_70px_rgba(0,0,0,0.6)] border border-slate-200 dark:border-slate-800 p-6 sm:p-8 text-center overflow-hidden animate-in zoom-in-95 duration-200">
+            {/* Glowing background halo */}
+            <div className="absolute top-0 right-1/2 translate-x-1/2 -mt-20 w-48 h-48 bg-amber-500/20 rounded-full blur-3xl pointer-events-none" />
+
+            <div className="flex justify-center mb-5">
+              <div className="relative">
+                <div className="w-20 h-20 rounded-2xl bg-gradient-to-tr from-amber-500/20 to-orange-500/30 border border-amber-500/40 flex items-center justify-center text-amber-500 shadow-xl shadow-amber-500/20">
+                  <Key className="w-10 h-10 animate-pulse" />
+                </div>
+                <div className="absolute -bottom-1 -right-1 p-1.5 bg-amber-500 rounded-xl text-white shadow-md">
+                  <ShieldCheck className="w-4 h-4" />
+                </div>
+              </div>
+            </div>
+
+            <h3 className="text-2xl font-black text-slate-900 dark:text-white mb-2">
+              إعادة تعيين كلمة المرور
+            </h3>
+            
+            <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mb-5 leading-relaxed">
+              أنت على وشك تعيين كلمة مرور افتراضية لهذا الحساب:
+            </p>
+
+            {/* بطاقة معلومات المستخدم */}
+            <div className="bg-slate-100/80 dark:bg-slate-800/60 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-700/60 mb-5 text-right space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-400">الاسم الكامل:</span>
+                <span className="text-sm font-black text-slate-900 dark:text-white">{confirmResetUser.name || 'بدون اسم'}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-400">اسم المستخدم:</span>
+                <span className="text-xs font-black text-indigo-500 font-mono" dir="ltr">@{confirmResetUser.username || confirmResetUser.email?.split('@')[0]}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-400">الدور / الشعبة:</span>
+                <span className="text-xs font-bold text-slate-600 dark:text-slate-300">{confirmResetUser.department || confirmResetUser.role || '-'}</span>
+              </div>
+            </div>
+
+            {/* مربع كلمة المرور الجديدة */}
+            <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400 text-xs sm:text-sm font-black mb-6 flex items-center justify-between">
+              <span>كلمة المرور الافتراضية الجديدة:</span>
+              <span className="font-mono text-base tracking-widest bg-amber-500/20 px-3 py-1 rounded-xl text-amber-500 font-black border border-amber-500/30">11112222</span>
+            </div>
+
+            <div className="flex gap-3">
+              <button
+                type="button"
+                disabled={resettingUser === confirmResetUser.id}
+                onClick={() => setConfirmResetUser(null)}
+                className="flex-1 py-3.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-2xl font-black text-sm transition-all border border-slate-200 dark:border-slate-700/60 disabled:opacity-50"
+              >
+                إلغاء الأمر
+              </button>
+              <button
+                type="button"
+                disabled={resettingUser === confirmResetUser.id}
+                onClick={() => handleResetPassword(confirmResetUser)}
+                className="flex-1 py-3.5 bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-600 hover:to-orange-600 text-white rounded-2xl font-black text-sm shadow-lg shadow-amber-500/30 transition-all transform hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 flex items-center justify-center gap-2"
+              >
+                {resettingUser === confirmResetUser.id ? (
+                  <>
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    <span>جارٍ التعيين...</span>
+                  </>
+                ) : (
+                  <span>تأكيد التعيين</span>
+                )}
+              </button>
             </div>
           </div>
         </div>
