@@ -187,9 +187,9 @@ const PERMISSION_GROUPS = [
     ]
   },
   {
-    title: 'مدير القسم',
+    title: 'مكتب مدير القسم / الإدارة العليا',
     permissions: [
-      { key: 'department_followup', label: 'الرئيسية لمدير القسم', shortLabel: 'الرئيسية لمدير القسم', indent: 0, icon: <LayoutDashboard className="w-4 h-4" /> },
+      { key: 'department_followup', label: 'الرئيسية (مكتب مدير القسم)', shortLabel: 'الرئيسية للمكتب', indent: 0, icon: <LayoutDashboard className="w-4 h-4" /> },
       { key: 'manager_mail', label: 'بريد وتهميش مدير القسم', shortLabel: 'بريد وتهميش المدير', indent: 1, icon: <Mail className="w-4 h-4 text-rose-400" /> },
       { key: 'mail_tracking', label: 'متابعة إنجاز البريد المركزي', shortLabel: 'متابعة إنجاز البريد', indent: 1, icon: <Clock className="w-4 h-4 text-indigo-400" /> },
       { key: 'evaluations', label: 'تقييم مسؤولي الشعب والوكلاء', shortLabel: 'تقييم مسؤولي الشعب', indent: 1, icon: <Award className="w-4 h-4 text-amber-400" /> },
@@ -636,6 +636,7 @@ function UsersContent() {
                   <label className="block text-xs font-black text-slate-400 mb-1">الشعبة التابع لها</label>
                   <select name="department" defaultValue={normalizeDepartmentName(editingUser?.department || '')} className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500">
                     <option value="">بدون شعبة (أو إدارة عليا)</option>
+                    <option value="مكتب مدير القسم">مكتب مدير القسم</option>
                     <option value="شعبة الإدارة والحاسبة">شعبة الإدارة والحاسبة</option>
                     <option value="شعبة المتابعة اللوجستية">شعبة المتابعة اللوجستية</option>
                     <option value="شعبة متابعة المنطقة الجنوبية وفرع واسط">شعبة متابعة المنطقة الجنوبية وفرع واسط</option>
@@ -665,23 +666,6 @@ function UsersContent() {
                     <option value="true">نشط</option>
                     <option value="false">موقوف</option>
                   </select>
-                </div>
-
-                <div className="md:col-span-2 bg-gradient-to-r from-cyan-500/10 via-blue-500/10 to-indigo-500/10 p-4 rounded-2xl border border-cyan-500/30">
-                  <label className="block text-xs font-black text-cyan-600 dark:text-cyan-400 mb-1 flex items-center gap-2">
-                    <GraduationCap className="w-4 h-4 text-cyan-500" />
-                    <span>خانة تعليم وتوجيهات العمل للموظف (دليل المهام والتدريب الوظيفي)</span>
-                  </label>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-2 font-bold">
-                    اكتب هنا توجيهات وشروحات العمل والخطوات الموجهة لهذا الموظف لتظهر في حسابه وملفه الشخصي في تبويب &quot;دليل وتعليم العمل&quot;.
-                  </p>
-                  <textarea 
-                    name="workTraining" 
-                    defaultValue={editingUser?.workTraining || ''} 
-                    rows={4} 
-                    className="w-full bg-white dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500 font-sans leading-relaxed" 
-                    placeholder="مهام الموظف والتعليمات الإرشادية الخاصة بعمله وتدريبه..."
-                  />
                 </div>
               </div>
 

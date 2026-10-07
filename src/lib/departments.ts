@@ -171,6 +171,13 @@ export const DIVISION_HEADS: DivisionHeadInfo[] = [
         head: 'محمد خالد هلال',
         deputy: 'وكيل مسؤول الوحدة',
         headTitle: 'مسؤول وحدة تقييم الأداء'
+    },
+    {
+        id: 'director_office',
+        department: 'مكتب مدير القسم',
+        head: 'مدير قسم التنسيق والمتابعة المركزي',
+        deputy: 'معاون مدير القسم',
+        headTitle: 'مدير قسم التنسيق والمتابعة المركزي'
     }
 ];
 

@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, query, orderBy, doc, updateDoc, addDoc, serverTimestamp, where } from 'firebase/firestore';
-import { Mail, Eye, X, CheckCircle, Clock, Download, FileText, Send, AlertTriangle, Plus, PenTool, BookOpen, Printer } from 'lucide-react';
+import { Mail, Eye, X, CheckCircle, Clock, Download, FileText, Send, AlertTriangle, Plus, PenTool, BookOpen, Printer, HelpCircle } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
@@ -14,11 +14,13 @@ import { compressDocumentScan } from '@/lib/imageCompression';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 import PartyAutocompleteInput from '@/components/PartyAutocompleteInput';
 import { registerKnownParty } from '@/lib/knownParties';
+import { openSystemHelp } from '@/lib/systemGuides';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 
 // ✅ الأسماء الدقيقة المستخدمة عبر جميع الصفحات - لا تعدّل دون تحديث الصفحات المقابلة
 const ALL_DEPARTMENTS = [
+    'مكتب مدير القسم',
     'الإدارة والحاسبة',                    // admin/page.tsx
     'شعبة متابعة الجنوبية وواسط',          // southern/page.tsx
     'شعبة متابعة الفرات الاوسط',           // middle-euphrates/page.tsx
@@ -704,6 +706,15 @@ export default function BranchMailSystem({
                     {mode === 'incoming' ? `البريد الوارد (${departmentName})` : `البريد الصادر (${departmentName})`}
                 </h3>
                 <div className="flex items-center gap-3">
+                    <button
+                        type="button"
+                        onClick={() => openSystemHelp('mail')}
+                        className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 rounded-xl font-black text-xs flex items-center gap-1.5 transition-all shadow-sm"
+                        title="دليل استخدام البريد والمراسلات والسكنر"
+                    >
+                        <HelpCircle className="w-4 h-4 text-indigo-500" />
+                        <span className="hidden sm:inline">دليل الاستخدام والمساعدة</span>
+                    </button>
                     {mode === 'incoming' && uncompletedCount > 0 && (
                         <span className="px-4 py-2 bg-rose-500/10 border border-rose-500/20 text-rose-500 rounded-xl text-sm font-black animate-pulse">
                             يوجد {uncompletedCount} بريد قيد الإنجاز
@@ -1248,7 +1259,18 @@ export default function BranchMailSystem({
                         <div className="bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-xl overflow-hidden border border-slate-300/60 dark:border-slate-700">
                             <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40">
                                 <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2"><Mail className="w-5 h-5 text-indigo-400"/> إدخال بريد وارد جديد</h3>
-                                <button type="button" onClick={() => setShowIncomingMailForm(false)} className="text-slate-500 hover:text-rose-400 p-2 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-xl transition-all"><X className="w-5 h-5" /></button>
+                                <div className="flex items-center gap-2">
+                                    <button 
+                                        type="button" 
+                                        onClick={() => openSystemHelp('mail')} 
+                                        className="px-2.5 py-1 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 text-xs font-black flex items-center gap-1 transition-colors"
+                                        title="دليل السكنر ورمز QR وإدخال البريد"
+                                    >
+                                        <HelpCircle className="w-3.5 h-3.5" />
+                                        <span>طريقة الاستخدام</span>
+                                    </button>
+                                    <button type="button" onClick={() => setShowIncomingMailForm(false)} className="text-slate-500 hover:text-rose-400 p-2 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-xl transition-all"><X className="w-5 h-5" /></button>
+                                </div>
                             </div>
                             
                             <form onSubmit={handleAddIncomingMail} className="p-6 space-y-4">

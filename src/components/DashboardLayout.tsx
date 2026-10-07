@@ -4,7 +4,7 @@
 import React, { useState, Suspense, useRef, useEffect } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { Briefcase, Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, ArrowLeft, Sparkles, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Banknote, PieChart, BarChart2, Calendar, Play, Check, CheckCheck, UserPlus, DownloadCloud, CheckCircle, Plane, Table2, GraduationCap, Lightbulb, Award, Network, FolderLock } from 'lucide-react';
+import { Briefcase, Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, ArrowLeft, Sparkles, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Banknote, PieChart, BarChart2, Calendar, Play, Check, CheckCheck, UserPlus, DownloadCloud, CheckCircle, Plane, Table2, GraduationCap, Lightbulb, Award, Network, FolderLock, HelpCircle } from 'lucide-react';
 import { auth, db } from '@/lib/firebase';
 import { signOut, updatePassword, updateProfile } from 'firebase/auth';
 import { doc, onSnapshot, updateDoc, collection, query, orderBy, where, limit } from 'firebase/firestore';
@@ -16,18 +16,29 @@ import TheatricalMailAlert from '@/components/TheatricalMailAlert';
 import { compressAvatarFile } from '@/lib/imageCompression';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 import { isSupervisoryRole, isExecutiveMarginRole, getEntityNoun, isSameDepartment } from '@/lib/departments';
+import SystemHelpModal from '@/components/SystemHelpModal';
+import { detectGuideForPath } from '@/lib/systemGuides';
 
 const getDeptRoute = (dept: string) => {
     switch(dept) {
+        case 'مكتب مدير القسم':
+        case 'مكتب المدير':                  return '/departments/department-followup';
         case 'شعبة المتابعة اللوجستية':      return '/departments/logistics';
-        case 'المتابعة المركزية':             return '/departments/central';
-        case 'متابعة الغربية وكركوك':         return '/departments/western';
-        case 'شعبة متابعة الفرات الاوسط':    return '/departments/middle-euphrates';
-        case 'شعبة متابعة الجنوبية وواسط':   return '/departments/southern';
-        case 'شعبة متابعة النقل الأهلي':     return '/departments/private-transport';
+        case 'المتابعة المركزية':
+        case 'شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد': return '/departments/central';
+        case 'متابعة الغربية وكركوك':
+        case 'شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى': return '/departments/western';
+        case 'شعبة متابعة الفرات الاوسط':
+        case 'شعبة متابعة فروع الفرات الأوسط': return '/departments/middle-euphrates';
+        case 'شعبة متابعة الجنوبية وواسط':
+        case 'شعبة متابعة المنطقة الجنوبية وفرع واسط': return '/departments/southern';
+        case 'شعبة متابعة النقل الأهلي':
+        case 'شعبة النقل الأهلي':             return '/departments/private-transport';
         case 'شعبة متابعة الحوضيات':         return '/departments/tankers';
-        case 'وحدة تقييم الأداء':            return '/departments/performance';
-        case 'الإدارة والحاسبة':             return '/departments/admin';
+        case 'وحدة تقييم الأداء':
+        case 'وحدة الجودة وتقييم الأداء المؤسسي': return '/departments/performance';
+        case 'الإدارة والحاسبة':
+        case 'شعبة الإدارة والحاسبة':         return '/departments/admin';
         default: return '/';
     }
 };
@@ -78,6 +89,21 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const [cachedName, setCachedName] = useState('');
   const [cachedPhoto, setCachedPhoto] = useState('');
   const [theme, setTheme] = useState('dark');
+  const [showHelpModal, setShowHelpModal] = useState(false);
+  const [helpInitialSection, setHelpInitialSection] = useState<string>('mail');
+
+  useEffect(() => {
+    const handleOpenHelp = (e: any) => {
+      if (e.detail?.section) {
+        setHelpInitialSection(e.detail.section);
+      } else {
+        setHelpInitialSection(detectGuideForPath(pathname, searchParams));
+      }
+      setShowHelpModal(true);
+    };
+    window.addEventListener('open-system-help', handleOpenHelp);
+    return () => window.removeEventListener('open-system-help', handleOpenHelp);
+  }, [pathname, searchParams]);
 
   useEffect(() => {
       const savedTheme = localStorage.getItem('opdc_theme');
@@ -1138,6 +1164,18 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  {theme === 'dark' ? <Sun className="w-4 h-4 sm:w-5 sm:h-5" /> : <Moon className="w-4 h-4 sm:w-5 sm:h-5" />}
               </button>
 
+              {/* زر دليل الاستخدام والمساعدة الإرشادية */}
+              <button 
+                 onClick={() => {
+                    setHelpInitialSection(detectGuideForPath(pathname, searchParams));
+                    setShowHelpModal(true);
+                 }} 
+                 className={`p-2 sm:p-2.5 rounded-full transition-all flex items-center justify-center border shadow-sm bg-gradient-to-r from-indigo-500/10 via-cyan-500/10 to-blue-500/10 border-indigo-400/40 text-indigo-600 hover:text-indigo-500 hover:bg-indigo-50/80 dark:bg-slate-800 dark:border-indigo-500/40 dark:text-cyan-400 dark:hover:bg-slate-700 hover:scale-105`} 
+                 title="دليل الاستخدام والمساعدة الإرشادية الشاملة"
+              >
+                 <HelpCircle className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-600 dark:text-cyan-400" />
+              </button>
+
               {/* الإشعارات: تظهر في الهيدر على الشاشات الكبيرة فقط لأنها موجودة في الشريط السفلي بالموبايل */}
               <button onClick={() => setShowNotifications(true)} className={`hidden lg:flex relative p-2.5 rounded-full transition-all items-center justify-center border shadow-sm bg-white border-slate-200 text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-cyan-400 dark:hover:bg-slate-700`} title="الإشعارات">
                  <Bell className="w-5 h-5" />
@@ -1483,6 +1521,13 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
          )}
 
          {showProfileModal && <AccountSettingsModal user={user} displayFullName={displayFullName} displayPhoto={displayPhoto} onClose={() => setShowProfileModal(false)} theme={theme} />}
+
+         {/* نافذة دليل الاستخدام والمساعدة الإرشادية التفاعلية */}
+         <SystemHelpModal
+            isOpen={showHelpModal}
+            onClose={() => setShowHelpModal(false)}
+            initialSection={helpInitialSection}
+         />
       </AnimatePresence>
 
       <div className={`fixed bottom-3 left-1/2 -translate-x-1/2 text-[10px] font-black pointer-events-none z-[100] tracking-[0.2em] uppercase drop-shadow-md print:hidden text-slate-400/70 dark:text-slate-500/50`}>

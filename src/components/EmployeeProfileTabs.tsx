@@ -7,11 +7,12 @@ import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, where,
 import { updatePassword, updateProfile } from 'firebase/auth';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
-import { BookOpen, ClipboardList, Users, Send, GraduationCap, TrendingUp, Plane, Calendar, Clock, Plus, Trash2, ArrowRight, CheckCircle, Briefcase, X, Lightbulb, Key, UserCircle, UploadCloud, Lock, Check, Award, CheckCircle2, ShieldCheck, Building2 } from 'lucide-react';
+import { BookOpen, ClipboardList, Users, Send, GraduationCap, TrendingUp, Plane, Calendar, Clock, Plus, Trash2, ArrowRight, CheckCircle, Briefcase, X, Lightbulb, Key, UserCircle, UploadCloud, Lock, Check, Award, CheckCircle2, ShieldCheck, Building2, HelpCircle } from 'lucide-react';
 import BasicModal from './BasicModal';
 import HomeCard from './HomeCard';
 import EmployeeForwardedMailTab from './EmployeeForwardedMailTab';
 import { compressAvatarFile } from '@/lib/imageCompression';
+import { openSystemHelp } from '@/lib/systemGuides';
 
 const compressImage = async (file: File): Promise<string> => {
     return compressAvatarFile(file);
@@ -748,21 +749,67 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 </div>
             ) : (
                 <div className="animate-in fade-in slide-in-from-bottom-4 duration-300">
-                    <div className="flex items-center justify-between mb-6 border-b border-slate-200 dark:border-slate-700 pb-4">
+                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-6 border-b border-slate-200 dark:border-slate-700 pb-4">
                         <div className="flex items-center gap-4">
                             <button onClick={handleBackClick} className="p-2 bg-slate-100 dark:bg-slate-800 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors">
                                 <ArrowRight className="w-5 h-5 text-slate-700 dark:text-slate-300" />
                             </button>
-                            <h3 className="text-xl font-black text-slate-800 dark:text-white">
-                                {tabs.find(t => t.id === activeTab)?.title}
-                            </h3>
+                            <div>
+                                <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">
+                                    {tabs.find(t => t.id === activeTab)?.title}
+                                </h3>
+                                <p className="text-xs text-slate-400 font-bold mt-0.5">
+                                    السجلات والبيانات الرسمية المعتمدة
+                                </p>
+                            </div>
                         </div>
-                        {(isAdmin || activeTab === 'suggestions') && (
-                            <button onClick={() => setShowAddModal(true)} className={`px-4 py-2 ${activeTab === 'suggestions' ? 'bg-yellow-600 hover:bg-yellow-500 shadow-yellow-500/30' : 'bg-indigo-600 hover:bg-indigo-500 shadow-indigo-500/30'} text-white rounded-xl font-bold flex items-center gap-2 transition-colors shadow-lg`}>
-                                <Plus className="w-4 h-4" /> {activeTab === 'suggestions' ? 'تقديم مقترح جديد' : 'إضافة جديد'}
+                        <div className="flex items-center gap-2 flex-wrap">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (activeTab === 'bonuses_title') openSystemHelp('bonuses');
+                                    else if (['attendance', 'leaves', 'time_offs', 'missions', 'overtime', 'absences', 'sick_leaves'].includes(activeTab)) openSystemHelp('fingerprint');
+                                    else openSystemHelp('profile');
+                                }}
+                                className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors"
+                            >
+                                <HelpCircle className="w-4 h-4 text-cyan-500" />
+                                <span>دليل التعليمات والمساعدة</span>
                             </button>
-                        )}
+                            {(isAdmin || activeTab === 'suggestions') && (
+                                <button onClick={() => setShowAddModal(true)} className={`px-4 py-2 ${activeTab === 'suggestions' ? 'bg-yellow-600 hover:bg-yellow-500 shadow-yellow-500/30' : 'bg-indigo-600 hover:bg-indigo-500 shadow-indigo-500/30'} text-white rounded-xl font-bold flex items-center gap-2 transition-colors shadow-lg`}>
+                                    <Plus className="w-4 h-4" /> {activeTab === 'suggestions' ? 'تقديم مقترح جديد' : 'إضافة جديد'}
+                                </button>
+                            )}
+                        </div>
                     </div>
+
+                    {/* بطاقة توضيحية استرشادية خاصة بتبويب العلاوات والترفيعات */}
+                    {activeTab === 'bonuses_title' && (
+                        <div className="mb-6 p-5 sm:p-6 rounded-2xl bg-gradient-to-r from-pink-500/10 via-purple-500/10 to-indigo-500/10 border border-pink-500/20 text-slate-800 dark:text-slate-200 shadow-sm">
+                            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                                <div className="space-y-1.5">
+                                    <div className="flex items-center gap-2">
+                                        <TrendingUp className="w-5 h-5 text-pink-500" />
+                                        <h4 className="text-base font-black text-slate-900 dark:text-white">
+                                            ضوابط استحقاق العلاوات السنوية والترفيع وتغيير العنوان الوظيفي
+                                        </h4>
+                                    </div>
+                                    <p className="text-xs text-slate-600 dark:text-slate-300 font-bold leading-relaxed">
+                                        وفق أحكام قانون رواتب موظفي الدولة رقم 22 لسنة 2008 وقانون الخدمة المدنية رقم 24 لسنة 1960. يشترط للعلاوة السنوية انقضاء سنة ودرجة تقييم مناسبة وخلو السجل من العقوبات. يُمنح الترفيع بعد قضاء المدة القانونية (4 إلى 5 سنوات حسب الدرجة) مع توافر العنوان الشاغر في الملاك وموافقة لجنة الترفيعات.
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => openSystemHelp('bonuses')}
+                                    className="px-4 py-2.5 bg-pink-600 hover:bg-pink-500 text-white rounded-xl text-xs font-black shrink-0 transition-all shadow-md shadow-pink-600/25 flex items-center gap-1.5"
+                                >
+                                    <BookOpen className="w-4 h-4" />
+                                    <span>شرح الشروط والمدد القانونية</span>
+                                </button>
+                            </div>
+                        </div>
+                    )}
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         {records.length === 0 ? (

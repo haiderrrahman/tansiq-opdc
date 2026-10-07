@@ -848,6 +848,7 @@ function AdminContent() {
                <div className="mb-4 bg-white/80 dark:bg-[#0a0f1c]/80 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 p-4 max-h-48 overflow-y-auto custom-scrollbar">
                    <label className="block text-xs font-bold text-slate-500 mb-3">اختر الشعب والوحدات للتحويل (يمكن اختيار أكثر من واحدة):</label>
                    {[
+                       "مكتب مدير القسم",
                        "الإدارة والحاسبة",
                        "شعبة المتابعة اللوجستية",
                        "شعبة المتابعة المركزية",
