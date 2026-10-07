@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, query, orderBy, limit } from 'firebase/firestore';
 import { 
@@ -56,6 +57,12 @@ export default function DepartmentActivityLogsTab({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [viewMode, setViewMode] = useState<'table' | 'timeline'>('table');
   const [detailModalLog, setDetailModalLog] = useState<ActivityLogItem | null>(null);
+  const [expandedLogId, setExpandedLogId] = useState<string | null>(null);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   // Is this view currently acting as the central Director View?
   const isCentralDirector = isDirectorView || departmentName === 'مكتب مدير القسم';
@@ -646,62 +653,162 @@ export default function DepartmentActivityLogsTab({
                 const dateStr = log.timestamp?.seconds 
                   ? new Date(log.timestamp.seconds * 1000).toLocaleString('ar-IQ', { dateStyle: 'short', timeStyle: 'short' })
                   : (log.createdAt ? new Date(log.createdAt).toLocaleString('ar-IQ', { dateStyle: 'short', timeStyle: 'short' }) : '-');
+                const isExpanded = expandedLogId === log.id;
 
                 return (
-                  <tr key={log.id} className="hover:bg-indigo-50/30 dark:hover:bg-indigo-950/20 transition-colors">
-                    <td className="p-4 text-center text-slate-400 font-mono text-xs">{idx + 1}</td>
-                    
-                    <td className="p-4 whitespace-nowrap">
-                      <div className="flex items-center gap-1.5 font-mono text-xs text-slate-500 dark:text-slate-400">
-                        <Clock className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
-                        <span>{dateStr}</span>
-                      </div>
-                    </td>
-
-                    <td className="p-4">
-                      <div>
-                        <div className="font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-                          <User className="w-3.5 h-3.5 text-indigo-500" />
-                          <span>{log.userName}</span>
+                  <React.Fragment key={log.id}>
+                    <tr 
+                      className={`hover:bg-indigo-50/40 dark:hover:bg-indigo-950/30 transition-colors cursor-pointer ${
+                        isExpanded ? 'bg-indigo-50/70 dark:bg-indigo-950/40 border-r-4 border-indigo-500' : ''
+                      }`}
+                      onClick={() => setExpandedLogId(prev => prev === log.id ? null : log.id)}
+                    >
+                      <td className="p-4 text-center text-slate-400 font-mono text-xs">{idx + 1}</td>
+                      
+                      <td className="p-4 whitespace-nowrap">
+                        <div className="flex items-center gap-1.5 font-mono text-xs text-slate-500 dark:text-slate-400">
+                          <Clock className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+                          <span>{dateStr}</span>
                         </div>
-                        <div className="text-[10px] text-slate-400 font-bold mt-0.5">
-                          {log.jobTitle || log.role || 'موظف'}
-                        </div>
-                      </div>
-                    </td>
+                      </td>
 
-                    {isCentralDirector && (
                       <td className="p-4">
-                        <span className="px-2 py-0.5 rounded-lg text-xs font-black bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                          {log.department || 'عام'}
+                        <div>
+                          <div className="font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+                            <User className="w-3.5 h-3.5 text-indigo-500" />
+                            <span>{log.userName}</span>
+                          </div>
+                          <div className="text-[10px] text-slate-400 font-bold mt-0.5">
+                            {log.jobTitle || log.role || 'موظف'}
+                          </div>
+                        </div>
+                      </td>
+
+                      {isCentralDirector && (
+                        <td className="p-4">
+                          <span className="px-2 py-0.5 rounded-lg text-xs font-black bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                            {log.department || 'عام'}
+                          </span>
+                        </td>
+                      )}
+
+                      <td className="p-4 whitespace-nowrap">
+                        <span className={`px-2.5 py-1 rounded-xl text-xs font-black border flex items-center gap-1.5 w-max ${getActionBadgeColor(log.action || log.activity)}`}>
+                          {getActionIcon(log.action || log.activity)}
+                          <span>{log.action || log.activity || 'إجراء'}</span>
                         </span>
                       </td>
+
+                      <td className="p-4 max-w-[340px]">
+                        <p className={`text-xs font-bold text-slate-800 dark:text-slate-200 leading-relaxed ${isExpanded ? '' : 'line-clamp-2'}`} title={log.details}>
+                          {log.details || '-'}
+                        </p>
+                      </td>
+
+                      <td className="p-4 text-center">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setExpandedLogId(prev => prev === log.id ? null : log.id);
+                          }}
+                          className={`p-2 rounded-xl transition-all ${
+                            isExpanded 
+                              ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30' 
+                              : 'bg-slate-100 dark:bg-slate-800 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 text-slate-600 dark:text-slate-300 hover:text-indigo-600'
+                          }`}
+                          title="عرض كامل تفاصيل الإجراء بجانب السطر"
+                        >
+                          <Eye className="w-4 h-4" />
+                        </button>
+                      </td>
+                    </tr>
+
+                    {/* عرض التفاصيل الكاملة مباشرة بجانب السطر دون أي تحريك للشريط */}
+                    {isExpanded && (
+                      <tr className="bg-gradient-to-r from-indigo-50/80 via-slate-50 to-indigo-50/80 dark:from-slate-900 dark:via-slate-850 dark:to-slate-900 border-y-2 border-indigo-500/30 animate-in fade-in slide-in-from-top-1 duration-200">
+                        <td colSpan={isCentralDirector ? 7 : 6} className="p-4 sm:p-6">
+                          <div className="bg-white dark:bg-[#0c1222] rounded-2xl p-5 border border-indigo-200 dark:border-indigo-900/60 shadow-xl space-y-4 text-right" dir="rtl">
+                            
+                            <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3 border-slate-100 dark:border-slate-800">
+                              <div className="flex items-center gap-3">
+                                <div className="p-2.5 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+                                  <Activity className="w-5 h-5" />
+                                </div>
+                                <div>
+                                  <h4 className="text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+                                    تفاصيل حركة: <span className="text-indigo-600 dark:text-indigo-400">{log.userName}</span>
+                                  </h4>
+                                  <p className="text-xs text-slate-500 font-bold mt-0.5">
+                                    {log.department || 'عام'} • {log.jobTitle || log.role || 'موظف'}
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-2">
+                                <span className={`px-3 py-1 rounded-xl text-xs font-black border ${getActionBadgeColor(log.action || log.activity)}`}>
+                                  {log.action || log.activity}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setDetailModalLog(log);
+                                  }}
+                                  className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold transition-colors flex items-center gap-1.5"
+                                  title="فتح في نافذة كاملة"
+                                >
+                                  <span>نافذة مستقلة</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setExpandedLogId(null);
+                                  }}
+                                  className="p-1.5 text-slate-400 hover:text-rose-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors text-xs font-bold"
+                                  title="إغلاق التفاصيل"
+                                >
+                                  <X className="w-5 h-5" />
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* نص تفاصيل الإجراء بالكامل */}
+                            <div>
+                              <span className="text-xs font-black text-slate-600 dark:text-slate-300 block mb-1.5">نص وتفاصيل الإجراء بالكامل:</span>
+                              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 leading-relaxed select-text whitespace-pre-wrap">
+                                {log.details || 'لا توجد تفاصيل إضافية مسجلة'}
+                              </div>
+                            </div>
+
+                            {/* البيانات الفنية والتوثيق */}
+                            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+                              <div className="p-2.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/60">
+                                <span className="text-slate-400 font-bold block text-[10px]">التاريخ والوقت</span>
+                                <span className="font-mono font-bold text-slate-700 dark:text-slate-200 text-xs">{dateStr}</span>
+                              </div>
+                              <div className="p-2.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/60">
+                                <span className="text-slate-400 font-bold block text-[10px]">المستخدم (UID)</span>
+                                <span className="font-mono text-[11px] text-slate-600 dark:text-slate-400 truncate block">{log.uid || log.userId || '-'}</span>
+                              </div>
+                              <div className="p-2.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/60">
+                                <span className="text-slate-400 font-bold block text-[10px]">معرف الحركة (Doc ID)</span>
+                                <span className="font-mono text-[11px] text-slate-600 dark:text-slate-400 truncate block">{log.id}</span>
+                              </div>
+                              <div className="p-2.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/60">
+                                <span className="text-slate-400 font-bold block text-[10px]">مرجع المعاملة</span>
+                                <span className="font-mono text-[11px] text-slate-600 dark:text-slate-400 truncate block">
+                                  {log.outgoingNumber ? `صادر: ${log.outgoingNumber}` : (log.mailId ? `بريد: ${log.mailId}` : 'عام')}
+                                </span>
+                              </div>
+                            </div>
+
+                          </div>
+                        </td>
+                      </tr>
                     )}
-
-                    <td className="p-4 whitespace-nowrap">
-                      <span className={`px-2.5 py-1 rounded-xl text-xs font-black border flex items-center gap-1.5 w-max ${getActionBadgeColor(log.action || log.activity)}`}>
-                        {getActionIcon(log.action || log.activity)}
-                        <span>{log.action || log.activity || 'إجراء'}</span>
-                      </span>
-                    </td>
-
-                    <td className="p-4 max-w-[340px]">
-                      <p className="text-xs font-bold text-slate-800 dark:text-slate-200 line-clamp-2 leading-relaxed" title={log.details}>
-                        {log.details || '-'}
-                      </p>
-                    </td>
-
-                    <td className="p-4 text-center">
-                      <button
-                        type="button"
-                        onClick={() => setDetailModalLog(log)}
-                        className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 text-slate-600 dark:text-slate-300 hover:text-indigo-600 transition-colors"
-                        title="عرض كامل تفاصيل الإجراء"
-                      >
-                        <Eye className="w-4 h-4" />
-                      </button>
-                    </td>
-                  </tr>
+                  </React.Fragment>
                 );
               })}
             </tbody>
@@ -764,90 +871,92 @@ export default function DepartmentActivityLogsTab({
         </div>
       )}
 
-      {/* ── Log Details Modal ── */}
-      <AnimatePresence>
-        {detailModalLog && (
-          <div className="fixed inset-0 z-[400] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95 font-sans" dir="rtl">
-            <div className="bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_20px_60px_rgb(0,0,0,0.6)] w-full max-w-lg overflow-hidden border border-slate-300/60 dark:border-slate-700">
-              
-              {/* Header */}
-              <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40">
-                <h3 className="text-lg font-black text-slate-800 dark:text-white flex items-center gap-2">
-                  <Activity className="w-5 h-5 text-indigo-500" />
-                  <span>تفاصيل حركة الموظف</span>
-                </h3>
+      {/* ── Log Details Modal (Portaled directly to document.body to avoid parent CSS containing block issue) ── */}
+      {mounted && typeof document !== 'undefined' && detailModalLog && createPortal(
+        <div 
+          className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in" 
+          dir="rtl"
+          onClick={() => setDetailModalLog(null)}
+        >
+          <div 
+            className="bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_20px_60px_rgb(0,0,0,0.6)] w-full max-w-lg overflow-hidden border border-slate-300/60 dark:border-slate-700 animate-in zoom-in-95 duration-200"
+            onClick={e => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40">
+              <h3 className="text-lg font-black text-slate-800 dark:text-white flex items-center gap-2">
+                <Activity className="w-5 h-5 text-indigo-500" />
+                <span>تفاصيل حركة الموظف</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setDetailModalLog(null)}
+                className="p-2 text-slate-500 hover:text-rose-500 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-xl transition-all"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="p-6 space-y-4 text-xs sm:text-sm">
+              <div className="bg-white/80 dark:bg-slate-800/80 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-3">
+                <div className="flex justify-between items-center">
+                  <span className="text-slate-500 dark:text-slate-400 font-bold">الموظف / المسؤول:</span>
+                  <span className="font-black text-slate-900 dark:text-white">{detailModalLog.userName}</span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-slate-500 dark:text-slate-400 font-bold">الشعبة / القسم:</span>
+                  <span className="font-black text-slate-900 dark:text-white">{detailModalLog.department || 'عام'}</span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-slate-500 dark:text-slate-400 font-bold">الوظيفة / الصفة:</span>
+                  <span className="font-black text-slate-900 dark:text-white">{detailModalLog.jobTitle || detailModalLog.role || 'موظف'}</span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-slate-500 dark:text-slate-400 font-bold">نوع العملية:</span>
+                  <span className={`px-2.5 py-0.5 rounded-lg text-xs font-black border ${getActionBadgeColor(detailModalLog.action || detailModalLog.activity)}`}>
+                    {detailModalLog.action || detailModalLog.activity}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-slate-500 dark:text-slate-400 font-bold">التاريخ والتوقيت:</span>
+                  <span className="font-mono text-xs text-slate-700 dark:text-slate-300">
+                    {detailModalLog.timestamp?.seconds 
+                      ? new Date(detailModalLog.timestamp.seconds * 1000).toLocaleString('ar-IQ') 
+                      : (detailModalLog.createdAt ? new Date(detailModalLog.createdAt).toLocaleString('ar-IQ') : '-')}
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-black text-slate-600 dark:text-slate-300 mb-1.5">تفاصيل الإجراء:</label>
+                <div className="p-3.5 bg-slate-100 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-xs leading-relaxed font-bold select-text">
+                  {detailModalLog.details || 'لا توجد تفاصيل نصية مسجلة'}
+                </div>
+              </div>
+
+              {/* Technical Meta */}
+              <div className="p-3 bg-slate-100/60 dark:bg-slate-800/30 rounded-xl border border-slate-200/50 dark:border-slate-700/50 font-mono text-[10px] text-slate-400 space-y-1">
+                <div>معرف المستخدم (UID): {detailModalLog.uid || detailModalLog.userId || 'غير متوفر'}</div>
+                <div>معرف السجل (Doc ID): {detailModalLog.id}</div>
+                {detailModalLog.mailId && <div>مرجع البريد: {detailModalLog.mailId}</div>}
+                {detailModalLog.outgoingNumber && <div>رقم الصادر: {detailModalLog.outgoingNumber}</div>}
+              </div>
+
+              <div className="flex justify-end pt-2">
                 <button
                   type="button"
                   onClick={() => setDetailModalLog(null)}
-                  className="p-2 text-slate-500 hover:text-rose-500 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-xl transition-all"
+                  className="px-5 py-2.5 bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-white rounded-xl font-black text-xs transition-colors"
                 >
-                  <X className="w-5 h-5" />
+                  إغلاق
                 </button>
               </div>
-
-              {/* Body */}
-              <div className="p-6 space-y-4 text-xs sm:text-sm">
-                
-                <div className="bg-white/80 dark:bg-slate-800/80 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-3">
-                  <div className="flex justify-between items-center">
-                    <span className="text-slate-500 dark:text-slate-400 font-bold">الموظف / المسؤول:</span>
-                    <span className="font-black text-slate-900 dark:text-white">{detailModalLog.userName}</span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-slate-500 dark:text-slate-400 font-bold">الشعبة / القسم:</span>
-                    <span className="font-black text-slate-900 dark:text-white">{detailModalLog.department || 'عام'}</span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-slate-500 dark:text-slate-400 font-bold">الوظيفة / الصفة:</span>
-                    <span className="font-black text-slate-900 dark:text-white">{detailModalLog.jobTitle || detailModalLog.role || 'موظف'}</span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-slate-500 dark:text-slate-400 font-bold">نوع العملية:</span>
-                    <span className={`px-2.5 py-0.5 rounded-lg text-xs font-black border ${getActionBadgeColor(detailModalLog.action || detailModalLog.activity)}`}>
-                      {detailModalLog.action || detailModalLog.activity}
-                    </span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-slate-500 dark:text-slate-400 font-bold">التاريخ والتوقيت:</span>
-                    <span className="font-mono text-xs text-slate-700 dark:text-slate-300">
-                      {detailModalLog.timestamp?.seconds 
-                        ? new Date(detailModalLog.timestamp.seconds * 1000).toLocaleString('ar-IQ') 
-                        : (detailModalLog.createdAt ? new Date(detailModalLog.createdAt).toLocaleString('ar-IQ') : '-')}
-                    </span>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-black text-slate-600 dark:text-slate-300 mb-1.5">تفاصيل الإجراء:</label>
-                  <div className="p-3.5 bg-slate-100 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-xs leading-relaxed font-bold">
-                    {detailModalLog.details || 'لا توجد تفاصيل نصية مسجلة'}
-                  </div>
-                </div>
-
-                {/* Technical Meta */}
-                <div className="p-3 bg-slate-100/60 dark:bg-slate-800/30 rounded-xl border border-slate-200/50 dark:border-slate-700/50 font-mono text-[10px] text-slate-400 space-y-1">
-                  <div>معرف المستخدم (UID): {detailModalLog.uid || detailModalLog.userId || 'غير متوفر'}</div>
-                  <div>معرف السجل (Doc ID): {detailModalLog.id}</div>
-                  {detailModalLog.mailId && <div>مرجع البريد: {detailModalLog.mailId}</div>}
-                  {detailModalLog.outgoingNumber && <div>رقم الصادر: {detailModalLog.outgoingNumber}</div>}
-                </div>
-
-                <div className="flex justify-end pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setDetailModalLog(null)}
-                    className="px-5 py-2.5 bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-white rounded-xl font-black text-xs transition-colors"
-                  >
-                    إغلاق
-                  </button>
-                </div>
-
-              </div>
-
             </div>
           </div>
-        )}
-      </AnimatePresence>
+        </div>,
+        document.body
+      )}
 
     </div>
   );

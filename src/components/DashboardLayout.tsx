@@ -859,6 +859,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     {/* بريد وتهميش مدير القسم */}
                     {canView('manager_mail') && <NavItem theme={theme} href="/departments/department-followup?tab=manager_mail" icon={<Mail className="w-5 h-5 text-rose-400"/>} label="بريد وتهميش المدير" active={currentTab === 'manager_mail'} />}
 
+                    {/* البريد الصادر وتوقيع مدير القسم */}
+                    {canView('manager_mail') && <NavItem theme={theme} href="/departments/department-followup?tab=manager_outgoing" icon={<FileSignature className="w-5 h-5 text-cyan-400"/>} label="البريد الصادر وتوقيع المدير" active={currentTab === 'manager_outgoing'} />}
+
                     {/* متابعة إنجاز البريد المركزي */}
                     {canView('mail_tracking') && <NavItem theme={theme} href="/departments/department-followup?tab=mail_tracking" icon={<Clock className="w-5 h-5 text-indigo-400"/>} label="متابعة إنجاز البريد" active={currentTab === 'mail_tracking'} />}
 

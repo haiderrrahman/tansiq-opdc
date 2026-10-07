@@ -8,11 +8,12 @@ import Link from 'next/link';
 import { 
   Globe, Clock, LayoutDashboard, Mail, Briefcase, 
   Archive, Send, Award, PenTool, Radio, ShieldCheck, 
-  Sparkles, CheckCircle, ArrowLeft, ArrowRight, UserCheck, Lightbulb, Activity
+  Sparkles, CheckCircle, ArrowLeft, ArrowRight, UserCheck, Lightbulb, Activity, FileSignature
 } from 'lucide-react';
 import MailTrackingTab from '../admin/components/MailTrackingTab';
 import BranchMailbox from '@/components/BranchMailbox';
 import BranchMailSystem from '@/components/BranchMailSystem';
+import ManagerOutgoingMailTab from '@/components/ManagerOutgoingMailTab';
 import DivisionHeadsEvaluationTab from '@/components/DivisionHeadsEvaluationTab';
 import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
 import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
@@ -60,9 +61,13 @@ function DepartmentFollowupContent() {
   const perms = profile?.permissions || {};
   const canView = (key: string) => isLeadership || perms[key] === 'view' || perms[key] === 'edit';
 
+  const outgoingAwaitingSignCount = mail.filter(m => 
+    m.type === 'صادر' && (!m.managerSignature && (m.stage === 'awaiting_manager_signature' || m.status === 'بانتظار توقيع ومصادقة مدير القسم' || m.isDraft))
+  ).length;
+
   const isTabUnauthorized = activeTab !== 'home' && (
     (['staff_mail', 'staff_evaluations'].includes(activeTab) && !isSupervisory) ||
-    (!['staff_mail', 'staff_evaluations', 'suggestions', 'operations_log'].includes(activeTab) && !canView(activeTab))
+    (!['staff_mail', 'staff_evaluations', 'suggestions', 'operations_log', 'manager_outgoing'].includes(activeTab) && !canView(activeTab))
   );
 
   if (loading || !user) return (
@@ -114,6 +119,22 @@ function DepartmentFollowupContent() {
                   <Activity className="w-3.5 h-3.5 text-cyan-500" />
                   <span>سجل الحركات والعمليات الشامل</span>
                 </Link>
+                <Link 
+                  href="/departments/department-followup?tab=manager_outgoing" 
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 transition-colors ${
+                    outgoingAwaitingSignCount > 0
+                      ? 'bg-rose-500/15 border-rose-500/30 text-rose-700 dark:text-rose-300'
+                      : 'bg-cyan-500/10 border-cyan-500/20 text-cyan-700 dark:text-cyan-300 hover:bg-cyan-500/20'
+                  }`}
+                >
+                  <FileSignature className="w-3.5 h-3.5 text-cyan-500" />
+                  <span>البريد الصادر والتوقيع</span>
+                  {outgoingAwaitingSignCount > 0 && (
+                    <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-rose-500 text-white font-mono font-black animate-pulse">
+                      {outgoingAwaitingSignCount}
+                    </span>
+                  )}
+                </Link>
               </div>
             </div>
 
@@ -140,6 +161,20 @@ function DepartmentFollowupContent() {
                       bg="bg-rose-500/15"
                       borderC="border-rose-500/40 hover:border-rose-400"
                       btnColor="bg-rose-500 text-white shadow-rose-500/30"
+                    />
+                  )}
+
+                  {/* 2. البريد الصادر وتوقيع مدير القسم */}
+                  {canView('manager_mail') && (
+                    <DirectorCard 
+                      href="/departments/department-followup?tab=manager_outgoing"
+                      icon={<FileSignature className="w-10 h-10 sm:w-12 sm:h-12 text-cyan-400" />}
+                      title="البريد الصادر وتوقيع المدير"
+                      desc="مسودات الكتب الصادرة المرفوعة من كافة الشعب والكوادر، المصادقة والتوقيع الإلكتروني، وإحالتها لوحدة الصادر للخروج من القسم"
+                      btnLabel={outgoingAwaitingSignCount > 0 ? `توقيع الصادر (${outgoingAwaitingSignCount})` : 'البريد الصادر وتوقيع المدير'}
+                      bg="bg-cyan-500/15"
+                      borderC="border-cyan-500/40 hover:border-cyan-400"
+                      btnColor="bg-gradient-to-r from-cyan-600 to-blue-600 text-white shadow-cyan-500/30"
                     />
                   )}
 
@@ -290,6 +325,24 @@ function DepartmentFollowupContent() {
                 </div>
                 <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60">
                    <BranchMailbox departmentName="مكتب مدير القسم" theme={theme} />
+                </div>
+            </div>
+        )}
+
+        {/* 2. البريد الصادر وتوقيع مدير القسم ومتابعة الخروج من القسم */}
+        {activeTab === 'manager_outgoing' && canView('manager_mail') && (
+            <div className="space-y-6 animate-in fade-in duration-300 mt-6">
+                <div className="flex items-center gap-4 mb-6">
+                   <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
+                     <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
+                   </button>
+                   <div>
+                     <h2 className="text-xl font-black text-slate-800 dark:text-white">البريد الصادر وتوقيع مدير القسم</h2>
+                     <p className="text-xs font-bold text-slate-500">متابعة مسودات الكتب الصادرة، التوقيع والمصادقة، والخروج من القسم</p>
+                   </div>
+                </div>
+                <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60">
+                   <ManagerOutgoingMailTab departmentName="مكتب مدير القسم" theme={theme} />
                 </div>
             </div>
         )}
