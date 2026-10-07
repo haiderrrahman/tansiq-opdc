@@ -15,8 +15,19 @@ export async function POST(req: NextRequest) {
     const adminDb = getAdminDb();
     const decoded = await adminAuth.verifyIdToken(token);
     
-    // 1. Role verification with resilience against Firestore quota exhaustion
-    let isAuthorized = decoded.email === 'haider.opdc@gmail.com' || 
+    const body = await req.json().catch(() => ({}));
+    const uid = body.uid || decoded.uid;
+    const newPassword = body.newPassword;
+
+    if (!uid) {
+      return NextResponse.json({ error: 'معرف المستخدم (UID) مطلوب' }, { status: 400 });
+    }
+
+    const isSelfChange = decoded.uid === uid;
+
+    // 1. Authorization: Allow user to change their own password, or admin/manager to change other users' passwords
+    let isAuthorized = isSelfChange || 
+                       decoded.email === 'haider.opdc@gmail.com' || 
                        decoded.email?.startsWith('admin') || 
                        decoded.email?.includes('haider');
 
@@ -24,7 +35,7 @@ export async function POST(req: NextRequest) {
       try {
         const userDoc = await adminDb.collection('users_login').doc(decoded.uid).get();
         const userData = userDoc.data();
-        if (userData?.role === 'admin' || userData?.role === 'department_manager') {
+        if (userData?.role === 'admin' || userData?.role === 'department_manager' || userData?.role === 'director') {
           isAuthorized = true;
         }
       } catch (dbErr: any) {
@@ -37,11 +48,6 @@ export async function POST(req: NextRequest) {
 
     if (!isAuthorized) {
       return NextResponse.json({ error: 'صلاحيات غير كافية: العملية تتطلب صلاحية إدارة النظام' }, { status: 403 });
-    }
-
-    const { uid, newPassword } = await req.json();
-    if (!uid) {
-      return NextResponse.json({ error: 'معرف المستخدم (UID) مطلوب' }, { status: 400 });
     }
 
     const passwordToSet = newPassword ? String(newPassword).trim() : '11112222';

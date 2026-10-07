@@ -57,6 +57,7 @@ export async function POST(req: NextRequest) {
         unit: body.unit || '',
         jobTitle: body.jobTitle || '',
         education: body.education || '',
+        workTraining: body.workTraining || '',
         permissions: body.role === 'admin' ? null : (body.permissions || {}),
         workplace: Array.isArray(body.workplace) ? body.workplace : [body.workplace].filter(Boolean),
         allowedScope: body.role === 'admin' ? ['all'] : (Array.isArray(body.allowedScope) && body.allowedScope.length ? body.allowedScope : []),
@@ -76,8 +77,14 @@ export async function POST(req: NextRequest) {
 
       const username = normalizeUsername(body.username);
       const email = username ? `${username}@opdc.local` : undefined;
-      if (email) {
-        await adminAuth.updateUser(uid, { email, displayName: body.name || username });
+      const authUpdatePayload: any = {};
+      if (email) authUpdatePayload.email = email;
+      if (body.name || username) authUpdatePayload.displayName = body.name || username;
+      if (body.password && String(body.password).trim().length >= 8) {
+        authUpdatePayload.password = String(body.password).trim();
+      }
+      if (Object.keys(authUpdatePayload).length > 0) {
+        await adminAuth.updateUser(uid, authUpdatePayload);
       }
 
       await adminDb.collection('users_login').doc(uid).set({
@@ -88,6 +95,7 @@ export async function POST(req: NextRequest) {
         unit: body.unit || '',
         jobTitle: body.jobTitle || '',
         education: body.education || '',
+        workTraining: body.workTraining || '',
         permissions: body.role === 'admin' ? null : (body.permissions || {}),
         workplace: Array.isArray(body.workplace) ? body.workplace : [body.workplace].filter(Boolean),
         allowedScope: body.role === 'admin' ? ['all'] : (Array.isArray(body.allowedScope) && body.allowedScope.length ? body.allowedScope : []),

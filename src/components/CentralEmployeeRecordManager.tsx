@@ -9,6 +9,7 @@ import { BookOpen, ClipboardList, Users, Send, GraduationCap, TrendingUp, Plane,
 import BasicModal from './BasicModal';
 
 const tabsConfig: any = {
+    'work_training': { title: 'دليل وتعليم العمل والمهام', icon: <GraduationCap className="w-6 h-6 text-cyan-400"/>, bg: 'cyan' },
     'instructions_circulars': { title: 'التعليمات والتعاميم المركزية', icon: <BookOpen className="w-6 h-6 text-blue-400"/>, bg: 'blue' },
     'forms': { title: 'ملء المعلومات والاستمارات', icon: <ClipboardList className="w-6 h-6 text-emerald-400"/>, bg: 'emerald' },
     'committees': { title: 'اللجان', icon: <Users className="w-6 h-6 text-amber-400"/>, bg: 'amber' },

@@ -7,7 +7,7 @@ import { Briefcase } from 'lucide-react';
 import EmployeeProfileTabs from '@/components/EmployeeProfileTabs';
 
 function EmployeeProfileContent() {
-    const { user, loading } = useAuth() as any;
+    const { user, profile, loading } = useAuth() as any;
     const router = useRouter();
 
     React.useEffect(() => {
@@ -19,6 +19,8 @@ function EmployeeProfileContent() {
             <div className="w-10 h-10 rounded-full border-4 border-indigo-500 border-t-transparent animate-spin" />
         </div>
     );
+
+    const isAdmin = profile?.role === 'admin' || user?.role === 'admin';
 
     return (
         <DashboardLayout>
@@ -34,7 +36,7 @@ function EmployeeProfileContent() {
                 </div>
 
                 <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60">
-                    <EmployeeProfileTabs employeeId={user.uid} isAdmin={false} />
+                    <EmployeeProfileTabs employeeId={user.uid} isAdmin={isAdmin} />
                 </div>
             </div>
         </DashboardLayout>

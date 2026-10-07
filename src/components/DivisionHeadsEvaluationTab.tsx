@@ -25,14 +25,14 @@ export const EVALUATEES_LIST: Evaluatee[] = [
         id: 'mohammed_mohsin',
         name: 'محمد محسن هاشم',
         position: 'وكيل مدير قسم أول / مسؤول شعبة الفرات الأوسط',
-        department: 'أقسام المتابعة (الفرات الأوسط)',
+        department: 'شعبة متابعة فروع الفرات الأوسط',
         type: 'deputy'
     },
     {
         id: 'hazim_aamir',
         name: 'حازم عامر جعفر',
         position: 'وكيل مدير قسم ثاني / مسؤول شعبة المتابعة المركزية',
-        department: 'أقسام المتابعة (المركزية)',
+        department: 'شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد',
         type: 'deputy'
     },
     {
@@ -60,28 +60,28 @@ export const EVALUATEES_LIST: Evaluatee[] = [
         id: 'haider_rahman',
         name: 'حيدر رحمن خليف',
         position: 'مسؤول شعبة المتابعة اللوجستية',
-        department: 'الشعبة اللوجستية',
+        department: 'شعبة المتابعة اللوجستية',
         type: 'division_head'
     },
     {
         id: 'mohammed_ridha',
         name: 'محمد رضى فاضل',
         position: 'مسؤول شعبة متابعة المنطقة الجنوبية وفرع واسط',
-        department: 'أقسام المتابعة (الجنوبية وواسط)',
+        department: 'شعبة متابعة المنطقة الجنوبية وفرع واسط',
         type: 'division_head'
     },
     {
         id: 'ali_jabbar',
         name: 'علي جبار سلمان',
         position: 'مسؤول شعبة متابعة المنطقة الغربية وفرع كركوك وديالى',
-        department: 'أقسام المتابعة (الغربية)',
+        department: 'شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى',
         type: 'division_head'
     },
     {
         id: 'mohammed_khalid',
         name: 'محمد خالد هلال',
         position: 'مسؤول وحدة الجودة وتقييم الأداء المؤسسي',
-        department: 'وحدة تقييم الأداء',
+        department: 'وحدة الجودة وتقييم الأداء المؤسسي',
         type: 'unit_head'
     }
 ];

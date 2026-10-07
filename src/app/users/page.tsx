@@ -8,13 +8,13 @@ import { db, auth } from '@/lib/firebase';
 import { collection, onSnapshot, doc, updateDoc, setDoc, deleteDoc, serverTimestamp, query, orderBy, limit } from 'firebase/firestore';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { Briefcase, Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, FileSpreadsheet, ClipboardCheck, CheckCircle, Plane, Calendar, Clock, Table2, Network, Award, GraduationCap, TrendingUp, Globe } from 'lucide-react';
+import { normalizeDepartmentName } from '@/lib/departments';
 
 const PERMISSION_GROUPS = [
   {
     title: 'شعبة الإدارة والحاسبة',
     permissions: [
       { key: 'admin_and_it', label: 'الرئيسية (الإدارة والحاسبة)', shortLabel: 'الرئيسية', indent: 0, icon: <Home className="w-4 h-4" /> },
-      { key: 'admin_services', label: 'ملف الموظف', shortLabel: 'ملف الموظف', indent: 1, icon: <Briefcase className="w-4 h-4" /> },
       { key: 'admin_stationery', label: 'احتياجات الشعبة (الإدارة)', shortLabel: 'احتياجات الشعبة', indent: 1, icon: <PenTool className="w-4 h-4" /> },
       { key: 'admin_archive', label: 'البريد الوارد والصادر (الإدارة)', shortLabel: 'البريد الوارد والصادر', indent: 1, icon: <Archive className="w-4 h-4" /> },
       { key: 'u_fingerprint', label: 'وحدة البصمة', shortLabel: 'وحدة البصمة', indent: 1, icon: <Fingerprint className="w-4 h-4" /> },
@@ -31,12 +31,10 @@ const PERMISSION_GROUPS = [
       { key: 'u_outgoing', label: 'وحدة الصادر', shortLabel: 'وحدة الصادر', indent: 1, icon: <Send className="w-4 h-4" /> },
       { key: 'u_archive', label: 'وحدة الأرشفة', shortLabel: 'وحدة الأرشفة', indent: 1, icon: <Archive className="w-4 h-4" /> },
       { key: 'u_papers', label: 'وحدة الإبراق والأوراق الرسمية', shortLabel: 'وحدة الإبراق', indent: 1, icon: <Radio className="w-4 h-4" /> },
-      { key: 'admin_instructions', label: 'التعليمات والتعاميم المركزية', shortLabel: 'التعليمات والتعاميم', indent: 1, icon: <BookOpen className="w-4 h-4" /> },
-      { key: 'admin_forms', label: 'ملء المعلومات والاستمارات', shortLabel: 'ملء المعلومات', indent: 1, icon: <ClipboardList className="w-4 h-4" /> },
     ]
   },
   {
-    title: 'الشعبة اللوجستية',
+    title: 'شعبة المتابعة اللوجستية',
     permissions: [
       { key: 'logistics_follow_up', label: 'الرئيسية (الشعبة اللوجستية)', shortLabel: 'الرئيسية للشعبة', indent: 0, icon: <Home className="w-4 h-4" /> },
       { key: 'logistics_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1, icon: <Mail className="w-4 h-4" /> },
@@ -45,8 +43,6 @@ const PERMISSION_GROUPS = [
       { key: 'committees', label: 'وحدة متابعة اللجان التحقيقية', shortLabel: 'اللجان التحقيقية', indent: 1, icon: <ShieldCheck className="w-4 h-4" /> },
       { key: 'electronic_systems', label: 'وحدة المتابعة التقنية للأنظمة', shortLabel: 'المتابعة التقنية', indent: 1, icon: <Cpu className="w-4 h-4" /> },
       { key: 'correspondence', label: 'وحدة متابعة اجابات المراسلات', shortLabel: 'اجابات المراسلات', indent: 1, icon: <MessageSquare className="w-4 h-4" /> },
-      { key: 'logistics_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 2, icon: <BookOpen className="w-4 h-4" /> },
-      { key: 'logistics_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 2, icon: <ClipboardList className="w-4 h-4" /> },
       { key: 'logistics_stationery', label: 'احتياجات الشعبة', shortLabel: 'احتياجات الشعبة', indent: 1, icon: <PenTool className="w-4 h-4" /> },
       { key: 'minister', label: 'تقارير السيد الوزير', shortLabel: 'تقارير الوزير', indent: 2, icon: <FileText className="w-4 h-4" /> },
       { key: 'deputy', label: 'تقارير السيد الوكيل', shortLabel: 'تقارير الوكيل', indent: 2, icon: <FileText className="w-4 h-4" /> },
@@ -54,7 +50,7 @@ const PERMISSION_GROUPS = [
     ]
   },
   {
-    title: 'أقسام المتابعة (الجنوبية وواسط)',
+    title: 'شعبة متابعة المنطقة الجنوبية وفرع واسط',
     permissions: [
       { key: 'southern_follow_up', label: 'الرئيسية (الجنوبية)', shortLabel: 'الرئيسية للشعبة', indent: 0, icon: <Home className="w-4 h-4" /> },
       { key: 'southern_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1, icon: <Mail className="w-4 h-4" /> },
@@ -67,13 +63,11 @@ const PERMISSION_GROUPS = [
       { key: 'southern_products', label: 'حركة المنتجات', shortLabel: 'حركة المنتجات', indent: 2, icon: <Droplet className="w-4 h-4" /> },
       { key: 'southern_factories', label: 'المعامل ودوائر الدولة', shortLabel: 'المعامل ودوائر الدولة', indent: 2, icon: <Factory className="w-4 h-4" /> },
       { key: 'southern_stations', label: 'المحطات والمولدات', shortLabel: 'المحطات والمولدات', indent: 2, icon: <Zap className="w-4 h-4" /> },
-      { key: 'southern_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 2, icon: <BookOpen className="w-4 h-4" /> },
-      { key: 'southern_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 2, icon: <ClipboardList className="w-4 h-4" /> },
       { key: 'southern_stationery', label: 'احتياجات الشعبة', shortLabel: 'احتياجات الشعبة', indent: 1, icon: <PenTool className="w-4 h-4" /> },
     ]
   },
   {
-    title: 'أقسام المتابعة (الفرات الأوسط)',
+    title: 'شعبة متابعة فروع الفرات الأوسط',
     permissions: [
       { key: 'middle_euphrates_follow_up', label: 'الرئيسية (الفرات الأوسط)', shortLabel: 'الرئيسية للشعبة', indent: 0, icon: <Home className="w-4 h-4" /> },
       { key: 'middle_euphrates_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1, icon: <Mail className="w-4 h-4" /> },
@@ -86,13 +80,11 @@ const PERMISSION_GROUPS = [
       { key: 'middle_euphrates_products', label: 'حركة المنتجات', shortLabel: 'حركة المنتجات', indent: 2, icon: <Droplet className="w-4 h-4" /> },
       { key: 'middle_euphrates_factories', label: 'المعامل ودوائر الدولة', shortLabel: 'المعامل ودوائر الدولة', indent: 2, icon: <Factory className="w-4 h-4" /> },
       { key: 'middle_euphrates_stations', label: 'المحطات والمولدات', shortLabel: 'المحطات والمولدات', indent: 2, icon: <Zap className="w-4 h-4" /> },
-      { key: 'middle_euphrates_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 2, icon: <BookOpen className="w-4 h-4" /> },
-      { key: 'middle_euphrates_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 2, icon: <ClipboardList className="w-4 h-4" /> },
       { key: 'middle_euphrates_stationery', label: 'احتياجات الشعبة', shortLabel: 'احتياجات الشعبة', indent: 1, icon: <PenTool className="w-4 h-4" /> },
     ]
   },
   {
-    title: 'أقسام المتابعة (المركزية)',
+    title: 'شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد',
     permissions: [
       { key: 'central_follow_up', label: 'الرئيسية (المركزية)', shortLabel: 'الرئيسية للشعبة', indent: 0, icon: <Home className="w-4 h-4" /> },
       { key: 'central_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1, icon: <Mail className="w-4 h-4" /> },
@@ -109,13 +101,11 @@ const PERMISSION_GROUPS = [
       { key: 'central_factories', label: 'المعامل ودوائر الدولة', shortLabel: 'المعامل ودوائر الدولة', indent: 2, icon: <Factory className="w-4 h-4" /> },
       { key: 'central_stations', label: 'المحطات والمولدات', shortLabel: 'المحطات والمولدات', indent: 2, icon: <Zap className="w-4 h-4" /> },
       { key: 'admin_inquiries', label: 'متابعة الاستعلامات', shortLabel: 'الاستعلامات', indent: 2, icon: <Search className="w-4 h-4" /> },
-      { key: 'central_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 2, icon: <BookOpen className="w-4 h-4" /> },
-      { key: 'central_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 2, icon: <ClipboardList className="w-4 h-4" /> },
       { key: 'central_stationery', label: 'احتياجات الشعبة', shortLabel: 'احتياجات الشعبة', indent: 1, icon: <PenTool className="w-4 h-4" /> },
     ]
   },
   {
-    title: 'أقسام المتابعة (الغربية)',
+    title: 'شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى',
     permissions: [
       { key: 'western_follow_up', label: 'الرئيسية (الغربية)', shortLabel: 'الرئيسية للشعبة', indent: 0, icon: <Home className="w-4 h-4" /> },
       { key: 'western_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1, icon: <Mail className="w-4 h-4" /> },
@@ -128,8 +118,6 @@ const PERMISSION_GROUPS = [
       { key: 'western_products', label: 'حركة المنتجات', shortLabel: 'حركة المنتجات', indent: 2, icon: <Droplet className="w-4 h-4" /> },
       { key: 'western_factories', label: 'المعامل ودوائر الدولة', shortLabel: 'المعامل ودوائر الدولة', indent: 2, icon: <Factory className="w-4 h-4" /> },
       { key: 'western_stations', label: 'المحطات والمولدات', shortLabel: 'المحطات والمولدات', indent: 2, icon: <Zap className="w-4 h-4" /> },
-      { key: 'western_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 2, icon: <BookOpen className="w-4 h-4" /> },
-      { key: 'western_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 2, icon: <ClipboardList className="w-4 h-4" /> },
       { key: 'western_stationery', label: 'احتياجات الشعبة', shortLabel: 'احتياجات الشعبة', indent: 1, icon: <PenTool className="w-4 h-4" /> },
     ]
   },
@@ -147,13 +135,11 @@ const PERMISSION_GROUPS = [
       { key: 'tankers_system', label: 'نظام متابعة الحوضيات', shortLabel: 'نظام الحوضيات', indent: 1, icon: <Truck className="w-4 h-4" /> },
       { key: 'tankers_chat', label: 'مجموعة المشرفين', shortLabel: 'المشرفين', indent: 1, icon: <MessageSquare className="w-4 h-4" /> },
       { key: 'tankers_corrections', label: 'طلبات تصحيح المواقع', shortLabel: 'طلبات التصحيح', indent: 1, icon: <AlertTriangle className="w-4 h-4" /> },
-      { key: 'tankers_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 2, icon: <BookOpen className="w-4 h-4" /> },
-      { key: 'tankers_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 2, icon: <ClipboardList className="w-4 h-4" /> },
       { key: 'tankers_stationery', label: 'احتياجات الشعبة', shortLabel: 'احتياجات الشعبة', indent: 1, icon: <PenTool className="w-4 h-4" /> },
     ]
   },
   {
-    title: 'شعبة متابعة النقل الأهلي',
+    title: 'شعبة النقل الأهلي',
     permissions: [
       { key: 'private_transport', label: 'الرئيسية للشعبة (النقل الأهلي)', shortLabel: 'الرئيسية للشعبة', indent: 0, icon: <Home className="w-4 h-4" /> },
       
@@ -180,8 +166,6 @@ const PERMISSION_GROUPS = [
       // 5. إدارة وأعمال الشعبة
       { key: 'hdr_division_admin', label: 'إدارة وأعمال الشعبة', shortLabel: 'إدارة وأعمال الشعبة', isHeader: true, indent: 1 },
       { key: 'private_transport_stationery', label: 'احتياجات الشعبة', shortLabel: 'احتياجات الشعبة', indent: 2, icon: <PenTool className="w-4 h-4 text-purple-400" /> },
-      { key: 'private_transport_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 2, icon: <BookOpen className="w-4 h-4 text-blue-400" /> },
-      { key: 'private_transport_forms', label: 'ملء المعلومات والاستمارات', shortLabel: 'ملء المعلومات والاستمارات', indent: 2, icon: <ClipboardList className="w-4 h-4 text-emerald-400" /> },
     ]
   },
   {
@@ -200,8 +184,6 @@ const PERMISSION_GROUPS = [
       { key: 'hdr_perf_admin', label: 'إدارة وأعمال الوحدة', shortLabel: 'إدارة وأعمال الوحدة', isHeader: true, indent: 1 },
       { key: 'performance_archive', label: 'البريد الوارد والصادر والأرشفة', shortLabel: 'البريد الوارد والصادر', indent: 2, icon: <Archive className="w-4 h-4 text-emerald-400" /> },
       { key: 'performance_stationery', label: 'احتياجات الوحدة', shortLabel: 'احتياجات الوحدة', indent: 2, icon: <PenTool className="w-4 h-4 text-purple-400" /> },
-      { key: 'performance_instructions_circulars', label: 'التعليمات والتعاميم', shortLabel: 'التعليمات والتعاميم', indent: 2, icon: <BookOpen className="w-4 h-4 text-blue-400" /> },
-      { key: 'performance_forms', label: 'ملء المعلومات', shortLabel: 'ملء المعلومات', indent: 2, icon: <ClipboardList className="w-4 h-4 text-emerald-400" /> },
     ]
   },
   {
@@ -243,6 +225,7 @@ function UsersContent() {
 
   const [resettingUser, setResettingUser] = useState<string | null>(null);
   const [confirmResetUser, setConfirmResetUser] = useState<any | null>(null);
+  const [resetNewPassword, setResetNewPassword] = useState('11112222');
   const [showModal, setShowModal] = useState(false);
   const [editingUser, setEditingUser] = useState<any>(null);
   const [showPassword, setShowPassword] = useState(false);
@@ -330,11 +313,12 @@ function UsersContent() {
       const username = rawUsername ? rawUsername.toLowerCase().trim() : (editingUser?.username || '');
       const password = fd.get('password') as string;
       const role = fd.get('role') as string;
-      const department = fd.get('department') as string;
+      const department = normalizeDepartmentName(fd.get('department') as string);
       const unit = fd.get('unit') as string;
       const jobTitle = fd.get('jobTitle') as string;
       const education = fd.get('education') as string;
       const isActive = fd.get('isActive') === 'true';
+      const workTraining = (fd.get('workTraining') as string) || '';
 
       // بناء الصلاحيات
       const permissions: Record<string, string> = {};
@@ -354,7 +338,9 @@ function UsersContent() {
           body: JSON.stringify({
             action: 'update',
             uid: editingUser.id,
-            name, username, role, department, unit, jobTitle, education, isActive, permissions
+            name, username, role, department, unit, jobTitle, education, isActive, permissions,
+            workTraining,
+            ...(password && password.length >= 6 ? { password } : {})
           })
         });
         const data = await res.json();
@@ -368,7 +354,8 @@ function UsersContent() {
           headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
           body: JSON.stringify({
             action: 'create',
-            name, username, password, role, department, unit, jobTitle, education, isActive, permissions
+            name, username, password, role, department, unit, jobTitle, education, isActive, permissions,
+            workTraining
           })
         });
         const data = await res.json();
@@ -402,22 +389,23 @@ function UsersContent() {
     catch (e: any) { showToast(e.message || 'خطأ', 'error'); }
   };
 
-  const handleResetPassword = async (targetUser: any) => {
+  const handleResetPassword = async (targetUser: any, newPass?: string) => {
     if (!targetUser) return;
     const userId = targetUser.id || targetUser.uid;
     setResettingUser(userId);
     try {
+      const passwordToSet = newPass && newPass.length >= 6 ? newPass : (resetNewPassword || '11112222');
       const res = await fetch('/api/admin/reset-password', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${await auth.currentUser?.getIdToken()}`
         },
-        body: JSON.stringify({ uid: userId })
+        body: JSON.stringify({ uid: userId, newPassword: passwordToSet })
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'فشلت عملية إعادة التعيين');
-      showToast(data.message || 'تمت إعادة تعيين كلمة المرور بنجاح إلى 11112222', 'success');
+      showToast(data.message || `تمت إعادة تعيين كلمة المرور بنجاح إلى ${passwordToSet}`, 'success');
       setConfirmResetUser(null);
     } catch (e: any) {
       showToast(e.message || 'حدث خطأ أثناء إعادة تعيين كلمة المرور', 'error');
@@ -573,10 +561,10 @@ function UsersContent() {
                           <button onClick={() => { setViewingLogsUser(u); setShowLogsModal(true); }} className="p-2 rounded-lg bg-emerald-100 text-emerald-600 hover:bg-emerald-600 hover:text-white dark:bg-emerald-500/20 dark:text-emerald-400 dark:hover:bg-emerald-600" title="سجل العمليات"><Activity className="w-4 h-4" /></button>
                           <button onClick={() => { setEditingUser(u); setShowModal(true); }} className="p-2 rounded-lg bg-blue-100 text-blue-600 hover:bg-blue-600 hover:text-white dark:bg-blue-500/20 dark:text-blue-400 dark:hover:bg-blue-600" title="تعديل الحساب"><Edit className="w-4 h-4" /></button>
                           <button 
-                            onClick={() => setConfirmResetUser(u)} 
+                            onClick={() => { setConfirmResetUser(u); setResetNewPassword('11112222'); }} 
                             disabled={resettingUser === u.id}
                             className="p-2 rounded-lg bg-orange-100 text-orange-600 hover:bg-orange-600 hover:text-white dark:bg-orange-500/20 dark:text-orange-400 dark:hover:bg-orange-600 transition-colors disabled:opacity-50" 
-                            title="إعادة تعيين كلمة المرور (11112222)">
+                            title="إعادة تعيين كلمة المرور">
                             <Key className="w-4 h-4" />
                           </button>
                         </div>
@@ -619,17 +607,25 @@ function UsersContent() {
                     <label className="block text-xs font-black text-slate-400 mb-1">اسم المستخدم (لاتيني)</label>
                     <input name="username" required defaultValue={editingUser?.username || ''} autoComplete="off" pattern="[a-z0-9_.]+" title="أحرف لاتينية صغيرة وأرقام وشرطة سفلية فقط" className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 font-mono" dir="ltr" />
                   </div>
-                {!editingUser && (
-                  <div className="md:col-span-2">
-                    <label className="block text-xs font-black text-slate-400 mb-1">كلمة المرور (6 أحرف على الأقل)</label>
-                    <div className="relative">
-                      <input name="password" type={showPassword ? 'text' : 'password'} required minLength={6} className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 font-mono" dir="ltr" />
-                      <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">
-                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
-                    </div>
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-black text-slate-400 mb-1">
+                    {editingUser ? 'تغيير كلمة المرور (اتركها فارغة إذا لم ترغب بالتغيير)' : 'كلمة المرور (6 أحرف على الأقل)'}
+                  </label>
+                  <div className="relative">
+                    <input 
+                      name="password" 
+                      type={showPassword ? 'text' : 'password'} 
+                      required={!editingUser} 
+                      minLength={6} 
+                      placeholder={editingUser ? '•••••••• (اترك الحقل فارغاً للإبقاء على الحالية)' : ''} 
+                      className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 font-mono" 
+                      dir="ltr" 
+                    />
+                    <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
                   </div>
-                )}
+                </div>
                 <div>
                   <label className="block text-xs font-black text-slate-400 mb-1">المنصب / الصلاحية</label>
                   <select name="role" required defaultValue={editingUser?.role || 'employee'} className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500">
@@ -638,17 +634,17 @@ function UsersContent() {
                 </div>
                 <div>
                   <label className="block text-xs font-black text-slate-400 mb-1">الشعبة التابع لها</label>
-                  <select name="department" defaultValue={editingUser?.department || ''} className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500">
+                  <select name="department" defaultValue={normalizeDepartmentName(editingUser?.department || '')} className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500">
                     <option value="">بدون شعبة (أو إدارة عليا)</option>
-                    <option value="الإدارة والحاسبة">شعبة الإدارة والحاسبة</option>
-                    <option value="الشعبة اللوجستية">شعبة المتابعة اللوجستية</option>
-                    <option value="أقسام المتابعة (الجنوبية وواسط)">شعبة متابعة المنطقة الجنوبية وفرع واسط</option>
-                    <option value="أقسام المتابعة (الفرات الأوسط)">شعبة متابعة فروع الفرات الأوسط</option>
-                    <option value="أقسام المتابعة (المركزية)">شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد</option>
-                    <option value="أقسام المتابعة (الغربية)">شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى</option>
+                    <option value="شعبة الإدارة والحاسبة">شعبة الإدارة والحاسبة</option>
+                    <option value="شعبة المتابعة اللوجستية">شعبة المتابعة اللوجستية</option>
+                    <option value="شعبة متابعة المنطقة الجنوبية وفرع واسط">شعبة متابعة المنطقة الجنوبية وفرع واسط</option>
+                    <option value="شعبة متابعة فروع الفرات الأوسط">شعبة متابعة فروع الفرات الأوسط</option>
+                    <option value="شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد">شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد</option>
+                    <option value="شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى">شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى</option>
                     <option value="شعبة متابعة الحوضيات">شعبة متابعة الحوضيات</option>
-                    <option value="شعبة متابعة النقل الأهلي">شعبة النقل الأهلي</option>
-                    <option value="وحدة تقييم الأداء">وحدة الجودة وتقييم الأداء المؤسسي</option>
+                    <option value="شعبة النقل الأهلي">شعبة النقل الأهلي</option>
+                    <option value="وحدة الجودة وتقييم الأداء المؤسسي">وحدة الجودة وتقييم الأداء المؤسسي</option>
                   </select>
                 </div>
                 <div>
@@ -669,6 +665,23 @@ function UsersContent() {
                     <option value="true">نشط</option>
                     <option value="false">موقوف</option>
                   </select>
+                </div>
+
+                <div className="md:col-span-2 bg-gradient-to-r from-cyan-500/10 via-blue-500/10 to-indigo-500/10 p-4 rounded-2xl border border-cyan-500/30">
+                  <label className="block text-xs font-black text-cyan-600 dark:text-cyan-400 mb-1 flex items-center gap-2">
+                    <GraduationCap className="w-4 h-4 text-cyan-500" />
+                    <span>خانة تعليم وتوجيهات العمل للموظف (دليل المهام والتدريب الوظيفي)</span>
+                  </label>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-2 font-bold">
+                    اكتب هنا توجيهات وشروحات العمل والخطوات الموجهة لهذا الموظف لتظهر في حسابه وملفه الشخصي في تبويب &quot;دليل وتعليم العمل&quot;.
+                  </p>
+                  <textarea 
+                    name="workTraining" 
+                    defaultValue={editingUser?.workTraining || ''} 
+                    rows={4} 
+                    className="w-full bg-white dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500 font-sans leading-relaxed" 
+                    placeholder="مهام الموظف والتعليمات الإرشادية الخاصة بعمله وتدريبه..."
+                  />
                 </div>
               </div>
 
@@ -832,9 +845,21 @@ function UsersContent() {
             </div>
 
             {/* مربع كلمة المرور الجديدة */}
-            <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400 text-xs sm:text-sm font-black mb-6 flex items-center justify-between">
-              <span>كلمة المرور الافتراضية الجديدة:</span>
-              <span className="font-mono text-base tracking-widest bg-amber-500/20 px-3 py-1 rounded-xl text-amber-500 font-black border border-amber-500/30">11112222</span>
+            <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400 text-xs sm:text-sm font-black mb-6 flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <span>كلمة المرور الجديدة للحساب:</span>
+              </div>
+              <input
+                type="text"
+                value={resetNewPassword}
+                onChange={(e) => setResetNewPassword(e.target.value)}
+                className="w-full font-mono text-center text-base tracking-widest bg-amber-500/20 px-3 py-2 rounded-xl text-amber-600 dark:text-amber-300 font-black border border-amber-500/40 focus:outline-none focus:border-amber-400"
+                dir="ltr"
+                placeholder="11112222"
+              />
+              <span className="text-[10px] text-slate-500 dark:text-slate-400 font-normal">
+                يمكنك تركها 11112222 أو كتابة كلمة مرور مخصصة (6 أحرف على الأقل).
+              </span>
             </div>
 
             <div className="flex gap-3">
@@ -849,7 +874,7 @@ function UsersContent() {
               <button
                 type="button"
                 disabled={resettingUser === confirmResetUser.id}
-                onClick={() => handleResetPassword(confirmResetUser)}
+                onClick={() => handleResetPassword(confirmResetUser, resetNewPassword)}
                 className="flex-1 py-3.5 bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-600 hover:to-orange-600 text-white rounded-2xl font-black text-sm shadow-lg shadow-amber-500/30 transition-all transform hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 flex items-center justify-center gap-2"
               >
                 {resettingUser === confirmResetUser.id ? (

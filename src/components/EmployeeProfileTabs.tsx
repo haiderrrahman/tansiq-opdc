@@ -37,6 +37,41 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
     const [photoPreview, setPhotoPreview] = useState<string | null>(null);
     const [photoLoading, setPhotoLoading] = useState(false);
 
+    // Work training states
+    const [employeeUserData, setEmployeeUserData] = useState<any>(null);
+    const [isEditingWorkTraining, setIsEditingWorkTraining] = useState(false);
+    const [workTrainingDraft, setWorkTrainingDraft] = useState('');
+    const [savingTraining, setSavingTraining] = useState(false);
+
+    useEffect(() => {
+        if (!employeeId) return;
+        const unsub = onSnapshot(doc(db, 'users_login', employeeId), (snap) => {
+            if (snap.exists()) {
+                const data = snap.data();
+                setEmployeeUserData(data);
+                setWorkTrainingDraft(data.workTraining || '');
+            }
+        });
+        return () => unsub();
+    }, [employeeId]);
+
+    const handleSaveWorkTraining = async () => {
+        if (!employeeId) return;
+        setSavingTraining(true);
+        try {
+            await updateDoc(doc(db, 'users_login', employeeId), {
+                workTraining: workTrainingDraft,
+                updatedAt: serverTimestamp()
+            });
+            setIsEditingWorkTraining(false);
+            globalShowAlert('تم حفظ توجيهات ودليل تعليم العمل بنجاح');
+        } catch (err: any) {
+            globalShowAlert('خطأ في حفظ التوجيهات: ' + (err?.message || ''));
+        } finally {
+            setSavingTraining(false);
+        }
+    };
+
     useEffect(() => {
         if (urlTab) {
             setActiveTab(urlTab);
@@ -60,6 +95,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
     };
 
     const tabs = [
+        { id: 'work_training', title: 'دليل وتعليم العمل والمهام', icon: <GraduationCap className="w-8 h-8 text-cyan-400"/>, bg: 'bg-cyan-500/20' },
         { id: 'instructions_circulars', title: 'التعليمات والتعاميم المركزية', icon: <BookOpen className="w-8 h-8 text-blue-400"/>, bg: 'bg-blue-500/20' },
         { id: 'forms', title: 'ملء المعلومات والاستمارات', icon: <ClipboardList className="w-8 h-8 text-emerald-400"/>, bg: 'bg-emerald-500/20' },
         { id: 'committees', title: 'اللجان', icon: <Users className="w-8 h-8 text-amber-400"/>, bg: 'bg-amber-500/20' },
@@ -189,14 +225,24 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         setPasswordLoading(true);
         try {
             if (user) {
-                await updatePassword(user, newPassword);
+                const token = await user.getIdToken();
+                const res = await fetch('/api/admin/reset-password', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify({ uid: user.uid, newPassword })
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'فشلت عملية تحديث كلمة المرور');
                 setNewPassword('');
                 setConfirmPassword('');
                 globalShowAlert('تم تحديث كلمة المرور بنجاح!', 'success');
             }
         } catch (error: any) {
             console.error(error);
-            globalShowAlert('تغيير كلمة المرور يتطلب تسجيل خروج ودخول حديث لأسباب أمنية.', 'error');
+            globalShowAlert(error.message || 'حدث خطأ أثناء تحديث كلمة المرور', 'error');
         }
         setPasswordLoading(false);
     };
@@ -376,6 +422,162 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                 {photoLoading ? 'جاري حفظ الصورة...' : 'حفظ الصورة الجديدة'}
                             </button>
                         )}
+                    </div>
+                </div>
+            ) : activeTab === 'work_training' ? (
+                <div className="animate-in fade-in duration-300 space-y-6">
+                    {/* Header */}
+                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 border-b border-slate-200 dark:border-slate-700 pb-4">
+                        <div className="flex items-center gap-3">
+                            <button onClick={handleBackClick} className="p-2 bg-slate-100 dark:bg-slate-800 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors">
+                                <ArrowRight className="w-5 h-5 text-slate-700 dark:text-slate-300" />
+                            </button>
+                            <div className="w-12 h-12 rounded-2xl bg-cyan-500/20 text-cyan-500 flex items-center justify-center shadow-inner">
+                                <GraduationCap className="w-6 h-6" />
+                            </div>
+                            <div>
+                                <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">
+                                    <span>دليل وتعليم العمل والمهام الوظيفية</span>
+                                </h3>
+                                <p className="text-xs font-bold text-cyan-600 dark:text-cyan-400 mt-0.5">
+                                    شروحات المهام، خطوات العمل، والتوجيهات والتدريب الموجه للموظف
+                                </p>
+                            </div>
+                        </div>
+
+                        {isAdmin && !isEditingWorkTraining && (
+                            <button
+                                onClick={() => setIsEditingWorkTraining(true)}
+                                className="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl font-bold flex items-center gap-2 transition-colors shadow-lg shadow-cyan-600/20 text-xs sm:text-sm"
+                            >
+                                <Plus className="w-4 h-4" />
+                                <span>تعديل التوجيهات والتعليمات</span>
+                            </button>
+                        )}
+                    </div>
+
+                    {/* بطاقة التوجيهات المباشرة للموظف */}
+                    <div className="bg-gradient-to-br from-cyan-500/10 via-blue-500/5 to-slate-50 dark:to-slate-800/60 p-6 sm:p-8 rounded-3xl border border-cyan-500/20 shadow-md">
+                        <div className="flex items-center justify-between gap-4 mb-4">
+                            <div className="flex items-center gap-2">
+                                <span className="w-3 h-3 rounded-full bg-cyan-500 animate-pulse"></span>
+                                <h4 className="text-base font-black text-slate-900 dark:text-white">
+                                    التوجيهات والمهام المعتمدة للموظف: {employeeUserData?.name || profile?.name || 'الموظف'}
+                                </h4>
+                            </div>
+                            {employeeUserData?.department && (
+                                <span className="px-3 py-1 rounded-xl bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 text-xs font-black">
+                                    {employeeUserData.department}
+                                </span>
+                            )}
+                        </div>
+
+                        {isEditingWorkTraining ? (
+                            <div className="space-y-4">
+                                <p className="text-xs text-slate-500 dark:text-slate-400 font-bold">
+                                    اكتب هنا دليل المهام، التعليمات الإرشادية، وضوابط العمل الخاصة بالموظف:
+                                </p>
+                                <textarea
+                                    value={workTrainingDraft}
+                                    onChange={(e) => setWorkTrainingDraft(e.target.value)}
+                                    rows={8}
+                                    className="w-full p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-white font-sans text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500 leading-relaxed"
+                                    placeholder="اكتب هنا التوجيهات، الخطوات اليومية، الواجبات وطرق إنجاز المعاملات..."
+                                />
+                                <div className="flex justify-end gap-3">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setWorkTrainingDraft(employeeUserData?.workTraining || '');
+                                            setIsEditingWorkTraining(false);
+                                        }}
+                                        className="px-5 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs"
+                                    >
+                                        إلغاء
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={savingTraining}
+                                        onClick={handleSaveWorkTraining}
+                                        className="px-6 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-black text-xs shadow-lg shadow-cyan-600/30 disabled:opacity-50 flex items-center gap-2"
+                                    >
+                                        {savingTraining ? 'جاري الحفظ...' : 'حفظ التوجيهات'}
+                                    </button>
+                                </div>
+                            </div>
+                        ) : (
+                            <div>
+                                {employeeUserData?.workTraining ? (
+                                    <div className="bg-white/80 dark:bg-slate-900/80 p-5 rounded-2xl border border-slate-200 dark:border-slate-700/60">
+                                        <p className="text-sm font-medium text-slate-700 dark:text-slate-200 whitespace-pre-wrap leading-relaxed">
+                                            {employeeUserData.workTraining}
+                                        </p>
+                                    </div>
+                                ) : (
+                                    <div className="text-center py-8 bg-white/50 dark:bg-slate-900/40 rounded-2xl border border-dashed border-cyan-500/30">
+                                        <GraduationCap className="w-12 h-12 text-cyan-400 mx-auto mb-2 opacity-50" />
+                                        <p className="text-sm font-bold text-slate-500 dark:text-slate-400">
+                                            لم يتم تدوين توجيهات عمل مخصصة بعد لهذا الموظف.
+                                        </p>
+                                        {isAdmin && (
+                                            <button
+                                                onClick={() => setIsEditingWorkTraining(true)}
+                                                className="mt-3 px-4 py-2 bg-cyan-600 text-white rounded-xl text-xs font-black shadow-md hover:bg-cyan-500 transition-colors"
+                                            >
+                                                إضافة توجيهات وتعليم العمل الآن
+                                            </button>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </div>
+
+                    {/* السجلات الإضافية للدليل والتدريب */}
+                    <div className="space-y-4 pt-2">
+                        <div className="flex items-center justify-between">
+                            <h4 className="text-base font-black text-slate-800 dark:text-white flex items-center gap-2">
+                                <BookOpen className="w-5 h-5 text-cyan-500" />
+                                <span>سجلات وملفات التدريب والمهام</span>
+                            </h4>
+                            {isAdmin && (
+                                <button
+                                    onClick={() => setShowAddModal(true)}
+                                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold flex items-center gap-2 transition-colors shadow-md text-xs"
+                                >
+                                    <Plus className="w-4 h-4" /> إضافة سجل تدريب أو ملف
+                                </button>
+                            )}
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            {records.length === 0 ? (
+                                <div className="col-span-full py-8 text-center text-slate-500 font-bold bg-slate-50 dark:bg-slate-900/50 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700">
+                                    لا توجد سجلات تدريب إضافية مسجلة حالياً.
+                                </div>
+                            ) : (
+                                records.map(record => (
+                                    <div key={record.id} className="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 relative group">
+                                        {isAdmin && (
+                                            <button onClick={() => handleDelete(record.id, record.targetEmployees !== undefined)} className="absolute top-4 left-4 p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg opacity-0 group-hover:opacity-100 transition-all">
+                                                <Trash2 className="w-4 h-4" />
+                                            </button>
+                                        )}
+                                        <h4 className="font-black text-slate-800 dark:text-white mb-2 text-base pr-8 flex items-center gap-2">
+                                            {record.title}
+                                            {record.targetEmployees !== undefined && (
+                                                <span className="bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-400 px-2 py-0.5 rounded text-[10px]">مركزي</span>
+                                            )}
+                                        </h4>
+                                        <p className="text-sm text-slate-600 dark:text-slate-400 whitespace-pre-wrap">{record.details}</p>
+                                        <div className="mt-4 flex items-center justify-between text-xs font-bold text-slate-400 border-t border-slate-100 dark:border-slate-700 pt-3">
+                                            <span>بواسطة: {record.addedBy}</span>
+                                            <span dir="ltr">{record.timestamp ? new Date(record.timestamp.seconds * 1000).toLocaleString('ar-IQ') : ''}</span>
+                                        </div>
+                                    </div>
+                                ))
+                            )}
+                        </div>
                     </div>
                 </div>
             ) : activeTab === 'employee_forwarded_mail' ? (

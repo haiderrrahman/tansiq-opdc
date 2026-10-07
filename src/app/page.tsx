@@ -38,22 +38,27 @@ export default function MainPortal() {
     });
   }, [user, router]);
   const isAdmin = profile?.role === 'admin';
-  const isExecutive = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(profile?.role);
+  const isTopDirectorOrAdmin = ['admin', 'department_manager', 'director'].includes(profile?.role);
   const perms = profile?.permissions || {};
   const userDept = profile?.department || '';
 
-  const canAccessLogistics = isExecutive || userDept === 'شعبة المتابعة اللوجستية' || perms['logistics_follow_up'] === 'view' || perms['logistics_follow_up'] === 'edit' || ['committees', 'generators', 'minister', 'deputy', 'archive', 'electronic_systems', 'correspondence'].some(k => perms[k] === 'view' || perms[k] === 'edit') || Object.keys(perms).some(k => k.startsWith('logistics_'));
-  const canAccessCentral = isExecutive || userDept.includes('المركزية') || perms['central_follow_up'] === 'view' || perms['central_follow_up'] === 'edit' || Object.keys(perms).some(k => k.startsWith('central_') || ['u_tech_hq', 'u_tech_baghdad', 'u_elec_stations', 'u_depots_private_trans', 'u_heavy_trans'].includes(k));
-  const canAccessWestern = isExecutive || userDept.includes('الغربية') || perms['western_follow_up'] === 'view' || perms['western_follow_up'] === 'edit' || Object.keys(perms).some(k => k.startsWith('western_') || ['u_depots_west', 'u_tech_west'].includes(k));
-  const canAccessSouthern = isExecutive || userDept.includes('الجنوبية') || perms['southern_follow_up'] === 'view' || perms['southern_follow_up'] === 'edit' || Object.keys(perms).some(k => k.startsWith('southern_') || ['u_depots_south', 'u_tech_south'].includes(k));
-  const canAccessMiddle = isExecutive || userDept.includes('الفرات') || perms['middle_euphrates_follow_up'] === 'view' || perms['middle_euphrates_follow_up'] === 'edit' || Object.keys(perms).some(k => k.startsWith('middle_euphrates_') || ['u_depots_middle', 'u_tech_middle'].includes(k));
+  const canAccessLogistics = isTopDirectorOrAdmin || userDept.includes('اللوجستية') || perms['logistics_follow_up'] === 'view' || perms['logistics_follow_up'] === 'edit' || ['committees', 'generators', 'minister', 'deputy', 'archive', 'electronic_systems', 'correspondence'].some(k => perms[k] === 'view' || perms[k] === 'edit') || Object.keys(perms).some(k => k.startsWith('logistics_'));
+  const canAccessCentral = isTopDirectorOrAdmin || userDept.includes('المركزية') || profile?.role === 'deputy_manager_2' || perms['central_follow_up'] === 'view' || perms['central_follow_up'] === 'edit' || Object.keys(perms).some(k => k.startsWith('central_') || ['u_tech_hq', 'u_tech_baghdad', 'u_elec_stations', 'u_depots_private_trans', 'u_heavy_trans'].includes(k));
+  const canAccessWestern = isTopDirectorOrAdmin || userDept.includes('الغربية') || perms['western_follow_up'] === 'view' || perms['western_follow_up'] === 'edit' || Object.keys(perms).some(k => k.startsWith('western_') || ['u_depots_west', 'u_tech_west'].includes(k));
+  const canAccessSouthern = isTopDirectorOrAdmin || userDept.includes('الجنوبية') || perms['southern_follow_up'] === 'view' || perms['southern_follow_up'] === 'edit' || Object.keys(perms).some(k => k.startsWith('southern_') || ['u_depots_south', 'u_tech_south'].includes(k));
+  const canAccessMiddle = isTopDirectorOrAdmin || userDept.includes('الفرات') || profile?.role === 'deputy_manager_1' || perms['middle_euphrates_follow_up'] === 'view' || perms['middle_euphrates_follow_up'] === 'edit' || Object.keys(perms).some(k => k.startsWith('middle_euphrates_') || ['u_depots_middle', 'u_tech_middle'].includes(k));
   
-  const canAccessAdmin = isExecutive || userDept.includes('الإدارة') || perms['admin_and_it'] === 'view' || perms['admin_and_it'] === 'edit' || Object.keys(perms).some(k => k.startsWith('admin_') || k.startsWith('u_') || k.startsWith('fp_'));
-  const canAccessTankers = isExecutive || userDept === 'شعبة متابعة الحوضيات' || perms['tankers_follow_up'] === 'view' || perms['tankers_follow_up'] === 'edit' || Object.keys(perms).some(k => k.startsWith('tankers_') || k.startsWith('u_tankers_'));
-  const canAccessPrivateTrans = isExecutive || userDept === 'شعبة متابعة النقل الأهلي' || perms['private_transport'] === 'view' || perms['private_transport'] === 'edit' || Object.keys(perms).some(k => k.startsWith('private_transport_'));
-  const canAccessNational = isExecutive || perms['national_center_reports'] === 'view' || perms['national_center_reports'] === 'edit';
-  const canAccessDepartmentFollowup = isExecutive || userDept.includes('مكتب مدير') || perms['department_followup'] === 'view' || perms['department_followup'] === 'edit' || canAccessNational || perms['manager_mail'] === 'view' || perms['manager_mail'] === 'edit' || perms['mail_tracking'] === 'view' || perms['mail_tracking'] === 'edit' || perms['evaluations'] === 'view' || perms['evaluations'] === 'edit' || perms['stationery'] === 'view' || perms['stationery'] === 'edit';
-  const canAccessPerformance = isExecutive || userDept.includes('تقييم الأداء') || perms['performance_spss'] === 'view' || perms['performance_spss'] === 'edit' || Object.keys(perms).some(k => k.startsWith('performance_'));
+  // شعبة الإدارة والحاسبة: لا تظهر إلا للمنتسبين إليها أو من لديه صلاحية خاصة بها، أو إدارة النظام العليا
+  const adminSpecificKeys = ['admin_and_it', 'u_fingerprint', 'u_incoming', 'u_outgoing', 'u_archive', 'u_papers', 'admin_stationery', 'admin_archive'];
+  const hasAdminPerm = Object.keys(perms).some(k => 
+    (adminSpecificKeys.includes(k) || k.startsWith('fp_')) && (perms[k] === 'view' || perms[k] === 'edit')
+  );
+  const canAccessAdmin = isTopDirectorOrAdmin || userDept.includes('الإدارة') || userDept.includes('الحاسبة') || hasAdminPerm;
+  const canAccessTankers = isTopDirectorOrAdmin || userDept === 'شعبة متابعة الحوضيات' || perms['tankers_follow_up'] === 'view' || perms['tankers_follow_up'] === 'edit' || Object.keys(perms).some(k => k.startsWith('tankers_') || k.startsWith('u_tankers_'));
+  const canAccessPrivateTrans = isTopDirectorOrAdmin || userDept === 'شعبة متابعة النقل الأهلي' || perms['private_transport'] === 'view' || perms['private_transport'] === 'edit' || Object.keys(perms).some(k => k.startsWith('private_transport_'));
+  const canAccessNational = isTopDirectorOrAdmin || perms['national_center_reports'] === 'view' || perms['national_center_reports'] === 'edit';
+  const canAccessDepartmentFollowup = isTopDirectorOrAdmin || userDept.includes('مكتب مدير') || perms['department_followup'] === 'view' || perms['department_followup'] === 'edit' || canAccessNational || perms['manager_mail'] === 'view' || perms['manager_mail'] === 'edit' || perms['mail_tracking'] === 'view' || perms['mail_tracking'] === 'edit' || perms['evaluations'] === 'view' || perms['evaluations'] === 'edit' || perms['stationery'] === 'view' || perms['stationery'] === 'edit';
+  const canAccessPerformance = isTopDirectorOrAdmin || userDept.includes('تقييم الأداء') || perms['performance_spss'] === 'view' || perms['performance_spss'] === 'edit' || Object.keys(perms).some(k => k.startsWith('performance_'));
 
   const divisions = [
     { id: 'department-followup', name: 'مدير القسم', subtitle: 'السيد علي صباح حسن', btnLabel: 'دخول لمدير القسم', icon: <LayoutDashboard className="w-10 h-10 sm:w-16 sm:h-16" />, iconColor: 'text-blue-600 dark:text-blue-400', iconBg: 'bg-blue-500/20', link: '/departments/department-followup', show: canAccessDepartmentFollowup },
