@@ -1,5 +1,5 @@
 # ==============================================================================
-# OPDC Scanner Bridge v1.0.0 - شركة توزيع المنتجات النفطية
+# OPDC Scanner Bridge v1.1.0 - شركة توزيع المنتجات النفطية
 # خادم ربط محلي لسكنر ويندوز عبر بروتوكول WIA (Windows Image Acquisition)
 # لا يتطلب تثبيت بايثون أو أي برامج إضافية - يعمل على ويندوز 10 و 11 تلقائياً
 # ==============================================================================
@@ -12,8 +12,7 @@ Write-Host "       OPDC Scanner Bridge - شركة توزيع المنتجات ا
 Write-Host "       خدمة ربط الماسح الضوئي (Scanner) مع نظام المراسلات   " -ForegroundColor Green
 Write-Host "==========================================================" -ForegroundColor Cyan
 
-Add-Type -AssemblyName System.Drawing
-Add-Type -AssemblyName System.Web
+try { Add-Type -AssemblyName System.Drawing } catch {}
 
 $PORT = 8000
 $PREFIX = "http://127.0.0.1:$PORT/"
@@ -28,19 +27,27 @@ try {
 } catch {
     Write-Host "[!] تعذر فتح المنفذ $PORT. قد تكون الخدمة تعمل بالفعل مسبقاً." -ForegroundColor Red
     Write-Host "الخطأ: $_" -ForegroundColor DarkYellow
-    Read-Host "اضغط Enter للإغلاق..."
+    Start-Sleep -Seconds 3
     exit
 }
 
 function Perform-WiaScan {
     try {
         Write-Host "[*] جاري فتح نافذة السكنر الرسمية لويندوز (WIA)..." -ForegroundColor Yellow
-        $dialog = New-Object -ComObject WIA.CommonDialog
-        
+        try {
+            $dialog = New-Object -ComObject WIA.CommonDialog
+        } catch {
+            Write-Host "[!] جاري محاولة تسجيل مكتبة WIA..." -ForegroundColor DarkYellow
+            Start-Process regsvr32.exe -ArgumentList "/s wiaaut.dll" -Wait -ErrorAction SilentlyContinue
+            $dialog = New-Object -ComObject WIA.CommonDialog
+        }
+
+        # Show standard Windows acquisition dialog
+        # DeviceType=1 (Scanner), Intent=0 (Unspecified), Bias=2 (Minimize size), Format=BMP, AlwaysSelectDevice=$false, UseDevicePage=$true, CancelError=$false
         $image = $dialog.ShowAcquireImage(1, 0, 2, "{B96B3CAE-0728-11D3-9D7B-0000F81EF32E}", $false, $true, $false)
         
         if ($null -eq $image) {
-            Write-Host "[-] تم إلغاء عملية السحب من قبل المستخدم." -ForegroundColor DarkYellow
+            Write-Host "[-] تم إلغاء عملية السحب من قبل المستخدم أو لا يوجد سكنر متصل." -ForegroundColor DarkYellow
             return $null
         }
 
@@ -51,7 +58,17 @@ function Perform-WiaScan {
         $bmp = [System.Drawing.Bitmap]::FromFile($tempBmp)
         $ms = New-Object System.IO.MemoryStream
         
-        $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+        # Save as JPEG with 85% quality
+        $codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.FormatID -eq [System.Drawing.Imaging.ImageFormat]::Jpeg.Guid }
+        $encoderParams = New-Object System.Drawing.Imaging.EncoderParameters(1)
+        $encoderParams.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter([System.Drawing.Imaging.Encoder]::Quality, [long]85)
+
+        if ($codec) {
+            $bmp.Save($ms, $codec, $encoderParams)
+        } else {
+            $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+        }
+
         $bytes = $ms.ToArray()
         
         $bmp.Dispose()
@@ -62,7 +79,7 @@ function Perform-WiaScan {
         Write-Host "[+] تم سحب المستند بنجاح وتحويله إلى صيغة رقمية!" -ForegroundColor Green
         return "data:image/jpeg;base64," + $b64
     } catch {
-        Write-Host "[!] خطأ أثناء سحب المستند: $_" -ForegroundColor Red
+        Write-Host "[!] تنبيه أو خطأ أثناء سحب المستند: $_" -ForegroundColor Red
         return $null
     }
 }
@@ -88,15 +105,17 @@ while ($listener.IsListening) {
         if ($url -eq "/ping") {
             $buffer = [System.Text.Encoding]::UTF8.GetBytes("pong")
             $response.ContentType = "text/plain"
+            $response.StatusCode = 200
             $response.OutputStream.Write($buffer, 0, $buffer.Length)
             $response.Close()
             continue
         }
 
         if ($url -eq "/health") {
-            $json = '{"status":"ok","version":"1.0.0","service":"OPDC Scanner Bridge","platform":"Windows","wia":true}'
+            $json = '{"status":"ok","version":"1.1.0","service":"OPDC Scanner Bridge","platform":"Windows","wia":true}'
             $buffer = [System.Text.Encoding]::UTF8.GetBytes($json)
             $response.ContentType = "application/json"
+            $response.StatusCode = 200
             $response.OutputStream.Write($buffer, 0, $buffer.Length)
             $response.Close()
             continue
@@ -106,6 +125,7 @@ while ($listener.IsListening) {
             $json = '{"devices":[{"id":"default_wia","name":"Windows WIA Scanner Default","type":"WIA"}],"count":1}'
             $buffer = [System.Text.Encoding]::UTF8.GetBytes($json)
             $response.ContentType = "application/json"
+            $response.StatusCode = 200
             $response.OutputStream.Write($buffer, 0, $buffer.Length)
             $response.Close()
             continue
@@ -121,11 +141,13 @@ while ($listener.IsListening) {
                 }
                 $json = $resObj | ConvertTo-Json -Compress
                 $buffer = [System.Text.Encoding]::UTF8.GetBytes($json)
+                $response.StatusCode = 200
                 $response.ContentType = "application/json"
                 $response.OutputStream.Write($buffer, 0, $buffer.Length)
             } else {
                 $resObj = @{
-                    error = "لم يتم سحب أي صورة أو تم إلغاء العملية من قبل المستخدم."
+                    success = $false
+                    error = "لم يتم سحب أي صورة أو تم إلغاء العملية أو لم يتم العثور على سكنر متصل."
                 }
                 $json = $resObj | ConvertTo-Json -Compress
                 $buffer = [System.Text.Encoding]::UTF8.GetBytes($json)

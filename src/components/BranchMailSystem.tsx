@@ -566,10 +566,25 @@ export default function BranchMailSystem({
     };
 
     const handleScanner = async () => {
-        globalShowAlert('جاري الاتصال بالسكنر...', 'success');
+        globalShowAlert('جاري فحص اتصال السكنر...', 'info');
         try {
-            const response = await fetch('http://127.0.0.1:8000/scan', { signal: AbortSignal.timeout(5000) });
-            if (!response.ok) throw new Error('Scanner service error');
+            // فحص سريع أولي (2 ثانية) للتأكد من أن خادم السكنر يعمل على المنفذ 8000
+            const pingCheck = await fetch('http://127.0.0.1:8000/ping', { signal: AbortSignal.timeout(2000) });
+            if (!pingCheck.ok) throw new Error('Bridge offline');
+        } catch {
+            // إذا كان الخادم غير مشغل، نفتح نافذة التحميل والتشغيل السريع فوراً
+            setShowScannerInstallDialog(true);
+            return;
+        }
+
+        try {
+            globalShowAlert('تم الاتصال بخدمة السكنر بنجاح! يرجى وضع المستند وتأكيد السحب من نافذة ويندوز...', 'info');
+            // طلب السحب مع مهلة كافية (120 ثانية) لإتاحة الوقت للماسح الضوئي الفيزيائي
+            const response = await fetch('http://127.0.0.1:8000/scan', { signal: AbortSignal.timeout(120000) });
+            if (!response.ok) {
+                const errJson = await response.json().catch(() => null);
+                throw new Error(errJson?.error || 'فشل سحب المستند من الماسح الضوئي');
+            }
             const data = await response.json();
             if (data && data.image) {
                 // ضغط صورة السكنر لضمان دقة وضوح النصوص والأختام مع خفض الحجم إلى حدود 150-250KB
@@ -618,12 +633,15 @@ export default function BranchMailSystem({
                 };
                 img.src = compressedImage;
             } else {
-                throw new Error('Invalid response');
+                throw new Error('لم يتم استلام أي صورة من الماسح الضوئي');
             }
-        } catch (error) {
+        } catch (error: any) {
             console.error(error);
-            // Show custom install dialog instead of a plain alert
-            setShowScannerInstallDialog(true);
+            if (error?.name === 'AbortError') {
+                globalShowAlert('انتهت مهلة الانتظار أثناء عملية السحب (تأكد من توصيل السكنر وتشغيله)', 'error');
+            } else {
+                globalShowAlert(error?.message || 'حدث خطأ أثناء سحب المستند من السكنر', 'error');
+            }
         }
     };
 
@@ -1361,24 +1379,24 @@ export default function BranchMailSystem({
 
                             <div className="flex gap-2">
                                 <a
-                                    href="/OPDCScannerBridge_Setup.exe"
-                                    download="OPDCScannerBridge_Setup.exe"
+                                    href="/Start_Scanner_Now.bat"
+                                    download="تشغيل_السكنر_فوري.bat"
                                     onClick={() => {
-                                        globalShowAlert('جاري تحميل ملف التثبيت المباشر...', 'success');
+                                        globalShowAlert('جاري تحميل ملف التشغيل الفوري المباشر... انقر عليه لفتح نافذة السكنر فوراً!', 'success');
                                     }}
-                                    className="flex-1 py-2.5 px-3 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl border border-slate-700 text-xs flex items-center justify-center gap-1.5 transition-colors"
+                                    className="flex-1 py-2.5 px-3 bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-200 font-bold rounded-xl border border-indigo-500/30 text-xs flex items-center justify-center gap-1.5 transition-colors"
                                 >
-                                    <FileText className="w-3.5 h-3.5 text-indigo-400"/> تحميل بديل (.EXE)
+                                    <FileText className="w-3.5 h-3.5 text-indigo-400"/> تشغيل فوري مباشر (.BAT)
                                 </a>
                                 <a
                                     href="/OPDCScannerBridge_Setup.bat"
-                                    download="OPDCScannerBridge_Setup.bat"
+                                    download="تثبيت_سكنر_ويندوز_تلقائي.bat"
                                     onClick={() => {
-                                        globalShowAlert('جاري تحميل ملف التثبيت التلقائي...', 'success');
+                                        globalShowAlert('جاري تحميل ملف التثبيت التلقائي... سيقوم بتثبيت الخدمة لتعمل مع إقلاع ويندوز!', 'success');
                                     }}
                                     className="flex-1 py-2.5 px-3 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl border border-slate-700 text-xs flex items-center justify-center gap-1.5 transition-colors"
                                 >
-                                    <FileText className="w-3.5 h-3.5 text-cyan-400"/> ملف تثبيت ويندوز (.BAT)
+                                    <FileText className="w-3.5 h-3.5 text-cyan-400"/> تثبيت تلقائي دائم (.BAT)
                                 </a>
                             </div>
 
