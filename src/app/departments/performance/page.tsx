@@ -6,7 +6,7 @@ import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { db } from '@/lib/firebase';
 import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc } from 'firebase/firestore';
-import { Archive, Briefcase,  BarChart3, ClipboardCheck, Download, Home, Plus, Trash2, TrendingUp, Users, UserPlus, FolderOpen, Award, FileBadge, GraduationCap, X, CheckCircle, UploadCloud, Send, Mail, PenTool, ClipboardList, BookOpen, Network, Table2, Upload, FileDown, ShieldCheck } from 'lucide-react';
+import { Archive, Briefcase,  BarChart3, ClipboardCheck, Download, Home, Plus, Trash2, TrendingUp, Users, UserPlus, FolderOpen, Award, FileBadge, GraduationCap, X, CheckCircle, UploadCloud, Send, Mail, PenTool, ClipboardList, BookOpen, Network, Table2, Upload, FileDown, ShieldCheck, Activity } from 'lucide-react';
 import Link from 'next/link';
 import BranchMailSystem from '@/components/BranchMailSystem';
 import BroadcastsComponent from '@/components/BroadcastsComponent';
@@ -17,6 +17,7 @@ import StaffTable from '@/components/StaffTable';
 import DivisionHeadsEvaluationTab from '@/components/DivisionHeadsEvaluationTab';
 import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
 import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
+import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
 import DepartmentStaffCommitteesTab from '@/components/DepartmentStaffCommitteesTab';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { exportReportXlsx, exportBlankExcelTemplate, parseExcelFileForFields, type XlsxField } from '@/lib/xlsxReports';
@@ -98,10 +99,10 @@ function PerformanceContent() {
   };
 
   let unauthorizedTab = false;
-  if (['staff_mail', 'staff_evaluations'].includes(activeTab) && !isSupervisory) {
+  if (['staff_mail', 'staff_evaluations', 'staff_activity_log'].includes(activeTab) && !isSupervisory) {
     unauthorizedTab = true;
   }
-  if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'archive'].includes(activeTab)) {
+  if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'archive'].includes(activeTab)) {
     if (tabPermMap[activeTab] && !canViewTab(tabPermMap[activeTab])) {
       unauthorizedTab = true;
     }
@@ -293,6 +294,7 @@ function PerformanceContent() {
                             <>
                               <HomeCard id="staff_mail" theme={theme} title="بريد موظفي الشعبة المحال" desc="متابعة لحظية لقراءة وإنجاز كتب أفراد الشعبة" icon={<Mail className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} bg={theme === 'dark' ? 'bg-amber-500/20' : 'bg-amber-50'} borderC={theme === 'dark' ? 'border-amber-500/50' : 'border-amber-200'} />
                               <HomeCard id="staff_evaluations" theme={theme} title="تقييم موظفي الشعبة" desc="استمارة تقييم الحافز وتقييم الأداء والعمل الدوري" icon={<Award className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>} bg={theme === 'dark' ? 'bg-yellow-500/20' : 'bg-yellow-50'} borderC={theme === 'dark' ? 'border-yellow-500/50' : 'border-yellow-200'} />
+                              <HomeCard id="staff_activity_log" theme={theme} title="سجل حركات موظفي الشعبة" desc="متابعة العمليات والحركات اليومية لكادر الشعبة" icon={<Activity className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} bg={theme === 'dark' ? 'bg-cyan-500/20' : 'bg-cyan-50'} borderC={theme === 'dark' ? 'border-cyan-500/50' : 'border-cyan-200'} />
                             </>
                           )}
                           {canViewTab('performance_stationery') && <HomeCard id="stationery" theme={theme} title="احتياجات الشعبة" desc="قرطاسية وأثاث وحاسبات وتجهيزات" icon={<PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>} bg={theme === 'dark' ? 'bg-purple-500/20' : 'bg-purple-50'} borderC={theme === 'dark' ? 'border-purple-500/50' : 'border-purple-200'} />}
@@ -546,6 +548,15 @@ function PerformanceContent() {
               <button onClick={() => router.push('/departments/performance?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لوحدة تقييم الأداء</button>
             </div>
             <DivisionStaffEvaluationTab departmentName="وحدة تقييم الأداء" />
+          </div>
+        )}
+
+        {!unauthorizedTab && activeTab === 'staff_activity_log' && (
+          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 space-y-6 animate-in fade-in duration-300">
+            <div className="flex items-center gap-4 mb-4">
+              <button onClick={() => router.push('/departments/performance?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لوحدة تقييم الأداء</button>
+            </div>
+            <DepartmentActivityLogsTab departmentName="وحدة تقييم الأداء" isDirectorView={false} />
           </div>
         )}
 

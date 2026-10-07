@@ -3,7 +3,7 @@ import {
   Briefcase, Send, Mail, PenTool, ClipboardList, BookOpen, Truck, 
   MessageSquare, AlertTriangle, Monitor, Clock, MapPin, FileSignature, 
   Plus, X, Archive, Users, GraduationCap, TrendingUp, CheckCircle, 
-  Plane, Calendar, Lightbulb, Award 
+  Plane, Calendar, Lightbulb, Award, Activity 
 } from 'lucide-react';
 
 import React, { useState, useEffect, Suspense, useRef } from 'react';
@@ -22,6 +22,7 @@ import BroadcastsComponent from '@/components/BroadcastsComponent';
 import { globalShowAlert } from '@/components/UIProvider';
 import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
 import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
+import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
 import { isSupervisoryRole } from '@/lib/departments';
 
 const formatDateSafe = (date: any) => { if (!date) return '-'; const d = date.toDate ? date.toDate() : new Date(date); return isNaN(d.getTime()) ? '-' : d.toLocaleString('ar-IQ'); };
@@ -60,10 +61,10 @@ function TankersContent() {
   };
 
   let unauthorizedTab = false;
-  if (['staff_mail', 'staff_evaluations'].includes(activeTab) && !isSupervisory) {
+  if (['staff_mail', 'staff_evaluations', 'staff_activity_log'].includes(activeTab) && !isSupervisory) {
     unauthorizedTab = true;
   }
-  if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'tankers_system_folder', 'archive'].includes(activeTab)) {
+  if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'tankers_system_folder', 'archive'].includes(activeTab)) {
     if (tabPermMap[activeTab] && !canViewTab(tabPermMap[activeTab])) {
       unauthorizedTab = true;
     }
@@ -169,6 +170,13 @@ function TankersContent() {
             </div>
         )}
 
+        {/* سجل حركات موظفي الشعبة */}
+        {!unauthorizedTab && activeTab === 'staff_activity_log' && (
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+                <DepartmentActivityLogsTab departmentName="شعبة متابعة الحوضيات" isDirectorView={false} />
+            </div>
+        )}
+
         {!unauthorizedTab && ['home', 'tankers_system_folder', 'chat', 'corrections'].includes(activeTab) && (
             <div className="bg-slate-50/60 dark:bg-slate-800/60 backdrop-blur-2xl rounded-[2.5rem] border border-slate-300/60 dark:border-slate-600/60 p-6 sm:p-10 shadow-[0_8px_30px_rgb(0,0,0,0.4)] min-h-[60vh] relative z-10 flex flex-col">
 
@@ -206,6 +214,7 @@ function TankersContent() {
                        <>
                          <HomeCard id="staff_mail" title="بريد موظفي الشعبة المحال" desc="متابعة لحظية لقراءة وإنجاز كتب أفراد الشعبة" icon={<Mail className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} bg="bg-amber-500/20" borderC="border-amber-500/50" />
                          <HomeCard id="staff_evaluations" title="تقييم موظفي الشعبة" desc="استمارة تقييم الحافز وتقييم الأداء والعمل الدوري" icon={<Award className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>} bg="bg-yellow-500/20" borderC="border-yellow-500/50" />
+                         <HomeCard id="staff_activity_log" title="سجل حركات موظفي الشعبة" desc="متابعة العمليات والحركات اليومية لكادر الشعبة" icon={<Activity className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} bg="bg-cyan-500/20" borderC="border-cyan-500/50" />
                        </>
                      )}
 

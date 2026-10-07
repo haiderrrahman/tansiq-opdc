@@ -1,0 +1,854 @@
+"use client";
+
+import React, { useState, useEffect, useMemo } from 'react';
+import { db } from '@/lib/firebase';
+import { collection, onSnapshot, query, orderBy, limit } from 'firebase/firestore';
+import { 
+  Activity, Search, Filter, Calendar, Download, RefreshCw, User, 
+  Building2, ShieldCheck, Clock, FileText, CheckCircle, AlertTriangle, 
+  LogIn, LogOut, PenTool, Send, Trash2, Edit3, Eye, X, ChevronDown, ListFilter,
+  Sparkles, Layers, ArrowUpDown
+} from 'lucide-react';
+import { OFFICIAL_DEPARTMENTS, isSameDepartment, getStaffForDepartment } from '@/lib/departments';
+import { STAFF_DATA } from '@/lib/staffData';
+import * as XLSX from 'xlsx';
+import { saveAs } from 'file-saver';
+import { AnimatePresence } from 'motion/react';
+
+interface ActivityLogItem {
+  id: string;
+  uid?: string;
+  userId?: string;
+  userName?: string;
+  name?: string;
+  username?: string;
+  email?: string;
+  role?: string;
+  department?: string;
+  jobTitle?: string;
+  action?: string;
+  activity?: string;
+  details?: string;
+  timestamp?: any;
+  createdAt?: string;
+  type?: string;
+  [key: string]: any;
+}
+
+interface DepartmentActivityLogsTabProps {
+  departmentName: string;
+  isDirectorView?: boolean;
+}
+
+export default function DepartmentActivityLogsTab({ 
+  departmentName, 
+  isDirectorView = false 
+}: DepartmentActivityLogsTabProps) {
+  const [logs, setLogs] = useState<ActivityLogItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedUser, setSelectedUser] = useState<string>('all');
+  const [selectedDept, setSelectedDept] = useState<string>('all');
+  const [selectedRole, setSelectedRole] = useState<string>('all');
+  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [dateFilter, setDateFilter] = useState<'all' | 'today' | '3days' | '7days' | 'month' | 'custom'>('all');
+  const [customStartDate, setCustomStartDate] = useState<string>('');
+  const [customEndDate, setCustomEndDate] = useState<string>('');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [viewMode, setViewMode] = useState<'table' | 'timeline'>('table');
+  const [detailModalLog, setDetailModalLog] = useState<ActivityLogItem | null>(null);
+
+  // Is this view currently acting as the central Director View?
+  const isCentralDirector = isDirectorView || departmentName === 'مكتب مدير القسم';
+
+  // 1. Fetch Realtime Activity Logs
+  useEffect(() => {
+    setLoading(true);
+    // Fetch last 500 logs for high responsiveness
+    const q = query(
+      collection(db, 'activity_logs'),
+      orderBy('timestamp', 'desc'),
+      limit(500)
+    );
+
+    const unsub = onSnapshot(q, (snapshot) => {
+      const items: ActivityLogItem[] = snapshot.docs.map(doc => {
+        const data = doc.data();
+        let itemDept = data.department || '';
+        let itemRole = data.role || '';
+        let itemJobTitle = data.jobTitle || '';
+        const userName = data.userName || data.name || data.username || '';
+
+        // If department is missing, resolve it from STAFF_DATA
+        if (!itemDept || itemDept === 'عام') {
+          const match = STAFF_DATA.find(s => s.name === userName || s.id === (data.uid || data.userId));
+          if (match) {
+            itemDept = match.department;
+            itemRole = itemRole || match.role;
+            itemJobTitle = itemJobTitle || match.jobTitle;
+          }
+        }
+
+        return {
+          id: doc.id,
+          ...data,
+          department: itemDept || 'عام',
+          role: itemRole || 'موظف',
+          jobTitle: itemJobTitle || '',
+          userName: userName || 'مستخدم النظام'
+        };
+      });
+
+      setLogs(items);
+      setLoading(false);
+    }, (error) => {
+      console.error("Error fetching activity logs:", error);
+      setLoading(false);
+    });
+
+    return () => unsub();
+  }, []);
+
+  // 2. Available staff for filters
+  const availableStaff = useMemo(() => {
+    if (isCentralDirector) {
+      return STAFF_DATA;
+    }
+    return getStaffForDepartment(departmentName);
+  }, [isCentralDirector, departmentName]);
+
+  // 3. Filtered Logs Computation
+  const filteredLogs = useMemo(() => {
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const threeDaysAgo = now.getTime() - 3 * 24 * 60 * 60 * 1000;
+    const sevenDaysAgo = now.getTime() - 7 * 24 * 60 * 60 * 1000;
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+
+    return logs.filter(log => {
+      // Branch boundary check (If not director, strictly restrict to branch staff)
+      if (!isCentralDirector) {
+        const isSameDept = isSameDepartment(log.department || '', departmentName);
+        const isBranchStaff = availableStaff.some(s => s.name === log.userName || s.id === (log.uid || log.userId));
+        if (!isSameDept && !isBranchStaff) {
+          return false;
+        }
+      }
+
+      // Department filter (Director view)
+      if (isCentralDirector && selectedDept !== 'all') {
+        if (!isSameDepartment(log.department || '', selectedDept)) {
+          return false;
+        }
+      }
+
+      // Role filter
+      if (selectedRole !== 'all') {
+        if (selectedRole === 'manager') {
+          if (!['department_manager', 'director', 'مدير قسم'].includes(log.role || '')) return false;
+        } else if (selectedRole === 'deputy') {
+          if (!['deputy_manager_1', 'deputy_manager_2', 'وكيل مدير قسم'].includes(log.role || '')) return false;
+        } else if (selectedRole === 'branch_head') {
+          if (!['branch_manager', 'deputy_branch_manager', 'مسؤول شعبة'].includes(log.role || '')) return false;
+        } else if (selectedRole === 'employee') {
+          if (['department_manager', 'director', 'deputy_manager_1', 'deputy_manager_2', 'branch_manager'].includes(log.role || '')) return false;
+        }
+      }
+
+      // User filter
+      if (selectedUser !== 'all') {
+        if (log.userName !== selectedUser && log.uid !== selectedUser && log.userId !== selectedUser) {
+          return false;
+        }
+      }
+
+      // Category filter
+      if (selectedCategory !== 'all') {
+        const act = (log.action || log.activity || '').toLowerCase();
+        if (selectedCategory === 'auth') {
+          if (!act.includes('دخول') && !act.includes('خروج') && !act.includes('login') && !act.includes('logout')) return false;
+        } else if (selectedCategory === 'mail') {
+          if (!act.includes('بريد') && !act.includes('كتاب') && !act.includes('وارد') && !act.includes('إحالة') && !act.includes('تهميش')) return false;
+        } else if (selectedCategory === 'signatures') {
+          if (!act.includes('توقيع') && !act.includes('مصادقة') && !act.includes('هامش')) return false;
+        } else if (selectedCategory === 'issuance') {
+          if (!act.includes('صادر') && !act.includes('تصدير') && !act.includes('رقم الصادر')) return false;
+        } else if (selectedCategory === 'modifications') {
+          if (!act.includes('تعديل') && !act.includes('حذف') && !act.includes('إضافة')) return false;
+        } else if (selectedCategory === 'reports') {
+          if (!act.includes('إكسل') && !act.includes('موقف') && !act.includes('تقرير')) return false;
+        }
+      }
+
+      // Date filter
+      const logTime = log.timestamp?.seconds 
+        ? log.timestamp.seconds * 1000 
+        : (log.createdAt ? new Date(log.createdAt).getTime() : 0);
+
+      if (dateFilter === 'today' && logTime < todayStart) return false;
+      if (dateFilter === '3days' && logTime < threeDaysAgo) return false;
+      if (dateFilter === '7days' && logTime < sevenDaysAgo) return false;
+      if (dateFilter === 'month' && logTime < monthStart) return false;
+      if (dateFilter === 'custom') {
+        if (customStartDate && logTime < new Date(customStartDate).getTime()) return false;
+        if (customEndDate) {
+          const endDateTime = new Date(customEndDate).getTime() + 24 * 60 * 60 * 1000 - 1;
+          if (logTime > endDateTime) return false;
+        }
+      }
+
+      // Search query
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase().trim();
+        const u = (log.userName || '').toLowerCase();
+        const a = (log.action || log.activity || '').toLowerCase();
+        const d = (log.details || '').toLowerCase();
+        const dept = (log.department || '').toLowerCase();
+        const role = (log.role || '').toLowerCase();
+        if (!u.includes(q) && !a.includes(q) && !d.includes(q) && !dept.includes(q) && !role.includes(q)) {
+          return false;
+        }
+      }
+
+      return true;
+    });
+  }, [logs, isCentralDirector, departmentName, availableStaff, selectedDept, selectedRole, selectedUser, selectedCategory, dateFilter, customStartDate, customEndDate, searchQuery]);
+
+  // 4. Summary Statistics
+  const stats = useMemo(() => {
+    let todayCount = 0;
+    let authCount = 0;
+    let mailCount = 0;
+    let modCount = 0;
+
+    const todayStart = new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate()).getTime();
+
+    filteredLogs.forEach(log => {
+      const logTime = log.timestamp?.seconds 
+        ? log.timestamp.seconds * 1000 
+        : (log.createdAt ? new Date(log.createdAt).getTime() : 0);
+      
+      if (logTime >= todayStart) todayCount++;
+
+      const act = (log.action || log.activity || '').toLowerCase();
+      if (act.includes('دخول') || act.includes('خروج')) authCount++;
+      if (act.includes('بريد') || act.includes('كتاب') || act.includes('توقيع') || act.includes('صادر')) mailCount++;
+      if (act.includes('تعديل') || act.includes('حذف') || act.includes('إضافة')) modCount++;
+    });
+
+    return {
+      total: filteredLogs.length,
+      today: todayCount,
+      auth: authCount,
+      mail: mailCount,
+      mod: modCount
+    };
+  }, [filteredLogs]);
+
+  // 5. Excel Export Function
+  const exportToExcel = () => {
+    if (filteredLogs.length === 0) return;
+
+    const rows = filteredLogs.map((log, index) => {
+      const dateStr = log.timestamp?.seconds 
+        ? new Date(log.timestamp.seconds * 1000).toLocaleString('ar-IQ') 
+        : (log.createdAt ? new Date(log.createdAt).toLocaleString('ar-IQ') : '-');
+
+      return {
+        'ت': index + 1,
+        'التاريخ والوقت': dateStr,
+        'اسم الموظف / المسؤول': log.userName || '-',
+        'الصفة / المنصب': log.jobTitle || log.role || '-',
+        'الشعبة': log.department || '-',
+        'نوع العملية / الحركة': log.action || log.activity || '-',
+        'تفاصيل الإجراء': log.details || '-',
+        'المعرف البرمجي': log.uid || log.userId || '-'
+      };
+    });
+
+    const worksheet = XLSX.utils.json_to_sheet(rows);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'سجل الحركات والعمليات');
+
+    const fileName = isCentralDirector 
+      ? `سجل_العمليات_المركزي_${new Date().toISOString().split('T')[0]}.xlsx`
+      : `سجل_حركات_${departmentName.replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.xlsx`;
+
+    const wbout = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
+    saveAs(new Blob([wbout], { type: 'application/octet-stream' }), fileName);
+  };
+
+  const getActionBadgeColor = (action: string = '') => {
+    const a = action.toLowerCase();
+    if (a.includes('دخول')) return 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30';
+    if (a.includes('خروج')) return 'bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/30';
+    if (a.includes('توقيع') || a.includes('مصادقة')) return 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30';
+    if (a.includes('صادر') || a.includes('تصدير')) return 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/30';
+    if (a.includes('وارد') || a.includes('إحالة') || a.includes('تهميش')) return 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30';
+    if (a.includes('حذف')) return 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30';
+    if (a.includes('تعديل')) return 'bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border-cyan-500/30';
+    return 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30';
+  };
+
+  const getActionIcon = (action: string = '') => {
+    const a = action.toLowerCase();
+    if (a.includes('دخول')) return <LogIn className="w-3.5 h-3.5 text-emerald-500" />;
+    if (a.includes('خروج')) return <LogOut className="w-3.5 h-3.5 text-slate-500" />;
+    if (a.includes('توقيع') || a.includes('مصادقة')) return <PenTool className="w-3.5 h-3.5 text-amber-500" />;
+    if (a.includes('صادر') || a.includes('تصدير')) return <Send className="w-3.5 h-3.5 text-sky-500" />;
+    if (a.includes('وارد') || a.includes('إحالة')) return <FileText className="w-3.5 h-3.5 text-indigo-500" />;
+    if (a.includes('حذف')) return <Trash2 className="w-3.5 h-3.5 text-rose-500" />;
+    if (a.includes('تعديل')) return <Edit3 className="w-3.5 h-3.5 text-cyan-500" />;
+    return <Activity className="w-3.5 h-3.5 text-purple-500" />;
+  };
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-300 font-sans" dir="rtl">
+      
+      {/* ── Top Header ── */}
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 pb-4 border-b border-slate-200/60 dark:border-slate-700/60">
+        <div className="flex items-center gap-3.5">
+          <div className={`w-12 h-12 rounded-2xl flex items-center justify-center border shadow-lg ${
+            isCentralDirector 
+              ? 'bg-gradient-to-br from-indigo-500/20 to-blue-500/20 border-indigo-500/40 text-indigo-500' 
+              : 'bg-gradient-to-br from-teal-500/20 to-emerald-500/20 border-teal-500/40 text-teal-500'
+          }`}>
+            <Activity className="w-6 h-6 animate-pulse" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
+                {isCentralDirector 
+                  ? 'سجل العمليات والحركات المركزي (كافة الموظفين والمسؤولين)' 
+                  : `سجل حركات وعمليات موظفي (${departmentName})`}
+              </h2>
+              <span className={`text-[10px] px-2.5 py-0.5 rounded-full font-black border flex items-center gap-1 ${
+                isCentralDirector
+                  ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30'
+                  : 'bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-500/30'
+              }`}>
+                <ShieldCheck className="w-3 h-3" />
+                {isCentralDirector ? 'مكتب السيد المدير العام' : 'مسؤول الشعبة'}
+              </span>
+            </div>
+            <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-1">
+              {isCentralDirector 
+                ? 'متابعة لحظية وتوثيق رقمي لكافة حركات وتسجيلات وإجراءات ومراسلات موظفي ومسؤولي القسم' 
+                : 'متابعة وتوثيق كافة العمليات والإجراءات المنفذة من قبل منتسبي الشعبة'}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 self-end md:self-auto">
+          {/* Toggle View Mode */}
+          <div className="flex bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
+            <button
+              type="button"
+              onClick={() => setViewMode('table')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 ${
+                viewMode === 'table'
+                  ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm'
+                  : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+              }`}
+            >
+              <span>جدول تفصيلي</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('timeline')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 ${
+                viewMode === 'timeline'
+                  ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm'
+                  : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+              }`}
+            >
+              <span>مخطط زمني</span>
+            </button>
+          </div>
+
+          {/* Export to Excel */}
+          <button
+            type="button"
+            onClick={exportToExcel}
+            disabled={filteredLogs.length === 0}
+            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-xl font-black text-xs flex items-center gap-1.5 shadow-md shadow-emerald-600/20 transition-all"
+            title="تصدير السجل إلى ملف إكسل"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>تصدير Excel</span>
+          </button>
+        </div>
+      </div>
+
+      {/* ── Summary Stats Cards ── */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+        <div className="bg-white/70 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700/60 shadow-sm flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-blue-500/15 text-blue-500 flex items-center justify-center flex-shrink-0">
+            <Activity className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">إجمالي الحركات</p>
+            <p className="text-xl font-black text-slate-900 dark:text-white font-mono mt-0.5">{stats.total}</p>
+          </div>
+        </div>
+
+        <div className="bg-white/70 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700/60 shadow-sm flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center flex-shrink-0">
+            <Clock className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">حركات اليوم</p>
+            <p className="text-xl font-black text-emerald-600 dark:text-emerald-400 font-mono mt-0.5">{stats.today}</p>
+          </div>
+        </div>
+
+        <div className="bg-white/70 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700/60 shadow-sm flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-sky-500/15 text-sky-500 flex items-center justify-center flex-shrink-0">
+            <LogIn className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">تسجيلات الدخول</p>
+            <p className="text-xl font-black text-sky-600 dark:text-sky-400 font-mono mt-0.5">{stats.auth}</p>
+          </div>
+        </div>
+
+        <div className="bg-white/70 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700/60 shadow-sm flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-indigo-500/15 text-indigo-500 flex items-center justify-center flex-shrink-0">
+            <FileText className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">البريد والمصادقات</p>
+            <p className="text-xl font-black text-indigo-600 dark:text-indigo-400 font-mono mt-0.5">{stats.mail}</p>
+          </div>
+        </div>
+
+        <div className="col-span-2 sm:col-span-1 bg-white/70 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700/60 shadow-sm flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-purple-500/15 text-purple-500 flex items-center justify-center flex-shrink-0">
+            <Edit3 className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">الإدخال والتعديل</p>
+            <p className="text-xl font-black text-purple-600 dark:text-purple-400 font-mono mt-0.5">{stats.mod}</p>
+          </div>
+        </div>
+      </div>
+
+      {/* ── Filters Toolbar ── */}
+      <div className="bg-white/80 dark:bg-slate-900/70 p-4 sm:p-5 rounded-3xl border border-slate-200/80 dark:border-slate-700/80 shadow-md space-y-4">
+        
+        {/* Row 1: Search & Date Filters */}
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+          
+          {/* Search Box */}
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-3.5 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              placeholder="بحث باسم الموظف، نوع العملية، الشعبة، أو تفاصيل الإجراء..."
+              className="w-full h-11 pr-10 pl-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs sm:text-sm font-bold text-slate-800 dark:text-white placeholder-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute left-3 top-3 text-slate-400 hover:text-slate-600 p-0.5 rounded-full"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          {/* Quick Date Filters */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { id: 'all', label: 'كافة الفترات' },
+              { id: 'today', label: 'اليوم' },
+              { id: '3days', label: 'آخر 3 أيام' },
+              { id: '7days', label: 'آخر أسبوع' },
+              { id: 'month', label: 'هذا الشهر' },
+              { id: 'custom', label: 'مخصص' }
+            ].map(tab => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setDateFilter(tab.id as any)}
+                className={`px-3 py-2 rounded-xl text-xs font-black transition-all ${
+                  dateFilter === tab.id
+                    ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/25'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Custom Date Range Picker */}
+        {dateFilter === 'custom' && (
+          <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-200/50 dark:border-slate-700/50 animate-in fade-in duration-200">
+            <div className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
+              <Calendar className="w-4 h-4 text-indigo-500" />
+              <span>من تاريخ:</span>
+              <input
+                type="date"
+                value={customStartDate}
+                onChange={e => setCustomStartDate(e.target.value)}
+                className="h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
+              />
+            </div>
+            <div className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
+              <span>إلى تاريخ:</span>
+              <input
+                type="date"
+                value={customEndDate}
+                onChange={e => setCustomEndDate(e.target.value)}
+                className="h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Row 2: Dropdown Selectors */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 pt-2 border-t border-slate-200/50 dark:border-slate-700/50">
+          
+          {/* Department Filter (Director only) */}
+          {isCentralDirector && (
+            <div>
+              <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1 flex items-center gap-1">
+                <Building2 className="w-3 h-3 text-indigo-500" /> الشعبة / الوحدة
+              </label>
+              <select
+                value={selectedDept}
+                onChange={e => setSelectedDept(e.target.value)}
+                className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-black text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 appearance-none cursor-pointer"
+              >
+                <option value="all">كافة الشعب والوحدات</option>
+                {OFFICIAL_DEPARTMENTS.map(d => (
+                  <option key={d.id} value={d.name}>{d.name}</option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {/* Employee Filter */}
+          <div>
+            <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1 flex items-center gap-1">
+              <User className="w-3 h-3 text-indigo-500" /> الموظف / المسؤول
+            </label>
+            <select
+              value={selectedUser}
+              onChange={e => setSelectedUser(e.target.value)}
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-black text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 appearance-none cursor-pointer"
+            >
+              <option value="all">كافة الكوادر والمسؤولين</option>
+              {availableStaff.map(s => (
+                <option key={s.id} value={s.name}>
+                  {s.name} ({s.position || s.jobTitle || s.department})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Role Filter (Director only) */}
+          {isCentralDirector && (
+            <div>
+              <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1 flex items-center gap-1">
+                <ShieldCheck className="w-3 h-3 text-indigo-500" /> المستوى القيادي
+              </label>
+              <select
+                value={selectedRole}
+                onChange={e => setSelectedRole(e.target.value)}
+                className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-black text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 appearance-none cursor-pointer"
+              >
+                <option value="all">كافة المستويات</option>
+                <option value="manager">مدير القسم</option>
+                <option value="deputy">وكلاء مدير القسم</option>
+                <option value="branch_head">مسؤولو الشعب والوحدات</option>
+                <option value="employee">الموظفون التنفيذيون</option>
+              </select>
+            </div>
+          )}
+
+          {/* Activity Category Filter */}
+          <div>
+            <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1 flex items-center gap-1">
+              <Filter className="w-3 h-3 text-indigo-500" /> نوع الإجراء / الحركة
+            </label>
+            <select
+              value={selectedCategory}
+              onChange={e => setSelectedCategory(e.target.value)}
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-black text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 appearance-none cursor-pointer"
+            >
+              <option value="all">كافة العمليات والحركات</option>
+              <option value="auth">🔐 تسجيلات الدخول والخروج</option>
+              <option value="mail">📩 البريد والمراسلات والإحالات</option>
+              <option value="signatures">✍️ التواقيع والمصادقات</option>
+              <option value="issuance">⚡ إصدار وتصدير الكتب</option>
+              <option value="modifications">📝 التعديلات والإضافات والحذف</option>
+              <option value="reports">📊 التقارير ومواقف الإكسل</option>
+            </select>
+          </div>
+
+        </div>
+
+      </div>
+
+      {/* ── Content View (Table or Timeline) ── */}
+      {loading ? (
+        <div className="p-16 flex flex-col items-center justify-center gap-3">
+          <div className="w-10 h-10 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
+          <p className="text-xs font-bold text-slate-400">جاري تحميل سجل العمليات والحركات...</p>
+        </div>
+      ) : filteredLogs.length === 0 ? (
+        <div className="bg-white/60 dark:bg-slate-900/60 p-12 rounded-[2rem] border border-slate-200 dark:border-slate-800 text-center space-y-3">
+          <div className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center mx-auto">
+            <Activity className="w-8 h-8 opacity-40" />
+          </div>
+          <h4 className="text-base font-black text-slate-700 dark:text-slate-200">لا توجد حركات مطابقة للبحث</h4>
+          <p className="text-xs text-slate-500 max-w-sm mx-auto">
+            لم يتم العثور على أي عمليات مسجلة تطابق محددات البحث أو الفلاتر المحددة حالياً.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setSearchQuery('');
+              setSelectedUser('all');
+              setSelectedDept('all');
+              setSelectedRole('all');
+              setSelectedCategory('all');
+              setDateFilter('all');
+            }}
+            className="px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-300 rounded-xl text-xs font-black transition-colors"
+          >
+            إعادة تعيين كافة الفلاتر
+          </button>
+        </div>
+      ) : viewMode === 'table' ? (
+        
+        /* ── TABLE VIEW ── */
+        <div className="overflow-x-auto custom-scrollbar bg-white/80 dark:bg-slate-900/80 rounded-3xl border border-slate-200/80 dark:border-slate-700/80 shadow-xl">
+          <table className="w-full text-right text-xs sm:text-sm">
+            <thead className="bg-slate-50/90 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
+              <tr>
+                <th className="p-4 font-black w-14 text-center">#</th>
+                <th className="p-4 font-black">الوقت والتاريخ</th>
+                <th className="p-4 font-black">الموظف / المسؤول</th>
+                {isCentralDirector && <th className="p-4 font-black">الشعبة</th>}
+                <th className="p-4 font-black">نوع الحركة</th>
+                <th className="p-4 font-black">تفاصيل العملية</th>
+                <th className="p-4 font-black text-center w-20">تفاصيل</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-bold text-slate-700 dark:text-slate-200">
+              {filteredLogs.map((log, idx) => {
+                const dateStr = log.timestamp?.seconds 
+                  ? new Date(log.timestamp.seconds * 1000).toLocaleString('ar-IQ', { dateStyle: 'short', timeStyle: 'short' })
+                  : (log.createdAt ? new Date(log.createdAt).toLocaleString('ar-IQ', { dateStyle: 'short', timeStyle: 'short' }) : '-');
+
+                return (
+                  <tr key={log.id} className="hover:bg-indigo-50/30 dark:hover:bg-indigo-950/20 transition-colors">
+                    <td className="p-4 text-center text-slate-400 font-mono text-xs">{idx + 1}</td>
+                    
+                    <td className="p-4 whitespace-nowrap">
+                      <div className="flex items-center gap-1.5 font-mono text-xs text-slate-500 dark:text-slate-400">
+                        <Clock className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+                        <span>{dateStr}</span>
+                      </div>
+                    </td>
+
+                    <td className="p-4">
+                      <div>
+                        <div className="font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+                          <User className="w-3.5 h-3.5 text-indigo-500" />
+                          <span>{log.userName}</span>
+                        </div>
+                        <div className="text-[10px] text-slate-400 font-bold mt-0.5">
+                          {log.jobTitle || log.role || 'موظف'}
+                        </div>
+                      </div>
+                    </td>
+
+                    {isCentralDirector && (
+                      <td className="p-4">
+                        <span className="px-2 py-0.5 rounded-lg text-xs font-black bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                          {log.department || 'عام'}
+                        </span>
+                      </td>
+                    )}
+
+                    <td className="p-4 whitespace-nowrap">
+                      <span className={`px-2.5 py-1 rounded-xl text-xs font-black border flex items-center gap-1.5 w-max ${getActionBadgeColor(log.action || log.activity)}`}>
+                        {getActionIcon(log.action || log.activity)}
+                        <span>{log.action || log.activity || 'إجراء'}</span>
+                      </span>
+                    </td>
+
+                    <td className="p-4 max-w-[340px]">
+                      <p className="text-xs font-bold text-slate-800 dark:text-slate-200 line-clamp-2 leading-relaxed" title={log.details}>
+                        {log.details || '-'}
+                      </p>
+                    </td>
+
+                    <td className="p-4 text-center">
+                      <button
+                        type="button"
+                        onClick={() => setDetailModalLog(log)}
+                        className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 text-slate-600 dark:text-slate-300 hover:text-indigo-600 transition-colors"
+                        title="عرض كامل تفاصيل الإجراء"
+                      >
+                        <Eye className="w-4 h-4" />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        
+        /* ── TIMELINE VIEW ── */
+        <div className="space-y-4">
+          {filteredLogs.map((log, idx) => {
+            const dateStr = log.timestamp?.seconds 
+              ? new Date(log.timestamp.seconds * 1000).toLocaleString('ar-IQ') 
+              : (log.createdAt ? new Date(log.createdAt).toLocaleString('ar-IQ') : '-');
+
+            return (
+              <div 
+                key={log.id} 
+                className="bg-white/80 dark:bg-slate-900/70 p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-700/70 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 hover:border-indigo-500/40 transition-all"
+              >
+                <div className="flex items-start gap-3.5">
+                  <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center flex-shrink-0 mt-0.5">
+                    {getActionIcon(log.action || log.activity)}
+                  </div>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-black text-slate-900 dark:text-white text-sm">{log.userName}</span>
+                      <span className="text-[11px] px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold">
+                        {log.jobTitle || log.role || 'موظف'}
+                      </span>
+                      {isCentralDirector && (
+                        <span className="text-[11px] px-2 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/30 text-indigo-600 dark:text-indigo-400 font-bold border border-indigo-200 dark:border-indigo-800/40">
+                          {log.department}
+                        </span>
+                      )}
+                      <span className={`px-2 py-0.5 rounded-lg text-[11px] font-black border ${getActionBadgeColor(log.action || log.activity)}`}>
+                        {log.action || log.activity}
+                      </span>
+                    </div>
+
+                    <p className="text-xs font-bold text-slate-700 dark:text-slate-300 mt-2 leading-relaxed">
+                      {log.details || 'لا توجد تفاصيل إضافية'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex sm:flex-col items-center sm:items-end justify-between w-full sm:w-auto gap-2 border-t sm:border-t-0 pt-2 sm:pt-0 border-slate-100 dark:border-slate-800">
+                  <span className="text-xs font-mono text-slate-400 whitespace-nowrap">{dateStr}</span>
+                  <button
+                    type="button"
+                    onClick={() => setDetailModalLog(log)}
+                    className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline font-black flex items-center gap-1"
+                  >
+                    <span>تفاصيل الإجراء</span>
+                    <Eye className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* ── Log Details Modal ── */}
+      <AnimatePresence>
+        {detailModalLog && (
+          <div className="fixed inset-0 z-[400] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95 font-sans" dir="rtl">
+            <div className="bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_20px_60px_rgb(0,0,0,0.6)] w-full max-w-lg overflow-hidden border border-slate-300/60 dark:border-slate-700">
+              
+              {/* Header */}
+              <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40">
+                <h3 className="text-lg font-black text-slate-800 dark:text-white flex items-center gap-2">
+                  <Activity className="w-5 h-5 text-indigo-500" />
+                  <span>تفاصيل حركة الموظف</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setDetailModalLog(null)}
+                  className="p-2 text-slate-500 hover:text-rose-500 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-xl transition-all"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Body */}
+              <div className="p-6 space-y-4 text-xs sm:text-sm">
+                
+                <div className="bg-white/80 dark:bg-slate-800/80 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-3">
+                  <div className="flex justify-between items-center">
+                    <span className="text-slate-500 dark:text-slate-400 font-bold">الموظف / المسؤول:</span>
+                    <span className="font-black text-slate-900 dark:text-white">{detailModalLog.userName}</span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-slate-500 dark:text-slate-400 font-bold">الشعبة / القسم:</span>
+                    <span className="font-black text-slate-900 dark:text-white">{detailModalLog.department || 'عام'}</span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-slate-500 dark:text-slate-400 font-bold">الوظيفة / الصفة:</span>
+                    <span className="font-black text-slate-900 dark:text-white">{detailModalLog.jobTitle || detailModalLog.role || 'موظف'}</span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-slate-500 dark:text-slate-400 font-bold">نوع العملية:</span>
+                    <span className={`px-2.5 py-0.5 rounded-lg text-xs font-black border ${getActionBadgeColor(detailModalLog.action || detailModalLog.activity)}`}>
+                      {detailModalLog.action || detailModalLog.activity}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-slate-500 dark:text-slate-400 font-bold">التاريخ والتوقيت:</span>
+                    <span className="font-mono text-xs text-slate-700 dark:text-slate-300">
+                      {detailModalLog.timestamp?.seconds 
+                        ? new Date(detailModalLog.timestamp.seconds * 1000).toLocaleString('ar-IQ') 
+                        : (detailModalLog.createdAt ? new Date(detailModalLog.createdAt).toLocaleString('ar-IQ') : '-')}
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-black text-slate-600 dark:text-slate-300 mb-1.5">تفاصيل الإجراء:</label>
+                  <div className="p-3.5 bg-slate-100 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-xs leading-relaxed font-bold">
+                    {detailModalLog.details || 'لا توجد تفاصيل نصية مسجلة'}
+                  </div>
+                </div>
+
+                {/* Technical Meta */}
+                <div className="p-3 bg-slate-100/60 dark:bg-slate-800/30 rounded-xl border border-slate-200/50 dark:border-slate-700/50 font-mono text-[10px] text-slate-400 space-y-1">
+                  <div>معرف المستخدم (UID): {detailModalLog.uid || detailModalLog.userId || 'غير متوفر'}</div>
+                  <div>معرف السجل (Doc ID): {detailModalLog.id}</div>
+                  {detailModalLog.mailId && <div>مرجع البريد: {detailModalLog.mailId}</div>}
+                  {detailModalLog.outgoingNumber && <div>رقم الصادر: {detailModalLog.outgoingNumber}</div>}
+                </div>
+
+                <div className="flex justify-end pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setDetailModalLog(null)}
+                    className="px-5 py-2.5 bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-white rounded-xl font-black text-xs transition-colors"
+                  >
+                    إغلاق
+                  </button>
+                </div>
+
+              </div>
+
+            </div>
+          </div>
+        )}
+      </AnimatePresence>
+
+    </div>
+  );
+}

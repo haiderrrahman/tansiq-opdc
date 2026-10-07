@@ -11,6 +11,7 @@ import { AnimatePresence } from 'motion/react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
+import { logActivity } from '@/lib/activityLog';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 
@@ -25,7 +26,7 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
     const { user, profile } = useAuth() as any;
     
     // Filters & Search
-    const [statusFilter, setStatusFilter] = useState<'all' | 'pending_margin' | 'in_progress' | 'completed'>('all');
+    const [statusFilter, setStatusFilter] = useState<'all' | 'pending_margin' | 'pending_signature' | 'in_progress' | 'completed'>('all');
     const [searchQuery, setSearchQuery] = useState('');
 
     // States for Forwarding
@@ -35,6 +36,11 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
     const [referralTargetType, setReferralTargetType] = useState<'branch' | 'employee'>('branch');
     const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>('');
     const [employeeSearchTerm, setEmployeeSearchTerm] = useState<string>('');
+
+    // Director Outgoing Signature State
+    const [showDirectorSignForm, setShowDirectorSignForm] = useState(false);
+    const [directorSignNote, setDirectorSignNote] = useState('موافق للتصدير حسب الأصول والضوابط.');
+    const [isSigningOutgoing, setIsSigningOutgoing] = useState(false);
 
     useEffect(() => {
         const q = query(collection(db, 'admin_mail'), orderBy('timestamp', 'desc'));
@@ -46,7 +52,8 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                     const forwards = safeArray(m.forwardedTo);
                     const isForwardedToDirector = forwards.some(f => (typeof f === 'string' ? f : f.department) === 'مكتب مدير القسم');
                     const isMarginedByDirector = !!m.directorMargin;
-                    return isAwaitingMargin || isForwardedToDirector || isMarginedByDirector;
+                    const isAwaitingSignature = m.stage === 'awaiting_manager_signature' || m.status === 'بانتظار توقيع ومصادقة مدير القسم' || (m.type === 'صادر' && m.isDraft && !m.managerSignature);
+                    return isAwaitingMargin || isForwardedToDirector || isMarginedByDirector || isAwaitingSignature;
                 }
                 const forwards = safeArray(m.forwardedTo);
                 return forwards.some(f => (typeof f === 'string' ? f : f.department) === departmentName);
@@ -63,11 +70,13 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
     const filteredList = useMemo(() => {
         return mail.filter(m => {
             const myForward = safeArray(m.forwardedTo).find(f => (typeof f === 'string' ? f : f.department) === departmentName);
-            const isCompleted = myForward ? myForward.status === 'منجز' : (m.status === 'محال للشعبة' || m.status === 'محال للموظف' || !!m.directorMargin);
-            const isAwaitingMargin = m.status === 'بانتظار تهميش الإدارة العليا' || m.stage === 'awaiting_director_margin' || (m.type === 'وارد' && !m.directorMargin);
+            const isCompleted = myForward ? myForward.status === 'منجز' || myForward.status === 'تم التوقيع والمصادقة' : (m.status === 'محال للشعبة' || m.status === 'محال للموظف' || !!m.directorMargin || m.status === 'موقع من مدير القسم - محال لوحدة الصادر' || m.isIssued);
+            const isAwaitingMargin = m.type !== 'صادر' && (m.status === 'بانتظار تهميش الإدارة العليا' || m.stage === 'awaiting_director_margin' || !m.directorMargin);
+            const isAwaitingSignature = m.type === 'صادر' && (m.stage === 'awaiting_manager_signature' || m.status === 'بانتظار توقيع ومصادقة مدير القسم' || !m.managerSignature);
 
             if (statusFilter === 'pending_margin' && !isAwaitingMargin) return false;
-            if (statusFilter === 'in_progress' && (isCompleted || isAwaitingMargin)) return false;
+            if (statusFilter === 'pending_signature' && !isAwaitingSignature) return false;
+            if (statusFilter === 'in_progress' && (isCompleted || isAwaitingMargin || isAwaitingSignature)) return false;
             if (statusFilter === 'completed' && !isCompleted) return false;
 
             if (searchQuery.trim()) {
@@ -75,7 +84,9 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                 const num = m.number?.toLowerCase() || '';
                 const subj = m.subject?.toLowerCase() || '';
                 const party = m.party?.toLowerCase() || '';
-                if (!num.includes(q) && !subj.includes(q) && !party.includes(q)) return false;
+                const prep = m.preparedBy?.toLowerCase() || '';
+                const originNum = m.originMailNumber?.toLowerCase() || '';
+                if (!num.includes(q) && !subj.includes(q) && !party.includes(q) && !prep.includes(q) && !originNum.includes(q)) return false;
             }
             return true;
         });
@@ -83,9 +94,12 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
 
     const uncompletedCount = useMemo(() => {
         return mail.filter(m => {
+            if (m.type === 'صادر') {
+                return !m.managerSignature || m.stage === 'awaiting_manager_signature';
+            }
             const myForward = safeArray(m.forwardedTo).find(f => (typeof f === 'string' ? f : f.department) === departmentName);
             if (myForward) return myForward.status !== 'منجز';
-            return m.status === 'بانتظار تهميش الإدارة العليا' || m.stage === 'awaiting_director_margin' || (m.type === 'وارد' && !m.directorMargin);
+            return m.status === 'بانتظار تهميش الإدارة العليا' || m.stage === 'awaiting_director_margin' || !m.directorMargin;
         }).length;
     }, [mail, departmentName]);
 
@@ -268,6 +282,15 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                 ...updatePayload
             });
 
+            try {
+                await logActivity(
+                    profile || user,
+                    isExecutive ? 'تهميش وإحالة بريد' : 'إعادة توجيه بريد',
+                    `تم تهميش وإحالة البريد (${viewMail.subject || viewMail.number || 'معاملة'}) إلى ${referralTargetType === 'employee' ? `الموظف (${updatePayload.targetEmployeeName || selectedEmployeeId})` : targetDepts.join(', ')}`,
+                    { department: departmentName, mailId: viewMail.id }
+                );
+            } catch {}
+
             soundEffects.playSuccessChime();
             setViewMail({ ...viewMail, ...updatePayload });
             setShowRerouteForm(false);
@@ -328,6 +351,83 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
         });
     };
 
+    const handleDirectorSignOutgoing = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!viewMail) return;
+        const currentRole = profile?.role || user?.role || '';
+        if (!isExecutiveMarginRole(currentRole)) {
+            globalShowAlert('عذراً، صلاحية التوقيع والمصادقة على الكتب الصادرة محصورة بمدير القسم ووكيل مدير القسم حصراً.');
+            return;
+        }
+        setIsSigningOutgoing(true);
+        try {
+            const timestamp = new Date().toISOString();
+            const isDeputy = ['deputy_manager_1', 'deputy_manager_2', 'وكيل مدير قسم', 'وكيل مدير القسم'].includes(currentRole.toLowerCase().trim());
+            const signerName = profile?.name || user?.displayName || (isDeputy ? 'وكيل مدير القسم' : 'علي صباح حسن');
+            const signerTitle = isDeputy ? 'وكيل مدير قسم التنسيق والمتابعة المركزي' : 'مدير قسم التنسيق والمتابعة المركزي';
+            const notesText = directorSignNote.trim() || 'تمت المصادقة والتوقيع للتصدير حسب الأصول والضوابط';
+
+            const forwards = safeArray(viewMail.forwardedTo);
+            const updatedForwards = forwards.map(f => {
+                const fDept = typeof f === 'string' ? f : f.department;
+                if (fDept === 'مكتب مدير القسم') {
+                    return {
+                        ...(typeof f === 'string' ? { department: f } : f),
+                        status: 'تم التوقيع والمصادقة',
+                        completionDate: timestamp,
+                        signature: { name: signerName, title: signerTitle, timestamp }
+                    };
+                }
+                return f;
+            });
+
+            // إحالة الكتاب الصادر الموقع حصرياً إلى وحدة الصادر (شعبة الإدارة والحاسبة) كونها خاصة بالقسم
+            updatedForwards.push({
+                department: 'الإدارة والحاسبة',
+                unit: 'وحدة الصادر',
+                directive: `موقع ومصادق رسمياً من ${signerTitle} (${signerName}) — يرجى منح رقم وتاريخ الصادر وتصديره رسمياً.`,
+                status: 'بانتظار رقم الصادر والتصدير',
+                timestamp: timestamp,
+                signature: { name: signerName, title: signerTitle, timestamp }
+            });
+
+            const updatePayload: any = {
+                managerSignature: {
+                    name: signerName,
+                    title: signerTitle,
+                    timestamp: timestamp,
+                    notes: notesText
+                },
+                isApprovedByManager: true,
+                stage: 'ready_for_outgoing_issuance',
+                status: 'موقع من مدير القسم - محال لوحدة الصادر',
+                forwardedTo: updatedForwards,
+                signedAt: timestamp
+            };
+
+            await updateDoc(doc(db, 'admin_mail', viewMail.id), updatePayload);
+
+            try {
+                await logActivity(
+                    profile || user,
+                    'توقيع ومصادقة كتاب صادر',
+                    `قام مدير القسم بتوقيع ومصادقة الكتاب الصادر (${viewMail.subject || viewMail.number}) وإحالته لوحدة الصادر بشعبة الإدارة لمنح رقم الصادر والتصدير.`,
+                    { department: 'مكتب مدير القسم', mailId: viewMail.id }
+                );
+            } catch {}
+
+            soundEffects.playSuccessChime();
+            setViewMail({ ...viewMail, ...updatePayload });
+            setShowDirectorSignForm(false);
+            globalShowAlert('تم توقيع ومصادقة الكتاب الصادر بنجاح وإحالته مباشرة إلى وحدة الصادر بشعبة الإدارة لمنح رقم وتاريخ الصادر الرسمي.', 'success');
+        } catch (err) {
+            console.error(err);
+            globalShowAlert('حدث خطأ أثناء توقيع ومصادقة الكتاب الصادر');
+        } finally {
+            setIsSigningOutgoing(false);
+        }
+    };
+
     if (loading) {
         return <div className="p-10 flex justify-center"><div className="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div></div>;
     }
@@ -340,7 +440,7 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                 </h3>
                 {uncompletedCount > 0 && (
                     <span className="px-4 py-2 bg-rose-500/10 border border-rose-500/20 text-rose-500 rounded-xl text-sm font-black animate-pulse">
-                        يوجد {uncompletedCount} بريد قيد الإنجاز / بانتظار التهميش
+                        يوجد {uncompletedCount} بريد قيد الإنجاز / بانتظار التهميش والتوقيع
                     </span>
                 )}
             </div>
@@ -360,17 +460,30 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                         الكل ({mail.length})
                     </button>
                     {departmentName === 'مكتب مدير القسم' && (
-                        <button
-                            type="button"
-                            onClick={() => setStatusFilter('pending_margin')}
-                            className={`px-3.5 py-1.5 rounded-xl font-bold text-xs transition-all ${
-                                statusFilter === 'pending_margin'
-                                    ? 'bg-amber-500 text-slate-950 shadow-md font-black'
-                                    : 'bg-amber-500/10 text-amber-500 border border-amber-500/30 hover:bg-amber-500/20'
-                            }`}
-                        >
-                            بانتظار التهميش ({mail.filter(m => m.status === 'بانتظار تهميش الإدارة العليا' || m.stage === 'awaiting_director_margin' || (m.type === 'وارد' && !m.directorMargin)).length})
-                        </button>
+                        <>
+                            <button
+                                type="button"
+                                onClick={() => setStatusFilter('pending_margin')}
+                                className={`px-3.5 py-1.5 rounded-xl font-bold text-xs transition-all ${
+                                    statusFilter === 'pending_margin'
+                                        ? 'bg-amber-500 text-slate-950 shadow-md font-black'
+                                        : 'bg-amber-500/10 text-amber-500 border border-amber-500/30 hover:bg-amber-500/20'
+                                }`}
+                            >
+                                بانتظار التهميش ({mail.filter(m => m.type !== 'صادر' && (m.status === 'بانتظار تهميش الإدارة العليا' || m.stage === 'awaiting_director_margin' || !m.directorMargin)).length})
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setStatusFilter('pending_signature')}
+                                className={`px-3.5 py-1.5 rounded-xl font-bold text-xs transition-all ${
+                                    statusFilter === 'pending_signature'
+                                        ? 'bg-purple-600 text-white shadow-md font-black'
+                                        : 'bg-purple-500/10 text-purple-400 border border-purple-500/30 hover:bg-purple-500/20'
+                                }`}
+                            >
+                                ✍️ بانتظار توقيع الصادر ({mail.filter(m => m.type === 'صادر' && (m.stage === 'awaiting_manager_signature' || !m.managerSignature)).length})
+                            </button>
+                        </>
                     )}
                     <button
                         type="button"
@@ -414,8 +527,8 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                         <tr>
                             <th className="p-4 font-black">رقم الكتاب</th>
                             <th className="p-4 font-black">التاريخ</th>
-                            <th className="p-4 font-black">الجهة الوارد منها</th>
-                            <th className="p-4 font-black">الموضوع</th>
+                            <th className="p-4 font-black">الجهة الوارد / الصادر إليها</th>
+                            <th className="p-4 font-black">الموضوع والبيانات</th>
                             <th className="p-4 font-black">الحالة</th>
                             <th className="p-4 font-black text-center">إدارة</th>
                         </tr>
@@ -425,17 +538,41 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                             <tr><td colSpan={6} className="p-8 text-center text-slate-500 dark:text-slate-400 font-bold">لا يوجد بريد يطابق البحث أو التصفية الحالية.</td></tr>
                         ) : filteredList.map(m => {
                             const myForward = safeArray(m.forwardedTo).find(f => (typeof f === 'string' ? f : f.department) === departmentName);
-                            const isCompleted = myForward ? myForward.status === 'منجز' : (m.status === 'محال للشعبة' || m.status === 'محال للموظف' || !!m.directorMargin);
-                            const isAwaitingMargin = m.status === 'بانتظار تهميش الإدارة العليا' || m.stage === 'awaiting_director_margin' || (m.type === 'وارد' && !m.directorMargin);
+                            const isCompleted = myForward ? (myForward.status === 'منجز' || myForward.status === 'تم التوقيع والمصادقة') : (m.status === 'محال للشعبة' || m.status === 'محال للموظف' || !!m.directorMargin || m.status === 'موقع من مدير القسم - محال لوحدة الصادر' || m.isIssued);
+                            const isAwaitingMargin = m.type !== 'صادر' && (m.status === 'بانتظار تهميش الإدارة العليا' || m.stage === 'awaiting_director_margin' || !m.directorMargin);
+                            const isOutgoingDraft = m.type === 'صادر' && (m.stage === 'awaiting_manager_signature' || !m.managerSignature);
+                            const isOutgoingSigned = m.type === 'صادر' && (!!m.managerSignature || m.stage === 'ready_for_outgoing_issuance');
                             
                             return (
                                 <tr key={m.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors">
                                     <td className="p-4 font-mono font-black">{m.number}</td>
                                     <td className="p-4 text-slate-500 dark:text-slate-400">{m.date}</td>
                                     <td className="p-4 max-w-[150px] truncate" title={m.party}>{m.party || '-'}</td>
-                                    <td className="p-4 max-w-[200px] truncate" title={m.subject}>{m.subject}</td>
+                                    <td className="p-4 max-w-[260px]">
+                                        <div className="font-bold text-slate-800 dark:text-white truncate" title={m.subject}>{m.subject}</div>
+                                        {m.type === 'صادر' ? (
+                                            <div className="mt-1 flex items-center gap-1 text-[11px] font-black text-purple-600 dark:text-purple-400">
+                                                <span>✍️ صادر أعده: {m.preparedBy || m.createdByEmployeeName || 'الموظف المعني'} ({m.sourceDepartment || 'الشعبة'})</span>
+                                                {m.originMailNumber && <span className="text-slate-400">• رداً على وارد: {m.originMailNumber}</span>}
+                                            </div>
+                                        ) : m.targetEmployeeName ? (
+                                            <div className="mt-1 flex items-center gap-1 text-[11px] font-black text-purple-600 dark:text-purple-400">
+                                                <span>👤 محال للموظف: {m.targetEmployeeName}</span>
+                                            </div>
+                                        ) : null}
+                                    </td>
                                     <td className="p-4">
-                                        {isAwaitingMargin ? (
+                                        {isOutgoingDraft ? (
+                                            <span className="px-2.5 py-1 rounded-lg text-xs font-black border flex items-center gap-1 w-max bg-purple-500/15 text-purple-600 dark:text-purple-300 border-purple-500/30">
+                                                <Clock className="w-3 h-3 text-purple-500 animate-spin"/>
+                                                بانتظار توقيع المدير
+                                            </span>
+                                        ) : isOutgoingSigned ? (
+                                            <span className="px-2.5 py-1 rounded-lg text-xs font-black border flex items-center gap-1 w-max bg-sky-500/15 text-sky-600 dark:text-sky-300 border-sky-500/30">
+                                                <CheckCircle className="w-3 h-3 text-sky-500"/>
+                                                موقع - محال للصادر
+                                            </span>
+                                        ) : isAwaitingMargin ? (
                                             <span className="px-2.5 py-1 rounded-lg text-xs font-black border flex items-center gap-1 w-max bg-amber-500/10 text-amber-500 border-amber-500/20">
                                                 <Clock className="w-3 h-3"/>
                                                 بانتظار التهميش
@@ -469,8 +606,11 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                     <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95 font-sans" dir="rtl">
                         <div className="bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-3xl overflow-hidden border border-slate-300/60 dark:border-slate-700 flex flex-col max-h-[90vh]">
                             <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40">
-                                <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2"><FileText className="w-5 h-5 text-indigo-400"/> تفاصيل البريد المحول</h3>
-                                <button type="button" onClick={() => { setViewMail(null); setShowCompleteForm(false); setShowRerouteForm(false); }} className="text-slate-500 hover:text-rose-400 p-2 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-xl transition-all"><X className="w-5 h-5" /></button>
+                                <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">
+                                    <FileText className="w-5 h-5 text-indigo-400"/>
+                                    <span>{viewMail.type === 'صادر' ? 'تفاصيل مسودة الكتاب الصادر' : 'تفاصيل البريد المحول'}</span>
+                                </h3>
+                                <button type="button" onClick={() => { setViewMail(null); setShowCompleteForm(false); setShowRerouteForm(false); setShowDirectorSignForm(false); }} className="text-slate-500 hover:text-rose-400 p-2 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-xl transition-all"><X className="w-5 h-5" /></button>
                             </div>
                             
                             <div className="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-6">
@@ -489,22 +629,64 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                                     </div>
                                     <div className="bg-white/60 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700">
                                         <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mb-1">نوع البريد</p>
-                                        <span className={`px-3 py-1 rounded-lg text-xs font-black border ${viewMail.type === 'صادر' ? 'bg-sky-500/10 text-sky-500 border-sky-500/20' : 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'}`}>{viewMail.type}</span>
+                                        <span className={`px-3 py-1 rounded-lg text-xs font-black border ${viewMail.type === 'صادر' ? 'bg-purple-500/10 text-purple-500 border-purple-500/20' : 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'}`}>{viewMail.type}</span>
                                     </div>
                                 </div>
+
+                                {viewMail.type === 'صادر' && (
+                                    <div className="bg-purple-50 dark:bg-purple-950/20 p-5 rounded-2xl border-2 border-purple-300 dark:border-purple-800/40">
+                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 mb-3 border-b border-purple-200 dark:border-purple-800/50">
+                                            <h4 className="font-black text-purple-700 dark:text-purple-300 flex items-center gap-2 text-sm sm:text-base">
+                                                <Sparkles className="w-5 h-5 text-amber-500"/>
+                                                <span>مسودة كتاب صادر مرفوعة لمصادقة وتوقيع مدير القسم</span>
+                                            </h4>
+                                            <span className={`px-3 py-1 rounded-xl text-xs font-black w-max ${viewMail.managerSignature ? 'bg-emerald-500 text-white' : 'bg-purple-600 text-white animate-pulse'}`}>
+                                                {viewMail.managerSignature ? 'تمت المصادقة والتوقيع' : 'بانتظار توقيع المدير'}
+                                            </span>
+                                        </div>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs mb-3">
+                                            <div className="bg-white/70 dark:bg-slate-900/60 p-3 rounded-xl border border-purple-100 dark:border-purple-900/30">
+                                                <span className="text-slate-500 dark:text-slate-400 font-bold block mb-0.5">الموظف المعني المكلف بالإعداد:</span>
+                                                <span className="font-black text-slate-800 dark:text-white">{viewMail.preparedBy || viewMail.createdByEmployeeName || 'الموظف المعني'} ({viewMail.sourceDepartment || 'الشعبة'})</span>
+                                            </div>
+                                            <div className="bg-white/70 dark:bg-slate-900/60 p-3 rounded-xl border border-purple-100 dark:border-purple-900/30">
+                                                <span className="text-slate-500 dark:text-slate-400 font-bold block mb-0.5">الجهة الصادر إليها (الموجه له الكتاب):</span>
+                                                <span className="font-black text-purple-700 dark:text-purple-300">{viewMail.party || 'جهة خارجية'}</span>
+                                            </div>
+                                            {viewMail.originMailNumber && (
+                                                <div className="sm:col-span-2 bg-indigo-50/60 dark:bg-indigo-950/30 p-3 rounded-xl border border-indigo-100 dark:border-indigo-900/30">
+                                                    <span className="text-indigo-600 dark:text-indigo-400 font-bold block mb-0.5">إجابة على معاملة الوارد رقم:</span>
+                                                    <span className="font-black text-slate-800 dark:text-white font-mono">({viewMail.originMailNumber}) - {viewMail.originMailSubject || ''}</span>
+                                                </div>
+                                            )}
+                                        </div>
+                                        {(viewMail.employeeNotes || viewMail.notes) && (
+                                            <div className="bg-white/70 dark:bg-slate-900/60 p-3 rounded-xl border border-purple-100 dark:border-purple-900/30 text-xs">
+                                                <span className="text-slate-500 dark:text-slate-400 font-bold block mb-1">شرح وملاحظة الموظف حول الكتاب:</span>
+                                                <p className="font-bold text-slate-700 dark:text-slate-300 leading-relaxed">{viewMail.employeeNotes || viewMail.notes}</p>
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
 
                                 {(() => {
                                     const myForward = safeArray(viewMail.forwardedTo).find(f => (typeof f === 'string' ? f : f.department) === departmentName);
                                     const isDirectorOffice = departmentName === 'مكتب مدير القسم';
                                     if (!myForward && !isDirectorOffice) return null;
                                     
-                                    const isCompleted = myForward ? myForward.status === 'منجز' : (viewMail.status === 'محال للشعبة' || viewMail.status === 'محال للموظف' || !!viewMail.directorMargin);
-                                    const directiveText = myForward?.directive || viewMail.directorMargin?.marginText || 'الكتاب بانتظار تهميش ومصادقة الإدارة العليا وتوجيهه للجهة المختصة.';
-                                    const signatureInfo = myForward?.signature || (viewMail.directorMargin ? {
+                                    const isCompleted = myForward ? (myForward.status === 'منجز' || myForward.status === 'تم التوقيع والمصادقة') : (viewMail.status === 'محال للشعبة' || viewMail.status === 'محال للموظف' || !!viewMail.directorMargin || !!viewMail.managerSignature);
+                                    const directiveText = myForward?.directive || viewMail.directorMargin?.marginText || (viewMail.type === 'صادر' ? 'مسودة كتاب صادر مرفوعة لمدير القسم للتوقيع والمصادقة ثم الإحالة لوحدة الصادر.' : 'الكتاب بانتظار تهميش ومصادقة الإدارة العليا وتوجيهه للجهة المختصة.');
+                                    const signatureInfo = viewMail.managerSignature ? {
+                                        name: viewMail.managerSignature.name,
+                                        title: viewMail.managerSignature.title || viewMail.managerSignature.role,
+                                        timestamp: viewMail.managerSignature.timestamp,
+                                        note: viewMail.managerSignature.notes
+                                    } : (myForward?.signature || (viewMail.directorMargin ? {
                                         name: viewMail.directorMargin.marginedBy,
                                         title: viewMail.directorMargin.marginedByTitle,
-                                        timestamp: viewMail.directorMargin.timestamp
-                                    } : null);
+                                        timestamp: viewMail.directorMargin.timestamp,
+                                        note: viewMail.directorMargin.marginText
+                                    } : null));
                                     
                                     return (
                                         <div className="bg-indigo-50 dark:bg-indigo-900/10 p-5 rounded-2xl border border-indigo-200 dark:border-indigo-800/30">
@@ -512,7 +694,7 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                                                 <h4 className="font-black text-indigo-600 dark:text-indigo-400 flex items-center gap-2"><Mail className="w-5 h-5"/> التوجيه والهامش</h4>
                                                 <span className={`px-3 py-1 rounded-xl text-xs font-black flex items-center gap-1 ${isCompleted ? 'bg-emerald-500 text-white' : 'bg-amber-500 text-white'}`}>
                                                     {isCompleted ? <CheckCircle className="w-3 h-3"/> : <Clock className="w-3 h-3"/>}
-                                                    {isCompleted ? 'تم الإنجاز / التهميش' : 'بانتظار التهميش أو قيد الإنجاز'}
+                                                    {isCompleted ? 'تم الإنجاز / المصادقة' : 'بانتظار التهميش أو التوقيع'}
                                                 </span>
                                             </div>
                                             
@@ -524,16 +706,26 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                                                 <div className="flex justify-end">
                                                     <div className="inline-block p-4 bg-white dark:bg-slate-800 rounded-xl border-2 border-indigo-200 dark:border-indigo-800 shadow-md transform rotate-[-2deg]">
                                                         <div className="border-b-2 border-dashed border-indigo-100 dark:border-indigo-700 pb-2 mb-2">
-                                                            <p className="text-xs font-black text-indigo-600 dark:text-indigo-400 text-center">ختم المصادقة الإلكترونية</p>
+                                                            <p className="text-xs font-black text-indigo-600 dark:text-indigo-400 text-center">ختم المصادقة والتوقيع الإلكتروني</p>
                                                         </div>
                                                         <p className="text-sm font-black text-slate-800 dark:text-white text-center">{signatureInfo.name}</p>
                                                         <p className="text-xs font-bold text-slate-500 dark:text-slate-400 text-center mt-1">{signatureInfo.title}</p>
+                                                        {signatureInfo.note && (
+                                                            <p className="text-[11px] text-indigo-600 dark:text-indigo-300 text-center mt-1 font-bold">&quot;{signatureInfo.note}&quot;</p>
+                                                        )}
                                                         <p className="text-[10px] text-slate-400 text-center mt-2 font-mono" dir="ltr">{new Date(signatureInfo.timestamp).toLocaleString('en-GB')}</p>
                                                     </div>
                                                 </div>
                                             )}
 
-                                            {isCompleted && myForward && (
+                                            {viewMail.managerSignature && viewMail.type === 'صادر' && (
+                                                <div className="mt-4 p-3 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/40 rounded-xl text-xs font-bold text-emerald-800 dark:text-emerald-300 flex items-center justify-between">
+                                                    <span>🏛️ محال لوحدة الصادر (شعبة الإدارة والحاسبة) لمنح رقم وتاريخ الصادر والتصدير الرسمي.</span>
+                                                    <span className="px-2 py-0.5 bg-emerald-500 text-white rounded-lg text-[10px]">جاهز للإصدار</span>
+                                                </div>
+                                            )}
+
+                                            {isCompleted && myForward && viewMail.type !== 'صادر' && (
                                                 <div className="mt-6 pt-4 border-t border-indigo-200/50 dark:border-indigo-800/30">
                                                     <h5 className="text-sm font-black text-emerald-600 dark:text-emerald-400 mb-2">معلومات الإنجاز:</h5>
                                                     <div className="bg-emerald-50 dark:bg-emerald-900/10 p-4 rounded-xl border border-emerald-100 dark:border-emerald-800/20">
@@ -544,29 +736,94 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                                                 </div>
                                             )}
 
-                                            {!isCompleted && !showCompleteForm && !showRerouteForm && (
+                                            {!isCompleted && !showCompleteForm && !showRerouteForm && !showDirectorSignForm && (
                                                 <div className="mt-6 flex flex-wrap justify-end gap-3">
-                                                    <button 
-                                                        onClick={() => {
-                                                            if (isDirectorOffice && !isExecutiveMarginRole(profile?.role || user?.role)) {
-                                                                globalShowAlert('عذراً، صلاحية التهميش والمصادقة على الكتب الرسمية محصورة بمدير القسم ووكيل مدير القسم حصراً.');
-                                                                return;
-                                                            }
-                                                            setShowRerouteForm(true);
-                                                        }} 
-                                                        className="px-5 py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-black rounded-xl shadow-lg shadow-indigo-500/30 transition-all flex items-center gap-2"
-                                                    >
-                                                        <Send className="w-5 h-5"/> {isDirectorOffice ? 'تهميش وإحالة رسمية' : 'إعادة توجيه (لشعبة أخرى)'}
-                                                    </button>
-                                                    <button onClick={handleForwardAsCircular} className="px-5 py-3 bg-fuchsia-600 hover:bg-fuchsia-500 text-white font-black rounded-xl shadow-lg shadow-fuchsia-500/30 transition-all flex items-center gap-2">
-                                                        <BookOpen className="w-5 h-5"/> تحويل كتعميم
-                                                    </button>
-                                                    {myForward && (
+                                                    {/* زر توقيع ومصادقة الكتاب الصادر لمدير القسم حصراً */}
+                                                    {viewMail.type === 'صادر' && isDirectorOffice && isExecutiveMarginRole(profile?.role || user?.role) && !viewMail.managerSignature && (
+                                                        <button 
+                                                            type="button"
+                                                            onClick={() => setShowDirectorSignForm(true)} 
+                                                            className="px-6 py-3 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-black rounded-xl shadow-lg shadow-purple-500/30 transition-all flex items-center gap-2 animate-pulse text-sm"
+                                                        >
+                                                            <Sparkles className="w-5 h-5 text-amber-300"/> ✍️ توقيع ومصادقة الكتاب الصادر وإحالته لوحدة الصادر
+                                                        </button>
+                                                    )}
+
+                                                    {viewMail.type !== 'صادر' && (
+                                                        <button 
+                                                            onClick={() => {
+                                                                if (isDirectorOffice && !isExecutiveMarginRole(profile?.role || user?.role)) {
+                                                                    globalShowAlert('عذراً، صلاحية التهميش والمصادقة على الكتب الرسمية محصورة بمدير القسم ووكيل مدير القسم حصراً.');
+                                                                    return;
+                                                                }
+                                                                setShowRerouteForm(true);
+                                                            }} 
+                                                            className="px-5 py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-black rounded-xl shadow-lg shadow-indigo-500/30 transition-all flex items-center gap-2"
+                                                        >
+                                                            <Send className="w-5 h-5"/> {isDirectorOffice ? 'تهميش وإحالة رسمية' : 'إعادة توجيه (لشعبة أخرى)'}
+                                                        </button>
+                                                    )}
+
+                                                    {viewMail.type !== 'صادر' && (
+                                                        <button onClick={handleForwardAsCircular} className="px-5 py-3 bg-fuchsia-600 hover:bg-fuchsia-500 text-white font-black rounded-xl shadow-lg shadow-fuchsia-500/30 transition-all flex items-center gap-2">
+                                                            <BookOpen className="w-5 h-5"/> تحويل كتعميم
+                                                        </button>
+                                                    )}
+
+                                                    {myForward && viewMail.type !== 'صادر' && (
                                                         <button onClick={() => setShowCompleteForm(true)} className="px-6 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-black rounded-xl shadow-lg shadow-emerald-500/30 transition-all flex items-center gap-2">
                                                             <CheckCircle className="w-5 h-5"/> إنجاز الموقف
                                                         </button>
                                                     )}
                                                 </div>
+                                            )}
+
+                                            {showDirectorSignForm && (
+                                                <form onSubmit={handleDirectorSignOutgoing} className="mt-6 bg-white dark:bg-slate-800 p-6 rounded-3xl border-2 border-purple-500/50 shadow-2xl animate-in fade-in slide-in-from-top-4 duration-300">
+                                                    <div className="flex items-center justify-between pb-3 mb-4 border-b border-purple-100 dark:border-slate-700">
+                                                        <h5 className="text-base font-black text-purple-700 dark:text-purple-300 flex items-center gap-2">
+                                                            <Sparkles className="w-5 h-5 text-amber-500" />
+                                                            <span>مصادقة وتوقيع السيد مدير القسم على الكتاب الصادر</span>
+                                                        </h5>
+                                                        <span className="text-xs font-bold text-slate-400">قسم التنسيق والمتابعة المركزي</span>
+                                                    </div>
+
+                                                    <div className="space-y-4">
+                                                        <div className="p-3.5 bg-purple-50 dark:bg-purple-950/30 rounded-2xl border border-purple-200 dark:border-purple-800/40 text-xs">
+                                                            <p className="font-bold text-purple-900 dark:text-purple-200 leading-relaxed">
+                                                                📜 سيتم توقيع الكتاب الصادر رسمياً وإحالته مباشرة إلى <strong>وحدة الصادر (شعبة الإدارة والحاسبة)</strong> لتقوم بمنح رقم وتاريخ الصادر وتصديره وأرشفته رسمياً كونه خاصاً بالقسم.
+                                                            </p>
+                                                        </div>
+
+                                                        <div>
+                                                            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                                                                توجيه / هامش المصادقة للتصدير *
+                                                            </label>
+                                                            <textarea 
+                                                                required
+                                                                value={directorSignNote} 
+                                                                onChange={e => setDirectorSignNote(e.target.value)} 
+                                                                rows={3} 
+                                                                className="w-full rounded-2xl border border-purple-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500 resize-none" 
+                                                                placeholder="اكتب التوجيه أو هامش المصادقة هنا..."
+                                                            ></textarea>
+                                                        </div>
+
+                                                        <div className="p-3 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-between text-xs font-bold">
+                                                            <span className="text-slate-500">المصادق المعتمد:</span>
+                                                            <span className="text-purple-700 dark:text-purple-300 font-black">
+                                                                {profile?.name || user?.displayName || 'علي صباح حسن'} — مدير قسم التنسيق والمتابعة المركزي
+                                                            </span>
+                                                        </div>
+
+                                                        <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
+                                                            <button type="button" onClick={() => setShowDirectorSignForm(false)} className="px-5 py-2.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl font-bold text-xs sm:text-sm transition-colors">إلغاء</button>
+                                                            <button type="submit" disabled={isSigningOutgoing} className="px-6 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-black rounded-xl shadow-lg shadow-purple-500/30 transition-all flex items-center gap-2 text-xs sm:text-sm">
+                                                                {isSigningOutgoing ? 'جاري التوقيع والإحالة...' : '✍️ تأكيد التوقيع والمصادقة وإحالته لوحدة الصادر'}
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                </form>
                                             )}
 
                                             {showCompleteForm && (

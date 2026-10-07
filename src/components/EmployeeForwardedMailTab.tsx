@@ -2,12 +2,15 @@
 
 import React, { useState, useEffect } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, query, orderBy, onSnapshot, doc, updateDoc } from 'firebase/firestore';
+import { collection, query, orderBy, onSnapshot, doc, updateDoc, addDoc, serverTimestamp } from 'firebase/firestore';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert } from '@/components/UIProvider';
 import { soundEffects } from '@/lib/soundEffects';
-import { Mail, CheckCircle2, Clock, Eye, Download, Send, AlertCircle, FileText, UserCheck, Check, X, Building, ArrowLeft } from 'lucide-react';
+import { Mail, CheckCircle2, Clock, Eye, Download, Send, AlertCircle, FileText, UserCheck, Check, X, Building, ArrowLeft, Printer, UploadCloud, PenTool, Sparkles, HelpCircle } from 'lucide-react';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
+import PartyAutocompleteInput from '@/components/PartyAutocompleteInput';
+import { compressDocumentScan } from '@/lib/imageCompression';
+import { logActivity } from '@/lib/activityLog';
 
 export default function EmployeeForwardedMailTab() {
     const { user, profile } = useAuth() as any;
@@ -21,6 +24,13 @@ export default function EmployeeForwardedMailTab() {
     const [actionNote, setActionNote] = useState('');
     const [replyLetterNumber, setReplyLetterNumber] = useState('');
     const [completing, setCompleting] = useState(false);
+
+    // New Outgoing Draft States
+    const [completionType, setCompletionType] = useState<'with_outgoing' | 'internal_only'>('with_outgoing');
+    const [draftSubject, setDraftSubject] = useState('');
+    const [draftParty, setDraftParty] = useState('');
+    const [draftAttachment, setDraftAttachment] = useState<string | null>(null);
+    const [draftFileUploading, setDraftFileUploading] = useState(false);
 
     const currentUid = user?.uid;
     const currentName = profile?.name || user?.displayName || 'الموظف';
@@ -81,35 +91,164 @@ export default function EmployeeForwardedMailTab() {
         }
     };
 
-    // حفظ إجراء الموظف وإنجاز المعاملة
+    const openCompletionModalForMail = (m: any) => {
+        setSelectedMail(m);
+        setDraftSubject(`إجابة وموقف بخصوص: ${m.subject || ''}`);
+        setDraftParty(m.party || '');
+        setDraftAttachment(null);
+        setActionNote('');
+        setReplyLetterNumber('');
+        setCompletionType('with_outgoing');
+        setShowCompleteModal(true);
+    };
+
+    const handleDraftFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+            setDraftFileUploading(true);
+            const compressed = await compressDocumentScan(file);
+            setDraftAttachment(compressed);
+            globalShowAlert('تم إرفاق وضغط وثيقة الكتاب الصادر بنجاح', 'success');
+        } catch (err) {
+            console.error(err);
+            const reader = new FileReader();
+            reader.onloadend = () => setDraftAttachment(reader.result as string);
+            reader.readAsDataURL(file);
+        } finally {
+            setDraftFileUploading(false);
+        }
+    };
+
+    const handleDraftScanner = async () => {
+        globalShowAlert('جاري فحص اتصال السكنر...', 'info');
+        try {
+            const pingCheck = await fetch('http://127.0.0.1:8000/ping', { signal: AbortSignal.timeout(2000) });
+            if (!pingCheck.ok) throw new Error('Bridge offline');
+        } catch {
+            globalShowAlert('خدمة السكنر غير متصلة حالياً. يمكنك استخدام زر "اختيار ملف" لإرفاق المستند كصورة أو PDF.', 'warning');
+            return;
+        }
+
+        try {
+            globalShowAlert('تم الاتصال بالسكنر! يرجى وضع المستند وتأكيد السحب...', 'info');
+            const response = await fetch('http://127.0.0.1:8000/scan', { signal: AbortSignal.timeout(120000) });
+            if (!response.ok) throw new Error('فشل السحب من الماسح الضوئي');
+            const data = await response.json();
+            if (data?.image) {
+                const compressed = await compressDocumentScan(data.image);
+                setDraftAttachment(compressed);
+                globalShowAlert('تم سحب وضغط وثيقة الكتاب الصادر بنجاح', 'success');
+            }
+        } catch (err: any) {
+            globalShowAlert(err?.message || 'تعذر سحب المستند من السكنر', 'error');
+        }
+    };
+
+    // حفظ إجراء الموظف وإنجاز المعاملة مع رفع كتاب صادر لمدير القسم
     const handleCompleteAction = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!selectedMail) return;
+
+        if (completionType === 'with_outgoing') {
+            if (!draftSubject.trim()) {
+                globalShowAlert('يرجى كتابة موضوع الكتاب الصادر الجديد', 'warning');
+                return;
+            }
+            if (!draftParty.trim()) {
+                globalShowAlert('يرجى تحديد الجهة المرسل إليها الكتاب الصادر', 'warning');
+                return;
+            }
+        }
+
         setCompleting(true);
 
         try {
+            const timestamp = new Date().toISOString();
+            const dateStr = new Date().toLocaleDateString('en-CA');
+            let outgoingDraftId = null;
+
+            if (completionType === 'with_outgoing') {
+                // إنشاء سجل مسودة الكتاب الصادر الجديد المحال لمدير القسم للتوقيع
+                const outgoingRef = await addDoc(collection(db, 'admin_mail'), {
+                    type: 'صادر',
+                    number: 'قيد التوقيع والإصدار',
+                    date: dateStr,
+                    party: draftParty,
+                    subject: draftSubject,
+                    attachment: draftAttachment || null,
+                    sourceDepartment: profile?.department || user?.department || 'شعبة المتابعة',
+                    preparedBy: currentName,
+                    preparedByUid: currentUid,
+                    employeeNotes: actionNote,
+                    originMailId: selectedMail.id,
+                    originMailNumber: selectedMail.number || 'بلا',
+                    originMailSubject: selectedMail.subject || '',
+                    stage: 'awaiting_manager_signature',
+                    status: 'بانتظار توقيع ومصادقة مدير القسم',
+                    isDraft: true,
+                    requiresManagerSignature: true,
+                    forwardedTo: [
+                        {
+                            department: 'مكتب مدير القسم',
+                            directive: 'مرفوع من الموظف المكلف لغرض التوقيع والمصادقة وإحالته لوحدة الصادر',
+                            status: 'بانتظار التوقيع',
+                            timestamp: timestamp
+                        }
+                    ],
+                    timestamp: serverTimestamp()
+                });
+                outgoingDraftId = outgoingRef.id;
+            }
+
             const currentAssignments = Array.isArray(selectedMail.employeeActions) ? [...selectedMail.employeeActions] : [];
             currentAssignments.push({
                 employeeId: currentUid,
                 employeeName: currentName,
                 actionNote: actionNote,
+                completionType: completionType,
+                outgoingDraftId: outgoingDraftId,
+                draftSubject: completionType === 'with_outgoing' ? draftSubject : null,
+                draftParty: completionType === 'with_outgoing' ? draftParty : null,
                 replyLetterNumber: replyLetterNumber || null,
-                completedAt: new Date().toISOString(),
-                status: 'منجز'
+                completedAt: timestamp,
+                status: completionType === 'with_outgoing' ? 'منجز - رُفع كتاب صادر' : 'منجز'
             });
 
             await updateDoc(doc(db, 'admin_mail', selectedMail.id), {
                 employeeActions: currentAssignments,
-                employeeStatus: 'منجز',
-                lastActionAt: new Date().toISOString()
+                employeeStatus: completionType === 'with_outgoing' ? 'منجز - رُفع كتاب صادر' : 'منجز',
+                status: completionType === 'with_outgoing' ? 'بانتظار توقيع ومصادقة مدير القسم للإصدار' : 'منجز',
+                stage: completionType === 'with_outgoing' ? 'awaiting_manager_signature' : 'completed',
+                outgoingDraftId: outgoingDraftId || selectedMail.outgoingDraftId || null,
+                lastActionAt: timestamp
             });
 
+            try {
+                await logActivity(
+                    profile || user,
+                    completionType === 'with_outgoing' ? 'إنجاز مع رفع كتاب صادر' : 'إنجاز بريد محال للموظف',
+                    completionType === 'with_outgoing'
+                        ? `قام الموظف بإنجاز البريد (${selectedMail.subject}) ورفع مسودة كتاب صادر بعنوان: (${draftSubject}) موجه إلى (${draftParty})`
+                        : `قام الموظف بإنجاز البريد المحال: (${selectedMail.subject}) بملاحظة: (${actionNote})`,
+                    { department: selectedMail.department || profile?.department, mailId: selectedMail.id }
+                );
+            } catch {}
+
             soundEffects.playSuccessChime();
-            globalShowAlert('تم توثيق إجراء الإنجاز بنجاح وإشعار مسؤول الشعبة والإدارة العليا', 'success');
+            if (completionType === 'with_outgoing') {
+                globalShowAlert('تم رفع مسودة الكتاب الصادر بنجاح وإحالتها تلقائياً لمكتب مدير القسم بانتظار توقيعه ومصادقته ليتم تصديرها عبر وحدة الصادر بشعبة الإدارة!', 'success');
+            } else {
+                globalShowAlert('تم توثيق إنجاز المعاملة وحفظها بنجاح', 'success');
+            }
             setShowCompleteModal(false);
             setActionNote('');
+            setDraftSubject('');
+            setDraftParty('');
+            setDraftAttachment(null);
             setReplyLetterNumber('');
         } catch (error) {
+            console.error(error);
             globalShowAlert('حدث خطأ أثناء حفظ الإنجاز', 'error');
         } finally {
             setCompleting(false);
@@ -148,7 +287,7 @@ export default function EmployeeForwardedMailTab() {
                         <span>البريد والكتب الرسمية المحالة إلى عهدتك ({mailList.length})</span>
                     </h3>
                     <p className="text-xs sm:text-sm font-bold text-slate-500 dark:text-slate-400 mt-1">
-                        تتبع الكتب، قراءة التهميشات، ومعالجة البريد وإرسال الإجابة الرسمية
+                        تتبع الكتب، قراءة التهميشات، ومعالجة البريد وإرسال الإجابة الرسمية عبر رفع كتاب صادر جديد لمدير القسم
                     </p>
                 </div>
             </div>
@@ -158,97 +297,99 @@ export default function EmployeeForwardedMailTab() {
                     const myReceipt = Array.isArray(item.readReceipts) && item.readReceipts.find((r: any) => r.userId === currentUid);
                     const isRead = !!myReceipt;
                     const myActions = Array.isArray(item.employeeActions) ? item.employeeActions.filter((a: any) => a.employeeId === currentUid) : [];
-                    const isCompleted = myActions.length > 0 || item.employeeStatus === 'منجز';
+                    const isCompleted = myActions.some((a: any) => a.status === 'منجز' || a.status === 'منجز - رُفع كتاب صادر') || item.employeeStatus?.includes('منجز');
 
                     return (
                         <div 
                             key={item.id}
-                            className={`p-5 sm:p-6 rounded-3xl border-2 transition-all backdrop-blur-xl relative overflow-hidden ${
-                                isCompleted 
-                                    ? 'bg-emerald-500/5 border-emerald-500/30' 
-                                    : isRead 
-                                        ? 'bg-white dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 shadow-lg' 
-                                        : 'bg-gradient-to-r from-cyan-500/10 to-blue-500/10 border-cyan-500/50 shadow-xl shadow-cyan-500/10'
+                            className={`p-5 rounded-2xl border transition-all ${
+                                isCompleted
+                                    ? 'bg-slate-50 dark:bg-slate-900/40 border-slate-200 dark:border-slate-800 opacity-90'
+                                    : !isRead 
+                                        ? 'bg-gradient-to-r from-cyan-500/10 via-blue-500/5 to-white dark:to-slate-900 border-cyan-500/40 shadow-lg shadow-cyan-500/5 ring-1 ring-cyan-500/20'
+                                        : 'bg-white dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 shadow-sm'
                             }`}
                         >
-                            {!isRead && (
-                                <div className="absolute top-0 right-0 bg-gradient-to-l from-cyan-500 to-blue-600 text-white text-[10px] font-black px-4 py-1 rounded-bl-2xl shadow-md">
-                                    كتاب جديد لم يُقرأ بعد
+                            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-700/60">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                    <span className="px-2.5 py-1 rounded-lg bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 font-mono text-xs font-black">
+                                        كتاب رقم: {item.number || 'بلا'}
+                                    </span>
+                                    <span className="text-xs text-slate-500 font-bold flex items-center gap-1">
+                                        <Clock className="w-3.5 h-3.5" /> {item.date || '-'}
+                                    </span>
+                                    <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold">
+                                        الجهة: {item.party || '-'}
+                                    </span>
                                 </div>
-                            )}
 
-                            <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
-                                <div className="space-y-2 flex-1">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        <span className="text-xs font-black px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-600 font-mono">
-                                            كتاب رقم: {item.number || item.incomingNumber || 'بلا رقم'}
+                                <div className="flex items-center gap-2">
+                                    {isCompleted ? (
+                                        <span className="px-3 py-1 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 text-xs font-black flex items-center gap-1.5">
+                                            <CheckCircle2 className="w-3.5 h-3.5" />
+                                            <span>{item.employeeStatus || 'تم الإنجاز'}</span>
                                         </span>
-                                        <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                                            بتاريخ: {item.date || item.incomingDate || '-'}
+                                    ) : (
+                                        <span className="px-3 py-1 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 text-xs font-black flex items-center gap-1.5 animate-pulse">
+                                            <Clock className="w-3.5 h-3.5" />
+                                            <span>مطلوب الإجراء</span>
                                         </span>
-                                        <span className="text-xs font-black px-3 py-1 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30">
-                                            الجهة: {item.party || item.externalParty || 'جهة خارجية'}
-                                        </span>
-                                    </div>
-
-                                    <h4 className="text-lg font-black text-slate-900 dark:text-white leading-snug">
-                                        {item.subject}
-                                    </h4>
-
-                                    {/* تهميش مدير القسم / الوكيل */}
-                                    {item.directorMargin && (
-                                        <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs sm:text-sm">
-                                            <span className="font-black text-amber-600 dark:text-amber-400 block mb-0.5">
-                                                ✍️ تهميش الإدارة العليا ({item.directorMargin.marginedBy || 'مدير القسم'}):
-                                            </span>
-                                            <p className="font-bold text-slate-800 dark:text-white whitespace-pre-wrap">
-                                                {`"${item.directorMargin.marginText || item.directorMargin}"`}
-                                            </p>
-                                        </div>
                                     )}
 
-                                    {/* حالة القراءة والإنجاز */}
-                                    <div className="flex flex-wrap items-center gap-3 pt-2 text-xs font-bold">
-                                        {isRead ? (
-                                            <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
-                                                <CheckCircle2 className="w-4 h-4" />
-                                                <span>تم الاطلاع والقراءة ({new Date(myReceipt.readAt).toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' })})</span>
-                                            </span>
-                                        ) : (
-                                            <span className="flex items-center gap-1.5 text-cyan-600 dark:text-cyan-400 animate-pulse">
-                                                <Clock className="w-4 h-4" />
-                                                <span>بانتظار قراءتك للكتاب</span>
-                                            </span>
-                                        )}
+                                    {!isRead && (
+                                        <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black">
+                                            جديد لم يُقرأ
+                                        </span>
+                                    )}
+                                </div>
+                            </div>
 
-                                        {isCompleted && (
-                                            <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40">
-                                                ✅ تم اتخاذ الإجراء والإنجاز
-                                            </span>
-                                        )}
+                            {/* موضوع وتوجيه الكتاب */}
+                            <div className="py-3 space-y-2">
+                                <h4 className="text-base font-black text-slate-900 dark:text-white">
+                                    {item.subject}
+                                </h4>
+
+                                {item.directorMargin && (
+                                    <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs">
+                                        <span className="font-black text-amber-700 dark:text-amber-400 block mb-1">
+                                            ✍️ تهميش وتوجيه الإدارة العليا:
+                                        </span>
+                                        <p className="font-bold text-slate-800 dark:text-slate-200">
+                                            {item.directorMargin.marginText || item.directorMargin}
+                                        </p>
                                     </div>
+                                )}
+                            </div>
+
+                            {/* الإجراءات والأزرار */}
+                            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-700/60">
+                                <div className="text-xs text-slate-400 font-bold flex items-center gap-1">
+                                    {isRead ? (
+                                        <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                                            <CheckCircle2 className="w-3.5 h-3.5" /> تم فتح الكتاب والاطلاع
+                                        </span>
+                                    ) : (
+                                        <span>بانتظار قراءتك لتوثيق الختم</span>
+                                    )}
                                 </div>
 
-                                {/* أزرار الإجراءات */}
-                                <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full lg:w-auto mt-2 lg:mt-0">
+                                <div className="flex items-center gap-2">
                                     <button
                                         onClick={() => handleOpenMail(item)}
-                                        className="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-black text-xs flex items-center justify-center gap-2 shadow-md shadow-cyan-600/20 transition-all"
+                                        className="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-800 dark:text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
                                     >
-                                        <Eye className="w-4 h-4" />
+                                        <Eye className="w-4 h-4 text-cyan-500" />
                                         <span>عرض الكتاب والمرفق</span>
                                     </button>
 
                                     {!isCompleted && (
                                         <button
-                                            onClick={() => {
-                                                setSelectedMail(item);
-                                                setShowCompleteModal(true);
-                                            }}
-                                            className="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20 transition-all"
+                                            onClick={() => openCompletionModalForMail(item)}
+                                            className="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20 transition-all"
                                         >
                                             <Check className="w-4 h-4" />
-                                            <span>توثيق الإنجاز</span>
+                                            <span>إنجاز ورفع كتاب صادر جديد</span>
                                         </button>
                                     )}
                                 </div>
@@ -256,13 +397,19 @@ export default function EmployeeForwardedMailTab() {
 
                             {/* سجل إجراءات الموظف السابقة إن وجدت */}
                             {myActions.length > 0 && (
-                                <div className="mt-4 pt-3 border-t border-slate-200 dark:border-slate-700/60 text-xs space-y-1">
-                                    <span className="font-bold text-slate-500">سجل إجابتك وإجراءاتك:</span>
+                                <div className="mt-4 pt-3 border-t border-slate-200 dark:border-slate-700/60 text-xs space-y-2">
+                                    <span className="font-black text-slate-600 dark:text-slate-300">سجل إجراءاتك وكتب الصادر المرفوعة:</span>
                                     {myActions.map((act: any, idx: number) => (
-                                        <div key={idx} className="bg-slate-100 dark:bg-slate-700/50 p-2.5 rounded-xl font-bold text-slate-700 dark:text-slate-300">
-                                            <p>{act.actionNote}</p>
+                                        <div key={idx} className="bg-slate-100 dark:bg-slate-700/50 p-3 rounded-xl font-bold text-slate-700 dark:text-slate-300 space-y-1">
+                                            <p className="text-slate-800 dark:text-white">{act.actionNote}</p>
+                                            {act.draftSubject && (
+                                                <div className="flex items-center gap-2 text-cyan-600 dark:text-cyan-400 font-black text-xs">
+                                                    <PenTool className="w-3.5 h-3.5" />
+                                                    <span>مسودة الصادر المرفوعة: {act.draftSubject} (إلى: {act.draftParty})</span>
+                                                </div>
+                                            )}
                                             {act.replyLetterNumber && (
-                                                <p className="text-cyan-600 dark:text-cyan-400 mt-1 font-mono">رقم كتاب الإجابة: {act.replyLetterNumber}</p>
+                                                <p className="text-emerald-600 dark:text-emerald-400 font-mono">رقم كتاب الإجابة: {act.replyLetterNumber}</p>
                                             )}
                                         </div>
                                     ))}
@@ -319,18 +466,18 @@ export default function EmployeeForwardedMailTab() {
                                     />
                                 </div>
                             ) : (
-                                <div className="p-8 text-center text-slate-400 border border-dashed rounded-2xl">
-                                    لا يوجد مرفق صوري مرفوع مع هذا الكتاب.
+                                <div className="p-8 text-center bg-slate-50 dark:bg-slate-800 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 text-slate-400 font-bold text-sm">
+                                    لا يوجد مرفق مصور لهذا الكتاب
                                 </div>
                             )}
                         </div>
 
-                        <div className="p-4 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 flex justify-end gap-2">
+                        <div className="p-4 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between bg-slate-50 dark:bg-slate-800/50">
                             <button
-                                onClick={() => setShowCompleteModal(true)}
-                                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm flex items-center gap-2"
+                                onClick={() => openCompletionModalForMail(selectedMail)}
+                                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-sm flex items-center gap-2 shadow-lg shadow-emerald-600/30"
                             >
-                                <Check className="w-4 h-4" /> توثيق الإنجاز
+                                <Check className="w-4 h-4" /> إنجاز ورفع كتاب صادر جديد
                             </button>
                             <button
                                 onClick={() => setSelectedMail(null)}
@@ -343,60 +490,183 @@ export default function EmployeeForwardedMailTab() {
                 </div>
             )}
 
-            {/* نافذة توثيق الإنجاز */}
+            {/* نافذة توثيق الإنجاز ورفع كتاب صادر جديد لمدير القسم */}
             {showCompleteModal && selectedMail && (
-                <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in">
-                    <div className="relative w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl shadow-2xl p-6 sm:p-8">
+                <div className="fixed inset-0 z-[10000] flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-in fade-in overflow-y-auto">
+                    <div className="relative w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl shadow-2xl p-6 sm:p-8 my-8 max-h-[92vh] overflow-y-auto custom-scrollbar">
                         <div className="flex items-center justify-between pb-4 mb-4 border-b border-slate-200 dark:border-slate-700">
-                            <h3 className="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
-                                <CheckCircle2 className="w-6 h-6 text-emerald-500" />
-                                <span>توثيق إنجاز الكتاب والإجابة</span>
-                            </h3>
-                            <button onClick={() => setShowCompleteModal(false)} className="p-2 text-slate-400 hover:text-slate-600">
+                            <div className="flex items-center gap-3">
+                                <div className="w-10 h-10 rounded-2xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
+                                    <PenTool className="w-5 h-5" />
+                                </div>
+                                <div>
+                                    <h3 className="text-lg font-black text-slate-900 dark:text-white">
+                                        إنجاز المعاملة وإعداد كتاب الصادر
+                                    </h3>
+                                    <p className="text-xs text-slate-500 dark:text-slate-400 font-bold">
+                                        الكتاب الوارد رقم: {selectedMail.number} | {selectedMail.subject}
+                                    </p>
+                                </div>
+                            </div>
+                            <button onClick={() => setShowCompleteModal(false)} className="p-2 text-slate-400 hover:text-slate-600 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800">
                                 <X className="w-5 h-5" />
                             </button>
                         </div>
 
+                        {/* تنويه النظام حول مسار الصادر المعتمد */}
+                        <div className="p-3.5 mb-5 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 text-xs text-cyan-800 dark:text-cyan-200 font-bold flex items-start gap-2.5">
+                            <Sparkles className="w-4 h-4 text-cyan-500 shrink-0 mt-0.5" />
+                            <span>
+                                مسار الصادر المعتمد: عند رفع كتاب صادر جديد، يتحول تلقائياً إلى مكتب مدير القسم لانتظار توقيعه ومصادقته، وبعد التوقيع يتحول مباشرة إلى وحدة الصادر المركزية بشعبة الإدارة لمنح رقم الصادر وتصديره رسمياً.
+                            </span>
+                        </div>
+
                         <form onSubmit={handleCompleteAction} className="space-y-4">
+                            {/* اختيار نوع الإنجاز */}
                             <div>
-                                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
-                                    الإجراء المتخذ / تفاصيل المعالجة <span className="text-red-500">*</span>
+                                <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-2">نوع الإجراء:</label>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <button
+                                        type="button"
+                                        onClick={() => setCompletionType('with_outgoing')}
+                                        className={`p-3 rounded-2xl border text-right font-bold transition-all flex items-center justify-between ${
+                                            completionType === 'with_outgoing'
+                                                ? 'bg-emerald-500/15 border-emerald-500 text-emerald-800 dark:text-emerald-200 ring-2 ring-emerald-500/30'
+                                                : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                                        }`}
+                                    >
+                                        <div>
+                                            <p className="text-xs font-black">رفع كتاب صادر جديد (إجابة رسمية)</p>
+                                            <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">يُرفع لمدير القسم للتوقيع ثم وحدة الصادر</p>
+                                        </div>
+                                        <div className={`w-4 h-4 rounded-full border flex items-center justify-center ${completionType === 'with_outgoing' ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-slate-400'}`}>
+                                            {completionType === 'with_outgoing' && <Check className="w-3 h-3" />}
+                                        </div>
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        onClick={() => setCompletionType('internal_only')}
+                                        className={`p-3 rounded-2xl border text-right font-bold transition-all flex items-center justify-between ${
+                                            completionType === 'internal_only'
+                                                ? 'bg-slate-500/20 border-slate-500 text-slate-900 dark:text-slate-100 ring-2 ring-slate-500/30'
+                                                : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                                        }`}
+                                    >
+                                        <div>
+                                            <p className="text-xs font-black">إنجاز داخلي / حفظ المعاملة</p>
+                                            <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">دون الحاجة لإصدار كتاب صادر خارجي</p>
+                                        </div>
+                                        <div className={`w-4 h-4 rounded-full border flex items-center justify-center ${completionType === 'internal_only' ? 'border-slate-500 bg-slate-500 text-white' : 'border-slate-400'}`}>
+                                            {completionType === 'internal_only' && <Check className="w-3 h-3" />}
+                                        </div>
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* حقول مسودة كتاب الصادر */}
+                            {completionType === 'with_outgoing' && (
+                                <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-4 animate-in fade-in">
+                                    <h4 className="text-xs font-black text-emerald-600 dark:text-emerald-400 flex items-center gap-2">
+                                        <PenTool className="w-4 h-4" />
+                                        <span>بيانات مسودة الكتاب الصادر الجديد:</span>
+                                    </h4>
+
+                                    <div>
+                                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                                            موضوع الكتاب الصادر المقترح <span className="text-red-500">*</span>
+                                        </label>
+                                        <input
+                                            type="text"
+                                            required={completionType === 'with_outgoing'}
+                                            value={draftSubject}
+                                            onChange={(e) => setDraftSubject(e.target.value)}
+                                            placeholder="مثال: إجابة كتاب هيأة توزيع بغداد بخصوص حصة الوقود..."
+                                            className="w-full h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                        />
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                                            الجهة المرسل إليها الكتاب <span className="text-red-500">*</span>
+                                        </label>
+                                        <PartyAutocompleteInput
+                                            id="outgoing-draft-party"
+                                            required={completionType === 'with_outgoing'}
+                                            value={draftParty}
+                                            onChange={setDraftParty}
+                                            placeholder="اختر أو اكتب الجهة (فرع، هيأة، وزارة، شركة...)"
+                                            className="w-full h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                        />
+                                    </div>
+
+                                    {/* رفع المستند أو السكنر */}
+                                    <div>
+                                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                                            إرفاق كتاب الصادر المطبوع (صورة أو PDF):
+                                        </label>
+                                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                                            <input
+                                                type="file"
+                                                accept="image/*,application/pdf"
+                                                onChange={handleDraftFileUpload}
+                                                className="flex-1 text-xs text-slate-500 file:mr-2 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-black file:bg-slate-200 dark:file:bg-slate-700 file:text-slate-800 dark:file:text-white hover:file:bg-slate-300 transition-colors"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={handleDraftScanner}
+                                                className="px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl text-xs font-black flex items-center justify-center gap-1.5 shadow-sm transition-all whitespace-nowrap"
+                                            >
+                                                <Printer className="w-3.5 h-3.5" />
+                                                <span>سحب من السكنر</span>
+                                            </button>
+                                        </div>
+
+                                        {draftAttachment && (
+                                            <div className="mt-2.5 p-2.5 bg-emerald-500/10 border border-emerald-500/30 rounded-xl flex items-center justify-between text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                                                <span className="flex items-center gap-1.5">
+                                                    <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                                                    تم إرفاق وضغط المستند بنجاح
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setDraftAttachment(null)}
+                                                    className="text-rose-500 hover:underline text-[11px]"
+                                                >
+                                                    إزالة
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
+
+                            <div>
+                                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                                    مطالعة وتفاصيل الإجراء المتخذ <span className="text-red-500">*</span>
                                 </label>
                                 <textarea
                                     required
-                                    rows={4}
+                                    rows={3}
                                     value={actionNote}
                                     onChange={(e) => setActionNote(e.target.value)}
-                                    placeholder="اكتب ما تم اتخاذه بخصوص هذا الكتاب (مثال: تم إعداد الموقف المطلوب وإرساله، تمت مراجعة البيانات...)"
-                                    className="w-full p-3.5 rounded-2xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
+                                    placeholder="اكتب تفاصيل المعالجة والمطالعة الموجهة للإدارة العليا..."
+                                    className="w-full p-3.5 rounded-2xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
                                 />
                             </div>
 
-                            <div>
-                                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
-                                    رقم كتاب الإجابة الصادر (اختياري)
-                                </label>
-                                <input
-                                    type="text"
-                                    value={replyLetterNumber}
-                                    onChange={(e) => setReplyLetterNumber(e.target.value)}
-                                    placeholder="مثال: 4521 / ص"
-                                    className="w-full h-12 px-4 rounded-2xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                                />
-                            </div>
-
-                            <div className="flex items-center gap-3 pt-4">
+                            <div className="flex items-center gap-3 pt-3">
                                 <button
                                     type="submit"
-                                    disabled={completing}
-                                    className="flex-1 h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/30 disabled:opacity-50 transition-all"
+                                    disabled={completing || draftFileUploading}
+                                    className="flex-1 h-12 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/30 disabled:opacity-50 transition-all"
                                 >
-                                    {completing ? 'جاري الحفظ...' : 'حفظ وإنهاء المعاملة'}
+                                    {completing ? 'جاري الرفع والإحالة...' : completionType === 'with_outgoing' ? 'إنجاز ورفع الكتاب الصادر لمدير القسم للتوقيع' : 'حفظ الإنجاز الداخلي'}
                                 </button>
                                 <button
                                     type="button"
                                     onClick={() => setShowCompleteModal(false)}
-                                    className="h-12 px-6 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-sm"
+                                    className="h-12 px-5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs"
                                 >
                                     إلغاء
                                 </button>

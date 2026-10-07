@@ -1,5 +1,6 @@
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { STAFF_DATA } from '@/lib/staffData';
 
 type ActivityUser = {
   uid?: string;
@@ -7,19 +8,41 @@ type ActivityUser = {
   username?: string;
   email?: string | null;
   displayName?: string | null;
+  role?: string;
+  department?: string;
+  jobTitle?: string;
+  position?: string;
 };
 
 export async function logActivity(user: ActivityUser | null | undefined, action: string, details?: string, extra: Record<string, any> = {}) {
-  if (!user?.uid) return;
+  if (!user?.uid && !user?.email && !user?.name) return;
   try {
     const userName = user.name || user.displayName || user.email || user.username || 'مستخدم';
+    
+    // Look up department and role from staff data if not present
+    let dept = extra.department || user.department || '';
+    let role = extra.role || user.role || '';
+    let jobTitle = extra.jobTitle || user.jobTitle || (user as any)?.position || '';
+
+    if ((!dept || dept === 'عام') && userName) {
+      const staffMember = STAFF_DATA.find(s => s.name === userName || s.id === user.uid);
+      if (staffMember) {
+        dept = staffMember.department;
+        role = role || staffMember.role;
+        jobTitle = jobTitle || staffMember.jobTitle;
+      }
+    }
+
     await addDoc(collection(db, 'activity_logs'), {
-      uid: user.uid,
-      userId: user.uid,
+      uid: user.uid || '',
+      userId: user.uid || '',
       userName,
       name: userName,
       username: user.username || (user.email ? String(user.email).split('@')[0] : ''),
       email: user.email || '',
+      role: role || 'موظف',
+      department: dept || 'عام',
+      jobTitle: jobTitle || '',
       action,
       activity: action,
       details: details || '',

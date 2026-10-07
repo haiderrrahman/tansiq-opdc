@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { 
   Globe, Clock, LayoutDashboard, Mail, Briefcase, 
   Archive, Send, Award, PenTool, Radio, ShieldCheck, 
-  Sparkles, CheckCircle, ArrowLeft, ArrowRight, UserCheck, Lightbulb
+  Sparkles, CheckCircle, ArrowLeft, ArrowRight, UserCheck, Lightbulb, Activity
 } from 'lucide-react';
 import MailTrackingTab from '../admin/components/MailTrackingTab';
 import BranchMailbox from '@/components/BranchMailbox';
@@ -18,6 +18,7 @@ import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMa
 import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
 import BroadcastsComponent from '@/components/BroadcastsComponent';
 import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
+import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { isSupervisoryRole } from '@/lib/departments';
@@ -61,7 +62,7 @@ function DepartmentFollowupContent() {
 
   const isTabUnauthorized = activeTab !== 'home' && (
     (['staff_mail', 'staff_evaluations'].includes(activeTab) && !isSupervisory) ||
-    (!['staff_mail', 'staff_evaluations', 'suggestions'].includes(activeTab) && !canView(activeTab))
+    (!['staff_mail', 'staff_evaluations', 'suggestions', 'operations_log'].includes(activeTab) && !canView(activeTab))
   );
 
   if (loading || !user) return (
@@ -109,6 +110,10 @@ function DepartmentFollowupContent() {
                   <Clock className="w-3.5 h-3.5 text-indigo-500" />
                   <span>متابعة إنجاز البريد</span>
                 </div>
+                <Link href="/departments/department-followup?tab=operations_log" className="px-3 py-1.5 rounded-xl text-xs font-bold bg-cyan-500/10 border border-cyan-500/20 text-cyan-700 dark:text-cyan-300 flex items-center gap-1.5 hover:bg-cyan-500/20 transition-colors">
+                  <Activity className="w-3.5 h-3.5 text-cyan-500" />
+                  <span>سجل الحركات والعمليات الشامل</span>
+                </Link>
               </div>
             </div>
 
@@ -179,6 +184,18 @@ function DepartmentFollowupContent() {
                       btnColor="bg-blue-500 text-white shadow-blue-500/30"
                     />
                   )}
+
+                  {/* 5. سجل العمليات والحركات المركزي لكافة الموظفين والمسؤولين */}
+                  <DirectorCard 
+                    href="/departments/department-followup?tab=operations_log"
+                    icon={<Activity className="w-10 h-10 sm:w-12 sm:h-12 text-cyan-400" />}
+                    title="سجل العمليات والحركات المركزي"
+                    desc="متابعة ورقابة حركات كافة موظفي ومسؤولي الشعب، تسجيل الدخول، الإجراءات، التعديلات والمراسلات لحظة بلحظة"
+                    btnLabel="سجل حركات الموظفين والمسؤولين"
+                    bg="bg-cyan-500/15"
+                    borderC="border-cyan-500/40 hover:border-cyan-400"
+                    btnColor="bg-cyan-600 text-white shadow-cyan-500/30"
+                  />
                 </div>
               </div>
 
@@ -273,6 +290,24 @@ function DepartmentFollowupContent() {
                 </div>
                 <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60">
                    <BranchMailbox departmentName="مكتب مدير القسم" theme={theme} />
+                </div>
+            </div>
+        )}
+
+        {/* سجل العمليات والحركات المركزي لكافة الموظفين والمسؤولين */}
+        {activeTab === 'operations_log' && (
+            <div className="space-y-6 animate-in fade-in duration-300 mt-6">
+                <div className="flex items-center gap-4 mb-6">
+                   <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
+                     <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
+                   </button>
+                   <div>
+                     <h2 className="text-xl font-black text-slate-800 dark:text-white">سجل العمليات والحركات المركزي</h2>
+                     <p className="text-xs font-bold text-slate-500">متابعة ورقابة حركات وعمليات كافة موظفي ومسؤولي القسم لحظياً</p>
+                   </div>
+                </div>
+                <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60">
+                   <DepartmentActivityLogsTab departmentName="مكتب مدير القسم" isDirectorView={true} />
                 </div>
             </div>
         )}

@@ -1,5 +1,5 @@
 "use client";
-import { Briefcase, Award, Send, Mail, PenTool, ClipboardList, BookOpen, Users, Truck, ClipboardCheck, Plus, Trash2, Search, Building2, Ban, AlertTriangle, FileText, MapPin, ShieldAlert, CheckCircle, GraduationCap, TrendingUp, Plane, Calendar, Clock, X, Lightbulb, Archive, Download, Upload, FileDown } from 'lucide-react';
+import { Briefcase, Award, Send, Mail, PenTool, ClipboardList, BookOpen, Users, Truck, ClipboardCheck, Plus, Trash2, Search, Building2, Ban, AlertTriangle, FileText, MapPin, ShieldAlert, CheckCircle, GraduationCap, TrendingUp, Plane, Calendar, Clock, X, Lightbulb, Archive, Download, Upload, FileDown, Activity } from 'lucide-react';
 
 import React, { Suspense, useEffect, useState, useRef } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
@@ -9,6 +9,7 @@ import DashboardLayout from '@/components/DashboardLayout';
 import BroadcastsComponent from '@/components/BroadcastsComponent';
 import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
 import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
+import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
 
 import { db } from '@/lib/firebase';
 import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp } from 'firebase/firestore';
@@ -270,10 +271,10 @@ function PrivateTransportContent() {
   };
 
   let unauthorizedTab = false;
-  if (['staff_mail', 'staff_evaluations'].includes(activeTab) && !isSupervisory) {
+  if (['staff_mail', 'staff_evaluations', 'staff_activity_log'].includes(activeTab) && !isSupervisory) {
     unauthorizedTab = true;
   }
-  if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'unit_accreditation', 'unit_bans', 'unit_admin', 'unit_loading_sites', 'missions', 'leaves', 'time_offs', 'attendance', 'overtime', 'work_duties', 'absences', 'sick_leaves', 'suggestions'].includes(activeTab)) {
+  if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'unit_accreditation', 'unit_bans', 'unit_admin', 'unit_loading_sites', 'missions', 'leaves', 'time_offs', 'attendance', 'overtime', 'work_duties', 'absences', 'sick_leaves', 'suggestions'].includes(activeTab)) {
     if (tabPermMap[activeTab] && !canViewTab(tabPermMap[activeTab])) {
       unauthorizedTab = true;
     }
@@ -366,6 +367,11 @@ function PrivateTransportContent() {
         {!unauthorizedTab && activeTab === 'staff_evaluations' && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
                 <DivisionStaffEvaluationTab departmentName="شعبة متابعة النقل الأهلي" />
+            </div>
+        )}
+        {!unauthorizedTab && activeTab === 'staff_activity_log' && (
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+                <DepartmentActivityLogsTab departmentName="شعبة متابعة النقل الأهلي" isDirectorView={false} />
             </div>
         )}
 
@@ -483,6 +489,14 @@ function PrivateTransportContent() {
                           </div>
                           <h3 className="text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white">تقييم موظفي الشعبة</h3>
                           <p className="text-xs font-bold mt-2 text-slate-500 dark:text-slate-400">استمارة تقييم الحافز وتقييم الأداء الدوري</p>
+                        </Link>
+
+                        <Link href="/departments/private-transport?tab=staff_activity_log" className="group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-purple-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-purple-500/50">
+                          <div className="p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-cyan-500 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-cyan-400">
+                            <Activity className="w-8 h-8 sm:w-12 sm:h-12" />
+                          </div>
+                          <h3 className="text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white">سجل حركات موظفي الشعبة</h3>
+                          <p className="text-xs font-bold mt-2 text-slate-500 dark:text-slate-400">متابعة العمليات والحركات اليومية لكادر الشعبة</p>
                         </Link>
                       </>
                     )}
