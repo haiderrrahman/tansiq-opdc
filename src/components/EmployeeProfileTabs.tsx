@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { db } from '@/lib/firebase';
+import { auth, db } from '@/lib/firebase';
 import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, where, deleteDoc, doc, updateDoc } from 'firebase/firestore';
 import { updatePassword, updateProfile } from 'firebase/auth';
 import { useAuth } from '@/modules/auth/AuthContext';
@@ -13,6 +13,7 @@ import HomeCard from './HomeCard';
 import EmployeeForwardedMailTab from './EmployeeForwardedMailTab';
 import { compressAvatarFile } from '@/lib/imageCompression';
 import { openSystemHelp } from '@/lib/systemGuides';
+import { logActivity } from '@/lib/activityLog';
 
 const compressImage = async (file: File): Promise<string> => {
     return compressAvatarFile(file);
@@ -225,27 +226,50 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
 
         setPasswordLoading(true);
         try {
-            if (user) {
-                const token = await user.getIdToken();
-                const res = await fetch('/api/admin/reset-password', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${token}`
-                    },
-                    body: JSON.stringify({ uid: user.uid, newPassword })
-                });
-                const data = await res.json();
-                if (!res.ok) throw new Error(data.error || 'فشلت عملية تحديث كلمة المرور');
-                setNewPassword('');
-                setConfirmPassword('');
-                globalShowAlert('تم تحديث كلمة المرور بنجاح!', 'success');
+            const currentFirebaseUser = auth.currentUser;
+            let token = '';
+            if (currentFirebaseUser) {
+                token = await currentFirebaseUser.getIdToken(true);
+            } else if (typeof user?.getIdToken === 'function') {
+                token = await user.getIdToken();
             }
+
+            if (!token) {
+                throw new Error('تعذر الحصول على رمز المصادقة، يرجى تسجيل الدخول مجدداً');
+            }
+
+            const targetUid = user?.uid || currentFirebaseUser?.uid;
+            const res = await fetch('/api/admin/reset-password', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify({ uid: targetUid, newPassword })
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || 'فشلت عملية تحديث كلمة المرور');
+
+            // Log activity
+            try {
+                await logActivity(
+                    user,
+                    'تغيير كلمة المرور',
+                    `قام الموظف (${user?.name || user?.email || targetUid}) بتغيير كلمة المرور لحسابه الشخصي`
+                );
+            } catch (logErr) {
+                console.warn('Log activity error:', logErr);
+            }
+
+            setNewPassword('');
+            setConfirmPassword('');
+            globalShowAlert('تم تحديث كلمة المرور بنجاح!', 'success');
         } catch (error: any) {
-            console.error(error);
+            console.error('Password change error:', error);
             globalShowAlert(error.message || 'حدث خطأ أثناء تحديث كلمة المرور', 'error');
+        } finally {
+            setPasswordLoading(false);
         }
-        setPasswordLoading(false);
     };
 
     const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -285,7 +309,10 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             // 3. Try Firebase Auth updateProfile only if it's a valid http/https URL
             if (photoPreview.startsWith('http://') || photoPreview.startsWith('https://')) {
                 try {
-                    await updateProfile(user, { photoURL: photoPreview });
+                    const fbUser = auth.currentUser;
+                    if (fbUser) {
+                        await updateProfile(fbUser, { photoURL: photoPreview });
+                    }
                 } catch (authErr) {
                     console.warn('Firebase Auth photoURL update skipped:', authErr);
                 }

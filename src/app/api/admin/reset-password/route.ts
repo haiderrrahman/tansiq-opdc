@@ -51,8 +51,8 @@ export async function POST(req: NextRequest) {
     }
 
     const passwordToSet = newPassword ? String(newPassword).trim() : '11112222';
-    if (passwordToSet.length < 8) {
-      return NextResponse.json({ error: 'كلمة المرور يجب أن تتكون من 8 خانات على الأقل' }, { status: 400 });
+    if (passwordToSet.length < 6) {
+      return NextResponse.json({ error: 'كلمة المرور يجب أن تتكون من 6 خانات على الأقل' }, { status: 400 });
     }
 
     let authUpdated = false;

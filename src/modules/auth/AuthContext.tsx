@@ -27,17 +27,34 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       if (firebaseUser.isAnonymous) {
         const guestName = typeof window !== 'undefined' ? localStorage.getItem('tankers_guest_name') || 'ضيف' : 'ضيف';
         const guestPhone = typeof window !== 'undefined' ? localStorage.getItem('tankers_guest_phone') || '' : '';
-        const guestUser = { uid: firebaseUser.uid, isAnonymous: true, name: guestName, phone: guestPhone, role: 'guest', displayName: guestName };
+        const guestUser = { 
+          uid: firebaseUser.uid, 
+          isAnonymous: true, 
+          name: guestName, 
+          phone: guestPhone, 
+          role: 'guest', 
+          displayName: guestName,
+          getIdToken: (forceRefresh?: boolean) => firebaseUser.getIdToken(forceRefresh),
+        };
         setUser(guestUser); setProfile(guestUser); setAuthStatus('authenticated'); setLoading(false);
         return;
       }
 
-      const baseUser = { uid: firebaseUser.uid, email: firebaseUser.email, displayName: firebaseUser.displayName };
+      const getTokenHelper = (forceRefresh?: boolean) => {
+        return auth.currentUser ? auth.currentUser.getIdToken(forceRefresh) : firebaseUser.getIdToken(forceRefresh);
+      };
+
+      const baseUser = { 
+        uid: firebaseUser.uid, 
+        email: firebaseUser.email, 
+        displayName: firebaseUser.displayName,
+        getIdToken: getTokenHelper,
+      };
       const cachedRaw = typeof window !== 'undefined' ? localStorage.getItem(`opdc_profile_${firebaseUser.uid}`) : null;
       if (cachedRaw) {
         try {
           const cached = JSON.parse(cachedRaw);
-          const cachedUser = { ...baseUser, ...cached };
+          const cachedUser = { ...baseUser, ...cached, getIdToken: getTokenHelper };
           setUser(cachedUser); setProfile(cachedUser);
         } catch { 
           setUser(baseUser); setProfile(baseUser); 
@@ -62,7 +79,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           await signOut(auth);
           return;
         }
-        const fullUser = { ...baseUser, ...data };
+        const fullUser = { ...baseUser, ...data, getIdToken: getTokenHelper };
         // ✅ نخزّن الحد الأدنى فقط — الصلاحيات تُجلب دائماً من Firestore
         const safeCache = {
           uid: data.uid || firebaseUser.uid,
@@ -91,7 +108,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     return () => { active = false; unsub(); };
   }, []);
 
-  return <AuthContext.Provider value={{ user, profile, loading, authStatus }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, profile, firebaseUser: auth.currentUser, loading, authStatus }}>{children}</AuthContext.Provider>;
 };
 
 export const useAuth = () => useContext(AuthContext);

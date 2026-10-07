@@ -1563,7 +1563,8 @@ function AccountSettingsModal({ user, displayFullName, displayPhoto, onClose, th
     try {
       if (newPassword) {
          if (newPassword.length < 6) throw new Error('كلمة المرور يجب أن لا تقل عن 6 أحرف أو أرقام');
-         const token = await user.getIdToken();
+         const token = await (auth.currentUser?.getIdToken?.(true) || (typeof user?.getIdToken === 'function' ? user.getIdToken() : ''));
+         if (!token) throw new Error('تعذر الحصول على رمز المصادقة، يرجى إعادة تسجيل الدخول');
          const res = await fetch('/api/admin/reset-password', {
             method: 'POST',
             headers: {
@@ -1584,7 +1585,10 @@ function AccountSettingsModal({ user, displayFullName, displayPhoto, onClose, th
          await updateDoc(doc(db, 'users_login', user.uid), { photoURL: photoUrl });
          if (photoUrl && (photoUrl.startsWith('http://') || photoUrl.startsWith('https://'))) {
             try {
-               await updateProfile(user, { photoURL: photoUrl });
+               const fbUser = auth.currentUser;
+               if (fbUser) {
+                  await updateProfile(fbUser, { photoURL: photoUrl });
+               }
             } catch (authErr) {
                console.warn('Firebase Auth photoURL update skipped:', authErr);
             }
