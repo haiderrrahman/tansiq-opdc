@@ -81,6 +81,13 @@ class SoundEffectsManager {
             console.warn('Audio error:', e);
         }
     }
+
+    /**
+     * الاسم البديل لنغمة النجاح
+     */
+    playSuccess() {
+        this.playSuccessChime();
+    }
 }
 
 export const soundEffects = new SoundEffectsManager();

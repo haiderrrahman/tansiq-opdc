@@ -2,10 +2,10 @@
 
 import React, { useEffect, useState, useMemo } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, onSnapshot, query, orderBy, doc, updateDoc, addDoc, serverTimestamp } from 'firebase/firestore';
-import { Mail, Eye, X, CheckCircle, Clock, Download, FileText, Send, AlertTriangle, BookOpen, User, Sparkles, Building2, Search, Check } from 'lucide-react';
+import { collection, onSnapshot, query, orderBy, doc, updateDoc, addDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
+import { Mail, Eye, X, CheckCircle, Clock, Download, FileText, Send, AlertTriangle, BookOpen, User, Sparkles, Building2, Search, Check, Trash2 } from 'lucide-react';
 import { STAFF_DATA } from '@/lib/staffData';
-import { OFFICIAL_DEPARTMENTS, isExecutiveMarginRole } from '@/lib/departments';
+import { OFFICIAL_DEPARTMENTS, isExecutiveMarginRole, isProgrammerRole } from '@/lib/departments';
 import { soundEffects } from '@/lib/soundEffects';
 import { AnimatePresence } from 'motion/react';
 import { useAuth } from '@/modules/auth/AuthContext';
@@ -428,6 +428,33 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
         }
     };
 
+    const isProgrammer = useMemo(() => isProgrammerRole(profile || user), [profile, user]);
+
+    const handleDeleteMail = async (mailId: string, mailNumber?: string) => {
+        if (!isProgrammer) {
+            globalShowAlert('عذراً، حذف البريد محصور بالمبرمج فقط لإجراء التجارب والاختبارات', 'warning');
+            return;
+        }
+        const label = mailNumber ? `الكتاب ذي الرقم (${mailNumber})` : 'هذا البريد';
+        globalShowConfirm(`هل أنت متأكد من حذف ${label} نهائياً؟\n(هذه الصلاحية مفعلة حصراً للمبرمج لأغراض التجارب والاختبارات)`, async () => {
+            try {
+                await deleteDoc(doc(db, 'admin_mail', mailId));
+                if (viewMail?.id === mailId) {
+                    setViewMail(null);
+                    setShowCompleteForm(false);
+                    setShowRerouteForm(false);
+                    setShowDirectorSignForm(false);
+                }
+                soundEffects.playSuccessChime();
+                globalShowAlert('تم حذف البريد بنجاح (صلاحية المبرمج)', 'success');
+                await logActivity(profile || user, 'حذف بريد', `قام المبرمج بحذف البريد ${label} [معرف: ${mailId}] من البريد المحول`, { mailId, mailNumber });
+            } catch (error: any) {
+                console.error('Error deleting mail:', error);
+                globalShowAlert('تعذر حذف البريد: ' + (error?.message || 'خطأ في الصلاحيات'), 'error');
+            }
+        });
+    };
+
     if (loading) {
         return <div className="p-10 flex justify-center"><div className="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div></div>;
     }
@@ -590,9 +617,24 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                                         )}
                                     </td>
                                     <td className="p-4 text-center">
-                                        <button onClick={() => handleViewMail(m)} className="p-2 bg-indigo-500/10 text-indigo-500 rounded-xl hover:bg-indigo-500 hover:text-white transition-colors" title="عرض التفاصيل">
-                                            <Eye className="w-4 h-4"/>
-                                        </button>
+                                        <div className="flex items-center justify-center gap-2">
+                                            <button onClick={() => handleViewMail(m)} className="p-2 bg-indigo-500/10 text-indigo-500 rounded-xl hover:bg-indigo-500 hover:text-white transition-colors" title="عرض التفاصيل">
+                                                <Eye className="w-4 h-4"/>
+                                            </button>
+                                            {isProgrammer && (
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        handleDeleteMail(m.id, m.number);
+                                                    }}
+                                                    className="p-2 bg-rose-500/10 text-rose-500 hover:bg-rose-600 hover:text-white rounded-xl transition-colors shadow-sm"
+                                                    title="حذف هذا البريد نهائياً (صلاحية المبرمج للتجارب)"
+                                                >
+                                                    <Trash2 className="w-4 h-4"/>
+                                                </button>
+                                            )}
+                                        </div>
                                     </td>
                                 </tr>
                             );
@@ -610,7 +652,20 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                                     <FileText className="w-5 h-5 text-indigo-400"/>
                                     <span>{viewMail.type === 'صادر' ? 'تفاصيل مسودة الكتاب الصادر' : 'تفاصيل البريد المحول'}</span>
                                 </h3>
-                                <button type="button" onClick={() => { setViewMail(null); setShowCompleteForm(false); setShowRerouteForm(false); setShowDirectorSignForm(false); }} className="text-slate-500 hover:text-rose-400 p-2 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-xl transition-all"><X className="w-5 h-5" /></button>
+                                <div className="flex items-center gap-2">
+                                    {isProgrammer && (
+                                        <button
+                                            type="button"
+                                            onClick={() => handleDeleteMail(viewMail.id, viewMail.number)}
+                                            className="px-3 py-1.5 bg-rose-500/10 hover:bg-rose-600 text-rose-600 hover:text-white rounded-xl font-bold text-xs transition-all flex items-center gap-1.5 border border-rose-500/30 shadow-sm"
+                                            title="حذف هذا البريد نهائياً (صلاحية المبرمج للتجارب)"
+                                        >
+                                            <Trash2 className="w-4 h-4" />
+                                            <span>حذف البريد (المبرمج)</span>
+                                        </button>
+                                    )}
+                                    <button type="button" onClick={() => { setViewMail(null); setShowCompleteForm(false); setShowRerouteForm(false); setShowDirectorSignForm(false); }} className="text-slate-500 hover:text-rose-400 p-2 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-xl transition-all"><X className="w-5 h-5" /></button>
+                                </div>
                             </div>
                             
                             <div className="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-6">

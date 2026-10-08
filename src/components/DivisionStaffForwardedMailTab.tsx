@@ -2,15 +2,16 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, query, orderBy, onSnapshot, doc, updateDoc } from 'firebase/firestore';
+import { collection, query, orderBy, onSnapshot, doc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { useAuth } from '@/modules/auth/AuthContext';
-import { isSameDepartment, getStaffForDepartment, isSupervisoryRole } from '@/lib/departments';
-import { globalShowAlert } from '@/components/UIProvider';
+import { isSameDepartment, getStaffForDepartment, isSupervisoryRole, isProgrammerRole } from '@/lib/departments';
+import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { soundEffects } from '@/lib/soundEffects';
+import { logActivity } from '@/lib/activityLog';
 import { 
     Mail, Eye, Clock, CheckCircle2, AlertCircle, FileText, 
     User, Download, Send, Search, Filter, Printer, ExternalLink,
-    ChevronDown, X, MessageSquare, CheckCircle, ShieldCheck
+    ChevronDown, X, MessageSquare, CheckCircle, ShieldCheck, Trash2
 } from 'lucide-react';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 
@@ -170,6 +171,30 @@ export default function DivisionStaffForwardedMailTab({ departmentName }: Divisi
         } finally {
             setUpdatingNote(false);
         }
+    };
+
+    const isProgrammer = useMemo(() => isProgrammerRole(profile || user), [profile, user]);
+
+    const handleDeleteMail = async (mailId: string, mailNumber?: string) => {
+        if (!isProgrammer) {
+            globalShowAlert('عذراً، حذف البريد محصور بالمبرمج فقط لإجراء التجارب والاختبارات', 'warning');
+            return;
+        }
+        const label = mailNumber ? `الكتاب ذي الرقم (${mailNumber})` : 'هذا البريد';
+        globalShowConfirm(`هل أنت متأكد من حذف ${label} نهائياً؟\n(هذه الصلاحية مفعلة حصراً للمبرمج لأغراض التجارب والاختبارات)`, async () => {
+            try {
+                await deleteDoc(doc(db, 'admin_mail', mailId));
+                if (selectedMail?.id === mailId) {
+                    setSelectedMail(null);
+                }
+                soundEffects.playSuccessChime();
+                globalShowAlert('تم حذف البريد بنجاح (صلاحية المبرمج)', 'success');
+                await logActivity(profile || user, 'حذف بريد', `قام المبرمج بحذف البريد ${label} [معرف: ${mailId}] من بريد الموظفين`, { mailId, mailNumber });
+            } catch (error: any) {
+                console.error('Error deleting mail:', error);
+                globalShowAlert('تعذر حذف البريد: ' + (error?.message || 'خطأ في الصلاحيات'), 'error');
+            }
+        });
     };
 
     const isSupervisory = isSupervisoryRole(profile?.role || user?.role);
@@ -429,13 +454,28 @@ export default function DivisionStaffForwardedMailTab({ departmentName }: Divisi
 
                                             {/* Actions */}
                                             <td className="p-4 text-center no-print">
-                                                <button
-                                                    onClick={() => setSelectedMail(m)}
-                                                    className="px-3 py-1.5 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-xs font-black flex items-center gap-1.5 shadow-md shadow-purple-500/20 transition-all mx-auto"
-                                                >
-                                                    <Eye className="w-3.5 h-3.5" />
-                                                    معاينة وتوجيه
-                                                </button>
+                                                <div className="flex items-center justify-center gap-2">
+                                                    <button
+                                                        onClick={() => setSelectedMail(m)}
+                                                        className="px-3 py-1.5 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-xs font-black flex items-center gap-1.5 shadow-md shadow-purple-500/20 transition-all"
+                                                    >
+                                                        <Eye className="w-3.5 h-3.5" />
+                                                        معاينة وتوجيه
+                                                    </button>
+                                                    {isProgrammer && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                handleDeleteMail(m.id, m.number);
+                                                            }}
+                                                            className="p-1.5 bg-rose-500/10 text-rose-500 hover:bg-rose-600 hover:text-white rounded-xl transition-colors shadow-sm"
+                                                            title="حذف هذا البريد نهائياً (صلاحية المبرمج للتجارب)"
+                                                        >
+                                                            <Trash2 className="w-4 h-4" />
+                                                        </button>
+                                                    )}
+                                                </div>
                                             </td>
                                         </tr>
                                     );
@@ -461,12 +501,25 @@ export default function DivisionStaffForwardedMailTab({ departmentName }: Divisi
                                     <p className="text-xs text-slate-400 font-mono">كتاب رقم: {selectedMail.number} بتاريخ: {selectedMail.date}</p>
                                 </div>
                             </div>
-                            <button 
-                                onClick={() => setSelectedMail(null)}
-                                className="p-2 text-slate-400 hover:text-rose-500 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                            >
-                                <X className="w-5 h-5" />
-                            </button>
+                            <div className="flex items-center gap-2">
+                                {isProgrammer && (
+                                    <button
+                                        type="button"
+                                        onClick={() => handleDeleteMail(selectedMail.id, selectedMail.number)}
+                                        className="px-3 py-1.5 bg-rose-500/10 hover:bg-rose-600 text-rose-600 hover:text-white rounded-xl font-bold text-xs transition-all flex items-center gap-1.5 border border-rose-500/30 shadow-sm"
+                                        title="حذف هذا البريد نهائياً (صلاحية المبرمج للتجارب)"
+                                    >
+                                        <Trash2 className="w-4 h-4" />
+                                        <span>حذف البريد (المبرمج)</span>
+                                    </button>
+                                )}
+                                <button 
+                                    onClick={() => setSelectedMail(null)}
+                                    className="p-2 text-slate-400 hover:text-rose-500 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                                >
+                                    <X className="w-5 h-5" />
+                                </button>
+                            </div>
                         </div>
 
                         {/* Content */}

@@ -3,19 +3,19 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { db } from '@/lib/firebase';
-import { collection, onSnapshot, query, orderBy, doc, updateDoc, addDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, onSnapshot, query, orderBy, doc, updateDoc, addDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
 import { 
   Send, FileSignature, CheckCircle, Clock, AlertTriangle, Eye, X, 
   Search, Filter, Plus, Printer, Download, Building2, User, FileText, 
   Sparkles, ArrowRight, CornerDownLeft, CheckCircle2, ShieldCheck, 
-  HelpCircle, RefreshCw, UploadCloud
+  HelpCircle, RefreshCw, UploadCloud, Trash2
 } from 'lucide-react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 import { soundEffects } from '@/lib/soundEffects';
 import { logActivity } from '@/lib/activityLog';
-import { isExecutiveMarginRole } from '@/lib/departments';
+import { isExecutiveMarginRole, isProgrammerRole } from '@/lib/departments';
 import { compressDocumentScan } from '@/lib/imageCompression';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
@@ -371,6 +371,31 @@ export default function ManagerOutgoingMailTab({
       reader.onloadend = () => setDraftAttachment(reader.result as string);
       reader.readAsDataURL(file);
     }
+  };
+
+  const isProgrammer = useMemo(() => isProgrammerRole(profile || user), [profile, user]);
+
+  const handleDeleteMail = async (mailId: string, mailNumberOrSubject?: string) => {
+    if (!isProgrammer) {
+      globalShowAlert('عذراً، حذف البريد محصور بالمبرمج فقط لإجراء التجارب والاختبارات', 'warning');
+      return;
+    }
+    const label = mailNumberOrSubject ? `الكتاب (${mailNumberOrSubject})` : 'هذا الكتاب الصادر';
+    globalShowConfirm(`هل أنت متأكد من حذف ${label} نهائياً؟\n(هذه الصلاحية مفعلة حصراً للمبرمج لأغراض التجارب والاختبارات)`, async () => {
+      try {
+        await deleteDoc(doc(db, 'admin_mail', mailId));
+        if (viewMail?.id === mailId) {
+          setViewMail(null);
+          setShowReturnInput(false);
+        }
+        soundEffects.playSuccessChime();
+        globalShowAlert('تم حذف الكتاب الصادر بنجاح (صلاحية المبرمج)', 'success');
+        await logActivity(profile || user, 'حذف كتاب صادر', `قام المبرمج بحذف ${label} [معرف: ${mailId}]`, { mailId, mailNumberOrSubject });
+      } catch (error: any) {
+        console.error('Error deleting outgoing mail:', error);
+        globalShowAlert('تعذر حذف الكتاب: ' + (error?.message || 'خطأ في الصلاحيات'), 'error');
+      }
+    });
   };
 
   if (loading) {
@@ -738,6 +763,19 @@ export default function ManagerOutgoingMailTab({
                         </>
                       )}
                     </button>
+                    {isProgrammer && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDeleteMail(m.id, m.number || m.subject);
+                        }}
+                        className="p-2 bg-rose-500/10 text-rose-500 hover:bg-rose-600 hover:text-white rounded-xl transition-colors shadow-sm"
+                        title="حذف هذا الكتاب نهائياً (صلاحية المبرمج للتجارب)"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
                   </div>
 
                 </div>
@@ -782,16 +820,29 @@ export default function ManagerOutgoingMailTab({
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setViewMail(null);
-                  setShowReturnInput(false);
-                }}
-                className="p-2 text-slate-400 hover:text-rose-500 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-xl transition-all"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-2">
+                {isProgrammer && (
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteMail(viewMail.id, viewMail.number || viewMail.subject)}
+                    className="px-3 py-1.5 bg-rose-500/10 hover:bg-rose-600 text-rose-600 hover:text-white rounded-xl font-bold text-xs transition-all flex items-center gap-1.5 border border-rose-500/30 shadow-sm"
+                    title="حذف هذا الكتاب نهائياً (صلاحية المبرمج للتجارب)"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    <span>حذف الكتاب (المبرمج)</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setViewMail(null);
+                    setShowReturnInput(false);
+                  }}
+                  className="p-2 text-slate-400 hover:text-rose-500 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-xl transition-all"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
             {/* Modal Scrollable Body */}

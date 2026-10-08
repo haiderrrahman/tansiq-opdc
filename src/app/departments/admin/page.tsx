@@ -29,7 +29,7 @@ import html2canvas from 'html2canvas';
 import { QRCodeSVG } from 'qrcode.react';
 import { logActivity } from '@/lib/activityLog';
 import { compressDocumentScan, compressAvatarFile } from '@/lib/imageCompression';
-import { isSupervisoryRole } from '@/lib/departments';
+import { isSupervisoryRole, isProgrammerRole } from '@/lib/departments';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 const formatDateSafe = (date: any) => { if (!date) return '-'; const d = date.toDate ? date.toDate() : new Date(date); return isNaN(d.getTime()) ? '-' : d.toLocaleString('ar-IQ'); };
@@ -161,6 +161,7 @@ function AdminContent() {
   const displayFullName = dbUserData?.name || profile?.name || user?.displayName || user?.name || 'مستخدم';
   // ✅ إزالة uid==='master' — الصلاحيات تعتمد فقط على role
   const isAdminRole = currentRole === 'admin';
+  const isProgrammer = isProgrammerRole(dbUserData || profile || user || currentRole);
   const canTrackMail = isDeptManager || isAdminRole;
 
   const canView = (module: string) => {
@@ -470,7 +471,9 @@ function AdminContent() {
                               {canForward && (
                                   <button onClick={() => setShowForwardForm({show: true, mailId: m.id})} className="p-2 bg-indigo-500/20 text-indigo-400 rounded-xl hover:bg-indigo-600 hover:text-white" title="تحويل / هامش"><Send className="w-4 h-4"/></button>
                               )}
-                              <button onClick={() => handleDelete('admin_mail', m.id)} className="p-2 bg-rose-500/20 text-rose-400 rounded-xl hover:bg-rose-600 hover:text-white" title="حذف"><Trash2 className="w-4 h-4"/></button>
+                              {isProgrammer && (
+                                  <button onClick={() => handleDelete('admin_mail', m.id, `كتاب رقم ${m.number || m.id}`)} className="p-2 bg-rose-500/20 text-rose-400 rounded-xl hover:bg-rose-600 hover:text-white" title="حذف البريد (صلاحية المبرمج للتجارب)"><Trash2 className="w-4 h-4"/></button>
+                              )}
                           </td>
                       </tr>
                   ))}
@@ -896,7 +899,23 @@ function AdminContent() {
                <div className="bg-slate-50/90 dark:bg-slate-800/90 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-2xl overflow-hidden border border-slate-300/60 dark:border-slate-600/60 flex flex-col max-h-[90vh]">
                   <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40">
                       <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2"><Eye className="w-5 h-5 text-blue-400"/> تفاصيل الكتاب</h3>
-                      <button type="button" onClick={() => setViewMailModal(null)} className="text-slate-500 dark:text-slate-400 hover:text-rose-400 p-2 hover:bg-slate-700 rounded-xl transition-all"><X className="w-5 h-5" /></button>
+                      <div className="flex items-center gap-2">
+                          {isProgrammer && (
+                              <button
+                                  type="button"
+                                  onClick={() => {
+                                      handleDelete('admin_mail', viewMailModal.id, `كتاب رقم ${viewMailModal.number || viewMailModal.id}`);
+                                      setViewMailModal(null);
+                                  }}
+                                  className="px-3 py-1.5 bg-rose-500/10 hover:bg-rose-600 text-rose-500 hover:text-white rounded-xl font-bold text-xs transition-all flex items-center gap-1.5 border border-rose-500/30 shadow-sm"
+                                  title="حذف هذا البريد نهائياً (صلاحية المبرمج للتجارب)"
+                              >
+                                  <Trash2 className="w-4 h-4" />
+                                  <span>حذف البريد (المبرمج)</span>
+                              </button>
+                          )}
+                          <button type="button" onClick={() => setViewMailModal(null)} className="text-slate-500 dark:text-slate-400 hover:text-rose-400 p-2 hover:bg-slate-700 rounded-xl transition-all"><X className="w-5 h-5" /></button>
+                      </div>
                   </div>
                   <div className="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-6">
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">

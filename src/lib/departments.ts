@@ -216,6 +216,26 @@ export function isExecutiveMarginRole(role?: string): boolean {
 }
 
 /**
+ * فحص صلاحية المبرمج (مدير النظام والمطور حصراً)
+ * يُستخدم للعمليات الحساسة والاستثنائية مثل حذف كتب البريد أثناء التجارب والاختبارات
+ */
+export function isProgrammerRole(userOrRole?: any): boolean {
+    if (!userOrRole) return false;
+    if (typeof userOrRole === 'string') {
+        const r = userOrRole.toLowerCase().trim();
+        return r === 'admin' || r === 'programmer' || r === 'developer' || r === 'مبرمج' || r === 'المبرمج';
+    }
+    const role = (userOrRole.role || '').toLowerCase().trim();
+    const username = (userOrRole.username || '').toLowerCase().trim();
+    const email = (userOrRole.email || '').toLowerCase().trim();
+    return (
+        role === 'admin' || role === 'programmer' || role === 'developer' || role === 'مبرمج' || role === 'المبرمج' ||
+        username === 'admin' || username === 'programmer' ||
+        email.startsWith('admin@') || email.includes('haider')
+    );
+}
+
+/**
  * الحصول على مسار صفحة الشعبة في النظام
  */
 export function getDepartmentPageRoute(departmentName: string): string {
