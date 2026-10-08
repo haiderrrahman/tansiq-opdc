@@ -2,6 +2,8 @@ import * as ExcelJS from 'exceljs';
 import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
 import { BranchReportConfig } from './branchReports';
+import { auth } from '@/lib/firebase';
+import { logActivity } from '@/lib/activityLog';
 
 export type XlsxField = { name: string; label: string; type?: string; total?: boolean; aliases?: string[] };
 
@@ -185,6 +187,33 @@ export async function exportReportXlsx(options: {
   const buffer = await workbook.xlsx.writeBuffer();
   const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   saveAs(blob, `${sanitizeXlsxFileName(options.fileName)}.xlsx`);
+
+  try {
+    const currentUser = auth.currentUser;
+    let cachedUser: any = null;
+    if (typeof window !== 'undefined' && currentUser?.uid) {
+      const cached = localStorage.getItem(`opdc_profile_${currentUser.uid}`);
+      if (cached) {
+        try { cachedUser = JSON.parse(cached); } catch {}
+      }
+    }
+    const logUser = cachedUser ? { uid: currentUser?.uid, ...cachedUser } : currentUser;
+    if (logUser) {
+      await logActivity(
+        logUser,
+        'تصدير إكسل',
+        `تم تصدير ملف إكسل: "${options.title || options.fileName}" (${templateRowsCount > 0 ? 'نموذج فارغ' : 'بيانات الموقف'})`,
+        {
+          fileName: options.fileName,
+          title: options.title,
+          rowsCount: sourceRows.length,
+          isTemplate: templateRowsCount > 0,
+        }
+      );
+    }
+  } catch (logErr) {
+    console.warn('Excel export activity log failed:', logErr);
+  }
 }
 
 const delay = (ms: number) => new Promise(res => setTimeout(res, ms));
@@ -224,6 +253,26 @@ export async function exportAllEmptyReportsXlsx(divisionTitle: string, reports: 
     // Delay to prevent browser from blocking multiple rapid downloads
     await delay(300);
   }
+
+  try {
+    const currentUser = auth.currentUser;
+    let cachedUser: any = null;
+    if (typeof window !== 'undefined' && currentUser?.uid) {
+      const cached = localStorage.getItem(`opdc_profile_${currentUser.uid}`);
+      if (cached) {
+        try { cachedUser = JSON.parse(cached); } catch {}
+      }
+    }
+    const logUser = cachedUser ? { uid: currentUser?.uid, ...cachedUser } : currentUser;
+    if (logUser) {
+      await logActivity(
+        logUser,
+        'تصدير إكسل (نماذج فارغة)',
+        `تم تنزيل جميع النماذج الفارغة لشعبة: ${divisionTitle}`,
+        { divisionTitle, reportsCount: reports.length }
+      );
+    }
+  } catch {}
 }
 
 const parseCsvLine = (line: string) => {

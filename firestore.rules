@@ -78,9 +78,8 @@ service cloud.firestore {
 
     // ─── سجل النشاطات (append-only) ──────────────────────────────────────────
     match /activity_logs/{logId} {
-      allow read:          if isAdmin() || isDepartmentManager();
+      allow read:          if isActiveUser();
       allow create:        if isActiveUser()
-        && request.resource.data.uid == request.auth.uid
         && request.resource.data.keys().hasAll(['action', 'timestamp'])
         && request.resource.data.action is string;
       allow update, delete: if false;  // لا حذف ولا تعديل للسجلات أبداً

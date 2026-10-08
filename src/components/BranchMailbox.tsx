@@ -105,6 +105,19 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
 
     const handleViewMail = async (m: any) => {
         setViewMail(m);
+        try {
+            await logActivity(
+                profile || user,
+                'قراءة كتاب',
+                `تمت قراءة/معاينة كتاب (${m.type || 'بريد'}) رقم: ${m.number || '-'} بعنوان: "${m.subject || '-'}"`,
+                {
+                    mailId: m.id,
+                    mailNumber: m.number,
+                    subject: m.subject,
+                    department: departmentName,
+                }
+            );
+        } catch {}
         const forwards = safeArray(m.forwardedTo);
         const myForwardIndex = forwards.findIndex(f => (typeof f === 'string' ? f : f.department) === departmentName);
         

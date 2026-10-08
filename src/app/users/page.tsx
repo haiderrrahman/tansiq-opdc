@@ -9,6 +9,7 @@ import { collection, onSnapshot, doc, updateDoc, setDoc, deleteDoc, serverTimest
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { Briefcase, Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, FileSpreadsheet, ClipboardCheck, CheckCircle, Plane, Calendar, Clock, Table2, Network, Award, GraduationCap, TrendingUp, Globe, Filter, ChevronDown } from 'lucide-react';
 import { normalizeDepartmentName, OFFICIAL_DEPARTMENTS } from '@/lib/departments';
+import { logActivity } from '@/lib/activityLog';
 
 const PERMISSION_GROUPS = [
   {
@@ -258,11 +259,17 @@ function UsersContent() {
     const q = query(
       collection(db, 'activity_logs'),
       orderBy('timestamp', 'desc'),
-      limit(50)
+      limit(200)
     );
     const unsub = onSnapshot(q, (snap) => {
       const logs = snap.docs.map(d => ({ id: d.id, ...d.data() as any }))
-        .filter(log => log.uid === viewingLogsUser.id || log.userId === viewingLogsUser.id);
+        .filter(log => 
+          log.uid === viewingLogsUser.id || 
+          log.userId === viewingLogsUser.id ||
+          (viewingLogsUser.email && log.email === viewingLogsUser.email) ||
+          (viewingLogsUser.username && log.username === viewingLogsUser.username) ||
+          (viewingLogsUser.name && log.userName === viewingLogsUser.name)
+        );
       setUserLogs(logs);
       setLogsLoading(false);
     }, (err) => {
@@ -408,6 +415,14 @@ function UsersContent() {
       if (!res.ok) throw new Error(data.error || 'فشلت عملية إعادة التعيين');
       showToast(data.message || `تمت إعادة تعيين كلمة المرور بنجاح إلى ${passwordToSet}`, 'success');
       setConfirmResetUser(null);
+      try {
+        await logActivity(
+          profile || user,
+          'إعادة تعيين كلمة المرور',
+          `قام المسؤول بإعادة تعيين كلمة المرور للمستخدم (${targetUser.name || targetUser.displayName || targetUser.email || userId})`,
+          { uid: userId, targetUid: userId, targetName: targetUser.name || targetUser.displayName || targetUser.email || userId }
+        );
+      } catch {}
     } catch (e: any) {
       showToast(e.message || 'حدث خطأ أثناء إعادة تعيين كلمة المرور', 'error');
     } finally {

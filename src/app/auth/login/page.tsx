@@ -42,7 +42,10 @@ export default function LoginPage() {
       localStorage.setItem(`opdc_profile_${cred.user.uid}`, JSON.stringify(profileData));
       if (profileData.name) localStorage.setItem('opdc_cached_name', profileData.name);
       if (profileData.photoURL) localStorage.setItem('opdc_cached_photo', profileData.photoURL);
-      try { await logActivity({ uid: cred.user.uid, email: cred.user.email, ...profileData }, 'تسجيل دخول', 'تم تسجيل الدخول إلى النظام', { type: 'login' }); } catch {}
+      try { 
+        const actorName = profileData.name || profileData.displayName || cred.user.email || 'المستخدم';
+        await logActivity({ uid: cred.user.uid, userId: cred.user.uid, email: cred.user.email, ...profileData }, 'تسجيل دخول', `قام ${actorName} بتسجيل الدخول إلى النظام`, { type: 'login', uid: cred.user.uid, userId: cred.user.uid }); 
+      } catch {}
       router.replace('/');
     } catch (err: any) {
       console.error(err);

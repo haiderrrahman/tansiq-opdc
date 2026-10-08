@@ -3,11 +3,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { auth, db } from '@/lib/firebase';
-import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, where, deleteDoc, doc, updateDoc } from 'firebase/firestore';
+import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, where, deleteDoc, doc, updateDoc, limit } from 'firebase/firestore';
 import { updatePassword, updateProfile } from 'firebase/auth';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
-import { BookOpen, ClipboardList, Users, Send, GraduationCap, TrendingUp, Plane, Calendar, Clock, Plus, Trash2, ArrowRight, CheckCircle, Briefcase, X, Lightbulb, Key, UserCircle, UploadCloud, Lock, Check, Award, CheckCircle2, ShieldCheck, Building2, HelpCircle, Paperclip, FileText, Eye, Download, AlertCircle } from 'lucide-react';
+import { BookOpen, ClipboardList, Users, Send, GraduationCap, TrendingUp, Plane, Calendar, Clock, Plus, Trash2, ArrowRight, CheckCircle, Briefcase, X, Lightbulb, Key, UserCircle, UploadCloud, Lock, Check, Award, CheckCircle2, ShieldCheck, Building2, HelpCircle, Paperclip, FileText, Eye, Download, AlertCircle, Activity } from 'lucide-react';
 import BasicModal from './BasicModal';
 import HomeCard from './HomeCard';
 import EmployeeForwardedMailTab from './EmployeeForwardedMailTab';
@@ -83,6 +83,37 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         }
     };
 
+    const [employeeLogs, setEmployeeLogs] = useState<any[]>([]);
+    const [logsLoading, setLogsLoading] = useState(false);
+
+    useEffect(() => {
+        if (activeTab !== 'activity_log') return;
+        setLogsLoading(true);
+        const q = query(
+            collection(db, 'activity_logs'),
+            orderBy('timestamp', 'desc'),
+            limit(200)
+        );
+        const unsub = onSnapshot(q, (snap) => {
+            const empName = profile?.name || user?.displayName || user?.name || employeeUserData?.name || '';
+            const empEmail = user?.email || employeeUserData?.email || '';
+            const all = snap.docs.map(d => ({ id: d.id, ...d.data() as any }))
+                .filter(l => 
+                    l.uid === employeeId || 
+                    l.userId === employeeId || 
+                    (empEmail && l.email === empEmail) ||
+                    (empName && l.userName === empName) ||
+                    (empName && l.name === empName)
+                );
+            setEmployeeLogs(all);
+            setLogsLoading(false);
+        }, (err) => {
+            console.error('Error fetching employee activity logs:', err);
+            setLogsLoading(false);
+        });
+        return () => unsub();
+    }, [activeTab, employeeId, profile, user, employeeUserData]);
+
     useEffect(() => {
         if (urlTab) {
             setActiveTab(urlTab);
@@ -122,12 +153,13 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         { id: 'absences', title: 'الغيابات', icon: <X className="w-8 h-8 text-red-400"/>, bg: 'bg-red-500/20' },
         { id: 'sick_leaves', title: 'المرضيات', icon: <Plus className="w-8 h-8 text-pink-400"/>, bg: 'bg-pink-500/20' },
         { id: 'suggestions', title: 'اقتراحي', icon: <Lightbulb className="w-8 h-8 text-yellow-400"/>, bg: 'bg-yellow-500/20' },
+        { id: 'activity_log', title: 'سجل نشاطاتي وعملياتي', icon: <Activity className="w-8 h-8 text-sky-400"/>, bg: 'bg-sky-500/20' },
         { id: 'password_change', title: 'تبديل كلمة المرور', icon: <Key className="w-8 h-8 text-amber-400"/>, bg: 'bg-amber-500/20' },
         { id: 'profile_photo', title: 'تبديل صورة الملف الشخصي', icon: <UserCircle className="w-8 h-8 text-cyan-400"/>, bg: 'bg-cyan-500/20' }
     ];
 
     useEffect(() => {
-        if (activeTab === 'home' || activeTab === 'password_change' || activeTab === 'profile_photo') return;
+        if (activeTab === 'home' || activeTab === 'password_change' || activeTab === 'profile_photo' || activeTab === 'activity_log') return;
         
         const q1 = query(
             collection(db, 'employee_records'),
@@ -263,6 +295,23 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                     : 'تمت الإضافة بنجاح', 
                 'success'
             );
+            try {
+                const actionLabel = activeTab === 'suggestions' ? 'تقديم مقترح' : `إضافة سجل (${tabs.find(t => t.id === activeTab)?.title || activeTab})`;
+                await logActivity(
+                    profile || user,
+                    actionLabel,
+                    `${actionLabel}: ${title}${details ? ` - ${details.slice(0, 80)}` : ''}`,
+                    {
+                        uid: employeeId,
+                        userId: employeeId,
+                        employeeId,
+                        type: activeTab,
+                        title,
+                    }
+                );
+            } catch (logErr) {
+                console.warn('Logging employee record failed:', logErr);
+            }
         } catch (error) {
             console.error(error);
             globalShowAlert('حدث خطأ أثناء الإضافة', 'error');
@@ -274,6 +323,14 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             if (isCentral) return;
             await deleteDoc(doc(db, 'employee_records', id));
             globalShowAlert('تم الحذف', 'success');
+            try {
+                await logActivity(
+                    profile || user,
+                    'حذف سجل من الملف الشخصي',
+                    `قام المستخدم بحذف سجل من ملف (${profile?.name || user?.name || employeeId})`,
+                    { uid: employeeId, userId: employeeId, employeeId, recordId: id }
+                );
+            } catch {}
         });
     };
 
@@ -317,9 +374,10 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             // Log activity
             try {
                 await logActivity(
-                    user,
+                    profile || user,
                     'تغيير كلمة المرور',
-                    `قام الموظف (${user?.name || user?.email || targetUid}) بتغيير كلمة المرور لحسابه الشخصي`
+                    `قام الموظف (${profile?.name || user?.name || user?.email || targetUid}) بتغيير كلمة المرور لحسابه الشخصي`,
+                    { uid: targetUid, userId: targetUid, employeeId: targetUid }
                 );
             } catch (logErr) {
                 console.warn('Log activity error:', logErr);
@@ -385,6 +443,14 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             setSavedPhoto(photoPreview);
             setPhotoPreview(null);
             globalShowAlert('تم تحديث الصورة الشخصية بنجاح!', 'success');
+            try {
+                await logActivity(
+                    profile || user,
+                    'تحديث الصورة الشخصية',
+                    `قام الموظف (${profile?.name || user?.name || user?.email || user.uid}) بتحديث الصورة الشخصية لملفه`,
+                    { uid: user.uid, userId: user.uid, employeeId: user.uid }
+                );
+            } catch (logErr) {}
         } catch (error: any) {
             console.error('Error saving photo:', error);
             globalShowAlert(error?.message ? `حدث خطأ: ${error.message}` : 'حدث خطأ أثناء حفظ الصورة', 'error');
@@ -515,6 +581,85 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                             </button>
                         )}
                     </div>
+                </div>
+            ) : activeTab === 'activity_log' ? (
+                <div className="max-w-4xl mx-auto bg-white dark:bg-slate-800 p-6 sm:p-8 rounded-3xl shadow-xl border border-slate-200 dark:border-slate-700 animate-in fade-in duration-300">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-200 dark:border-slate-700">
+                        <div className="flex items-center gap-3">
+                            <button onClick={handleBackClick} className="p-2 bg-slate-100 dark:bg-slate-700 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors">
+                                <ArrowRight className="w-5 h-5 text-slate-700 dark:text-slate-300" />
+                            </button>
+                            <div className="h-10 w-10 rounded-xl bg-sky-500/20 flex items-center justify-center">
+                                <Activity className="w-5 h-5 text-sky-500" />
+                            </div>
+                            <div>
+                                <h3 className="text-xl font-black text-slate-800 dark:text-white">سجل نشاطاتي وعملياتي</h3>
+                                <p className="text-xs font-bold text-slate-400">توثيق جميع الحركات والعمليات المنفذة في النظام</p>
+                            </div>
+                        </div>
+                        <span className="px-3 py-1 bg-sky-500/10 text-sky-500 border border-sky-500/20 rounded-xl text-xs font-black self-start sm:self-auto">
+                            {employeeLogs.length} حركة مسجلة
+                        </span>
+                    </div>
+
+                    {logsLoading ? (
+                        <div className="flex flex-col items-center justify-center py-16 text-slate-400">
+                            <div className="w-8 h-8 border-3 border-sky-500 border-t-transparent rounded-full animate-spin mb-3" />
+                            <p className="text-sm font-bold">جاري تحميل سجل النشاطات...</p>
+                        </div>
+                    ) : employeeLogs.length === 0 ? (
+                        <div className="text-center py-16 text-slate-400">
+                            <Activity className="w-12 h-12 mx-auto mb-3 opacity-30 text-sky-400" />
+                            <p className="text-base font-bold text-slate-600 dark:text-slate-300">لا توجد حركات مسجلة حتى الآن</p>
+                            <p className="text-xs text-slate-400 mt-1">يتم هنا توثيق عمليات تسجيل الدخول والخروج، قراءة وتوجيه الكتب، إضافة السجلات والمقترحات، وتغيير كلمة المرور</p>
+                        </div>
+                    ) : (
+                        <div className="space-y-3">
+                            {employeeLogs.map((log: any) => {
+                                const actionDate = log.timestamp?.seconds 
+                                    ? new Date(log.timestamp.seconds * 1000).toLocaleString('ar-IQ', { dateStyle: 'short', timeStyle: 'short' })
+                                    : log.createdAt ? new Date(log.createdAt).toLocaleString('ar-IQ', { dateStyle: 'short', timeStyle: 'short' }) : 'الآن';
+                                
+                                const isLogin = log.action?.includes('دخول');
+                                const isLogout = log.action?.includes('خروج');
+                                const isPass = log.action?.includes('مرور');
+                                const isMail = log.action?.includes('كتاب') || log.action?.includes('بريد');
+                                const isExcel = log.action?.includes('إكسل') || log.action?.includes('اكسل');
+                                const isSuggest = log.action?.includes('مقترح') || log.action?.includes('اقتراح');
+
+                                const badgeColor = isLogin ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'
+                                    : isLogout ? 'bg-slate-500/10 text-slate-500 border-slate-500/20'
+                                    : isPass ? 'bg-amber-500/10 text-amber-500 border-amber-500/20'
+                                    : isSuggest ? 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20'
+                                    : isExcel ? 'bg-teal-500/10 text-teal-500 border-teal-500/20'
+                                    : isMail ? 'bg-indigo-500/10 text-indigo-500 border-indigo-500/20'
+                                    : 'bg-cyan-500/10 text-cyan-500 border-cyan-500/20';
+
+                                return (
+                                    <div key={log.id} className="p-4 rounded-2xl border border-slate-200 dark:border-slate-700/60 bg-slate-50/50 dark:bg-slate-900/40 hover:border-sky-500/40 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                        <div className="flex items-start gap-3">
+                                            <div className="mt-1 p-2 rounded-xl bg-white dark:bg-slate-800 shadow-sm border border-slate-200 dark:border-slate-700">
+                                                <Activity className="w-4 h-4 text-sky-500" />
+                                            </div>
+                                            <div>
+                                                <div className="flex items-center gap-2 flex-wrap">
+                                                    <span className={`px-2.5 py-0.5 rounded-lg text-xs font-black border ${badgeColor}`}>
+                                                        {log.action || log.activity || 'عملية'}
+                                                    </span>
+                                                    <span className="text-xs text-slate-400 font-mono" dir="ltr">
+                                                        {actionDate}
+                                                    </span>
+                                                </div>
+                                                <p className="text-sm font-bold text-slate-700 dark:text-slate-200 mt-1.5">
+                                                    {log.details || log.description || log.action}
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
                 </div>
             ) : activeTab === 'work_training' ? (
                 <div className="animate-in fade-in duration-300 space-y-6">

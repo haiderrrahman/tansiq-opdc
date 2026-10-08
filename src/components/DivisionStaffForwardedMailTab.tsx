@@ -165,12 +165,37 @@ export default function DivisionStaffForwardedMailTab({ departmentName }: Divisi
             globalShowAlert('تم تثبيت توجيه ومتابعة مسؤول الشعبة بنجاح', 'success');
             setSelectedMail({ ...selectedMail, branchHeadMargin: supervisorMargin });
             setDivisionHeadNote('');
+            try {
+                await logActivity(
+                    profile || user,
+                    'تحويل / إحالة كتاب',
+                    `تم تثبيت توجيه ومتابعة مسؤول الشعبة على الكتاب رقم (${selectedMail.number || '-'}) بعنوان: "${selectedMail.subject || '-'}"`,
+                    { mailId: selectedMail.id, mailNumber: selectedMail.number, department: departmentName }
+                );
+            } catch {}
         } catch (err) {
             console.error(err);
             globalShowAlert('حدث خطأ أثناء حفظ التوجيه');
         } finally {
             setUpdatingNote(false);
         }
+    };
+
+    const handleOpenMail = (m: any) => {
+        setSelectedMail(m);
+        try {
+            logActivity(
+                profile || user,
+                'قراءة كتاب',
+                `تمت قراءة/معاينة كتاب بريد موظفين رقم: ${m.number || '-'} بعنوان: "${m.subject || '-'}"`,
+                {
+                    mailId: m.id,
+                    mailNumber: m.number,
+                    subject: m.subject,
+                    department: departmentName
+                }
+            );
+        } catch {}
     };
 
     const isProgrammer = useMemo(() => isProgrammerRole(profile || user), [profile, user]);
@@ -456,7 +481,7 @@ export default function DivisionStaffForwardedMailTab({ departmentName }: Divisi
                                             <td className="p-4 text-center no-print">
                                                 <div className="flex items-center justify-center gap-2">
                                                     <button
-                                                        onClick={() => setSelectedMail(m)}
+                                                        onClick={() => handleOpenMail(m)}
                                                         className="px-3 py-1.5 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-xs font-black flex items-center gap-1.5 shadow-md shadow-purple-500/20 transition-all"
                                                     >
                                                         <Eye className="w-3.5 h-3.5" />

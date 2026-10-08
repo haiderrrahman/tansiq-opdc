@@ -70,6 +70,21 @@ export default function EmployeeForwardedMailTab() {
     const handleOpenMail = async (m: any) => {
         setSelectedMail(m);
 
+        try {
+            await logActivity(
+                profile || user,
+                'قراءة كتاب',
+                `قام الموظف بقراءة/معاينة الكتاب رقم: ${m.number || '-'} بعنوان: "${m.subject || '-'}"`,
+                {
+                    mailId: m.id,
+                    mailNumber: m.number,
+                    subject: m.subject,
+                    uid: currentUid,
+                    employeeId: currentUid
+                }
+            );
+        } catch {}
+
         const receipts = Array.isArray(m.readReceipts) ? [...m.readReceipts] : [];
         const alreadyRead = receipts.some((r: any) => r.userId === currentUid);
 

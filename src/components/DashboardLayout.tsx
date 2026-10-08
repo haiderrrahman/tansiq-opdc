@@ -598,7 +598,10 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
   const handleLogout = async () => { 
       document.body.style.backgroundColor = '#0f172a';
-      try { await logActivity(user, 'تسجيل خروج', 'تم تسجيل الخروج من النظام', { type: 'logout' }); } catch {}
+      try { 
+        const actorName = profile?.name || user?.displayName || user?.email || 'المستخدم';
+        await logActivity(profile || user, 'تسجيل خروج', `قام ${actorName} بتسجيل الخروج من النظام`, { type: 'logout' }); 
+      } catch {}
       if (typeof window !== 'undefined') { localStorage.removeItem('opdc_cached_name'); localStorage.removeItem('opdc_cached_photo'); }
       await signOut(auth); 
       router.push('/auth/login'); 
@@ -1584,6 +1587,14 @@ function AccountSettingsModal({ user, displayFullName, displayPhoto, onClose, th
          if (!res.ok) throw new Error(data.error || 'فشلت عملية تحديث كلمة المرور');
          setNewPassword('');
          isSuccess = true;
+         try {
+           await logActivity(
+             user,
+             'تغيير كلمة المرور',
+             `قام المستخدم (${displayFullName || user?.email || user.uid}) بتغيير كلمة المرور لحسابه الشخصي`,
+             { uid: user.uid, userId: user.uid }
+           );
+         } catch {}
       }
       if (photoUrl !== displayPhoto) {
          if (photoUrl && typeof window !== 'undefined') {
@@ -1601,6 +1612,14 @@ function AccountSettingsModal({ user, displayFullName, displayPhoto, onClose, th
             }
          }
          isSuccess = true;
+         try {
+           await logActivity(
+             user,
+             'تحديث الصورة الشخصية',
+             `قام المستخدم (${displayFullName || user?.email || user.uid}) بتحديث الصورة الشخصية لحسابه`,
+             { uid: user.uid, userId: user.uid }
+           );
+         } catch {}
       }
       if (isSuccess) setMessage({ text: 'تم حفظ التعديلات بنجاح!', type: 'success' });
     } catch (error: any) { 

@@ -194,6 +194,19 @@ export default function BranchMailSystem({
 
     const handleViewMail = async (m: any) => {
         setViewMail(m);
+        try {
+            await logActivity(
+                profile || user,
+                'قراءة كتاب',
+                `تمت قراءة/معاينة كتاب (${m.type || 'بريد'}) رقم: ${m.number || '-'} بعنوان: "${m.subject || '-'}"`,
+                {
+                    mailId: m.id,
+                    mailNumber: m.number,
+                    subject: m.subject,
+                    department: departmentName,
+                }
+            );
+        } catch {}
         
         if (mode === 'incoming') {
             const forwards = safeArray(m.forwardedTo);
@@ -328,6 +341,21 @@ export default function BranchMailSystem({
             setAssignUserUid('');
             setAssignDirective('');
             globalShowAlert(`تم إحالة البريد بنجاح إلى الزميل (${employeeName})`, 'success');
+            try {
+                await logActivity(
+                    profile || user,
+                    'تحويل / إحالة كتاب',
+                    `تمت إحالة الكتاب رقم (${viewMail.number || '-'}) بعنوان "${viewMail.subject || '-'}" إلى الموظف (${employeeName})`,
+                    {
+                        mailId: viewMail.id,
+                        mailNumber: viewMail.number,
+                        targetEmployee: employeeName,
+                        targetUid: assignUserUid,
+                        actionType: 'assign_to_employee',
+                        department: departmentName
+                    }
+                );
+            } catch {}
         } catch(error) {
             console.error(error);
             globalShowAlert('حدث خطأ أثناء إحالة البريد');
@@ -374,6 +402,20 @@ export default function BranchMailSystem({
             setTargetDept('');
             setForwardDirective('');
             globalShowAlert('تمت إعادة توجيه البريد بنجاح', 'success');
+            try {
+                await logActivity(
+                    profile || user,
+                    'تحويل / إحالة كتاب',
+                    `تمت إعادة توجيه/تحويل الكتاب رقم (${viewMail.number || '-'}) بعنوان "${viewMail.subject || '-'}" إلى شعبة (${targetDept})`,
+                    {
+                        mailId: viewMail.id,
+                        mailNumber: viewMail.number,
+                        targetDepartment: targetDept,
+                        actionType: 'reroute_department',
+                        department: departmentName
+                    }
+                );
+            } catch {}
         } catch (error) {
             globalShowAlert('حدث خطأ أثناء إعادة توجيه البريد');
         }

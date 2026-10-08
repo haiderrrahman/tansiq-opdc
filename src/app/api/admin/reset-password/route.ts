@@ -107,6 +107,45 @@ export async function POST(req: NextRequest) {
       console.warn('Could not write password reset timestamp to Firestore (quota exhausted), but Auth password succeeded:', fsErr);
     }
 
+    // Log activity to activity_logs directly via adminDb
+    try {
+      let targetName = '';
+      let targetDept = '';
+      try {
+        const uDoc = await adminDb.collection('users_login').doc(uid).get();
+        const uData = uDoc.data();
+        targetName = uData?.name || uData?.displayName || uData?.username || '';
+        targetDept = uData?.department || '';
+      } catch {}
+
+      const actorName = decoded.name || decoded.email || 'مستخدم';
+      const isSelf = decoded.uid === uid;
+      const actionTitle = isSelf ? 'تغيير كلمة المرور' : 'إعادة تعيين كلمة المرور';
+      const detailsMsg = isSelf 
+        ? `قام الموظف (${targetName || actorName}) بتغيير كلمة المرور لحسابه الشخصي`
+        : `قام المسؤول (${actorName}) بإعادة تعيين كلمة المرور للموظف (${targetName || uid})`;
+
+      await adminDb.collection('activity_logs').add({
+        uid: uid,
+        userId: uid,
+        userName: targetName || actorName,
+        name: targetName || actorName,
+        email: decoded.email || '',
+        department: targetDept || 'عام',
+        role: isSelf ? 'موظف' : 'مسؤول النظام',
+        action: actionTitle,
+        activity: actionTitle,
+        details: detailsMsg,
+        timestamp: new Date(),
+        createdAt: new Date().toISOString(),
+        actorUid: decoded.uid,
+        actorName,
+        isSelfChange: isSelf,
+      });
+    } catch (logErr) {
+      console.warn('Logging password change to activity_logs failed:', logErr);
+    }
+
     return NextResponse.json({ 
       success: true, 
       message: `تمت إعادة تعيين كلمة المرور بنجاح إلى: ${passwordToSet}` 
