@@ -182,8 +182,8 @@ export const DIVISION_HEADS: DivisionHeadInfo[] = [
 ];
 
 /**
- * فحص الصلاحية الإشرافية والقيادية (مسؤول شعبة، وكيل شعبة، مدير قسم، وكيل مدير قسم، والمبرمج)
- * يُستخدم لحجب "تقييم موظفي الشعبة" و"بريد موظفي الشعبة المحال" عن الموظفين العاديين
+ * فحص الصلاحية الإشرافية والقيادية (مسؤول شعبة، وكيل مسؤول شعبة، مدير قسم، وكيل مدير قسم، والمبرمج)
+ * تظهر حصراً لمسؤول الشعبة ووكيل مسؤول الشعبة والإدارة العليا، وتُحجب عن الموظفين العاديين ومسؤولي الوحدات
  */
 export function isSupervisoryRole(role?: string): boolean {
     if (!role) return false;
@@ -192,11 +192,10 @@ export function isSupervisoryRole(role?: string): boolean {
         'admin', 'programmer', 'developer',
         'department_manager', 'director',
         'deputy_manager_1', 'deputy_manager_2',
-        'branch_manager', 'unit_manager',
-        'deputy_branch_manager', 'deputy_unit_manager',
+        'branch_manager',
+        'deputy_branch_manager',
         'مدير قسم', 'مدير القسم', 'وكيل مدير قسم', 'وكيل مدير القسم',
-        'مسؤول شعبة', 'مسؤول الشعبة', 'وكيل مسؤول شعبة', 'وكيل شعبة',
-        'مسؤول وحدة', 'مسؤول الوحدة', 'وكيل مسؤول وحدة'
+        'مسؤول شعبة', 'مسؤول الشعبة', 'وكيل مسؤول شعبة', 'وكيل شعبة'
     ];
     return supervisoryRoles.includes(r);
 }

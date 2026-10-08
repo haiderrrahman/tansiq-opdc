@@ -33,6 +33,7 @@ import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMa
 import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
 import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
 import { isSupervisoryRole } from '@/lib/departments';
+import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
 
 function CentralContent() {
   const { user, profile, loading } = useAuth() as any;
@@ -163,23 +164,30 @@ function CentralContent() {
         </div>}
         
         {/* بريد موظفي الشعبة المحال */}
-        {!unauthorizedTab && activeTab === 'staff_mail' && (
+        {!unauthorizedTab && activeTab === 'staff_mail' && isSupervisory && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
                 <DivisionStaffForwardedMailTab departmentName="المتابعة المركزية" />
             </div>
         )}
 
         {/* تقييم موظفي الشعبة */}
-        {!unauthorizedTab && activeTab === 'staff_evaluations' && (
+        {!unauthorizedTab && activeTab === 'staff_evaluations' && isSupervisory && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
                 <DivisionStaffEvaluationTab departmentName="المتابعة المركزية" />
             </div>
         )}
 
         {/* سجل حركات موظفي الشعبة */}
-        {!unauthorizedTab && activeTab === 'staff_activity_log' && (
+        {!unauthorizedTab && activeTab === 'staff_activity_log' && isSupervisory && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
                 <DepartmentActivityLogsTab departmentName="المتابعة المركزية" isDirectorView={false} />
+            </div>
+        )}
+
+        {/* اقتراحات موظفي الشعبة */}
+        {!unauthorizedTab && activeTab === 'suggestions' && isSupervisory && (
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+                <CentralEmployeeRecordManager activeTab="suggestions" departmentName="شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد" onBack={() => router.push('/departments/central?tab=home')} />
             </div>
         )}
         

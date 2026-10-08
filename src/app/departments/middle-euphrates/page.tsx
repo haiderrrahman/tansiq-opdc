@@ -19,7 +19,7 @@ import StationsGenerators from '../southern/components/StationsGenerators';
 
 const DEPARTMENTS = ['النجف', 'كربلاء', 'بابل', 'الديوانية'];
 const PERMISSION_KEY = 'middle_euphrates_follow_up';
-const COLLECTION_PREFIX = 'middle_euphrates';
+const COLLECTION_PREFIX = 'middle';
 
 import { exportAllEmptyReportsXlsx } from '@/lib/xlsxReports';
 import { BRANCH_REPORTS } from '@/lib/branchReports';
@@ -32,6 +32,7 @@ import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMa
 import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
 import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
 import { isSupervisoryRole } from '@/lib/departments';
+import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
 
 function MiddleEuphratesContent() {
   const { user, profile, loading } = useAuth() as any;
@@ -146,23 +147,30 @@ function MiddleEuphratesContent() {
         </div>}
 
         {/* بريد موظفي الشعبة المحال */}
-        {!unauthorizedTab && activeTab === 'staff_mail' && (
+        {!unauthorizedTab && activeTab === 'staff_mail' && isSupervisory && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
                 <DivisionStaffForwardedMailTab departmentName="شعبة متابعة الفرات الاوسط" />
             </div>
         )}
 
         {/* تقييم موظفي الشعبة */}
-        {!unauthorizedTab && activeTab === 'staff_evaluations' && (
+        {!unauthorizedTab && activeTab === 'staff_evaluations' && isSupervisory && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
                 <DivisionStaffEvaluationTab departmentName="شعبة متابعة الفرات الاوسط" />
             </div>
         )}
 
         {/* سجل حركات موظفي الشعبة */}
-        {!unauthorizedTab && activeTab === 'staff_activity_log' && (
+        {!unauthorizedTab && activeTab === 'staff_activity_log' && isSupervisory && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
                 <DepartmentActivityLogsTab departmentName="شعبة متابعة الفرات الاوسط" isDirectorView={false} />
+            </div>
+        )}
+
+        {/* اقتراحات موظفي الشعبة */}
+        {!unauthorizedTab && activeTab === 'suggestions' && isSupervisory && (
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+                <CentralEmployeeRecordManager activeTab="suggestions" departmentName="شعبة متابعة فروع الفرات الأوسط" onBack={() => router.push('/departments/middle-euphrates?tab=home')} />
             </div>
         )}
         

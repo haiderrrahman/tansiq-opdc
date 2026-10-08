@@ -1,12 +1,18 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, deleteDoc, doc, where } from 'firebase/firestore';
+import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, deleteDoc, doc, where, updateDoc } from 'firebase/firestore';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
-import { BookOpen, ClipboardList, Users, Send, GraduationCap, TrendingUp, Plane, Calendar, Clock, Plus, Trash2, ArrowRight, CheckSquare, ChevronRight, CheckCircle, Briefcase, X, Lightbulb } from 'lucide-react';
+import { 
+    BookOpen, ClipboardList, Users, Send, GraduationCap, TrendingUp, Plane, Calendar, Clock, 
+    Plus, Trash2, ArrowRight, CheckSquare, ChevronRight, CheckCircle, Briefcase, X, Lightbulb, 
+    Paperclip, FileText, Eye, Download, Award, CheckCircle2, Filter, Building2, ChevronDown, Check,
+    AlertCircle
+} from 'lucide-react';
 import BasicModal from './BasicModal';
+import { normalizeDepartmentName, OFFICIAL_DEPARTMENTS } from '@/lib/departments';
 
 const tabsConfig: any = {
     'work_training': { title: 'دليل وتعليم العمل والمهام', icon: <GraduationCap className="w-6 h-6 text-cyan-400"/>, bg: 'cyan' },
@@ -27,17 +33,44 @@ const tabsConfig: any = {
     'suggestions': { title: 'اقتراحات الموظفين', icon: <Lightbulb className="w-6 h-6 text-yellow-400"/>, bg: 'yellow' }
 };
 
-export default function CentralEmployeeRecordManager({ activeTab, onBack }: { activeTab: string, onBack?: () => void }) {
+export default function CentralEmployeeRecordManager({ 
+    activeTab, 
+    onBack, 
+    departmentName 
+}: { 
+    activeTab: string; 
+    onBack?: () => void; 
+    departmentName?: string; 
+}) {
     const { user, profile } = useAuth() as any;
     const [records, setRecords] = useState<any[]>([]);
     const [employees, setEmployees] = useState<any[]>([]);
     const [showAddModal, setShowAddModal] = useState(false);
     
-    // Form state
+    // Form state for central records
     const [selectedEmployees, setSelectedEmployees] = useState<string[]>([]);
     const [selectAll, setSelectAll] = useState(false);
 
+    // Suggestions Workflow States
+    const [forwardingSuggestion, setForwardingSuggestion] = useState<any | null>(null);
+    const [branchRecommendationText, setBranchRecommendationText] = useState('');
+    const [directingSuggestion, setDirectingSuggestion] = useState<any | null>(null);
+    const [directorDirectiveText, setDirectorDirectiveText] = useState('');
+    const [submittingAction, setSubmittingAction] = useState(false);
+    const [viewingAttachment, setViewingAttachment] = useState<{ url: string; title: string; name?: string; type?: string } | null>(null);
+
+    // Suggestions Filter States
+    const [suggestionStageFilter, setSuggestionStageFilter] = useState<'ALL' | 'branch_review' | 'director_review' | 'completed'>('ALL');
+    const [suggestionDeptFilter, setSuggestionDeptFilter] = useState<string>('ALL');
+
     const config = tabsConfig[activeTab];
+
+    // الصلاحيات والصفة الإدارية
+    const currentRole = profile?.role || user?.role || '';
+    const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole);
+    const isBranchSupervisor = ['branch_manager', 'deputy_branch_manager', 'مسؤول شعبة', 'وكيل مسؤول شعبة', 'وكيل شعبة'].includes(currentRole);
+    const userDept = normalizeDepartmentName(departmentName || profile?.department || user?.department || '');
+    const isAdminBranchUser = userDept.includes('الإدارة') || isLeadership;
 
     useEffect(() => {
         // Fetch Employees
@@ -89,6 +122,36 @@ export default function CentralEmployeeRecordManager({ activeTab, onBack }: { ac
         }
     }, [activeTab]);
 
+    // تصفية المقترحات حسب المرحلة والشعبة
+    const filteredSuggestions = useMemo(() => {
+        if (activeTab !== 'suggestions') return records;
+
+        return records.filter(record => {
+            // تصفية المرحلة
+            if (suggestionStageFilter !== 'ALL') {
+                const stage = record.stage || 'branch_review';
+                if (suggestionStageFilter === 'branch_review') {
+                    if (stage !== 'branch_review' && record.status !== 'pending_branch') return false;
+                } else if (suggestionStageFilter === 'director_review') {
+                    if (stage !== 'director_review' && record.status !== 'forwarded_to_director') return false;
+                } else if (suggestionStageFilter === 'completed') {
+                    if (stage !== 'completed' && record.status !== 'approved') return false;
+                }
+            }
+
+            // تصفية الشعبة
+            if (suggestionDeptFilter !== 'ALL') {
+                const recDept = normalizeDepartmentName(record.department || '');
+                if (recDept !== suggestionDeptFilter && !(record.department || '').includes(suggestionDeptFilter)) {
+                    return false;
+                }
+            }
+
+            return true;
+        });
+    }, [records, activeTab, suggestionStageFilter, suggestionDeptFilter]);
+
+    // إضافة سجل مركزي وتوزيعه
     const handleAddRecord = async (e: React.FormEvent) => {
         e.preventDefault();
         const form = e.target as HTMLFormElement;
@@ -119,6 +182,73 @@ export default function CentralEmployeeRecordManager({ activeTab, onBack }: { ac
         }
     };
 
+    // إجراء مسؤول الشعبة: إحالة المقترح إلى مدير القسم مع التوصية
+    const handleForwardToDirector = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!forwardingSuggestion) return;
+        if (!branchRecommendationText.trim()) {
+            globalShowAlert('يرجى كتابة توصية ورأي مسؤول الشعبة حول المقترح', 'warning');
+            return;
+        }
+
+        setSubmittingAction(true);
+        try {
+            const targetCollection = forwardingSuggestion.isCentral ? 'central_employee_records' : 'employee_records';
+            await updateDoc(doc(db, targetCollection, forwardingSuggestion.id), {
+                stage: 'director_review',
+                status: 'forwarded_to_director',
+                statusLabel: 'محال لمدير القسم بتوصية مسؤول الشعبة',
+                branchHeadNotes: branchRecommendationText.trim(),
+                branchHeadName: profile?.name || user?.displayName || 'مسؤول الشعبة',
+                forwardedToDirector: true,
+                forwardedAt: serverTimestamp(),
+                visibleToAdmin: true
+            });
+
+            globalShowAlert('تمت إحالة المقترح بنجاح إلى مدير القسم مع إشعار شعبة الإدارة', 'success');
+            setForwardingSuggestion(null);
+            setBranchRecommendationText('');
+        } catch (error) {
+            console.error(error);
+            globalShowAlert('حدث خطأ أثناء إحالة المقترح', 'error');
+        } finally {
+            setSubmittingAction(false);
+        }
+    };
+
+    // إجراء مدير القسم: توجيه وقرار القيادة
+    const handleDirectorDirective = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!directingSuggestion) return;
+        if (!directorDirectiveText.trim()) {
+            globalShowAlert('يرجى إدخال توجيه مدير القسم', 'warning');
+            return;
+        }
+
+        setSubmittingAction(true);
+        try {
+            const targetCollection = directingSuggestion.isCentral ? 'central_employee_records' : 'employee_records';
+            await updateDoc(doc(db, targetCollection, directingSuggestion.id), {
+                stage: 'completed',
+                status: 'approved',
+                statusLabel: 'معتمد وموجه من مدير القسم',
+                directorNotes: directorDirectiveText.trim(),
+                decidedBy: profile?.name || 'مدير قسم التنسيق والمتابعة المركزي',
+                decidedAt: serverTimestamp(),
+                visibleToAdmin: true
+            });
+
+            globalShowAlert('تم تسجيل توجيه مدير القسم بنجاح وإعلام الموظف وشعبة الإدارة', 'success');
+            setDirectingSuggestion(null);
+            setDirectorDirectiveText('');
+        } catch (error) {
+            console.error(error);
+            globalShowAlert('حدث خطأ أثناء تسجيل التوجيه', 'error');
+        } finally {
+            setSubmittingAction(false);
+        }
+    };
+
     const handleDelete = (id: string, isEmployeeSubmission?: boolean) => {
         globalShowConfirm('هل أنت متأكد من حذف هذا السجل؟', async () => {
             try {
@@ -142,9 +272,12 @@ export default function CentralEmployeeRecordManager({ activeTab, onBack }: { ac
 
     if (!config) return null;
 
+    const displayList = activeTab === 'suggestions' ? filteredSuggestions : records;
+
     return (
         <div className="space-y-6 animate-in fade-in duration-300">
-            <div className={`flex justify-between items-center pb-4 border-b border-slate-200/50 dark:border-slate-700/50`}>
+            {/* الترويسة الرئيسية */}
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-slate-200/50 dark:border-slate-700/50">
                 <div className="flex items-center gap-3">
                     {onBack && (
                         <button onClick={onBack} className="p-2 bg-slate-100 dark:bg-slate-800 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors ml-2">
@@ -154,15 +287,16 @@ export default function CentralEmployeeRecordManager({ activeTab, onBack }: { ac
                     {config.icon}
                     <div>
                         <h3 className="text-xl font-black text-slate-800 dark:text-white">
-                            {config.title} {activeTab === 'suggestions' ? '(واردة من الموظفين)' : '(مركزياً)'}
+                            {config.title} {activeTab === 'suggestions' ? '(سير العمل والاعتماد)' : '(مركزياً)'}
                         </h3>
                         {activeTab === 'suggestions' && (
                             <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-0.5">
-                                ترد هذه المقترحات والأفكار التطويرية مباشرة من الحسابات والملفات الشخصية للموظفين للاطلاع والتوجيه
+                                مسار المقترح: الموظف (مع المرفق الإلزامي) ➔ مسؤول الشعبة (للتوصية والإحالة) ➔ مدير القسم (للتوجيه والاعتماد) مع اطلاع شعبة الإدارة.
                             </p>
                         )}
                     </div>
                 </div>
+
                 {activeTab !== 'suggestions' && (
                     <button onClick={() => setShowAddModal(true)} className={`px-5 py-2.5 bg-${config.bg}-600 hover:bg-${config.bg}-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-${config.bg}-500/30`}>
                         <Plus className="w-4 h-4"/> إضافة وتوزيع جديد
@@ -170,47 +304,401 @@ export default function CentralEmployeeRecordManager({ activeTab, onBack }: { ac
                 )}
             </div>
 
-            {records.length === 0 ? (
-                <div className="py-12 text-center text-slate-500 font-bold bg-slate-50 dark:bg-slate-900/50 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700">
-                    {activeTab === 'suggestions' ? 'لا توجد مقترحات واردة من الموظفين حالياً' : 'لا توجد سجلات حالياً في هذا القسم'}
-                </div>
-            ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {records.map(record => (
-                        <div key={record.id} className="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 relative group">
-                            <button onClick={() => handleDelete(record.id, record.isEmployeeSubmission)} className="absolute top-4 left-4 p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg opacity-0 group-hover:opacity-100 transition-all">
-                                <Trash2 className="w-4 h-4" />
+            {/* أدوات التصفية والفرز الخاصة بالمقترحات */}
+            {activeTab === 'suggestions' && (
+                <div className="bg-slate-50/70 dark:bg-slate-800/50 p-4 rounded-2xl border border-slate-200 dark:border-slate-700/80 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        {/* أزرار تصفية المراحل */}
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs font-black">
+                            <button
+                                onClick={() => setSuggestionStageFilter('ALL')}
+                                className={`px-3 py-1.5 rounded-xl transition-all ${suggestionStageFilter === 'ALL' ? 'bg-indigo-600 text-white shadow-md' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
+                            >
+                                كافة المقترحات ({records.length})
                             </button>
-                            <div className="flex items-center justify-between mb-2">
-                                <h4 className="font-black text-slate-800 dark:text-white text-lg pr-8">{record.title}</h4>
-                                {record.isEmployeeSubmission && (
-                                    <span className="bg-yellow-500/20 text-yellow-600 dark:text-yellow-400 text-[10px] font-black px-2 py-0.5 rounded-md">
-                                        وارد من الموظف
-                                    </span>
-                                )}
-                            </div>
-                            <p className="text-sm text-slate-600 dark:text-slate-400 whitespace-pre-wrap">{record.details}</p>
-                            <div className="mt-4 flex flex-col gap-2 border-t border-slate-100 dark:border-slate-700 pt-3">
-                                {record.targetEmployees && (
-                                    <div className="text-xs font-bold text-slate-500">
-                                        تم التوزيع على: <span className={`text-${config.bg}-500`}>{record.targetEmployees?.length || 0} موظف</span>
-                                    </div>
-                                )}
-                                {record.isEmployeeSubmission && (
-                                    <div className="text-xs font-bold text-slate-500">
-                                        صاحب المقترح: <span className="text-yellow-600 dark:text-yellow-400">{record.addedBy || record.employeeName || 'موظف'}</span>
-                                    </div>
-                                )}
-                                <div className="flex items-center justify-between text-xs font-bold text-slate-400">
-                                    <span>بواسطة: {record.addedBy}</span>
-                                    <span dir="ltr">{record.timestamp ? new Date(record.timestamp.seconds * 1000).toLocaleString('ar-IQ') : ''}</span>
-                                </div>
-                            </div>
+                            <button
+                                onClick={() => setSuggestionStageFilter('branch_review')}
+                                className={`px-3 py-1.5 rounded-xl transition-all ${suggestionStageFilter === 'branch_review' ? 'bg-amber-500 text-white shadow-md' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
+                            >
+                                ⏳ بانتظار مسؤول الشعبة
+                            </button>
+                            <button
+                                onClick={() => setSuggestionStageFilter('director_review')}
+                                className={`px-3 py-1.5 rounded-xl transition-all ${suggestionStageFilter === 'director_review' ? 'bg-blue-600 text-white shadow-md' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
+                            >
+                                🚀 محال لمدير القسم
+                            </button>
+                            <button
+                                onClick={() => setSuggestionStageFilter('completed')}
+                                className={`px-3 py-1.5 rounded-xl transition-all ${suggestionStageFilter === 'completed' ? 'bg-emerald-600 text-white shadow-md' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
+                            >
+                                ✅ معتمد وموجه
+                            </button>
                         </div>
-                    ))}
+
+                        {/* تصنيف الشعب لشعبة الإدارة والإدارة العليا */}
+                        {(isAdminBranchUser || isLeadership) && (
+                            <div className="flex items-center gap-2">
+                                <span className="text-xs font-bold text-slate-400">تصفية حسب الشعبة:</span>
+                                <select
+                                    value={suggestionDeptFilter}
+                                    onChange={(e) => setSuggestionDeptFilter(e.target.value)}
+                                    className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
+                                >
+                                    <option value="ALL">كافة الشعب</option>
+                                    {OFFICIAL_DEPARTMENTS.map(d => (
+                                        <option key={d.id} value={d.name}>{d.name}</option>
+                                    ))}
+                                </select>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* شريط الإشعار باطلاع شعبة الإدارة الدائم */}
+                    <div className="text-[11px] font-bold text-sky-700 dark:text-sky-300 bg-sky-500/10 border border-sky-500/20 px-3 py-1.5 rounded-xl flex items-center justify-between">
+                        <div className="flex items-center gap-1.5">
+                            <Building2 className="w-3.5 h-3.5" />
+                            <span>سجل المتابعة المركزي: لشعبة الإدارة والحاسبة حق الاطلاع الإداري المستمر على كافة المقترحات ومراحل إحالتها.</span>
+                        </div>
+                        <span className="font-mono text-[10px]">المقترحات المعروضة: {displayList.length}</span>
+                    </div>
                 </div>
             )}
 
+            {/* قائمة البطاقات */}
+            {displayList.length === 0 ? (
+                <div className="py-12 text-center text-slate-500 font-bold bg-slate-50 dark:bg-slate-900/50 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700">
+                    {activeTab === 'suggestions' ? 'لا توجد مقترحات واردة مطابقة للمرحلة أو الشعبة المحددة حالياً' : 'لا توجد سجلات حالياً في هذا القسم'}
+                </div>
+            ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {displayList.map(record => {
+                        const recStage = record.stage || 'branch_review';
+                        const recDept = record.department || '';
+                        const isMyBranch = !userDept || !recDept || normalizeDepartmentName(userDept) === normalizeDepartmentName(recDept);
+                        const canBranchHeadAct = (isBranchSupervisor || isLeadership) && isMyBranch && recStage === 'branch_review';
+                        const canDirectorAct = isLeadership;
+
+                        return (
+                            <div key={record.id} className="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 relative group flex flex-col justify-between">
+                                <div>
+                                    {/* زر الحذف لمدير النظام */}
+                                    {isLeadership && (
+                                        <button onClick={() => handleDelete(record.id, record.isEmployeeSubmission)} className="absolute top-4 left-4 p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg opacity-0 group-hover:opacity-100 transition-all" title="حذف السجل">
+                                            <Trash2 className="w-4 h-4" />
+                                        </button>
+                                    )}
+
+                                    {/* الترويسة وبادجات الحالة */}
+                                    <div className="flex flex-wrap items-center gap-2 mb-2 pr-8">
+                                        <h4 className="font-black text-slate-800 dark:text-white text-lg">{record.title}</h4>
+                                        {activeTab === 'suggestions' && (
+                                            <>
+                                                {recStage === 'branch_review' && (
+                                                    <span className="bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-400 border border-amber-300 dark:border-amber-500/30 text-[10px] font-black px-2.5 py-0.5 rounded-lg">
+                                                        بانتظار مسؤول الشعبة
+                                                    </span>
+                                                )}
+                                                {recStage === 'director_review' && (
+                                                    <span className="bg-blue-100 text-blue-800 dark:bg-blue-500/20 dark:text-blue-400 border border-blue-300 dark:border-blue-500/30 text-[10px] font-black px-2.5 py-0.5 rounded-lg">
+                                                        محال لمدير القسم
+                                                    </span>
+                                                )}
+                                                {recStage === 'completed' && (
+                                                    <span className="bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-500/30 text-[10px] font-black px-2.5 py-0.5 rounded-lg">
+                                                        معتمد وموجه من المدير
+                                                    </span>
+                                                )}
+                                            </>
+                                        )}
+                                        {record.department && (
+                                            <span className="bg-sky-100 text-sky-800 dark:bg-sky-500/15 dark:text-sky-300 border border-sky-200 dark:border-sky-500/30 text-[10px] font-black px-2 py-0.5 rounded">
+                                                {record.department}
+                                            </span>
+                                        )}
+                                    </div>
+
+                                    {/* تفاصيل المقترح */}
+                                    <p className="text-sm text-slate-600 dark:text-slate-400 whitespace-pre-wrap leading-relaxed">{record.details}</p>
+
+                                    {/* زر عرض المرفق */}
+                                    {record.attachment && (
+                                        <div className="mt-3">
+                                            <button
+                                                type="button"
+                                                onClick={() => setViewingAttachment({ url: record.attachment, title: record.title, name: record.attachmentName, type: record.attachmentType })}
+                                                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 text-xs font-black transition-all shadow-sm"
+                                            >
+                                                <Paperclip className="w-3.5 h-3.5 text-indigo-500" />
+                                                <span>عرض مرفق المقترح</span>
+                                                {record.attachmentName && <span className="opacity-75 font-mono text-[10px]">({record.attachmentName})</span>}
+                                            </button>
+                                        </div>
+                                    )}
+
+                                    {/* صندوق توصية مسؤول الشعبة */}
+                                    {record.branchHeadNotes && (
+                                        <div className="mt-3 p-3 rounded-xl bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-xs space-y-1">
+                                            <div className="font-black text-blue-700 dark:text-blue-300 flex items-center gap-1.5">
+                                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                                <span>توصية مسؤول الشعبة ({record.branchHeadName || 'مسؤول الشعبة'}):</span>
+                                            </div>
+                                            <p className="text-slate-700 dark:text-slate-300 font-bold leading-relaxed">{record.branchHeadNotes}</p>
+                                        </div>
+                                    )}
+
+                                    {/* صندوق توجيه مدير القسم */}
+                                    {record.directorNotes && (
+                                        <div className="mt-2 p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs space-y-1">
+                                            <div className="font-black text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+                                                <Award className="w-3.5 h-3.5" />
+                                                <span>توجيه وقرار مدير القسم ({record.decidedBy || 'المدير'}):</span>
+                                            </div>
+                                            <p className="text-slate-700 dark:text-slate-300 font-bold leading-relaxed">{record.directorNotes}</p>
+                                        </div>
+                                    )}
+                                </div>
+
+                                {/* الإجراءات الإدارية وتفاصيل الإرسال */}
+                                <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-700 space-y-3">
+                                    {/* أزرار الإجراءات الإشرافية والقيادية */}
+                                    {activeTab === 'suggestions' && (
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            {/* زر إحالة مسؤول الشعبة */}
+                                            {canBranchHeadAct && (
+                                                <button
+                                                    onClick={() => {
+                                                        setForwardingSuggestion(record);
+                                                        setBranchRecommendationText(record.branchHeadNotes || '');
+                                                    }}
+                                                    className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-blue-500/20 transition-all"
+                                                >
+                                                    <Send className="w-3.5 h-3.5" />
+                                                    <span>إحالة إلى مدير القسم مع التوصية</span>
+                                                </button>
+                                            )}
+
+                                            {/* زر توجيه مدير القسم */}
+                                            {canDirectorAct && (
+                                                <button
+                                                    onClick={() => {
+                                                        setDirectingSuggestion(record);
+                                                        setDirectorDirectiveText(record.directorNotes || '');
+                                                    }}
+                                                    className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-emerald-500/20 transition-all"
+                                                >
+                                                    <Award className="w-3.5 h-3.5" />
+                                                    <span>توجيه وقرار مدير القسم</span>
+                                                </button>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between text-xs font-bold text-slate-400 gap-1">
+                                        <div>
+                                            <span>صاحب المقترح: </span>
+                                            <strong className="text-slate-700 dark:text-slate-200">{record.addedBy || record.employeeName || 'موظف'}</strong>
+                                            {record.unit && <span className="opacity-75"> - {record.unit}</span>}
+                                        </div>
+                                        <span dir="ltr">{record.timestamp ? new Date(record.timestamp.seconds * 1000).toLocaleString('ar-IQ') : ''}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            )}
+
+            {/* نافذة إحالة مسؤول الشعبة للمقترح */}
+            {forwardingSuggestion && (
+                <div className="fixed inset-0 z-[220] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200" dir="rtl">
+                    <div className="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-4">
+                        <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+                            <div className="flex items-center gap-2">
+                                <Send className="w-5 h-5 text-blue-500" />
+                                <h3 className="font-black text-base text-slate-900 dark:text-white">إحالة المقترح إلى مدير القسم</h3>
+                            </div>
+                            <button onClick={() => setForwardingSuggestion(null)} className="p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl">
+                                <X className="w-5 h-5" />
+                            </button>
+                        </div>
+
+                        {/* معلومات المقترح */}
+                        <div className="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 text-xs space-y-1.5">
+                            <div className="flex justify-between">
+                                <span className="text-slate-400 font-bold">المقترح:</span>
+                                <strong className="text-slate-800 dark:text-white font-black">{forwardingSuggestion.title}</strong>
+                            </div>
+                            <div className="flex justify-between">
+                                <span className="text-slate-400 font-bold">الموظف:</span>
+                                <span className="text-slate-700 dark:text-slate-200 font-bold">{forwardingSuggestion.addedBy || forwardingSuggestion.employeeName}</span>
+                            </div>
+                            {forwardingSuggestion.attachment && (
+                                <div className="flex justify-between items-center pt-1 border-t border-slate-200 dark:border-slate-700">
+                                    <span className="text-slate-400 font-bold">المرفق:</span>
+                                    <button 
+                                        type="button" 
+                                        onClick={() => setViewingAttachment({ url: forwardingSuggestion.attachment, title: forwardingSuggestion.title, name: forwardingSuggestion.attachmentName })}
+                                        className="text-indigo-600 dark:text-indigo-400 font-black hover:underline"
+                                    >
+                                        معاينة المرفق ↗
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* حقل التوصية */}
+                        <form onSubmit={handleForwardToDirector} className="space-y-4">
+                            <div>
+                                <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                                    توصية ورأي مسؤول الشعبة حول المقترح <span className="text-rose-500">* إلزامي</span>
+                                </label>
+                                <textarea
+                                    value={branchRecommendationText}
+                                    onChange={(e) => setBranchRecommendationText(e.target.value)}
+                                    rows={4}
+                                    required
+                                    placeholder="اكتب التوصية الإدارية أو الفنية لإحالتها لمدير القسم (مثال: نوصي بالموافقة على المقترح لجدواه العالية في تسريع العمل)..."
+                                    className="w-full rounded-2xl border border-slate-300/80 dark:border-slate-700 bg-white dark:bg-slate-950 p-3 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-blue-500 resize-none"
+                                />
+                            </div>
+
+                            <div className="flex justify-end gap-2 pt-2">
+                                <button type="button" onClick={() => setForwardingSuggestion(null)} className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-black text-xs">
+                                    إلغاء
+                                </button>
+                                <button type="submit" disabled={submittingAction} className="px-6 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black text-xs flex items-center gap-1.5 shadow-md shadow-blue-500/30 disabled:opacity-50">
+                                    <Send className="w-3.5 h-3.5" />
+                                    <span>{submittingAction ? 'جاري الإحالة...' : 'تأكيد الإحالة لمدير القسم'}</span>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* نافذة توجيه وقرار مدير القسم */}
+            {directingSuggestion && (
+                <div className="fixed inset-0 z-[220] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200" dir="rtl">
+                    <div className="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-4">
+                        <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+                            <div className="flex items-center gap-2">
+                                <Award className="w-5 h-5 text-emerald-500" />
+                                <h3 className="font-black text-base text-slate-900 dark:text-white">توجيه وتهميش مدير القسم</h3>
+                            </div>
+                            <button onClick={() => setDirectingSuggestion(null)} className="p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl">
+                                <X className="w-5 h-5" />
+                            </button>
+                        </div>
+
+                        {/* معلومات المقترح وتوصية مسؤول الشعبة */}
+                        <div className="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 text-xs space-y-2">
+                            <div className="flex justify-between">
+                                <span className="text-slate-400 font-bold">المقترح:</span>
+                                <strong className="text-slate-800 dark:text-white font-black">{directingSuggestion.title}</strong>
+                            </div>
+                            <div className="flex justify-between">
+                                <span className="text-slate-400 font-bold">صاحب المقترح:</span>
+                                <span className="text-slate-700 dark:text-slate-200 font-bold">{directingSuggestion.addedBy || directingSuggestion.employeeName} ({directingSuggestion.department || 'بدون شعبة'})</span>
+                            </div>
+                            {directingSuggestion.branchHeadNotes && (
+                                <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 text-[11px] space-y-0.5">
+                                    <span className="font-black text-blue-700 dark:text-blue-300">توصية مسؤول الشعبة ({directingSuggestion.branchHeadName || 'المسؤول'}):</span>
+                                    <p className="text-slate-700 dark:text-slate-200 font-bold leading-relaxed">{directingSuggestion.branchHeadNotes}</p>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* مقترحات توجيه سريعة */}
+                        <div>
+                            <span className="text-[10px] font-bold text-slate-400 block mb-1">صيغ توجيه سريعة:</span>
+                            <div className="flex flex-wrap gap-1.5">
+                                {[
+                                    'موافق عليه للتطبيق والاعتماد',
+                                    'يحال للشعبة المختصة لدراسة الجدوى وتقديم خطة',
+                                    'يحفظ المقترح مع تقديم الشكر والتقدير للموظف'
+                                ].map(preset => (
+                                    <button
+                                        key={preset}
+                                        type="button"
+                                        onClick={() => setDirectorDirectiveText(preset)}
+                                        className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30 hover:bg-emerald-100"
+                                    >
+                                        + {preset}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        {/* نص التوجيه */}
+                        <form onSubmit={handleDirectorDirective} className="space-y-4">
+                            <div>
+                                <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                                    نص قرار وتوجيه مدير القسم <span className="text-rose-500">* إلزامي</span>
+                                </label>
+                                <textarea
+                                    value={directorDirectiveText}
+                                    onChange={(e) => setDirectorDirectiveText(e.target.value)}
+                                    rows={4}
+                                    required
+                                    placeholder="اكتب توجيه مدير القسم والقرار المعتمد بشأن هذا المقترح..."
+                                    className="w-full rounded-2xl border border-slate-300/80 dark:border-slate-700 bg-white dark:bg-slate-950 p-3 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500 resize-none"
+                                />
+                            </div>
+
+                            <div className="flex justify-end gap-2 pt-2">
+                                <button type="button" onClick={() => setDirectingSuggestion(null)} className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-black text-xs">
+                                    إلغاء
+                                </button>
+                                <button type="submit" disabled={submittingAction} className="px-6 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center gap-1.5 shadow-md shadow-emerald-500/30 disabled:opacity-50">
+                                    <Award className="w-3.5 h-3.5" />
+                                    <span>{submittingAction ? 'جاري الاعتماد...' : 'اعتماد توجيه المدير'}</span>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* نافذة معاينة المرفق */}
+            {viewingAttachment && (
+                <div className="fixed inset-0 z-[250] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200" dir="rtl">
+                    <div className="relative w-full max-w-3xl bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden flex flex-col max-h-[90vh]">
+                        <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                                <Paperclip className="w-5 h-5 text-indigo-500" />
+                                <h3 className="font-black text-sm text-slate-800 dark:text-white truncate">
+                                    {viewingAttachment.title} {viewingAttachment.name ? `- ${viewingAttachment.name}` : ''}
+                                </h3>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <a
+                                    href={viewingAttachment.url}
+                                    download={viewingAttachment.name || 'proposal_attachment'}
+                                    className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black flex items-center gap-1.5"
+                                >
+                                    <Download className="w-3.5 h-3.5" /> تحميل
+                                </a>
+                                <button
+                                    onClick={() => setViewingAttachment(null)}
+                                    className="p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl"
+                                >
+                                    <X className="w-5 h-5" />
+                                </button>
+                            </div>
+                        </div>
+                        <div className="p-4 overflow-y-auto flex-1 flex items-center justify-center bg-slate-50 dark:bg-slate-950/50">
+                            {viewingAttachment.url.startsWith('data:application/pdf') || viewingAttachment.name?.toLowerCase().endsWith('.pdf') ? (
+                                <iframe src={viewingAttachment.url} className="w-full h-[65vh] rounded-2xl border-0" title="PDF Preview" />
+                            ) : (
+                                <img src={viewingAttachment.url} alt="مرفق المقترح" className="max-w-full max-h-[70vh] rounded-2xl object-contain shadow-md" />
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* نافذة إضافة السجلات المركزية الأخرى */}
             {showAddModal && (
                 <BasicModal title={`إضافة ${config.title}`} icon={<Plus className={`w-5 h-5 text-${config.bg}-400`}/>} onClose={() => {setShowAddModal(false); setSelectedEmployees([]);}} onSubmit={handleAddRecord} btnColor={config.bg}>
                     <input name="title" required placeholder="العنوان / الموضوع" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />

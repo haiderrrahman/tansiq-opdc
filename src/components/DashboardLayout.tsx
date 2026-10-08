@@ -736,6 +736,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                        <>
                           <NavItem theme={theme} href="/departments/logistics?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
                           <NavItem theme={theme} href="/departments/logistics?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
+                          <NavItem theme={theme} href="/departments/logistics?tab=suggestions" icon={<Lightbulb className="w-5 h-5 text-yellow-400"/>} label="اقتراحات موظفي الشعبة" active={currentTab === 'suggestions'} />
                        </>
                     )}
                      {(canView('archive') || canView('logistics_incoming_mail') || canView('logistics_outgoing_mail')) && <NavItem theme={theme} href="/departments/logistics?tab=archive" icon={<Archive className="w-5 h-5 text-emerald-400"/>} label="البريد الوارد والصادر" active={currentTab === 'archive'} />}
@@ -785,6 +786,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                        <>
                           <NavItem theme={theme} href={`${divisionConfig.path}?tab=staff_mail`} icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
                           <NavItem theme={theme} href={`${divisionConfig.path}?tab=staff_evaluations`} icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
+                          <NavItem theme={theme} href={`${divisionConfig.path}?tab=suggestions`} icon={<Lightbulb className="w-5 h-5 text-yellow-400"/>} label="اقتراحات موظفي الشعبة" active={currentTab === 'suggestions'} />
                        </>
                     )}
                      {(canView(`${divisionConfig.permission.replace('_follow_up', '')}_incoming_mail`) ||
@@ -1015,6 +1017,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                           <>
                              <NavItem theme={theme} href="/departments/private-transport?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
                              <NavItem theme={theme} href="/departments/private-transport?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
+                             <NavItem theme={theme} href="/departments/private-transport?tab=suggestions" icon={<Lightbulb className="w-5 h-5 text-yellow-400"/>} label="اقتراحات موظفي الشعبة" active={currentTab === 'suggestions'} />
                           </>
                        )}
                        {canView('private_transport_stationery') && <NavItem theme={theme} href="/departments/private-transport?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الشعبة" active={currentTab === 'stationery'} />}
@@ -1121,6 +1124,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                            <>
                               <NavItem theme={theme} href="/departments/tankers?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
                               <NavItem theme={theme} href="/departments/tankers?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
+                              <NavItem theme={theme} href="/departments/tankers?tab=suggestions" icon={<Lightbulb className="w-5 h-5 text-yellow-400"/>} label="اقتراحات موظفي الشعبة" active={currentTab === 'suggestions'} />
                            </>
                         )}
                         {canView('tankers_stationery') && <NavItem theme={theme} href="/departments/tankers?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الشعبة" active={currentTab === 'stationery'} />}

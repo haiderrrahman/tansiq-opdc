@@ -22,10 +22,12 @@ export type BranchReportConfig = {
 
 export const DIVISION_PREFIXES = ['south', 'central', 'middle', 'western'] as const;
 export const DIVISION_LABELS: Record<string, string> = {
-  south: 'شعبة متابعة الجنوبية',
-  central: 'شعبة المتابعة المركزية',
-  middle: 'شعبة متابعة الفرات الأوسط',
-  western: 'شعبة متابعة الغربية',
+  south: 'شعبة متابعة المنطقة الجنوبية وفرع واسط',
+  southern: 'شعبة متابعة المنطقة الجنوبية وفرع واسط',
+  central: 'شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد',
+  middle: 'شعبة متابعة فروع الفرات الأوسط',
+  middle_euphrates: 'شعبة متابعة فروع الفرات الأوسط',
+  western: 'شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى',
 };
 
 export const DIVISION_PROVINCES: Record<string, string[]> = {

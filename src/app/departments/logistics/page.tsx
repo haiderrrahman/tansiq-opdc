@@ -18,6 +18,7 @@ import BroadcastsComponent from '@/components/BroadcastsComponent';
 import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
 import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
 import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
+import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
 import { isSupervisoryRole } from '@/lib/departments';
 
 // استدعاء مكونات اللوجستية
@@ -64,6 +65,7 @@ function LogisticsContent() {
     { id: 'staff_mail', perm: 'is_supervisory', title: 'بريد موظفي الشعبة المحال', desc: 'متابعة لحظية لقراءة وإنجاز كتب أفراد الشعبة', icon: <Mail className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>, bg: theme === 'dark' ? 'bg-amber-500/20' : 'bg-amber-50', borderC: theme === 'dark' ? 'border-amber-500/50' : 'border-amber-200' },
     { id: 'staff_evaluations', perm: 'is_supervisory', title: 'تقييم موظفي الشعبة', desc: 'استمارة تقييم الحافز وتقييم الأداء والعمل الدوري', icon: <Award className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>, bg: theme === 'dark' ? 'bg-yellow-500/20' : 'bg-yellow-50', borderC: theme === 'dark' ? 'border-yellow-500/50' : 'border-yellow-200' },
     { id: 'staff_activity_log', perm: 'is_supervisory', title: 'سجل حركات موظفي الشعبة', desc: 'متابعة العمليات والحركات اليومية لكادر الشعبة', icon: <Activity className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>, bg: theme === 'dark' ? 'bg-cyan-500/20' : 'bg-cyan-50', borderC: theme === 'dark' ? 'border-cyan-500/50' : 'border-cyan-200' },
+    { id: 'suggestions', perm: 'is_supervisory', title: 'اقتراحات موظفي الشعبة', desc: 'مراجعة مقترحات كادر الشعبة وإحالتها لمدير القسم', icon: <Lightbulb className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>, bg: theme === 'dark' ? 'bg-yellow-500/20' : 'bg-yellow-50', borderC: theme === 'dark' ? 'border-yellow-500/50' : 'border-yellow-200' },
     { id: 'stationery', perm: 'logistics_stationery', title: 'احتياجات الشعبة', desc: 'قرطاسية وأثاث وحاسبات وتجهيزات', icon: <PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>, bg: theme === 'dark' ? 'bg-purple-500/20' : 'bg-purple-50', borderC: theme === 'dark' ? 'border-purple-500/50' : 'border-purple-200' },
   ].filter((card) => {
     if (card.perm === 'is_supervisory') return isSupervisory;
@@ -81,7 +83,7 @@ function LogisticsContent() {
   };
   
   let unauthorizedTab = activeTab !== 'home' && activeRequiresPerm[activeTab] && !canView(activeRequiresPerm[activeTab]);
-  if (['staff_mail', 'staff_evaluations', 'staff_activity_log'].includes(activeTab) && !isSupervisory) {
+  if (['staff_mail', 'staff_evaluations', 'staff_activity_log', 'suggestions'].includes(activeTab) && !isSupervisory) {
     unauthorizedTab = true;
   }
   if (activeTab === 'archive' && !canView('archive') && !canView('logistics_incoming_mail') && !canView('logistics_outgoing_mail')) {
@@ -163,6 +165,13 @@ function LogisticsContent() {
         {!unauthorizedTab && activeTab === 'staff_activity_log' && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
                 <DepartmentActivityLogsTab departmentName="شعبة المتابعة اللوجستية" isDirectorView={false} />
+            </div>
+        )}
+
+        {/* اقتراحات موظفي الشعبة */}
+        {!unauthorizedTab && activeTab === 'suggestions' && (
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+                <CentralEmployeeRecordManager activeTab="suggestions" departmentName="شعبة المتابعة اللوجستية" onBack={() => router.push('?tab=home')} />
             </div>
         )}
 

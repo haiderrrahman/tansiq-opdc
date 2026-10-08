@@ -8,6 +8,7 @@ import { DIVISION_LABELS, type BranchReportConfig, type ReportField } from '@/li
 import { cellToFieldValue, exportReportXlsx, readReportWorkbook, sanitizeXlsxFileName, parseExcelFileForFields } from '@/lib/xlsxReports';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { logActivity } from '@/lib/activityLog';
+import { isSupervisoryRole } from '@/lib/departments';
 
 type Toast = { message: string; type: 'success' | 'error' } | null;
 
@@ -163,10 +164,12 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   const isWeekly = report.period === 'weekly';
   const weekRange = useMemo(() => getWeekRange(selectedMonth, selectedWeek), [selectedMonth, selectedWeek]);
   const periodLabel = isWeekly ? `${weekRange.label} / ${selectedMonth}` : `شهر ${selectedMonth}`;
-  const divisionLabel = DIVISION_LABELS[collectionPrefix] || `شعبة ${collectionPrefix}`;
+  const normalizedPrefix = collectionPrefix === 'southern' ? 'south' : collectionPrefix === 'middle_euphrates' ? 'middle' : collectionPrefix;
+  const divisionLabel = DIVISION_LABELS[normalizedPrefix] || DIVISION_LABELS[collectionPrefix] || `شعبة ${collectionPrefix}`;
   const officialReportTitle = `شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي / ${divisionLabel} / ${report.title} / ${periodLabel}`;
-  const collectionName = `${collectionPrefix}_${report.dbCollection}`;
-  const canEdit = dbUser?.role === 'admin' || dbUser?.permissions?.[permissionKey] === 'edit';
+  const collectionName = `${normalizedPrefix}_${report.dbCollection}`;
+  const isSupervisory = isSupervisoryRole(dbUser?.role);
+  const canEdit = dbUser?.role === 'admin' || isSupervisory || dbUser?.permissions?.[permissionKey] === 'edit' || dbUser?.permissions?.[`${normalizedPrefix}_follow_up`] === 'edit' || dbUser?.permissions?.[`${collectionPrefix}_follow_up`] === 'edit' || dbUser?.permissions?.['southern_positions'] === 'edit' || dbUser?.permissions?.['middle_euphrates_positions'] === 'edit' || dbUser?.permissions?.['central_positions'] === 'edit' || dbUser?.permissions?.['western_positions'] === 'edit';
   const fields: ReportField[] = useMemo(() => (report.fields || []).map((field) => field.name === 'branch' ? { ...field, options: DEPARTMENTS || [] } : field), [report.fields, DEPARTMENTS]);
 
   useEffect(() => {
@@ -384,8 +387,12 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       
       showToast(`تم استيراد ${imported} إدخال من ملف Excel`);
     } catch (error: any) {
-      console.error(error);
-      showToast(error?.message || 'تعذر استيراد ملف Excel', 'error');
+      console.error('Import error:', error);
+      const isPermError = error?.code === 'permission-denied' || String(error?.message || '').toLowerCase().includes('permission');
+      const msg = isPermError
+        ? 'تنبيه: لا تملك صلاحية كتابة وتعديل هذا الموقف. يرجى التأكد من الصلاحيات الممنوحة لحسابك.'
+        : (error?.message || 'تعذر استيراد ملف Excel');
+      showToast(msg, 'error');
     } finally {
       if (fileRef.current) fileRef.current.value = '';
     }

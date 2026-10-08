@@ -1,14 +1,14 @@
 "use client";
 
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import { db, auth } from '@/lib/firebase';
 import { collection, onSnapshot, doc, updateDoc, setDoc, deleteDoc, serverTimestamp, query, orderBy, limit } from 'firebase/firestore';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
-import { Briefcase, Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, FileSpreadsheet, ClipboardCheck, CheckCircle, Plane, Calendar, Clock, Table2, Network, Award, GraduationCap, TrendingUp, Globe } from 'lucide-react';
-import { normalizeDepartmentName } from '@/lib/departments';
+import { Briefcase, Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, FileSpreadsheet, ClipboardCheck, CheckCircle, Plane, Calendar, Clock, Table2, Network, Award, GraduationCap, TrendingUp, Globe, Filter, ChevronDown } from 'lucide-react';
+import { normalizeDepartmentName, OFFICIAL_DEPARTMENTS } from '@/lib/departments';
 
 const PERMISSION_GROUPS = [
   {
@@ -220,8 +220,8 @@ function UsersContent() {
   const [viewingLogsUser, setViewingLogsUser] = useState<any>(null);
   const [userLogs, setUserLogs] = useState<any[]>([]);
   const [logsLoading, setLogsLoading] = useState(false);
-  const [dbUserData, setDbUserData] = useState<any>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedDept, setSelectedDept] = useState<string>('ALL');
 
   const [resettingUser, setResettingUser] = useState<string | null>(null);
   const [confirmResetUser, setConfirmResetUser] = useState<any | null>(null);
@@ -233,6 +233,7 @@ function UsersContent() {
   const [toast, setToast] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 
   // جلب بيانات المستخدم الحالي مباشرة من Firestore للتأكد من الـ role
+  const [dbUserData, setDbUserData] = useState<any>(null);
   const [dbLoading, setDbLoading] = useState(true);
   useEffect(() => {
     if (!user?.uid) { setDbLoading(false); return; }
@@ -432,9 +433,45 @@ function UsersContent() {
     }
   };
 
-  const filtered = users.filter(u =>
-    !searchQuery || u.name?.includes(searchQuery) || u.email?.includes(searchQuery) || u.username?.includes(searchQuery)
-  ).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
+  // استخراج الشعب المتاحة وإحصاء عدد الموظفين في كل شعبة
+  const availableDepartments = useMemo(() => {
+    const depts = new Set<string>();
+    OFFICIAL_DEPARTMENTS.forEach(d => depts.add(d.name));
+    users.forEach(u => {
+      if (u.department) depts.add(normalizeDepartmentName(u.department));
+    });
+    return Array.from(depts).filter(Boolean).sort((a, b) => a.localeCompare(b, 'ar'));
+  }, [users]);
+
+  const deptCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    users.forEach(u => {
+      const d = normalizeDepartmentName(u.department || '') || 'بدون شعبة';
+      counts[d] = (counts[d] || 0) + 1;
+    });
+    return counts;
+  }, [users]);
+
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return users.filter(u => {
+      const matchesSearch = !q || 
+        u.name?.toLowerCase().includes(q) || 
+        u.email?.toLowerCase().includes(q) || 
+        u.username?.toLowerCase().includes(q) ||
+        u.jobTitle?.toLowerCase().includes(q);
+      
+      if (!matchesSearch) return false;
+
+      if (selectedDept === 'ALL') return true;
+      if (selectedDept === 'NONE') {
+        return !u.department || normalizeDepartmentName(u.department) === '';
+      }
+
+      const uDept = normalizeDepartmentName(u.department || '');
+      return uDept === selectedDept || (u.department && u.department.includes(selectedDept));
+    }).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
+  }, [users, searchQuery, selectedDept]);
 
   if (loading || !user || dbLoading) return (
     <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-[#050810]">
@@ -452,36 +489,81 @@ function UsersContent() {
           </div>
           <div>
             <h2 className="text-3xl font-black text-slate-800 dark:text-white">إدارة المستخدمين والصلاحيات</h2>
-            <p className="text-sm font-bold text-slate-400 mt-1">إدارة حسابات المستخدمين وتحديد صلاحيات الوصول</p>
+            <p className="text-sm font-bold text-slate-400 mt-1">إدارة حسابات المستخدمين وتحديد صلاحيات الوصول وتصنيف الشعب</p>
           </div>
           {isAdmin && (
             <div className="mr-auto flex items-center gap-3">
-
-                <button onClick={() => { setEditingUser(null); setShowModal(true); }} className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black flex items-center gap-2 shadow-lg shadow-indigo-500/30">
+              <button onClick={() => { setEditingUser(null); setShowModal(true); }} className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black flex items-center gap-2 shadow-lg shadow-indigo-500/30">
                 <Plus className="w-4 h-4" /> إضافة مستخدم
               </button>
             </div>
           )}
         </div>
 
-        {/* بحث وإحصاء */}
-        <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center">
+        {/* بحث وتصنيف حسب الشعبة وإحصاء */}
+        <div className="flex flex-col lg:flex-row gap-4 items-stretch lg:items-center">
+          {/* حقل البحث */}
           <div className="relative flex-1">
             <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
             <input
               type="text"
-              placeholder="بحث بالاسم أو اسم المستخدم..."
+              placeholder="بحث بالاسم أو اسم المستخدم أو العنوان الوظيفي..."
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              className="w-full bg-slate-50/60 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl pr-9 pl-4 py-2.5 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
+              className="w-full bg-slate-50/60 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl pr-9 pl-4 py-2.5 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 shadow-sm"
             />
           </div>
-          <div className="flex gap-3 text-sm font-bold">
-            <span className="px-3 py-2 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">نشط: {users.filter(u => u.isActive !== false).length}</span>
-            <span className="px-3 py-2 rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/30">موقوف: {users.filter(u => u.isActive === false).length}</span>
-            <span className="px-3 py-2 rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/30">المجموع: {users.length}</span>
+
+          {/* فلتر تصنيف الشعبة لعزل الموظفين */}
+          <div className="relative min-w-[280px]">
+            <Filter className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-indigo-500 pointer-events-none" />
+            <select
+              value={selectedDept}
+              onChange={e => setSelectedDept(e.target.value)}
+              className="w-full bg-slate-50/60 dark:bg-slate-800/60 border border-indigo-200 dark:border-indigo-900/60 rounded-xl pr-9 pl-8 py-2.5 text-sm font-black text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 shadow-sm cursor-pointer appearance-none"
+            >
+              <option value="ALL">🏢 كافة الشعب والأقسام ({users.length})</option>
+              {availableDepartments.map(d => (
+                <option key={d} value={d}>
+                  {d} ({deptCounts[d] || 0})
+                </option>
+              ))}
+              <option value="NONE">بدون شعبة / إدارة عليا ({deptCounts['بدون شعبة'] || 0})</option>
+            </select>
+            <ChevronDown className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+          </div>
+
+          {/* إحصائيات الحالة والمجموع */}
+          <div className="flex flex-wrap gap-2 text-xs font-black">
+            <span className="px-3 py-2 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+              نشط: {users.filter(u => u.isActive !== false).length}
+            </span>
+            <span className="px-3 py-2 rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/30">
+              موقوف: {users.filter(u => u.isActive === false).length}
+            </span>
+            <span className="px-3 py-2 rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/30">
+              المعروض: {filtered.length} / {users.length}
+            </span>
           </div>
         </div>
+
+        {/* مؤشر الفلتر النشط عند عزل شعبة معينة */}
+        {selectedDept !== 'ALL' && (
+          <div className="flex items-center justify-between p-3 px-4 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-600 dark:text-indigo-400 text-xs font-bold animate-in fade-in duration-200">
+            <div className="flex items-center gap-2">
+              <Filter className="w-4 h-4" />
+              <span>
+                عرض خاص بموظفي: <strong className="font-black text-indigo-700 dark:text-indigo-300">{selectedDept === 'NONE' ? 'بدون شعبة / إدارة عليا' : selectedDept}</strong> ({filtered.length} موظف)
+              </span>
+            </div>
+            <button
+              onClick={() => setSelectedDept('ALL')}
+              className="text-xs font-black text-rose-500 hover:text-rose-400 underline"
+            >
+              إلغاء التصفية وعرض الكل
+            </button>
+          </div>
+        )}
 
         {/* جدول المستخدمين */}
         {!isAdmin ? (
@@ -507,7 +589,7 @@ function UsersContent() {
                 </thead>
                 <tbody className="divide-y divide-slate-700/50 font-bold text-slate-200">
                   {filtered.length === 0 ? (
-                    <tr><td colSpan={6} className="p-10 text-center text-slate-500">لا يوجد مستخدمون.</td></tr>
+                    <tr><td colSpan={7} className="p-10 text-center text-slate-500">لا يوجد مستخدمون مطابقون لمعايير البحث والتصنيف.</td></tr>
                   ) : filtered.map(u => (
                     <tr key={u.id} className="hover:bg-slate-700/30 transition-colors">
                       <td className="p-4">
@@ -548,8 +630,13 @@ function UsersContent() {
                                 </span>
                               ))}
                               {hiddenCount > 0 && (
-                                <span className="px-2 py-0.5 bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-700/50 dark:text-slate-300 rounded text-[10px] font-black border dark:border-slate-600 cursor-help">
-                                  +{hiddenCount} أكثر
+                                <span 
+                                  dir="rtl" 
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-700/50 dark:text-slate-300 rounded text-[10px] font-black border dark:border-slate-600 cursor-help whitespace-nowrap shadow-sm hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+                                  title={tooltipText}
+                                >
+                                  <span dir="ltr" className="font-mono font-bold">+{hiddenCount}</span>
+                                  <span>أخرى</span>
                                 </span>
                               )}
                             </div>

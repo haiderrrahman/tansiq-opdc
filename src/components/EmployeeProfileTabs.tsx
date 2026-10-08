@@ -7,11 +7,12 @@ import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, where,
 import { updatePassword, updateProfile } from 'firebase/auth';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
-import { BookOpen, ClipboardList, Users, Send, GraduationCap, TrendingUp, Plane, Calendar, Clock, Plus, Trash2, ArrowRight, CheckCircle, Briefcase, X, Lightbulb, Key, UserCircle, UploadCloud, Lock, Check, Award, CheckCircle2, ShieldCheck, Building2, HelpCircle } from 'lucide-react';
+import { BookOpen, ClipboardList, Users, Send, GraduationCap, TrendingUp, Plane, Calendar, Clock, Plus, Trash2, ArrowRight, CheckCircle, Briefcase, X, Lightbulb, Key, UserCircle, UploadCloud, Lock, Check, Award, CheckCircle2, ShieldCheck, Building2, HelpCircle, Paperclip, FileText, Eye, Download, AlertCircle } from 'lucide-react';
 import BasicModal from './BasicModal';
 import HomeCard from './HomeCard';
 import EmployeeForwardedMailTab from './EmployeeForwardedMailTab';
-import { compressAvatarFile } from '@/lib/imageCompression';
+import { compressAvatarFile, compressDocumentScan } from '@/lib/imageCompression';
+import { normalizeDepartmentName } from '@/lib/departments';
 import { openSystemHelp } from '@/lib/systemGuides';
 import { logActivity } from '@/lib/activityLog';
 
@@ -28,6 +29,14 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
     const [records, setRecords] = useState<any[]>([]);
     const [staffCommittees, setStaffCommittees] = useState<any[]>([]);
     const [showAddModal, setShowAddModal] = useState(false);
+
+    // Suggestion attachment states
+    const [suggestionAttachment, setSuggestionAttachment] = useState<string | null>(null);
+    const [suggestionAttachmentName, setSuggestionAttachmentName] = useState<string>('');
+    const [suggestionAttachmentType, setSuggestionAttachmentType] = useState<'image' | 'pdf'>('image');
+    const [suggestionFileUploading, setSuggestionFileUploading] = useState(false);
+    const [viewingAttachment, setViewingAttachment] = useState<{ url: string; title: string; name?: string; type?: string } | null>(null);
+    const suggestionFileInputRef = useRef<HTMLInputElement>(null);
 
     // Password change states
     const [newPassword, setNewPassword] = useState('');
@@ -180,27 +189,82 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         return () => unsubComm();
     }, [activeTab, employeeId, profile?.name, user?.displayName, user?.name, user?.uid]);
 
+    const handleSuggestionFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        if (file.size > 5 * 1024 * 1024) {
+            globalShowAlert('حجم الملف كبير جداً، يرجى اختيار ملف أقل من 5 ميغابايت', 'warning');
+            return;
+        }
+
+        setSuggestionFileUploading(true);
+        try {
+            const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+            setSuggestionAttachmentType(isPdf ? 'pdf' : 'image');
+            setSuggestionAttachmentName(file.name);
+            const compressed = await compressDocumentScan(file);
+            setSuggestionAttachment(compressed);
+            globalShowAlert('تم إرفاق وثيقة المقترح بنجاح', 'success');
+        } catch (err) {
+            console.error(err);
+            globalShowAlert('فشل إرفاق الملف، يرجى إعادة المحاولة', 'error');
+        } finally {
+            setSuggestionFileUploading(false);
+        }
+    };
+
     const handleAddRecord = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
         const form = e.currentTarget;
         const title = (form.elements.namedItem('title') as HTMLInputElement).value;
         const details = (form.elements.namedItem('details') as HTMLTextAreaElement).value;
+
+        if (activeTab === 'suggestions') {
+            if (!suggestionAttachment) {
+                globalShowAlert('يرجى إرفاق صورة أو ملف يحوي المقترح (المرفق إلزامي لإكمال الإرسال)', 'warning');
+                return;
+            }
+        }
         
         try {
+            const userDept = normalizeDepartmentName(profile?.department || user?.department || employeeUserData?.department || '');
+            const userUnit = profile?.unit || user?.unit || employeeUserData?.unit || '';
+
             await addDoc(collection(db, 'employee_records'), {
                 employeeId,
-                employeeName: profile?.name || user?.displayName || user?.name || 'موظف',
+                employeeName: profile?.name || user?.displayName || user?.name || employeeUserData?.name || 'موظف',
                 userEmail: user?.email || '',
                 type: activeTab,
                 title,
                 details,
                 timestamp: serverTimestamp(),
                 addedBy: profile?.name || user?.displayName || user?.name || (isAdmin ? 'مدير' : 'الموظف'),
-                isSuggestion: activeTab === 'suggestions'
+                isSuggestion: activeTab === 'suggestions',
+                department: userDept,
+                unit: userUnit,
+                attachment: suggestionAttachment || null,
+                attachmentName: suggestionAttachmentName || '',
+                attachmentType: suggestionAttachmentType,
+                stage: activeTab === 'suggestions' ? 'branch_review' : null,
+                status: activeTab === 'suggestions' ? 'pending_branch' : 'active',
+                statusLabel: activeTab === 'suggestions' ? 'بانتظار مراجعة وتوجيه مسؤول الشعبة' : '',
+                visibleToAdmin: activeTab === 'suggestions' ? true : false,
+                forwardedToDirector: false,
+                branchHeadNotes: '',
+                directorNotes: ''
             });
             setShowAddModal(false);
-            globalShowAlert(activeTab === 'suggestions' ? 'تم إرسال المقترح بنجاح إلى شعبة الإدارة' : 'تمت الإضافة بنجاح', 'success');
+            setSuggestionAttachment(null);
+            setSuggestionAttachmentName('');
+            globalShowAlert(
+                activeTab === 'suggestions' 
+                    ? 'تم إرسال المقترح بنجاح إلى مسؤول الشعبة مع إشعار شعبة الإدارة بالموضوع' 
+                    : 'تمت الإضافة بنجاح', 
+                'success'
+            );
         } catch (error) {
+            console.error(error);
             globalShowAlert('حدث خطأ أثناء الإضافة', 'error');
         }
     };
@@ -845,22 +909,78 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                             </div>
                         ) : (
                             records.map(record => (
-                                <div key={record.id} className="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 relative group">
-                                    {(isAdmin || activeTab === 'suggestions') && (
-                                        <button onClick={() => handleDelete(record.id, record.targetEmployees !== undefined)} className="absolute top-4 left-4 p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg opacity-0 group-hover:opacity-100 transition-all">
-                                            <Trash2 className="w-4 h-4" />
-                                        </button>
-                                    )}
-                                    <h4 className="font-black text-slate-800 dark:text-white mb-2 text-lg pr-8 flex items-center gap-2">
-                                        {record.title}
-                                        {record.targetEmployees !== undefined && (
-                                            <span className="bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-400 px-2 py-0.5 rounded text-[10px]">مركزي</span>
+                                <div key={record.id} className="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 relative group flex flex-col justify-between">
+                                    <div>
+                                        {(isAdmin || activeTab === 'suggestions') && (
+                                            <button onClick={() => handleDelete(record.id, record.targetEmployees !== undefined)} className="absolute top-4 left-4 p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg opacity-0 group-hover:opacity-100 transition-all">
+                                                <Trash2 className="w-4 h-4" />
+                                            </button>
                                         )}
-                                        {record.isSuggestion && (
-                                            <span className="bg-yellow-100 text-yellow-800 dark:bg-yellow-500/20 dark:text-yellow-400 px-2 py-0.5 rounded text-[10px]">مقترح مُرسل</span>
+                                        <div className="flex flex-wrap items-center gap-2 mb-2 pr-8">
+                                            <h4 className="font-black text-slate-800 dark:text-white text-lg">{record.title}</h4>
+                                            {record.targetEmployees !== undefined && (
+                                                <span className="bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-400 px-2 py-0.5 rounded text-[10px] font-black">مركزي</span>
+                                            )}
+                                            {(record.isSuggestion || activeTab === 'suggestions') && (
+                                                <>
+                                                    {(!record.stage || record.stage === 'branch_review' || record.status === 'pending_branch') && (
+                                                        <span className="bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-400 border border-amber-300 dark:border-amber-500/40 px-2.5 py-0.5 rounded-lg text-[10px] font-black">
+                                                            بانتظار مراجعة مسؤول الشعبة
+                                                        </span>
+                                                    )}
+                                                    {(record.stage === 'director_review' || record.status === 'forwarded_to_director') && (
+                                                        <span className="bg-blue-100 text-blue-800 dark:bg-blue-500/20 dark:text-blue-400 border border-blue-300 dark:border-blue-500/40 px-2.5 py-0.5 rounded-lg text-[10px] font-black">
+                                                            محال لمدير القسم بتوصية
+                                                        </span>
+                                                    )}
+                                                    {(record.stage === 'completed' || record.status === 'approved') && (
+                                                        <span className="bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-500/40 px-2.5 py-0.5 rounded-lg text-[10px] font-black">
+                                                            معتمد وموجه من مدير القسم
+                                                        </span>
+                                                    )}
+                                                </>
+                                            )}
+                                        </div>
+                                        <p className="text-sm text-slate-600 dark:text-slate-400 whitespace-pre-wrap">{record.details}</p>
+
+                                        {/* زر عرض المرفق الإلزامي للمقترح */}
+                                        {record.attachment && (
+                                            <div className="mt-3">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setViewingAttachment({ url: record.attachment, title: record.title, name: record.attachmentName, type: record.attachmentType })}
+                                                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 text-xs font-black transition-all shadow-sm"
+                                                >
+                                                    <Paperclip className="w-3.5 h-3.5 text-indigo-500" />
+                                                    <span>عرض مرفق المقترح</span>
+                                                    {record.attachmentName && <span className="opacity-75 font-mono text-[10px]">({record.attachmentName})</span>}
+                                                </button>
+                                            </div>
                                         )}
-                                    </h4>
-                                    <p className="text-sm text-slate-600 dark:text-slate-400 whitespace-pre-wrap">{record.details}</p>
+
+                                        {/* توصية مسؤول الشعبة */}
+                                        {record.branchHeadNotes && (
+                                            <div className="mt-3 p-3 rounded-xl bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-xs space-y-1">
+                                                <div className="font-black text-blue-700 dark:text-blue-300 flex items-center gap-1.5">
+                                                    <CheckCircle2 className="w-3.5 h-3.5" />
+                                                    <span>توصية مسؤول الشعبة ({record.branchHeadName || 'مسؤول الشعبة'}):</span>
+                                                </div>
+                                                <p className="text-slate-700 dark:text-slate-300 font-bold leading-relaxed">{record.branchHeadNotes}</p>
+                                            </div>
+                                        )}
+
+                                        {/* توجيه مدير القسم */}
+                                        {record.directorNotes && (
+                                            <div className="mt-2 p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs space-y-1">
+                                                <div className="font-black text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+                                                    <Award className="w-3.5 h-3.5" />
+                                                    <span>توجيه وقرار مدير القسم:</span>
+                                                </div>
+                                                <p className="text-slate-700 dark:text-slate-300 font-bold leading-relaxed">{record.directorNotes}</p>
+                                            </div>
+                                        )}
+                                    </div>
+
                                     <div className="mt-4 flex items-center justify-between text-xs font-bold text-slate-400 border-t border-slate-100 dark:border-slate-700 pt-3">
                                         <span>بواسطة: {record.addedBy}</span>
                                         <span dir="ltr">{record.timestamp ? new Date(record.timestamp.seconds * 1000).toLocaleString('ar-IQ') : ''}</span>
@@ -870,17 +990,147 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                         )}
                     </div>
 
+                    {/* نافذة تقديم المقترح الجديد أو السجل */}
                     {showAddModal && (
                         <BasicModal 
-                            title={activeTab === 'suggestions' ? 'تقديم مقترح جديد للإدارة' : 'إضافة سجل جديد'} 
+                            title={activeTab === 'suggestions' ? 'تقديم مقترح جديد (إلى مسؤول الشعبة مع إشعار الإدارة)' : 'إضافة سجل جديد'} 
                             icon={activeTab === 'suggestions' ? <Lightbulb className="w-5 h-5 text-yellow-400"/> : <Plus className="w-5 h-5 text-indigo-400"/>} 
-                            onClose={() => setShowAddModal(false)} 
+                            onClose={() => { setShowAddModal(false); setSuggestionAttachment(null); setSuggestionAttachmentName(''); }} 
                             onSubmit={handleAddRecord} 
                             btnColor={activeTab === 'suggestions' ? 'yellow' : 'indigo'}
                         >
-                            <input name="title" required placeholder={activeTab === 'suggestions' ? 'عنوان المقترح' : 'العنوان / الموضوع'} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-                            <textarea name="details" required rows={4} placeholder={activeTab === 'suggestions' ? 'اكتب تفاصيل مقترحك هنا...' : 'التفاصيل...'} className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none"></textarea>
+                            <div className="space-y-4">
+                                <div>
+                                    <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                                        {activeTab === 'suggestions' ? 'عنوان وفكرة المقترح *' : 'العنوان / الموضوع *'}
+                                    </label>
+                                    <input name="title" required placeholder={activeTab === 'suggestions' ? 'مثال: مقترح تطوير آلية فحص الحوضيات إلكترونياً' : 'العنوان / الموضوع'} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" />
+                                </div>
+
+                                <div>
+                                    <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                                        {activeTab === 'suggestions' ? 'شرح وتفاصيل المقترح وأهدافه *' : 'التفاصيل *'}
+                                    </label>
+                                    <textarea name="details" required rows={4} placeholder={activeTab === 'suggestions' ? 'اكتب تفاصيل مقترحك والنتائج المتوقعة منه...' : 'التفاصيل...'} className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none"></textarea>
+                                </div>
+
+                                {/* قسم إرفاق الملف الإلزامي للمقترح */}
+                                {activeTab === 'suggestions' && (
+                                    <div className="space-y-2 pt-2 border-t border-slate-200/60 dark:border-slate-700/60">
+                                        <div className="flex items-center justify-between">
+                                            <label className="block text-xs font-black text-slate-800 dark:text-white">
+                                                مرفق المقترح (صورة أو ملف PDF) <span className="text-rose-500">* إلزامي</span>
+                                            </label>
+                                            <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                                                يُشترط إرفاق ملف لعرضه على مسؤول الشعبة والمدير
+                                            </span>
+                                        </div>
+
+                                        <input 
+                                            type="file" 
+                                            ref={suggestionFileInputRef} 
+                                            onChange={handleSuggestionFileChange} 
+                                            accept="image/*,application/pdf" 
+                                            className="hidden" 
+                                        />
+
+                                        {!suggestionAttachment ? (
+                                            <button
+                                                type="button"
+                                                onClick={() => suggestionFileInputRef.current?.click()}
+                                                disabled={suggestionFileUploading}
+                                                className="w-full border-2 border-dashed border-amber-400/60 hover:border-amber-500 rounded-2xl p-5 bg-amber-500/5 hover:bg-amber-500/10 flex flex-col items-center justify-center gap-2 transition-all group cursor-pointer"
+                                            >
+                                                <div className="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center group-hover:scale-110 transition-transform">
+                                                    {suggestionFileUploading ? (
+                                                        <div className="w-6 h-6 border-2 border-amber-500 border-t-transparent rounded-full animate-spin" />
+                                                    ) : (
+                                                        <Paperclip className="w-6 h-6" />
+                                                    )}
+                                                </div>
+                                                <span className="text-xs font-black text-slate-800 dark:text-white">
+                                                    {suggestionFileUploading ? 'جاري ضغط وتجهيز المرفق...' : 'اضغط هنا لرفع صورة المقترح أو ملف PDF'}
+                                                </span>
+                                                <span className="text-[10px] font-bold text-slate-400">
+                                                    يدعم الصور والوثائق الممسوحة ضوئياً وملفات PDF
+                                                </span>
+                                            </button>
+                                        ) : (
+                                            <div className="p-3.5 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 flex items-center justify-between gap-3">
+                                                <div className="flex items-center gap-3 min-w-0">
+                                                    <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center flex-shrink-0">
+                                                        {suggestionAttachmentType === 'pdf' ? <FileText className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                                                    </div>
+                                                    <div className="min-w-0 text-right">
+                                                        <div className="text-xs font-black text-slate-800 dark:text-white truncate">
+                                                            {suggestionAttachmentName || 'وثيقة المقترح'}
+                                                        </div>
+                                                        <div className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                                                            <Check className="w-3 h-3" /> تم تجهيز الملف بنجاح
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                                <div className="flex items-center gap-2 flex-shrink-0">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setViewingAttachment({ url: suggestionAttachment, title: 'معاينة مرفق المقترح', name: suggestionAttachmentName, type: suggestionAttachmentType })}
+                                                        className="px-2.5 py-1 text-xs font-black rounded-lg bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50"
+                                                    >
+                                                        معاينة
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => { setSuggestionAttachment(null); setSuggestionAttachmentName(''); }}
+                                                        className="p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/20 rounded-lg transition-colors"
+                                                        title="حذف المرفق"
+                                                    >
+                                                        <X className="w-4 h-4" />
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
                         </BasicModal>
+                    )}
+
+                    {/* نافذة معاينة المرفق */}
+                    {viewingAttachment && (
+                        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200" dir="rtl">
+                            <div className="relative w-full max-w-3xl bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden flex flex-col max-h-[90vh]">
+                                <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                                    <div className="flex items-center gap-2">
+                                        <Paperclip className="w-5 h-5 text-indigo-500" />
+                                        <h3 className="font-black text-sm text-slate-800 dark:text-white truncate">
+                                            {viewingAttachment.title} {viewingAttachment.name ? `- ${viewingAttachment.name}` : ''}
+                                        </h3>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        <a
+                                            href={viewingAttachment.url}
+                                            download={viewingAttachment.name || 'proposal_attachment'}
+                                            className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black flex items-center gap-1.5"
+                                        >
+                                            <Download className="w-3.5 h-3.5" /> تحميل
+                                        </a>
+                                        <button
+                                            onClick={() => setViewingAttachment(null)}
+                                            className="p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl"
+                                        >
+                                            <X className="w-5 h-5" />
+                                        </button>
+                                    </div>
+                                </div>
+                                <div className="p-4 overflow-y-auto flex-1 flex items-center justify-center bg-slate-50 dark:bg-slate-950/50">
+                                    {viewingAttachment.url.startsWith('data:application/pdf') || viewingAttachment.name?.toLowerCase().endsWith('.pdf') ? (
+                                        <iframe src={viewingAttachment.url} className="w-full h-[65vh] rounded-2xl border-0" title="PDF Preview" />
+                                    ) : (
+                                        <img src={viewingAttachment.url} alt="مرفق المقترح" className="max-w-full max-h-[70vh] rounded-2xl object-contain shadow-md" />
+                                    )}
+                                </div>
+                            </div>
+                        </div>
                     )}
                 </div>
             )}
