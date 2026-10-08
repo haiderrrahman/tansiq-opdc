@@ -8,7 +8,7 @@ import {
   Activity, Search, Filter, Calendar, Download, RefreshCw, User, 
   Building2, ShieldCheck, Clock, FileText, CheckCircle, AlertTriangle, 
   LogIn, LogOut, PenTool, Send, Trash2, Edit3, Eye, X, ChevronDown, ListFilter,
-  Sparkles, Layers, ArrowUpDown
+  Sparkles, Layers, ArrowUpDown, Key, Lightbulb, FileSpreadsheet, UserCircle, PlusCircle
 } from 'lucide-react';
 import { OFFICIAL_DEPARTMENTS, isSameDepartment, getStaffForDepartment } from '@/lib/departments';
 import { STAFF_DATA } from '@/lib/staffData';
@@ -171,14 +171,36 @@ export default function DepartmentActivityLogsTab({
       // Category filter
       if (selectedCategory !== 'all') {
         const act = (log.action || log.activity || '').toLowerCase();
-        if (selectedCategory === 'auth') {
-          if (!act.includes('دخول') && !act.includes('خروج') && !act.includes('login') && !act.includes('logout')) return false;
-        } else if (selectedCategory === 'mail') {
-          if (!act.includes('بريد') && !act.includes('كتاب') && !act.includes('وارد') && !act.includes('إحالة') && !act.includes('تهميش')) return false;
+        if (selectedCategory === 'login') {
+          if (!act.includes('دخول') || act.includes('خروج')) return false;
+        } else if (selectedCategory === 'logout') {
+          if (!act.includes('خروج')) return false;
+        } else if (selectedCategory === 'password') {
+          if (!act.includes('مرور') && !act.includes('password')) return false;
+        } else if (selectedCategory === 'mail_read') {
+          if (!act.includes('قراءة') && !act.includes('معاينة') && !act.includes('اطلاع')) return false;
+        } else if (selectedCategory === 'mail_forward') {
+          if (!act.includes('تحويل') && !act.includes('إحالة') && !act.includes('احالة') && !act.includes('توجيه') && !act.includes('تثبيت توجيه')) return false;
+        } else if (selectedCategory === 'excel') {
+          if (!act.includes('إكسل') && !act.includes('اكسل')) return false;
+        } else if (selectedCategory === 'suggestions') {
+          if (!act.includes('مقترح') && !act.includes('اقتراح')) return false;
+        } else if (selectedCategory === 'profile') {
+          if ((!act.includes('شخصي') && !act.includes('صورة') && !act.includes('ملف')) || act.includes('دخول') || act.includes('خروج')) return false;
         } else if (selectedCategory === 'signatures') {
-          if (!act.includes('توقيع') && !act.includes('مصادقة') && !act.includes('هامش')) return false;
+          if (!act.includes('توقيع') && !act.includes('مصادقة') && !act.includes('هامش') && !act.includes('تهميش')) return false;
         } else if (selectedCategory === 'issuance') {
           if (!act.includes('صادر') && !act.includes('تصدير') && !act.includes('رقم الصادر')) return false;
+        } else if (selectedCategory === 'data_add') {
+          if (!act.includes('إضافة') && !act.includes('اضافة') && !act.includes('معاملة جديدة') && !act.includes('إدخال')) return false;
+        } else if (selectedCategory === 'data_edit') {
+          if (!act.includes('تعديل') && !act.includes('تحديث')) return false;
+        } else if (selectedCategory === 'data_delete') {
+          if (!act.includes('حذف')) return false;
+        } else if (selectedCategory === 'auth') {
+          if (!act.includes('دخول') && !act.includes('خروج') && !act.includes('login') && !act.includes('logout')) return false;
+        } else if (selectedCategory === 'mail') {
+          if (!act.includes('بريد') && !act.includes('كتاب') && !act.includes('وارد') && !act.includes('إحالة') && !act.includes('تهميش') && !act.includes('قراءة')) return false;
         } else if (selectedCategory === 'modifications') {
           if (!act.includes('تعديل') && !act.includes('حذف') && !act.includes('إضافة')) return false;
         } else if (selectedCategory === 'reports') {
@@ -286,25 +308,39 @@ export default function DepartmentActivityLogsTab({
 
   const getActionBadgeColor = (action: string = '') => {
     const a = action.toLowerCase();
-    if (a.includes('دخول')) return 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30';
     if (a.includes('خروج')) return 'bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/30';
-    if (a.includes('توقيع') || a.includes('مصادقة')) return 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30';
+    if (a.includes('دخول')) return 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30';
+    if (a.includes('مرور')) return 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30';
+    if (a.includes('مقترح') || a.includes('اقتراح')) return 'bg-yellow-500/10 text-yellow-600 dark:text-yellow-400 border-yellow-500/30';
+    if (a.includes('إكسل') || a.includes('اكسل')) return 'bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-500/30';
+    if (a.includes('قراءة') || a.includes('معاينة') || a.includes('اطلاع')) return 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30';
+    if (a.includes('إحالة') || a.includes('تحويل') || a.includes('توجيه')) return 'bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-500/30';
+    if (a.includes('صورة') || a.includes('شخصي')) return 'bg-pink-500/10 text-pink-600 dark:text-pink-400 border-pink-500/30';
+    if (a.includes('توقيع') || a.includes('مصادقة') || a.includes('هامش') || a.includes('تهميش')) return 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30';
     if (a.includes('صادر') || a.includes('تصدير')) return 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/30';
-    if (a.includes('وارد') || a.includes('إحالة') || a.includes('تهميش')) return 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30';
+    if (a.includes('وارد')) return 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30';
     if (a.includes('حذف')) return 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30';
-    if (a.includes('تعديل')) return 'bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border-cyan-500/30';
+    if (a.includes('تعديل') || a.includes('تحديث')) return 'bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border-cyan-500/30';
+    if (a.includes('إضافة') || a.includes('اضافة')) return 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30';
     return 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30';
   };
 
   const getActionIcon = (action: string = '') => {
     const a = action.toLowerCase();
-    if (a.includes('دخول')) return <LogIn className="w-3.5 h-3.5 text-emerald-500" />;
     if (a.includes('خروج')) return <LogOut className="w-3.5 h-3.5 text-slate-500" />;
-    if (a.includes('توقيع') || a.includes('مصادقة')) return <PenTool className="w-3.5 h-3.5 text-amber-500" />;
+    if (a.includes('دخول')) return <LogIn className="w-3.5 h-3.5 text-emerald-500" />;
+    if (a.includes('مرور')) return <Key className="w-3.5 h-3.5 text-amber-500" />;
+    if (a.includes('مقترح') || a.includes('اقتراح')) return <Lightbulb className="w-3.5 h-3.5 text-yellow-500" />;
+    if (a.includes('إكسل') || a.includes('اكسل')) return <FileSpreadsheet className="w-3.5 h-3.5 text-teal-500" />;
+    if (a.includes('قراءة') || a.includes('معاينة') || a.includes('اطلاع')) return <Eye className="w-3.5 h-3.5 text-blue-500" />;
+    if (a.includes('إحالة') || a.includes('تحويل') || a.includes('توجيه')) return <Send className="w-3.5 h-3.5 text-violet-500" />;
+    if (a.includes('صورة') || a.includes('شخصي')) return <UserCircle className="w-3.5 h-3.5 text-pink-500" />;
+    if (a.includes('توقيع') || a.includes('مصادقة') || a.includes('هامش') || a.includes('تهميش')) return <PenTool className="w-3.5 h-3.5 text-amber-500" />;
     if (a.includes('صادر') || a.includes('تصدير')) return <Send className="w-3.5 h-3.5 text-sky-500" />;
-    if (a.includes('وارد') || a.includes('إحالة')) return <FileText className="w-3.5 h-3.5 text-indigo-500" />;
+    if (a.includes('وارد')) return <FileText className="w-3.5 h-3.5 text-indigo-500" />;
     if (a.includes('حذف')) return <Trash2 className="w-3.5 h-3.5 text-rose-500" />;
-    if (a.includes('تعديل')) return <Edit3 className="w-3.5 h-3.5 text-cyan-500" />;
+    if (a.includes('تعديل') || a.includes('تحديث')) return <Edit3 className="w-3.5 h-3.5 text-cyan-500" />;
+    if (a.includes('إضافة') || a.includes('اضافة')) return <PlusCircle className="w-3.5 h-3.5 text-emerald-500" />;
     return <Activity className="w-3.5 h-3.5 text-purple-500" />;
   };
 
@@ -589,12 +625,25 @@ export default function DepartmentActivityLogsTab({
               className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-black text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 appearance-none cursor-pointer"
             >
               <option value="all">كافة العمليات والحركات</option>
-              <option value="auth">🔐 تسجيلات الدخول والخروج</option>
-              <option value="mail">📩 البريد والمراسلات والإحالات</option>
-              <option value="signatures">✍️ التواقيع والمصادقات</option>
-              <option value="issuance">⚡ إصدار وتصدير الكتب</option>
-              <option value="modifications">📝 التعديلات والإضافات والحذف</option>
-              <option value="reports">📊 التقارير ومواقف الإكسل</option>
+              <optgroup label="─── تسجيل الدخول والحساب ───">
+                <option value="login">🟢 تسجيلات الدخول للنظام</option>
+                <option value="logout">⚪ تسجيلات الخروج من النظام</option>
+                <option value="password">🔑 تغيير وإعادة تعيين كلمة المرور</option>
+                <option value="profile">👤 حركات الملف الشخصي وتحديث الصورة</option>
+              </optgroup>
+              <optgroup label="─── البريد والمراسلات ───">
+                <option value="mail_read">👁️ قراءة ومعاينة الكتب والبريد</option>
+                <option value="mail_forward">↗️ تحويل وإحالة الكتب والتوجيهات</option>
+                <option value="signatures">✍️ التواقيع والمصادقات والتهميش</option>
+                <option value="issuance">⚡ إصدار وتصدير الكتب (رقم الصادر)</option>
+              </optgroup>
+              <optgroup label="─── التقارير والمقترحات والبيانات ───">
+                <option value="excel">📊 تنزيل وتصدير ملفات الإكسل</option>
+                <option value="suggestions">💡 تقديم المقترحات والأفكار</option>
+                <option value="data_add">➕ إضافة بيانات وسجلات ومعاملات</option>
+                <option value="data_edit">✏️ تعديل وتحديث البيانات</option>
+                <option value="data_delete">🗑️ حذف البيانات والبريد والمستندات</option>
+              </optgroup>
             </select>
           </div>
 
