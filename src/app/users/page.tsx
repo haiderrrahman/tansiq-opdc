@@ -125,17 +125,17 @@ const PERMISSION_GROUPS = [
   {
     title: 'شعبة متابعة الحوضيات',
     permissions: [
-      { key: 'tankers_follow_up', label: 'الرئيسية (الحوضيات)', shortLabel: 'الرئيسية', indent: 0, icon: <Home className="w-4 h-4" /> },
+      { key: 'tankers_follow_up', label: 'الرئيسية (الحوضيات)', shortLabel: 'الرئيسية للشعبة', indent: 0, icon: <Home className="w-4 h-4" /> },
       { key: 'tankers_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1, icon: <Mail className="w-4 h-4" /> },
       { key: 'tankers_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر', indent: 1, icon: <Send className="w-4 h-4" /> },
-      { key: 'u_tankers_archive', label: 'وحدة إدارة الأرشفة', shortLabel: 'إدارة الأرشفة', indent: 1, icon: <Archive className="w-4 h-4" /> },
+      { key: 'u_tankers_archive', label: 'وحدة إدارة الأرشفة', shortLabel: 'وحدة إدارة الأرشفة', indent: 1, icon: <Archive className="w-4 h-4" /> },
       { key: 'u_tankers_baghdad', label: 'وحدة متابعة الحوضيات / بغداد', shortLabel: 'حوضيات بغداد', indent: 1, icon: <Truck className="w-4 h-4" /> },
-      { key: 'u_tankers_middle', label: 'وحدة متابعة الحوضيات / الفرات الاوسط', shortLabel: 'حوضيات فرات أوسط', indent: 1, icon: <Truck className="w-4 h-4" /> },
-      { key: 'u_tankers_south', label: 'وحدة متابعة الحوضيات / الجنوبية', shortLabel: 'حوضيات الجنوبية', indent: 1, icon: <Truck className="w-4 h-4" /> },
-      { key: 'u_tankers_west', label: 'وحدة متابعة الحوضيات / الغربية', shortLabel: 'حوضيات الغربية', indent: 1, icon: <Truck className="w-4 h-4" /> },
-      { key: 'tankers_system', label: 'نظام متابعة الحوضيات', shortLabel: 'نظام الحوضيات', indent: 1, icon: <Truck className="w-4 h-4" /> },
-      { key: 'tankers_chat', label: 'مجموعة المشرفين', shortLabel: 'المشرفين', indent: 1, icon: <MessageSquare className="w-4 h-4" /> },
-      { key: 'tankers_corrections', label: 'طلبات تصحيح المواقع', shortLabel: 'طلبات التصحيح', indent: 1, icon: <AlertTriangle className="w-4 h-4" /> },
+      { key: 'u_tankers_middle', label: 'وحدة متابعة الحوضيات / الفرات الاوسط', shortLabel: 'حوضيات الفرات الأوسط', indent: 1, icon: <Truck className="w-4 h-4" /> },
+      { key: 'u_tankers_south', label: 'وحدة متابعة الحوضيات / الجنوبية', shortLabel: 'حوضيات المنطقة الجنوبية', indent: 1, icon: <Truck className="w-4 h-4" /> },
+      { key: 'u_tankers_west', label: 'وحدة متابعة الحوضيات / الغربية', shortLabel: 'حوضيات المنطقة الغربية', indent: 1, icon: <Truck className="w-4 h-4" /> },
+      { key: 'tankers_system', label: 'نظام متابعة الحوضيات', shortLabel: 'نظام متابعة الحوضيات', indent: 1, icon: <Truck className="w-4 h-4" /> },
+      { key: 'tankers_chat', label: 'مجموعة المشرفين', shortLabel: 'مجموعة المشرفين', indent: 1, icon: <MessageSquare className="w-4 h-4" /> },
+      { key: 'tankers_corrections', label: 'طلبات تصحيح المواقع', shortLabel: 'طلبات تصحيح المواقع', indent: 1, icon: <AlertTriangle className="w-4 h-4" /> },
       { key: 'tankers_stationery', label: 'احتياجات الشعبة', shortLabel: 'احتياجات الشعبة', indent: 1, icon: <PenTool className="w-4 h-4" /> },
     ]
   },
@@ -147,8 +147,8 @@ const PERMISSION_GROUPS = [
       // 1. وحدة الاعتمادية
       { key: 'hdr_accreditation', label: 'وحدة الاعتمادية', shortLabel: 'وحدة الاعتمادية', isHeader: true, indent: 1 },
       { key: 'private_transport_reliability', label: 'موقف اعتماد الحوضيات', shortLabel: 'اعتماد الحوضيات', indent: 2, icon: <ShieldCheck className="w-4 h-4 text-emerald-400" /> },
-      { key: 'private_transport_accreditation_stations', label: 'اعتماد المحطات الأهلية', shortLabel: 'اعتماد المحطات', indent: 2, icon: <Building className="w-4 h-4 text-indigo-400" /> },
-      { key: 'private_transport_drivers', label: 'موقف السواق الأهليين', shortLabel: 'السواق الأهليين', indent: 2, icon: <Users className="w-4 h-4 text-cyan-400" /> },
+      { key: 'private_transport_accreditation_stations', label: 'اعتماد المحطات الأهلية', shortLabel: 'اعتماد المحطات الأهلية', indent: 2, icon: <Building className="w-4 h-4 text-indigo-400" /> },
+      { key: 'private_transport_drivers', label: 'موقف السواق الأهليين', shortLabel: 'موقف السواق الأهليين', indent: 2, icon: <Users className="w-4 h-4 text-cyan-400" /> },
       
       // 2. وحدة المنع
       { key: 'hdr_bans', label: 'وحدة المنع', shortLabel: 'وحدة المنع', isHeader: true, indent: 1 },
@@ -717,7 +717,7 @@ function UsersContent() {
       {/* Modal إضافة/تعديل مستخدم */}
       {showModal && (
         <div className="fixed inset-0 z-[250] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-[2rem] shadow-2xl">
+          <div className="w-full max-w-5xl max-h-[92vh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-[2rem] shadow-2xl">
             <div className="flex items-center justify-between p-6 border-b border-slate-800">
               <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">
                 <Users className="w-5 h-5 text-indigo-400" />
@@ -813,7 +813,7 @@ function UsersContent() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {PERMISSION_GROUPS.map(group => (
                     <div key={group.title} className="bg-slate-50/80 dark:bg-slate-800/40 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-700/50 shadow-sm flex flex-col">
                       <h4 className="font-black text-indigo-700 dark:text-indigo-400 mb-4 text-sm flex items-center gap-2">
@@ -827,23 +827,23 @@ function UsersContent() {
                             <span className="text-xs font-black text-slate-700 dark:text-slate-300">{p.shortLabel}</span>
                           </div>
                         ) : (
-                          <div key={p.key} className={`flex items-center justify-between gap-2 p-2 rounded-xl bg-white dark:bg-slate-900/50 border border-slate-200/60 dark:border-slate-700/50 hover:border-indigo-300 dark:hover:border-indigo-500/50 transition-colors ${(p as any).indent === 1 ? 'mr-3 border-r-2 border-r-indigo-500/40' : (p as any).indent === 2 ? 'mr-6 border-r-2 border-r-teal-500/40' : ''}`}>
-                            <span className="flex-1 text-xs font-bold text-slate-700 dark:text-slate-300 truncate pl-2 flex items-center gap-1.5">
-                              {(p as any).icon && <span className="text-slate-500 dark:text-slate-400">{(p as any).icon}</span>}
-                              {p.shortLabel}
+                          <div key={p.key} className={`flex items-center justify-between gap-3 p-2.5 rounded-xl bg-white dark:bg-slate-900/50 border border-slate-200/60 dark:border-slate-700/50 hover:border-indigo-300 dark:hover:border-indigo-500/50 transition-colors ${(p as any).indent === 1 ? 'mr-3 border-r-2 border-r-indigo-500/40' : (p as any).indent === 2 ? 'mr-6 border-r-2 border-r-teal-500/40' : ''}`}>
+                            <span className="min-w-0 flex-1 text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-2 leading-relaxed whitespace-normal break-words">
+                              {(p as any).icon && <span className="text-slate-500 dark:text-slate-400 shrink-0">{(p as any).icon}</span>}
+                              <span>{p.shortLabel}</span>
                             </span>
-                            <div className="flex bg-slate-100 dark:bg-slate-950 p-1 rounded-lg border border-slate-200 dark:border-slate-800 flex-shrink-0">
+                            <div className="flex bg-slate-100 dark:bg-slate-950 p-0.5 rounded-lg border border-slate-200 dark:border-slate-800 shrink-0">
                               <label className="cursor-pointer text-center">
                                 <input type="radio" name={`perm_${p.key}`} value="none" defaultChecked={(editingUser?.permissions?.[p.key] || 'none') === 'none'} className="peer sr-only" />
-                                <div className="px-2.5 py-1.5 text-[10px] font-black rounded-md peer-checked:bg-white peer-checked:dark:bg-slate-700 peer-checked:text-rose-600 peer-checked:dark:text-rose-400 peer-checked:shadow-sm text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-400 transition-all">لا يوجد</div>
+                                <div className="px-2 py-1 text-[10px] font-black rounded-md peer-checked:bg-white peer-checked:dark:bg-slate-700 peer-checked:text-rose-600 peer-checked:dark:text-rose-400 peer-checked:shadow-sm text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-400 transition-all">لا يوجد</div>
                               </label>
                               <label className="cursor-pointer text-center">
                                 <input type="radio" name={`perm_${p.key}`} value="view" defaultChecked={editingUser?.permissions?.[p.key] === 'view'} className="peer sr-only" />
-                                <div className="px-2.5 py-1.5 text-[10px] font-black rounded-md peer-checked:bg-blue-500 peer-checked:text-white peer-checked:shadow-sm text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-400 transition-all">عرض</div>
+                                <div className="px-2 py-1 text-[10px] font-black rounded-md peer-checked:bg-blue-500 peer-checked:text-white peer-checked:shadow-sm text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-400 transition-all">عرض</div>
                               </label>
                               <label className="cursor-pointer text-center">
                                 <input type="radio" name={`perm_${p.key}`} value="edit" defaultChecked={editingUser?.permissions?.[p.key] === 'edit'} className="peer sr-only" />
-                                <div className="px-2.5 py-1.5 text-[10px] font-black rounded-md peer-checked:bg-indigo-600 peer-checked:text-white peer-checked:shadow-sm text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-400 transition-all">إضافة</div>
+                                <div className="px-2 py-1 text-[10px] font-black rounded-md peer-checked:bg-indigo-600 peer-checked:text-white peer-checked:shadow-sm text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-400 transition-all">إضافة</div>
                               </label>
                             </div>
                           </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { 
   ZoomIn, 
   ZoomOut, 
@@ -10,8 +10,19 @@ import {
   RefreshCw, 
   Download, 
   Move,
-  FileText
+  FileText,
+  Stamp
 } from 'lucide-react';
+
+export interface DocumentStampInfo {
+  type: 'incoming' | 'outgoing';
+  number: string;
+  date: string;
+  time?: string;
+  department?: string;
+  unit?: string;
+  party?: string;
+}
 
 interface DocumentZoomViewerProps {
   src: string;
@@ -19,6 +30,7 @@ interface DocumentZoomViewerProps {
   filename?: string;
   className?: string;
   maxHeight?: string;
+  stamp?: DocumentStampInfo;
 }
 
 export default function DocumentZoomViewer({
@@ -26,7 +38,8 @@ export default function DocumentZoomViewer({
   alt = "مستند الكتاب الرسمي",
   filename = "document_attachment",
   className = "",
-  maxHeight = "max-h-[550px]"
+  maxHeight = "max-h-[550px]",
+  stamp
 }: DocumentZoomViewerProps) {
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
@@ -34,6 +47,7 @@ export default function DocumentZoomViewer({
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [showStamp, setShowStamp] = useState(true);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
@@ -130,6 +144,61 @@ export default function DocumentZoomViewer({
     );
   }
 
+  // Stamp badge renderer
+  const renderStampBadge = () => {
+    if (!stamp || !showStamp || !stamp.number || stamp.number === 'بلا') return null;
+
+    if (stamp.type === 'incoming') {
+      return (
+        <div className="absolute top-3 right-3 z-30 pointer-events-auto select-none bg-blue-50/95 dark:bg-slate-900/95 border-2 border-dashed border-blue-600 dark:border-blue-400 p-2.5 rounded-xl shadow-2xl backdrop-blur-md text-right font-sans min-w-[200px] max-w-[260px] transform -rotate-1 hover:rotate-0 transition-transform">
+          <div className="text-[10px] font-black text-blue-900 dark:text-blue-300 border-b border-blue-300 dark:border-blue-700/60 pb-1 mb-1 text-center leading-tight">
+            شركة توزيع المنتجات النفطية
+            <div className="text-[9px] font-bold text-blue-700 dark:text-blue-400">قسم التنسيق والمتابعة المركزي</div>
+            <div className="text-[8px] font-bold text-slate-500">وحدة الوارد / شعبة الإدارة</div>
+          </div>
+          <div className="space-y-0.5 text-[10px] font-black text-slate-800 dark:text-slate-100">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-blue-700 dark:text-blue-400">الواردة / الرقم:</span>
+              <span className="font-mono text-sm text-blue-950 dark:text-white font-black">{stamp.number}</span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-slate-500">التاريخ:</span>
+              <span className="font-mono text-[10px]">{stamp.date}</span>
+            </div>
+            {stamp.time && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-500">الوقت:</span>
+                <span className="font-mono text-[10px]">{stamp.time}</span>
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    if (stamp.type === 'outgoing') {
+      return (
+        <div className="absolute top-3 right-3 z-30 pointer-events-auto select-none bg-white/95 dark:bg-slate-900/95 border-2 border-rose-500 p-2.5 rounded-2xl shadow-2xl backdrop-blur-md text-right font-sans min-w-[170px] max-w-[230px] ring-4 ring-rose-500/20">
+          <div className="text-[10px] font-black text-rose-600 dark:text-rose-400 border-b border-rose-200 dark:border-rose-800 pb-1 mb-1 text-center">
+            رقم وتاريخ الصادر الرسمي
+          </div>
+          <div className="space-y-1 text-[11px] font-black text-slate-900 dark:text-white">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-slate-500 dark:text-slate-400">العدد:</span>
+              <span className="font-mono text-sm text-rose-600 dark:text-rose-400 font-black">{stamp.number}</span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-slate-500 dark:text-slate-400">التاريخ:</span>
+              <span className="font-mono text-xs">{stamp.date}</span>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    return null;
+  };
+
   // Render controls toolbar
   const renderToolbar = (isFull: boolean) => (
     <div className={`flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl border backdrop-blur-md transition-all ${
@@ -170,8 +239,24 @@ export default function DocumentZoomViewer({
         </button>
       </div>
 
-      {/* Rotation & Fullscreen & Download */}
+      {/* Stamp toggle & Rotation & Fullscreen & Download */}
       <div className="flex items-center gap-1.5">
+        {stamp && stamp.number && stamp.number !== 'بلا' && (
+          <button
+            type="button"
+            onClick={() => setShowStamp(!showStamp)}
+            title={showStamp ? "إخفاء الختم عن المستند" : "إظهار الختم على المستند"}
+            className={`p-1.5 rounded-lg transition-colors flex items-center gap-1 text-xs font-black ${
+              showStamp 
+                ? (stamp.type === 'incoming' ? 'bg-blue-600 text-white shadow-sm' : 'bg-rose-600 text-white shadow-sm')
+                : 'hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500'
+            }`}
+          >
+            <Stamp className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">{stamp.type === 'incoming' ? 'ختم الوارد' : 'رقم الصادر'}</span>
+          </button>
+        )}
+
         <button
           type="button"
           onClick={handleRotate}
@@ -228,6 +313,9 @@ export default function DocumentZoomViewer({
             zoom > 1 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-zoom-in'
           }`}
         >
+          {/* Stamp Badge */}
+          {renderStampBadge()}
+
           {isPdf ? (
             <iframe 
               src={src} 
@@ -269,23 +357,21 @@ export default function DocumentZoomViewer({
             {renderToolbar(true)}
           </div>
 
-          {/* Full Canvas */}
+          {/* Document container */}
           <div 
+            className="flex-1 w-full max-w-6xl mx-auto flex items-center justify-center relative overflow-hidden rounded-2xl border border-slate-800 bg-black/60 p-4"
             onWheel={handleWheel}
             onMouseDown={handleMouseDown}
             onMouseMove={handleMouseMove}
             onMouseUp={handleMouseUp}
-            onMouseLeave={handleMouseUp}
-            onDoubleClick={handleDoubleClick}
-            className={`flex-1 w-full max-w-6xl mx-auto overflow-hidden rounded-3xl bg-slate-950/80 border border-slate-800/80 flex items-center justify-center relative p-4 ${
-              zoom > 1 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-zoom-in'
-            }`}
           >
+            {renderStampBadge()}
+
             {isPdf ? (
               <iframe 
                 src={src} 
-                className="w-full h-full rounded-2xl border-0 bg-white"
-                title="مرفق PDF ملء الشاشة"
+                className="w-full h-full rounded-xl border border-slate-700 bg-white"
+                title="مرفق PDF"
               />
             ) : (
               <div
@@ -298,15 +384,8 @@ export default function DocumentZoomViewer({
                   src={src}
                   alt={alt}
                   draggable={false}
-                  className="max-w-[90vw] max-h-[80vh] object-contain rounded-xl shadow-2xl pointer-events-auto"
+                  className="max-w-full max-h-[85vh] object-contain rounded-lg shadow-2xl pointer-events-auto"
                 />
-              </div>
-            )}
-
-            {/* Hint in fullscreen */}
-            {!isPdf && (
-              <div className="absolute bottom-4 right-4 bg-slate-900/80 backdrop-blur-md text-slate-300 text-xs font-bold px-4 py-2 rounded-xl border border-slate-700/80 flex items-center gap-2 pointer-events-none">
-                <span>عجلة الفأرة للتقريب والتصغير • النقر المزدوج 100%/200% • Esc للإغلاق</span>
               </div>
             )}
           </div>

@@ -7,6 +7,19 @@ export interface DepartmentInfo {
     headTitle: string;
 }
 
+export const ALL_DEPARTMENTS = [
+    'مكتب مدير القسم',
+    'الإدارة والحاسبة',
+    'شعبة متابعة الجنوبية وواسط',
+    'شعبة متابعة الفرات الاوسط',
+    'المتابعة المركزية',
+    'متابعة الغربية وكركوك',
+    'شعبة متابعة الحوضيات',
+    'شعبة متابعة النقل الأهلي',
+    'وحدة تقييم الأداء',
+    'شعبة المتابعة اللوجستية'
+];
+
 export const OFFICIAL_DEPARTMENTS: DepartmentInfo[] = [
     {
         id: 'admin',

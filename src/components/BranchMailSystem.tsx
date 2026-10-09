@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, query, orderBy, doc, updateDoc, addDoc, deleteDoc, serverTimestamp, where } from 'firebase/firestore';
-import { Mail, Eye, X, CheckCircle, Clock, Download, FileText, Send, AlertTriangle, Plus, PenTool, BookOpen, Printer, HelpCircle, Search, Trash2 } from 'lucide-react';
+import { Mail, Eye, X, CheckCircle, Clock, Download, FileText, Send, AlertTriangle, Plus, PenTool, BookOpen, Printer, HelpCircle, Search, Trash2, Stamp } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
@@ -16,6 +16,15 @@ import PartyAutocompleteInput from '@/components/PartyAutocompleteInput';
 import { registerKnownParty } from '@/lib/knownParties';
 import { openSystemHelp } from '@/lib/systemGuides';
 import { logActivity } from '@/lib/activityLog';
+import OfficialDocumentModal from '@/components/OfficialDocumentModal';
+import { 
+    OfficialDocumentData, 
+    exportOfficialDocx, 
+    printOfficialDocumentDirect,
+    getSignerForDepartment,
+    OFFICIAL_TEMPLATES,
+    OfficialDocType
+} from '@/lib/officialDocumentTemplates';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 
@@ -82,11 +91,49 @@ export default function BranchMailSystem({
     
     // States for Forwarding / Creating Outgoing
     const [showCreateForm, setShowCreateForm] = useState(false);
+    const [showOfficialDocModal, setShowOfficialDocModal] = useState(false);
+    const [editingOfficialDoc, setEditingOfficialDoc] = useState<OfficialDocumentData | null>(null);
     const [targetDept, setTargetDept] = useState('');
     const [forwardDirective, setForwardDirective] = useState('');
     const [showIncomingMailForm, setShowIncomingMailForm] = useState(false);
     const [showScannerInstallDialog, setShowScannerInstallDialog] = useState(false);
-    const [incomingMailData, setIncomingMailData] = useState({ number: '', date: '', party: '', subject: '' });
+    const [incomingMailData, setIncomingMailData] = useState({ 
+        incomingNumber: '', 
+        incomingDate: '', 
+        incomingTime: '', 
+        number: '', 
+        date: '', 
+        party: '', 
+        subject: '' 
+    });
+
+    // احتساب وتخمين رقم الوارد التسلسلي المقترح تلقائياً لوحدة الوارد
+    const getNextIncomingNumber = () => {
+        const incNums = mail
+            .filter(m => m.type === 'وارد')
+            .map(m => parseInt(m.incomingNumber || m.number || '0', 10))
+            .filter(n => !isNaN(n) && n > 0);
+        const maxNum = incNums.length > 0 ? Math.max(...incNums) : 3211;
+        return String(maxNum + 1);
+    };
+
+    const handleOpenIncomingForm = () => {
+        const nextNum = getNextIncomingNumber();
+        const now = new Date();
+        const timeStr = now.toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' });
+        setIncomingMailData({
+            incomingNumber: nextNum,
+            incomingDate: now.toISOString().split('T')[0],
+            incomingTime: timeStr,
+            number: '',
+            date: now.toISOString().split('T')[0],
+            party: '',
+            subject: ''
+        });
+        setAttachment(null);
+        setShowIncomingMailForm(true);
+    };
+
     const [newMail, setNewMail] = useState({ subject: '', number: '', to: '' });
     const [attachment, setAttachment] = useState<string | null>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -623,6 +670,14 @@ export default function BranchMailSystem({
                 }
             };
 
+            if (issueMailTarget.officialDocData) {
+                outgoingUpdate.officialDocData = {
+                    ...issueMailTarget.officialDocData,
+                    outgoingNumber: issueNumber.trim(),
+                    outgoingDate: issueDate || new Date().toISOString().split('T')[0]
+                };
+            }
+
             await updateDoc(doc(db, 'admin_mail', issueMailTarget.id), outgoingUpdate);
 
             try {
@@ -672,42 +727,73 @@ export default function BranchMailSystem({
         if (!newMail.subject || !newMail.to) return;
 
         const isExternal = newMail.to === 'خارج القسم';
+        const isDirectorOffice = newMail.to === 'مكتب مدير القسم';
         const dateStr = new Date().toLocaleDateString('en-CA');
         const isCentralAdmin = departmentName === 'الإدارة والحاسبة';
+        const timestamp = new Date().toISOString();
         
         // Define routing
-        const forwards = [];
+        const forwards: any[] = [];
+        let stageVal = 'registered';
+        let statusVal = 'صادر جديد';
+        let branchHeadSig: any = null;
+        let isBranchSignedVal = false;
         
-        if (!isCentralAdmin) {
-            // الكتب الصادرة من الشعب الأخرى لا تذهب للصادر مباشرة، بل ترفع لمدير القسم للتوقيع أولاً ثم تحال لوحدة الصادر
+        if (isExternal) {
+            // صادر خارج القسم: يرفع لمكتب مدير القسم للتوقيع والمصادقة ثم يحال لوحدة الصادر بالإدارة
             forwards.push({
                 department: 'مكتب مدير القسم',
                 directive: `مرفوع من شعبة (${departmentName}) لغرض التوقيع والمصادقة وإحالته لوحدة الصادر بشعبة الإدارة.`,
                 status: 'بانتظار توقيع مدير القسم',
-                timestamp: new Date().toISOString()
+                timestamp: timestamp
             });
+            stageVal = 'awaiting_manager_signature';
+            statusVal = 'بانتظار توقيع ومصادقة مدير القسم';
+        } else if (isDirectorOffice) {
+            // مطالعة أو مذكرة لمدير القسم: بتوقيع مسؤول الشعبة وتتحول لمكتب مدير القسم
+            const signerName = profile?.name || user?.displayName || 'مسؤول الشعبة';
+            branchHeadSig = {
+                name: signerName,
+                role: profile?.position || `مسؤول ${departmentName}`,
+                department: departmentName,
+                timestamp: timestamp,
+                signatureType: 'branch_head'
+            };
+            isBranchSignedVal = true;
+            forwards.push({
+                department: 'مكتب مدير القسم',
+                directive: `مطالعة رسمية مرفوعة من مسؤول شعبة (${departmentName}) للتفضل بالاطلاع وبيان الرأي / التوجيه`,
+                status: 'بانتظار توجيه وهامش مدير القسم',
+                timestamp: timestamp,
+                signature: branchHeadSig
+            });
+            stageVal = 'awaiting_manager_signature';
+            statusVal = `مطالعة مرفوعة لمدير القسم (بتوقيع مسؤول الشعبة)`;
         } else {
-            // شعبة الإدارة والحاسبة (وحدة الصادر)
-            if (isExternal) {
-                forwards.push({
-                    department: 'مكتب مدير القسم',
-                    directive: 'مرفوع لغرض التوقيع والمصادقة قبل الإصدار الرسمي',
-                    status: 'بانتظار توقيع مدير القسم',
-                    timestamp: new Date().toISOString()
-                });
-            } else {
-                forwards.push({
-                    department: newMail.to,
-                    directive: 'يرجى الاطلاع وبيان الرأي',
-                    status: 'قيد الإنجاز',
-                    timestamp: new Date().toISOString()
-                });
-            }
+            // مذكرة داخلية بين الشعب: صادر من الشعبة المعنية بصادر الشعبة المعنية وتتحول للشعبة المستلمة بعد توقيع مسؤول الشعبة
+            const signerName = profile?.name || user?.displayName || 'مسؤول الشعبة';
+            branchHeadSig = {
+                name: signerName,
+                role: profile?.position || `مسؤول ${departmentName}`,
+                department: departmentName,
+                timestamp: timestamp,
+                signatureType: 'branch_head'
+            };
+            isBranchSignedVal = true;
+            forwards.push({
+                department: newMail.to,
+                directive: `مذكرة داخلية صادرة وموقعة رسمياً من مسؤول شعبة (${departmentName}) للتفضل بالاطلاع واتخاذ اللازم أصولياً`,
+                status: 'وارد جديد',
+                timestamp: timestamp,
+                signature: branchHeadSig
+            });
+            stageVal = 'branch_memo_issued';
+            statusVal = `مذكرة داخلية صادرة من مسؤول شعبة (${departmentName}) ومحالة إلى (${newMail.to})`;
         }
 
         try {
             await addDoc(collection(db, 'admin_mail'), {
-                number: isCentralAdmin ? (newMail.number || 'قيد الإصدار') : 'قيد التوقيع والإصدار',
+                number: isCentralAdmin ? (newMail.number || 'قيد الإصدار') : (newMail.number || (isExternal ? 'قيد التوقيع والإصدار' : `صادر ${departmentName}/${Date.now().toString().slice(-4)}`)),
                 date: dateStr,
                 party: newMail.to,
                 subject: newMail.subject,
@@ -719,18 +805,20 @@ export default function BranchMailSystem({
                 preparedBy: profile?.name || user?.email || 'موظف',
                 preparedByUid: profile?.uid || user?.uid,
                 isExternal: isExternal,
-                requiresManagerSignature: isExternal || !isCentralAdmin,
-                stage: isCentralAdmin && !isExternal ? 'completed' : 'awaiting_manager_signature',
-                status: isCentralAdmin && !isExternal ? 'صادر داخلي' : 'بانتظار توقيع ومصادقة مدير القسم',
-                isDraft: !isCentralAdmin || isExternal,
-                isIssued: isCentralAdmin && !isExternal
+                requiresManagerSignature: isExternal,
+                branchHeadSignature: branchHeadSig,
+                isBranchSigned: isBranchSignedVal,
+                stage: stageVal,
+                status: statusVal,
+                isDraft: isExternal && !isCentralAdmin,
+                isIssued: !isExternal
             });
 
             try {
                 await logActivity(
                     profile || user,
-                    isCentralAdmin ? 'إنشاء كتاب صادر مباشر' : 'رفع مسودة كتاب صادر',
-                    `تم إنشاء كتاب صادر بموضوع: (${newMail.subject}) موجه إلى: (${newMail.to})`,
+                    isExternal ? 'رفع مسودة كتاب صادر' : 'إصدار مذكرة داخلية بين الشعب',
+                    `تم إنشاء صادر بموضوع: (${newMail.subject}) موجه إلى: (${newMail.to})`,
                     { department: departmentName }
                 );
             } catch {}
@@ -738,15 +826,159 @@ export default function BranchMailSystem({
             setShowCreateForm(false);
             setNewMail({ subject: '', number: '', to: '' });
             setAttachment(null);
-            if (!isCentralAdmin) {
+            if (isExternal) {
                 globalShowAlert('تم رفع مسودة الكتاب الصادر بنجاح وإحالتها لمكتب مدير القسم للتوقيع والمصادقة، وستتحول بعدها لوحدة الصادر بشعبة الإدارة لمنح الرقم والتاريخ الرسمي.', 'success');
+            } else if (isDirectorOffice) {
+                globalShowAlert('تم رفع المطالعة بتوقيع مسؤول الشعبة وإحالتها لمكتب مدير القسم بنجاح!', 'success');
             } else {
-                globalShowAlert('تم تسجيل الكتاب الصادر بنجاح!', 'success');
+                globalShowAlert(`تم إصدار المذكرة الداخلية بصادر شعبة (${departmentName}) وتحويلها فوراً لوارد (${newMail.to}) بنجاح!`, 'success');
             }
         } catch (err) {
             console.error(err);
             globalShowAlert('حدث خطأ أثناء إنشاء الكتاب');
         }
+    };
+
+    // حفظ وتوجيه الوثيقة الرسمية من نافذة محرر Word (الأتمتة الحكومية الإلكترونية)
+    const handleSaveOfficialDoc = async (docData: OfficialDocumentData) => {
+        const isCentralAdmin = departmentName === 'الإدارة والحاسبة';
+        const isDirectorOffice = departmentName === 'مكتب مدير القسم';
+        const timestamp = new Date().toISOString();
+        const dateStr = docData.outgoingDate || new Date().toISOString().split('T')[0];
+        const outNumber = docData.outgoingNumber || (
+            docData.docType === 'div_memo' ? `صادر ${departmentName}/${Date.now().toString().slice(-4)}` :
+            docData.docType === 'div_study' ? `مطالعة ${departmentName}/${Date.now().toString().slice(-4)}` :
+            isCentralAdmin ? `ص/${Date.now().toString().slice(-4)}` : 'قيد التوقيع والإصدار'
+        );
+
+        let stageVal = 'registered';
+        let statusVal = 'صادر جديد';
+        let forwards: any[] = [];
+        let branchHeadSignatureObj: any = null;
+        let managerSignatureObj: any = null;
+        let isBranchSignedVal = false;
+        let isManagerApprovedVal = false;
+
+        if (docData.docType === 'div_memo') {
+            // مذكرة داخلية بين الشعب: صادر من الشعبة المعنية بصادر الشعبة وتتحول للشعبة المستلمة بعد توقيع مسؤول الشعبة
+            const cleanTargetDept = docData.targetParty.replace(/^الى\s*\/\s*/, '').trim();
+            branchHeadSignatureObj = {
+                name: docData.signerName,
+                role: docData.signerTitle,
+                department: departmentName,
+                timestamp: timestamp,
+                signatureType: 'branch_head'
+            };
+            isBranchSignedVal = true;
+            stageVal = 'branch_memo_issued';
+            statusVal = `مذكرة داخلية صادرة من مسؤول شعبة (${departmentName}) ومحالة إلى (${cleanTargetDept})`;
+            
+            forwards.push({
+                department: cleanTargetDept,
+                directive: `مذكرة داخلية صادرة وموقعة رسمياً من مسؤول شعبة (${departmentName}) للتفضل بالاطلاع واتخاذ ما يلزم أصولياً`,
+                status: 'وارد جديد',
+                timestamp: timestamp,
+                signature: branchHeadSignatureObj
+            });
+        } else if (docData.docType === 'div_study') {
+            // مطالعة صادرة من الشعبة لمدير القسم: بتوقيع مسؤول الشعبة وتتحول لمكتب مدير القسم
+            branchHeadSignatureObj = {
+                name: docData.signerName,
+                role: docData.signerTitle,
+                department: departmentName,
+                timestamp: timestamp,
+                signatureType: 'branch_head'
+            };
+            isBranchSignedVal = true;
+            stageVal = 'awaiting_manager_signature';
+            statusVal = `مطالعة شعبة مرفوعة لمدير القسم (بتوقيع مسؤول شعبة ${departmentName})`;
+
+            forwards.push({
+                department: 'مكتب مدير القسم',
+                directive: `مطالعة رسمية مرفوعة من مسؤول شعبة (${departmentName}) للتفضل بالاطلاع وبيان الرأي / التوجيه`,
+                status: 'بانتظار توجيه وهامش مدير القسم',
+                timestamp: timestamp,
+                signature: branchHeadSignatureObj
+            });
+        } else if (['dept_memo', 'dept_study', 'dept_cable'].includes(docData.docType)) {
+            // الصادرات من القسم (مذكرة للهيئات، مطالعة للمدير العام، برقية):
+            const currentRole = profile?.role || user?.role || '';
+            const isDirector = isDirectorOffice || ['department_manager', 'director', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole);
+
+            if (isDirector) {
+                // المدير أنشأها ووقعها -> تحال لوحدة الصادر في الإدارة لمنح رقم وتاريخ الصادر وتصديره
+                managerSignatureObj = {
+                    name: docData.signerName,
+                    title: docData.signerTitle,
+                    timestamp: timestamp,
+                    notes: 'تمت المصادقة والتوقيع للتصدير حسب الأصول والضوابط'
+                };
+                isManagerApprovedVal = true;
+                stageVal = 'ready_for_outgoing_issuance';
+                statusVal = 'موقع من مدير القسم - محال لوحدة الصادر';
+
+                forwards.push({
+                    department: 'الإدارة والحاسبة',
+                    unit: 'وحدة الصادر',
+                    directive: `موقع ومصادق رسمياً من مدير القسم — يرجى منح رقم وتاريخ الصادر وتصديره رسمياً خارج القسم`,
+                    status: 'بانتظار رقم الصادر والتصدير',
+                    timestamp: timestamp,
+                    signature: managerSignatureObj
+                });
+            } else {
+                // شعبة أنشأت مسودة كتاب صادر خارج القسم -> ترفع لمدير القسم للتوقيع
+                stageVal = 'awaiting_manager_signature';
+                statusVal = 'مسودة كتاب صادر - بانتظار توقيع ومصادقة مدير القسم';
+
+                forwards.push({
+                    department: 'مكتب مدير القسم',
+                    directive: `مرفوع من شعبة (${departmentName}) لغرض التوقيع والمصادقة وإحالته لوحدة الصادر بشعبة الإدارة`,
+                    status: 'بانتظار توقيع مدير القسم',
+                    timestamp: timestamp
+                });
+            }
+        } else if (docData.docType === 'company_letter') {
+            stageVal = 'company_letter_issued';
+            statusVal = 'صادر رسمياً بتوقيع السيد المدير العام';
+        }
+
+        const docPayload: any = {
+            type: 'صادر',
+            docType: docData.docType,
+            number: outNumber,
+            date: dateStr,
+            party: docData.targetParty,
+            subject: docData.subject,
+            sourceDepartment: departmentName,
+            createdByEmployeeName: profile?.name || user?.displayName || docData.preparedBy,
+            createdByEmployeeDept: departmentName,
+            officialDocData: docData,
+            stage: stageVal,
+            status: statusVal,
+            isBranchSigned: isBranchSignedVal,
+            branchHeadSignature: branchHeadSignatureObj,
+            isApprovedByManager: isManagerApprovedVal,
+            managerSignature: managerSignatureObj,
+            isDraft: !isCentralAdmin && docData.docType !== 'div_memo',
+            forwardedTo: forwards,
+            timestamp: serverTimestamp()
+        };
+
+        await addDoc(collection(db, 'admin_mail'), docPayload);
+
+        try {
+            await logActivity(
+                profile || user,
+                `إنشاء ${docData.titleBadge} رسمية`,
+                `تم إنشاء ${docData.titleBadge} بعنوان: "${docData.subject}" موجهة إلى: "${docData.targetParty}"`,
+                { department: departmentName, docType: docData.docType }
+            );
+        } catch {}
+
+        soundEffects.playSuccessChime();
+        setShowOfficialDocModal(false);
+        setEditingOfficialDoc(null);
+        globalShowAlert(`تم اعتماد وحفظ ${docData.titleBadge} وتوجيهها إلكترونياً بنجاح!`, 'success');
     };
 
     const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -847,17 +1079,29 @@ export default function BranchMailSystem({
         e.preventDefault();
         if (!incomingMailData.subject || !incomingMailData.party) return;
         
-        const dateStr = incomingMailData.date || new Date().toISOString().split('T')[0];
+        const now = new Date();
+        const origDate = incomingMailData.date || now.toISOString().split('T')[0];
+        const origNumber = incomingMailData.number?.trim() || 'بلا';
+        const incDate = incomingMailData.incomingDate || now.toISOString().split('T')[0];
+        const incTime = incomingMailData.incomingTime || now.toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' });
+        const incNumber = incomingMailData.incomingNumber?.trim() || getNextIncomingNumber();
 
         try {
             if (incomingMailData.party) {
                 registerKnownParty(incomingMailData.party);
             }
             await addDoc(collection(db, 'admin_mail'), {
-                number: incomingMailData.number || 'بلا',
-                date: dateStr,
+                // ── بيانات تسجيل الوارد لقسم التنسيق والمتابعة المركزي ──
+                incomingNumber: incNumber,
+                incomingDate: incDate,
+                incomingTime: incTime,
+
+                // ── بيانات الكتاب الوارد الأصلي القادم ──
+                number: origNumber,
+                date: origDate,
                 party: incomingMailData.party,
                 subject: incomingMailData.subject,
+
                 type: 'وارد',
                 stage: 'awaiting_director_margin',
                 status: 'بانتظار تهميش الإدارة العليا',
@@ -872,16 +1116,24 @@ export default function BranchMailSystem({
                     }
                 ],
                 sourceDepartment: departmentName,
-                isExternal: true, // Incoming mail is inherently external to the central system's flow usually
-                requiresManagerSignature: true // The manager must direct it
+                isExternal: true,
+                requiresManagerSignature: true,
+                incomingStamp: {
+                    incomingNumber: incNumber,
+                    incomingDate: incDate,
+                    incomingTime: incTime,
+                    registeredBy: profile?.name || user?.email || 'موظف وحدة الوارد',
+                    department: 'قسم التنسيق والمتابعة المركزي',
+                    unit: 'شعبة الإدارة والحاسبة / وحدة الوارد'
+                }
             });
             setShowIncomingMailForm(false);
-            setIncomingMailData({ subject: '', number: '', date: '', party: '' });
+            setIncomingMailData({ incomingNumber: '', incomingDate: '', incomingTime: '', subject: '', number: '', date: '', party: '' });
             setAttachment(null);
-            globalShowAlert('تم إضافة البريد الوارد بنجاح!');
+            globalShowAlert(`تم تسجيل البريد الوارد بنجاح ومنحه رقم الوارد (${incNumber})!`, 'success');
         } catch (err) {
             console.error(err);
-            globalShowAlert('حدث خطأ أثناء إضافة البريد الوارد');
+            globalShowAlert('حدث خطأ أثناء إضافة البريد الوارد', 'error');
         }
     };
 
@@ -1004,14 +1256,40 @@ export default function BranchMailSystem({
                         </span>
                     )}
                     {allowAddIncoming && mode === 'incoming' && (['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(profile?.role || user?.role) || hasPerm(profile?.permissions, DEPT_INCOMING_PERMISSION_MAP[departmentName])) && (
-                        <button onClick={() => setShowIncomingMailForm(true)} className="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-indigo-500/30">
+                        <button onClick={handleOpenIncomingForm} className="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-indigo-500/30">
                             <Plus className="w-4 h-4"/> إضافة بريد وارد
                         </button>
                     )}
-                    {mode === 'outgoing' && (
-                        <button onClick={() => setShowCreateForm(true)} className="px-5 py-2.5 bg-sky-600 hover:bg-sky-500 text-white font-black rounded-xl shadow-lg shadow-sky-500/30 transition-all flex items-center gap-2">
-                            <Plus className="w-5 h-5"/> {isCentralOutgoingUnit ? 'إنشاء كتاب صادر مباشر' : 'رفع مسودة كتاب صادر'}
+                    {mode === 'incoming' && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setEditingOfficialDoc(null);
+                                setShowOfficialDocModal(true);
+                            }}
+                            className="px-4 py-2 bg-gradient-to-r from-blue-700 to-indigo-700 hover:from-blue-600 hover:to-indigo-600 text-white font-black text-xs sm:text-sm rounded-xl shadow-md shadow-blue-500/20 transition-all flex items-center gap-1.5 cursor-pointer"
+                        >
+                            <FileText className="w-4 h-4 text-cyan-300" />
+                            <span>مذكرة رسمية (Word)</span>
                         </button>
+                    )}
+                    {mode === 'outgoing' && (
+                        <div className="flex flex-wrap items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setEditingOfficialDoc(null);
+                                    setShowOfficialDocModal(true);
+                                }}
+                                className="px-5 py-2.5 bg-gradient-to-r from-blue-700 via-indigo-700 to-slate-900 hover:from-blue-600 hover:to-indigo-600 text-white font-black text-xs sm:text-sm rounded-xl shadow-lg shadow-blue-600/30 transition-all flex items-center gap-2 cursor-pointer border border-cyan-400/30"
+                            >
+                                <FileText className="w-4 h-4 text-cyan-300" />
+                                <span>إنشاء كتاب / مذكرة رسمية (Word)</span>
+                            </button>
+                            <button onClick={() => setShowCreateForm(true)} className="px-4 py-2.5 bg-sky-600 hover:bg-sky-500 text-white font-black text-xs sm:text-sm rounded-xl shadow-lg shadow-sky-500/30 transition-all flex items-center gap-2 cursor-pointer">
+                                <Plus className="w-4 h-4"/> {isCentralOutgoingUnit ? 'إنشاء صادر سريع' : 'رفع مسودة صادر'}
+                            </button>
+                        </div>
                     )}
                 </div>
             </div>
@@ -1096,8 +1374,8 @@ export default function BranchMailSystem({
                 <table className="w-full text-right text-sm">
                     <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-indigo-700 dark:text-indigo-400">
                         <tr>
-                            <th className="p-4 font-black">رقم الكتاب</th>
-                            <th className="p-4 font-black">التاريخ</th>
+                            <th className="p-4 font-black">{mode === 'incoming' ? 'رقم وتاريخ الوارد' : 'رقم وتاريخ الصادر'}</th>
+                            {mode === 'incoming' && <th className="p-4 font-black">الكتاب الأصلي</th>}
                             {isCentralOutgoingUnit && <th className="p-4 font-black">الشعبة المصدر</th>}
                             <th className="p-4 font-black">{mode === 'incoming' ? 'الجهة الوارد منها' : 'الجهة المرسل إليها'}</th>
                             <th className="p-4 font-black">الموضوع</th>
@@ -1107,7 +1385,7 @@ export default function BranchMailSystem({
                     </thead>
                     <tbody className="text-slate-600 dark:text-slate-200 font-bold divide-y divide-slate-200 dark:divide-slate-700/50">
                         {displayedList.length === 0 ? (
-                            <tr><td colSpan={isCentralOutgoingUnit ? 7 : 6} className="p-8 text-center text-slate-500 dark:text-slate-400 font-bold">لا يوجد بريد {mode === 'incoming' ? 'وارد' : 'صادر'} مطابق.</td></tr>
+                            <tr><td colSpan={mode === 'incoming' ? 6 : (isCentralOutgoingUnit ? 6 : 5)} className="p-8 text-center text-slate-500 dark:text-slate-400 font-bold">لا يوجد بريد {mode === 'incoming' ? 'وارد' : 'صادر'} مطابق.</td></tr>
                         ) : displayedList.map(m => {
                             let statusText = 'قيد الإنجاز';
                             let isCompleted = false;
@@ -1169,14 +1447,40 @@ export default function BranchMailSystem({
                             
                             return (
                                 <tr key={m.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors">
-                                    <td className="p-4 font-mono font-bold">
-                                        {m.isIssued ? (
-                                            <span className="text-emerald-600 dark:text-emerald-400">{m.number}</span>
-                                        ) : (
-                                            <span className="text-amber-500 text-xs">{m.number || 'قيد التوقيع والإصدار'}</span>
-                                        )}
-                                    </td>
-                                    <td className="p-4 text-slate-500 dark:text-slate-400">{m.date}</td>
+                                    {mode === 'incoming' ? (
+                                        <>
+                                            <td className="p-4">
+                                                <div className="font-mono font-black text-indigo-600 dark:text-indigo-400 text-sm">
+                                                    {m.incomingNumber || m.incomingStamp?.incomingNumber || m.number}
+                                                </div>
+                                                <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-1 font-normal">
+                                                    <span>{m.incomingDate || m.incomingStamp?.incomingDate || m.date}</span>
+                                                    {(m.incomingTime || m.incomingStamp?.incomingTime) && (
+                                                        <span className="text-slate-400 text-[10px]">({m.incomingTime || m.incomingStamp?.incomingTime})</span>
+                                                    )}
+                                                </div>
+                                            </td>
+                                            <td className="p-4">
+                                                <div className="font-mono font-bold text-slate-800 dark:text-slate-200 text-xs">
+                                                    كتاب: {m.number}
+                                                </div>
+                                                <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-normal">
+                                                    بتاريخ: {m.date}
+                                                </div>
+                                            </td>
+                                        </>
+                                    ) : (
+                                        <td className="p-4">
+                                            <div className="font-mono font-bold">
+                                                {m.isIssued ? (
+                                                    <span className="text-emerald-600 dark:text-emerald-400">{m.number}</span>
+                                                ) : (
+                                                    <span className="text-amber-500 text-xs">{m.number || 'قيد التوقيع والإصدار'}</span>
+                                                )}
+                                            </div>
+                                            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-normal">{m.date}</div>
+                                        </td>
+                                    )}
                                     {isCentralOutgoingUnit && (
                                         <td className="p-4">
                                             <span className="px-2 py-0.5 rounded-lg text-xs font-black bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
@@ -1353,26 +1657,139 @@ export default function BranchMailSystem({
                             </div>
                             
                             <div className="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-6">
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div className="bg-white/60 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700">
-                                        <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mb-1">الموضوع</p>
-                                        <p className="font-black text-slate-800 dark:text-white">{viewMail.subject}</p>
+                                <div className="space-y-4">
+                                    {(mode === 'incoming' || viewMail.type === 'وارد') && (
+                                        <div className="p-4 rounded-2xl bg-gradient-to-r from-indigo-500/10 via-purple-500/10 to-indigo-500/10 border-2 border-indigo-500/30 dark:border-indigo-500/40 shadow-sm space-y-3">
+                                            <div className="flex items-center justify-between">
+                                                <span className="text-xs font-black text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
+                                                    <Stamp className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                                                    قيد الوارد الرسمي (قسم التنسيق والمتابعة المركزي)
+                                                </span>
+                                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-600 text-white font-mono">
+                                                    وحدة الوارد
+                                                </span>
+                                            </div>
+                                            <div className="grid grid-cols-3 gap-3">
+                                                <div className="bg-white/80 dark:bg-slate-800/80 p-3 rounded-xl border border-indigo-200 dark:border-indigo-900/50">
+                                                    <div className="text-[10px] text-slate-500 dark:text-slate-400 font-bold">رقم الوارد</div>
+                                                    <div className="text-lg font-black font-mono text-indigo-700 dark:text-indigo-300 mt-0.5">
+                                                        {viewMail.incomingNumber || viewMail.incomingStamp?.incomingNumber || viewMail.number}
+                                                    </div>
+                                                </div>
+                                                <div className="bg-white/80 dark:bg-slate-800/80 p-3 rounded-xl border border-indigo-200 dark:border-indigo-900/50">
+                                                    <div className="text-[10px] text-slate-500 dark:text-slate-400 font-bold">تاريخ تسجيل الوارد</div>
+                                                    <div className="text-sm font-bold font-mono text-slate-800 dark:text-white mt-1">
+                                                        {viewMail.incomingDate || viewMail.incomingStamp?.incomingDate || viewMail.date}
+                                                    </div>
+                                                </div>
+                                                <div className="bg-white/80 dark:bg-slate-800/80 p-3 rounded-xl border border-indigo-200 dark:border-indigo-900/50">
+                                                    <div className="text-[10px] text-slate-500 dark:text-slate-400 font-bold">وقت التسجيل</div>
+                                                    <div className="text-sm font-bold font-mono text-slate-800 dark:text-white mt-1">
+                                                        {viewMail.incomingTime || viewMail.incomingStamp?.incomingTime || '-'}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    <div className="grid grid-cols-2 gap-4">
+                                        <div className="bg-white/60 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700">
+                                            <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mb-1">الموضوع</p>
+                                            <p className="font-black text-slate-800 dark:text-white">{viewMail.subject}</p>
+                                        </div>
+                                        <div className="bg-white/60 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700">
+                                            <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mb-1">{mode === 'incoming' ? 'الجهة الواردة منها' : 'الجهة المرسل إليها'}</p>
+                                            <p className="font-black text-slate-800 dark:text-white">
+                                                {mode === 'incoming' ? (viewMail.party || '-') : 
+                                                    (viewMail.isExternal ? 'خارج القسم' : (safeArray(viewMail.forwardedTo).find(f => f.department !== 'الإدارة والحاسبة' || viewMail.forwardedTo.length === 1)?.department || '-'))}
+                                            </p>
+                                        </div>
+                                        <div className="bg-white/60 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700">
+                                            <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mb-1">{mode === 'incoming' ? 'رقم وتاريخ الكتاب الأصلي' : 'رقم وتاريخ الكتاب'}</p>
+                                            <p className="font-black text-slate-800 dark:text-white font-mono">{viewMail.number} | {viewMail.date}</p>
+                                        </div>
+                                        <div className="bg-white/60 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700">
+                                            <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mb-1">نوع البريد</p>
+                                            <span className={`px-3 py-1 rounded-lg text-xs font-black border ${viewMail.type === 'صادر' ? 'bg-sky-500/10 text-sky-500 border-sky-500/20' : 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'}`}>{viewMail.type}</span>
+                                        </div>
                                     </div>
-                                    <div className="bg-white/60 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700">
-                                        <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mb-1">{mode === 'incoming' ? 'الجهة الواردة منها' : 'الجهة المرسل إليها'}</p>
-                                        <p className="font-black text-slate-800 dark:text-white">
-                                            {mode === 'incoming' ? (viewMail.party || '-') : 
-                                                (viewMail.isExternal ? 'خارج القسم' : (safeArray(viewMail.forwardedTo).find(f => f.department !== 'الإدارة والحاسبة' || viewMail.forwardedTo.length === 1)?.department || '-'))}
-                                        </p>
-                                    </div>
-                                    <div className="bg-white/60 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700">
-                                        <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mb-1">رقم وتاريخ الكتاب</p>
-                                        <p className="font-black text-slate-800 dark:text-white font-mono">{viewMail.number} | {viewMail.date}</p>
-                                    </div>
-                                    <div className="bg-white/60 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700">
-                                        <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mb-1">نوع البريد</p>
-                                        <span className={`px-3 py-1 rounded-lg text-xs font-black border ${viewMail.type === 'صادر' ? 'bg-sky-500/10 text-sky-500 border-sky-500/20' : 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'}`}>{viewMail.type}</span>
-                                    </div>
+
+                                    {/* ── بطاقة الوثيقة الرسمية المعتمدة (Word Template Card & Actions) ── */}
+                                    {viewMail.officialDocData ? (
+                                        <div className="bg-gradient-to-r from-blue-900/30 via-indigo-900/20 to-slate-900/40 p-4 rounded-2xl border-2 border-blue-500/30 dark:border-blue-500/40 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-md">
+                                            <div className="flex items-center gap-3">
+                                                <div className="w-12 h-12 rounded-xl bg-blue-500/20 border border-blue-500/40 flex items-center justify-center text-cyan-300">
+                                                    <FileText className="w-6 h-6" />
+                                                </div>
+                                                <div>
+                                                    <div className="flex items-center gap-2">
+                                                        <span className="text-xs font-black text-cyan-400">وثيقة رسمية معتمدة ({viewMail.officialDocData.titleBadge || 'Word'})</span>
+                                                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 font-mono">IMS/04/F2</span>
+                                                    </div>
+                                                    <p className="text-sm font-bold text-slate-800 dark:text-white mt-0.5">
+                                                        الموقع: <span className="font-black">{viewMail.officialDocData.signerName}</span> ({viewMail.officialDocData.signerTitle})
+                                                    </p>
+                                                </div>
+                                            </div>
+                                            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setEditingOfficialDoc(viewMail.officialDocData)}
+                                                    className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-sm"
+                                                >
+                                                    <Eye className="w-4 h-4 text-cyan-400" />
+                                                    <span>معاينة وتعديل</span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => exportOfficialDocx(viewMail.officialDocData)}
+                                                    className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-md shadow-blue-600/30"
+                                                >
+                                                    <Download className="w-4 h-4" />
+                                                    <span>تحميل Word (.docx)</span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => printOfficialDocumentDirect(viewMail.officialDocData)}
+                                                    className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-sm"
+                                                >
+                                                    <Printer className="w-4 h-4" />
+                                                    <span>طباعة A4</span>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <div className="p-3 bg-slate-100 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row items-center justify-between gap-2">
+                                            <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                                                تحويل هذا البريد إلى وثيقة رسمية معتمدة بصيغة Word (كود IMS/04/F2)
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    const isDiv = departmentName !== 'مكتب مدير القسم' && departmentName !== 'الإدارة والحاسبة';
+                                                    const dType: OfficialDocType = isDiv ? 'div_memo' : 'dept_memo';
+                                                    const template = { ...OFFICIAL_TEMPLATES[dType] };
+                                                    const signer = getSignerForDepartment(departmentName, dType);
+                                                    setEditingOfficialDoc({
+                                                        ...template,
+                                                        sourceDepartment: departmentName,
+                                                        targetParty: viewMail.party || template.targetParty,
+                                                        subject: viewMail.subject || template.subject,
+                                                        outgoingNumber: viewMail.number || '',
+                                                        outgoingDate: viewMail.date || new Date().toISOString().split('T')[0],
+                                                        bodyText: viewMail.notes || template.bodyText,
+                                                        signerName: signer.name,
+                                                        signerTitle: signer.title,
+                                                        signerRoleType: signer.roleType
+                                                    });
+                                                }}
+                                                className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-sm whitespace-nowrap"
+                                            >
+                                                <FileText className="w-3.5 h-3.5" />
+                                                <span>فتح في محرر Word الرسمي</span>
+                                            </button>
+                                        </div>
+                                    )}
                                 </div>
 
                                 {mode === 'incoming' && (() => {
@@ -1736,11 +2153,34 @@ export default function BranchMailSystem({
 
                                 {viewMail.attachment && (
                                     <div className="space-y-2">
-                                        <h4 className="text-sm font-black text-slate-800 dark:text-white">مرفق الكتاب الرسمي:</h4>
+                                        <div className="flex items-center justify-between">
+                                            <h4 className="text-sm font-black text-slate-800 dark:text-white flex items-center gap-2">
+                                                <FileText className="w-4 h-4 text-indigo-500" />
+                                                <span>مرفق الكتاب الرسمي:</span>
+                                            </h4>
+                                            {(mode === 'incoming' || viewMail.type === 'وارد') && (
+                                                <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 px-2 py-0.5 rounded-lg flex items-center gap-1">
+                                                    <Stamp className="w-3 h-3" />
+                                                    <span>مطبوع عليه ختم الوارد الرسمي</span>
+                                                </span>
+                                            )}
+                                        </div>
                                         <DocumentZoomViewer 
                                             src={viewMail.attachment} 
                                             alt={`مرفق كتاب ${viewMail.number || ''}`}
                                             filename={`كتاب_${viewMail.number || 'رسمي'}`}
+                                            stamp={mode === 'incoming' || viewMail.type === 'وارد' ? {
+                                                type: 'incoming',
+                                                number: String(viewMail.incomingNumber || viewMail.incomingStamp?.incomingNumber || viewMail.number || ''),
+                                                date: String(viewMail.incomingDate || viewMail.incomingStamp?.incomingDate || viewMail.date || ''),
+                                                time: viewMail.incomingTime || viewMail.incomingStamp?.incomingTime || '',
+                                                party: viewMail.party
+                                            } : (viewMail.isIssued ? {
+                                                type: 'outgoing',
+                                                number: String(viewMail.number || ''),
+                                                date: String(viewMail.date || ''),
+                                                party: viewMail.party
+                                            } : undefined)}
                                         />
                                     </div>
                                 )}
@@ -1751,9 +2191,21 @@ export default function BranchMailSystem({
 
                 {showIncomingMailForm && (
                     <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95 font-sans" dir="rtl">
-                        <div className="bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-xl overflow-hidden border border-slate-300/60 dark:border-slate-700">
-                            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40">
-                                <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2"><Mail className="w-5 h-5 text-indigo-400"/> إدخال بريد وارد جديد</h3>
+                        <div className="bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_20px_50px_rgb(0,0,0,0.5)] w-full max-w-2xl overflow-hidden border border-slate-300/60 dark:border-slate-700 flex flex-col max-h-[92vh]">
+                            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40 shrink-0">
+                                <div className="flex items-center gap-2.5">
+                                    <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-purple-600 flex items-center justify-center text-white shadow-md shadow-indigo-600/30">
+                                        <Mail className="w-5 h-5"/>
+                                    </div>
+                                    <div>
+                                        <h3 className="text-lg font-black text-slate-800 dark:text-white flex items-center gap-2">
+                                            تسجيل بريد وارد جديد
+                                        </h3>
+                                        <div className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
+                                            قسم التنسيق والمتابعة المركزي • وحدة الوارد
+                                        </div>
+                                    </div>
+                                </div>
                                 <div className="flex items-center gap-2">
                                     <button 
                                         type="button" 
@@ -1768,56 +2220,140 @@ export default function BranchMailSystem({
                                 </div>
                             </div>
                             
-                            <form onSubmit={handleAddIncomingMail} className="p-6 space-y-4">
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div>
-                                        <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5">رقم الكتاب</label>
-                                        <input type="text" value={incomingMailData.number} onChange={e => setIncomingMailData({...incomingMailData, number: e.target.value})} className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" placeholder="مثال: 1234/5" />
-                                    </div>
-                                    <div>
-                                        <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5">تاريخ الكتاب</label>
-                                        <input type="date" value={incomingMailData.date} onChange={e => setIncomingMailData({...incomingMailData, date: e.target.value})} className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" />
-                                    </div>
-                                </div>
-                                
-                                <div>
-                                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5">الجهة الوارد منها *</label>
-                                    <PartyAutocompleteInput
-                                        id="branch-incoming-party"
-                                        required
-                                        value={incomingMailData.party}
-                                        onChange={(val) => setIncomingMailData({...incomingMailData, party: val})}
-                                        placeholder="مثال: وزارة النفط / الدائرة الإدارية"
-                                    />
-                                </div>
-                                
-                                <div>
-                                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5">الموضوع *</label>
-                                    <input required type="text" value={incomingMailData.subject} onChange={e => setIncomingMailData({...incomingMailData, subject: e.target.value})} className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" placeholder="مثال: تعليمات الدوام الرسمي..." />
-                                </div>
-
-                                <div className="mt-4">
-                                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">المرفقات (السكنر)</label>
-                                    <div className="flex gap-3">
-                                        <button type="button" onClick={handleScanner} className="flex-1 h-12 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:hover:bg-indigo-900/50 dark:text-indigo-300 rounded-xl font-black text-sm flex justify-center items-center gap-2 border border-indigo-200 dark:border-indigo-800 transition-colors">
-                                            <Printer className="w-5 h-5"/> سحب من السكنر
-                                        </button>
-                                        <input type="file" ref={fileInputRef} onChange={handleFileUpload} accept="image/*,.pdf" className="hidden" />
-                                        <button type="button" onClick={() => fileInputRef.current?.click()} className="flex-1 h-12 bg-slate-50 hover:bg-slate-100 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 rounded-xl font-black text-sm flex justify-center items-center gap-2 border border-slate-200 dark:border-slate-700 transition-colors">
-                                            إرفاق ملف يدوياً
-                                        </button>
-                                    </div>
-                                    {attachment && (
-                                        <div className="mt-3 text-center">
-                                            <span className="text-emerald-500 font-bold flex justify-center items-center gap-2"><CheckCircle className="w-5 h-5"/> تم إرفاق المستند بنجاح</span>
+                            <form onSubmit={handleAddIncomingMail} className="p-6 space-y-5 overflow-y-auto custom-scrollbar flex-1">
+                                {/* ── القسم الأول: بيانات قيد وارد قسم التنسيق والمتابعة المركزي ── */}
+                                <div className="p-4 rounded-2xl bg-gradient-to-br from-indigo-500/10 via-purple-500/5 to-indigo-500/10 border-2 border-indigo-500/30 dark:border-indigo-500/40 space-y-3">
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex items-center gap-2">
+                                            <Stamp className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                                            <span className="text-xs font-black text-indigo-800 dark:text-indigo-300">
+                                                قيد وتسجيل الوارد المركزي (وحدة الوارد)
+                                            </span>
                                         </div>
-                                    )}
+                                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-600 text-white">
+                                            سيتم طباعة الختم تلقائياً على الكتاب
+                                        </span>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                        <div>
+                                            <div className="flex items-center justify-between mb-1">
+                                                <label className="text-xs font-black text-slate-700 dark:text-slate-300">رقم الوارد *</label>
+                                                <span className="text-[9px] font-bold text-indigo-600 dark:text-indigo-400 font-mono">تسلسلي رسمي</span>
+                                            </div>
+                                            <input 
+                                                required
+                                                type="text" 
+                                                value={incomingMailData.incomingNumber} 
+                                                onChange={e => setIncomingMailData({...incomingMailData, incomingNumber: e.target.value})} 
+                                                className="w-full h-11 rounded-xl border-2 border-indigo-400 dark:border-indigo-600 bg-white dark:bg-slate-800 px-3 text-base font-black font-mono text-indigo-700 dark:text-indigo-300 focus:outline-none focus:border-indigo-500 shadow-sm" 
+                                                placeholder="رقم الوارد..."
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">تاريخ تسجيل الوارد *</label>
+                                            <input 
+                                                required
+                                                type="date" 
+                                                value={incomingMailData.incomingDate} 
+                                                onChange={e => setIncomingMailData({...incomingMailData, incomingDate: e.target.value})} 
+                                                className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 font-mono" 
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">وقت التسجيل</label>
+                                            <input 
+                                                type="text" 
+                                                value={incomingMailData.incomingTime} 
+                                                onChange={e => setIncomingMailData({...incomingMailData, incomingTime: e.target.value})} 
+                                                className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 font-mono" 
+                                                placeholder="مثال: 10:30 ص"
+                                            />
+                                        </div>
+                                    </div>
                                 </div>
 
-                                <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700 mt-6">
-                                    <button type="button" onClick={() => setShowIncomingMailForm(false)} className="px-5 py-2.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl font-bold transition-colors">إلغاء</button>
-                                    <button type="submit" className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-black rounded-xl shadow-lg shadow-indigo-500/30 transition-all flex items-center gap-2">
-                                        <Mail className="w-4 h-4"/> حفظ في البريد الوارد
+                                {/* ── القسم الثاني: بيانات الكتاب الوارد الأصلي القادم ── */}
+                                <div className="space-y-4 pt-1">
+                                    <div className="flex items-center gap-2 pb-1 border-b border-slate-200 dark:border-slate-700/60">
+                                        <FileText className="w-4 h-4 text-slate-500" />
+                                        <h4 className="text-xs font-black text-slate-700 dark:text-slate-300">بيانات الكتاب الأصلي القادم</h4>
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1.5">
+                                            الجهة الوارد منها الكتاب *
+                                        </label>
+                                        <PartyAutocompleteInput
+                                            id="branch-incoming-party"
+                                            required
+                                            value={incomingMailData.party}
+                                            onChange={(val) => setIncomingMailData({...incomingMailData, party: val})}
+                                            placeholder="اختر أو ابحث عن الجهة الوارد منها (فروع الشركة، هيآت، وزارات...)"
+                                        />
+                                    </div>
+
+                                    <div className="grid grid-cols-2 gap-4">
+                                        <div>
+                                            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">رقم الكتاب الأصلي *</label>
+                                            <input 
+                                                required
+                                                type="text" 
+                                                value={incomingMailData.number} 
+                                                onChange={e => setIncomingMailData({...incomingMailData, number: e.target.value})} 
+                                                className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 font-mono" 
+                                                placeholder="مثال: 2699 / 1062" 
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">تاريخ الكتاب الأصلي *</label>
+                                            <input 
+                                                required
+                                                type="date" 
+                                                value={incomingMailData.date} 
+                                                onChange={e => setIncomingMailData({...incomingMailData, date: e.target.value})} 
+                                                className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 font-mono" 
+                                            />
+                                        </div>
+                                    </div>
+                                    
+                                    <div>
+                                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">موضوع الكتاب *</label>
+                                        <input 
+                                            required 
+                                            type="text" 
+                                            value={incomingMailData.subject} 
+                                            onChange={e => setIncomingMailData({...incomingMailData, subject: e.target.value})} 
+                                            className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" 
+                                            placeholder="مثال: تزويدنا بالموقف اليومي لحركة الحوضيات..." 
+                                        />
+                                    </div>
+
+                                    <div className="mt-3">
+                                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">المرفقات (السكنر / صورة الكتاب)</label>
+                                        <div className="flex gap-3">
+                                            <button type="button" onClick={handleScanner} className="flex-1 h-11 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:hover:bg-indigo-900/50 dark:text-indigo-300 rounded-xl font-black text-xs flex justify-center items-center gap-2 border border-indigo-200 dark:border-indigo-800 transition-colors">
+                                                <Printer className="w-4 h-4"/> سحب من السكنر
+                                            </button>
+                                            <input type="file" ref={fileInputRef} onChange={handleFileUpload} accept="image/*,.pdf" className="hidden" />
+                                            <button type="button" onClick={() => fileInputRef.current?.click()} className="flex-1 h-11 bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 rounded-xl font-black text-xs flex justify-center items-center gap-2 border border-slate-200 dark:border-slate-700 transition-colors">
+                                                إرفاق ملف يدوياً
+                                            </button>
+                                        </div>
+                                        {attachment && (
+                                            <div className="mt-3 p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-center">
+                                                <span className="text-emerald-600 dark:text-emerald-400 text-xs font-bold flex justify-center items-center gap-2">
+                                                    <CheckCircle className="w-4 h-4"/> تم إرفاق المستند بنجاح (جاهز للختم الإلكتروني)
+                                                </span>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+
+                                <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700 mt-4 shrink-0">
+                                    <button type="button" onClick={() => setShowIncomingMailForm(false)} className="px-5 py-2.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl font-bold transition-colors text-sm">إلغاء</button>
+                                    <button type="submit" className="px-6 py-2.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-black rounded-xl shadow-lg shadow-indigo-600/30 transition-all flex items-center gap-2 text-sm">
+                                        <Stamp className="w-4 h-4"/> تسجيل واعتماد الوارد الرسمي
                                     </button>
                                 </div>
                             </form>
@@ -2059,6 +2595,20 @@ export default function BranchMailSystem({
                     </div>
                 </div>
             )}
+
+            {/* مودال المحرر والمخاطبات الرسمية المعتمدة بنموذج Word كود IMS/04/F2 */}
+            <OfficialDocumentModal
+                isOpen={showOfficialDocModal || !!editingOfficialDoc}
+                onClose={() => {
+                    setShowOfficialDocModal(false);
+                    setEditingOfficialDoc(null);
+                }}
+                defaultDepartment={departmentName}
+                initialDocType={departmentName === 'مكتب مدير القسم' || departmentName === 'الإدارة والحاسبة' ? 'dept_memo' : 'div_memo'}
+                initialData={editingOfficialDoc}
+                onSaveToSystem={handleSaveOfficialDoc}
+                theme="dark"
+            />
         </div>
     );
 }
