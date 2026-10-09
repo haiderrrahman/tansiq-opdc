@@ -1,5 +1,6 @@
 import { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, AlignmentType, WidthType, BorderStyle, HeadingLevel, Header, Footer } from 'docx';
 import { saveAs } from 'file-saver';
+import JSZip from 'jszip';
 import { DIVISION_HEADS, normalizeDepartmentName } from './departments';
 
 export type OfficialDocType = 
@@ -89,196 +90,312 @@ export function getSignerForDepartment(deptName: string, docType: OfficialDocTyp
 }
 
 /**
- * قوالب رسمية جاهزة مطابقة 100% للملفات المعتمدة
+ * قوالب رسمية جاهزة فارغة ونظيفة مطابقة 100% لملف Word المعتمد (مذكرة داخلية فارغة.docx)
+ * تتيح للمستخدم / الموظف / المدير ملء الموضوع والجهة والمتن بكل حرية
  */
 export const OFFICIAL_TEMPLATES: Record<OfficialDocType, OfficialDocumentData> = {
-  // 1. مذكرة صادرة من القسم للهيئات والأقسام
+  // 1. مذكرة صادرة من القسم للهيئات والأقسام (بتوقيع مدير القسم)
   dept_memo: {
     docType: 'dept_memo',
     titleBadge: 'مذكرة',
     sourceDepartment: 'قسم التنسيق والمتابعة المركزي',
-    targetParty: 'الى / هيأة التجهيز',
-    subject: 'م/ آلية عمل الصهاريج (خارج عداد) لمحطات الوقود',
-    openingGreeting: 'بناءً على توجيهات السيد المدير العام، وعطفاً على المطالعة المرفوعة من قبلنا بالعدد (...) بشأن حركة الصهاريج (خارج عداد)، نود أن نُبين استمرار حالة الهدر الكبير في الوقت والجهد والأموال.',
-    bodyText: 'المشكلة الحالية ومسبباتها: يعود هذا الهدر إلى السياق المُتبع حالياً، والذي يُلزم الصهاريج المحملة بالمنتوج والقادمة من مستودعات خارج المحافظة، بتجاوز المحطة الأهلية (التي تمثل الوجهة النهائية للتفريغ) والتوجه إلى المستودع المعني داخل المحافظة لغرض (التسجيل واستبدال المستندات الورقية) فقط، ومن ثم العودة أدراجها إلى المحطة ذاتها لتفريغ المنتوج، وينتج عن هذا المسار إجبار الصهاريج على قطع مسافات إضافية ضائعة تتراوح بين (80 إلى 160 كيلومتراً)، مما يتسبب في ضياع الإنتاجية، وتحمل زيادة غير مبررة في أجور وتكاليف النقل.\n\nالتوجيهات والآلية المُعدلة لمعالجة الهدر: ولغرض معالجة هذه المشكلة جذرياً وتسهيل سير العمل، وجّه السيد المدير العام باعتماد (التوجه المباشر) وتعديل مسار الحركة؛ بحيث يكون مسار حركة الصهاريج من مستودع التحميل (خارج المحافظة) مباشرةً إلى المحطة المعنية بالتفريغ، وإلغاء شرط مرور الصهريج بالمستودع الداخلي للمحافظة، وذلك بهدف التخلص الفوري من الهدر المالي وضياع الإنتاجية.',
-    closing: 'للتفضل بالاطلاع، كلٌ حسب اختصاصه، لغرض التنسيق وإبداء الرأي، والمضي باتخاذ الإجراءات اللازمة لتبسيط العمل وإلغاء هذا الروتين... مع وافر الاحترام.',
+    targetParty: '',
+    subject: '',
+    openingGreeting: '',
+    bodyText: '',
+    actionRequired: '',
+    closing: 'للتفضل بالاطلاع ... مع وافر الاحترام.',
     signerName: 'علي صباح حسن',
     signerTitle: 'مدير قسم التنسيق والمتابعة المركزي',
     signerRoleType: 'director',
     attachments: 'لا يوجد',
-    distributionList: [
-      { target: 'مكتب السيد المدير العام المحترم', purpose: 'إشارة الى المداولة مع السيد المدير العام للتفضل بالاطلاع... مع وافر الاحترام.' },
-      { target: 'مكتب السيد المعاون الأستاذ فلاح حسن الزاملي', purpose: 'للتفضل بالاطلاع... مع وافر الاحترام.' },
-      { target: 'الهيأة المالية', purpose: 'لنفس الغرض أعلاه... مع وافر الاحترام.' },
-      { target: 'قسم المطابقة المركزي', purpose: 'لنفس الغرض أعلاه... مع وافر الاحترام.' },
-      { target: 'قسم الرقابة والتدقيق الداخلي', purpose: 'لنفس الغرض أعلاه... مع وافر الاحترام.' },
-      { target: 'قسم البحوث المركزي', purpose: 'لنفس الغرض أعلاه... مع وافر الاحترام.' },
-      { target: 'شعبة الإدارة والحاسبة', purpose: 'للحفظ والأرشفة... لطفاً' },
-      { target: 'شعبة المتابعة اللوجستية', purpose: 'للمتابعة... لطفاً' }
-    ],
-    preparedBy: 'حيدر رحمن خليف',
-    preparedByTitle: 'مسؤول شعبة المتابعة اللوجستية',
+    distributionList: [],
+    preparedBy: '',
+    preparedByTitle: '',
     isoDocCode: 'Doc. No. IMS/04/F2',
     revisionNo: '01',
     revisionYear: '2026'
   },
 
-  // 2. مطالعة صادرة من القسم للمدير العام
+  // 2. مطالعة صادرة من القسم للمدير العام (بتوقيع مدير القسم)
   dept_study: {
     docType: 'dept_study',
     titleBadge: 'مطالعة',
     sourceDepartment: 'قسم التنسيق والمتابعة المركزي',
     targetParty: 'السيد المدير العام المحترم',
-    subject: 'م/ موقف تجهيز محطات تعبئة الوقود (الأسبوع الثاني - تموز 2026)',
-    openingGreeting: 'تحية طيبة.. نرفق لسيادتكم خلاصة مؤشرات الموقف الأسبوعي لتجهيز محطات تعبئة الوقود البالغ عددها الكلي (1563) محطة (298 محطة حكومية و1265 محطة أهلية)، وذلك للفترة المحددة. وفيما يلي إيجاز بأهم المؤشرات والكميات المجهزة مقارنةً بالأسبوع الذي سبقه:',
-    bodyText: '• البنزين بأنواعه: بلغت الكمية المجهزة الكلية (234,524,083) لتر، بمعدل يومي بلغ (33,503,439) لتراً، مسجلةً ارتفاعاً طفيفاً بنسبة (0.1%+) مقارنة بالأسبوع السابق. وقد سجل فرع بغداد أعلى كمية تجهيز، بينما كان فرع المثنى هو الأقل.\n\n• زيت الغاز: بلغت الكمية المجهزة الكلية (205,018,835) لتر، بمعدل يومي بلغ (29,288,404) لتراً، مسجلةً انخفاضاً بنسبة (3.7%-) عن الأسبوع الماضي. تصدر فرع بغداد كأعلى الفروع تجهيزاً، في حين سجل فرع كركوك أقل تجهيز.\n\n• النفط الأبيض: بلغت الكمية المجهزة الكلية (1,968,857) لتر، بمعدل يومي بلغ (281,265) لتراً، مسجلةً زيادة ملحوظة بنسبة (55.5%+). وكان فرع ديالى هو الأعلى تجهيزاً، بينما سجل فرع النجف الأشرف كأقل الفروع تجهيزاً.\n\n• الغاز السائل: بلغت الكمية المجهزة الكلية (965,751) لتر، بمعدل يومي بلغ (137,964) لتراً، مسجلةً انخفاضاً بنسبة (7.5%-) مقارنة بالأسبوع السابق.',
-    closing: 'للتفضل بالاطلاع.... مع وافر الاحترام.',
+    subject: '',
+    openingGreeting: '',
+    bodyText: '',
+    actionRequired: '',
+    closing: 'للتفضل بالاطلاع ... مع وافر الاحترام.',
     signerName: 'علي صباح حسن',
     signerTitle: 'مدير قسم التنسيق والمتابعة المركزي',
     signerRoleType: 'director',
-    attachments: 'مواقف عدد (8)',
-    distributionList: [
-      { target: 'مكتب السيد المعاون (الأستاذ فلاح الزاملي)', purpose: 'للتفضل بالاطلاع... مع وافر الاحترام.' },
-      { target: 'شعبة الإدارة والحاسبة', purpose: 'للحفظ والأرشفة... لطفاً' },
-      { target: 'شعبة المتابعة اللوجستية', purpose: 'للمتابعة... لطفاً' }
-    ],
-    preparedBy: 'حيدر رحمن خليف',
-    preparedByTitle: 'مسؤول شعبة المتابعة اللوجستية',
+    attachments: 'لا يوجد',
+    distributionList: [],
+    preparedBy: '',
+    preparedByTitle: '',
     isoDocCode: 'Doc. No. IMS/04/F2',
     revisionNo: '01',
     revisionYear: '2026'
   },
 
-  // 3. برقية صادرة من القسم
+  // 3. برقية صادرة من القسم (بتوقيع مدير القسم)
   dept_cable: {
     docType: 'dept_cable',
     titleBadge: 'برقية',
     sourceDepartment: 'قسم التنسيق والمتابعة المركزي',
-    targetParty: 'الى / رئيس اللجنة المركزية الخاصة بتسوية الخلافات لحسم العقد (14/2021) / الهيأة الهندسية',
-    subject: 'م/ العقد المرقم (14/2021)',
-    openingGreeting: 'إشارةً إلى برقيتكم ذات العدد (12 في 4/11/2025)، الصادرة من لجنتكم الموقرة والمتعلقة بإجراءات محطة الشهيد بدر سليمان / فرع صلاح الدين.',
-    bodyText: 'يرجى بيان ما تم اتخاذه من قبلكم بصدد الملاحظات المثبتة في محاضر اللجنة، وإعلامنا فيما إذا وردتكم إجابة السيد المدير العام بخصوص مذكرتكم ذات العدد (10 في 15/ 10 / 2025)، وتزويدنا بما يفيد فيما إذا تم عقد الاجتماع بعد الانتخابات، وبيان مخرجات الاجتماع المنعقد، وما إذا كان الموضوع ما يزال قيد المتابعة لديكم، ليتسنى لنا تثبيت الموقف أصوليًا.',
+    targetParty: '',
+    subject: '',
+    openingGreeting: '',
+    bodyText: '',
+    actionRequired: '',
     closing: 'مع وافر الاحترام.',
     signerName: 'علي صباح حسن',
     signerTitle: 'مدير قسم التنسيق والمتابعة المركزي',
     signerRoleType: 'director',
     attachments: 'لا يوجد',
-    distributionList: [
-      { target: 'مكتب السيد المدير العام', purpose: 'إشارة الى نسختكم من البرقية أعلاه... مع وافر الاحترام.' },
-      { target: 'الهيأة الهندسية', purpose: 'إشارة الى نسختكم من البرقية أعلاه... مع وافر الاحترام.' },
-      { target: 'فرع صلاح الدين', purpose: 'إشارة الى نسختكم من البرقية أعلاه... مع وافر الاحترام.' },
-      { target: 'قسم القياس والمعايرة المركزي', purpose: 'إشارة الى نسختكم من البرقية أعلاه... مع وافر الاحترام.' },
-      { target: 'شعبة الإدارة والحاسبة', purpose: 'للحفظ والأرشفة... لطفاً' },
-      { target: 'شعبة متابعة المنطقة الغربية', purpose: 'للمتابعة... لطفاً' },
-      { target: 'شعبة المتابعة اللوجستية', purpose: 'للمتابعة... لطفاً' }
-    ],
-    preparedBy: 'حيدر رحمن خليف',
-    preparedByTitle: 'مسؤول شعبة المتابعة اللوجستية',
+    distributionList: [],
+    preparedBy: '',
+    preparedByTitle: '',
     isoDocCode: 'Doc. No. IMS/04/F2',
     revisionNo: '01',
     revisionYear: '2026'
   },
 
-  // 4. مطالعة صادرة من الشعبة المعنية لمدير القسم
+  // 4. مطالعة صادرة من الشعبة المعنية لمدير القسم (بتوقيع مسؤول الشعبة)
   div_study: {
     docType: 'div_study',
     titleBadge: 'مطالعة',
     sourceDepartment: 'شعبة المتابعة اللوجستية',
     targetParty: 'السيد مدير القسم المحترم',
-    subject: 'م/ بيانات الدخول إلى نظام المتابعة المركزي (المرحلة التجريبية)',
-    openingGreeting: 'استناداً إلى توجيهات سيادتكم، ولغرض البدء بالتشغيل التجريبي لنظام المتابعة المركزي الإلكتروني، نرفق لكم أدناه رابط النظام مع بيانات تسجيل الدخول الخاصة بكادر المكتب:',
-    bodyText: '🌐 رابط النظام: https://tansiq.online\n🔑 كلمة المرور الافتراضية لكافة الحسابات: 11112222 (يُرجى توجيه الموظفين بتغييرها فور تسجيل الدخول الأول حفاظاً على سرية البيانات).',
-    includeTable: true,
-    tableHeaders: ['الاسم الثلاثي', 'العنوان الوظيفي', 'اسم المستخدم'],
-    tableRows: [
-      { col1: 'علي صباح حسن', col2: 'رئيس مهندسين أقدم (مدير القسم)', col3: 'ali.sabah' },
-      { col1: 'محمود تركي دباش', col2: 'مدير', col3: 'mahmoud' },
-      { col1: 'قيس رياض حسن', col2: 'محاسب', col3: 'qais.riyadh' },
-      { col1: 'نزار صبار غالي', col2: 'رئيس ملاحظين', col3: 'nazar' }
-    ],
-    actionRequired: 'المطلوب: (توجيه الكادر بالدخول إلى النظام وتحديث كلمات المرور، تدقيق واختبار كافة تفاصيل العمل، وإعلامنا بموجب مذكرة رسمية بأية ملاحظات فنية أو معوقات تصادفكم أثناء التجربة لاعتماد معالجتها).',
+    subject: '',
+    openingGreeting: '',
+    bodyText: '',
+    actionRequired: '',
     closing: 'للتفضل بالاطلاع ... مع وافر الاحترام.',
     signerName: 'حيدر رحمن خليف',
     signerTitle: 'مسؤول شعبة المتابعة اللوجستية',
     signerRoleType: 'division_head',
     attachments: 'لا يوجد',
     distributionList: [],
-    preparedBy: 'حيدر رحمن خليف',
-    preparedByTitle: 'مسؤول شعبة المتابعة اللوجستية',
+    preparedBy: '',
+    preparedByTitle: '',
     isoDocCode: 'Doc. No. IMS/04/F2',
     revisionNo: '01',
     revisionYear: '2026'
   },
 
-  // 5. مذكرة داخلية بين الشعب داخل القسم
+  // 5. مذكرة داخلية بين الشعب داخل القسم (بتوقيع مسؤول الشعبة)
   div_memo: {
     docType: 'div_memo',
     titleBadge: 'مذكرة داخلية',
     sourceDepartment: 'شعبة المتابعة اللوجستية',
-    targetParty: 'الى / شعبة الإدارة والحاسبة',
-    subject: 'م/ بيانات الدخول إلى نظام المتابعة المركزي (المرحلة التجريبية)',
-    openingGreeting: 'استناداً إلى توجيهات السيد مدير قسم التنسيق والمتابعة المركزي، ولغرض البدء بالتشغيل التجريبي لنظام المتابعة المركزي الإلكتروني، نرفق لكم أدناه رابط النظام مع بيانات تسجيل الدخول الخاصة بكادر شعبتكم:',
-    bodyText: '🌐 رابط النظام: https://tansiq.online\n🔑 كلمة المرور الافتراضية لكافة الحسابات: 11112222 (يُرجى توجيه الموظفين بتغييرها فور تسجيل الدخول الأول حفاظاً على سرية البيانات).',
-    includeTable: true,
-    tableHeaders: ['الاسم الثلاثي', 'العنوان الوظيفي / الوحدة', 'اسم المستخدم'],
-    tableRows: [
-      { col1: 'منار يحيى كاظم', col2: 'مشاور قانوني (مسؤول الشعبة)', col3: 'manar' },
-      { col1: 'ضياء عبد علي سيد', col2: 'معاون رئيس مهندسين (وحدة الأبراق)', col3: 'deyaa' },
-      { col1: 'زينب حطاب جبار', col2: 'معاون رئيس مهندسين', col3: 'zainab.hattab' },
-      { col1: 'مصطفى علاء عبد الكريم', col2: 'معاون رئيس مهندسين (وحدة البصمة)', col3: 'mustafa.alaa' },
-      { col1: 'خنساء غازي شنتة', col2: 'معاون مدير (وحدة الأرشفة)', col3: 'khansaa' },
-      { col1: 'مروة عادل عبدالله', col2: 'رئيس حرفيين أقدم أول (وحدة الوارد)', col3: 'marwa' }
-    ],
-    actionRequired: 'المطلوب: (توجيه الكادر بالدخول إلى النظام وتحديث كلمات المرور، تدقيق واختبار كافة تفاصيل العمل، وإعلامنا بموجب مذكرة رسمية بأية ملاحظات فنية تصادفكم أثناء التجربة لاعتماد معالجتها).',
+    targetParty: '',
+    subject: '',
+    openingGreeting: '',
+    bodyText: '',
+    actionRequired: '',
     closing: 'للتفضل بالاطلاع ... مع وافر الاحترام.',
     signerName: 'حيدر رحمن خليف',
     signerTitle: 'مسؤول شعبة المتابعة اللوجستية',
     signerRoleType: 'division_head',
     attachments: 'لا يوجد',
     distributionList: [],
-    preparedBy: 'حيدر رحمن خليف',
-    preparedByTitle: 'مسؤول شعبة المتابعة اللوجستية',
+    preparedBy: '',
+    preparedByTitle: '',
     isoDocCode: 'Doc. No. IMS/04/F2',
     revisionNo: '01',
     revisionYear: '2026'
   },
 
-  // 6. كتاب صادر من شركة توزيع المنتجات النفطية بتوقيع المدير العام
+  // 6. كتاب صادر من شركة توزيع المنتجات النفطية (بتوقيع المدير العام)
   company_letter: {
     docType: 'company_letter',
     titleBadge: 'كتاب رسمي',
     sourceDepartment: 'شركة توزيع المنتجات النفطية - الإدارة العليا',
-    targetParty: 'الى / كافة الهيئات والأقسام وفروع التوزيع',
-    subject: 'م/ توجيهات وزارية وإدارية عامة',
-    openingGreeting: 'تحية طيبة.. استناداً إلى الصلاحيات المخولة لنا، ولمقتضيات مصلحة العمل واستقرار خطط التوزيع والتجهيز الوطني، نود توجيهكم بما يلي:',
-    bodyText: '1. الالتزام التام بالجداول الزمنية المحددة للتقارير والمواقف اليومية والأسبوعية.\n2. التنسيق المستمر مع قسم التنسيق والمتابعة المركزي وغرفة العمليات في معالجة أي اختناقات تسويقية.\n3. تفعيل الأتمتة والتحول الرقمي في أرشفة المراسلات الرسمية بين الشعب والوحدات.',
-    closing: 'للتفضل بالاطلاع والعمل بموجبه... مع التقدير.',
+    targetParty: '',
+    subject: '',
+    openingGreeting: '',
+    bodyText: '',
+    actionRequired: '',
+    closing: 'للتفضل بالاطلاع والعمل بموجبه ... مع التقدير.',
     signerName: 'حسين طالب عبود',
     signerTitle: 'المدير العام / شركة توزيع المنتجات النفطية',
     signerRoleType: 'director_general',
     attachments: 'لا يوجد',
-    distributionList: [
-      { target: 'مكتب السيد وكيل الوزارة لشؤون التوزيع', purpose: 'للتفضل بالاطلاع... مع وافر الاحترام.' },
-      { target: 'قسم التنسيق والمتابعة المركزي', purpose: 'للمتابعة والإشراف... لطفاً' },
-      { target: 'قسم الرقابة والتدقيق الداخلي', purpose: 'للتدقيق... لطفاً' }
-    ],
-    preparedBy: 'مكتب المدير العام',
-    preparedByTitle: 'شعبة السكرتارية والمتابعة',
+    distributionList: [],
+    preparedBy: '',
+    preparedByTitle: '',
     isoDocCode: 'Doc. No. IMS/04/F2',
     revisionNo: '01',
     revisionYear: '2026'
   }
 };
 
+function escapeXml(unsafe: any): string {
+  if (unsafe === undefined || unsafe === null) return '';
+  return String(unsafe).replace(/[<>&'"]/g, c => {
+    switch (c) {
+      case '<': return '&lt;';
+      case '>': return '&gt;';
+      case '&': return '&amp;';
+      case "'": return '&apos;';
+      case '"': return '&quot;';
+      default: return c;
+    }
+  });
+}
+
 /**
- * توليد وتنزيل ملف Word (.docx) حقيقي مطابق للنماذج الأصلية
+ * توليد وتنزيل ملف Word (.docx) حقيقي مطابق 100% للنموذج المعتمد (مذكرة داخلية فارغة.docx)
  */
 export async function exportOfficialDocx(data: OfficialDocumentData, customFileName?: string) {
   const isInternal = data.docType === 'div_memo' || data.docType === 'div_study';
   const docTypeLabel = data.titleBadge || 'مخاطبة رسمية';
-  const outNumber = data.outgoingNumber || (isInternal ? 'صادر داخلي / .....' : 'صادر / .....');
+  const outNumber = data.outgoingNumber || '';
   const outDate = data.outgoingDate || new Date().toISOString().split('T')[0];
+  const cleanName = (customFileName || `${data.titleBadge || 'وثيقة'}_${(data.subject || 'نموذج_فارغ').slice(0, 30)}_${outDate}`)
+    .replace(/[\\/:*?"<>|]/g, '_')
+    .trim();
 
+  // 1. المحاولة الأساسية: استخدام ملف Word الأصلي المعتمد (blank_memo_template.docx) وتحديث نصوصه عبر JSZip
+  try {
+    const templateResp = await fetch('/docx-assets/blank_memo_template.docx');
+    if (templateResp.ok) {
+      const templateBuf = await templateResp.arrayBuffer();
+      const zip = await JSZip.loadAsync(templateBuf);
+      let docXml = await zip.file('word/document.xml')?.async('string');
+      let headerXml = await zip.file('word/header1.xml')?.async('string');
+
+      if (docXml && headerXml) {
+        const targetText = data.targetParty ? (data.targetParty.startsWith('الى') ? data.targetParty : `الى / ${data.targetParty}`) : 'الى / ';
+        const subjectText = data.subject ? (data.subject.startsWith('م/') ? data.subject : `م/ ${data.subject}`) : 'م/ ';
+
+        // استبدال الجهة الموجه إليها (الى / ...)
+        docXml = docXml.replace(
+          /<w:t xml:space="preserve">الى \/ <\/w:t><\/w:r>[\s\S]*?<w:t>النقل الاهلي<\/w:t>/g,
+          `<w:t xml:space="preserve">${escapeXml(targetText)}</w:t>`
+        );
+
+        // استبدال الموضوع (م/ ...)
+        docXml = docXml.replace(
+          /<w:t xml:space="preserve">م\/ <\/w:t>/g,
+          `<w:t xml:space="preserve">${escapeXml(subjectText)}</w:t>`
+        );
+
+        // استبدال اسم وصفة الموقع وتاريخ التوقيع
+        if (data.signerName) {
+          docXml = docXml.replace(/<w:t>حيدر رحمن خليف<\/w:t>/g, `<w:t>${escapeXml(data.signerName)}</w:t>`);
+        }
+        if (data.signerTitle) {
+          docXml = docXml.replace(/<w:t>مسؤول شعبة متابعة اللوجستية<\/w:t>/g, `<w:t>${escapeXml(data.signerTitle)}</w:t>`);
+        }
+        docXml = docXml.replace(
+          /<w:t>5<\/w:t><w:t xml:space="preserve"> \/ <\/w:t><w:t>10<\/w:t><w:t>\/ 202<\/w:t><w:t>6<\/w:t>/g,
+          `<w:t>${escapeXml(outDate)}</w:t>`
+        );
+
+        // استبدال الخاتمة
+        if (data.closing) {
+          docXml = docXml.replace(
+            /<w:t>للتفضل بالاطلاع ... مع وافر الاحترام.<\/w:t>/g,
+            `<w:t>${escapeXml(data.closing)}</w:t>`
+          );
+        }
+
+        // إدراج متن الوثيقة
+        if (data.bodyText && data.bodyText.trim()) {
+          const lines = data.bodyText.trim().split('\n');
+          const bodyXml = lines.map((line, idx) => `
+            <w:p w14:paraId="${(0x526A7000 + idx).toString(16).toUpperCase()}" w14:textId="77777777" w:rsidR="00526A79" w:rsidRDefault="00526A79" w:rsidP="00526A79">
+              <w:pPr>
+                <w:bidi/>
+                <w:spacing w:after="160" w:line="360" w:lineRule="auto"/>
+                <w:jc w:val="both"/>
+                <w:rPr>
+                  <w:rFonts w:ascii="Arial" w:eastAsia="Times New Roman" w:hAnsi="Arial" w:cs="Arial"/>
+                  <w:sz w:val="26"/>
+                  <w:szCs w:val="26"/>
+                  <w:rtl/>
+                  <w:lang w:val="en-IQ"/>
+                </w:rPr>
+              </w:pPr>
+              <w:r>
+                <w:rPr>
+                  <w:rFonts w:ascii="Arial" w:eastAsia="Times New Roman" w:hAnsi="Arial" w:cs="Arial"/>
+                  <w:sz w:val="26"/>
+                  <w:szCs w:val="26"/>
+                  <w:rtl/>
+                  <w:lang w:val="en-IQ"/>
+                </w:rPr>
+                <w:t xml:space="preserve">${escapeXml(line)}</w:t>
+              </w:r>
+            </w:p>
+          `).join('');
+
+          const startIdx = docXml.indexOf('<w:p w14:paraId="4D3BC9B2"');
+          const endIdx = docXml.indexOf('<w:p w14:paraId="02D89352"');
+          if (startIdx !== -1 && endIdx !== -1) {
+            docXml = docXml.substring(0, startIdx) + bodyXml + docXml.substring(endIdx);
+          }
+        }
+
+        // إدراج قائمة التوزيع (نسخة منه إلى)
+        if (data.distributionList && data.distributionList.length > 0) {
+          const distXml = `
+            <w:p>
+              <w:pPr><w:bidi/><w:spacing w:before="300" w:after="80"/><w:jc w:val="right"/></w:pPr>
+              <w:r><w:rPr><w:rFonts w:ascii="Arial" w:cs="Arial"/><w:b/><w:bCs/><w:sz w:val="22"/><w:szCs w:val="22"/><w:rtl/></w:rPr><w:t>نسخة منه إلى:</w:t></w:r>
+            </w:p>
+            ${data.distributionList.map(item => `
+              <w:p>
+                <w:pPr><w:bidi/><w:spacing w:before="40" w:after="40"/><w:jc w:val="right"/></w:pPr>
+                <w:r><w:rPr><w:rFonts w:ascii="Arial" w:cs="Arial"/><w:b/><w:bCs/><w:sz w:val="20"/><w:szCs w:val="20"/><w:rtl/></w:rPr><w:t>• ${escapeXml(item.target)} </w:t></w:r>
+                <w:r><w:rPr><w:rFonts w:ascii="Arial" w:cs="Arial"/><w:sz w:val="20"/><w:szCs w:val="20"/><w:rtl/></w:rPr><w:t>/ ${escapeXml(item.purpose)}</w:t></w:r>
+              </w:p>
+            `).join('')}
+          `;
+          const bodyEndIdx = docXml.lastIndexOf('</w:body>');
+          if (bodyEndIdx !== -1) {
+            docXml = docXml.substring(0, bodyEndIdx) + distXml + docXml.substring(bodyEndIdx);
+          }
+        }
+
+        // في Header1.xml: عنوان الوثيقة والرقم والتاريخ
+        const badgeText = data.titleBadge || 'مذكرة داخلية';
+        headerXml = headerXml.replace(
+          /<w:t>مذكرة<\/w:t><\/w:r><w:r[^>]*><w:rPr>[\s\S]*?<\/w:rPr><w:t[^>]*>\s*داخلية<\/w:t>/g,
+          `<w:t>${escapeXml(badgeText)}</w:t>`
+        );
+
+        headerXml = headerXml.replace(
+          /(<w:t>العدد :<\/w:t><\/w:r><w:r[^>]*><w:rPr>[\s\S]*?<\/w:rPr><w:t[^>]*>)[^<]*(<\/w:t>)/g,
+          `$1 ${escapeXml(outNumber)}$2`
+        );
+
+        headerXml = headerXml.replace(
+          /(<w:t>التاريخ :<\/w:t><\/w:r><w:r[^>]*><w:rPr>[\s\S]*?<\/w:rPr><w:t[^>]*>)[^<]*(<\/w:t>)/g,
+          `$1 ${escapeXml(outDate)}$2`
+        );
+
+        zip.file('word/document.xml', docXml);
+        zip.file('word/header1.xml', headerXml);
+
+        const generatedBlob = await zip.generateAsync({
+          type: 'blob',
+          mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        });
+
+        saveAs(generatedBlob, `${cleanName}.docx`);
+        return;
+      }
+    }
+  } catch (err) {
+    console.warn("Could not generate from blank_memo_template.docx, falling back to docx builder:", err);
+  }
+
+  // 2. بديل احتياطي (Fallback): التوليد عبر docx library في حال تعذر جلب القالب الحقيقي
   const doc = new Document({
     sections: [
       {
@@ -594,9 +711,6 @@ export async function exportOfficialDocx(data: OfficialDocumentData, customFileN
   });
 
   const blob = await Packer.toBlob(doc);
-  const cleanName = (customFileName || `${data.titleBadge}_${data.subject.slice(0, 30)}_${outDate}`)
-    .replace(/[\\/:*?"<>|]/g, '_')
-    .trim();
   saveAs(blob, `${cleanName}.docx`);
 }
 

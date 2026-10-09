@@ -49,23 +49,55 @@ export default function TheatricalMailAlert() {
                 // إذا تم تأجيله في هذه الجلسة مسبقاً نتخطاه
                 if (dismissedMailIds.includes(m.id)) continue;
 
-                // فحص إذا كان الكتاب بريداً وارداً بانتظار تهميش الإدارة العليا
+                // ── المرحلة 1: بريد وارد جديد بوحدة الوارد بانتظار تهميش مدير القسم ──
                 const isAwaitingDeptMargin = 
                     m.status === 'بانتظار تهميش الإدارة العليا' || 
                     m.stage === 'awaiting_director_margin' || 
                     (m.type === 'وارد' && !m.directorMargin && !m.stage);
 
                 if (isAwaitingDeptMargin) {
-                    // إشعار البريد الوارد بانتظار التهميش يظهر لمدير القسم ووكيل مدير القسم (والمبرمج) حصراً
                     if (isDirectorOrDeputy) {
                         triggerAlert(m, 'director');
                         return;
                     }
-                    // يمنع إشعار أي موظف أو مسؤول شعبة آخر طالما الكتاب بانتظار التهميش
                     continue;
                 }
 
-                // الحالة 1: موظف محال إليه كتاب مباشرة في ملفه الشخصي بعد التهميش ولم يفتحه بعد
+                // ── المرحلة 2: مسودة إجراء مرفوعة من مسؤول الشعبة بانتظار توقيع ومصادقة مدير القسم ──
+                const isAwaitingDirectorSignature = 
+                    (m.stage === 'awaiting_manager_signature' || m.status?.includes('بانتظار مصادقة وتوقيع مدير القسم')) && 
+                    !m.managerSignature;
+
+                if (isAwaitingDirectorSignature) {
+                    if (isDirectorOrDeputy) {
+                        triggerAlert(m, 'director_outgoing_sign');
+                        return;
+                    }
+                }
+
+                // ── المرحلة 3: مسودة إجراء مرفوعة من الموظف بانتظار تدقيق ومصادقة مسؤول شعبته ──
+                const isEmployeeDraftForSupervisor = 
+                    (m.stage === 'employee_draft_submitted' || m.status?.includes('مسودة إجراء مرفوعة لمسؤول الشعبة')) &&
+                    !m.branchHeadSignature &&
+                    isBranchManager && currentDept && 
+                    isSameDepartment(m.sourceDepartment, currentDept);
+
+                if (isEmployeeDraftForSupervisor) {
+                    triggerAlert(m, 'branch_employee_draft');
+                    return;
+                }
+
+                // ── المرحلة 4: كتاب صادر موقع من مدير القسم بانتظار توليد رقم الصادر وتصديره في شعبة الإدارة ──
+                const isReadyForAdminIssuance = 
+                    (m.stage === 'ready_for_outgoing_issuance' || (m.isApprovedByManager && !m.isIssued)) &&
+                    (currentDept === 'الإدارة والحاسبة' || ['admin', 'programmer', 'manager'].includes(currentRole));
+
+                if (isReadyForAdminIssuance) {
+                    triggerAlert(m, 'admin_outgoing_issuance');
+                    return;
+                }
+
+                // ── المرحلة 5: موظف محال إليه كتاب في ملفه الشخصي بعد التهميش ──
                 const isAssignedToMe = 
                     m.targetEmployeeId === currentUid || 
                     (m.targetEmployeeName && currentName && m.targetEmployeeName.trim() === currentName.trim()) ||
@@ -75,19 +107,18 @@ export default function TheatricalMailAlert() {
 
                 const myReadReceipt = Array.isArray(m.readReceipts) && m.readReceipts.some((r: any) => r.userId === currentUid);
 
-                if (isAssignedToMe && !myReadReceipt) {
+                if (isAssignedToMe && !myReadReceipt && m.stage !== 'completed') {
                     triggerAlert(m, 'employee');
                     return;
                 }
 
-                // الحالة 2: مسؤول شعبة - كتاب محال إلى شعبته حديثاً بعد التهميش ولم تقرأه الشعبة بعد
+                // ── المرحلة 6: كتاب محال إلى الشعبة بتهميش مدير القسم ──
                 if (isBranchManager && currentDept) {
                     const isForMyDept = Array.isArray(m.forwardedTo) && m.forwardedTo.some((f: any) => {
                         const d = typeof f === 'string' ? f : f.department;
                         return isSameDepartment(d, currentDept) && !f.readAt;
                     });
 
-                    // أو كتاب محال لأحد موظفي شعبته ولم يسبق إشعاره به
                     const isForMyStaff = m.targetEmployeeDepartment && isSameDepartment(m.targetEmployeeDepartment, currentDept) && !m.supervisorSeen;
 
                     if (isForMyDept || isForMyStaff) {
@@ -99,7 +130,7 @@ export default function TheatricalMailAlert() {
         });
 
         return () => unsubscribe();
-    }, [user, currentUid, currentName, currentRole, currentDept, dismissedMailIds]);
+    }, [user, currentUid, currentName, currentRole, currentDept, dismissedMailIds, isDirectorOrDeputy, isBranchManager]);
 
     const triggerAlert = (mailItem: any, alertType: string) => {
         setActiveAlertMail({ ...mailItem, _alertType: alertType });
@@ -162,12 +193,16 @@ export default function TheatricalMailAlert() {
             router.push('/employee-profile?tab=employee_forwarded_mail');
         } else if (mailType === 'director') {
             router.push('/departments/department-followup?tab=manager_mail');
+        } else if (mailType === 'director_outgoing_sign') {
+            router.push('/departments/department-followup?tab=outgoing_mail');
         } else if (mailType === 'supervisor_staff_mail') {
             const baseRoute = getDepartmentPageRoute(currentDept);
             router.push(`${baseRoute}?tab=staff_mail`);
-        } else if (mailType === 'branch') {
+        } else if (mailType === 'branch' || mailType === 'branch_employee_draft') {
             const baseRoute = getDepartmentPageRoute(currentDept);
             router.push(`${baseRoute}?tab=archive`);
+        } else if (mailType === 'admin_outgoing_issuance') {
+            router.push('/departments/admin?tab=mail');
         }
     };
 
@@ -179,18 +214,31 @@ export default function TheatricalMailAlert() {
     let targetDesc = "";
 
     if (alertType === 'employee') {
-        badgeText = "⚡ كتاب رسمي محال إلى ملفك الشخصي بتهميش الإدارة العليا";
+        badgeText = "⚡ كتاب رسمي محال إلى عهدتك في ملفك الشخصي";
         badgeColor = "bg-emerald-500/20 text-emerald-300 border-emerald-500/40";
-        targetDesc = "تم توجيه هذا الكتاب إلى عهدتك للمتابعة والإنجاز.";
+        targetDesc = "تم توجيه هذا الكتاب إلى عهدتك للمتابعة والإنجاز وإعداد الإجابة الرسمية.";
     } else if (alertType === 'director') {
-        badgeText = "🏛️ بريد وارد رسمي بانتظار تهميش ومصادقة القسم";
+        badgeText = "🏛️ بريد وارد رسمي بانتظار تهميش ومصادقة مدير القسم";
         badgeColor = "bg-amber-500/20 text-amber-300 border-amber-500/40";
-        targetDesc = "كتاب وارد عبر وحدة الوارد بانتظار تهميشكم ومصادقتكم وتوجيهه للشعبة المختصة.";
+        targetDesc = "كتاب وارد عبر وحدة الوارد بشعبة الإدارة بانتظار تهميشكم ومصادقتكم وتوجيهه للشعبة المختصة.";
+    } else if (alertType === 'director_outgoing_sign') {
+        badgeText = "✍️ إجراء رسمي مدقق وموقع من مسؤول الشعبة بانتظار توقيعكم ومصادقتكم";
+        badgeColor = "bg-indigo-500/20 text-indigo-300 border-indigo-500/40";
+        targetDesc = "إجراء مرفوع من الشعبة المختصة وموقع من مسؤول شعبتها، بانتظار توقيعكم ومصادقتكم لإحالته لوحدة الصادر بشعبة الإدارة.";
+    } else if (alertType === 'branch_employee_draft') {
+        const noun = getEntityNoun(currentDept);
+        badgeText = `📝 مسودة إجراء رسمي مرفوعة من الموظف (${activeAlertMail.preparedBy || 'أحد موظفيكم'}) للتدقيق والمصادقة`;
+        badgeColor = "bg-pink-500/20 text-pink-300 border-pink-500/40";
+        targetDesc = `بصفتك ${noun.headTitle}، يرجى تدقيق مسودة الإجراء والمصادقة عليها وتوقيعها تمهيداً لرفعها لمدير القسم والإدارة.`;
+    } else if (alertType === 'admin_outgoing_issuance') {
+        badgeText = "📯 كتاب رسمي موقع ومصادق من مدير القسم جاهز لمنح رقم الصادر وتصديره";
+        badgeColor = "bg-cyan-500/20 text-cyan-300 border-cyan-500/40";
+        targetDesc = "تمت مصادقة وتوقيع الكتاب من مدير القسم رسمياً، يرجى منح رقم صادر القسم وتاريخه وتصديره وأرشفته.";
     } else if (alertType === 'branch') {
         const noun = getEntityNoun(currentDept);
         badgeText = `📂 بريد وارد محال ${noun.toYour} بتهميش مدير القسم`;
         badgeColor = "bg-cyan-500/20 text-cyan-300 border-cyan-500/40";
-        targetDesc = "يرجى الاطلاع وتكليف الموظف المعني أو اتخاذ الإجراء اللازم.";
+        targetDesc = "يرجى الاطلاع وتكليف الموظف المعني في الشعبة لاتخاذ الإجراء وإنجاز العمل.";
     } else if (alertType === 'supervisor_staff_mail') {
         const noun = getEntityNoun(currentDept);
         badgeText = `👁️ إشعار إشرافي: كتاب محال إلى الموظف (${activeAlertMail.targetEmployeeName || 'أحد موظفيكم'})`;

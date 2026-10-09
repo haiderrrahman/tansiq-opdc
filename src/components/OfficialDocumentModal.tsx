@@ -191,6 +191,18 @@ export default function OfficialDocumentModal({
     printOfficialDocumentDirect(docData);
   };
 
+  // تنزيل النموذج الفارغ الأصلي المعتمد (مذكرة داخلية فارغة.docx) كما هو مباشرة
+  const handleDownloadBlankOriginal = () => {
+    soundEffects.playBlipSound();
+    const a = document.createElement('a');
+    a.href = '/docx-assets/blank_memo_template.docx';
+    a.download = 'مذكرة داخلية فارغة.docx';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    globalShowAlert('تم تنزيل ملف النموذج الفارغ الأصلي المعتمد (Word) بنجاح!', 'success');
+  };
+
   // Save / Dispatch to system
   const handleSave = async () => {
     if (!docData.subject.trim() || !docData.targetParty.trim()) {
@@ -407,12 +419,16 @@ export default function OfficialDocumentModal({
 
               {/* Target Party */}
               <div className="text-base sm:text-lg font-black text-slate-900 mb-3">
-                {docData.targetParty.startsWith('الى') || docData.targetParty.startsWith('السيد') ? docData.targetParty : `الى / ${docData.targetParty}`}
+                {docData.targetParty 
+                  ? (docData.targetParty.startsWith('الى') || docData.targetParty.startsWith('السيد') ? docData.targetParty : `الى / ${docData.targetParty}`)
+                  : <span className="text-slate-400 font-normal">الى / (نموذج فارغ جاهز للكتابة)</span>}
               </div>
 
               {/* Subject */}
               <div className="text-sm sm:text-base font-black text-slate-900 underline mb-4">
-                {docData.subject.startsWith('م/') ? docData.subject : `م/ ${docData.subject}`}
+                {docData.subject
+                  ? (docData.subject.startsWith('م/') ? docData.subject : `م/ ${docData.subject}`)
+                  : <span className="text-slate-400 font-normal no-underline">م/ (نموذج فارغ جاهز للكتابة)</span>}
               </div>
 
               {/* Greeting */}
@@ -423,9 +439,15 @@ export default function OfficialDocumentModal({
               )}
 
               {/* Body Text */}
-              <div className="text-sm text-slate-800 leading-relaxed whitespace-pre-wrap text-justify mb-4">
-                {docData.bodyText}
-              </div>
+              {docData.bodyText ? (
+                <div className="text-sm text-slate-800 leading-relaxed whitespace-pre-wrap text-justify mb-4">
+                  {docData.bodyText}
+                </div>
+              ) : (
+                <div className="my-8 py-8 border-2 border-dashed border-slate-200 rounded-xl text-center text-slate-400 text-xs font-bold">
+                  📄 نموذج فارغ مطابق لـ Word جاهز للكتابة — انقر على زر &quot;تعديل وإضافة المحتوى&quot; بالأعلى لكتابة متن الكتاب والموضوع
+                </div>
+              )}
 
               {/* Action Required Box */}
               {docData.actionRequired && (
@@ -784,6 +806,17 @@ export default function OfficialDocumentModal({
         {/* Bottom Actions Bar */}
         <div className="p-4 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 flex-shrink-0">
           <div className="flex items-center gap-2 w-full sm:w-auto">
+            {/* تنزيل النموذج الفارغ الأصلي المعتمد كملف Word خام */}
+            <button
+              type="button"
+              onClick={handleDownloadBlankOriginal}
+              className="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs sm:text-sm border border-slate-300 dark:border-slate-700 flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+              title="تحميل ملف النموذج الفارغ الأصلي المعتمد (مذكرة داخلية فارغة.docx) مباشرة"
+            >
+              <Download className="w-3.5 h-3.5 text-cyan-500" />
+              <span>تحميل النموذج الفارغ الأصلي (Word)</span>
+            </button>
+
             {/* Download Word DOCX */}
             <button
               type="button"

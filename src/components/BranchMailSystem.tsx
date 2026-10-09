@@ -559,23 +559,62 @@ export default function BranchMailSystem({
         try {
             const signerName = profile?.name || user?.displayName || 'علي صباح حسن';
             const signerPosition = profile?.position || 'مدير قسم التنسيق والمتابعة المركزي';
+            const timestamp = new Date().toISOString();
             const signatureData = {
                 name: signerName,
                 role: signerPosition,
-                timestamp: new Date().toISOString(),
+                timestamp: timestamp,
                 signatureType: 'director_official'
             };
 
+            const updatedForwards = [
+                {
+                    department: 'الإدارة والحاسبة',
+                    directive: `تمت المصادقة والتوقيع من قبل السيد مدير القسم (${signerName}). يرجى توليد رقم صادر قسم رسمي وتاريخ صادر وتصدير وأرشفة الكتاب فوراً.`,
+                    status: 'بانتظار الإصدار والتصدير',
+                    timestamp: timestamp
+                }
+            ];
+
+            let updatedOfficialDoc = viewMail.officialDocData ? {
+                ...viewMail.officialDocData,
+                signerName: signerName,
+                signerTitle: signerPosition,
+                signerRoleType: 'director'
+            } : null;
+
             await updateDoc(doc(db, 'admin_mail', viewMail.id), {
                 managerSignature: signatureData,
-                status: 'تم التوقيع والتصدير رسمياً',
+                isApprovedByManager: true,
+                status: 'موقع ومصادق من مدير القسم - بانتظار إصدار الإدارة',
+                stage: 'ready_for_outgoing_issuance',
                 isSigned: true,
-                signedAt: new Date().toISOString()
+                signedAt: timestamp,
+                forwardedTo: updatedForwards,
+                ...(updatedOfficialDoc ? { officialDocData: updatedOfficialDoc } : {})
             });
 
+            if (viewMail.originMailId) {
+                try {
+                    await updateDoc(doc(db, 'admin_mail', viewMail.originMailId), {
+                        status: 'موقع ومصادق من مدير القسم - بانتظار إصدار الإدارة',
+                        stage: 'ready_for_outgoing_issuance',
+                        lastActionAt: timestamp
+                    });
+                } catch {}
+            }
+
             soundEffects.playSuccessChime();
-            setViewMail({ ...viewMail, managerSignature: signatureData, status: 'تم التوقيع والتصدير رسمياً' });
-            globalShowAlert(`تم توقيع ومصادقة الكتاب الصادر رسمياً بختم (${signerName})`, 'success');
+            setViewMail({ 
+                ...viewMail, 
+                managerSignature: signatureData, 
+                isApprovedByManager: true,
+                status: 'موقع ومصادق من مدير القسم - بانتظار إصدار الإدارة',
+                stage: 'ready_for_outgoing_issuance',
+                forwardedTo: updatedForwards,
+                ...(updatedOfficialDoc ? { officialDocData: updatedOfficialDoc } : {})
+            });
+            globalShowAlert(`تم توقيع ومصادقة الكتاب رسمياً بختم (${signerName}) وتحويله لوحدة الصادر بشعبة الإدارة للإصدار الفوري`, 'success');
         } catch (err) {
             console.error(err);
             globalShowAlert('حدث خطأ أثناء توقيع الكتاب');
@@ -587,24 +626,66 @@ export default function BranchMailSystem({
         try {
             const signerName = profile?.name || user?.displayName || 'مسؤول الشعبة';
             const signerPosition = profile?.position || `مسؤول ${departmentName}`;
+            const timestamp = new Date().toISOString();
             const signatureData = {
                 name: signerName,
                 role: signerPosition,
                 department: departmentName,
-                timestamp: new Date().toISOString(),
+                timestamp: timestamp,
                 signatureType: 'branch_head'
             };
 
+            const updatedForwards = [
+                {
+                    department: 'مكتب مدير القسم',
+                    directive: `إجراء مدقق ومصادق وموقع من مسؤول الشعبة (${signerName})، مرفوع للسيد مدير القسم للتوقيع والمصادقة تمهيداً للإحالة لوحدة الصادر.`,
+                    status: 'بانتظار توقيع ومصادقة مدير القسم',
+                    timestamp: timestamp
+                },
+                {
+                    department: 'الإدارة والحاسبة',
+                    directive: 'مرور بالإدارة للعلم والتدقيق الإداري تمهيداً للإصدار والتصدير الرسمي.',
+                    status: 'قيد المتابعة الإدارية',
+                    timestamp: timestamp
+                }
+            ];
+
+            let updatedOfficialDoc = viewMail.officialDocData ? {
+                ...viewMail.officialDocData,
+                signerName: signerName,
+                signerTitle: signerPosition
+            } : null;
+
             await updateDoc(doc(db, 'admin_mail', viewMail.id), {
                 branchHeadSignature: signatureData,
-                status: 'تم توقيع ومصادقة مسؤول الشعبة',
+                status: 'بانتظار مصادقة وتوقيع مدير القسم (مروراً بالإدارة)',
+                stage: 'awaiting_manager_signature',
                 isBranchSigned: true,
-                signedAt: new Date().toISOString()
+                signedAt: timestamp,
+                forwardedTo: updatedForwards,
+                ...(updatedOfficialDoc ? { officialDocData: updatedOfficialDoc } : {})
             });
 
+            if (viewMail.originMailId) {
+                try {
+                    await updateDoc(doc(db, 'admin_mail', viewMail.originMailId), {
+                        status: 'بانتظار مصادقة وتوقيع مدير القسم (مروراً بالإدارة)',
+                        stage: 'awaiting_manager_signature',
+                        lastActionAt: timestamp
+                    });
+                } catch {}
+            }
+
             soundEffects.playSuccessChime();
-            setViewMail({ ...viewMail, branchHeadSignature: signatureData, status: 'تم توقيع ومصادقة مسؤول الشعبة' });
-            globalShowAlert(`تم توقيع ومصادقة المذكرة بختم ${signerPosition}`, 'success');
+            setViewMail({ 
+                ...viewMail, 
+                branchHeadSignature: signatureData, 
+                status: 'بانتظار مصادقة وتوقيع مدير القسم (مروراً بالإدارة)',
+                stage: 'awaiting_manager_signature',
+                forwardedTo: updatedForwards,
+                ...(updatedOfficialDoc ? { officialDocData: updatedOfficialDoc } : {})
+            });
+            globalShowAlert(`تم تدقيق ومصادقة الإجراء وتوقيعه بنجاح وإحالته لمدير القسم (مروراً بالإدارة)!`, 'success');
         } catch (err) {
             console.error(err);
             globalShowAlert('حدث خطأ أثناء توقيع المذكرة');
@@ -1773,11 +1854,11 @@ export default function BranchMailSystem({
                                                     setEditingOfficialDoc({
                                                         ...template,
                                                         sourceDepartment: departmentName,
-                                                        targetParty: viewMail.party || template.targetParty,
-                                                        subject: viewMail.subject || template.subject,
-                                                        outgoingNumber: viewMail.number || '',
-                                                        outgoingDate: viewMail.date || new Date().toISOString().split('T')[0],
-                                                        bodyText: viewMail.notes || template.bodyText,
+                                                        targetParty: '',
+                                                        subject: '',
+                                                        outgoingNumber: '',
+                                                        outgoingDate: new Date().toISOString().split('T')[0],
+                                                        bodyText: '',
                                                         signerName: signer.name,
                                                         signerTitle: signer.title,
                                                         signerRoleType: signer.roleType
@@ -2033,23 +2114,23 @@ export default function BranchMailSystem({
                                         <div className="space-y-4">
                                             {/* Signature Actions */}
                                             <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
-                                                {/* External Official Mail - Director / Deputy sign button */}
-                                                {viewMail.isExternal && !viewMail.managerSignature && canSignDirector && (
-                                                    <button 
-                                                        onClick={handleSignOutgoingDirector}
-                                                        className="px-6 py-3 bg-gradient-to-r from-amber-500 to-yellow-600 hover:from-amber-400 hover:to-yellow-500 text-slate-950 font-black rounded-xl shadow-lg shadow-amber-500/30 transition-all flex items-center gap-2"
-                                                    >
-                                                        <PenTool className="w-5 h-5"/> مصادقة وتوقيع مدير القسم / الوكيل (تصدير خارجي)
-                                                    </button>
-                                                )}
-
-                                                {/* Internal Division Memo - Branch Head sign button */}
-                                                {!viewMail.isExternal && !viewMail.branchHeadSignature && canSignBranchHead && (
+                                                {/* توقيع ومصادقة مسؤول الشعبة: لمسودات الموظفين والمذكرات الداخلية */}
+                                                {!viewMail.branchHeadSignature && canSignBranchHead && (viewMail.stage === 'employee_draft_submitted' || viewMail.requiresBranchHeadSignature || !viewMail.isExternal) && (
                                                     <button 
                                                         onClick={handleSignBranchMemo}
                                                         className="px-6 py-3 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-black rounded-xl shadow-lg shadow-cyan-500/30 transition-all flex items-center gap-2"
                                                     >
-                                                        <PenTool className="w-5 h-5"/> مصادقة وتوقيع مسؤول الشعبة (مذكرة داخلية)
+                                                        <PenTool className="w-5 h-5"/> تدقيق ومصادقة مسؤول الشعبة وتوقيعه (رفع لمدير القسم والإدارة)
+                                                    </button>
+                                                )}
+
+                                                {/* توقيع ومصادقة مدير القسم: بعد توقيع مسؤول الشعبة أو للكتب الصادرة المرفوعة للمدير */}
+                                                {!viewMail.managerSignature && canSignDirector && (viewMail.stage === 'awaiting_manager_signature' || viewMail.isExternal || viewMail.requiresManagerSignature) && (
+                                                    <button 
+                                                        onClick={handleSignOutgoingDirector}
+                                                        className="px-6 py-3 bg-gradient-to-r from-amber-500 to-yellow-600 hover:from-amber-400 hover:to-yellow-500 text-slate-950 font-black rounded-xl shadow-lg shadow-amber-500/30 transition-all flex items-center gap-2"
+                                                    >
+                                                        <PenTool className="w-5 h-5"/> مصادقة وتوقيع مدير القسم / الوكيل (إحالة لوحدة الصادر بالإدارة)
                                                     </button>
                                                 )}
                                             </div>

@@ -11,6 +11,8 @@ import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 import PartyAutocompleteInput from '@/components/PartyAutocompleteInput';
 import { compressDocumentScan } from '@/lib/imageCompression';
 import { logActivity } from '@/lib/activityLog';
+import OfficialDocumentModal from '@/components/OfficialDocumentModal';
+import { OfficialDocumentData } from '@/lib/officialDocumentTemplates';
 
 export default function EmployeeForwardedMailTab() {
     const { user, profile } = useAuth() as any;
@@ -31,6 +33,16 @@ export default function EmployeeForwardedMailTab() {
     const [draftParty, setDraftParty] = useState('');
     const [draftAttachment, setDraftAttachment] = useState<string | null>(null);
     const [draftFileUploading, setDraftFileUploading] = useState(false);
+    const [showOfficialDocModal, setShowOfficialDocModal] = useState(false);
+    const [officialDocData, setOfficialDocData] = useState<OfficialDocumentData | null>(null);
+
+    const handleSaveOfficialDocFromEmployee = async (docData: OfficialDocumentData) => {
+        setOfficialDocData(docData);
+        if (docData.subject) setDraftSubject(docData.subject);
+        if (docData.targetParty) setDraftParty(docData.targetParty);
+        setShowOfficialDocModal(false);
+        globalShowAlert('تم إعداد وحفظ مسودة النموذج الرسمي بنجاح في الإجراء!', 'success');
+    };
 
     const currentUid = user?.uid;
     const currentName = profile?.name || user?.displayName || 'الموظف';
@@ -183,31 +195,35 @@ export default function EmployeeForwardedMailTab() {
             const dateStr = new Date().toLocaleDateString('en-CA');
             let outgoingDraftId = null;
 
+            const employeeBranch = profile?.department || user?.department || selectedMail.targetEmployeeDepartment || 'شعبة المتابعة اللوجستية';
+
             if (completionType === 'with_outgoing') {
-                // إنشاء سجل مسودة الكتاب الصادر الجديد المحال لمدير القسم للتوقيع
+                // إنشاء سجل مسودة الكتاب الصادر الجديد المحال لمسؤول الشعبة للتدقيق والمصادقة والتوقيع
                 const outgoingRef = await addDoc(collection(db, 'admin_mail'), {
                     type: 'صادر',
-                    number: 'قيد التوقيع والإصدار',
+                    number: 'قيد تدقيق ومصادقة مسؤول الشعبة',
                     date: dateStr,
                     party: draftParty,
                     subject: draftSubject,
                     attachment: draftAttachment || null,
-                    sourceDepartment: profile?.department || user?.department || 'شعبة المتابعة',
+                    sourceDepartment: employeeBranch,
                     preparedBy: currentName,
                     preparedByUid: currentUid,
                     employeeNotes: actionNote,
                     originMailId: selectedMail.id,
                     originMailNumber: selectedMail.number || 'بلا',
                     originMailSubject: selectedMail.subject || '',
-                    stage: 'awaiting_manager_signature',
-                    status: 'بانتظار توقيع ومصادقة مدير القسم',
+                    stage: 'employee_draft_submitted',
+                    status: 'مسودة إجراء مرفوعة لمسؤول الشعبة للتدقيق والمصادقة',
                     isDraft: true,
+                    requiresBranchHeadSignature: true,
                     requiresManagerSignature: true,
+                    officialDocData: officialDocData || null,
                     forwardedTo: [
                         {
-                            department: 'مكتب مدير القسم',
-                            directive: 'مرفوع من الموظف المكلف لغرض التوقيع والمصادقة وإحالته لوحدة الصادر',
-                            status: 'بانتظار التوقيع',
+                            department: employeeBranch,
+                            directive: `مسودة إجراء مرفوعة من الموظف (${currentName}) لمسؤول الشعبة للتدقيق والمصادقة والتوقيع قبل الإحالة للإدارة ومدير القسم.`,
+                            status: 'بانتظار مصادقة وتوقيع مسؤول الشعبة',
                             timestamp: timestamp
                         }
                     ],
@@ -227,14 +243,14 @@ export default function EmployeeForwardedMailTab() {
                 draftParty: completionType === 'with_outgoing' ? draftParty : null,
                 replyLetterNumber: replyLetterNumber || null,
                 completedAt: timestamp,
-                status: completionType === 'with_outgoing' ? 'منجز - رُفع كتاب صادر' : 'منجز'
+                status: completionType === 'with_outgoing' ? 'منجز - رُفعت مسودة لمسؤول الشعبة' : 'منجز'
             });
 
             await updateDoc(doc(db, 'admin_mail', selectedMail.id), {
                 employeeActions: currentAssignments,
-                employeeStatus: completionType === 'with_outgoing' ? 'منجز - رُفع كتاب صادر' : 'منجز',
-                status: completionType === 'with_outgoing' ? 'بانتظار توقيع ومصادقة مدير القسم للإصدار' : 'منجز',
-                stage: completionType === 'with_outgoing' ? 'awaiting_manager_signature' : 'completed',
+                employeeStatus: completionType === 'with_outgoing' ? 'مسودة إجراء مرفوعة لمسؤول الشعبة' : 'منجز',
+                status: completionType === 'with_outgoing' ? 'مسودة إجراء مرفوعة لمسؤول الشعبة للتدقيق والمصادقة' : 'منجز',
+                stage: completionType === 'with_outgoing' ? 'employee_draft_submitted' : 'completed',
                 outgoingDraftId: outgoingDraftId || selectedMail.outgoingDraftId || null,
                 lastActionAt: timestamp
             });
@@ -242,17 +258,17 @@ export default function EmployeeForwardedMailTab() {
             try {
                 await logActivity(
                     profile || user,
-                    completionType === 'with_outgoing' ? 'إنجاز مع رفع كتاب صادر' : 'إنجاز بريد محال للموظف',
+                    completionType === 'with_outgoing' ? 'رفع مسودة إجراء لمسؤول الشعبة' : 'إنجاز بريد محال للموظف',
                     completionType === 'with_outgoing'
-                        ? `قام الموظف بإنجاز البريد (${selectedMail.subject}) ورفع مسودة كتاب صادر بعنوان: (${draftSubject}) موجه إلى (${draftParty})`
+                        ? `قام الموظف (${currentName}) بإنجاز البريد ورفع مسودة إجراء إلى مسؤول شعبته (${employeeBranch}) بعنوان: (${draftSubject})`
                         : `قام الموظف بإنجاز البريد المحال: (${selectedMail.subject}) بملاحظة: (${actionNote})`,
-                    { department: selectedMail.department || profile?.department, mailId: selectedMail.id }
+                    { department: employeeBranch, mailId: selectedMail.id }
                 );
             } catch {}
 
             soundEffects.playSuccessChime();
             if (completionType === 'with_outgoing') {
-                globalShowAlert('تم رفع مسودة الكتاب الصادر بنجاح وإحالتها تلقائياً لمكتب مدير القسم بانتظار توقيعه ومصادقته ليتم تصديرها عبر وحدة الصادر بشعبة الإدارة!', 'success');
+                globalShowAlert('تم رفع مسودة الإجراء بنجاح إلى مسؤول شعبتك للتدقيق والمصادقة والتوقيع تمهيداً لرفعها لمدير القسم والإدارة!', 'success');
             } else {
                 globalShowAlert('تم توثيق إنجاز المعاملة وحفظها بنجاح', 'success');
             }
@@ -305,6 +321,19 @@ export default function EmployeeForwardedMailTab() {
                         تتبع الكتب، قراءة التهميشات، ومعالجة البريد وإرسال الإجابة الرسمية عبر رفع كتاب صادر جديد لمدير القسم
                     </p>
                 </div>
+                <button
+                    type="button"
+                    onClick={() => {
+                        if (typeof window !== 'undefined') {
+                            window.dispatchEvent(new CustomEvent('open_system_help', { detail: { section: 'mail' } }));
+                        }
+                    }}
+                    className="px-4 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 rounded-xl font-black text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
+                    title="دليل دورة الأتمتة الحكومية واستخدام محرر Word"
+                >
+                    <HelpCircle className="w-4 h-4 text-cyan-500" />
+                    <span>دليل الأتمتة الحكومية والمساعدة</span>
+                </button>
             </div>
 
             <div className="grid grid-cols-1 gap-4">
@@ -532,7 +561,7 @@ export default function EmployeeForwardedMailTab() {
                         <div className="p-3.5 mb-5 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 text-xs text-cyan-800 dark:text-cyan-200 font-bold flex items-start gap-2.5">
                             <Sparkles className="w-4 h-4 text-cyan-500 shrink-0 mt-0.5" />
                             <span>
-                                مسار الصادر المعتمد: عند رفع كتاب صادر جديد، يتحول تلقائياً إلى مكتب مدير القسم لانتظار توقيعه ومصادقته، وبعد التوقيع يتحول مباشرة إلى وحدة الصادر المركزية بشعبة الإدارة لمنح رقم الصادر وتصديره رسمياً.
+                                سياق الأتمتة الحكومية: عند رفع مسودة الإجراء أو الكتاب الصادر، تتحول أولاً إلى <strong>مسؤول شعبتك</strong> للتدقيق والمصادقة والتوقيع، ثم يرفعها مسؤول الشعبة إلى <strong>مدير قسم التنسيق والمتابعة المركزي</strong> (مروراً بالإدارة)، وبعد توقيع المدير تتحول تلقائياً إلى <strong>وحدة الصادر بشعبة الإدارة</strong> لمنح رقم وتاريخ الصادر وتصديره وتوزيعه رسمياً.
                             </span>
                         </div>
 
@@ -551,8 +580,8 @@ export default function EmployeeForwardedMailTab() {
                                         }`}
                                     >
                                         <div>
-                                            <p className="text-xs font-black">رفع كتاب صادر جديد (إجابة رسمية)</p>
-                                            <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">يُرفع لمدير القسم للتوقيع ثم وحدة الصادر</p>
+                                            <p className="text-xs font-black">رفع مسودة إجراء / كتاب صادر جديد</p>
+                                            <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">يُرفع لمسؤول الشعبة للتدقيق والمصادقة ثم الإدارة والمدير</p>
                                         </div>
                                         <div className={`w-4 h-4 rounded-full border flex items-center justify-center ${completionType === 'with_outgoing' ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-slate-400'}`}>
                                             {completionType === 'with_outgoing' && <Check className="w-3 h-3" />}
@@ -582,10 +611,35 @@ export default function EmployeeForwardedMailTab() {
                             {/* حقول مسودة كتاب الصادر */}
                             {completionType === 'with_outgoing' && (
                                 <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-4 animate-in fade-in">
-                                    <h4 className="text-xs font-black text-emerald-600 dark:text-emerald-400 flex items-center gap-2">
-                                        <PenTool className="w-4 h-4" />
-                                        <span>بيانات مسودة الكتاب الصادر الجديد:</span>
-                                    </h4>
+                                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-700">
+                                        <h4 className="text-xs font-black text-emerald-600 dark:text-emerald-400 flex items-center gap-2">
+                                            <PenTool className="w-4 h-4" />
+                                            <span>بيانات مسودة الكتاب الصادر الجديد:</span>
+                                        </h4>
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowOfficialDocModal(true)}
+                                            className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-black flex items-center gap-1.5 shadow-sm transition-all"
+                                        >
+                                            <FileText className="w-3.5 h-3.5" />
+                                            <span>فتح محرر Word الرسمي (نموذج فارغ مطابق)</span>
+                                        </button>
+                                    </div>
+
+                                    {officialDocData && (
+                                        <div className="p-2.5 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-xl flex items-center justify-between text-xs">
+                                            <span className="font-bold text-blue-700 dark:text-blue-300">
+                                                📄 تم ربط نموذج: {officialDocData.titleBadge} - {officialDocData.subject || 'نموذج فارغ'}
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowOfficialDocModal(true)}
+                                                className="text-blue-600 dark:text-blue-400 hover:underline font-black text-xs"
+                                            >
+                                                تعديل النموذج
+                                            </button>
+                                        </div>
+                                    )}
 
                                     <div>
                                         <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
@@ -676,7 +730,7 @@ export default function EmployeeForwardedMailTab() {
                                     disabled={completing || draftFileUploading}
                                     className="flex-1 h-12 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/30 disabled:opacity-50 transition-all"
                                 >
-                                    {completing ? 'جاري الرفع والإحالة...' : completionType === 'with_outgoing' ? 'إنجاز ورفع الكتاب الصادر لمدير القسم للتوقيع' : 'حفظ الإنجاز الداخلي'}
+                                    {completing ? 'جاري الرفع والإحالة...' : completionType === 'with_outgoing' ? 'إنجاز ورفع الإجراء لمسؤول الشعبة للتدقيق والمصادقة' : 'حفظ الإنجاز الداخلي'}
                                 </button>
                                 <button
                                     type="button"
@@ -689,6 +743,20 @@ export default function EmployeeForwardedMailTab() {
                         </form>
                     </div>
                 </div>
+            )}
+
+            {/* محرر Word الرسمي للكتب والمذكرات */}
+            {showOfficialDocModal && (
+                <OfficialDocumentModal
+                    isOpen={showOfficialDocModal}
+                    onClose={() => setShowOfficialDocModal(false)}
+                    defaultDepartment={profile?.department || user?.department || 'شعبة المتابعة'}
+                    initialDocType="div_memo"
+                    initialSubject={draftSubject}
+                    initialParty={draftParty}
+                    initialData={officialDocData}
+                    onSaveToSystem={handleSaveOfficialDocFromEmployee}
+                />
             )}
         </div>
     );
