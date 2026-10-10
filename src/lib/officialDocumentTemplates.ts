@@ -57,8 +57,8 @@ export interface OfficialDocumentData {
 export function getSignerForDepartment(deptName: string, docType: OfficialDocType): { name: string; title: string; roleType: 'director' | 'division_head' | 'director_general' } {
   if (docType === 'company_letter') {
     return {
-      name: 'حسين طالب عبود',
-      title: 'المدير العام / شركة توزيع المنتجات النفطية',
+      name: 'حسين مجيد الخرسان',
+      title: 'الوكيل الأول للمدير العام / شركة توزيع المنتجات النفطية',
       roleType: 'director_general'
     };
   }
@@ -220,8 +220,8 @@ export const OFFICIAL_TEMPLATES: Record<OfficialDocType, OfficialDocumentData> =
     bodyText: '',
     actionRequired: '',
     closing: 'للتفضل بالاطلاع والعمل بموجبه ... مع التقدير.',
-    signerName: 'حسين طالب عبود',
-    signerTitle: 'المدير العام / شركة توزيع المنتجات النفطية',
+    signerName: 'حسين مجيد الخرسان',
+    signerTitle: 'الوكيل الأول للمدير العام / شركة توزيع المنتجات النفطية',
     signerRoleType: 'director_general',
     attachments: 'لا يوجد',
     distributionList: [],

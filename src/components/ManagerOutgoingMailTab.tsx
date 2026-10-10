@@ -77,7 +77,27 @@ export default function ManagerOutgoingMailTab({
     const q = query(collection(db, 'admin_mail'), orderBy('timestamp', 'desc'));
     const unsub = onSnapshot(q, (snap) => {
       const allDocs = snap.docs.map(d => ({ id: d.id, ...d.data() } as any));
-      const outgoingDocs = allDocs.filter(m => m.type === 'صادر');
+      const outgoingDocs = allDocs
+        .filter(m => 
+          m.type === 'صادر' || 
+          !!m.outgoingProcedure || 
+          m.stage === 'awaiting_manager_signature' || 
+          m.stage === 'ready_for_outgoing_issuance' ||
+          m.stage === 'archived_outgoing' ||
+          (m.requiresManagerSignature && !m.managerSignature)
+        )
+        .map(m => {
+          if (m.outgoingProcedure && m.type !== 'صادر') {
+            return {
+              ...m,
+              subject: m.outgoingProcedure.subject || m.subject,
+              party: m.outgoingProcedure.party || m.party,
+              preparedBy: m.outgoingProcedure.preparedBy || m.preparedBy,
+              sourceDepartment: m.outgoingProcedure.sourceDepartment || m.sourceDepartment || 'الشعبة المعنية'
+            };
+          }
+          return m;
+        });
       setMail(outgoingDocs);
       setLoading(false);
     }, (err) => {

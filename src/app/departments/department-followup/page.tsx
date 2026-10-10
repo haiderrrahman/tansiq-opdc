@@ -20,6 +20,7 @@ import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab'
 import BroadcastsComponent from '@/components/BroadcastsComponent';
 import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
 import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
+import CentralArchiveUnitTab from '@/components/CentralArchiveUnitTab';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { isSupervisoryRole } from '@/lib/departments';
@@ -485,26 +486,7 @@ function DepartmentFollowupContent() {
             </div>
         )}
         {activeTab === 'archive_unit' && (
-            <div className="space-y-6 animate-in fade-in duration-300">
-                <div className="flex items-center gap-3 mb-4">
-                    <Archive className="w-8 h-8 text-emerald-600 dark:text-emerald-400" />
-                    <h2 className="text-2xl font-black text-slate-800 dark:text-white">وحدة الأرشفة</h2>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div className="bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-emerald-500/30 p-5">
-                        <h4 className="font-black text-emerald-500 mb-4 flex items-center gap-2"><Archive className="w-5 h-5"/> أرشيف الوارد المركزي</h4>
-                        <button onClick={() => router.push('/departments/department-followup?tab=incoming_mail')} className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold flex items-center gap-2 transition-colors">
-                            <Archive className="w-4 h-4"/> فتح الأرشيف
-                        </button>
-                    </div>
-                    <div className="bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-cyan-500/30 p-5">
-                        <h4 className="font-black text-cyan-500 mb-4 flex items-center gap-2"><Archive className="w-5 h-5"/> أرشيف الصادر المركزي</h4>
-                        <button onClick={() => router.push('/departments/department-followup?tab=outgoing_mail')} className="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl font-bold flex items-center gap-2 transition-colors">
-                            <Archive className="w-4 h-4"/> فتح الأرشيف
-                        </button>
-                    </div>
-                </div>
-            </div>
+            <CentralArchiveUnitTab departmentName="مكتب مدير القسم" />
         )}
         {activeTab === 'papers_unit' && (
             <div className="space-y-6 animate-in fade-in duration-300">

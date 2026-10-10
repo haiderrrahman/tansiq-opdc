@@ -289,6 +289,35 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                 }
             }
 
+            // خطوة إضافية إلزامية بالأتمتة الحكومية: إرسال نسخة محفوظة لوحدة الأرشفة بعد تهميش مدير القسم
+            if (isExecutive) {
+                updatedForwards.push({
+                    department: 'الإدارة والحاسبة',
+                    unit: 'وحدة الأرشفة',
+                    directive: `نسخة محفوظة للأرشفة المركزية بعد تهميش ومصادقة السيد مدير القسم (${signerName}).`,
+                    status: 'مؤرشف بتهميش المدير',
+                    timestamp: timestamp,
+                    isArchiveCopy: true,
+                    archiveStage: 'director_margin',
+                    signature: {
+                        name: signerName,
+                        title: signerTitle,
+                        timestamp: timestamp
+                    }
+                });
+
+                const currentArchiveCopies = Array.isArray(viewMail.archivedCopies) ? [...viewMail.archivedCopies] : [];
+                currentArchiveCopies.push({
+                    unit: 'وحدة الأرشفة',
+                    stage: 'director_margin',
+                    timestamp: timestamp,
+                    marginText: directiveText,
+                    archivedBy: signerName
+                });
+                updatePayload.archivedCopies = currentArchiveCopies;
+                updatePayload.hasArchiveCopy = true;
+            }
+
             updatePayload.forwardedTo = updatedForwards;
 
             await updateDoc(doc(db, 'admin_mail', viewMail.id), {

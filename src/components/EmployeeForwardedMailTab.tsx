@@ -193,44 +193,8 @@ export default function EmployeeForwardedMailTab() {
         try {
             const timestamp = new Date().toISOString();
             const dateStr = new Date().toLocaleDateString('en-CA');
-            let outgoingDraftId = null;
 
             const employeeBranch = profile?.department || user?.department || selectedMail.targetEmployeeDepartment || 'شعبة المتابعة اللوجستية';
-
-            if (completionType === 'with_outgoing') {
-                // إنشاء سجل مسودة الكتاب الصادر الجديد المحال لمسؤول الشعبة للتدقيق والمصادقة والتوقيع
-                const outgoingRef = await addDoc(collection(db, 'admin_mail'), {
-                    type: 'صادر',
-                    number: 'قيد تدقيق ومصادقة مسؤول الشعبة',
-                    date: dateStr,
-                    party: draftParty,
-                    subject: draftSubject,
-                    attachment: draftAttachment || null,
-                    sourceDepartment: employeeBranch,
-                    preparedBy: currentName,
-                    preparedByUid: currentUid,
-                    employeeNotes: actionNote,
-                    originMailId: selectedMail.id,
-                    originMailNumber: selectedMail.number || 'بلا',
-                    originMailSubject: selectedMail.subject || '',
-                    stage: 'employee_draft_submitted',
-                    status: 'مسودة إجراء مرفوعة لمسؤول الشعبة للتدقيق والمصادقة',
-                    isDraft: true,
-                    requiresBranchHeadSignature: true,
-                    requiresManagerSignature: true,
-                    officialDocData: officialDocData || null,
-                    forwardedTo: [
-                        {
-                            department: employeeBranch,
-                            directive: `مسودة إجراء مرفوعة من الموظف (${currentName}) لمسؤول الشعبة للتدقيق والمصادقة والتوقيع قبل الإحالة للإدارة ومدير القسم.`,
-                            status: 'بانتظار مصادقة وتوقيع مسؤول الشعبة',
-                            timestamp: timestamp
-                        }
-                    ],
-                    timestamp: serverTimestamp()
-                });
-                outgoingDraftId = outgoingRef.id;
-            }
 
             const currentAssignments = Array.isArray(selectedMail.employeeActions) ? [...selectedMail.employeeActions] : [];
             currentAssignments.push({
@@ -238,7 +202,6 @@ export default function EmployeeForwardedMailTab() {
                 employeeName: currentName,
                 actionNote: actionNote,
                 completionType: completionType,
-                outgoingDraftId: outgoingDraftId,
                 draftSubject: completionType === 'with_outgoing' ? draftSubject : null,
                 draftParty: completionType === 'with_outgoing' ? draftParty : null,
                 replyLetterNumber: replyLetterNumber || null,
@@ -246,14 +209,67 @@ export default function EmployeeForwardedMailTab() {
                 status: completionType === 'with_outgoing' ? 'منجز - رُفعت مسودة لمسؤول الشعبة' : 'منجز'
             });
 
-            await updateDoc(doc(db, 'admin_mail', selectedMail.id), {
+            // مسار الإحالات المحدث بحيث يظهر لمسؤول الشعبة للتدقيق والمصادقة
+            const forwards = Array.isArray(selectedMail.forwardedTo) ? [...selectedMail.forwardedTo] : [];
+            let updatedForwards = forwards;
+
+            if (completionType === 'with_outgoing') {
+                const branchIdx = updatedForwards.findIndex(f => {
+                    const dept = typeof f === 'string' ? f : f.department;
+                    return dept === employeeBranch;
+                });
+
+                const branchDirective = {
+                    department: employeeBranch,
+                    directive: `مسودة إجراء مرفوعة من الموظف (${currentName}) لمسؤول الشعبة للتدقيق والمصادقة والتوقيع قبل الإحالة للإدارة ومدير القسم.`,
+                    status: 'بانتظار مصادقة وتوقيع مسؤول الشعبة',
+                    timestamp: timestamp,
+                    preparedBy: currentName,
+                    draftSubject: draftSubject
+                };
+
+                if (branchIdx >= 0) {
+                    updatedForwards[branchIdx] = {
+                        ...(typeof updatedForwards[branchIdx] === 'string' ? { department: updatedForwards[branchIdx] } : updatedForwards[branchIdx]),
+                        ...branchDirective
+                    };
+                } else {
+                    updatedForwards.push(branchDirective);
+                }
+            }
+
+            const updatePayload: any = {
                 employeeActions: currentAssignments,
                 employeeStatus: completionType === 'with_outgoing' ? 'مسودة إجراء مرفوعة لمسؤول الشعبة' : 'منجز',
                 status: completionType === 'with_outgoing' ? 'مسودة إجراء مرفوعة لمسؤول الشعبة للتدقيق والمصادقة' : 'منجز',
                 stage: completionType === 'with_outgoing' ? 'employee_draft_submitted' : 'completed',
-                outgoingDraftId: outgoingDraftId || selectedMail.outgoingDraftId || null,
+                forwardedTo: updatedForwards,
                 lastActionAt: timestamp
-            });
+            };
+
+            if (completionType === 'with_outgoing') {
+                // حفظ إجراء الصادر ومسودته على نفس سجل المعاملة مباشرة في قاعدة البيانات دون تكرار
+                updatePayload.outgoingProcedure = {
+                    subject: draftSubject,
+                    party: draftParty,
+                    attachment: draftAttachment || null,
+                    preparedBy: currentName,
+                    preparedByUid: currentUid,
+                    employeeNotes: actionNote,
+                    sourceDepartment: employeeBranch,
+                    date: dateStr,
+                    preparedAt: timestamp,
+                    status: 'بانتظار مصادقة وتوقيع مسؤول الشعبة'
+                };
+                if (officialDocData) {
+                    updatePayload.officialDocData = officialDocData;
+                }
+                updatePayload.requiresBranchHeadSignature = true;
+                updatePayload.requiresManagerSignature = true;
+                updatePayload.isDraft = true;
+            }
+
+            await updateDoc(doc(db, 'admin_mail', selectedMail.id), updatePayload);
 
             try {
                 await logActivity(

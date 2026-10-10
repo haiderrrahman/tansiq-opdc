@@ -126,11 +126,28 @@ export default function TheatricalMailAlert() {
                         return;
                     }
                 }
+
+                // ── المرحلة الإضافية (الأرشفة): ورود نسخة تهميش المدير أو نسخة صادر نهائي لوحدة الأرشفة ──
+                const isArchiveStaff = 
+                    profile?.unit === 'وحدة الأرشفة' || 
+                    user?.unit === 'وحدة الأرشفة' || 
+                    currentName?.includes('خنساء') || 
+                    ['admin', 'programmer'].includes(currentRole);
+
+                if (isArchiveStaff && (m.hasArchiveCopy || m.hasOutgoingArchiveCopy)) {
+                    const isUnseenArchiveCopy = Array.isArray(m.forwardedTo) && m.forwardedTo.some((f: any) => 
+                        f.unit === 'وحدة الأرشفة' && !f.readAt
+                    );
+                    if (isUnseenArchiveCopy) {
+                        triggerAlert(m, 'archive_unit_copy');
+                        return;
+                    }
+                }
             }
         });
 
         return () => unsubscribe();
-    }, [user, currentUid, currentName, currentRole, currentDept, dismissedMailIds, isDirectorOrDeputy, isBranchManager]);
+    }, [user, currentUid, currentName, currentRole, currentDept, dismissedMailIds, isDirectorOrDeputy, isBranchManager, profile]);
 
     const triggerAlert = (mailItem: any, alertType: string) => {
         setActiveAlertMail({ ...mailItem, _alertType: alertType });
@@ -203,6 +220,8 @@ export default function TheatricalMailAlert() {
             router.push(`${baseRoute}?tab=archive`);
         } else if (mailType === 'admin_outgoing_issuance') {
             router.push('/departments/admin?tab=mail');
+        } else if (mailType === 'archive_unit_copy') {
+            router.push('/departments/admin?tab=archive_unit');
         }
     };
 
@@ -244,6 +263,10 @@ export default function TheatricalMailAlert() {
         badgeText = `👁️ إشعار إشرافي: كتاب محال إلى الموظف (${activeAlertMail.targetEmployeeName || 'أحد موظفيكم'})`;
         badgeColor = "bg-purple-500/20 text-purple-300 border-purple-500/40";
         targetDesc = `بصفتك ${noun.headTitle}، تم إحاطتك علماً بهذا الكتاب الوارد لموظفكم.`;
+    } else if (alertType === 'archive_unit_copy') {
+        badgeText = "📁 نسخة جديدة محفوظة في وحدة الأرشفة المركزية";
+        badgeColor = "bg-emerald-500/20 text-emerald-300 border-emerald-500/40";
+        targetDesc = "تم إيداع نسخة رسمية في سجل وحدة الأرشفة (تهميش الإدارة العليا أو صادر نهائي) للتوثيق والحفظ الأصولي.";
     }
 
     return (

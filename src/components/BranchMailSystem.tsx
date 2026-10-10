@@ -729,6 +729,34 @@ export default function BranchMailSystem({
                 return f;
             });
 
+            // خطوة إضافية إلزامية بالأتمتة الحكومية: إرسال نسخة محفوظة لوحدة الأرشفة بعد منح رقم وتاريخ الصادر وتصديره
+            updatedForwards.push({
+                department: 'الإدارة والحاسبة',
+                unit: 'وحدة الأرشفة',
+                directive: `نسخة مؤرشفة من الصادر النهائي رقم (${issueNumber.trim()}) بتاريخ (${issueDate || new Date().toISOString().split('T')[0]}) إلى (${issueParty.trim() || issueMailTarget.party}).`,
+                status: 'مؤرشف_صادر_نهائي',
+                timestamp: timestamp,
+                isArchiveCopy: true,
+                archiveStage: 'outgoing_issuance',
+                archiveNumber: issueNumber.trim(),
+                archiveDate: issueDate || new Date().toISOString().split('T')[0],
+                archivedBy: issuerName
+            });
+
+            const currentArchiveCopies = Array.isArray(issueMailTarget.archivedCopies) ? [...issueMailTarget.archivedCopies] : [];
+            currentArchiveCopies.push({
+                unit: 'وحدة الأرشفة',
+                stage: 'outgoing_issuance',
+                type: 'صادر_نهائي',
+                timestamp: timestamp,
+                outgoingNumber: issueNumber.trim(),
+                outgoingDate: issueDate || new Date().toISOString().split('T')[0],
+                destination: issueParty.trim() || issueMailTarget.party,
+                dispatchMethod: issueDispatchMethod,
+                archivedBy: issuerName,
+                notes: issueNotes.trim() || null
+            });
+
             const outgoingUpdate: any = {
                 number: issueNumber.trim(),
                 date: issueDate || new Date().toISOString().split('T')[0],
@@ -743,6 +771,8 @@ export default function BranchMailSystem({
                 issuedBy: issuerName,
                 issuedByUid: issuerUid,
                 forwardedTo: updatedForwards,
+                archivedCopies: currentArchiveCopies,
+                hasOutgoingArchiveCopy: true,
                 outgoingUnitStamp: {
                     number: issueNumber.trim(),
                     date: issueDate || new Date().toISOString().split('T')[0],

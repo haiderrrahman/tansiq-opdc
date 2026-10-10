@@ -20,6 +20,7 @@ import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordMana
 import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
 import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
 import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
+import CentralArchiveUnitTab from '@/components/CentralArchiveUnitTab';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 import PartyAutocompleteInput from '@/components/PartyAutocompleteInput';
 import { registerKnownParty } from '@/lib/knownParties';
@@ -626,33 +627,9 @@ function AdminContent() {
                 </div>
             )}
 
-            {/* وحدة الأرشفة — تحتوي الوارد والصادر بعد الإنجاز */}
+            {/* وحدة الأرشفة — الأرشيف الرقمي الموحد لتهميشات الإدارة والصادر النهائي */}
             {activeTab === 'archive_unit' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
-                    <div className="flex items-center gap-3 mb-4">
-                        <Archive className="w-8 h-8 text-emerald-600 dark:text-emerald-400" />
-                        <h2 className="text-2xl font-black text-slate-800 dark:text-white">وحدة الأرشفة</h2>
-                    </div>
-                    <p className="text-sm text-slate-500 dark:text-slate-400 font-bold -mt-4 mb-4 bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-4 py-3">
-                        📁 يُؤرشف هنا كل البريد الوارد المنجز (من وحدة الوارد) والبريد الصادر المنجز (من وحدة الصادر)
-                    </p>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div className="bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-emerald-500/30 p-5">
-                            <h4 className="font-black text-emerald-400 mb-4 flex items-center gap-2"><Mail className="w-5 h-5"/> أرشيف البريد الوارد</h4>
-                            <p className="text-sm text-slate-500 dark:text-slate-400">الكتب الواردة المنجزة والمحفوظة</p>
-                            <button onClick={() => router.push('/departments/admin?tab=incoming_mail')} className="mt-4 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold flex items-center gap-2 transition-colors">
-                                <Mail className="w-4 h-4"/> عرض البريد الوارد
-                            </button>
-                        </div>
-                        <div className="bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-cyan-500/30 p-5">
-                            <h4 className="font-black text-cyan-400 mb-4 flex items-center gap-2"><Send className="w-5 h-5"/> أرشيف البريد الصادر</h4>
-                            <p className="text-sm text-slate-500 dark:text-slate-400">الكتب الصادرة المنجزة والمرسلة</p>
-                            <button onClick={() => router.push('/departments/admin?tab=outgoing_mail')} className="mt-4 px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl font-bold flex items-center gap-2 transition-colors">
-                                <Send className="w-4 h-4"/> عرض البريد الصادر
-                            </button>
-                        </div>
-                    </div>
-                </div>
+                <CentralArchiveUnitTab departmentName="الإدارة والحاسبة" />
             )}
 
             {/* وحدة الإبراق — مصدر البريد الخارجي الوارد وجهة الصادر الخارجي */}
