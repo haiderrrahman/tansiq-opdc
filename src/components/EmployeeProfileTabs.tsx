@@ -197,6 +197,103 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         }
     };
 
+    // حالات اختيار وترشيح الدورات المرسلة من وحدة تقييم الأداء
+    const [courseNominations, setCourseNominations] = useState<Record<string, any>>({});
+    const [selectingCourseModal, setSelectingCourseModal] = useState<any | null>(null);
+    const [neededCoursesText, setNeededCoursesText] = useState<string>('');
+    const [submittingCourseNomination, setSubmittingCourseNomination] = useState(false);
+
+    useEffect(() => {
+        if (activeTab !== 'courses' || !employeeId) return;
+        const qNom = query(
+            collection(db, 'employee_course_nominations'),
+            where('employeeId', '==', employeeId)
+        );
+        const unsub = onSnapshot(qNom, (snap) => {
+            const map: Record<string, any> = {};
+            snap.docs.forEach(d => {
+                const data = d.data();
+                map[data.courseId] = { id: d.id, ...data };
+            });
+            setCourseNominations(map);
+        }, (err) => console.warn('Course nominations error:', err));
+        return () => unsub();
+    }, [activeTab, employeeId]);
+
+    const handleOpenSelectCourse = (course: any) => {
+        const existingNom = courseNominations[course.id];
+        const defaultNeeded = employeeUserData?.neededCourses || profile?.neededCourses || 'دورة ترقية وتطوير إداري حتمية وفق سلم الخدمة المدنية';
+        setNeededCoursesText(existingNom?.neededCourses || defaultNeeded);
+        setSelectingCourseModal(course);
+    };
+
+    const handleConfirmCourseNomination = async () => {
+        if (!selectingCourseModal) return;
+        setSubmittingCourseNomination(true);
+        try {
+            const empName = profile?.name || user?.displayName || employeeUserData?.name || 'الموظف';
+            const empDept = profile?.department || user?.department || employeeUserData?.department || '';
+            const empJobTitle = employeeUserData?.jobTitle || profile?.jobTitle || profile?.title || 'موظف';
+            const empGrade = employeeUserData?.grade || employeeUserData?.jobGrade || profile?.grade || 'الدرجة الخامسة';
+            const empStage = employeeUserData?.stage || employeeUserData?.jobStage || profile?.stage || 'المرحلة 2';
+            const empBonusDate = employeeUserData?.bonusDate || employeeUserData?.nextPromotionDate || profile?.bonusDate || '2026-11-01';
+            const nominationDocId = `${selectingCourseModal.id}_${employeeId}`;
+
+            await setDoc(doc(db, 'employee_course_nominations', nominationDocId), {
+                courseId: selectingCourseModal.id,
+                courseTitle: selectingCourseModal.title,
+                courseDetails: selectingCourseModal.details || '',
+                employeeId,
+                employeeName: empName,
+                employeeDepartment: empDept,
+                employeePhone: profile?.phone || employeeUserData?.phone || '',
+                employeeJobTitle: empJobTitle,
+                currentGrade: empGrade,
+                currentStage: empStage,
+                entitlementDate: empBonusDate,
+                neededCourses: neededCoursesText.trim() || 'دورة ترقية وتطوير إداري حتمية',
+                status: 'pending',
+                statusLabel: 'تم الاختيار - بانتظار استقبال واعتماد وحدة تقييم الأداء',
+                selectedAt: serverTimestamp(),
+                updatedAt: serverTimestamp()
+            }, { merge: true });
+
+            await logActivity(
+                profile || user,
+                'اختيار دورة تدريبية',
+                `قام الموظف (${empName}) باختيار والتقديم على دورة (${selectingCourseModal.title}) وإشعار وحدة تقييم الأداء`,
+                {
+                    uid: employeeId,
+                    userId: employeeId,
+                    employeeId,
+                    courseId: selectingCourseModal.id,
+                    category: 'الدورات التدريبية'
+                }
+            );
+
+            globalShowAlert('تم اختيار الدورة وإرسال الإشعار وبيانات استحقاقك بنجاح إلى وحدة تقييم الأداء!', 'success');
+            setSelectingCourseModal(null);
+        } catch (err: any) {
+            console.error(err);
+            globalShowAlert('حدث خطأ أثناء إرسال الترشيح: ' + (err?.message || ''), 'error');
+        } finally {
+            setSubmittingCourseNomination(false);
+        }
+    };
+
+    const handleCancelCourseNomination = async (courseId: string) => {
+        globalShowConfirm('هل ترغب بإلغاء التقديم على هذه الدورة؟', async () => {
+            try {
+                const nominationDocId = `${courseId}_${employeeId}`;
+                await deleteDoc(doc(db, 'employee_course_nominations', nominationDocId));
+                globalShowAlert('تم إلغاء اختيار الدورة', 'success');
+            } catch (err) {
+                console.error(err);
+                globalShowAlert('حدث خطأ أثناء إلغاء الاختيار', 'error');
+            }
+        });
+    };
+
     const [employeeLogs, setEmployeeLogs] = useState<any[]>([]);
     const [logsLoading, setLogsLoading] = useState(false);
     const [logCategoryFilter, setLogCategoryFilter] = useState('all');
@@ -296,6 +393,25 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
     useEffect(() => {
         if (activeTab === 'home' || activeTab === 'password_change' || activeTab === 'profile_photo' || activeTab === 'activity_log') return;
         
+        // الدورات والتعليمات المركزية تُرسل من وحدة تقييم الأداء والإدارة للجميع
+        if (activeTab === 'courses' || activeTab === 'instructions_circulars') {
+            const qCentralAll = query(
+                collection(db, 'central_employee_records'),
+                where('type', '==', activeTab)
+            );
+            const unsub = onSnapshot(qCentralAll, (snap) => {
+                const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                const filtered = list.filter((item: any) => {
+                    if (activeTab === 'courses') return true; // الدورات مرسلة لكافة موظفي القسم
+                    if (!item.targetEmployees || item.targetEmployees.length === 0) return true;
+                    return item.targetEmployees.includes(employeeId);
+                });
+                filtered.sort((a: any, b: any) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0));
+                setRecords(filtered);
+            }, (err) => console.warn('Central records error:', err));
+            return () => unsub();
+        }
+
         const q1 = query(
             collection(db, 'employee_records'),
             where('employeeId', '==', employeeId),
@@ -384,19 +500,63 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
     const handleAddRecord = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
         const form = e.currentTarget;
-        const title = (form.elements.namedItem('title') as HTMLInputElement).value;
-        const details = (form.elements.namedItem('details') as HTMLTextAreaElement).value;
 
-        if (activeTab === 'suggestions') {
+        let title = '';
+        let details = '';
+        let leaveType = '';
+        let startDate = '';
+        let endDate = '';
+        let daysCount = '';
+        let dutyLocation = '';
+        let dutyDate = '';
+        let hospitalClinic = '';
+
+        if (activeTab === 'leaves') {
+            leaveType = (form.elements.namedItem('leaveType') as HTMLSelectElement)?.value || 'إجازة اعتيادية';
+            startDate = (form.elements.namedItem('startDate') as HTMLInputElement)?.value || '';
+            endDate = (form.elements.namedItem('endDate') as HTMLInputElement)?.value || '';
+            daysCount = (form.elements.namedItem('daysCount') as HTMLInputElement)?.value || '1';
+            details = (form.elements.namedItem('details') as HTMLTextAreaElement)?.value || '';
+            title = `طلب إجازة (${leaveType}) - ${daysCount} يوم`;
+        } else if (activeTab === 'work_duties') {
+            title = (form.elements.namedItem('title') as HTMLInputElement)?.value || '';
+            dutyLocation = (form.elements.namedItem('location') as HTMLInputElement)?.value || '';
+            dutyDate = (form.elements.namedItem('dutyDate') as HTMLInputElement)?.value || '';
+            details = (form.elements.namedItem('details') as HTMLTextAreaElement)?.value || '';
+            if (!suggestionAttachment) {
+                globalShowAlert('يرجى إرفاق ورقة أمر الواجب الرسمي (المرفق إلزامي لإكمال التسجيل)', 'warning');
+                return;
+            }
+        } else if (activeTab === 'sick_leaves') {
+            hospitalClinic = (form.elements.namedItem('clinicName') as HTMLInputElement)?.value || '';
+            startDate = (form.elements.namedItem('startDate') as HTMLInputElement)?.value || '';
+            daysCount = (form.elements.namedItem('daysCount') as HTMLInputElement)?.value || '1';
+            details = (form.elements.namedItem('details') as HTMLTextAreaElement)?.value || '';
+            title = `إجازة مرضية - ${hospitalClinic || 'المركز الصحي'} (${daysCount} يوم)`;
+            if (!suggestionAttachment) {
+                globalShowAlert('يرجى إرفاق التقرير الطبي / ورقة المرضية المعتمدة (المرفق إلزامي لإكمال التسجيل)', 'warning');
+                return;
+            }
+        } else if (activeTab === 'suggestions') {
+            title = (form.elements.namedItem('title') as HTMLInputElement)?.value || '';
+            details = (form.elements.namedItem('details') as HTMLTextAreaElement)?.value || '';
             if (!suggestionAttachment) {
                 globalShowAlert('يرجى إرفاق صورة أو ملف يحوي المقترح (المرفق إلزامي لإكمال الإرسال)', 'warning');
                 return;
             }
+        } else {
+            title = (form.elements.namedItem('title') as HTMLInputElement)?.value || '';
+            details = (form.elements.namedItem('details') as HTMLTextAreaElement)?.value || '';
         }
         
         try {
             const userDept = normalizeDepartmentName(profile?.department || user?.department || employeeUserData?.department || '');
             const userUnit = profile?.unit || user?.unit || employeeUserData?.unit || '';
+
+            const isLeave = activeTab === 'leaves';
+            const isDuty = activeTab === 'work_duties';
+            const isSick = activeTab === 'sick_leaves';
+            const isSug = activeTab === 'suggestions';
 
             await addDoc(collection(db, 'employee_records'), {
                 employeeId,
@@ -407,16 +567,29 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 details,
                 timestamp: serverTimestamp(),
                 addedBy: profile?.name || user?.displayName || user?.name || (isAdmin ? 'مدير' : 'الموظف'),
-                isSuggestion: activeTab === 'suggestions',
+                isSuggestion: isSug,
                 department: userDept,
                 unit: userUnit,
                 attachment: suggestionAttachment || null,
                 attachmentName: suggestionAttachmentName || '',
                 attachmentType: suggestionAttachmentType,
-                stage: activeTab === 'suggestions' ? 'branch_review' : null,
-                status: activeTab === 'suggestions' ? 'pending_branch' : 'active',
-                statusLabel: activeTab === 'suggestions' ? 'بانتظار مراجعة وتوجيه مسؤول الشعبة' : '',
-                visibleToAdmin: activeTab === 'suggestions' ? true : false,
+
+                // الحقول المخصصة
+                leaveType: isLeave ? leaveType : null,
+                startDate: isLeave || isSick ? startDate : null,
+                endDate: isLeave ? endDate : null,
+                daysCount: isLeave || isSick ? daysCount : null,
+                dutyLocation: isDuty ? dutyLocation : null,
+                dutyDate: isDuty ? dutyDate : null,
+                hospitalClinic: isSick ? hospitalClinic : null,
+
+                stage: (isSug || isLeave) ? 'branch_review' : null,
+                status: (isSug || isLeave) ? 'pending_branch' : (isDuty || isSick) ? 'pending_review' : 'active',
+                statusLabel: isSug ? 'بانتظار مراجعة وتوجيه مسؤول الشعبة' :
+                             isLeave ? 'بانتظار موافقة مسؤول الشعبة' :
+                             isDuty ? 'بانتظار تدقيق ورقة الواجب' :
+                             isSick ? 'بانتظار تدقيق التقرير الطبي' : '',
+                visibleToAdmin: isSug || isLeave || isDuty || isSick,
                 forwardedToDirector: false,
                 branchHeadNotes: '',
                 directorNotes: ''
@@ -425,13 +598,21 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             setSuggestionAttachment(null);
             setSuggestionAttachmentName('');
             globalShowAlert(
-                activeTab === 'suggestions' 
-                    ? 'تم إرسال المقترح بنجاح إلى مسؤول الشعبة مع إشعار شعبة الإدارة بالموضوع' 
-                    : 'تمت الإضافة بنجاح', 
+                isSug ? 'تم إرسال المقترح بنجاح إلى مسؤول الشعبة مع إشعار شعبة الإدارة بالموضوع' :
+                isLeave ? 'تم إرسال طلب الإجازة إلى مسؤول شعبتك للموافقة تمهيداً لإحالته للإدارة ومدير القسم' :
+                isDuty ? 'تم تسجيل واجب العمل مع ورقة أمر الواجب المرفقة بنجاح' :
+                isSick ? 'تم تسجيل الإجازة المرضية مع التقرير الطبي بنجاح' :
+                'تمت الإضافة بنجاح', 
                 'success'
             );
             try {
-                const actionLabel = activeTab === 'suggestions' ? 'تقديم مقترح' : `إضافة سجل (${tabs.find(t => t.id === activeTab)?.title || activeTab})`;
+                const actionLabel = 
+                    isSug ? 'تقديم مقترح' : 
+                    isLeave ? 'طلب إجازة' : 
+                    isDuty ? 'تسجيل واجب عمل' : 
+                    isSick ? 'تسجيل إجازة مرضية' : 
+                    `إضافة سجل (${tabs.find(t => t.id === activeTab)?.title || activeTab})`;
+
                 await logActivity(
                     profile || user,
                     actionLabel,
@@ -1707,13 +1888,99 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                 <HelpCircle className="w-4 h-4 text-cyan-500" />
                                 <span>دليل التعليمات والمساعدة</span>
                             </button>
-                            {(isAdmin || activeTab === 'suggestions') && (
-                                <button onClick={() => setShowAddModal(true)} className={`px-4 py-2 ${activeTab === 'suggestions' ? 'bg-yellow-600 hover:bg-yellow-500 shadow-yellow-500/30' : 'bg-indigo-600 hover:bg-indigo-500 shadow-indigo-500/30'} text-white rounded-xl font-bold flex items-center gap-2 transition-colors shadow-lg`}>
-                                    <Plus className="w-4 h-4" /> {activeTab === 'suggestions' ? 'تقديم مقترح جديد' : 'إضافة جديد'}
+                            {(isAdmin || ['suggestions', 'leaves', 'work_duties', 'sick_leaves'].includes(activeTab)) && (
+                                <button 
+                                    onClick={() => setShowAddModal(true)} 
+                                    className={`px-4 py-2 ${
+                                        activeTab === 'suggestions' ? 'bg-yellow-600 hover:bg-yellow-500 shadow-yellow-500/30' : 
+                                        activeTab === 'leaves' ? 'bg-rose-600 hover:bg-rose-500 shadow-rose-500/30' :
+                                        activeTab === 'work_duties' ? 'bg-blue-600 hover:bg-blue-500 shadow-blue-500/30' :
+                                        activeTab === 'sick_leaves' ? 'bg-pink-600 hover:bg-pink-500 shadow-pink-500/30' :
+                                        'bg-indigo-600 hover:bg-indigo-500 shadow-indigo-500/30'
+                                    } text-white rounded-xl font-bold flex items-center gap-2 transition-colors shadow-lg text-xs sm:text-sm`}
+                                >
+                                    <Plus className="w-4 h-4" /> 
+                                    {activeTab === 'suggestions' ? 'تقديم مقترح جديد' : 
+                                     activeTab === 'leaves' ? 'طلب إجازة جديدة' :
+                                     activeTab === 'work_duties' ? 'تسجيل واجب عمل (ورقة الواجب)' :
+                                     activeTab === 'sick_leaves' ? 'تسجيل إجازة مرضية (التقرير الطبي)' : 'إضافة جديد'}
                                 </button>
                             )}
                         </div>
                     </div>
+
+                    {/* بطاقة توضيحية لتبويب التعليمات والتعاميم المركزية */}
+                    {activeTab === 'instructions_circulars' && (
+                        <div className="mb-6 p-5 sm:p-6 rounded-2xl bg-gradient-to-r from-blue-500/10 via-sky-500/10 to-indigo-500/10 border border-blue-500/20 text-slate-800 dark:text-slate-200 shadow-sm">
+                            <div className="flex items-start sm:items-center gap-3.5">
+                                <div className="p-2.5 rounded-2xl bg-blue-500/20 text-blue-600 dark:text-blue-400 shrink-0">
+                                    <BookOpen className="w-6 h-6" />
+                                </div>
+                                <div className="space-y-1">
+                                    <h4 className="text-sm font-black text-slate-900 dark:text-white">
+                                        التعليمات والتعاميم والكتب الرسمية المركزية
+                                    </h4>
+                                    <p className="text-xs text-slate-600 dark:text-slate-300 font-bold leading-relaxed">
+                                        يستقبل الموظف في هذا التبويب التعليمات والتعاميم والتوجيهات الصادرة من شعبة الإدارة وقسم التنسيق والمتابعة المركزي للاطلاع عليها، متضمنة الكتب والقرارات الرسمية المرفقة للاطلاع المباشر والتحميل والعمل بموجبها.
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* بطاقة تعريفية لتبويب الدورات التدريبية وبيانات استحقاق الموظف لوحدة تقييم الأداء */}
+                    {activeTab === 'courses' && (
+                        <div className="mb-6 space-y-4">
+                            <div className="p-5 sm:p-6 rounded-3xl bg-gradient-to-r from-indigo-500/10 via-purple-500/10 to-pink-500/10 border border-indigo-500/20 shadow-sm text-slate-800 dark:text-slate-200">
+                                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-indigo-500/15">
+                                    <div className="flex items-center gap-3">
+                                        <div className="p-2.5 rounded-2xl bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 shrink-0">
+                                            <GraduationCap className="w-6 h-6" />
+                                        </div>
+                                        <div>
+                                            <h4 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+                                                <span>بيانات الاستحقاق والمسار التدريبي (المعروضة لوحدة تقييم الأداء)</span>
+                                                <span className="text-[10px] bg-indigo-600 text-white px-2 py-0.5 rounded-full font-bold">وحدة تقييم الأداء</span>
+                                            </h4>
+                                            <p className="text-xs text-slate-600 dark:text-slate-300 font-bold mt-0.5">
+                                                الدورات مرسلة من وحدة تقييم الأداء لكافة موظفي القسم. اختر الدورة المناسبة وسيتم إشعار وحدة تقييم الأداء ببياناتك واستحقاقك لاعتمادها.
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div className="text-xs font-black text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/40 px-3.5 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800 self-start md:self-auto">
+                                        دورات مرسلة لكافة موظفي القسم
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 text-xs font-bold">
+                                    <div className="p-3 rounded-2xl bg-white/70 dark:bg-slate-900/60 border border-indigo-100 dark:border-indigo-900/50">
+                                        <span className="text-[10px] text-slate-400 block mb-0.5">العنوان الوظيفي</span>
+                                        <span className="font-black text-slate-800 dark:text-white">{employeeUserData?.jobTitle || profile?.jobTitle || profile?.title || 'موظف'}</span>
+                                    </div>
+                                    <div className="p-3 rounded-2xl bg-white/70 dark:bg-slate-900/60 border border-indigo-100 dark:border-indigo-900/50">
+                                        <span className="text-[10px] text-slate-400 block mb-0.5">الدرجة والمرحلة الحالية</span>
+                                        <span className="font-black text-slate-800 dark:text-white">
+                                            {employeeUserData?.grade || employeeUserData?.jobGrade || profile?.grade || 'الدرجة الخامسة'} 
+                                            {' - '} 
+                                            {employeeUserData?.stage || employeeUserData?.jobStage || profile?.stage || 'المرحلة 2'}
+                                        </span>
+                                    </div>
+                                    <div className="p-3 rounded-2xl bg-white/70 dark:bg-slate-900/60 border border-indigo-100 dark:border-indigo-900/50">
+                                        <span className="text-[10px] text-slate-400 block mb-0.5">تاريخ الاستحقاق (علاوة / ترفيع)</span>
+                                        <span className="font-black font-mono text-slate-800 dark:text-white" dir="ltr">
+                                            {employeeUserData?.bonusDate || employeeUserData?.nextPromotionDate || profile?.bonusDate || '2026-11-01'}
+                                        </span>
+                                    </div>
+                                    <div className="p-3 rounded-2xl bg-white/70 dark:bg-slate-900/60 border border-indigo-100 dark:border-indigo-900/50">
+                                        <span className="text-[10px] text-indigo-500 block mb-0.5">الدورات التي يحتاجها</span>
+                                        <span className="font-black text-slate-800 dark:text-white truncate block" title={employeeUserData?.neededCourses || profile?.neededCourses || 'دورة ترقية وتطوير إداري حتمية'}>
+                                            {employeeUserData?.neededCourses || profile?.neededCourses || 'دورة ترقية وتطوير إداري حتمية'}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
 
                     {/* بطاقة توضيحية استرشادية خاصة بتبويب العلاوات والترفيعات */}
                     {activeTab === 'bonuses_title' && (
@@ -1723,11 +1990,11 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                     <div className="flex items-center gap-2">
                                         <TrendingUp className="w-5 h-5 text-pink-500" />
                                         <h4 className="text-base font-black text-slate-900 dark:text-white">
-                                            ضوابط استحقاق العلاوات السنوية والترفيع وتغيير العنوان الوظيفي
+                                            سجل العلاوات وتغيير العنوان الوظيفي (إشراف وحدة تقييم الأداء)
                                         </h4>
                                     </div>
                                     <p className="text-xs text-slate-600 dark:text-slate-300 font-bold leading-relaxed">
-                                        وفق أحكام قانون رواتب موظفي الدولة رقم 22 لسنة 2008 وقانون الخدمة المدنية رقم 24 لسنة 1960. يشترط للعلاوة السنوية انقضاء سنة ودرجة تقييم مناسبة وخلو السجل من العقوبات. يُمنح الترفيع بعد قضاء المدة القانونية (4 إلى 5 سنوات حسب الدرجة) مع توافر العنوان الشاغر في الملاك وموافقة لجنة الترفيعات.
+                                        لا توجد إضافة من قبل الموظف في هذا التبويب؛ يتم إدخال بيانات العلاوات وتغيير العناوين الوظيفية والترفيعات حصراً من قبل وحدة تقييم الأداء وتُرسل لكل موظف بملفه الشخصي معلوماته الخاصة به فقط وفق الاستحقاق القانوني وسجلات الخدمة.
                                     </p>
                                 </div>
                                 <button
@@ -1742,17 +2009,38 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                         </div>
                     )}
 
+                    {/* شريط توضيحي للسجلات الإدارية الصادرة من الإدارة حصراً */}
+                    {['missions', 'time_offs', 'attendance', 'overtime', 'absences'].includes(activeTab) && (
+                        <div className="mb-6 p-4 rounded-2xl bg-slate-100/80 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 flex items-center gap-3">
+                            <ShieldCheck className="w-5 h-5 text-indigo-500 shrink-0" />
+                            <span>
+                                هذا السجل صادر ومرسل مركزياً من قِبل شعبة الإدارة لملفك الشخصي للاطلاع والمتابعة ولا يتضمن إضافة جديدة من قبل الموظف.
+                            </span>
+                        </div>
+                    )}
+
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         {records.length === 0 ? (
                             <div className="col-span-full py-12 text-center text-slate-500 font-bold bg-slate-50 dark:bg-slate-900/50 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700">
-                                {activeTab === 'suggestions' ? 'لم تقم بتقديم أي مقترح بعد. اضغط على زر "تقديم مقترح جديد" لإرسال مقترحك إلى الإدارة.' : 'لا توجد سجلات حالياً'}
+                                {activeTab === 'suggestions' ? 'لم تقم بتقديم أي مقترح بعد. اضغط على زر "تقديم مقترح جديد" لإرسال مقترحك إلى الإدارة.' : 
+                                 activeTab === 'courses' ? 'لا توجد دورات تدريبية مطروحة حالياً من قِبل وحدة تقييم الأداء.' :
+                                 activeTab === 'leaves' ? 'لم تقم بتقديم أي طلب إجازة بعد. اضغط على زر "طلب إجازة جديدة" لتقديم طلبك.' :
+                                 activeTab === 'work_duties' ? 'لم تسجل أي واجب عمل بعد. اضغط على زر "تسجيل واجب عمل" لإرفاق ورقة الواجب.' :
+                                 activeTab === 'sick_leaves' ? 'لا توجد إجازات مرضية مسجلة بعد. اضغط على زر "تسجيل إجازة مرضية" لإرفاق التقرير الطبي.' :
+                                 'لا توجد سجلات حالياً'}
                             </div>
                         ) : (
-                            records.map(record => (
+                            records.map(record => {
+                                const nomination = activeTab === 'courses' ? courseNominations[record.id] : null;
+                                const isNominated = Boolean(nomination);
+                                const isApprovedNomination = nomination?.status === 'approved';
+                                const isRejectedNomination = nomination?.status === 'rejected';
+
+                                return (
                                 <div key={record.id} className="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 relative group flex flex-col justify-between">
                                     <div>
-                                        {(isAdmin || activeTab === 'suggestions') && (
-                                            <button onClick={() => handleDelete(record.id, record.targetEmployees !== undefined)} className="absolute top-4 left-4 p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg opacity-0 group-hover:opacity-100 transition-all">
+                                        {(isAdmin || ['suggestions', 'leaves', 'work_duties', 'sick_leaves'].includes(activeTab)) && (
+                                            <button onClick={() => handleDelete(record.id, record.targetEmployees !== undefined)} className="absolute top-4 left-4 p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg opacity-0 group-hover:opacity-100 transition-all" title="حذف السجل">
                                                 <Trash2 className="w-4 h-4" />
                                             </button>
                                         )}
@@ -1761,40 +2049,129 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                             {record.targetEmployees !== undefined && (
                                                 <span className="bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-400 px-2 py-0.5 rounded text-[10px] font-black">مركزي</span>
                                             )}
-                                            {(record.isSuggestion || activeTab === 'suggestions') && (
+                                            {(record.isSuggestion || activeTab === 'suggestions' || activeTab === 'leaves') && (
                                                 <>
                                                     {(!record.stage || record.stage === 'branch_review' || record.status === 'pending_branch') && (
                                                         <span className="bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-400 border border-amber-300 dark:border-amber-500/40 px-2.5 py-0.5 rounded-lg text-[10px] font-black">
-                                                            بانتظار مراجعة مسؤول الشعبة
+                                                            {activeTab === 'leaves' ? 'بانتظار موافقة مسؤول الشعبة' : 'بانتظار مراجعة مسؤول الشعبة'}
                                                         </span>
                                                     )}
                                                     {(record.stage === 'director_review' || record.status === 'forwarded_to_director') && (
                                                         <span className="bg-blue-100 text-blue-800 dark:bg-blue-500/20 dark:text-blue-400 border border-blue-300 dark:border-blue-500/40 px-2.5 py-0.5 rounded-lg text-[10px] font-black">
-                                                            محال لمدير القسم بتوصية
+                                                            {activeTab === 'leaves' ? 'محال للإدارة ومدير القسم للمصادقة' : 'محال لمدير القسم بتوصية'}
                                                         </span>
                                                     )}
                                                     {(record.stage === 'completed' || record.status === 'approved') && (
                                                         <span className="bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-500/40 px-2.5 py-0.5 rounded-lg text-[10px] font-black">
-                                                            معتمد وموجه من مدير القسم
+                                                            {activeTab === 'leaves' ? 'إجازة معتمدة ومصادق عليها' : 'معتمد وموجه من مدير القسم'}
                                                         </span>
                                                     )}
                                                 </>
                                             )}
+                                            {['work_duties', 'sick_leaves'].includes(activeTab) && (
+                                                <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-lg border ${
+                                                    record.status === 'approved' 
+                                                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-400 border-emerald-300 dark:border-emerald-500/30'
+                                                        : 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-400 border-amber-300 dark:border-amber-500/30'
+                                                }`}>
+                                                    {record.status === 'approved' ? 'معتمد وموثق رسمياً' : 'قيد التدقيق والتوثيق'}
+                                                </span>
+                                            )}
                                         </div>
                                         <p className="text-sm text-slate-600 dark:text-slate-400 whitespace-pre-wrap">{record.details}</p>
 
-                                        {/* زر عرض المرفق الإلزامي للمقترح */}
+                                        {/* بطاقة معلومات الإجازة */}
+                                        {record.leaveType && (
+                                            <div className="mt-2.5 p-2.5 rounded-xl bg-rose-50/60 dark:bg-rose-950/30 border border-rose-200/60 dark:border-rose-800/60 text-xs flex flex-wrap items-center gap-3">
+                                                <span className="font-black text-rose-700 dark:text-rose-300">نوع الإجازة: {record.leaveType}</span>
+                                                {record.startDate && <span className="font-bold text-slate-700 dark:text-slate-300">من: {record.startDate} إلى {record.endDate || '—'}</span>}
+                                                {record.daysCount && <span className="font-black text-rose-600 dark:text-rose-400">({record.daysCount} يوم)</span>}
+                                            </div>
+                                        )}
+
+                                        {/* بطاقة معلومات واجب العمل */}
+                                        {record.dutyLocation && (
+                                            <div className="mt-2.5 p-2.5 rounded-xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200/60 dark:border-blue-800/60 text-xs flex flex-wrap items-center gap-3">
+                                                <span className="font-black text-blue-700 dark:text-blue-300">موقع/جهة الواجب: {record.dutyLocation}</span>
+                                                {record.dutyDate && <span className="font-bold text-slate-700 dark:text-slate-300">تاريخ الواجب: {record.dutyDate}</span>}
+                                            </div>
+                                        )}
+
+                                        {/* بطاقة معلومات الإجازة المرضية */}
+                                        {record.hospitalClinic && (
+                                            <div className="mt-2.5 p-2.5 rounded-xl bg-pink-50/60 dark:bg-pink-950/30 border border-pink-200/60 dark:border-pink-800/60 text-xs flex flex-wrap items-center gap-3">
+                                                <span className="font-black text-pink-700 dark:text-pink-300">المستشفى/المركز الصحي: {record.hospitalClinic}</span>
+                                                {record.startDate && <span className="font-bold text-slate-700 dark:text-slate-300">من تاريخ: {record.startDate}</span>}
+                                                {record.daysCount && <span className="font-black text-pink-600 dark:text-pink-400">({record.daysCount} يوم)</span>}
+                                            </div>
+                                        )}
+
+                                        {/* زر عرض المرفق */}
                                         {record.attachment && (
                                             <div className="mt-3">
                                                 <button
                                                     type="button"
                                                     onClick={() => setViewingAttachment({ url: record.attachment, title: record.title, name: record.attachmentName, type: record.attachmentType })}
-                                                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 text-xs font-black transition-all shadow-sm"
+                                                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 text-xs font-black transition-all shadow-sm cursor-pointer"
                                                 >
                                                     <Paperclip className="w-3.5 h-3.5 text-indigo-500" />
-                                                    <span>عرض مرفق المقترح</span>
+                                                    <span>
+                                                        {activeTab === 'instructions_circulars' ? 'عرض / تحميل الكتاب الرسمي المرفق للاطلاع عليه' :
+                                                         activeTab === 'work_duties' ? 'عرض ورقة أمر الواجب المرفقة' :
+                                                         activeTab === 'sick_leaves' ? 'عرض التقرير الطبي / ورقة المرضية المرفقة' :
+                                                         activeTab === 'leaves' ? 'عرض وثيقة الإجازة المرفقة' :
+                                                         activeTab === 'courses' ? 'عرض كتاب / منهاج الدورة المرفق' :
+                                                         activeTab === 'suggestions' ? 'عرض مرفق المقترح' : 'عرض المرفق الرسمي'}
+                                                    </span>
                                                     {record.attachmentName && <span className="opacity-75 font-mono text-[10px]">({record.attachmentName})</span>}
                                                 </button>
+                                            </div>
+                                        )}
+
+                                        {/* إجراء ترشيح واختيار الدورة التدريبية لوحدة تقييم الأداء */}
+                                        {activeTab === 'courses' && (
+                                            <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                                                {!isNominated ? (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleOpenSelectCourse(record)}
+                                                        className="w-full sm:w-auto px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black flex items-center justify-center gap-2 shadow-md shadow-indigo-600/20 transition-all cursor-pointer"
+                                                    >
+                                                        <GraduationCap className="w-4 h-4" />
+                                                        <span>اختيار هذه الدورة والتقديم عليها (إشعار وحدة تقييم الأداء)</span>
+                                                    </button>
+                                                ) : (
+                                                    <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-2">
+                                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                                            <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-black border ${
+                                                                isApprovedNomination
+                                                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30'
+                                                                    : isRejectedNomination
+                                                                    ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30'
+                                                                    : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30'
+                                                            }`}>
+                                                                {isApprovedNomination ? <CheckCircle className="w-3.5 h-3.5" /> : isRejectedNomination ? <X className="w-3.5 h-3.5" /> : <Clock className="w-3.5 h-3.5" />}
+                                                                <span>{nomination.statusLabel || (isApprovedNomination ? 'معتمد ومقبول من وحدة تقييم الأداء' : isRejectedNomination ? 'معتذر عنه / مؤجل' : 'تم الاختيار - بانتظار اعتماد وحدة تقييم الأداء')}</span>
+                                                            </span>
+
+                                                            {!isApprovedNomination && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleCancelCourseNomination(record.id)}
+                                                                    className="text-xs font-bold text-rose-500 hover:text-rose-600 hover:underline"
+                                                                >
+                                                                    إلغاء التقديم
+                                                                </button>
+                                                            )}
+                                                        </div>
+
+                                                        {/* تفاصيل الترشيح المرسلة */}
+                                                        <div className="text-[11px] text-slate-500 dark:text-slate-400 font-bold grid grid-cols-2 gap-1 pt-1 border-t border-slate-100 dark:border-slate-800">
+                                                            <span>الاستحقاق: {nomination.entitlementDate || '—'}</span>
+                                                            <span>المرحلة والدرجة: {nomination.currentGrade || ''}</span>
+                                                        </div>
+                                                    </div>
+                                                )}
                                             </div>
                                         )}
 
@@ -1822,47 +2199,261 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                     </div>
 
                                     <div className="mt-4 flex items-center justify-between text-xs font-bold text-slate-400 border-t border-slate-100 dark:border-slate-700 pt-3">
-                                        <span>بواسطة: {record.addedBy}</span>
+                                        <span>بواسطة: {record.addedBy || (activeTab === 'courses' ? 'وحدة تقييم الأداء' : 'الإدارة')}</span>
                                         <span dir="ltr">{record.timestamp ? new Date(record.timestamp.seconds * 1000).toLocaleString('ar-IQ') : ''}</span>
                                     </div>
                                 </div>
-                            ))
+                                );
+                            })
                         )}
                     </div>
 
-                    {/* نافذة تقديم المقترح الجديد أو السجل */}
+                    {/* نافذة تقديم السجلات المسموحة للموظف أو الإدارة */}
                     {showAddModal && (
                         <BasicModal 
-                            title={activeTab === 'suggestions' ? 'تقديم مقترح جديد (إلى مسؤول الشعبة مع إشعار الإدارة)' : 'إضافة سجل جديد'} 
-                            icon={activeTab === 'suggestions' ? <Lightbulb className="w-5 h-5 text-yellow-400"/> : <Plus className="w-5 h-5 text-indigo-400"/>} 
+                            title={
+                                activeTab === 'suggestions' ? 'تقديم مقترح جديد (إلى مسؤول الشعبة مع إشعار الإدارة)' : 
+                                activeTab === 'leaves' ? 'تقديم طلب إجازة رسمي (إلى مسؤول الشعبة ثم الإدارة والمدير)' :
+                                activeTab === 'work_duties' ? 'تسجيل واجب عمل (إرفاق ورقة الواجب إلزامي)' :
+                                activeTab === 'sick_leaves' ? 'تسجيل إجازة مرضية (إرفاق التقرير الطبي إلزامي)' :
+                                `إضافة سجل جديد (${tabs.find(t => t.id === activeTab)?.title || ''})`
+                            } 
+                            icon={
+                                activeTab === 'suggestions' ? <Lightbulb className="w-5 h-5 text-yellow-400"/> : 
+                                activeTab === 'leaves' ? <Calendar className="w-5 h-5 text-rose-400"/> :
+                                activeTab === 'work_duties' ? <Briefcase className="w-5 h-5 text-blue-400"/> :
+                                activeTab === 'sick_leaves' ? <Plus className="w-5 h-5 text-pink-400"/> :
+                                <Plus className="w-5 h-5 text-indigo-400"/>
+                            } 
                             onClose={() => { setShowAddModal(false); setSuggestionAttachment(null); setSuggestionAttachmentName(''); }} 
                             onSubmit={handleAddRecord} 
-                            btnColor={activeTab === 'suggestions' ? 'yellow' : 'indigo'}
+                            btnColor={
+                                activeTab === 'suggestions' ? 'yellow' : 
+                                activeTab === 'leaves' ? 'rose' :
+                                activeTab === 'work_duties' ? 'blue' :
+                                activeTab === 'sick_leaves' ? 'pink' : 'indigo'
+                            }
                         >
                             <div className="space-y-4">
-                                <div>
-                                    <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
-                                        {activeTab === 'suggestions' ? 'عنوان وفكرة المقترح *' : 'العنوان / الموضوع *'}
-                                    </label>
-                                    <input name="title" required placeholder={activeTab === 'suggestions' ? 'مثال: مقترح تطوير آلية فحص الحوضيات إلكترونياً' : 'العنوان / الموضوع'} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" />
-                                </div>
+                                {/* نموذج طلب الإجازة */}
+                                {activeTab === 'leaves' ? (
+                                    <>
+                                        <div className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-xs font-bold text-rose-700 dark:text-rose-300">
+                                            مسار الطلب: يُرسل طلب الإجازة أولاً إلى مسؤول شعبتك للموافقة والتوصية، ثم يُحال رسمياً إلى شعبة الإدارة ومدير القسم للمصادقة النهائية.
+                                        </div>
 
-                                <div>
-                                    <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
-                                        {activeTab === 'suggestions' ? 'شرح وتفاصيل المقترح وأهدافه *' : 'التفاصيل *'}
-                                    </label>
-                                    <textarea name="details" required rows={4} placeholder={activeTab === 'suggestions' ? 'اكتب تفاصيل مقترحك والنتائج المتوقعة منه...' : 'التفاصيل...'} className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none"></textarea>
-                                </div>
+                                        <div>
+                                            <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                                                نوع الإجازة المطلوبة *
+                                            </label>
+                                            <select
+                                                name="leaveType"
+                                                required
+                                                className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none"
+                                            >
+                                                <option value="إجازة اعتيادية">إجازة اعتيادية</option>
+                                                <option value="إجازة اضطرارية">إجازة اضطرارية</option>
+                                                <option value="إجازة براتب تام">إجازة براتب تام</option>
+                                                <option value="إجازة بدون راتب">إجازة بدون راتب</option>
+                                                <option value="إجازة حج بيت الله الحرام">إجازة حج بيت الله الحرام</option>
+                                                <option value="إجازة ولادة / أمومة">إجازة ولادة / أمومة</option>
+                                                <option value="إجازة مصاحبة زوج">إجازة مصاحبة زوج</option>
+                                                <option value="إجازة أخرى">إجازة أخرى</option>
+                                            </select>
+                                        </div>
 
-                                {/* قسم إرفاق الملف الإلزامي للمقترح */}
-                                {activeTab === 'suggestions' && (
+                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                            <div>
+                                                <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                                                    تاريخ البدء *
+                                                </label>
+                                                <input 
+                                                    name="startDate" 
+                                                    type="date" 
+                                                    required 
+                                                    className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" 
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                                                    تاريخ الانتهاء *
+                                                </label>
+                                                <input 
+                                                    name="endDate" 
+                                                    type="date" 
+                                                    required 
+                                                    className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" 
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                                                    عدد الأيام *
+                                                </label>
+                                                <input 
+                                                    name="daysCount" 
+                                                    type="number" 
+                                                    min="1" 
+                                                    defaultValue="1" 
+                                                    required 
+                                                    className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" 
+                                                />
+                                            </div>
+                                        </div>
+
+                                        <div>
+                                            <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                                                أسباب الإجازة وملاحظات الموظف
+                                            </label>
+                                            <textarea 
+                                                name="details" 
+                                                rows={3} 
+                                                placeholder="اكتب أسباب طلب الإجازة أو أي ملاحظات للمسؤول والإدارة..." 
+                                                className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none"
+                                            />
+                                        </div>
+                                    </>
+                                ) : activeTab === 'work_duties' ? (
+                                    /* نموذج واجب العمل */
+                                    <>
+                                        <div>
+                                            <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                                                موضوع / عنوان الواجب المكلف به *
+                                            </label>
+                                            <input 
+                                                name="title" 
+                                                required 
+                                                placeholder="مثال: واجب جرد ومطابقة المواد في هيأة التوزيع" 
+                                                className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" 
+                                            />
+                                        </div>
+
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                            <div>
+                                                <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                                                    جهة أو موقع تنفيذ الواجب *
+                                                </label>
+                                                <input 
+                                                    name="location" 
+                                                    required 
+                                                    placeholder="مثال: مستودع الرصافة / مقر الهيأة" 
+                                                    className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" 
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                                                    تاريخ تنفيذ الواجب *
+                                                </label>
+                                                <input 
+                                                    name="dutyDate" 
+                                                    type="date" 
+                                                    required 
+                                                    className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" 
+                                                />
+                                            </div>
+                                        </div>
+
+                                        <div>
+                                            <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                                                تفاصيل الواجب والمهام المنجزة *
+                                            </label>
+                                            <textarea 
+                                                name="details" 
+                                                required 
+                                                rows={3} 
+                                                placeholder="اكتب تفاصيل التكليف والمهام المنفذة خلال الواجب..." 
+                                                className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none"
+                                            />
+                                        </div>
+                                    </>
+                                ) : activeTab === 'sick_leaves' ? (
+                                    /* نموذج الإجازة المرضية */
+                                    <>
+                                        <div>
+                                            <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                                                المستشفى / المركز الصحي المانح للإجازة *
+                                            </label>
+                                            <input 
+                                                name="clinicName" 
+                                                required 
+                                                placeholder="مثال: مستشفى اليرموك التعليمي / المركز الصحي في المنصور" 
+                                                className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" 
+                                            />
+                                        </div>
+
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                            <div>
+                                                <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                                                    تاريخ بدء الإجازة المرضية *
+                                                </label>
+                                                <input 
+                                                    name="startDate" 
+                                                    type="date" 
+                                                    required 
+                                                    className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" 
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                                                    عدد أيام الإجازة المرضية *
+                                                </label>
+                                                <input 
+                                                    name="daysCount" 
+                                                    type="number" 
+                                                    min="1" 
+                                                    defaultValue="1" 
+                                                    required 
+                                                    className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" 
+                                                />
+                                            </div>
+                                        </div>
+
+                                        <div>
+                                            <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                                                التشخيص الطبي / ملاحظات الإجازة *
+                                            </label>
+                                            <textarea 
+                                                name="details" 
+                                                required 
+                                                rows={3} 
+                                                placeholder="اكتب وصف الحالة المرضية وتوصية التقرير الطبي المرفق..." 
+                                                className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none"
+                                            />
+                                        </div>
+                                    </>
+                                ) : (
+                                    /* النموذج العام للمقترحات أو السجلات */
+                                    <>
+                                        <div>
+                                            <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                                                {activeTab === 'suggestions' ? 'عنوان وفكرة المقترح *' : 'العنوان / الموضوع *'}
+                                            </label>
+                                            <input name="title" required placeholder={activeTab === 'suggestions' ? 'مثال: مقترح تطوير آلية فحص الحوضيات إلكترونياً' : 'العنوان / الموضوع'} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" />
+                                        </div>
+
+                                        <div>
+                                            <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                                                {activeTab === 'suggestions' ? 'شرح وتفاصيل المقترح وأهدافه *' : 'التفاصيل *'}
+                                            </label>
+                                            <textarea name="details" required rows={4} placeholder={activeTab === 'suggestions' ? 'اكتب تفاصيل مقترحك والنتائج المتوقعة منه...' : 'التفاصيل...'} className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none"></textarea>
+                                        </div>
+                                    </>
+                                )}
+
+                                {/* قسم إرفاق الملف الإلزامي للمقترحات وواجبات العمل والمرضيات */}
+                                {(activeTab === 'suggestions' || activeTab === 'work_duties' || activeTab === 'sick_leaves' || activeTab === 'leaves') && (
                                     <div className="space-y-2 pt-2 border-t border-slate-200/60 dark:border-slate-700/60">
                                         <div className="flex items-center justify-between">
                                             <label className="block text-xs font-black text-slate-800 dark:text-white">
-                                                مرفق المقترح (صورة أو ملف PDF) <span className="text-rose-500">* إلزامي</span>
+                                                {activeTab === 'suggestions' ? 'مرفق المقترح (صورة أو ملف PDF)' :
+                                                 activeTab === 'work_duties' ? 'ورقة أمر الواجب الرسمي (صورة أو ملف PDF)' :
+                                                 activeTab === 'sick_leaves' ? 'التقرير الطبي / ورقة المرضية المعتمدة (صورة أو ملف PDF)' :
+                                                 'وثيقة أو كتاب الإجازة المرفق (اختياري)'}
+                                                {activeTab !== 'leaves' && <span className="text-rose-500"> * إلزامي</span>}
                                             </label>
                                             <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400">
-                                                يُشترط إرفاق ملف لعرضه على مسؤول الشعبة والمدير
+                                                {activeTab === 'work_duties' ? 'يُشترط إرفاق ورقة الواجب للاعتماد' :
+                                                 activeTab === 'sick_leaves' ? 'يُشترط إرفاق التقرير الطبي المعتمد' :
+                                                 activeTab === 'suggestions' ? 'يُشترط إرفاق وثيقة المقترح' : 'صورة أو PDF'}
                                             </span>
                                         </div>
 
@@ -1879,17 +2470,26 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                 type="button"
                                                 onClick={() => suggestionFileInputRef.current?.click()}
                                                 disabled={suggestionFileUploading}
-                                                className="w-full border-2 border-dashed border-amber-400/60 hover:border-amber-500 rounded-2xl p-5 bg-amber-500/5 hover:bg-amber-500/10 flex flex-col items-center justify-center gap-2 transition-all group cursor-pointer"
+                                                className={`w-full border-2 border-dashed rounded-2xl p-4 flex flex-col items-center justify-center gap-1.5 transition-all group cursor-pointer ${
+                                                    activeTab === 'work_duties' ? 'border-blue-400/60 hover:border-blue-500 bg-blue-500/5 hover:bg-blue-500/10' :
+                                                    activeTab === 'sick_leaves' ? 'border-pink-400/60 hover:border-pink-500 bg-pink-500/5 hover:bg-pink-500/10' :
+                                                    activeTab === 'leaves' ? 'border-rose-400/60 hover:border-rose-500 bg-rose-500/5 hover:bg-rose-500/10' :
+                                                    'border-amber-400/60 hover:border-amber-500 bg-amber-500/5 hover:bg-amber-500/10'
+                                                }`}
                                             >
-                                                <div className="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center group-hover:scale-110 transition-transform">
+                                                <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center group-hover:scale-110 transition-transform">
                                                     {suggestionFileUploading ? (
-                                                        <div className="w-6 h-6 border-2 border-amber-500 border-t-transparent rounded-full animate-spin" />
+                                                        <div className="w-5 h-5 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
                                                     ) : (
-                                                        <Paperclip className="w-6 h-6" />
+                                                        <Paperclip className="w-5 h-5" />
                                                     )}
                                                 </div>
                                                 <span className="text-xs font-black text-slate-800 dark:text-white">
-                                                    {suggestionFileUploading ? 'جاري ضغط وتجهيز المرفق...' : 'اضغط هنا لرفع صورة المقترح أو ملف PDF'}
+                                                    {suggestionFileUploading ? 'جاري ضغط وتجهيز المرفق...' : 
+                                                     activeTab === 'work_duties' ? 'اضغط هنا لرفع ورقة أمر الواجب الرسمي (صورة أو PDF)' :
+                                                     activeTab === 'sick_leaves' ? 'اضغط هنا لرفع التقرير الطبي / ورقة المرضية (صورة أو PDF)' :
+                                                     activeTab === 'leaves' ? 'اضغط هنا لرفع مرفق الإجازة إن وجد (اختياري)' :
+                                                     'اضغط هنا لرفع صورة المقترح أو ملف PDF'}
                                                 </span>
                                                 <span className="text-[10px] font-bold text-slate-400">
                                                     يدعم الصور والوثائق الممسوحة ضوئياً وملفات PDF
@@ -1903,7 +2503,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                     </div>
                                                     <div className="min-w-0 text-right">
                                                         <div className="text-xs font-black text-slate-800 dark:text-white truncate">
-                                                            {suggestionAttachmentName || 'وثيقة المقترح'}
+                                                            {suggestionAttachmentName || 'الوثيقة المرفقة'}
                                                         </div>
                                                         <div className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
                                                             <Check className="w-3 h-3" /> تم تجهيز الملف بنجاح
@@ -1913,15 +2513,15 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                 <div className="flex items-center gap-2 flex-shrink-0">
                                                     <button
                                                         type="button"
-                                                        onClick={() => setViewingAttachment({ url: suggestionAttachment, title: 'معاينة مرفق المقترح', name: suggestionAttachmentName, type: suggestionAttachmentType })}
-                                                        className="px-2.5 py-1 text-xs font-black rounded-lg bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50"
+                                                        onClick={() => setViewingAttachment({ url: suggestionAttachment, title: 'معاينة المرفق', name: suggestionAttachmentName, type: suggestionAttachmentType })}
+                                                        className="px-2.5 py-1 text-xs font-black rounded-lg bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 cursor-pointer"
                                                     >
                                                         معاينة
                                                     </button>
                                                     <button
                                                         type="button"
                                                         onClick={() => { setSuggestionAttachment(null); setSuggestionAttachmentName(''); }}
-                                                        className="p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/20 rounded-lg transition-colors"
+                                                        className="p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/20 rounded-lg transition-colors cursor-pointer"
                                                         title="حذف المرفق"
                                                     >
                                                         <X className="w-4 h-4" />
@@ -1933,6 +2533,108 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                 )}
                             </div>
                         </BasicModal>
+                    )}
+
+                    {/* نافذة اختيار وتأكيد الدورة التدريبية لوحدة تقييم الأداء */}
+                    {selectingCourseModal && (
+                        <div className="fixed inset-0 z-[220] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200" dir="rtl">
+                            <div className="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-4">
+                                <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+                                    <div className="flex items-center gap-2">
+                                        <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+                                            <GraduationCap className="w-5 h-5" />
+                                        </div>
+                                        <div>
+                                            <h3 className="font-black text-sm text-slate-800 dark:text-white">
+                                                تأكيد اختيار الدورة وإشعار وحدة تقييم الأداء
+                                            </h3>
+                                            <p className="text-[11px] font-bold text-slate-400">
+                                                سيتم إرسال بيانات استحقاقك الوظيفي لوحدة تقييم الأداء
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <button 
+                                        type="button" 
+                                        onClick={() => setSelectingCourseModal(null)}
+                                        className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800"
+                                    >
+                                        <X className="w-5 h-5" />
+                                    </button>
+                                </div>
+
+                                <div className="p-3.5 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200/60 dark:border-indigo-800/60 text-xs space-y-1">
+                                    <span className="text-indigo-700 dark:text-indigo-300 font-black block">الدورة المختارة:</span>
+                                    <h4 className="font-black text-slate-900 dark:text-white text-sm">{selectingCourseModal.title}</h4>
+                                    {selectingCourseModal.details && (
+                                        <p className="text-slate-600 dark:text-slate-400 mt-1">{selectingCourseModal.details}</p>
+                                    )}
+                                </div>
+
+                                {/* شبكة بيانات الموظف التي تظهر لوحدة تقييم الأداء */}
+                                <div className="space-y-2">
+                                    <label className="block text-xs font-black text-slate-700 dark:text-slate-300">
+                                        بياناتك المعروضة لوحدة تقييم الأداء (المطابقة لملف الخدمة):
+                                    </label>
+                                    <div className="grid grid-cols-2 gap-2 text-xs">
+                                        <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                                            <span className="text-[10px] text-slate-400 block mb-0.5">العنوان الوظيفي</span>
+                                            <span className="font-bold text-slate-800 dark:text-white">{employeeUserData?.jobTitle || profile?.jobTitle || profile?.title || 'موظف'}</span>
+                                        </div>
+                                        <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                                            <span className="text-[10px] text-slate-400 block mb-0.5">الدرجة والمرحلة</span>
+                                            <span className="font-bold text-slate-800 dark:text-white">
+                                                {employeeUserData?.grade || profile?.grade || 'الدرجة الخامسة'} - {employeeUserData?.stage || profile?.stage || 'المرحلة 2'}
+                                            </span>
+                                        </div>
+                                        <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 col-span-2">
+                                            <span className="text-[10px] text-slate-400 block mb-0.5">تاريخ الاستحقاق القادم (علاوة / ترفيع)</span>
+                                            <span className="font-bold font-mono text-slate-800 dark:text-white" dir="ltr">
+                                                {employeeUserData?.bonusDate || employeeUserData?.nextPromotionDate || profile?.bonusDate || '2026-11-01'}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                                        الدورات التي يحتاجها الموظف (المقررة لترقيته وفق الخدمة المدنية):
+                                    </label>
+                                    <textarea
+                                        rows={2}
+                                        value={neededCoursesText}
+                                        onChange={(e) => setNeededCoursesText(e.target.value)}
+                                        placeholder="اكتب الدورات الحتمية أو التطويرية المطلوبة لترقيتك القادمة..."
+                                        className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white dark:bg-slate-800 p-3 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
+                                    />
+                                    <span className="text-[10px] text-slate-400 font-bold block mt-1">
+                                        * ستصل هذه المعلومات إلى وحدة تقييم الأداء لاعتماد ترشيحك في الدورة وإدراجك في الأمر الإداري.
+                                    </span>
+                                </div>
+
+                                <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+                                    <button
+                                        type="button"
+                                        onClick={() => setSelectingCourseModal(null)}
+                                        className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold transition-all"
+                                    >
+                                        إلغاء
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={submittingCourseNomination}
+                                        onClick={handleConfirmCourseNomination}
+                                        className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black flex items-center gap-2 shadow-lg shadow-indigo-600/25 transition-all disabled:opacity-50"
+                                    >
+                                        {submittingCourseNomination ? (
+                                            <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                                        ) : (
+                                            <Check className="w-4 h-4" />
+                                        )}
+                                        <span>تأكيد الاختيار وإشعار وحدة تقييم الأداء</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
                     )}
 
                     {/* نافذة معاينة المرفق */}

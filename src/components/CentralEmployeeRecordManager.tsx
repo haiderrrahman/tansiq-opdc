@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { db } from '@/lib/firebase';
 import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, deleteDoc, doc, where, updateDoc } from 'firebase/firestore';
 import { useAuth } from '@/modules/auth/AuthContext';
@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import BasicModal from './BasicModal';
 import { normalizeDepartmentName, OFFICIAL_DEPARTMENTS } from '@/lib/departments';
+import { compressDocumentScan } from '@/lib/imageCompression';
 
 const tabsConfig: any = {
     'instructions_circulars': { title: 'التعليمات والتعاميم المركزية', icon: <BookOpen className="w-6 h-6 text-blue-400"/>, bg: 'blue' },
@@ -66,6 +67,42 @@ export default function CentralEmployeeRecordManager({
     const [formResponses, setFormResponses] = useState<any[]>([]);
     const [loadingFormResponses, setLoadingFormResponses] = useState(false);
 
+    // Course nominations review states (Performance Evaluation Unit)
+    const [viewingCourseRecord, setViewingCourseRecord] = useState<any | null>(null);
+    const [courseNominations, setCourseNominations] = useState<any[]>([]);
+    const [loadingCourseNominations, setLoadingCourseNominations] = useState(false);
+    const [updatingNominationId, setUpdatingNominationId] = useState<string | null>(null);
+
+    // إرفاق كتاب رسمي أو أمر إداري أو وثيقة عند الإضافة المركزية (خاصة للتعليمات والتعاميم)
+    const [centralAttachment, setCentralAttachment] = useState<string | null>(null);
+    const [centralAttachmentName, setCentralAttachmentName] = useState<string>('');
+    const [centralAttachmentType, setCentralAttachmentType] = useState<'image' | 'pdf'>('image');
+    const [centralUploading, setCentralUploading] = useState(false);
+    const centralFileInputRef = useRef<HTMLInputElement>(null);
+
+    const handleCentralFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        if (file.size > 5 * 1024 * 1024) {
+            globalShowAlert('حجم الملف كبير جداً، يرجى اختيار ملف أقل من 5 ميغابايت', 'warning');
+            return;
+        }
+        setCentralUploading(true);
+        try {
+            const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+            setCentralAttachmentType(isPdf ? 'pdf' : 'image');
+            setCentralAttachmentName(file.name);
+            const compressed = await compressDocumentScan(file);
+            setCentralAttachment(compressed);
+            globalShowAlert('تم إرفاق الكتاب / المستند بنجاح', 'success');
+        } catch (err) {
+            console.error(err);
+            globalShowAlert('فشل إرفاق الملف، يرجى إعادة المحاولة', 'error');
+        } finally {
+            setCentralUploading(false);
+        }
+    };
+
     useEffect(() => {
         if (!viewingFormRecord) {
             setFormResponses([]);
@@ -86,6 +123,44 @@ export default function CentralEmployeeRecordManager({
         return () => unsub();
     }, [viewingFormRecord]);
 
+    useEffect(() => {
+        if (!viewingCourseRecord) {
+            setCourseNominations([]);
+            return;
+        }
+        setLoadingCourseNominations(true);
+        const qNominations = query(
+            collection(db, 'employee_course_nominations'),
+            where('courseId', '==', viewingCourseRecord.id)
+        );
+        const unsub = onSnapshot(qNominations, (snap) => {
+            setCourseNominations(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+            setLoadingCourseNominations(false);
+        }, (err) => {
+            console.warn('Course nominations snapshot error:', err);
+            setLoadingCourseNominations(false);
+        });
+        return () => unsub();
+    }, [viewingCourseRecord]);
+
+    const handleUpdateNominationStatus = async (nominationId: string, status: 'approved' | 'rejected', label: string) => {
+        setUpdatingNominationId(nominationId);
+        try {
+            await updateDoc(doc(db, 'employee_course_nominations', nominationId), {
+                status,
+                statusLabel: label,
+                reviewedBy: profile?.name || user?.displayName || 'وحدة تقييم الأداء',
+                reviewedAt: serverTimestamp()
+            });
+            globalShowAlert(`تم ${status === 'approved' ? 'قبول واعتماد' : 'تحديث'} ترشيح الموظف بنجاح`, 'success');
+        } catch (err) {
+            console.error(err);
+            globalShowAlert('حدث خطأ أثناء تحديث حالة الترشيح', 'error');
+        } finally {
+            setUpdatingNominationId(null);
+        }
+    };
+
     const config = tabsConfig[activeTab];
 
     // الصلاحيات والصفة الإدارية
@@ -101,14 +176,15 @@ export default function CentralEmployeeRecordManager({
             setEmployees(snap.docs.map(d => ({ id: d.id, ...d.data() })));
         });
 
-        if (activeTab === 'suggestions') {
+        const isEmployeeSubmittableTab = ['suggestions', 'leaves', 'work_duties', 'sick_leaves'].includes(activeTab);
+        if (isEmployeeSubmittableTab) {
             const qCentral = query(
                 collection(db, 'central_employee_records'),
-                where('type', '==', 'suggestions')
+                where('type', '==', activeTab)
             );
             const qEmp = query(
                 collection(db, 'employee_records'),
-                where('type', '==', 'suggestions')
+                where('type', '==', activeTab)
             );
             let centralDocs: any[] = [];
             let empDocs: any[] = [];
@@ -191,6 +267,9 @@ export default function CentralEmployeeRecordManager({
                 type: activeTab,
                 title,
                 details,
+                attachment: centralAttachment || null,
+                attachmentName: centralAttachmentName || '',
+                attachmentType: centralAttachmentType,
                 targetEmployees: selectedEmployees,
                 addedBy: profile?.name || user?.email || 'الإدارة',
                 timestamp: serverTimestamp()
@@ -199,6 +278,8 @@ export default function CentralEmployeeRecordManager({
             setShowAddModal(false);
             setSelectedEmployees([]);
             setSelectAll(false);
+            setCentralAttachment(null);
+            setCentralAttachmentName('');
         } catch (error) {
             console.error(error);
             globalShowAlert('حدث خطأ أثناء الحفظ', 'error');
@@ -415,24 +496,33 @@ export default function CentralEmployeeRecordManager({
                                     {/* الترويسة وبادجات الحالة */}
                                     <div className="flex flex-wrap items-center gap-2 mb-2 pr-8">
                                         <h4 className="font-black text-slate-800 dark:text-white text-lg">{record.title}</h4>
-                                        {activeTab === 'suggestions' && (
+                                        {(activeTab === 'suggestions' || activeTab === 'leaves') && (
                                             <>
                                                 {recStage === 'branch_review' && (
                                                     <span className="bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-400 border border-amber-300 dark:border-amber-500/30 text-[10px] font-black px-2.5 py-0.5 rounded-lg">
-                                                        بانتظار مسؤول الشعبة
+                                                        {activeTab === 'leaves' ? 'بانتظار موافقة مسؤول الشعبة' : 'بانتظار مسؤول الشعبة'}
                                                     </span>
                                                 )}
                                                 {recStage === 'director_review' && (
                                                     <span className="bg-blue-100 text-blue-800 dark:bg-blue-500/20 dark:text-blue-400 border border-blue-300 dark:border-blue-500/30 text-[10px] font-black px-2.5 py-0.5 rounded-lg">
-                                                        محال لمدير القسم
+                                                        {activeTab === 'leaves' ? 'محال للإدارة ومدير القسم للمصادقة' : 'محال لمدير القسم'}
                                                     </span>
                                                 )}
                                                 {recStage === 'completed' && (
                                                     <span className="bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-500/30 text-[10px] font-black px-2.5 py-0.5 rounded-lg">
-                                                        معتمد وموجه من المدير
+                                                        {activeTab === 'leaves' ? 'إجازة معتمدة ومصادق عليها' : 'معتمد وموجه من المدير'}
                                                     </span>
                                                 )}
                                             </>
+                                        )}
+                                        {['work_duties', 'sick_leaves'].includes(activeTab) && (
+                                            <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-lg border ${
+                                                record.status === 'approved' 
+                                                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-400 border-emerald-300 dark:border-emerald-500/30'
+                                                    : 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-400 border-amber-300 dark:border-amber-500/30'
+                                            }`}>
+                                                {record.status === 'approved' ? 'معتمد وموثق رسمياً' : 'قيد التدقيق والتوثيق'}
+                                            </span>
                                         )}
                                         {record.department && (
                                             <span className="bg-sky-100 text-sky-800 dark:bg-sky-500/15 dark:text-sky-300 border border-sky-200 dark:border-sky-500/30 text-[10px] font-black px-2 py-0.5 rounded">
@@ -441,8 +531,34 @@ export default function CentralEmployeeRecordManager({
                                         )}
                                     </div>
 
-                                    {/* تفاصيل المقترح */}
+                                    {/* تفاصيل السجل */}
                                     <p className="text-sm text-slate-600 dark:text-slate-400 whitespace-pre-wrap leading-relaxed">{record.details}</p>
+
+                                    {/* بطاقة معلومات الإجازة */}
+                                    {record.leaveType && (
+                                        <div className="mt-2.5 p-2.5 rounded-xl bg-rose-50/60 dark:bg-rose-950/30 border border-rose-200/60 dark:border-rose-800/60 text-xs flex flex-wrap items-center gap-3">
+                                            <span className="font-black text-rose-700 dark:text-rose-300">نوع الإجازة: {record.leaveType}</span>
+                                            {record.startDate && <span className="font-bold text-slate-700 dark:text-slate-300">من: {record.startDate} إلى {record.endDate || '—'}</span>}
+                                            {record.daysCount && <span className="font-black text-rose-600 dark:text-rose-400">({record.daysCount} يوم)</span>}
+                                        </div>
+                                    )}
+
+                                    {/* بطاقة معلومات واجب العمل */}
+                                    {record.dutyLocation && (
+                                        <div className="mt-2.5 p-2.5 rounded-xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200/60 dark:border-blue-800/60 text-xs flex flex-wrap items-center gap-3">
+                                            <span className="font-black text-blue-700 dark:text-blue-300">موقع/جهة الواجب: {record.dutyLocation}</span>
+                                            {record.dutyDate && <span className="font-bold text-slate-700 dark:text-slate-300">تاريخ الواجب: {record.dutyDate}</span>}
+                                        </div>
+                                    )}
+
+                                    {/* بطاقة معلومات الإجازة المرضية */}
+                                    {record.hospitalClinic && (
+                                        <div className="mt-2.5 p-2.5 rounded-xl bg-pink-50/60 dark:bg-pink-950/30 border border-pink-200/60 dark:border-pink-800/60 text-xs flex flex-wrap items-center gap-3">
+                                            <span className="font-black text-pink-700 dark:text-pink-300">المستشفى/المركز الصحي: {record.hospitalClinic}</span>
+                                            {record.startDate && <span className="font-bold text-slate-700 dark:text-slate-300">من تاريخ: {record.startDate}</span>}
+                                            {record.daysCount && <span className="font-black text-pink-600 dark:text-pink-400">({record.daysCount} يوم)</span>}
+                                        </div>
+                                    )}
 
                                     {/* زر عرض المرفق */}
                                     {record.attachment && (
@@ -453,7 +569,13 @@ export default function CentralEmployeeRecordManager({
                                                 className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 text-xs font-black transition-all shadow-sm"
                                             >
                                                 <Paperclip className="w-3.5 h-3.5 text-indigo-500" />
-                                                <span>عرض مرفق المقترح</span>
+                                                <span>
+                                                    {activeTab === 'instructions_circulars' ? 'عرض / تحميل الكتاب الرسمي المرفق للاطلاع عليه' :
+                                                     activeTab === 'work_duties' ? 'عرض ورقة أمر الواجب المرفقة' :
+                                                     activeTab === 'sick_leaves' ? 'عرض التقرير الطبي / ورقة المرضية المرفقة' :
+                                                     activeTab === 'leaves' ? 'عرض وثيقة الإجازة المرفقة' :
+                                                     activeTab === 'suggestions' ? 'عرض مرفق المقترح' : 'عرض المرفق الرسمي'}
+                                                </span>
                                                 {record.attachmentName && <span className="opacity-75 font-mono text-[10px]">({record.attachmentName})</span>}
                                             </button>
                                         </div>
@@ -484,8 +606,8 @@ export default function CentralEmployeeRecordManager({
 
                                 {/* الإجراءات الإدارية وتفاصيل الإرسال */}
                                 <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-700 space-y-3">
-                                    {/* أزرار الإجراءات الإشرافية والقيادية */}
-                                    {activeTab === 'suggestions' && (
+                                    {/* أزرار الإجراءات الإشرافية والقيادية للمقترحات والإجازات */}
+                                    {(activeTab === 'suggestions' || activeTab === 'leaves') && (
                                         <div className="flex flex-wrap items-center gap-2">
                                             {/* زر إحالة مسؤول الشعبة */}
                                             {canBranchHeadAct && (
@@ -497,7 +619,7 @@ export default function CentralEmployeeRecordManager({
                                                     className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-blue-500/20 transition-all"
                                                 >
                                                     <Send className="w-3.5 h-3.5" />
-                                                    <span>إحالة إلى مدير القسم مع التوصية</span>
+                                                    <span>{activeTab === 'leaves' ? 'موافقة مسؤول الشعبة وإحالة للإدارة والمدير' : 'إحالة إلى مدير القسم مع التوصية'}</span>
                                                 </button>
                                             )}
 
@@ -511,8 +633,37 @@ export default function CentralEmployeeRecordManager({
                                                     className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-emerald-500/20 transition-all"
                                                 >
                                                     <Award className="w-3.5 h-3.5" />
-                                                    <span>توجيه وقرار مدير القسم</span>
+                                                    <span>{activeTab === 'leaves' ? 'مصادقة واعتماد مدير القسم للإجازة' : 'توجيه وقرار مدير القسم'}</span>
                                                 </button>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    {/* زر اعتماد واجبات العمل والمرضيات */}
+                                    {['work_duties', 'sick_leaves'].includes(activeTab) && (isBranchSupervisor || isLeadership || isAdminBranchUser) && (
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            {record.status !== 'approved' ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={async () => {
+                                                        const col = record.isEmployeeSubmission ? 'employee_records' : 'central_employee_records';
+                                                        await updateDoc(doc(db, col, record.id), {
+                                                            status: 'approved',
+                                                            statusLabel: 'معتمد وموثق رسمياً',
+                                                            approvedBy: profile?.name || user?.displayName || 'الإدارة',
+                                                            approvedAt: serverTimestamp()
+                                                        });
+                                                        globalShowAlert('تم اعتماد وتوثيق السجل رسمياً بنجاح', 'success');
+                                                    }}
+                                                    className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-1.5 shadow-sm transition-all"
+                                                >
+                                                    <Check className="w-3.5 h-3.5" />
+                                                    <span>اعتماد وتوثيق رسمي</span>
+                                                </button>
+                                            ) : (
+                                                <span className="text-xs font-black text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                                                    <CheckCircle2 className="w-4 h-4" /> معتمد وموثق رسمياً
+                                                </span>
                                             )}
                                         </div>
                                     )}
@@ -533,6 +684,23 @@ export default function CentralEmployeeRecordManager({
                                                     المستهدفون: {record.targetEmployees.length} موظف
                                                 </span>
                                             )}
+                                        </div>
+                                    )}
+
+                                    {/* زر عرض ترشيحات الموظفين للدورة التدريبية (لوحدة تقييم الأداء) */}
+                                    {activeTab === 'courses' && (
+                                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-700/60">
+                                            <button
+                                                type="button"
+                                                onClick={() => setViewingCourseRecord(record)}
+                                                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black flex items-center gap-2 shadow-md shadow-indigo-500/20 transition-all cursor-pointer"
+                                            >
+                                                <GraduationCap className="w-3.5 h-3.5" />
+                                                <span>عرض طلبات وترشيحات الموظفين لهذه الدورة</span>
+                                            </button>
+                                            <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
+                                                مرسلة لكافة موظفي القسم
+                                            </span>
                                         </div>
                                     )}
 
@@ -937,11 +1105,217 @@ export default function CentralEmployeeRecordManager({
                 </div>
             )}
 
+            {/* نافذة استعراض ترشيحات الموظفين للدورة التدريبية (لوحدة تقييم الأداء) */}
+            {viewingCourseRecord && (
+                <div className="fixed inset-0 z-[230] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200" dir="rtl">
+                    <div className="relative w-full max-w-4xl max-h-[90vh] bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden">
+                        {/* ترويسة النافذة */}
+                        <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-gradient-to-r from-indigo-500/10 via-transparent to-transparent">
+                            <div className="flex items-center gap-3">
+                                <div className="p-2.5 rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+                                    <GraduationCap className="w-6 h-6" />
+                                </div>
+                                <div>
+                                    <h3 className="font-black text-base sm:text-lg text-slate-900 dark:text-white">
+                                        طلبات وترشيحات الموظفين لدورة: {viewingCourseRecord.title}
+                                    </h3>
+                                    <p className="text-xs text-slate-500 font-bold mt-0.5">
+                                        إجمالي الموظفين المتقدمين: {courseNominations.length} موظف
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                onClick={() => setViewingCourseRecord(null)}
+                                className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-2xl transition-all"
+                            >
+                                <X className="w-5 h-5" />
+                            </button>
+                        </div>
+
+                        {/* محتوى الترشيحات */}
+                        <div className="p-5 overflow-y-auto space-y-4 flex-1 custom-scrollbar bg-slate-50/50 dark:bg-slate-950/30">
+                            {loadingCourseNominations ? (
+                                <div className="py-16 text-center text-slate-500 font-bold">
+                                    <div className="w-8 h-8 border-3 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+                                    جاري جلب طلبات وترشيحات الموظفين...
+                                </div>
+                            ) : courseNominations.length === 0 ? (
+                                <div className="py-16 text-center space-y-2 text-slate-500 font-bold bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-800 p-8">
+                                    <GraduationCap className="w-12 h-12 text-slate-400 mx-auto stroke-[1.5]" />
+                                    <p className="text-sm font-black text-slate-700 dark:text-slate-300">لم يتقدم أي موظف لاختيار هذه الدورة بعد</p>
+                                    <p className="text-xs text-slate-400 font-bold">تظهر الدورة في ملفات الموظفين ليقوموا باختيارها وإرسال إشعار رسمي لوحدة تقييم الأداء.</p>
+                                </div>
+                            ) : (
+                                <div className="space-y-4">
+                                    {courseNominations.map((nom, idx) => {
+                                        const isApproved = nom.status === 'approved';
+                                        const isRejected = nom.status === 'rejected';
+
+                                        return (
+                                            <div key={nom.id || idx} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-4">
+                                                {/* صف الموظف والحالة */}
+                                                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+                                                    <div className="flex items-center gap-3">
+                                                        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 text-white font-black flex items-center justify-center text-sm shadow-sm">
+                                                            {(nom.employeeName || 'م').charAt(0)}
+                                                        </div>
+                                                        <div>
+                                                            <h4 className="font-black text-sm text-slate-800 dark:text-white">
+                                                                {nom.employeeName}
+                                                            </h4>
+                                                            <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 font-bold">
+                                                                {nom.employeeDepartment && <span>الشعبة: {nom.employeeDepartment}</span>}
+                                                                {nom.employeePhone && <span dir="ltr">📱 {nom.employeePhone}</span>}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                    <div className="text-left flex items-center gap-2">
+                                                        <span className={`inline-block px-2.5 py-1 rounded-lg text-[11px] font-black border ${
+                                                            isApproved 
+                                                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30'
+                                                                : isRejected
+                                                                ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30'
+                                                                : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30'
+                                                        }`}>
+                                                            {nom.statusLabel || (isApproved ? 'معتمد ومقبول' : isRejected ? 'معتذر عنه' : 'بانتظار تدقيق وحدة تقييم الأداء')}
+                                                        </span>
+                                                    </div>
+                                                </div>
+
+                                                {/* شبكة البيانات الإدارية المهمة لوحدة تقييم الأداء */}
+                                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                                                    <div className="p-3 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/30 border border-indigo-200/60 dark:border-indigo-800/60">
+                                                        <span className="text-indigo-600 dark:text-indigo-400 font-black block text-[10px] mb-0.5">العنوان الوظيفي</span>
+                                                        <span className="font-black text-slate-800 dark:text-white">{nom.employeeJobTitle || 'غير محدد'}</span>
+                                                    </div>
+                                                    <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
+                                                        <span className="text-slate-400 font-bold block text-[10px] mb-0.5">الدرجة والمرحلة الحالية</span>
+                                                        <span className="font-bold text-slate-800 dark:text-white">{nom.currentGrade || '—'} {nom.currentStage ? `(${nom.currentStage})` : ''}</span>
+                                                    </div>
+                                                    <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
+                                                        <span className="text-slate-400 font-bold block text-[10px] mb-0.5">تاريخ الاستحقاق (ترفيع / علاوة)</span>
+                                                        <span className="font-bold font-mono text-slate-800 dark:text-white" dir="ltr">{nom.entitlementDate || '—'}</span>
+                                                    </div>
+                                                    <div className="p-3 rounded-xl bg-purple-50/50 dark:bg-purple-950/30 border border-purple-200/60 dark:border-purple-800/60">
+                                                        <span className="text-purple-600 dark:text-purple-400 font-black block text-[10px] mb-0.5">الدورات التي يحتاجها</span>
+                                                        <span className="font-bold text-slate-800 dark:text-white truncate block" title={nom.neededCourses}>{nom.neededCourses || '—'}</span>
+                                                    </div>
+                                                </div>
+
+                                                {/* الإجراء الإداري لوحدة تقييم الأداء */}
+                                                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                                                    <span className="text-[10px] text-slate-400 font-mono" dir="ltr">
+                                                        {nom.selectedAt?.seconds ? new Date(nom.selectedAt.seconds * 1000).toLocaleString('ar-IQ') : ''}
+                                                    </span>
+                                                    <div className="flex items-center gap-2">
+                                                        <button
+                                                            type="button"
+                                                            disabled={updatingNominationId === nom.id}
+                                                            onClick={() => handleUpdateNominationStatus(nom.id, 'approved', 'معتمد ومقبول من وحدة تقييم الأداء')}
+                                                            className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-1.5 shadow-sm transition-all disabled:opacity-50"
+                                                        >
+                                                            <Check className="w-3.5 h-3.5" />
+                                                            <span>اعتماد وقبول الترشيح</span>
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            disabled={updatingNominationId === nom.id}
+                                                            onClick={() => handleUpdateNominationStatus(nom.id, 'rejected', 'تم الاعتذار أو التأجيل من وحدة تقييم الأداء')}
+                                                            className="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500/25 text-xs font-bold transition-all disabled:opacity-50"
+                                                        >
+                                                            <X className="w-3.5 h-3.5" />
+                                                            <span>اعتذار / تأجيل</span>
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {/* نافذة إضافة السجلات المركزية الأخرى */}
             {showAddModal && (
-                <BasicModal title={`إضافة ${config.title}`} icon={<Plus className={`w-5 h-5 text-${config.bg}-400`}/>} onClose={() => {setShowAddModal(false); setSelectedEmployees([]);}} onSubmit={handleAddRecord} btnColor={config.bg}>
+                <BasicModal 
+                    title={`إضافة ${config.title}`} 
+                    icon={<Plus className={`w-5 h-5 text-${config.bg}-400`}/>} 
+                    onClose={() => {
+                        setShowAddModal(false); 
+                        setSelectedEmployees([]);
+                        setCentralAttachment(null);
+                        setCentralAttachmentName('');
+                    }} 
+                    onSubmit={handleAddRecord} 
+                    btnColor={config.bg}
+                >
                     <input name="title" required placeholder="العنوان / الموضوع" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
                     <textarea name="details" required rows={4} placeholder="التفاصيل..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none mb-4"></textarea>
+                    
+                    {/* إرفاق كتاب رسمي أو أمر إداري أو وثيقة */}
+                    <div className="mb-4 space-y-2">
+                        <div className="flex items-center justify-between">
+                            <label className="block text-xs font-black text-slate-700 dark:text-slate-300">
+                                {activeTab === 'instructions_circulars' ? 'إرفاق كتاب رسمي / تعميم (PDF أو صورة) - للاطلاع' : 'إرفاق كتاب رسمي أو أمر إداري (PDF أو صورة)'}
+                            </label>
+                            {centralAttachment && (
+                                <button 
+                                    type="button" 
+                                    onClick={() => { setCentralAttachment(null); setCentralAttachmentName(''); }}
+                                    className="text-[10px] font-black text-rose-500 hover:underline"
+                                >
+                                    إلغاء المرفق
+                                </button>
+                            )}
+                        </div>
+
+                        <input 
+                            type="file" 
+                            ref={centralFileInputRef} 
+                            onChange={handleCentralFileChange} 
+                            accept="image/*,application/pdf" 
+                            className="hidden" 
+                        />
+
+                        {!centralAttachment ? (
+                            <button
+                                type="button"
+                                onClick={() => centralFileInputRef.current?.click()}
+                                disabled={centralUploading}
+                                className="w-full border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-indigo-500 rounded-2xl p-4 bg-slate-50 dark:bg-slate-800/50 flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer"
+                            >
+                                <div className="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                                    {centralUploading ? (
+                                        <div className="w-5 h-5 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+                                    ) : (
+                                        <Paperclip className="w-5 h-5" />
+                                    )}
+                                </div>
+                                <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                                    {centralUploading ? 'جاري تجهيز وضغط المرفق...' : 'اضغط لإرفاق الكتاب الرسمي أو المستند المرفق (PDF أو صورة)'}
+                                </span>
+                            </button>
+                        ) : (
+                            <div className="p-3 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 flex items-center justify-between">
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                    <div className="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                                        {centralAttachmentType === 'pdf' ? <FileText className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                    </div>
+                                    <div className="min-w-0 text-right">
+                                        <div className="text-xs font-black text-slate-800 dark:text-white truncate">
+                                            {centralAttachmentName || 'الكتاب الرسمي المرفق'}
+                                        </div>
+                                        <div className="text-[10px] font-bold text-emerald-600 flex items-center gap-1">
+                                            <Check className="w-3 h-3" /> تم إرفاق الكتاب بنجاح
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </div>
                     
                     <div className="border border-slate-200 dark:border-slate-700 rounded-xl p-3 bg-slate-50 dark:bg-slate-800/50">
                         <div className="flex justify-between items-center mb-3 pb-2 border-b border-slate-200 dark:border-slate-700">
