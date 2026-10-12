@@ -177,9 +177,11 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     const unsub = onSnapshot(q, (snap) => {
       const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
       const filtered = docs.filter((row: any) => {
-        const p = String(row.product || '').trim();
-        const isValid = p && p !== 'undefined' && p !== 'null' && !p.includes('[object');
-        if (!isValid) return false;
+        if (report.key === 'weekly_quantities') {
+          const p = String(row.product || '').trim();
+          const isValid = p && p !== 'undefined' && p !== 'null' && !p.includes('[object');
+          if (!isValid) return false;
+        }
         if (isWeekly) {
           return (row.weekId === makeWeekId(selectedMonth, selectedWeek) || (row.periodMonth === selectedMonth && Number(row.weekNumber) === Number(selectedWeek)));
         }
@@ -188,18 +190,19 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       setRows(filtered);
     }, () => setRows([]));
     return () => unsub();
-  }, [collectionName, isWeekly, selectedMonth, selectedWeek]);
+  }, [collectionName, isWeekly, selectedMonth, selectedWeek, report.key]);
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 2800);
   };
 
-  const emptyPayloadForPeriod = () => {
-    const payload: any = { timestamp: serverTimestamp(), updatedAt: serverTimestamp(), periodMonth: selectedMonth, month: selectedMonth };
+  const emptyPayloadForPeriod = (customMonth?: string) => {
+    const m = customMonth || selectedMonth;
+    const payload: any = { timestamp: serverTimestamp(), updatedAt: serverTimestamp(), periodMonth: m, month: m };
     if (isWeekly) {
       payload.weekNumber = Number(selectedWeek);
-      payload.weekId = makeWeekId(selectedMonth, selectedWeek);
+      payload.weekId = makeWeekId(m, selectedWeek);
       payload.weekStartDay = weekRange.start;
       payload.weekEndDay = weekRange.end;
       payload.weekLabel = weekRange.label;
@@ -323,32 +326,172 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       const parsed = await readReportWorkbook(file, fields);
       const normalizeHeader = (s: any) => String(s || '').replace(/\s+/g, ' ').trim();
       const header: string[] = Array.isArray(parsed.header) ? parsed.header.map(normalizeHeader) : [];
-      
+
+      // 1. استخراج الشهر من اسم الملف أو من الخلايا الأولى إن وجد
+      let targetMonth = selectedMonth;
+      const fileNameMatch = file.name.match(/(\d{4})[-_](\d{1,2})/);
+      if (fileNameMatch) {
+        const y = fileNameMatch[1];
+        const m = String(fileNameMatch[2]).padStart(2, '0');
+        targetMonth = `${y}-${m}`;
+      } else {
+        for (const r of (parsed.rows || []).slice(0, 5)) {
+          const rowStr = (r || []).join(' ');
+          const mMatch = rowStr.match(/(\d{4})[-_](\d{1,2})/);
+          if (mMatch) {
+            targetMonth = `${mMatch[1]}-${String(mMatch[2]).padStart(2, '0')}`;
+            break;
+          }
+        }
+      }
+
       const allPayloads: any[] = [];
       const isWeekly = report.key === 'weekly_quantities';
-      
-      for (const recordRow of parsed.rows || []) {
-        const payload = emptyPayloadForPeriod();
-        fields.forEach((field) => {
-          let idx = header.indexOf(normalizeHeader(field.label));
-          if (idx === -1 && field.aliases) {
-            idx = header.findIndex(h => field.aliases!.some(a => normalizeHeader(a) === h));
-          }
-          let raw = idx >= 0 ? recordRow[idx] : '';
-          if (raw && typeof raw === 'object' && 'richText' in raw) {
-            raw = (raw as any).richText.map((t: any) => t.text).join('');
-          }
-          payload[field.name] = cellToFieldValue(raw, field.type);
-        });
 
-        const p = String(payload.product || '').trim();
-        const b = String(payload.branch || '').trim();
-        const isValidProduct = !isWeekly || (p && p !== 'undefined' && p !== 'null' && !p.includes('[object') && !p.includes('مجموع'));
-        const isValidBranch = b && !b.includes('المجموع') && b !== 'الفرع' && !b.includes('الفروع');
+      // فحص ما إذا كان الملف يمثل نموذج اللجان التفصيلي (من شعبة أو فروع)
+      const isCommitteesDetailed = report.key === 'committees_monthly' && 
+        header.some(h => h.includes('اسم اللجنة') || h.includes('موضوع اللجنة') || h.includes('رقم الامر') || h.includes('رقم الأمر') || h.includes('حالة اللجنة'));
 
-        const hasRealData = fields.some((field) => String(payload[field.name] ?? '').trim());
-        if (hasRealData && isValidProduct && isValidBranch) {
+      if (isCommitteesDetailed) {
+        const branchIdx = header.findIndex(h => h === 'الفرع' || h.includes('فرع'));
+        const nameIdx = header.findIndex(h => h.includes('اسم اللجنة') || h === 'اللجنة');
+        const subjectIdx = header.findIndex(h => h.includes('موضوع'));
+        const orderNumIdx = header.findIndex(h => h.includes('رقم الامر') || h.includes('رقم الأمر') || h.includes('الامر الاداري') || h.includes('الأمر الإداري'));
+        const orderDateIdx = header.findIndex(h => h === 'تاريخه' || h.includes('تاريخ الامر') || h.includes('تاريخ الأمر'));
+        const typeIdx = header.findIndex(h => h.includes('نوع اللجنة') || h === 'النوع');
+        const statusIdx = header.findIndex(h => h.includes('حالة اللجنة') || h === 'الحالة');
+        const doneDateIdx = header.findIndex(h => h.includes('تاريخ الإنجاز') || h.includes('تاريخ الانجاز'));
+        const delayIdx = header.findIndex(h => h.includes('أسباب التاخير') || h.includes('اسباب التاخير') || h.includes('أسباب التأخير'));
+        const notesIdx = header.findIndex(h => h.includes('ملاحظات') || h.includes('الملاحظات'));
+
+        let currentBranch = '';
+
+        for (const r of parsed.rows || []) {
+          const hasContent = r.some((c: any) => String(c ?? '').trim().length > 0 && String(c ?? '').trim() !== '-');
+          if (!hasContent) continue;
+
+          const rawB = branchIdx >= 0 ? String(r[branchIdx] ?? '').trim() : '';
+          if (rawB && !rawB.includes('المجموع') && rawB !== 'الفرع') {
+            currentBranch = rawB;
+          }
+          const branch = currentBranch || (DEPARTMENTS && DEPARTMENTS[0]) || 'البصرة';
+
+          const commName = nameIdx >= 0 ? String(r[nameIdx] ?? '').trim() : '';
+          const commSubject = subjectIdx >= 0 ? String(r[subjectIdx] ?? '').trim() : '';
+          const orderNum = orderNumIdx >= 0 ? String(r[orderNumIdx] ?? '').trim() : '';
+          const rawOrderDate = orderDateIdx >= 0 ? r[orderDateIdx] : '';
+          const orderDate = rawOrderDate instanceof Date 
+            ? rawOrderDate.toISOString().split('T')[0] 
+            : String(rawOrderDate || '').trim();
+
+          let commType = typeIdx >= 0 ? String(r[typeIdx] ?? '').trim() : '';
+          if (!commType || commType === '-') {
+            if (commName.includes('دائم')) commType = 'دائمية';
+            else if (commName.includes('تدقيق')) commType = 'فنية';
+            else commType = 'تحقيقية';
+          } else if (commType.includes('دائم')) commType = 'دائمية';
+          else if (commType.includes('تحقيق')) commType = 'تحقيقية';
+
+          let adminOrder = orderNum;
+          if (orderDate && orderDate !== '-') {
+            adminOrder = adminOrder ? `${adminOrder} في ${orderDate}` : orderDate;
+          }
+
+          let subject = commSubject;
+          if (commName && commName !== commSubject) {
+            subject = commSubject ? `${commName}: ${commSubject}` : commName;
+          }
+
+          const status = statusIdx >= 0 ? String(r[statusIdx] ?? '').trim() : '';
+          const rawDoneDate = doneDateIdx >= 0 ? r[doneDateIdx] : '';
+          const doneDate = rawDoneDate instanceof Date 
+            ? rawDoneDate.toISOString().split('T')[0] 
+            : String(rawDoneDate || '').trim();
+          const delayReason = delayIdx >= 0 ? String(r[delayIdx] ?? '').trim() : '';
+          const extraNote = notesIdx >= 0 ? String(r[notesIdx] ?? '').trim() : (r[9] ? String(r[9]).trim() : '');
+
+          let doneCount = 0;
+          let notDoneCount = 0;
+          let pendingApproval = 0;
+
+          if (status.includes('منجز') || (doneDate && doneDate !== '-' && !doneDate.includes('0206-') && !doneDate.includes('0026-'))) {
+            doneCount = 1;
+          } else if (status.includes('قيد المصادقة') || extraNote.includes('قيد المصادقة') || delayReason.includes('قيد المصادقة')) {
+            pendingApproval = 1;
+          } else {
+            notDoneCount = 1;
+          }
+
+          const noteParts: string[] = [];
+          if (delayReason && delayReason !== '-') noteParts.push(`أسباب التأخير: ${delayReason}`);
+          if (doneDate && doneDate !== '-') noteParts.push(`تاريخ الإنجاز: ${doneDate}`);
+          if (extraNote && extraNote !== '-' && !extraNote.includes('قيد المصادقة')) noteParts.push(extraNote);
+          const notes = noteParts.join(' | ');
+
+          const payload: any = {
+            timestamp: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+            periodMonth: targetMonth,
+            month: targetMonth,
+            branch,
+            committeeType: commType,
+            adminOrder,
+            casesCount: 1,
+            subject: subject || '-',
+            doneCount,
+            notDoneCount,
+            pendingApproval,
+            notes
+          };
+
           allPayloads.push(payload);
+        }
+      } else {
+        // الوضع المعياري مع دعم تكرار الفرع (Forward-Fill)
+        let lastBranch = '';
+        for (const recordRow of parsed.rows || []) {
+          const payload: any = {
+            timestamp: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+            periodMonth: targetMonth,
+            month: targetMonth
+          };
+          if (isWeekly) {
+            payload.weekNumber = Number(selectedWeek);
+            payload.weekId = makeWeekId(targetMonth, selectedWeek);
+            payload.weekStartDay = weekRange.start;
+            payload.weekEndDay = weekRange.end;
+            payload.weekLabel = weekRange.label;
+          }
+
+          fields.forEach((field) => {
+            let idx = header.indexOf(normalizeHeader(field.label));
+            if (idx === -1 && field.aliases) {
+              idx = header.findIndex(h => field.aliases!.some(a => normalizeHeader(a) === h));
+            }
+            let raw = idx >= 0 ? recordRow[idx] : '';
+            if (raw && typeof raw === 'object' && 'richText' in raw) {
+              raw = (raw as any).richText.map((t: any) => t.text).join('');
+            }
+            payload[field.name] = cellToFieldValue(raw, field.type);
+          });
+
+          // Forward-fill branch إذا كانت الخلايا مدمجة
+          if (payload.branch) {
+            lastBranch = String(payload.branch).trim();
+          } else if (lastBranch) {
+            payload.branch = lastBranch;
+          }
+
+          const p = String(payload.product || '').trim();
+          const b = String(payload.branch || '').trim();
+          const isValidProduct = !isWeekly || (p && p !== 'undefined' && p !== 'null' && !p.includes('[object') && !p.includes('مجموع'));
+          const isValidBranch = b && !b.includes('المجموع') && b !== 'الفرع' && !b.includes('الفروع');
+
+          const hasRealData = fields.some((field) => String(payload[field.name] ?? '').trim());
+          if (hasRealData && isValidProduct && isValidBranch) {
+            allPayloads.push(payload);
+          }
         }
       }
 
@@ -357,12 +500,12 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         return;
       }
 
-      // تجهيز الحذف والاستبدال كعملية آمنة ومجمعة
+      // تجهيز الحذف والاستبدال كعملية آمنة ومجمعة لنفس الشهر المستهدف
       const q = query(
         collection(db, collectionName),
         isWeekly 
-          ? where('weekId', '==', makeWeekId(selectedMonth, selectedWeek))
-          : where('periodMonth', '==', selectedMonth)
+          ? where('weekId', '==', makeWeekId(targetMonth, selectedWeek))
+          : where('periodMonth', '==', targetMonth)
       );
       const snap = await getDocs(q);
       
@@ -382,10 +525,15 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
          });
          await batch.commit();
       }
-      
+
       let imported = allPayloads.length;
-      
-      showToast(`تم استيراد ${imported} إدخال من ملف Excel`);
+
+      // تحديث الشهر المعروض في الواجهة ليطابق شهر الملف المستورد
+      if (targetMonth !== selectedMonth) {
+        setSelectedMonth(targetMonth);
+      }
+
+      showToast(`تم استيراد ${imported} إدخال من ملف Excel لشهر ${targetMonth} بنجاح`);
     } catch (error: any) {
       console.error('Import error:', error);
       const isPermError = error?.code === 'permission-denied' || String(error?.message || '').toLowerCase().includes('permission');
