@@ -88,6 +88,11 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [dbUserData, setDbUserData] = useState<any>(null); 
   
+  const currentRole = dbUserData?.role || profile?.role || user?.role;
+  const isSupervisory = isSupervisoryRole(currentRole);
+  const isExternalUser = isExternalInquiryUser(dbUserData || profile || user);
+  const userExternalEntity = getUserExternalEntity(dbUserData || profile || user);
+  
   const [cachedName, setCachedName] = useState('');
   const [cachedPhoto, setCachedPhoto] = useState('');
   const [theme, setTheme] = useState('dark');
@@ -96,6 +101,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const handleOpenHelp = (e: any) => {
+      if (isExternalUser) return;
       if (e.detail?.section) {
         setHelpInitialSection(e.detail.section);
       } else {
@@ -105,7 +111,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     };
     window.addEventListener('open-system-help', handleOpenHelp);
     return () => window.removeEventListener('open-system-help', handleOpenHelp);
-  }, [pathname, searchParams]);
+  }, [pathname, searchParams, isExternalUser]);
 
   useEffect(() => {
       const savedTheme = localStorage.getItem('opdc_theme');
@@ -156,15 +162,10 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       }
   }, [user]);
 
-  const currentRole = dbUserData?.role || profile?.role || user?.role;
-  const isSupervisory = isSupervisoryRole(currentRole);
-  const isExternalUser = isExternalInquiryUser(dbUserData || profile || user);
-  const userExternalEntity = getUserExternalEntity(dbUserData || profile || user);
-
   useEffect(() => {
     if (loading) return;
     if (isExternalUser) {
-      const isAllowed = pathname === '/departments/central' && currentTab === 'inquiries';
+      const isAllowed = pathname === '/' || (pathname === '/departments/central' && currentTab === 'inquiries');
       if (!isAllowed) {
         router.replace('/departments/central?tab=inquiries');
       }
@@ -706,24 +707,20 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     </div>
 
                     <NavItem 
+                        theme={theme} 
+                        href="/" 
+                        icon={<Home className="w-5 h-5 text-indigo-400"/>} 
+                        label="اللوحة الرئيسية" 
+                        active={pathname === '/'} 
+                     />
+
+                     <NavItem 
                        theme={theme} 
                        href="/departments/central?tab=inquiries" 
                        icon={<Search className="w-5 h-5 text-indigo-400"/>} 
                        label="متابعة الاستعلامات" 
                        active={pathname === '/departments/central' && currentTab === 'inquiries'} 
                     />
-
-                    <button
-                       onClick={() => {
-                          setHelpInitialSection('inquiries');
-                          setShowHelpModal(true);
-                          setIsMobileMenuOpen(false);
-                       }}
-                       className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all duration-200 text-slate-700 dark:text-slate-300 hover:bg-cyan-50 dark:hover:bg-slate-800 hover:text-cyan-600 dark:hover:text-cyan-400 group text-right"
-                    >
-                       <HelpCircle className="w-5 h-5 text-cyan-400 group-hover:scale-110 transition-transform" />
-                       <span>عن النظام</span>
-                    </button>
                  </>
               ) : (
                  <>
@@ -1230,7 +1227,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               </button>
 
               {/* زر دليل الاستخدام والمساعدة الإرشادية */}
-              <button 
+              {!isExternalUser && (
+  <button 
                  onClick={() => {
                     setHelpInitialSection(detectGuideForPath(pathname, searchParams));
                     setShowHelpModal(true);
@@ -1240,6 +1238,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               >
                  <HelpCircle className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-600 dark:text-cyan-400" />
               </button>
+)}
 
               {/* الإشعارات: تظهر في الهيدر على الشاشات الكبيرة فقط لأنها موجودة في الشريط السفلي بالموبايل */}
               <button onClick={() => setShowNotifications(true)} className={`hidden lg:flex relative p-2.5 rounded-full transition-all items-center justify-center border shadow-sm bg-white border-slate-200 text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-cyan-400 dark:hover:bg-slate-700`} title="الإشعارات">
@@ -1343,19 +1342,21 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  <span className="text-[10px]">الاستعلامات</span>
               </Link>
 
-              {/* 2. عن النظام */}
-              <button 
-                 onClick={() => {
-                    setHelpInitialSection('inquiries');
-                    setShowHelpModal(true);
-                 }}
-                 className="flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white font-bold"
+              {/* 2. اللوحة الرئيسية */}
+              <Link 
+                 href="/" 
+                 prefetch={true}
+                 className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl transition-all ${
+                    pathname === '/'
+                       ? 'text-indigo-600 dark:text-indigo-400 font-black' 
+                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white font-bold'
+                 }`}
               >
-                 <div className="p-1 rounded-lg">
-                    <HelpCircle className="w-5 h-5" />
+                 <div className={`p-1 rounded-lg ${pathname === '/' ? 'bg-indigo-500/10' : ''}`}>
+                    <Home className="w-5 h-5" />
                  </div>
-                 <span className="text-[10px]">عن النظام</span>
-              </button>
+                 <span className="text-[10px]">الرئيسية</span>
+              </Link>
 
               {/* 3. تسجيل الخروج */}
               <button 
@@ -1646,11 +1647,13 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
          {showProfileModal && <AccountSettingsModal user={user} displayFullName={displayFullName} displayPhoto={displayPhoto} onClose={() => setShowProfileModal(false)} theme={theme} />}
 
          {/* نافذة دليل الاستخدام والمساعدة الإرشادية التفاعلية */}
-         <SystemHelpModal
+         {!isExternalUser && (
+  <SystemHelpModal
             isOpen={showHelpModal}
             onClose={() => setShowHelpModal(false)}
             initialSection={helpInitialSection}
          />
+)}
       </AnimatePresence>
 
       <div className={`fixed bottom-3 left-1/2 -translate-x-1/2 text-[10px] font-black pointer-events-none z-[100] tracking-[0.2em] uppercase drop-shadow-md print:hidden text-slate-400/70 dark:text-slate-500/50`}>
