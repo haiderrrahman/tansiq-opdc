@@ -19,7 +19,8 @@ import {
     Sparkles, 
     ChevronRight, 
     Lightbulb, 
-    Info 
+    Info,
+    ClipboardList
 } from 'lucide-react';
 import { SYSTEM_GUIDES, SystemGuide, getGuideById } from '@/lib/systemGuides';
 
@@ -38,7 +39,8 @@ const ICON_MAP: Record<string, React.ReactNode> = {
     FileText: <FileText className="w-5 h-5" />,
     Truck: <Truck className="w-5 h-5" />,
     BarChart3: <BarChart3 className="w-5 h-5" />,
-    ShieldCheck: <ShieldCheck className="w-5 h-5" />
+    ShieldCheck: <ShieldCheck className="w-5 h-5" />,
+    ClipboardList: <ClipboardList className="w-5 h-5" />
 };
 
 export default function SystemHelpModal({

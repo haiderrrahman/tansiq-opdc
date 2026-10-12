@@ -15,7 +15,6 @@ import BasicModal from './BasicModal';
 import { normalizeDepartmentName, OFFICIAL_DEPARTMENTS } from '@/lib/departments';
 
 const tabsConfig: any = {
-    'work_training': { title: 'دليل وتعليم العمل والمهام', icon: <GraduationCap className="w-6 h-6 text-cyan-400"/>, bg: 'cyan' },
     'instructions_circulars': { title: 'التعليمات والتعاميم المركزية', icon: <BookOpen className="w-6 h-6 text-blue-400"/>, bg: 'blue' },
     'forms': { title: 'ملء المعلومات والاستمارات', icon: <ClipboardList className="w-6 h-6 text-emerald-400"/>, bg: 'emerald' },
     'committees': { title: 'اللجان', icon: <Users className="w-6 h-6 text-amber-400"/>, bg: 'amber' },
@@ -62,6 +61,30 @@ export default function CentralEmployeeRecordManager({
     // Suggestions Filter States
     const [suggestionStageFilter, setSuggestionStageFilter] = useState<'ALL' | 'branch_review' | 'director_review' | 'completed'>('ALL');
     const [suggestionDeptFilter, setSuggestionDeptFilter] = useState<string>('ALL');
+    // Form submissions review states
+    const [viewingFormRecord, setViewingFormRecord] = useState<any | null>(null);
+    const [formResponses, setFormResponses] = useState<any[]>([]);
+    const [loadingFormResponses, setLoadingFormResponses] = useState(false);
+
+    useEffect(() => {
+        if (!viewingFormRecord) {
+            setFormResponses([]);
+            return;
+        }
+        setLoadingFormResponses(true);
+        const qSubs = query(
+            collection(db, 'employee_form_submissions'),
+            where('recordId', '==', viewingFormRecord.id)
+        );
+        const unsub = onSnapshot(qSubs, (snap) => {
+            setFormResponses(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+            setLoadingFormResponses(false);
+        }, (err) => {
+            console.warn('Form submissions snapshot error:', err);
+            setLoadingFormResponses(false);
+        });
+        return () => unsub();
+    }, [viewingFormRecord]);
 
     const config = tabsConfig[activeTab];
 
@@ -494,10 +517,29 @@ export default function CentralEmployeeRecordManager({
                                         </div>
                                     )}
 
-                                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between text-xs font-bold text-slate-400 gap-1">
+                                    {/* زر عرض إجابات ومستمسكات الاستمارة */}
+                                    {activeTab === 'forms' && (
+                                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-700/60">
+                                            <button
+                                                type="button"
+                                                onClick={() => setViewingFormRecord(record)}
+                                                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-2 shadow-md shadow-emerald-500/20 transition-all cursor-pointer"
+                                            >
+                                                <ClipboardList className="w-3.5 h-3.5" />
+                                                <span>عرض إجابات الموظفين ومستمسكاتهم</span>
+                                            </button>
+                                            {record.targetEmployees && (
+                                                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                                                    المستهدفون: {record.targetEmployees.length} موظف
+                                                </span>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between text-xs font-bold text-slate-400 gap-1 pt-2">
                                         <div>
-                                            <span>صاحب المقترح: </span>
-                                            <strong className="text-slate-700 dark:text-slate-200">{record.addedBy || record.employeeName || 'موظف'}</strong>
+                                            <span>{activeTab === 'suggestions' ? 'صاحب المقترح: ' : 'الجهة المرسلة: '}</span>
+                                            <strong className="text-slate-700 dark:text-slate-200">{record.addedBy || record.employeeName || 'الإدارة'}</strong>
                                             {record.unit && <span className="opacity-75"> - {record.unit}</span>}
                                         </div>
                                         <span dir="ltr">{record.timestamp ? new Date(record.timestamp.seconds * 1000).toLocaleString('ar-IQ') : ''}</span>
@@ -692,6 +734,203 @@ export default function CentralEmployeeRecordManager({
                                 <iframe src={viewingAttachment.url} className="w-full h-[65vh] rounded-2xl border-0" title="PDF Preview" />
                             ) : (
                                 <img src={viewingAttachment.url} alt="مرفق المقترح" className="max-w-full max-h-[70vh] rounded-2xl object-contain shadow-md" />
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* نافذة استعراض إجابات الموظفين ومستمسكاتهم */}
+            {viewingFormRecord && (
+                <div className="fixed inset-0 z-[230] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200" dir="rtl">
+                    <div className="relative w-full max-w-4xl max-h-[90vh] bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden">
+                        {/* ترويسة النافذة */}
+                        <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-gradient-to-r from-emerald-500/10 via-transparent to-transparent">
+                            <div className="flex items-center gap-3">
+                                <div className="p-2.5 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                                    <ClipboardList className="w-6 h-6" />
+                                </div>
+                                <div>
+                                    <h3 className="font-black text-base sm:text-lg text-slate-900 dark:text-white">
+                                        إجابات ومستمسكات الموظفين: {viewingFormRecord.title}
+                                    </h3>
+                                    <p className="text-xs text-slate-500 font-bold mt-0.5">
+                                        إجمالي الإجابات المستلمة: {formResponses.length} {viewingFormRecord.targetEmployees?.length ? `من أصل ${viewingFormRecord.targetEmployees.length} موظف مستهدف` : ''}
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                onClick={() => setViewingFormRecord(null)}
+                                className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-2xl transition-all"
+                            >
+                                <X className="w-5 h-5" />
+                            </button>
+                        </div>
+
+                        {/* محتوى الإجابات */}
+                        <div className="p-5 overflow-y-auto space-y-4 flex-1 custom-scrollbar bg-slate-50/50 dark:bg-slate-950/30">
+                            {loadingFormResponses ? (
+                                <div className="py-16 text-center text-slate-500 font-bold">
+                                    <div className="w-8 h-8 border-3 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+                                    جاري جلب إجابات ومستمسكات الموظفين...
+                                </div>
+                            ) : formResponses.length === 0 ? (
+                                <div className="py-16 text-center space-y-2 text-slate-500 font-bold bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-800 p-8">
+                                    <ClipboardList className="w-12 h-12 text-slate-400 mx-auto stroke-[1.5]" />
+                                    <p className="text-sm font-black text-slate-700 dark:text-slate-300">لم يقم أي موظف بملء هذه الاستمارة حتى الآن</p>
+                                    <p className="text-xs text-slate-400 font-bold">ستظهر هنا تفاصيل الموظفين مع صور هوياتهم وبطاقات السكن فور إرسالها من حساباتهم.</p>
+                                </div>
+                            ) : (
+                                <div className="space-y-4">
+                                    {formResponses.map((sub, idx) => (
+                                        <div key={sub.id || idx} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-4">
+                                            {/* معلومات الموظف */}
+                                            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+                                                <div className="flex items-center gap-3">
+                                                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white font-black flex items-center justify-center text-sm shadow-sm">
+                                                        {(sub.fullName || sub.employeeName || 'م').charAt(0)}
+                                                    </div>
+                                                    <div>
+                                                        <h4 className="font-black text-sm text-slate-800 dark:text-white">
+                                                            {sub.fullName || sub.employeeName}
+                                                        </h4>
+                                                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 font-bold">
+                                                            {sub.employeeDepartment && <span>{sub.employeeDepartment}</span>}
+                                                            {sub.phone && <span dir="ltr">📱 {sub.phone}</span>}
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                                <div className="text-left">
+                                                    <span className="text-[10px] font-mono text-slate-400 font-bold block" dir="ltr">
+                                                        {sub.submittedAt?.seconds ? new Date(sub.submittedAt.seconds * 1000).toLocaleString('ar-IQ') : 'تم الإرسال'}
+                                                    </span>
+                                                    <span className="inline-block mt-0.5 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300 text-[10px] font-black border border-emerald-200 dark:border-emerald-500/20">
+                                                        مكتمل ومرفوع
+                                                    </span>
+                                                </div>
+                                            </div>
+
+                                            {/* شبكة البيانات التفصيلية */}
+                                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                                                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
+                                                    <span className="text-slate-400 font-bold block text-[10px] mb-0.5">رقم الهوية / البطاقة</span>
+                                                    <span className="font-mono font-black text-slate-800 dark:text-white" dir="ltr">{sub.nationalId || '—'}</span>
+                                                </div>
+                                                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
+                                                    <span className="text-slate-400 font-bold block text-[10px] mb-0.5">جهة الإصدار</span>
+                                                    <span className="font-black text-slate-800 dark:text-white">{sub.civilIdIssuePlace || '—'}</span>
+                                                </div>
+                                                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
+                                                    <span className="text-slate-400 font-bold block text-[10px] mb-0.5">فصيلة الدم</span>
+                                                    <span className="font-mono font-black text-rose-600 dark:text-rose-400">{sub.bloodType || 'غير محدد'}</span>
+                                                </div>
+                                                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
+                                                    <span className="text-slate-400 font-bold block text-[10px] mb-0.5">هاتف الطوارئ</span>
+                                                    <span className="font-mono font-black text-slate-800 dark:text-white" dir="ltr">{sub.emergencyContact || '—'}</span>
+                                                </div>
+                                            </div>
+
+                                            {/* السكن والملاحظات */}
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                                                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
+                                                    <span className="text-slate-400 font-bold block text-[10px] mb-0.5">عنوان السكن وبطاقة السكن</span>
+                                                    <span className="font-bold text-slate-800 dark:text-white">
+                                                        {sub.residenceAddress || '—'} {sub.residenceCardNumber ? `(رقم البطاقة: ${sub.residenceCardNumber})` : ''}
+                                                    </span>
+                                                </div>
+                                                {sub.notes && (
+                                                    <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
+                                                        <span className="text-slate-400 font-bold block text-[10px] mb-0.5">ملاحظات الموظف</span>
+                                                        <span className="font-bold text-slate-800 dark:text-white">{sub.notes}</span>
+                                                    </div>
+                                                )}
+                                            </div>
+
+                                            {/* صور المستمسكات المرفقة */}
+                                            <div className="pt-2">
+                                                <span className="text-xs font-black text-slate-700 dark:text-slate-300 block mb-2">
+                                                    صور المستمسكات والوثائق المرفقة:
+                                                </span>
+                                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                                    {/* وجه الهوية */}
+                                                    <div className="border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 bg-slate-50/50 dark:bg-slate-800/40 flex flex-col items-center gap-2">
+                                                        <span className="text-[11px] font-black text-slate-600 dark:text-slate-300">
+                                                            وجه البطاقة الوطنية / الهوية
+                                                        </span>
+                                                        {sub.idFrontPhoto ? (
+                                                            <div className="relative group w-full h-32 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-900/10 cursor-pointer" onClick={() => setViewingAttachment({ url: sub.idFrontPhoto, title: `وجه الهوية - ${sub.fullName}`, name: `id_front_${sub.fullName}.jpg` })}>
+                                                                <img
+                                                                    src={sub.idFrontPhoto}
+                                                                    alt="وجه الهوية"
+                                                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                                                                />
+                                                                <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                                                                    <span className="px-2 py-1 rounded-lg bg-white/95 text-slate-800 text-[11px] font-black">
+                                                                        معاينة وتكبير ↗
+                                                                    </span>
+                                                                </div>
+                                                            </div>
+                                                        ) : (
+                                                            <div className="w-full h-32 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 flex items-center justify-center text-xs font-bold text-slate-400">
+                                                                غير مرفوع
+                                                            </div>
+                                                        )}
+                                                    </div>
+
+                                                    {/* ظهر الهوية */}
+                                                    <div className="border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 bg-slate-50/50 dark:bg-slate-800/40 flex flex-col items-center gap-2">
+                                                        <span className="text-[11px] font-black text-slate-600 dark:text-slate-300">
+                                                            ظهر البطاقة الوطنية / الهوية
+                                                        </span>
+                                                        {sub.idBackPhoto ? (
+                                                            <div className="relative group w-full h-32 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-900/10 cursor-pointer" onClick={() => setViewingAttachment({ url: sub.idBackPhoto, title: `ظهر الهوية - ${sub.fullName}`, name: `id_back_${sub.fullName}.jpg` })}>
+                                                                <img
+                                                                    src={sub.idBackPhoto}
+                                                                    alt="ظهر الهوية"
+                                                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                                                                />
+                                                                <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                                                                    <span className="px-2 py-1 rounded-lg bg-white/95 text-slate-800 text-[11px] font-black">
+                                                                        معاينة وتكبير ↗
+                                                                    </span>
+                                                                </div>
+                                                            </div>
+                                                        ) : (
+                                                            <div className="w-full h-32 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 flex items-center justify-center text-xs font-bold text-slate-400">
+                                                                غير مرفوع
+                                                            </div>
+                                                        )}
+                                                    </div>
+
+                                                    {/* بطاقة السكن */}
+                                                    <div className="border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 bg-slate-50/50 dark:bg-slate-800/40 flex flex-col items-center gap-2">
+                                                        <span className="text-[11px] font-black text-slate-600 dark:text-slate-300">
+                                                            بطاقة السكن
+                                                        </span>
+                                                        {sub.residenceCardPhoto ? (
+                                                            <div className="relative group w-full h-32 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-900/10 cursor-pointer" onClick={() => setViewingAttachment({ url: sub.residenceCardPhoto, title: `بطاقة السكن - ${sub.fullName}`, name: `residence_card_${sub.fullName}.jpg` })}>
+                                                                <img
+                                                                    src={sub.residenceCardPhoto}
+                                                                    alt="بطاقة السكن"
+                                                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                                                                />
+                                                                <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                                                                    <span className="px-2 py-1 rounded-lg bg-white/95 text-slate-800 text-[11px] font-black">
+                                                                        معاينة وتكبير ↗
+                                                                    </span>
+                                                                </div>
+                                                            </div>
+                                                        ) : (
+                                                            <div className="w-full h-32 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 flex items-center justify-center text-xs font-bold text-slate-400">
+                                                                غير مرفوع
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
                             )}
                         </div>
                     </div>

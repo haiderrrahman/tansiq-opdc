@@ -544,6 +544,11 @@ function UsersContent() {
         externalEntities = [realWorkplace];
       }
 
+      // حسابات الجهات الخارجية لا تملك صلاحية شعبة المتابعة المركزية إطلاقاً
+      if (isExternalEntity) {
+        delete permissions.central_follow_up;
+      }
+
       const userPayload = {
         name, username, role, 
         department: realWorkplace, 

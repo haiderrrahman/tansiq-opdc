@@ -593,7 +593,9 @@ function InquiriesTracker({
                                 <img src="/logo.png" alt="OPDC Logo" className="w-20 h-20 mb-2" />
                                 <h2 className="text-lg font-bold text-emerald-800">شركة توزيع المنتجات النفطية</h2>
                                 <h3 className="text-lg font-bold text-emerald-800 mt-1">قسم التنسيق والمتابعة المركزي</h3>
-                                <h3 className="text-xl font-bold mt-6">الى / السيد مدير القسم المحترم</h3>
+                                <h3 className="text-xl font-bold mt-6">
+                                    {isExternal ? 'الى / السيد' : 'الى / السيد مدير القسم المحترم'}
+                                </h3>
                             </div>
                             
                             <div className="text-center flex flex-col items-center w-1/3">
@@ -642,7 +644,7 @@ function InquiriesTracker({
                                                 : 'قسم التنسيق والمتابعة المركزي'}
                                         </h3>
                                         <h3 className="text-xl font-bold mt-6">
-                                            {isExternal ? 'الى / السيد المحترم' : 'الى / السيد مدير القسم المحترم'}
+                                            {isExternal ? 'الى / السيد' : 'الى / السيد مدير القسم المحترم'}
                                         </h3>
                                     </div>
                                     
@@ -708,14 +710,21 @@ function InquiriesTracker({
                         </table>
                         {chunkIndex === printChunks.length - 1 && (
                             <div className="mt-10 flex justify-end gap-20 flex-wrap w-full pl-20">
-                                {(Array.from(new Set(filteredInquiries.map(m => resolveUserName(m.createdBy)).filter(Boolean))).length > 0 
-                                    ? Array.from(new Set(filteredInquiries.map(m => resolveUserName(m.createdBy)).filter(Boolean))) 
-                                    : [displayFullName]).map((creatorName, idx) => (
-                                    <div key={idx} className="text-center font-bold text-xl" style={{ minWidth: '150px' }}>
-                                        <p className="mb-6">{creatorName}</p>
+                                {!isExternal ? (
+                                    <div className="text-center font-bold text-xl" style={{ minWidth: '150px' }}>
+                                        <p className="mb-6">علي مؤيد كاظم</p>
                                         <p dir="ltr">{new Date().toLocaleDateString('ar-IQ')}</p>
                                     </div>
-                                ))}
+                                ) : (
+                                    (Array.from(new Set(filteredInquiries.map(m => resolveUserName(m.createdBy)).filter(Boolean))).length > 0 
+                                        ? Array.from(new Set(filteredInquiries.map(m => resolveUserName(m.createdBy)).filter(Boolean))) 
+                                        : [displayFullName]).map((creatorName, idx) => (
+                                        <div key={idx} className="text-center font-bold text-xl" style={{ minWidth: '150px' }}>
+                                            <p className="mb-6">{creatorName}</p>
+                                            <p dir="ltr">{new Date().toLocaleDateString('ar-IQ')}</p>
+                                        </div>
+                                    ))
+                                )}
                             </div>
                         )}
                     </div>

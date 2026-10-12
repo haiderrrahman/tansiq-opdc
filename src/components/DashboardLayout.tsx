@@ -784,7 +784,6 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  {/* القوائم الفرعية للملف الشخصي */}
                  {pathname === '/employee-profile' && (
                     <div className="mr-6 pr-2 border-r-2 border-slate-200 dark:border-slate-700 space-y-1 mt-1 mb-2">
-                       <NavItem theme={theme} href="/employee-profile?tab=work_training" icon={<GraduationCap className="w-4 h-4 text-cyan-400"/>} label="دليل وتعليم العمل" active={currentTab === 'work_training'} />
                        <NavItem theme={theme} href="/employee-profile?tab=instructions_circulars" icon={<BookOpen className="w-4 h-4 text-blue-400"/>} label="التعليمات والتعاميم المركزية" active={currentTab === 'instructions_circulars'} />
                        <NavItem theme={theme} href="/employee-profile?tab=forms" icon={<ClipboardList className="w-4 h-4 text-emerald-400"/>} label="ملء المعلومات والاستمارات" active={currentTab === 'forms'} />
                        <NavItem theme={theme} href="/employee-profile?tab=committees" icon={<Users className="w-4 h-4 text-amber-400"/>} label="اللجان" active={currentTab === 'committees'} />

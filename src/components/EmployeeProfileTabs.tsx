@@ -3,11 +3,11 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { auth, db } from '@/lib/firebase';
-import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, where, deleteDoc, doc, updateDoc, limit } from 'firebase/firestore';
+import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, where, deleteDoc, doc, updateDoc, setDoc, limit } from 'firebase/firestore';
 import { updatePassword, updateProfile } from 'firebase/auth';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
-import { BookOpen, ClipboardList, Users, Send, GraduationCap, TrendingUp, Plane, Calendar, Clock, Plus, Trash2, ArrowRight, CheckCircle, Briefcase, X, Lightbulb, Key, UserCircle, UploadCloud, Lock, Check, Award, CheckCircle2, ShieldCheck, Building2, HelpCircle, Paperclip, FileText, Eye, Download, AlertCircle, Activity, Filter, FileSpreadsheet, PenTool, LogIn, LogOut } from 'lucide-react';
+import { BookOpen, ClipboardList, Users, Send, GraduationCap, TrendingUp, Plane, Calendar, Clock, Plus, Trash2, ArrowRight, CheckCircle, Briefcase, X, Lightbulb, Key, UserCircle, UploadCloud, Lock, Check, Award, CheckCircle2, ShieldCheck, Building2, HelpCircle, Paperclip, FileText, Eye, Download, AlertCircle, Activity, Filter, FileSpreadsheet, PenTool, LogIn, LogOut, Camera } from 'lucide-react';
 import BasicModal from './BasicModal';
 import HomeCard from './HomeCard';
 import EmployeeForwardedMailTab from './EmployeeForwardedMailTab';
@@ -48,38 +48,152 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
     const [photoPreview, setPhotoPreview] = useState<string | null>(null);
     const [photoLoading, setPhotoLoading] = useState(false);
 
-    // Work training states
     const [employeeUserData, setEmployeeUserData] = useState<any>(null);
-    const [isEditingWorkTraining, setIsEditingWorkTraining] = useState(false);
-    const [workTrainingDraft, setWorkTrainingDraft] = useState('');
-    const [savingTraining, setSavingTraining] = useState(false);
 
     useEffect(() => {
         if (!employeeId) return;
         const unsub = onSnapshot(doc(db, 'users_login', employeeId), (snap) => {
             if (snap.exists()) {
-                const data = snap.data();
-                setEmployeeUserData(data);
-                setWorkTrainingDraft(data.workTraining || '');
+                setEmployeeUserData(snap.data());
             }
         });
         return () => unsub();
     }, [employeeId]);
 
-    const handleSaveWorkTraining = async () => {
-        if (!employeeId) return;
-        setSavingTraining(true);
-        try {
-            await updateDoc(doc(db, 'users_login', employeeId), {
-                workTraining: workTrainingDraft,
-                updatedAt: serverTimestamp()
+    // حالات استمارات المعلومات وإرفاق صور الهوية الواردة من الإدارة
+    const [formSubmissions, setFormSubmissions] = useState<Record<string, any>>({});
+    const [fillingFormRecord, setFillingFormRecord] = useState<any | null>(null);
+    const [submittingForm, setSubmittingForm] = useState(false);
+    const [uploadingField, setUploadingField] = useState<string | null>(null);
+
+    const [formInputs, setFormInputs] = useState({
+        fullName: '',
+        nationalId: '',
+        civilIdIssuePlace: '',
+        phone: '',
+        emergencyContact: '',
+        residenceAddress: '',
+        residenceCardNumber: '',
+        bloodType: 'غير محدد',
+        notes: '',
+        idFrontPhoto: '',
+        idBackPhoto: '',
+        residenceCardPhoto: ''
+    });
+
+    useEffect(() => {
+        if (activeTab !== 'forms' || !employeeId) return;
+        const qSubs = query(
+            collection(db, 'employee_form_submissions'),
+            where('employeeId', '==', employeeId)
+        );
+        const unsub = onSnapshot(qSubs, (snap) => {
+            const subs: Record<string, any> = {};
+            snap.docs.forEach(d => {
+                const data = d.data();
+                subs[data.recordId || d.id] = { id: d.id, ...data };
             });
-            setIsEditingWorkTraining(false);
-            globalShowAlert('تم حفظ توجيهات ودليل تعليم العمل بنجاح');
+            setFormSubmissions(subs);
+        }, (err) => console.warn('Form submissions snapshot warning:', err));
+        return () => unsub();
+    }, [activeTab, employeeId]);
+
+    const handleOpenFillForm = (record: any) => {
+        const existing = formSubmissions[record.id] || {};
+        const empName = profile?.name || user?.displayName || employeeUserData?.name || '';
+        setFormInputs({
+            fullName: existing.fullName || empName,
+            nationalId: existing.nationalId || '',
+            civilIdIssuePlace: existing.civilIdIssuePlace || '',
+            phone: existing.phone || profile?.phone || '',
+            emergencyContact: existing.emergencyContact || '',
+            residenceAddress: existing.residenceAddress || '',
+            residenceCardNumber: existing.residenceCardNumber || '',
+            bloodType: existing.bloodType || 'غير محدد',
+            notes: existing.notes || '',
+            idFrontPhoto: existing.idFrontPhoto || '',
+            idBackPhoto: existing.idBackPhoto || '',
+            residenceCardPhoto: existing.residenceCardPhoto || ''
+        });
+        setFillingFormRecord(record);
+    };
+
+    const handleFileUploadForForm = async (field: 'idFrontPhoto' | 'idBackPhoto' | 'residenceCardPhoto', file: File) => {
+        if (!file) return;
+        if (file.size > 10 * 1024 * 1024) {
+            globalShowAlert('حجم الملف كبير جداً، يرجى اختيار ملف أقل من 10 ميغابايت', 'warning');
+            return;
+        }
+        setUploadingField(field);
+        try {
+            const compressed = await compressDocumentScan(file);
+            setFormInputs(prev => ({ ...prev, [field]: compressed }));
         } catch (err: any) {
-            globalShowAlert('خطأ في حفظ التوجيهات: ' + (err?.message || ''));
+            console.error(err);
+            globalShowAlert('فشل ضغط ومعالجة الصورة: ' + (err?.message || ''));
         } finally {
-            setSavingTraining(false);
+            setUploadingField(null);
+        }
+    };
+
+    const handleSubmitForm = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!fillingFormRecord) return;
+        if (!formInputs.fullName.trim() || !formInputs.nationalId.trim() || !formInputs.phone.trim()) {
+            globalShowAlert('يرجى ملء الحقول الإلزامية: الاسم، رقم الهوية/البطاقة، ورقم الهاتف', 'warning');
+            return;
+        }
+        if (!formInputs.idFrontPhoto) {
+            globalShowAlert('يرجى إرفاق صورة وجه الهوية / البطاقة الوطنية (إلزامي)', 'warning');
+            return;
+        }
+
+        setSubmittingForm(true);
+        try {
+            const subDocId = `${fillingFormRecord.id}_${employeeId}`;
+            await setDoc(doc(db, 'employee_form_submissions', subDocId), {
+                recordId: fillingFormRecord.id,
+                recordTitle: fillingFormRecord.title,
+                employeeId,
+                employeeName: profile?.name || user?.displayName || employeeUserData?.name || 'الموظف',
+                employeeDepartment: profile?.department || user?.department || employeeUserData?.department || '',
+                fullName: formInputs.fullName.trim(),
+                nationalId: formInputs.nationalId.trim(),
+                civilIdIssuePlace: formInputs.civilIdIssuePlace.trim(),
+                phone: formInputs.phone.trim(),
+                emergencyContact: formInputs.emergencyContact.trim(),
+                residenceAddress: formInputs.residenceAddress.trim(),
+                residenceCardNumber: formInputs.residenceCardNumber.trim(),
+                bloodType: formInputs.bloodType,
+                notes: formInputs.notes.trim(),
+                idFrontPhoto: formInputs.idFrontPhoto,
+                idBackPhoto: formInputs.idBackPhoto,
+                residenceCardPhoto: formInputs.residenceCardPhoto,
+                status: 'submitted',
+                submittedAt: serverTimestamp(),
+                updatedAt: serverTimestamp()
+            }, { merge: true });
+
+            await logActivity(
+                profile || user,
+                'تعبئة وإرسال استمارة',
+                `تعبئة استمارة: ${fillingFormRecord.title} مع إرفاق صور المستمسكات`,
+                {
+                    uid: employeeId,
+                    userId: employeeId,
+                    employeeId,
+                    recordId: fillingFormRecord.id,
+                    category: 'المستمسكات والاستمارات'
+                }
+            );
+
+            globalShowAlert('تم إرسال استمارة المعلومات وصور المستمسكات بنجاح إلى الإدارة!', 'success');
+            setFillingFormRecord(null);
+        } catch (err: any) {
+            console.error(err);
+            globalShowAlert('حدث خطأ أثناء حفظ الاستمارة: ' + (err?.message || ''));
+        } finally {
+            setSubmittingForm(false);
         }
     };
 
@@ -159,7 +273,6 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
     };
 
     const tabs = [
-        { id: 'work_training', title: 'دليل وتعليم العمل والمهام', icon: <GraduationCap className="w-8 h-8 text-cyan-400"/>, bg: 'bg-cyan-500/20' },
         { id: 'instructions_circulars', title: 'التعليمات والتعاميم المركزية', icon: <BookOpen className="w-8 h-8 text-blue-400"/>, bg: 'bg-blue-500/20' },
         { id: 'forms', title: 'ملء المعلومات والاستمارات', icon: <ClipboardList className="w-8 h-8 text-emerald-400"/>, bg: 'bg-emerald-500/20' },
         { id: 'committees', title: 'اللجان', icon: <Users className="w-8 h-8 text-amber-400"/>, bg: 'bg-amber-500/20' },
@@ -750,7 +863,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                         </div>
                     )}
                 </div>
-            ) : activeTab === 'work_training' ? (
+            ) : activeTab === 'forms' ? (
                 <div className="animate-in fade-in duration-300 space-y-6">
                     {/* Header */}
                     <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 border-b border-slate-200 dark:border-slate-700 pb-4">
@@ -758,153 +871,646 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                             <button onClick={handleBackClick} className="p-2 bg-slate-100 dark:bg-slate-800 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors">
                                 <ArrowRight className="w-5 h-5 text-slate-700 dark:text-slate-300" />
                             </button>
-                            <div className="w-12 h-12 rounded-2xl bg-cyan-500/20 text-cyan-500 flex items-center justify-center shadow-inner">
-                                <GraduationCap className="w-6 h-6" />
+                            <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-500 flex items-center justify-center shadow-inner">
+                                <ClipboardList className="w-6 h-6" />
                             </div>
                             <div>
                                 <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">
-                                    <span>دليل وتعليم العمل والمهام الوظيفية</span>
+                                    <span>ملء المعلومات والاستمارات الرسمية</span>
                                 </h3>
-                                <p className="text-xs font-bold text-cyan-600 dark:text-cyan-400 mt-0.5">
-                                    شروحات المهام، خطوات العمل، والتوجيهات والتدريب الموجه للموظف
+                                <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                                    استمارات وطلبات تزويد المعلومات والمستمسكات الثبوتية الصادرة من الإدارة إلى الموظف
                                 </p>
                             </div>
                         </div>
 
-                        {isAdmin && !isEditingWorkTraining && (
+                        <div className="flex items-center gap-2 flex-wrap">
                             <button
-                                onClick={() => setIsEditingWorkTraining(true)}
-                                className="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl font-bold flex items-center gap-2 transition-colors shadow-lg shadow-cyan-600/20 text-xs sm:text-sm"
+                                type="button"
+                                onClick={() => openSystemHelp('profile')}
+                                className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors"
                             >
-                                <Plus className="w-4 h-4" />
-                                <span>تعديل التوجيهات والتعليمات</span>
+                                <HelpCircle className="w-4 h-4 text-emerald-500" />
+                                <span>دليل الاستمارات والمستمسكات</span>
                             </button>
-                        )}
-                    </div>
 
-                    {/* بطاقة التوجيهات المباشرة للموظف */}
-                    <div className="bg-gradient-to-br from-cyan-500/10 via-blue-500/5 to-slate-50 dark:to-slate-800/60 p-6 sm:p-8 rounded-3xl border border-cyan-500/20 shadow-md">
-                        <div className="flex items-center justify-between gap-4 mb-4">
-                            <div className="flex items-center gap-2">
-                                <span className="w-3 h-3 rounded-full bg-cyan-500 animate-pulse"></span>
-                                <h4 className="text-base font-black text-slate-900 dark:text-white">
-                                    التوجيهات والمهام المعتمدة للموظف: {employeeUserData?.name || profile?.name || 'الموظف'}
-                                </h4>
-                            </div>
-                            {employeeUserData?.department && (
-                                <span className="px-3 py-1 rounded-xl bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 text-xs font-black">
-                                    {employeeUserData.department}
-                                </span>
-                            )}
-                        </div>
-
-                        {isEditingWorkTraining ? (
-                            <div className="space-y-4">
-                                <p className="text-xs text-slate-500 dark:text-slate-400 font-bold">
-                                    اكتب هنا دليل المهام، التعليمات الإرشادية، وضوابط العمل الخاصة بالموظف:
-                                </p>
-                                <textarea
-                                    value={workTrainingDraft}
-                                    onChange={(e) => setWorkTrainingDraft(e.target.value)}
-                                    rows={8}
-                                    className="w-full p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-white font-sans text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500 leading-relaxed"
-                                    placeholder="اكتب هنا التوجيهات، الخطوات اليومية، الواجبات وطرق إنجاز المعاملات..."
-                                />
-                                <div className="flex justify-end gap-3">
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setWorkTrainingDraft(employeeUserData?.workTraining || '');
-                                            setIsEditingWorkTraining(false);
-                                        }}
-                                        className="px-5 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs"
-                                    >
-                                        إلغاء
-                                    </button>
-                                    <button
-                                        type="button"
-                                        disabled={savingTraining}
-                                        onClick={handleSaveWorkTraining}
-                                        className="px-6 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-black text-xs shadow-lg shadow-cyan-600/30 disabled:opacity-50 flex items-center gap-2"
-                                    >
-                                        {savingTraining ? 'جاري الحفظ...' : 'حفظ التوجيهات'}
-                                    </button>
-                                </div>
-                            </div>
-                        ) : (
-                            <div>
-                                {employeeUserData?.workTraining ? (
-                                    <div className="bg-white/80 dark:bg-slate-900/80 p-5 rounded-2xl border border-slate-200 dark:border-slate-700/60">
-                                        <p className="text-sm font-medium text-slate-700 dark:text-slate-200 whitespace-pre-wrap leading-relaxed">
-                                            {employeeUserData.workTraining}
-                                        </p>
-                                    </div>
-                                ) : (
-                                    <div className="text-center py-8 bg-white/50 dark:bg-slate-900/40 rounded-2xl border border-dashed border-cyan-500/30">
-                                        <GraduationCap className="w-12 h-12 text-cyan-400 mx-auto mb-2 opacity-50" />
-                                        <p className="text-sm font-bold text-slate-500 dark:text-slate-400">
-                                            لم يتم تدوين توجيهات عمل مخصصة بعد لهذا الموظف.
-                                        </p>
-                                        {isAdmin && (
-                                            <button
-                                                onClick={() => setIsEditingWorkTraining(true)}
-                                                className="mt-3 px-4 py-2 bg-cyan-600 text-white rounded-xl text-xs font-black shadow-md hover:bg-cyan-500 transition-colors"
-                                            >
-                                                إضافة توجيهات وتعليم العمل الآن
-                                            </button>
-                                        )}
-                                    </div>
-                                )}
-                            </div>
-                        )}
-                    </div>
-
-                    {/* السجلات الإضافية للدليل والتدريب */}
-                    <div className="space-y-4 pt-2">
-                        <div className="flex items-center justify-between">
-                            <h4 className="text-base font-black text-slate-800 dark:text-white flex items-center gap-2">
-                                <BookOpen className="w-5 h-5 text-cyan-500" />
-                                <span>سجلات وملفات التدريب والمهام</span>
-                            </h4>
                             {isAdmin && (
                                 <button
                                     onClick={() => setShowAddModal(true)}
-                                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold flex items-center gap-2 transition-colors shadow-md text-xs"
+                                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold flex items-center gap-2 transition-colors shadow-lg shadow-emerald-600/20 text-xs sm:text-sm"
                                 >
-                                    <Plus className="w-4 h-4" /> إضافة سجل تدريب أو ملف
+                                    <Plus className="w-4 h-4" />
+                                    <span>إرسال طلب استمارة / معلومات</span>
                                 </button>
                             )}
                         </div>
+                    </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            {records.length === 0 ? (
-                                <div className="col-span-full py-8 text-center text-slate-500 font-bold bg-slate-50 dark:bg-slate-900/50 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700">
-                                    لا توجد سجلات تدريب إضافية مسجلة حالياً.
-                                </div>
-                            ) : (
-                                records.map(record => (
-                                    <div key={record.id} className="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 relative group">
-                                        {isAdmin && (
-                                            <button onClick={() => handleDelete(record.id, record.targetEmployees !== undefined)} className="absolute top-4 left-4 p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg opacity-0 group-hover:opacity-100 transition-all">
-                                                <Trash2 className="w-4 h-4" />
-                                            </button>
-                                        )}
-                                        <h4 className="font-black text-slate-800 dark:text-white mb-2 text-base pr-8 flex items-center gap-2">
-                                            {record.title}
-                                            {record.targetEmployees !== undefined && (
-                                                <span className="bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-400 px-2 py-0.5 rounded text-[10px]">مركزي</span>
-                                            )}
-                                        </h4>
-                                        <p className="text-sm text-slate-600 dark:text-slate-400 whitespace-pre-wrap">{record.details}</p>
-                                        <div className="mt-4 flex items-center justify-between text-xs font-bold text-slate-400 border-t border-slate-100 dark:border-slate-700 pt-3">
-                                            <span>بواسطة: {record.addedBy}</span>
-                                            <span dir="ltr">{record.timestamp ? new Date(record.timestamp.seconds * 1000).toLocaleString('ar-IQ') : ''}</span>
-                                        </div>
-                                    </div>
-                                ))
-                            )}
+                    {/* بطاقة توجيهية عن الاستمارات الصادرة من الإدارة */}
+                    <div className="bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-blue-500/10 p-5 sm:p-6 rounded-3xl border border-emerald-500/20 shadow-sm text-slate-800 dark:text-slate-200">
+                        <div className="flex items-start sm:items-center gap-3.5">
+                            <div className="p-2.5 rounded-2xl bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 shrink-0">
+                                <ShieldCheck className="w-6 h-6" />
+                            </div>
+                            <div className="space-y-1">
+                                <h4 className="text-sm font-black text-slate-900 dark:text-white">
+                                    توجيهات الإدارة المركزية بشأن الاستمارات والمستمسكات
+                                </h4>
+                                <p className="text-xs text-slate-600 dark:text-slate-300 font-bold leading-relaxed">
+                                    تصدر هذه الاستمارات حصراً بتوجيه من شعبة الإدارة وقسم التنسيق والمتابعة المركزي لتحديث بيانات المنتسبين وإضباراتهم. يتوجب على الموظف ملء الحقول المطلوبة بدقة وإرفاق صور هوية الأحوال / البطاقة الوطنية الموحدة (الوجه الأمامي والخلفي) وبطاقة السكن لغرض الأرشفة والتدقيق الرسمي.
+                                </p>
+                            </div>
                         </div>
                     </div>
+
+                    {/* قائمة الاستمارات المطلوبة من الإدارة */}
+                    <div className="space-y-4">
+                        {records.length === 0 ? (
+                            <div className="py-12 text-center bg-white dark:bg-slate-850 rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-8">
+                                <ClipboardList className="w-14 h-14 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
+                                <h4 className="text-base font-black text-slate-700 dark:text-slate-300 mb-1">
+                                    لا توجد استمارات أو طلبات معلومات واردة من الإدارة حالياً
+                                </h4>
+                                <p className="text-xs text-slate-400 font-bold max-w-md mx-auto">
+                                    عندما تطلب الإدارة ملء استمارة أو تحديث المستمسكات الثبوتية، ستظهر هنا مباشرة مع إمكانية تعبئتها وإرفاق صور الهوية فورياً.
+                                </p>
+                            </div>
+                        ) : (
+                            records.map((record) => {
+                                const submission = formSubmissions[record.id];
+                                const isSubmitted = Boolean(submission);
+
+                                return (
+                                    <div
+                                        key={record.id}
+                                        className={`p-6 rounded-3xl border transition-all ${
+                                            isSubmitted
+                                                ? 'bg-white dark:bg-slate-900/90 border-emerald-500/30 shadow-md'
+                                                : 'bg-white dark:bg-slate-900/90 border-amber-400/40 shadow-md ring-1 ring-amber-400/20'
+                                        }`}
+                                    >
+                                        {/* رأس كرت الاستمارة */}
+                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
+                                            <div className="flex items-center gap-3">
+                                                <div className={`p-2 rounded-xl ${isSubmitted ? 'bg-emerald-500/20 text-emerald-600' : 'bg-amber-500/20 text-amber-600'}`}>
+                                                    <ClipboardList className="w-5 h-5" />
+                                                </div>
+                                                <div>
+                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                        <h4 className="text-base font-black text-slate-900 dark:text-white">
+                                                            {record.title}
+                                                        </h4>
+                                                        {record.targetEmployees !== undefined && (
+                                                            <span className="bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-400 px-2 py-0.5 rounded text-[10px] font-black">
+                                                                مركزي
+                                                            </span>
+                                                        )}
+                                                        <span
+                                                            className={`px-3 py-1 rounded-xl text-xs font-black flex items-center gap-1.5 ${
+                                                                isSubmitted
+                                                                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                                                                    : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 animate-pulse'
+                                                            }`}
+                                                        >
+                                                            {isSubmitted ? (
+                                                                <>
+                                                                    <CheckCircle2 className="w-3.5 h-3.5" />
+                                                                    <span>تم إرسال المعلومات والمستمسكات بنجاح</span>
+                                                                </>
+                                                            ) : (
+                                                                <>
+                                                                    <Clock className="w-3.5 h-3.5" />
+                                                                    <span>بانتظار تعبئة الاستمارة وإرفاق الصور</span>
+                                                                </>
+                                                            )}
+                                                        </span>
+                                                    </div>
+                                                    <p className="text-xs text-slate-400 font-bold mt-1">
+                                                        طلب صادر من: {record.addedBy || 'الإدارة'}
+                                                    </p>
+                                                </div>
+                                            </div>
+
+                                            {isAdmin && (
+                                                <button
+                                                    onClick={() => handleDelete(record.id, record.targetEmployees !== undefined)}
+                                                    className="p-2 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 rounded-xl transition-colors self-end sm:self-auto"
+                                                    title="حذف طلب الاستمارة"
+                                                >
+                                                    <Trash2 className="w-4 h-4" />
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        {/* نص التعليمات والمطلوب من الإدارة */}
+                                        <div className="py-4">
+                                            <p className="text-xs text-slate-400 font-bold mb-1">التعليمات والمطلوب من الإدارة:</p>
+                                            <div className="p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200/80 dark:border-slate-700/80">
+                                                <p className="text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-200 whitespace-pre-wrap leading-relaxed">
+                                                    {record.details || 'يرجى ملء المعلومات المطلوبة وإرفاق المستمسكات الثبوتية.'}
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        {/* إذا كان الموظف قد عبأ الاستمارة مسبقاً */}
+                                        {isSubmitted ? (
+                                            <div className="space-y-4 pt-2 border-t border-slate-100 dark:border-slate-800">
+                                                <div className="flex items-center justify-between">
+                                                    <h5 className="text-xs font-black text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+                                                        <CheckCircle className="w-4 h-4" />
+                                                        <span>البيانات والمستمسكات المرفوعة في إضبارتك:</span>
+                                                    </h5>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleOpenFillForm(record)}
+                                                        className="px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-black transition-all"
+                                                    >
+                                                        تعديل / تحديث البيانات والصور
+                                                    </button>
+                                                </div>
+
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 text-xs">
+                                                    <div className="p-3 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                                                        <span className="text-slate-400 font-bold block mb-0.5">الاسم الكامل:</span>
+                                                        <strong className="text-slate-800 dark:text-white font-black">{submission.fullName}</strong>
+                                                    </div>
+
+                                                    <div className="p-3 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                                                        <span className="text-slate-400 font-bold block mb-0.5">رقم البطاقة / الهوية:</span>
+                                                        <strong className="text-slate-800 dark:text-white font-mono font-black" dir="ltr">{submission.nationalId}</strong>
+                                                        {submission.civilIdIssuePlace && (
+                                                            <span className="text-[10px] text-slate-400 block mt-0.5">({submission.civilIdIssuePlace})</span>
+                                                        )}
+                                                    </div>
+
+                                                    <div className="p-3 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                                                        <span className="text-slate-400 font-bold block mb-0.5">رقم الهاتف المعتمد:</span>
+                                                        <strong className="text-slate-800 dark:text-white font-mono font-black" dir="ltr">{submission.phone}</strong>
+                                                        {submission.emergencyContact && (
+                                                            <span className="text-[10px] text-slate-400 block mt-0.5">طوارئ: {submission.emergencyContact}</span>
+                                                        )}
+                                                    </div>
+
+                                                    <div className="p-3 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 sm:col-span-2">
+                                                        <span className="text-slate-400 font-bold block mb-0.5">عنوان السكن:</span>
+                                                        <strong className="text-slate-800 dark:text-white font-black">{submission.residenceAddress || 'غير محدد'}</strong>
+                                                        {submission.residenceCardNumber && (
+                                                            <span className="text-[10px] text-slate-400 block mt-0.5">بطاقة سكن: {submission.residenceCardNumber}</span>
+                                                        )}
+                                                    </div>
+
+                                                    <div className="p-3 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                                                        <span className="text-slate-400 font-bold block mb-0.5">فصيلة الدم:</span>
+                                                        <strong className="text-slate-800 dark:text-white font-black">{submission.bloodType || 'غير محدد'}</strong>
+                                                    </div>
+                                                </div>
+
+                                                {/* معرض المستمسكات وصور الهوية المرفقة */}
+                                                <div>
+                                                    <span className="text-xs font-black text-slate-700 dark:text-slate-300 block mb-2">
+                                                        المستمسكات وصور الهوية المرفقة:
+                                                    </span>
+                                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                                        {/* الوجه الأمامي للهوية */}
+                                                        {submission.idFrontPhoto ? (
+                                                            <div className="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-emerald-500/30 flex flex-col justify-between gap-2">
+                                                                <div className="flex items-center justify-between text-xs font-black text-emerald-700 dark:text-emerald-300">
+                                                                    <span>وجه الهوية / البطاقة</span>
+                                                                    <Check className="w-3.5 h-3.5" />
+                                                                </div>
+                                                                <div 
+                                                                    onClick={() => setViewingAttachment({ url: submission.idFrontPhoto, title: 'وجه الهوية / البطاقة الوطنية', name: 'front_id' })}
+                                                                    className="h-28 rounded-xl overflow-hidden bg-slate-200 dark:bg-slate-900 cursor-pointer group relative"
+                                                                >
+                                                                    <img src={submission.idFrontPhoto} alt="وجه الهوية" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                                                                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white text-xs font-black transition-opacity gap-1">
+                                                                        <Eye className="w-4 h-4" /> تكبير
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        ) : (
+                                                            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-dashed border-slate-300 dark:border-slate-700 text-center text-xs text-slate-400 font-bold">
+                                                                لم يتم إرفاق وجه الهوية
+                                                            </div>
+                                                        )}
+
+                                                        {/* الوجه الخلفي للهوية */}
+                                                        {submission.idBackPhoto ? (
+                                                            <div className="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-emerald-500/30 flex flex-col justify-between gap-2">
+                                                                <div className="flex items-center justify-between text-xs font-black text-emerald-700 dark:text-emerald-300">
+                                                                    <span>ظهر الهوية / البطاقة</span>
+                                                                    <Check className="w-3.5 h-3.5" />
+                                                                </div>
+                                                                <div 
+                                                                    onClick={() => setViewingAttachment({ url: submission.idBackPhoto, title: 'ظهر الهوية / البطاقة الوطنية', name: 'back_id' })}
+                                                                    className="h-28 rounded-xl overflow-hidden bg-slate-200 dark:bg-slate-900 cursor-pointer group relative"
+                                                                >
+                                                                    <img src={submission.idBackPhoto} alt="ظهر الهوية" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                                                                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white text-xs font-black transition-opacity gap-1">
+                                                                        <Eye className="w-4 h-4" /> تكبير
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        ) : (
+                                                            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-dashed border-slate-300 dark:border-slate-700 text-center text-xs text-slate-400 font-bold">
+                                                                لم يتم إرفاق ظهر الهوية
+                                                            </div>
+                                                        )}
+
+                                                        {/* بطاقة السكن */}
+                                                        {submission.residenceCardPhoto ? (
+                                                            <div className="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-teal-500/30 flex flex-col justify-between gap-2">
+                                                                <div className="flex items-center justify-between text-xs font-black text-teal-700 dark:text-teal-300">
+                                                                    <span>بطاقة السكن / مستمسك</span>
+                                                                    <Check className="w-3.5 h-3.5" />
+                                                                </div>
+                                                                <div 
+                                                                    onClick={() => setViewingAttachment({ url: submission.residenceCardPhoto, title: 'بطاقة السكن / مستمسك إضافي', name: 'residence_card' })}
+                                                                    className="h-28 rounded-xl overflow-hidden bg-slate-200 dark:bg-slate-900 cursor-pointer group relative"
+                                                                >
+                                                                    <img src={submission.residenceCardPhoto} alt="بطاقة السكن" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                                                                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white text-xs font-black transition-opacity gap-1">
+                                                                        <Eye className="w-4 h-4" /> تكبير
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        ) : (
+                                                            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-dashed border-slate-300 dark:border-slate-700 text-center text-xs text-slate-400 font-bold">
+                                                                لم يتم إرفاق بطاقة سكن
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            /* زر تعبئة الاستمارة عندما تكون بانتظار الملء */
+                                            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                                                <div className="flex items-center gap-2 text-xs font-bold text-amber-600 dark:text-amber-400">
+                                                    <AlertCircle className="w-4 h-4" />
+                                                    <span>يرجى تعبئة الحقول المطلوبة وتصوير وجه وظهر الهوية وبطاقة السكن.</span>
+                                                </div>
+
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleOpenFillForm(record)}
+                                                    className="w-full sm:w-auto px-6 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-lg shadow-emerald-600/30 flex items-center justify-center gap-2 transition-all"
+                                                >
+                                                    <Camera className="w-4 h-4" />
+                                                    <span>تعبئة الاستمارة وإرفاق صور الهوية الآن</span>
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })
+                        )}
+                    </div>
+
+                    {/* نافذة تعبئة الاستمارة وإرفاق صور الهوية */}
+                    {fillingFormRecord && (
+                        <div className="fixed inset-0 z-[220] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200" dir="rtl">
+                            <div className="relative w-full max-w-2xl bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col max-h-[92vh]">
+                                {/* رأس النافذة */}
+                                <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-950/40">
+                                    <div className="flex items-center gap-3">
+                                        <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                                            <ClipboardList className="w-5 h-5" />
+                                        </div>
+                                        <div>
+                                            <h3 className="font-black text-base text-slate-900 dark:text-white">
+                                                تعبئة استمارة المعلومات والمستمسكات
+                                            </h3>
+                                            <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                                                {fillingFormRecord.title}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setFillingFormRecord(null)}
+                                        className="p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl"
+                                    >
+                                        <X className="w-5 h-5" />
+                                    </button>
+                                </div>
+
+                                {/* جسم النموذج */}
+                                <form onSubmit={handleSubmitForm} className="overflow-y-auto p-6 space-y-5 custom-scrollbar">
+                                    {/* تفاصيل طلب الإدارة */}
+                                    <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-xs font-bold text-slate-700 dark:text-slate-300 space-y-1">
+                                        <span className="font-black text-emerald-700 dark:text-emerald-300 block">المطلوب من الإدارة:</span>
+                                        <p className="leading-relaxed">{fillingFormRecord.details}</p>
+                                    </div>
+
+                                    {/* الحقول الأساسية */}
+                                    <div className="space-y-3">
+                                        <h5 className="text-xs font-black text-slate-800 dark:text-white">البيانات والمعلومات الشخصية:</h5>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                            <div>
+                                                <label className="block text-[11px] font-black text-slate-700 dark:text-slate-300 mb-1">
+                                                    الاسم الرباعي واللقب <span className="text-rose-500">*</span>
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    required
+                                                    value={formInputs.fullName}
+                                                    onChange={(e) => setFormInputs({ ...formInputs, fullName: e.target.value })}
+                                                    placeholder="الاسم الكامل كما في الهوية"
+                                                    className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                                />
+                                            </div>
+
+                                            <div>
+                                                <label className="block text-[11px] font-black text-slate-700 dark:text-slate-300 mb-1">
+                                                    رقم البطاقة الوطنية / هوية الأحوال <span className="text-rose-500">*</span>
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    required
+                                                    value={formInputs.nationalId}
+                                                    onChange={(e) => setFormInputs({ ...formInputs, nationalId: e.target.value })}
+                                                    placeholder="مثال: 199012345678"
+                                                    className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono"
+                                                    dir="ltr"
+                                                />
+                                            </div>
+
+                                            <div>
+                                                <label className="block text-[11px] font-black text-slate-700 dark:text-slate-300 mb-1">
+                                                    جهة وتاريخ إصدار الهوية / الرقم المكتبي
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    value={formInputs.civilIdIssuePlace}
+                                                    onChange={(e) => setFormInputs({ ...formInputs, civilIdIssuePlace: e.target.value })}
+                                                    placeholder="مثال: دائرة أحوال الرصافة - 2021"
+                                                    className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                                />
+                                            </div>
+
+                                            <div>
+                                                <label className="block text-[11px] font-black text-slate-700 dark:text-slate-300 mb-1">
+                                                    رقم الهاتف الشخصي المعتمد <span className="text-rose-500">*</span>
+                                                </label>
+                                                <input
+                                                    type="tel"
+                                                    required
+                                                    value={formInputs.phone}
+                                                    onChange={(e) => setFormInputs({ ...formInputs, phone: e.target.value })}
+                                                    placeholder="07701234567"
+                                                    className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono"
+                                                    dir="ltr"
+                                                />
+                                            </div>
+
+                                            <div>
+                                                <label className="block text-[11px] font-black text-slate-700 dark:text-slate-300 mb-1">
+                                                    عنوان ومحل السكن الحالي <span className="text-rose-500">*</span>
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    required
+                                                    value={formInputs.residenceAddress}
+                                                    onChange={(e) => setFormInputs({ ...formInputs, residenceAddress: e.target.value })}
+                                                    placeholder="المحافظة، المنطقة، المحلة، الزقاق، الدار"
+                                                    className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                                />
+                                            </div>
+
+                                            <div>
+                                                <label className="block text-[11px] font-black text-slate-700 dark:text-slate-300 mb-1">
+                                                    رقم بطاقة السكن ومكتب المعلومات
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    value={formInputs.residenceCardNumber}
+                                                    onChange={(e) => setFormInputs({ ...formInputs, residenceCardNumber: e.target.value })}
+                                                    placeholder="رقم بطاقة السكن"
+                                                    className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                                />
+                                            </div>
+
+                                            <div>
+                                                <label className="block text-[11px] font-black text-slate-700 dark:text-slate-300 mb-1">
+                                                    فصيلة الدم
+                                                </label>
+                                                <select
+                                                    value={formInputs.bloodType}
+                                                    onChange={(e) => setFormInputs({ ...formInputs, bloodType: e.target.value })}
+                                                    className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                                >
+                                                    {['غير محدد', 'A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'].map(b => (
+                                                        <option key={b} value={b}>{b}</option>
+                                                    ))}
+                                                </select>
+                                            </div>
+
+                                            <div>
+                                                <label className="block text-[11px] font-black text-slate-700 dark:text-slate-300 mb-1">
+                                                    هاتف طوارئ أو صلة قرابة
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    value={formInputs.emergencyContact}
+                                                    onChange={(e) => setFormInputs({ ...formInputs, emergencyContact: e.target.value })}
+                                                    placeholder="رقم هاتف بديل واسم القريب"
+                                                    className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                                />
+                                            </div>
+
+                                            <div className="sm:col-span-2">
+                                                <label className="block text-[11px] font-black text-slate-700 dark:text-slate-300 mb-1">
+                                                    ملاحظات أو معلومات إضافية مطلوبة
+                                                </label>
+                                                <textarea
+                                                    rows={2}
+                                                    value={formInputs.notes}
+                                                    onChange={(e) => setFormInputs({ ...formInputs, notes: e.target.value })}
+                                                    placeholder="أي تفاصيل أو معلومات إضافية تخص الاستمارة..."
+                                                    className="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* قسم إرفاق صور الهوية والمستمسكات */}
+                                    <div className="space-y-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+                                        <div className="flex items-center justify-between">
+                                            <h5 className="text-xs font-black text-slate-800 dark:text-white flex items-center gap-1.5">
+                                                <Camera className="w-4 h-4 text-emerald-500" />
+                                                <span>إرفاق صور الهوية والمستمسكات الثبوتية:</span>
+                                            </h5>
+                                            <span className="text-[10px] font-bold text-slate-400">
+                                                يدعم التقاط الكاميرا أو رفع الصور وملفات PDF مع ضغط ذكي
+                                            </span>
+                                        </div>
+
+                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                            {/* المرفق 1: وجه الهوية */}
+                                            <div className="p-3 rounded-2xl border border-dashed border-emerald-500/50 bg-emerald-500/5 flex flex-col justify-between gap-2.5">
+                                                <div className="flex items-center justify-between">
+                                                    <span className="text-xs font-black text-slate-800 dark:text-white">
+                                                        وجه الهوية / البطاقة <span className="text-rose-500">*</span>
+                                                    </span>
+                                                    {formInputs.idFrontPhoto && <Check className="w-4 h-4 text-emerald-500" />}
+                                                </div>
+
+                                                {formInputs.idFrontPhoto ? (
+                                                    <div className="relative rounded-xl overflow-hidden h-28 bg-slate-200 dark:bg-slate-800">
+                                                        <img src={formInputs.idFrontPhoto} alt="وجه الهوية" className="w-full h-full object-cover" />
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setFormInputs({ ...formInputs, idFrontPhoto: '' })}
+                                                            className="absolute top-1 left-1 p-1 rounded-lg bg-rose-600 text-white text-xs hover:bg-rose-500"
+                                                            title="حذف الصورة"
+                                                        >
+                                                            <X className="w-3.5 h-3.5" />
+                                                        </button>
+                                                    </div>
+                                                ) : (
+                                                    <label className="h-28 rounded-xl border border-dashed border-emerald-400/60 hover:border-emerald-500 bg-white/70 dark:bg-slate-800/70 flex flex-col items-center justify-center gap-1 cursor-pointer transition-all hover:scale-[1.02]">
+                                                        {uploadingField === 'idFrontPhoto' ? (
+                                                            <div className="w-5 h-5 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+                                                        ) : (
+                                                            <>
+                                                                <Camera className="w-6 h-6 text-emerald-500" />
+                                                                <span className="text-[10px] font-black text-slate-700 dark:text-slate-300">التقاط / رفع الوجه</span>
+                                                            </>
+                                                        )}
+                                                        <input
+                                                            type="file"
+                                                            accept="image/*,application/pdf"
+                                                            className="hidden"
+                                                            onChange={(e) => {
+                                                                const file = e.target.files?.[0];
+                                                                if (file) handleFileUploadForForm('idFrontPhoto', file);
+                                                            }}
+                                                        />
+                                                    </label>
+                                                )}
+                                            </div>
+
+                                            {/* المرفق 2: ظهر الهوية */}
+                                            <div className="p-3 rounded-2xl border border-dashed border-emerald-500/50 bg-emerald-500/5 flex flex-col justify-between gap-2.5">
+                                                <div className="flex items-center justify-between">
+                                                    <span className="text-xs font-black text-slate-800 dark:text-white">
+                                                        ظهر الهوية / البطاقة <span className="text-rose-500">*</span>
+                                                    </span>
+                                                    {formInputs.idBackPhoto && <Check className="w-4 h-4 text-emerald-500" />}
+                                                </div>
+
+                                                {formInputs.idBackPhoto ? (
+                                                    <div className="relative rounded-xl overflow-hidden h-28 bg-slate-200 dark:bg-slate-800">
+                                                        <img src={formInputs.idBackPhoto} alt="ظهر الهوية" className="w-full h-full object-cover" />
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setFormInputs({ ...formInputs, idBackPhoto: '' })}
+                                                            className="absolute top-1 left-1 p-1 rounded-lg bg-rose-600 text-white text-xs hover:bg-rose-500"
+                                                            title="حذف الصورة"
+                                                        >
+                                                            <X className="w-3.5 h-3.5" />
+                                                        </button>
+                                                    </div>
+                                                ) : (
+                                                    <label className="h-28 rounded-xl border border-dashed border-emerald-400/60 hover:border-emerald-500 bg-white/70 dark:bg-slate-800/70 flex flex-col items-center justify-center gap-1 cursor-pointer transition-all hover:scale-[1.02]">
+                                                        {uploadingField === 'idBackPhoto' ? (
+                                                            <div className="w-5 h-5 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+                                                        ) : (
+                                                            <>
+                                                                <Camera className="w-6 h-6 text-emerald-500" />
+                                                                <span className="text-[10px] font-black text-slate-700 dark:text-slate-300">التقاط / رفع الظهر</span>
+                                                            </>
+                                                        )}
+                                                        <input
+                                                            type="file"
+                                                            accept="image/*,application/pdf"
+                                                            className="hidden"
+                                                            onChange={(e) => {
+                                                                const file = e.target.files?.[0];
+                                                                if (file) handleFileUploadForForm('idBackPhoto', file);
+                                                            }}
+                                                        />
+                                                    </label>
+                                                )}
+                                            </div>
+
+                                            {/* المرفق 3: بطاقة السكن */}
+                                            <div className="p-3 rounded-2xl border border-dashed border-teal-500/50 bg-teal-500/5 flex flex-col justify-between gap-2.5">
+                                                <div className="flex items-center justify-between">
+                                                    <span className="text-xs font-black text-slate-800 dark:text-white">
+                                                        بطاقة السكن / مستمسك
+                                                    </span>
+                                                    {formInputs.residenceCardPhoto && <Check className="w-4 h-4 text-teal-500" />}
+                                                </div>
+
+                                                {formInputs.residenceCardPhoto ? (
+                                                    <div className="relative rounded-xl overflow-hidden h-28 bg-slate-200 dark:bg-slate-800">
+                                                        <img src={formInputs.residenceCardPhoto} alt="بطاقة السكن" className="w-full h-full object-cover" />
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setFormInputs({ ...formInputs, residenceCardPhoto: '' })}
+                                                            className="absolute top-1 left-1 p-1 rounded-lg bg-rose-600 text-white text-xs hover:bg-rose-500"
+                                                            title="حذف الصورة"
+                                                        >
+                                                            <X className="w-3.5 h-3.5" />
+                                                        </button>
+                                                    </div>
+                                                ) : (
+                                                    <label className="h-28 rounded-xl border border-dashed border-teal-400/60 hover:border-teal-500 bg-white/70 dark:bg-slate-800/70 flex flex-col items-center justify-center gap-1 cursor-pointer transition-all hover:scale-[1.02]">
+                                                        {uploadingField === 'residenceCardPhoto' ? (
+                                                            <div className="w-5 h-5 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
+                                                        ) : (
+                                                            <>
+                                                                <UploadCloud className="w-6 h-6 text-teal-500" />
+                                                                <span className="text-[10px] font-black text-slate-700 dark:text-slate-300">رفع بطاقة السكن</span>
+                                                            </>
+                                                        )}
+                                                        <input
+                                                            type="file"
+                                                            accept="image/*,application/pdf"
+                                                            className="hidden"
+                                                            onChange={(e) => {
+                                                                const file = e.target.files?.[0];
+                                                                if (file) handleFileUploadForForm('residenceCardPhoto', file);
+                                                            }}
+                                                        />
+                                                    </label>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* أزرار الحفظ والإرسال */}
+                                    <div className="flex justify-end gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+                                        <button
+                                            type="button"
+                                            onClick={() => setFillingFormRecord(null)}
+                                            className="px-5 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs"
+                                        >
+                                            إلغاء
+                                        </button>
+                                        <button
+                                            type="submit"
+                                            disabled={submittingForm}
+                                            className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-lg shadow-emerald-600/30 disabled:opacity-50 flex items-center gap-2"
+                                        >
+                                            {submittingForm ? (
+                                                <>
+                                                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                                                    <span>جاري الحفظ والرفع...</span>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <CheckCircle2 className="w-4 h-4" />
+                                                    <span>حفظ وإرسال الاستمارة وصور الهوية إلى الإدارة</span>
+                                                </>
+                                            )}
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    )}
                 </div>
             ) : activeTab === 'employee_forwarded_mail' ? (
                 <div className="animate-in fade-in duration-300">

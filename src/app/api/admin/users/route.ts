@@ -50,6 +50,16 @@ export async function POST(req: NextRequest) {
         disabled: false,
       });
 
+      const isExternalUser = (Array.isArray(body.externalEntities) && body.externalEntities.length > 0) || (body.isExternalEntity === true) || Boolean(body.assignedBranch) || (!isCoordinationDepartment(body.department || body.workplace) && body.isExternalEntity === true);
+      let createPermissions: Record<string, string> | null = null;
+      if (body.role !== 'admin' && body.permissions && typeof body.permissions === 'object') {
+        createPermissions = {};
+        for (const [k, v] of Object.entries(body.permissions)) {
+          if (v && v !== 'none' && v !== false) createPermissions[k] = String(v);
+        }
+        if (isExternalUser) delete createPermissions['central_follow_up'];
+      }
+
       const payload = {
         name: body.name || username,
         username,
@@ -59,13 +69,13 @@ export async function POST(req: NextRequest) {
         jobTitle: body.jobTitle || '',
         education: body.education || '',
         workTraining: body.workTraining || '',
-        permissions: body.role === 'admin' ? null : (body.permissions || {}),
+        permissions: createPermissions,
         workplace: body.workplace || body.department || (Array.isArray(body.workplace) ? body.workplace[0] : '') || '',
         allowedScope: body.role === 'admin' ? ['all'] : (Array.isArray(body.allowedScope) && body.allowedScope.length ? body.allowedScope : []),
         assignedBranch: body.assignedBranch || '',
         assignedReportKey: body.assignedReportKey || 'none',
         reportAccessLevel: body.reportAccessLevel || 'edit',
-        isExternalEntity: (Array.isArray(body.externalEntities) && body.externalEntities.length > 0) || (body.isExternalEntity === true) || Boolean(body.assignedBranch) || (!isCoordinationDepartment(body.department || body.workplace) && body.isExternalEntity === true),
+        isExternalEntity: isExternalUser,
         externalEntity: (Array.isArray(body.externalEntities) && body.externalEntities.length > 0) 
           ? (body.externalEntity || body.externalEntities.join('، ')) 
           : (!isCoordinationDepartment(body.department || body.workplace) ? (body.externalEntity || '') : ''),
@@ -101,7 +111,22 @@ export async function POST(req: NextRequest) {
       const hasExplicitExt = (Array.isArray(body.externalEntities) && body.externalEntities.length > 0) || (body.isExternalEntity === true) || Boolean(body.assignedBranch);
       const isCoord = !hasExplicitExt && isCoordinationDepartment(body.department || body.workplace);
 
-      await adminDb.collection('users_login').doc(uid).set({
+      // Clean permissions thoroughly: remove null/undefined/'none'/false
+      let cleanPermissions: Record<string, string> | null = null;
+      if (body.role !== 'admin' && body.permissions && typeof body.permissions === 'object') {
+        cleanPermissions = {};
+        for (const [key, val] of Object.entries(body.permissions)) {
+          if (val && val !== 'none' && val !== false) {
+            cleanPermissions[key] = String(val);
+          }
+        }
+        // If account is external, remove central_follow_up and internal coordination permissions
+        if (hasExplicitExt || !isCoord) {
+          delete cleanPermissions['central_follow_up'];
+        }
+      }
+
+      const updateData: Record<string, any> = {
         name: body.name,
         username,
         role: body.role || 'custom',
@@ -110,7 +135,7 @@ export async function POST(req: NextRequest) {
         jobTitle: body.jobTitle || '',
         education: body.education || '',
         workTraining: body.workTraining || '',
-        permissions: body.role === 'admin' ? null : (body.permissions || {}),
+        permissions: cleanPermissions,
         workplace: body.workplace || body.department || (Array.isArray(body.workplace) ? body.workplace[0] : '') || '',
         allowedScope: body.role === 'admin' ? ['all'] : (Array.isArray(body.allowedScope) && body.allowedScope.length ? body.allowedScope : []),
         ...(body.assignedBranch !== undefined ? { assignedBranch: body.assignedBranch } : {}),
@@ -123,7 +148,9 @@ export async function POST(req: NextRequest) {
         ...(email ? { email } : {}),
         updatedAt: new Date().toISOString(),
         updatedBy: adminUser.uid,
-      }, { merge: true });
+      };
+
+      await adminDb.collection('users_login').doc(uid).update(updateData);
 
       return NextResponse.json({ ok: true });
     }
