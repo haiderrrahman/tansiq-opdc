@@ -8,7 +8,7 @@ import { db, auth } from '@/lib/firebase';
 import { collection, onSnapshot, doc, updateDoc, setDoc, deleteDoc, serverTimestamp, query, orderBy, limit } from 'firebase/firestore';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { Briefcase, Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, FileSpreadsheet, ClipboardCheck, CheckCircle, Check, Plane, Calendar, Clock, Table2, Network, Award, GraduationCap, TrendingUp, Globe, Filter, ChevronDown } from 'lucide-react';
-import { normalizeDepartmentName, OFFICIAL_DEPARTMENTS, EXTERNAL_COMPANY_ENTITIES, isExternalInquiryUser, getUserExternalEntity } from '@/lib/departments';
+import { normalizeDepartmentName, OFFICIAL_DEPARTMENTS, EXTERNAL_COMPANY_ENTITIES, isExternalInquiryUser, getUserExternalEntity, getUserExternalEntities, isCoordinationDepartment, getMatchedExternalEntity } from '@/lib/departments';
 import { logActivity } from '@/lib/activityLog';
 
 const PERMISSION_GROUPS = [
@@ -245,9 +245,18 @@ function UsersContent() {
   const [resetNewPassword, setResetNewPassword] = useState('11112222');
   const [showModal, setShowModal] = useState(false);
   const [editingUser, setEditingUser] = useState<any>(null);
+  const [selectedExtEntities, setSelectedExtEntities] = useState<string[]>([]);
   const [showPassword, setShowPassword] = useState(false);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+
+  useEffect(() => {
+    if (editingUser) {
+      setSelectedExtEntities(getUserExternalEntities(editingUser));
+    } else {
+      setSelectedExtEntities([]);
+    }
+  }, [editingUser]);
 
   // جلب بيانات المستخدم الحالي مباشرة من Firestore للتأكد من الـ role
   const [dbUserData, setDbUserData] = useState<any>(null);
@@ -354,16 +363,32 @@ function UsersContent() {
       const token = await auth.currentUser?.getIdToken();
       if (!token) throw new Error('الرجاء تسجيل الدخول مجددا');
       
-      const extMatch = EXTERNAL_COMPANY_ENTITIES.find(e => 
-        e.aliases.some(alias => department.includes(alias)) || department.includes(e.name) || (e.keyword && department.includes(e.keyword))
-      );
-      const isExternalEntity = !!extMatch;
-      const externalEntity = extMatch ? extMatch.name : '';
+      const isCoord = isCoordinationDepartment(department);
+      let isExternalEntity = false;
+      let externalEntities: string[] = [];
+      let externalEntity = '';
+
+      if (!isCoord) {
+        if (selectedExtEntities.length > 0) {
+          isExternalEntity = true;
+          externalEntities = selectedExtEntities;
+          externalEntity = selectedExtEntities.join('، ');
+        } else {
+          const match = getMatchedExternalEntity(department);
+          if (match.matched) {
+            isExternalEntity = true;
+            externalEntities = [match.entityName];
+            externalEntity = match.entityName;
+          }
+        }
+      }
 
       if (isExternalEntity) {
         permissions.admin_inquiries = 'edit';
         permissions.central_inquiries = 'edit';
       }
+
+      const finalDepartment = isExternalEntity ? (externalEntity || department) : department;
 
       if (editingUser) {
         // تحديث مستخدم موجود
@@ -373,11 +398,12 @@ function UsersContent() {
           body: JSON.stringify({
             action: 'update',
             uid: editingUser.id,
-            name, username, role, department, unit, jobTitle, education, isActive, permissions,
-            workplace: department,
+            name, username, role, department: finalDepartment, unit, jobTitle, education, isActive, permissions,
+            workplace: finalDepartment,
             workTraining,
             isExternalEntity,
             externalEntity,
+            externalEntities,
             ...(password && password.length >= 6 ? { password } : {})
           })
         });
@@ -392,11 +418,12 @@ function UsersContent() {
           headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
           body: JSON.stringify({
             action: 'create',
-            name, username, password, role, department, unit, jobTitle, education, isActive, permissions,
-            workplace: department,
+            name, username, password, role, department: finalDepartment, unit, jobTitle, education, isActive, permissions,
+            workplace: finalDepartment,
             workTraining,
             isExternalEntity,
-            externalEntity
+            externalEntity,
+            externalEntities
           })
         });
         const data = await res.json();
@@ -650,7 +677,7 @@ function UsersContent() {
                             </span>
                             {isExternalInquiryUser(u) && (
                               <span className="text-[9px] font-black px-1.5 py-0.5 rounded-md bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-                                استعلامات جهة خارجية
+                                استعلامات جهة خارجية{getUserExternalEntity(u) ? `: ${getUserExternalEntity(u)}` : ''}
                               </span>
                             )}
                           </div>
@@ -791,6 +818,14 @@ function UsersContent() {
                       <select 
                         name="department" 
                         defaultValue={currentDept} 
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (isCoordinationDepartment(val)) {
+                            setSelectedExtEntities([]);
+                          } else if (EXTERNAL_COMPANY_ENTITIES.some(ext => ext.name === val)) {
+                            setSelectedExtEntities(prev => prev.includes(val) ? prev : [...prev, val]);
+                          }
+                        }}
                         className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
                       >
                         <option value="">بدون تحديد مكان عمل (أو إدارة عليا)</option>
@@ -829,6 +864,68 @@ function UsersContent() {
                     <option value="true">نشط</option>
                     <option value="false">موقوف</option>
                   </select>
+                </div>
+
+                {/* تخصيص الجهات الخارجية لموظفي الاستعلامات (دعم اختيار جهة أو أكثر) */}
+                <div className="md:col-span-2 bg-indigo-50/60 dark:bg-indigo-950/20 border border-indigo-200 dark:border-indigo-800/60 rounded-2xl p-4 mt-1">
+                  <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
+                    <div className="flex items-center gap-2">
+                      <Building className="w-4 h-4 text-indigo-500" />
+                      <span className="text-xs font-black text-slate-800 dark:text-white">
+                        الجهات الخارجية التابعة للشركة (موظفي متابعة الاستعلامات)
+                      </span>
+                    </div>
+                    {selectedExtEntities.length > 0 && (
+                      <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-indigo-600 text-white shadow-sm">
+                        محدد: {selectedExtEntities.length} {selectedExtEntities.length === 1 ? 'جهة' : 'جهات'}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-3 leading-relaxed">
+                    إذا كان هذا المستخدم موظف استعلامات يتابع أكثر من جهة (مثل هيأة الدراسات، المواد، التجهيز)، قم بتحديد الجهات المخصصة له من هنا ليتمكن من اختيار إحداها أثناء إدخال وتصفية معاملات الاستعلامات:
+                  </p>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {EXTERNAL_COMPANY_ENTITIES.map(ext => {
+                      const isSelected = selectedExtEntities.includes(ext.name);
+                      return (
+                        <button
+                          key={ext.name}
+                          type="button"
+                          onClick={() => {
+                            setSelectedExtEntities(prev => 
+                              prev.includes(ext.name) ? prev.filter(e => e !== ext.name) : [...prev, ext.name]
+                            );
+                          }}
+                          className={`flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-bold transition-all text-right border ${
+                            isSelected
+                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-500/20 font-black'
+                              : 'bg-white/80 dark:bg-slate-900/80 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-indigo-400'
+                          }`}
+                        >
+                          <div className={`w-3.5 h-3.5 rounded flex items-center justify-center border text-[9px] shrink-0 ${
+                            isSelected ? 'bg-white text-indigo-600 border-white' : 'border-slate-400 dark:border-slate-600'
+                          }`}>
+                            {isSelected && '✓'}
+                          </div>
+                          <span className="truncate">{ext.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {selectedExtEntities.length > 0 && (
+                    <div className="flex items-center justify-between mt-3 pt-2.5 border-t border-indigo-200/60 dark:border-indigo-800/40 text-[11px] flex-wrap gap-2">
+                      <span className="font-black text-indigo-700 dark:text-indigo-300">
+                        الجهات المخصصة: {selectedExtEntities.join('، ')}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedExtEntities([])}
+                        className="text-[10px] font-bold text-rose-500 hover:underline"
+                      >
+                        إلغاء تحديد كافة الجهات الخارجية
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
 

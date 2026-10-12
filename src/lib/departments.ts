@@ -335,48 +335,105 @@ export function getEntityNoun(departmentName?: string): {
 /**
  * قائمة الجهات والهيآت والأقسام الخارجية التابعة للشركة (خارج قسم التنسيق والمتابعة المركزي)
  */
-export const EXTERNAL_COMPANY_ENTITIES: { name: string; aliases: string[]; keyword: string }[] = [
-    { name: 'هيأة الدراسات', aliases: ['هيأة الدراسات', 'هيئة الدراسات', 'الدراسات'], keyword: 'دراسات' },
-    { name: 'هيأة المواد', aliases: ['هيأة المواد', 'هيئة المواد', 'المواد'], keyword: 'مواد' },
-    { name: 'قسم الاعلام المركزي', aliases: ['قسم الاعلام المركزي', 'قسم الإعلام المركزي', 'قسم الاعلام', 'قسم الإعلام', 'الاعلام المركزي', 'الإعلام المركزي', 'الاعلام', 'الإعلام'], keyword: 'اعلام' },
-    { name: 'هيأة التجهيز', aliases: ['هيأة التجهيز', 'هيئة التجهيز', 'التجهيز'], keyword: 'تجهيز' },
-    { name: 'هيأة الشؤون القانونية', aliases: ['هيأة الشؤون القانونية', 'هيئة الشؤون القانونية', 'الشؤون القانونية', 'القانونية'], keyword: 'قانون' },
-    { name: 'هيأة الشؤون المالية', aliases: ['هيأة الشؤون المالية', 'هيئة الشؤون المالية', 'الشؤون المالية', 'المالية'], keyword: 'مالي' },
-    { name: 'هيأة ادارة وتنمية البشرية', aliases: ['هيأة ادارة وتنمية البشرية', 'هيئة ادارة وتنمية البشرية', 'تنمية البشرية', 'الموارد البشرية'], keyword: 'بشري' },
-    { name: 'قسم البحوث المركزي', aliases: ['قسم البحوث المركزي', 'قسم البحوث', 'البحوث'], keyword: 'بحوث' },
-    { name: 'قسم البيئة المركزي', aliases: ['قسم البيئة المركزي', 'قسم البيئة', 'البيئة'], keyword: 'بيئ' },
-    { name: 'قسم الخدمات', aliases: ['قسم الخدمات', 'الخدمات'], keyword: 'خدمات' },
-    { name: 'قسم المطابقة المركزي', aliases: ['قسم المطابقة المركزي', 'قسم المطابقة', 'المطابقة'], keyword: 'مطابق' },
-    { name: 'مكتب المدير العام', aliases: ['مكتب المدير العام', 'المدير العام'], keyword: 'المدير العام' },
-    { name: 'مكتب المعاون الاول', aliases: ['مكتب المعاون الاول', 'مكتب المعاون الأول', 'المعاون الاول', 'المعاون الأول'], keyword: 'المعاون الاول' },
-    { name: 'مكتب المعاون الثاني', aliases: ['مكتب المعاون الثاني', 'المعاون الثاني'], keyword: 'المعاون الثاني' },
+export const EXTERNAL_COMPANY_ENTITIES: { name: string; aliases: string[] }[] = [
+    { name: 'هيأة الدراسات', aliases: ['هيأة الدراسات', 'هيئة الدراسات', 'الدراسات والتخطيط', 'هيأة دراسات'] },
+    { name: 'هيأة المواد', aliases: ['هيأة المواد', 'هيئة المواد', 'إدارة المواد', 'هيأة مواد'] },
+    { name: 'قسم الاعلام المركزي', aliases: ['قسم الاعلام المركزي', 'قسم الإعلام المركزي', 'قسم الاعلام', 'قسم الإعلام', 'الاعلام المركزي', 'الإعلام المركزي'] },
+    { name: 'هيأة التجهيز', aliases: ['هيأة التجهيز', 'هيئة التجهيز', 'هيأة تجهيز'] },
+    { name: 'هيأة الشؤون القانونية', aliases: ['هيأة الشؤون القانونية', 'هيئة الشؤون القانونية', 'الشؤون القانونية', 'الهيأة القانونية'] },
+    { name: 'هيأة الشؤون المالية', aliases: ['هيأة الشؤون المالية', 'هيئة الشؤون المالية', 'الشؤون المالية', 'الهيأة المالية'] },
+    { name: 'هيأة ادارة وتنمية الموارد البشرية', aliases: ['هيأة ادارة وتنمية الموارد البشرية', 'هيئة ادارة وتنمية الموارد البشرية', 'تنمية الموارد البشرية', 'الموارد البشرية', 'ادارة وتنمية الموارد البشرية', 'تنمية البشرية'] },
+    { name: 'قسم البحوث المركزي', aliases: ['قسم البحوث المركزي', 'قسم البحوث', 'البحوث المركزية'] },
+    { name: 'قسم البيئة المركزي', aliases: ['قسم البيئة المركزي', 'قسم البيئة', 'البيئة المركزية'] },
+    { name: 'قسم الخدمات المركزية', aliases: ['قسم الخدمات المركزية', 'قسم الخدمات', 'الخدمات المركزية'] },
+    { name: 'قسم المطابقة المركزي', aliases: ['قسم المطابقة المركزي', 'قسم المطابقة', 'المطابقة المركزية'] },
+    { name: 'مكتب المدير العام', aliases: ['مكتب المدير العام', 'إدارة المدير العام'] },
+    { name: 'مكتب المعاون الاول', aliases: ['مكتب المعاون الاول', 'مكتب المعاون الأول', 'المعاون الأول للشركة', 'المعاون الاول للشركة'] },
+    { name: 'مكتب المعاون الثاني', aliases: ['مكتب المعاون الثاني', 'المعاون الثاني للشركة'] },
 ];
 
+/**
+ * كافة تشكيلات وشعب قسم التنسيق والمتابعة المركزي
+ */
 export const ALL_COORDINATION_DIVISIONS = [
     'مكتب مدير القسم',
+    'مكتب المدير',
     'الإدارة والحاسبة',
+    'الادارة والحاسبة',
     'شعبة الإدارة والحاسبة',
+    'شعبة الادارة والحاسبة',
     'شعبة المتابعة اللوجستية',
+    'الشعبة اللوجستية',
+    'اللوجستية',
     'شعبة متابعة الحوضيات',
+    'الحوضيات',
     'شعبة متابعة النقل الأهلي',
+    'شعبة متابعة النقل الاهلي',
     'شعبة النقل الأهلي',
+    'شعبة النقل الاهلي',
+    'النقل الأهلي',
+    'النقل الاهلي',
     'شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد',
     'المتابعة المركزية',
     'شعبة المتابعة المركزية',
     'شعبة متابعة المنطقة الجنوبية وفرع واسط',
     'شعبة متابعة الجنوبية وواسط',
     'شعبة متابعة الجنوبية',
+    'المنطقة الجنوبية وفرع واسط',
     'شعبة متابعة فروع الفرات الأوسط',
+    'شعبة متابعة فروع الفرات الاوسط',
     'شعبة متابعة الفرات الاوسط',
+    'شعبة متابعة الفرات الأوسط',
     'شعبة الفرات الأوسط',
+    'شعبة الفرات الاوسط',
+    'فروع الفرات الأوسط',
+    'فروع الفرات الاوسط',
     'شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى',
-    'متابعة الغربية وكركوك',
+    'شعبة متابعة المنطقة الغربية وفرعي كركوك وديالي',
+    'شعبة متابعة المنطقة الغربية',
     'شعبة متابعة الغربية',
+    'متابعة الغربية وكركوك',
+    'المنطقة الغربية وفرعي كركوك وديالى',
     'وحدة الجودة وتقييم الأداء المؤسسي',
     'وحدة تقييم الأداء',
+    'وحدة تقييم الاداء',
+    'تقييم الأداء',
+    'تقييم الاداء',
+    'الجودة وتقييم الأداء المؤسسي',
     'قسم التنسيق والمتابعة المركزي',
     'قسم التنسيق والمتابعة',
+    'قسم التنسيق',
     'التنسيق والمتابعة'
+];
+
+/**
+ * الأدوار والوظائف القيادية والإشرافية المعتمدة في قسم التنسيق والمتابعة
+ */
+export const COORDINATION_ROLES = [
+    'admin',
+    'programmer',
+    'developer',
+    'مبرمج',
+    'المبرمج',
+    'department_manager',
+    'director',
+    'مدير قسم',
+    'مدير القسم',
+    'deputy_manager_1',
+    'deputy_manager_2',
+    'معاون مدير قسم',
+    'وكيل مدير قسم',
+    'وكيل مدير القسم',
+    'branch_manager',
+    'مسؤول شعبة',
+    'مسؤول الشعبة',
+    'deputy_branch_manager',
+    'وكيل مسؤول شعبة',
+    'وكيل شعبة',
+    'unit_manager',
+    'مسؤول وحدة',
+    'مسؤول الوحدة',
+    'وكيل مسؤول وحدة'
 ];
 
 /**
@@ -384,7 +441,7 @@ export const ALL_COORDINATION_DIVISIONS = [
  */
 export function normalizeEntityString(str?: string): string {
     if (!str) return '';
-    return str
+    return String(str)
         .replace(/[إأآا]/g, 'ا')
         .replace(/ة/g, 'ه')
         .replace(/ى/g, 'ي')
@@ -394,86 +451,181 @@ export function normalizeEntityString(str?: string): string {
 }
 
 /**
- * فحص ما إذا كان المستخدم يتبع جهة خارجية تابعة للشركة (موظف استعلامات جهة خارجية)
+ * فحص ما إذا كان النص أو التشكيل يتبع قسم التنسيق والمتابعة المركزي
  */
-export function isExternalInquiryUser(user: any): boolean {
-    if (!user) return false;
+export function isCoordinationDepartment(deptOrWorkplace?: any): boolean {
+    if (!deptOrWorkplace) return false;
+    const str = Array.isArray(deptOrWorkplace) ? deptOrWorkplace.join(' ') : String(deptOrWorkplace);
+    if (!str.trim()) return false;
+    const norm = normalizeEntityString(str);
 
-    // مدراء النظام والإدارة العليا لقسم التنسيق دائماً ليسوا خارجيين
-    const role = (user.role || '').toLowerCase().trim();
-    if (['admin', 'programmer', 'developer', 'department_manager', 'director', 'deputy_manager_1', 'deputy_manager_2'].includes(role)) {
-        return false;
-    }
-
-    // إذا كانت هناك علامة صريحة على أنه جهة خارجية
-    if (user.isExternalEntity === true || user.isExternal === true) {
-        return true;
-    }
-
-    // فحص الحقول: الجهة الخارجية، مكان العمل، الشعبة، الوحدة، العنوان الوظيفي
-    const fieldsToInspect = [
-        user.externalEntity,
-        user.department,
-        Array.isArray(user.workplace) ? user.workplace.join(' ') : user.workplace,
-        user.unit,
-        user.jobTitle
-    ].filter(Boolean).map(s => String(s).trim());
-
-    const combined = fieldsToInspect.join(' ');
-    if (!combined) return false;
-
-    // التحقق من التطابق مع أي من الجهات الخارجية المعروفة
-    const normCombined = normalizeEntityString(combined);
-    for (const ext of EXTERNAL_COMPANY_ENTITIES) {
-        if (ext.aliases.some(alias => combined.includes(alias))) return true;
-        const normKeyword = normalizeEntityString(ext.keyword);
-        if (normCombined.includes(normKeyword)) return true;
-    }
-
-    // فحص ما إذا كان مكان العمل خارج تشكيلات قسم التنسيق والمتابعة
-    const userDept = user.department || (Array.isArray(user.workplace) ? user.workplace[0] : user.workplace);
-    if (userDept && typeof userDept === 'string') {
-        const isCoord = ALL_COORDINATION_DIVISIONS.some(cd => userDept.includes(cd) || cd.includes(userDept));
-        if (!isCoord && (userDept.includes('هيأة') || userDept.includes('هيئة') || (userDept.includes('قسم') && !userDept.includes('التنسيق')) || userDept.includes('مكتب'))) {
+    // التحقق المباشر من قائمة شعب وتشكيلات قسم التنسيق
+    for (const d of ALL_COORDINATION_DIVISIONS) {
+        const normD = normalizeEntityString(d);
+        if (norm.includes(normD) || normD.includes(norm)) {
             return true;
         }
+    }
+
+    // كلمات ومصطلحات دالة حصرية بتشكيلات القسم
+    const coordKeywords = [
+        'تنسيق',
+        'اداره وحاسبه',
+        'لوجستي',
+        'حوضيات',
+        'نقل اهلي',
+        'متابعه مركزيه',
+        'جنوبيه وواسط',
+        'فرات اوسط',
+        'غربيه وكركوك',
+        'تقييم الاداء',
+        'مكتب مدير القسم'
+    ];
+    if (coordKeywords.some(kw => norm.includes(kw))) {
+        return true;
     }
 
     return false;
 }
 
 /**
- * استخراج اسم الجهة الخارجية التي يتبع لها موظف الاستعلامات
+ * مطابقة اسم الجهة الخارجية مع القائمة الرسمية المعتمدة
  */
-export function getUserExternalEntity(user: any): string {
-    if (!user) return '';
-    if (user.externalEntity && typeof user.externalEntity === 'string') {
-        return user.externalEntity.trim();
-    }
-
-    const fieldsToInspect = [
-        user.department,
-        Array.isArray(user.workplace) ? user.workplace.join(' ') : user.workplace,
-        user.unit,
-        user.jobTitle
-    ].filter(Boolean).map(s => String(s).trim());
-
-    const combined = fieldsToInspect.join(' ');
-    const normCombined = normalizeEntityString(combined);
+export function getMatchedExternalEntity(str?: string): { matched: boolean; entityName: string } {
+    if (!str || typeof str !== 'string') return { matched: false, entityName: '' };
+    const clean = str.trim();
+    if (!clean) return { matched: false, entityName: '' };
+    const norm = normalizeEntityString(clean);
 
     for (const ext of EXTERNAL_COMPANY_ENTITIES) {
-        if (ext.aliases.some(alias => combined.includes(alias))) {
-            return ext.name;
+        const normName = normalizeEntityString(ext.name);
+        if (norm === normName) {
+            return { matched: true, entityName: ext.name };
         }
-        const normKeyword = normalizeEntityString(ext.keyword);
-        if (normCombined.includes(normKeyword)) {
-            return ext.name;
+        if (ext.aliases.some(alias => {
+            const normAlias = normalizeEntityString(alias);
+            return norm === normAlias || norm.includes(normAlias);
+        })) {
+            return { matched: true, entityName: ext.name };
+        }
+    }
+    return { matched: false, entityName: '' };
+}
+
+/**
+ * فحص ما إذا كان المستخدم يتبع جهة خارجية تابعة للشركة (موظف استعلامات جهة خارجية)
+ * قاعدة ذهبية: لا يمكن لأي مسؤول شعبة أو وحدة أو كادر في قسم التنسيق أن يُصنف خارجياً
+ */
+export function isExternalInquiryUser(user: any): boolean {
+    if (!user) return false;
+
+    // 1. استبعاد كلي وفوري لأي دور قيادي أو إشرافي أو مسؤول شعبة/وحدة
+    const role = (user.role || '').toLowerCase().trim();
+    if (COORDINATION_ROLES.some(r => role === r.toLowerCase() || role.includes(r.toLowerCase()))) {
+        return false;
+    }
+
+    // 2. فحص مكان العمل والشعبة: إذا كان يتبع تشكيلات قسم التنسيق والمتابعة فهو كادر داخلي 100%
+    const deptStr = [
+        user.department,
+        Array.isArray(user.workplace) ? user.workplace.join(' ') : user.workplace
+    ].filter(Boolean).map(s => String(s).trim()).join(' ');
+
+    if (deptStr && isCoordinationDepartment(deptStr)) {
+        return false;
+    }
+
+    // 3. فحص الملاك الوظيفي الرسمي لقسم التنسيق والمتابعة
+    const userName = (user.name || '').trim();
+    const username = (user.username || '').toLowerCase().trim();
+    if (STAFF_DATA.some(s => s.name === userName || s.id === username)) {
+        // إذا كان الموظف مسجلاً في ملاك قسم التنسيق ولم يتم تعيين جهة خارجية صريحة له
+        const hasExtEntities = Array.isArray(user.externalEntities) && user.externalEntities.length > 0;
+        if (!user.externalEntity && !hasExtEntities && !getMatchedExternalEntity(deptStr).matched) {
+            return false;
         }
     }
 
-    if (user.department && typeof user.department === 'string') {
-        return user.department.trim();
+    // 4. فحص مصفوفة الجهات الخارجية المخصصة
+    if (Array.isArray(user.externalEntities) && user.externalEntities.length > 0) {
+        return true;
     }
+
+    // 5. فحص حقل الجهة الخارجية المفردة
+    if (user.externalEntity && typeof user.externalEntity === 'string') {
+        const match = getMatchedExternalEntity(user.externalEntity);
+        if (match.matched) return true;
+        if (!isCoordinationDepartment(user.externalEntity)) return true;
+    }
+
+    // 6. فحص مكان العمل إذا كان يطابق جهة خارجية معتمدة
+    if (deptStr) {
+        const match = getMatchedExternalEntity(deptStr);
+        if (match.matched) return true;
+    }
+
+    // 7. علامة الصراحة (isExternalEntity) بشرط ألا يكون من تشكيلات القسم
+    if ((user.isExternalEntity === true || user.isExternal === true) && !isCoordinationDepartment(deptStr)) {
+        return true;
+    }
+
+    return false;
+}
+
+/**
+ * استخراج قائمة كافة الجهات الخارجية المخصصة لموظف الاستعلامات
+ * (يدعم متابعة موظف الاستعلامات لأكثر من جهة خارجية)
+ */
+export function getUserExternalEntities(user: any): string[] {
+    if (!user) return [];
+    if (!isExternalInquiryUser(user)) return [];
+
+    const entities: string[] = [];
+
+    // 1. فحص مصفوفة الجهات الخارجية الصريحة
+    if (Array.isArray(user.externalEntities)) {
+        for (const item of user.externalEntities) {
+            const match = getMatchedExternalEntity(String(item));
+            const val = match.matched ? match.entityName : String(item).trim();
+            if (val && !entities.includes(val)) {
+                entities.push(val);
+            }
+        }
+    }
+
+    // 2. فحص الحقل المفرد (قد يحتوي على عدة جهات مفصولة بفواصل)
+    if (user.externalEntity && typeof user.externalEntity === 'string') {
+        const parts = user.externalEntity.split(/[,،\n-]/).map((s: string) => s.trim()).filter(Boolean);
+        for (const part of parts) {
+            const match = getMatchedExternalEntity(part);
+            const val = match.matched ? match.entityName : part;
+            if (val && !entities.includes(val)) {
+                entities.push(val);
+            }
+        }
+    }
+
+    // 3. فحص مكان العمل إذا لم تكن هناك جهات محددة بعد
+    const deptStr = user.department || (Array.isArray(user.workplace) ? user.workplace.join(' ') : user.workplace);
+    if (deptStr && typeof deptStr === 'string' && entities.length === 0) {
+        const parts = deptStr.split(/[,،\n-]/).map((s: string) => s.trim()).filter(Boolean);
+        for (const part of parts) {
+            const match = getMatchedExternalEntity(part);
+            if (match.matched && !entities.includes(match.entityName)) {
+                entities.push(match.entityName);
+            }
+        }
+    }
+
+    return entities;
+}
+
+/**
+ * استخراج اسم الجهة الخارجية (أو الجهات مجمعة) التي يتبع لها موظف الاستعلامات
+ */
+export function getUserExternalEntity(user: any): string {
+    const list = getUserExternalEntities(user);
+    if (list.length > 0) return list.join('، ');
     return '';
 }
 
@@ -483,28 +635,36 @@ export function getUserExternalEntity(user: any): string {
 export function isCoordinationStaff(user: any): boolean {
     if (!user) return false;
     const role = (user.role || '').toLowerCase().trim();
-    if (['admin', 'programmer', 'developer', 'department_manager', 'director', 'deputy_manager_1', 'deputy_manager_2'].includes(role)) {
+    if (COORDINATION_ROLES.some(r => role === r.toLowerCase() || role.includes(r.toLowerCase()))) {
         return true;
     }
     return !isExternalInquiryUser(user);
 }
 
 /**
- * فحص مطابقة جهة المعاملة في الاستعلامات مع جهة المستخدم
+ * فحص مطابقة جهة المعاملة في الاستعلامات مع جهة المستخدم (جهة واحدة أو أكثر)
  */
-export function matchesInquiryDestination(inquiryDest?: string, entityName?: string): boolean {
-    if (!inquiryDest || !entityName) return false;
+export function matchesInquiryDestination(inquiryDest?: string, entityOrEntities?: string | string[]): boolean {
+    if (!inquiryDest || !entityOrEntities) return false;
     const normInq = normalizeEntityString(inquiryDest);
-    const normEnt = normalizeEntityString(entityName);
 
-    if (normInq === normEnt) return true;
-    if (normInq.includes(normEnt) || normEnt.includes(normInq)) return true;
+    const targetList: string[] = Array.isArray(entityOrEntities)
+        ? entityOrEntities
+        : entityOrEntities.split(/[,،\n]/).map(s => s.trim()).filter(Boolean);
 
-    for (const ext of EXTERNAL_COMPANY_ENTITIES) {
-        const normKey = normalizeEntityString(ext.keyword);
-        if (normInq.includes(normKey) && normEnt.includes(normKey)) {
+    for (const target of targetList) {
+        const normTarget = normalizeEntityString(target);
+        if (!normTarget) continue;
+        if (normInq === normTarget || normInq.includes(normTarget) || normTarget.includes(normInq)) {
+            return true;
+        }
+
+        const matchInq = getMatchedExternalEntity(inquiryDest);
+        const matchTgt = getMatchedExternalEntity(target);
+        if (matchInq.matched && matchTgt.matched && matchInq.entityName === matchTgt.entityName) {
             return true;
         }
     }
     return false;
 }
+

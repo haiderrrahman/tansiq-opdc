@@ -13,7 +13,7 @@ import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { logActivity } from '@/lib/activityLog';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { compressDocumentScan } from '@/lib/imageCompression';
-import { isExternalInquiryUser, getUserExternalEntity, isCoordinationStaff, matchesInquiryDestination } from '@/lib/departments';
+import { isExternalInquiryUser, getUserExternalEntity, getUserExternalEntities, isCoordinationStaff, matchesInquiryDestination } from '@/lib/departments';
 
 const compressImageAsBase64 = async (file: File): Promise<string> => {
     return compressDocumentScan(file);
@@ -100,6 +100,7 @@ function InquiriesTracker({
     setViewQR,
     isExternal = false,
     userEntity = '',
+    userEntities = [],
     isCoordination = true
 }: { 
     inquiries: any[], 
@@ -111,6 +112,7 @@ function InquiriesTracker({
     setViewQR?: any,
     isExternal?: boolean,
     userEntity?: string,
+    userEntities?: string[],
     isCoordination?: boolean
 }) {
     const { user, profile } = useAuth() as any;
@@ -125,6 +127,7 @@ function InquiriesTracker({
     const [viewImage, setViewImage] = useState<string | null>(null);
     const [isUploadingEdit, setIsUploadingEdit] = useState(false);
     const [destinationFilter, setDestinationFilter] = useState('all');
+    const [selectedEntityFilter, setSelectedEntityFilter] = useState('all');
     const uniqueDestinations = Array.from(new Set(inquiries.map(item => item.destination))).filter(Boolean);
 
     const openNotes = async (m: any) => {
@@ -226,9 +229,12 @@ function InquiriesTracker({
     };
 
     const filteredInquiries = inquiries.filter(item => {
-        // إذا كان الموظف خارجياً: يرى حصراً معاملات جهته أو المعاملات التي قام بإدخالها بنفسه
-        if (isExternal && userEntity) {
-            const matchDest = matchesInquiryDestination(item.destination, userEntity);
+        // إذا كان الموظف خارجياً: يرى حصراً معاملات الجهات المخصصة له أو المعاملات التي قام بإدخالها بنفسه
+        if (isExternal && (userEntities.length > 0 || userEntity)) {
+            const activeTargets = (userEntities.length > 0)
+                ? (selectedEntityFilter === 'all' ? userEntities : [selectedEntityFilter])
+                : [userEntity];
+            const matchDest = matchesInquiryDestination(item.destination, activeTargets);
             const isCreator = (item.createdByUid && item.createdByUid === user?.uid) || 
                               (item.createdBy && displayFullName && item.createdBy.trim() === displayFullName.trim());
             if (!matchDest && !isCreator) return false;
@@ -320,7 +326,10 @@ function InquiriesTracker({
                 pdf.addImage(imgData, 'JPEG', x, 5, imgWidth, imgHeight);
             }
             
-            const safeEntity = (isExternal && userEntity) ? `_${userEntity.replace(/\s+/g, '_')}` : '';
+            const entityForName = (isExternal && (userEntities.length > 0 || userEntity)) 
+                ? (selectedEntityFilter !== 'all' ? selectedEntityFilter : (userEntities[0] || userEntity)) 
+                : '';
+            const safeEntity = entityForName ? `_${entityForName.replace(/\s+/g, '_')}` : '';
             pdf.save(`استعلامات${safeEntity}_${new Date().toLocaleDateString('en-GB').replace(/\//g, '-')}.pdf`);
         } catch (error) {
             console.error("PDF Export Error", error);
@@ -404,9 +413,25 @@ function InquiriesTracker({
                 </div>
                 
                 {isExternal ? (
-                    <div className="flex items-center gap-2 bg-indigo-50/90 dark:bg-indigo-950/60 p-2.5 px-3.5 rounded-2xl border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300">
-                        <Building className="w-4 h-4 text-indigo-500" />
-                        <span className="text-xs font-black">الجهة المخصصة: <strong className="font-black text-indigo-900 dark:text-white">{userEntity || 'جهة خارجية'}</strong></span>
+                    <div className="flex items-center gap-2 bg-indigo-50/90 dark:bg-indigo-950/60 p-2.5 px-3.5 rounded-2xl border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 flex-wrap">
+                        <Building className="w-4 h-4 text-indigo-500 shrink-0" />
+                        {userEntities.length > 1 ? (
+                            <div className="flex items-center gap-2">
+                                <span className="text-xs font-black shrink-0">تصفية حسب الجهة:</span>
+                                <select 
+                                    value={selectedEntityFilter} 
+                                    onChange={(e) => setSelectedEntityFilter(e.target.value)} 
+                                    className="px-3 py-1.5 rounded-xl text-xs font-black bg-white dark:bg-slate-900 text-indigo-950 dark:text-white border border-indigo-300 dark:border-indigo-700 outline-none cursor-pointer"
+                                >
+                                    <option value="all">كافة الجهات المخصصة لي ({userEntities.length})</option>
+                                    {userEntities.map(ent => (
+                                        <option key={ent} value={ent}>{ent}</option>
+                                    ))}
+                                </select>
+                            </div>
+                        ) : (
+                            <span className="text-xs font-black">الجهة المخصصة: <strong className="font-black text-indigo-900 dark:text-white">{userEntity || userEntities[0] || 'جهة خارجية'}</strong></span>
+                        )}
                     </div>
                 ) : (
                     <div className="flex flex-wrap gap-2 bg-white/60 dark:bg-[#0a0f1c]/60 p-3 rounded-2xl border border-slate-200 dark:border-slate-700">
@@ -565,7 +590,9 @@ function InquiriesTracker({
                                         <img src="/logo.png" alt="OPDC Logo" className="w-20 h-20 mb-2" />
                                         <h2 className="text-lg font-bold text-emerald-800">شركة توزيع المنتجات النفطية</h2>
                                         <h3 className="text-lg font-bold text-emerald-800 mt-1">
-                                            {isExternal && userEntity ? `${userEntity} - مكتب الاستعلامات` : 'قسم التنسيق والمتابعة المركزي'}
+                                            {isExternal && (userEntities.length > 0 || userEntity) 
+                                                ? `${selectedEntityFilter !== 'all' ? selectedEntityFilter : (userEntities.length > 0 ? userEntities.join(' - ') : userEntity)} - مكتب الاستعلامات` 
+                                                : 'قسم التنسيق والمتابعة المركزي'}
                                         </h3>
                                         <h3 className="text-xl font-bold mt-6">الى / السيد مدير القسم المحترم</h3>
                                     </div>
@@ -575,7 +602,7 @@ function InquiriesTracker({
                                         <h2 className="text-md font-bold mt-1" dir="ltr">Republic of Iraq | Ministry of oil</h2>
                                         
                                         <h3 className="text-xl font-bold mt-12 underline">
-                                            م/ متابعة سجل الاستعلامات {isExternal && userEntity ? `- ${userEntity}` : ''} بتاريخ {reportDateString}
+                                            م/ متابعة سجل الاستعلامات {isExternal && (userEntities.length > 0 || userEntity) ? `- ${selectedEntityFilter !== 'all' ? selectedEntityFilter : (userEntities.length > 0 ? userEntities.join(' - ') : userEntity)}` : ''} بتاريخ {reportDateString}
                                         </h3>
                                         {printChunks.length > 1 && (
                                             <p className="text-sm mt-2 font-bold">(صفحة {chunkIndex + 1} من {printChunks.length})</p>
@@ -681,15 +708,31 @@ function InquiriesTracker({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         <div>
                             <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">الجهة المقصودة *</label>
-                            {isExternal && userEntity ? (
+                            {isExternal && userEntities.length > 1 ? (
+                                <div>
+                                    <select 
+                                        name="destination" 
+                                        required 
+                                        defaultValue={editInquiry.destination || userEntities[0]} 
+                                        className="w-full h-11 rounded-xl border border-teal-300 dark:border-teal-700 bg-white dark:bg-[#080d19] px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30 cursor-pointer"
+                                    >
+                                        {userEntities.map(ent => (
+                                            <option key={ent} value={ent}>{ent}</option>
+                                        ))}
+                                    </select>
+                                    <p className="text-[10px] text-teal-600 dark:text-teal-400 mt-1 font-bold">
+                                        اختر الجهة من بين الجهات المخصصة لك ({userEntities.length} جهات)
+                                    </p>
+                                </div>
+                            ) : isExternal && (userEntities.length === 1 || userEntity) ? (
                                 <div>
                                     <input 
                                         type="text" 
                                         readOnly 
-                                        value={userEntity} 
+                                        value={userEntities[0] || userEntity} 
                                         className="w-full h-11 rounded-xl border border-teal-300 dark:border-teal-700 bg-teal-50/70 dark:bg-teal-950/40 px-3.5 text-xs sm:text-sm font-black text-teal-800 dark:text-teal-200 cursor-not-allowed select-none" 
                                     />
-                                    <input type="hidden" name="destination" value={userEntity} />
+                                    <input type="hidden" name="destination" value={userEntities[0] || userEntity} />
                                 </div>
                             ) : (
                                 <select name="destination" required defaultValue={editInquiry.destination || ''} className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30 cursor-pointer">
@@ -959,6 +1002,7 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
     const { user, profile } = useAuth() as any;
     const isExternal = isExternalInquiryUser(profile || user);
     const userEntity = getUserExternalEntity(profile || user);
+    const userEntities = getUserExternalEntities(profile || user);
     const isCoordination = isCoordinationStaff(profile || user);
 
     const [inquiries, setInquiries] = useState<any[]>([]);
@@ -994,7 +1038,7 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
         const visitorIdType = (form.elements.namedItem('visitorIdType') as HTMLSelectElement)?.value || '';
         const visitorId = (form.elements.namedItem('visitorId') as HTMLInputElement)?.value || '';
         const visitorPhone = (form.elements.namedItem('visitorPhone') as HTMLInputElement)?.value || '';
-        const destination = (isExternal && userEntity) ? userEntity : form.elements.namedItem('destination').value;
+        const destination = form.elements.namedItem('destination')?.value || (isExternal ? (userEntities[0] || userEntity) : '');
         const detailedDestination = form.elements.namedItem('detailedDestination')?.value || '';
         const purpose = (form.elements.namedItem('purpose') as HTMLTextAreaElement)?.value || '';
         const notes = (form.elements.namedItem('notes') as HTMLTextAreaElement)?.value || '';
@@ -1019,7 +1063,7 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
             notes,
             createdBy: displayFullName,
             createdByUid: user?.uid || '',
-            createdByEntity: userEntity || '',
+            createdByEntity: destination || userEntity || '',
             isExternalCreated: !!isExternal,
             hasUnreadNotes: false,
             chatClosed: false,
@@ -1065,6 +1109,7 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
                 setViewQR={setViewQR}
                 isExternal={isExternal}
                 userEntity={userEntity}
+                userEntities={userEntities}
                 isCoordination={isCoordination}
             />
             <AnimatePresence>
@@ -1103,13 +1148,29 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             <div>
                                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">الجهة المقصودة *</label>
-                                {isExternal && userEntity ? (
+                                {isExternal && userEntities.length > 1 ? (
+                                    <div>
+                                        <select 
+                                            name="destination" 
+                                            required 
+                                            defaultValue={inquiryAutofill?.destination || userEntities[0]} 
+                                            className="w-full h-11 rounded-xl border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-[#080d19] px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer"
+                                        >
+                                            {userEntities.map(ent => (
+                                                <option key={ent} value={ent}>{ent}</option>
+                                            ))}
+                                        </select>
+                                        <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold mt-1 block">
+                                            اختر إحدى الجهات المصرح لك بمتابعتها ({userEntities.length} جهات)
+                                        </span>
+                                    </div>
+                                ) : isExternal && (userEntities.length === 1 || userEntity) ? (
                                     <div>
                                         <div className="flex items-center gap-2 h-11 rounded-xl border border-indigo-300 dark:border-indigo-700 bg-indigo-50/70 dark:bg-indigo-950/40 px-3.5 text-xs sm:text-sm font-black text-indigo-900 dark:text-indigo-200">
                                             <Building className="w-4 h-4 text-indigo-500" />
-                                            <span>{userEntity}</span>
+                                            <span>{userEntities[0] || userEntity}</span>
                                         </div>
-                                        <input type="hidden" name="destination" value={userEntity} />
+                                        <input type="hidden" name="destination" value={userEntities[0] || userEntity} />
                                     </div>
                                 ) : (
                                     <select name="destination" required defaultValue={inquiryAutofill?.destination || ''} className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer">

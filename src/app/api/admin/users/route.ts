@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminAuth, getAdminDb } from '@/lib/firebaseAdmin';
+import { isCoordinationDepartment } from '@/lib/departments';
 
 export const runtime = 'nodejs';
 
@@ -61,8 +62,9 @@ export async function POST(req: NextRequest) {
         permissions: body.role === 'admin' ? null : (body.permissions || {}),
         workplace: body.department || (Array.isArray(body.workplace) ? body.workplace[0] : body.workplace) || '',
         allowedScope: body.role === 'admin' ? ['all'] : (Array.isArray(body.allowedScope) && body.allowedScope.length ? body.allowedScope : []),
-        isExternalEntity: body.isExternalEntity === true,
-        externalEntity: body.externalEntity || '',
+        isExternalEntity: !isCoordinationDepartment(body.department || body.workplace) && (body.isExternalEntity === true),
+        externalEntity: !isCoordinationDepartment(body.department || body.workplace) ? (body.externalEntity || '') : '',
+        externalEntities: !isCoordinationDepartment(body.department || body.workplace) && Array.isArray(body.externalEntities) ? body.externalEntities : [],
         isActive: true,
         email,
         createdAt: new Date().toISOString(),
@@ -89,6 +91,8 @@ export async function POST(req: NextRequest) {
         await adminAuth.updateUser(uid, authUpdatePayload);
       }
 
+      const isCoord = isCoordinationDepartment(body.department || body.workplace);
+
       await adminDb.collection('users_login').doc(uid).set({
         name: body.name,
         username,
@@ -101,8 +105,9 @@ export async function POST(req: NextRequest) {
         permissions: body.role === 'admin' ? null : (body.permissions || {}),
         workplace: body.department || (Array.isArray(body.workplace) ? body.workplace[0] : body.workplace) || '',
         allowedScope: body.role === 'admin' ? ['all'] : (Array.isArray(body.allowedScope) && body.allowedScope.length ? body.allowedScope : []),
-        ...(body.isExternalEntity !== undefined ? { isExternalEntity: body.isExternalEntity === true } : {}),
-        ...(body.externalEntity !== undefined ? { externalEntity: body.externalEntity || '' } : {}),
+        ...(body.isExternalEntity !== undefined ? { isExternalEntity: isCoord ? false : (body.isExternalEntity === true) } : {}),
+        ...(body.externalEntity !== undefined ? { externalEntity: isCoord ? '' : (body.externalEntity || '') } : {}),
+        ...(body.externalEntities !== undefined ? { externalEntities: isCoord ? [] : (Array.isArray(body.externalEntities) ? body.externalEntities : []) } : {}),
         isActive: body.isActive !== false,
         ...(email ? { email } : {}),
         updatedAt: new Date().toISOString(),
