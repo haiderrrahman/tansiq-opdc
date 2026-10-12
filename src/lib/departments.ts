@@ -357,7 +357,7 @@ export const EXTERNAL_COMPANY_ENTITIES: { name: string; aliases: string[] }[] = 
  */
 export const ALL_COORDINATION_DIVISIONS = [
     'مكتب مدير القسم',
-    'مكتب المدير',
+    'مكتب مدير قسم التنسيق',
     'الإدارة والحاسبة',
     'الادارة والحاسبة',
     'شعبة الإدارة والحاسبة',
@@ -459,15 +459,12 @@ export function isCoordinationDepartment(deptOrWorkplace?: any): boolean {
     if (!str.trim()) return false;
     const norm = normalizeEntityString(str);
 
-    // التحقق المباشر من قائمة شعب وتشكيلات قسم التنسيق
-    for (const d of ALL_COORDINATION_DIVISIONS) {
-        const normD = normalizeEntityString(d);
-        if (norm.includes(normD) || normD.includes(norm)) {
-            return true;
-        }
-    }
+    // إذا كان يحتوي على جهات خارجية صريحة للشركة، نتأكد أولاً أنه ليس شعبة تابعة للتنسيق
+    const hasExternal = EXTERNAL_COMPANY_ENTITIES.some(ext => {
+        const normName = normalizeEntityString(ext.name);
+        return norm.includes(normName) || ext.aliases.some(a => norm.includes(normalizeEntityString(a)));
+    });
 
-    // كلمات ومصطلحات دالة حصرية بتشكيلات القسم
     const coordKeywords = [
         'تنسيق',
         'اداره وحاسبه',
@@ -479,9 +476,24 @@ export function isCoordinationDepartment(deptOrWorkplace?: any): boolean {
         'فرات اوسط',
         'غربيه وكركوك',
         'تقييم الاداء',
-        'مكتب مدير القسم'
+        'مكتب مدير القسم',
+        'مكتب مدير قسم التنسيق'
     ];
-    if (coordKeywords.some(kw => norm.includes(kw))) {
+    const hasCoordDivision = coordKeywords.some(kw => norm.includes(kw));
+
+    if (hasExternal && !hasCoordDivision) {
+        return false;
+    }
+
+    // التحقق المباشر من قائمة شعب وتشكيلات قسم التنسيق
+    for (const d of ALL_COORDINATION_DIVISIONS) {
+        const normD = normalizeEntityString(d);
+        if (norm.includes(normD) || normD.includes(norm)) {
+            return true;
+        }
+    }
+
+    if (hasCoordDivision) {
         return true;
     }
 
@@ -525,46 +537,50 @@ export function isExternalInquiryUser(user: any): boolean {
         return false;
     }
 
-    // 2. فحص مكان العمل والشعبة: إذا كان يتبع تشكيلات قسم التنسيق والمتابعة فهو كادر داخلي 100%
-    const deptStr = [
-        user.department,
-        Array.isArray(user.workplace) ? user.workplace.join(' ') : user.workplace
-    ].filter(Boolean).map(s => String(s).trim()).join(' ');
-
-    if (deptStr && isCoordinationDepartment(deptStr)) {
-        return false;
+    // 2. فحص مصفوفة الجهات الخارجية المخصصة - إذا كانت محددة فهو جهة خارجية فوراً
+    if (Array.isArray(user.externalEntities) && user.externalEntities.length > 0) {
+        return true;
     }
 
     // 3. فحص الملاك الوظيفي الرسمي لقسم التنسيق والمتابعة
     const userName = (user.name || '').trim();
     const username = (user.username || '').toLowerCase().trim();
-    if (STAFF_DATA.some(s => s.name === userName || s.id === username)) {
-        // إذا كان الموظف مسجلاً في ملاك قسم التنسيق ولم يتم تعيين جهة خارجية صريحة له
-        const hasExtEntities = Array.isArray(user.externalEntities) && user.externalEntities.length > 0;
-        if (!user.externalEntity && !hasExtEntities && !getMatchedExternalEntity(deptStr).matched) {
+    const isStaff = STAFF_DATA.some(s => s.name === userName || s.id === username);
+
+    const deptStr = [
+        user.department,
+        Array.isArray(user.workplace) ? user.workplace.join(' ') : user.workplace
+    ].filter(Boolean).map(s => String(s).trim()).join(' ');
+
+    // إذا كان الموظف مسجلاً في ملاك قسم التنسيق ولم يتم تعيين جهة خارجية صريحة له
+    if (isStaff && !user.externalEntity && (!user.externalEntities || user.externalEntities.length === 0)) {
+        if (isCoordinationDepartment(deptStr) || !deptStr) {
             return false;
         }
     }
 
-    // 4. فحص مصفوفة الجهات الخارجية المخصصة
-    if (Array.isArray(user.externalEntities) && user.externalEntities.length > 0) {
-        return true;
+    // إذا كان يتبع تشكيلات قسم التنسيق والمتابعة حصراً فهو كادر داخلي
+    if (deptStr && isCoordinationDepartment(deptStr)) {
+        return false;
     }
 
-    // 5. فحص حقل الجهة الخارجية المفردة
-    if (user.externalEntity && typeof user.externalEntity === 'string') {
+    // 4. فحص حقل الجهة الخارجية المفردة
+    if (user.externalEntity && typeof user.externalEntity === 'string' && user.externalEntity.trim()) {
         const match = getMatchedExternalEntity(user.externalEntity);
         if (match.matched) return true;
         if (!isCoordinationDepartment(user.externalEntity)) return true;
     }
 
-    // 6. فحص مكان العمل إذا كان يطابق جهة خارجية معتمدة
+    // 5. فحص مكان العمل إذا كان يطابق جهة خارجية معتمدة (سواء مفردة أو متعددة)
     if (deptStr) {
-        const match = getMatchedExternalEntity(deptStr);
-        if (match.matched) return true;
+        const parts = deptStr.split(/[,،\n-]/).map((s: string) => s.trim()).filter(Boolean);
+        for (const part of parts) {
+            const match = getMatchedExternalEntity(part);
+            if (match.matched) return true;
+        }
     }
 
-    // 7. علامة الصراحة (isExternalEntity) بشرط ألا يكون من تشكيلات القسم
+    // 6. علامة الصراحة (isExternalEntity) بشرط ألا يكون من تشكيلات القسم
     if ((user.isExternalEntity === true || user.isExternal === true) && !isCoordinationDepartment(deptStr)) {
         return true;
     }
@@ -578,7 +594,6 @@ export function isExternalInquiryUser(user: any): boolean {
  */
 export function getUserExternalEntities(user: any): string[] {
     if (!user) return [];
-    if (!isExternalInquiryUser(user)) return [];
 
     const entities: string[] = [];
 
@@ -605,7 +620,7 @@ export function getUserExternalEntities(user: any): string[] {
         }
     }
 
-    // 3. فحص مكان العمل إذا لم تكن هناك جهات محددة بعد
+    // 3. فحص مكان العمل إذا لم تكن هناك جهات محددة بعد (يدعم استخراج كافة الجهات المفصولة بفواصل)
     const deptStr = user.department || (Array.isArray(user.workplace) ? user.workplace.join(' ') : user.workplace);
     if (deptStr && typeof deptStr === 'string' && entities.length === 0) {
         const parts = deptStr.split(/[,،\n-]/).map((s: string) => s.trim()).filter(Boolean);

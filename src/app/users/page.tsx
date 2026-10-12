@@ -363,23 +363,22 @@ function UsersContent() {
       const token = await auth.currentUser?.getIdToken();
       if (!token) throw new Error('الرجاء تسجيل الدخول مجددا');
       
-      const isCoord = isCoordinationDepartment(department);
+      const hasExplicitExt = selectedExtEntities.length > 0;
+      const isCoord = !hasExplicitExt && isCoordinationDepartment(department);
       let isExternalEntity = false;
       let externalEntities: string[] = [];
       let externalEntity = '';
 
-      if (!isCoord) {
-        if (selectedExtEntities.length > 0) {
+      if (hasExplicitExt) {
+        isExternalEntity = true;
+        externalEntities = selectedExtEntities;
+        externalEntity = selectedExtEntities.join('، ');
+      } else if (!isCoord) {
+        const match = getMatchedExternalEntity(department);
+        if (match.matched) {
           isExternalEntity = true;
-          externalEntities = selectedExtEntities;
-          externalEntity = selectedExtEntities.join('، ');
-        } else {
-          const match = getMatchedExternalEntity(department);
-          if (match.matched) {
-            isExternalEntity = true;
-            externalEntities = [match.entityName];
-            externalEntity = match.entityName;
-          }
+          externalEntities = [match.entityName];
+          externalEntity = match.entityName;
         }
       }
 
@@ -820,9 +819,10 @@ function UsersContent() {
                         defaultValue={currentDept} 
                         onChange={(e) => {
                           const val = e.target.value;
-                          if (isCoordinationDepartment(val)) {
+                          const isExternalChoice = EXTERNAL_COMPANY_ENTITIES.some(ext => ext.name === val);
+                          if (isCoordinationDepartment(val) && !isExternalChoice) {
                             setSelectedExtEntities([]);
-                          } else if (EXTERNAL_COMPANY_ENTITIES.some(ext => ext.name === val)) {
+                          } else if (isExternalChoice) {
                             setSelectedExtEntities(prev => prev.includes(val) ? prev : [...prev, val]);
                           }
                         }}

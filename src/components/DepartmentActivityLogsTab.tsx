@@ -51,7 +51,7 @@ export default function DepartmentActivityLogsTab({
   const [selectedDept, setSelectedDept] = useState<string>('all');
   const [selectedRole, setSelectedRole] = useState<string>('all');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
-  const [dateFilter, setDateFilter] = useState<'all' | 'today' | '3days' | '7days' | 'month' | 'custom'>('all');
+  const [dateFilter, setDateFilter] = useState<'all' | 'today' | '3days' | '7days' | 'month' | 'custom'>('today');
   const [customStartDate, setCustomStartDate] = useState<string>('');
   const [customEndDate, setCustomEndDate] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -674,7 +674,7 @@ export default function DepartmentActivityLogsTab({
               setSelectedDept('all');
               setSelectedRole('all');
               setSelectedCategory('all');
-              setDateFilter('all');
+              setDateFilter('today');
             }}
             className="px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-300 rounded-xl text-xs font-black transition-colors"
           >
