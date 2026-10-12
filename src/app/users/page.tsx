@@ -8,7 +8,7 @@ import { db, auth } from '@/lib/firebase';
 import { collection, onSnapshot, doc, updateDoc, setDoc, deleteDoc, serverTimestamp, query, orderBy, limit } from 'firebase/firestore';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { Briefcase, Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, FileSpreadsheet, ClipboardCheck, CheckCircle, Check, Plane, Calendar, Clock, Table2, Network, Award, GraduationCap, TrendingUp, Globe, Filter, ChevronDown } from 'lucide-react';
-import { normalizeDepartmentName, OFFICIAL_DEPARTMENTS, EXTERNAL_COMPANY_ENTITIES, isExternalInquiryUser, getUserExternalEntity, getUserExternalEntities, isCoordinationDepartment, getMatchedExternalEntity } from '@/lib/departments';
+import { normalizeDepartmentName, OFFICIAL_DEPARTMENTS, EXTERNAL_COMPANY_ENTITIES, isExternalInquiryUser, getUserExternalEntity, getUserExternalEntities, isCoordinationDepartment, getMatchedExternalEntity, PROVINCIAL_BRANCHES, getDivisionForBranch } from '@/lib/departments';
 import { logActivity } from '@/lib/activityLog';
 
 const PERMISSION_GROUPS = [
@@ -225,7 +225,37 @@ const WORKPLACES = [
   "شعبة متابعة المنطقة الجنوبية وفرع واسط",
   "شعبة متابعة فروع الفرات الأوسط",
   "شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى",
-  "وحدة الجودة وتقييم الأداء المؤسسي"
+  "وحدة الجودة وتقييم الأداء المؤسسي",
+  "فرع واسط",
+  "فرع البصرة",
+  "فرع ميسان",
+  "فرع ذي قار",
+  "فرع بغداد",
+  "فرع بابل",
+  "فرع النجف الأشرف",
+  "فرع كربلاء المقدسة",
+  "فرع الديوانية",
+  "فرع المثنى",
+  "فرع الأنبار",
+  "فرع نينوى",
+  "فرع كركوك",
+  "فرع صلاح الدين",
+  "فرع ديالى",
+  "مكتب الاستعلامات",
+  "استعلامات المقر"
+];
+
+const ASSIGNED_REPORT_OPTIONS = [
+  { value: 'all', label: 'كافة مواقف الشعبة التابع لها الفرع' },
+  { value: 'committees_monthly', label: 'الموقف الشهري للجان (لفرعه فقط)' },
+  { value: 'weekly_quantities', label: 'موقف تجهيز محطات تعبئة الوقود (لفرعه فقط)' },
+  { value: 'factories_monthly', label: 'الموقف الشهري للمجهز للمعامل (لفرعه فقط)' },
+  { value: 'projects_monthly', label: 'الموقف الشهري للمشاريع (لفرعه فقط)' },
+  { value: 'government_transport_monthly', label: 'موقف نقل السيارات الحكومية (لفرعه فقط)' },
+  { value: 'lpg_sales_monthly', label: 'موقف مبيعات الغاز السائل (لفرعه فقط)' },
+  { value: 'field_tours_monthly', label: 'موقف الجولات الميدانية (لفرعه فقط)' },
+  { value: 'advanced_staff_monthly', label: 'موقف تواجد الكوادر المتقدمة (لفرعه فقط)' },
+  { value: 'inquiries', label: 'متابعة الاستعلامات فقط' },
 ];
 
 function UsersContent() {
@@ -246,6 +276,8 @@ function UsersContent() {
   const [showModal, setShowModal] = useState(false);
   const [editingUser, setEditingUser] = useState<any>(null);
   const [selectedExtEntities, setSelectedExtEntities] = useState<string[]>([]);
+  const [assignedBranch, setAssignedBranch] = useState<string>('');
+  const [assignedReportKey, setAssignedReportKey] = useState<string>('all');
   const [showPassword, setShowPassword] = useState(false);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
@@ -253,8 +285,12 @@ function UsersContent() {
   useEffect(() => {
     if (editingUser) {
       setSelectedExtEntities(getUserExternalEntities(editingUser));
+      setAssignedBranch(editingUser.assignedBranch || '');
+      setAssignedReportKey(editingUser.assignedReportKey || 'all');
     } else {
       setSelectedExtEntities([]);
+      setAssignedBranch('');
+      setAssignedReportKey('all');
     }
   }, [editingUser]);
 
@@ -363,16 +399,19 @@ function UsersContent() {
       const token = await auth.currentUser?.getIdToken();
       if (!token) throw new Error('الرجاء تسجيل الدخول مجددا');
       
-      const hasExplicitExt = selectedExtEntities.length > 0;
+      const hasExplicitExt = selectedExtEntities.length > 0 || Boolean(assignedBranch);
       const isCoord = !hasExplicitExt && isCoordinationDepartment(department);
       let isExternalEntity = false;
       let externalEntities: string[] = [];
       let externalEntity = '';
 
-      if (hasExplicitExt) {
+      if (selectedExtEntities.length > 0) {
         isExternalEntity = true;
         externalEntities = selectedExtEntities;
         externalEntity = selectedExtEntities.join('، ');
+      } else if (assignedBranch) {
+        isExternalEntity = true;
+        externalEntity = `فرع ${assignedBranch.replace(/^فرع\s+/, '')}`;
       } else if (!isCoord) {
         const match = getMatchedExternalEntity(department);
         if (match.matched) {
@@ -382,15 +421,38 @@ function UsersContent() {
         }
       }
 
-      if (isExternalEntity) {
-        // إذا لم يتم تحديد أي صلاحيات مخصصة، يتم التعيين الافتراضي لمتابعة الاستعلامات
-        if (Object.keys(permissions).length === 0) {
-          permissions.admin_inquiries = 'edit';
-          permissions.central_inquiries = 'edit';
+      // ضبط الصلاحيات التلقائية بحسب الفرع والموقف المخصص
+      if (assignedBranch) {
+        const cleanB = assignedBranch.replace(/^فرع\s+/, '').trim();
+        const divInfo = getDivisionForBranch(cleanB);
+        const divKey = divInfo.divisionKey;
+        const prefix = divKey === 'middle' ? 'middle_euphrates' : divKey;
+
+        if (assignedReportKey === 'committees_monthly' || assignedReportKey === 'projects_monthly') {
+          permissions[`${prefix}_admin`] = permissions[`${prefix}_admin`] || 'edit';
+          permissions[`${prefix}_positions`] = permissions[`${prefix}_positions`] || 'view';
+        } else if (assignedReportKey === 'weekly_quantities') {
+          permissions[`${prefix}_stations`] = permissions[`${prefix}_stations`] || 'edit';
+          permissions[`${prefix}_positions`] = permissions[`${prefix}_positions`] || 'view';
+        } else if (assignedReportKey === 'factories_monthly') {
+          permissions[`${prefix}_factories`] = permissions[`${prefix}_factories`] || 'edit';
+          permissions[`${prefix}_positions`] = permissions[`${prefix}_positions`] || 'view';
+        } else if (assignedReportKey === 'all') {
+          permissions[`${prefix}_positions`] = permissions[`${prefix}_positions`] || 'edit';
+          permissions[`${prefix}_admin`] = permissions[`${prefix}_admin`] || 'edit';
+          permissions[`${prefix}_products`] = permissions[`${prefix}_products`] || 'edit';
+          permissions[`${prefix}_factories`] = permissions[`${prefix}_factories`] || 'edit';
+          permissions[`${prefix}_stations`] = permissions[`${prefix}_stations`] || 'edit';
         }
       }
 
-      const finalDepartment = isExternalEntity ? (externalEntity || department) : department;
+      if (selectedExtEntities.length > 0 || assignedReportKey === 'inquiries') {
+        permissions.admin_inquiries = permissions.admin_inquiries || 'edit';
+        permissions.central_inquiries = permissions.central_inquiries || 'edit';
+      }
+
+      // مكان العمل الحقيقي - مفصول تماماً عن جهات الاستعلامات التي يراها ويدخل لها
+      const realWorkplace = department || (assignedBranch ? `فرع ${assignedBranch.replace(/^فرع\s+/, '')}` : (selectedExtEntities[0] || ''));
 
       if (editingUser) {
         // تحديث مستخدم موجود
@@ -400,8 +462,12 @@ function UsersContent() {
           body: JSON.stringify({
             action: 'update',
             uid: editingUser.id,
-            name, username, role, department: finalDepartment, unit, jobTitle, education, isActive, permissions,
-            workplace: finalDepartment,
+            name, username, role, 
+            department: realWorkplace, 
+            unit, jobTitle, education, isActive, permissions,
+            workplace: realWorkplace,
+            assignedBranch: assignedBranch || '',
+            assignedReportKey: assignedReportKey || 'all',
             workTraining,
             isExternalEntity,
             externalEntity,
@@ -420,8 +486,12 @@ function UsersContent() {
           headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
           body: JSON.stringify({
             action: 'create',
-            name, username, password, role, department: finalDepartment, unit, jobTitle, education, isActive, permissions,
-            workplace: finalDepartment,
+            name, username, password, role, 
+            department: realWorkplace, 
+            unit, jobTitle, education, isActive, permissions,
+            workplace: realWorkplace,
+            assignedBranch: assignedBranch || '',
+            assignedReportKey: assignedReportKey || 'all',
             workTraining,
             isExternalEntity,
             externalEntity,
@@ -677,7 +747,13 @@ function UsersContent() {
                             <span className="text-[10px] font-bold text-sky-500">
                               {u.department || u.workplace}{u.unit ? ` - ${u.unit}` : ''}
                             </span>
-                            {isExternalInquiryUser(u) && (
+                            {u.assignedBranch && (
+                              <span className="text-[9px] font-black px-1.5 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                                فرع {u.assignedBranch.replace(/^فرع\s+/, '')}
+                                {u.assignedReportKey && u.assignedReportKey !== 'all' ? ` (${ASSIGNED_REPORT_OPTIONS.find(o => o.value === u.assignedReportKey)?.label?.split('(')[0] || u.assignedReportKey})` : ''}
+                              </span>
+                            )}
+                            {isExternalInquiryUser(u) && !u.assignedBranch && (
                               <span className="text-[9px] font-black px-1.5 py-0.5 rounded-md bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
                                 استعلامات جهة خارجية{getUserExternalEntity(u) ? `: ${getUserExternalEntity(u)}` : ''}
                               </span>
@@ -869,66 +945,105 @@ function UsersContent() {
                   </select>
                 </div>
 
-                {/* تخصيص الجهات الخارجية لموظفي الاستعلامات والمواقف (دعم اختيار جهة أو أكثر) */}
-                <div className="md:col-span-2 bg-indigo-50/60 dark:bg-indigo-950/20 border border-indigo-200 dark:border-indigo-800/60 rounded-2xl p-4 mt-1">
-                  <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
-                    <div className="flex items-center gap-2">
-                      <Building className="w-4 h-4 text-indigo-500" />
-                      <span className="text-xs font-black text-slate-800 dark:text-white">
-                        الجهات الخارجية التابعة للشركة (متابعة الاستعلامات والمواقف والصفحات المخصصة)
+                {/* تخصيص الفرع والموقف وجهات الاستعلامات الخارجية */}
+                <div className="md:col-span-2 bg-indigo-50/60 dark:bg-indigo-950/20 border border-indigo-200 dark:border-indigo-800/60 rounded-2xl p-4 mt-1 space-y-4">
+                  <div className="flex items-center gap-2">
+                    <Building className="w-4 h-4 text-indigo-500" />
+                    <span className="text-xs font-black text-slate-800 dark:text-white">
+                      تخصيص الفروع التوزيعية والصفحات الخارجية (خاص بالموظفين خارج القسم أو الاستعلامات)
+                    </span>
+                  </div>
+                  <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 leading-relaxed">
+                    يمكنك تحديد الفرع المخصص للموظف (مثل فرع واسط أو البصرة) والصفحة أو الموقف المحدد الذي يدخل له، بحيث يدخل ويرى بيانات فرعه فقط، كما يمكنك تخصيص جهات الاستعلامات التي يتابعها ويسجل لها مراجعين:
+                  </p>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">الفرع التوزيعي المخصص</label>
+                      <select 
+                        value={assignedBranch} 
+                        onChange={(e) => setAssignedBranch(e.target.value)}
+                        className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
+                      >
+                        <option value="">بدون تحديد فرع (عام / كادر داخلي)</option>
+                        {PROVINCIAL_BRANCHES.map(b => (
+                          <option key={b} value={b}>فرع {b}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">الصفحة / الموقف المتاح له بالجهة الخارجية</label>
+                      <select 
+                        value={assignedReportKey} 
+                        onChange={(e) => setAssignedReportKey(e.target.value)}
+                        className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
+                      >
+                        {ASSIGNED_REPORT_OPTIONS.map(opt => (
+                          <option key={opt.value} value={opt.value}>{opt.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* جهات الاستعلامات التابعة له */}
+                  <div className="pt-3 border-t border-indigo-200/60 dark:border-indigo-800/40">
+                    <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
+                      <span className="text-xs font-black text-indigo-700 dark:text-indigo-300">
+                        جهات الاستعلامات التي يتابعها أو يسجل مراجعيها (خاص بموظفي الاستعلامات فقط):
                       </span>
+                      {selectedExtEntities.length > 0 && (
+                        <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-indigo-600 text-white shadow-sm">
+                          محدد: {selectedExtEntities.length}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 mb-2">
+                      مكان عمل الموظف يبقى مستقلاً (مثل قسم الإعلام)، وهذه الخيارات تحدد المراجعين الذين يدخلهم أو يراهم في الاستعلامات فقط.
+                    </p>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {EXTERNAL_COMPANY_ENTITIES.map(ext => {
+                        const isSelected = selectedExtEntities.includes(ext.name);
+                        return (
+                          <button
+                            key={ext.name}
+                            type="button"
+                            onClick={() => {
+                              setSelectedExtEntities(prev => 
+                                prev.includes(ext.name) ? prev.filter(e => e !== ext.name) : [...prev, ext.name]
+                              );
+                            }}
+                            className={`flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-bold transition-all text-right border ${
+                              isSelected
+                                ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-500/20 font-black'
+                                : 'bg-white/80 dark:bg-slate-900/80 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-indigo-400'
+                            }`}
+                          >
+                            <div className={`w-3.5 h-3.5 rounded flex items-center justify-center border text-[9px] shrink-0 ${
+                              isSelected ? 'bg-white text-indigo-600 border-white' : 'border-slate-400 dark:border-slate-600'
+                            }`}>
+                              {isSelected && '✓'}
+                            </div>
+                            <span className="truncate">{ext.name}</span>
+                          </button>
+                        );
+                      })}
                     </div>
                     {selectedExtEntities.length > 0 && (
-                      <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-indigo-600 text-white shadow-sm">
-                        محدد: {selectedExtEntities.length} {selectedExtEntities.length === 1 ? 'جهة' : 'جهات'}
-                      </span>
+                      <div className="flex items-center justify-between mt-2 pt-2 border-t border-indigo-100 dark:border-indigo-900/40 text-[11px] flex-wrap gap-2">
+                        <span className="text-indigo-800 dark:text-indigo-300 font-bold">
+                          الجهات المحددة للاستعلامات: {selectedExtEntities.join('، ')}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedExtEntities([])}
+                          className="text-[10px] font-bold text-rose-500 hover:underline"
+                        >
+                          إلغاء التحديد
+                        </button>
+                      </div>
                     )}
                   </div>
-                  <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-3 leading-relaxed">
-                    حدد الجهة الخارجية التابعة للشركة (مثل هيأة الدراسات، هيأة المواد، قسم الإعلام، هيأة التجهيز، وغيرها) لتخصيص حساب خارجي يدخل لصفحات الاستعلامات أو المواقف والتقارير المحددة له في قسم الصلاحيات أدناه:
-                  </p>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {EXTERNAL_COMPANY_ENTITIES.map(ext => {
-                      const isSelected = selectedExtEntities.includes(ext.name);
-                      return (
-                        <button
-                          key={ext.name}
-                          type="button"
-                          onClick={() => {
-                            setSelectedExtEntities(prev => 
-                              prev.includes(ext.name) ? prev.filter(e => e !== ext.name) : [...prev, ext.name]
-                            );
-                          }}
-                          className={`flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-bold transition-all text-right border ${
-                            isSelected
-                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-500/20 font-black'
-                              : 'bg-white/80 dark:bg-slate-900/80 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-indigo-400'
-                          }`}
-                        >
-                          <div className={`w-3.5 h-3.5 rounded flex items-center justify-center border text-[9px] shrink-0 ${
-                            isSelected ? 'bg-white text-indigo-600 border-white' : 'border-slate-400 dark:border-slate-600'
-                          }`}>
-                            {isSelected && '✓'}
-                          </div>
-                          <span className="truncate">{ext.name}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {selectedExtEntities.length > 0 && (
-                    <div className="flex items-center justify-between mt-3 pt-2.5 border-t border-indigo-200/60 dark:border-indigo-800/40 text-[11px] flex-wrap gap-2">
-                      <span className="font-black text-indigo-700 dark:text-indigo-300">
-                        الجهات المخصصة: {selectedExtEntities.join('، ')}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedExtEntities([])}
-                        className="text-[10px] font-bold text-rose-500 hover:underline"
-                      >
-                        إلغاء تحديد كافة الجهات الخارجية
-                      </button>
-                    </div>
-                  )}
                 </div>
               </div>
 

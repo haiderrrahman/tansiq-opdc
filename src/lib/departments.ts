@@ -1,4 +1,5 @@
 import { STAFF_DATA, StaffMember } from './staffData';
+import { BRANCH_REPORTS, DIVISION_LABELS, DIVISION_PROVINCES } from './branchReports';
 
 export interface DepartmentInfo {
     id: string;
@@ -580,8 +581,8 @@ export function isExternalInquiryUser(user: any): boolean {
         }
     }
 
-    // 6. علامة الصراحة (isExternalEntity) بشرط ألا يكون من تشكيلات القسم
-    if ((user.isExternalEntity === true || user.isExternal === true) && !isCoordinationDepartment(deptStr)) {
+    // 6. علامة الصراحة (isExternalEntity) أو فرع مخصص بشرط ألا يكون من تشكيلات القسم
+    if ((user.isExternalEntity === true || user.isExternal === true || Boolean(user.assignedBranch)) && !isCoordinationDepartment(deptStr)) {
         return true;
     }
 
@@ -639,9 +640,19 @@ export function getUserExternalEntities(user: any): string[] {
  * استخراج اسم الجهة الخارجية (أو الجهات مجمعة) التي يتبع لها موظف الاستعلامات
  */
 export function getUserExternalEntity(user: any): string {
+    if (user?.assignedBranch) return user.assignedBranch;
+    if (user?.workplace && !isCoordinationDepartment(user.workplace)) {
+        let wp = String(user.workplace).trim();
+        if (wp.includes('،')) wp = wp.split('،')[0].trim();
+        else if (wp.includes(',')) wp = wp.split(',')[0].trim();
+        else if (wp.includes(' - ') && !wp.startsWith('فرع')) wp = wp.split(' - ')[0].trim();
+        return wp;
+    }
     const list = getUserExternalEntities(user);
-    if (list.length > 0) return list.join('، ');
-    return '';
+    if (list.length > 0) return list[0];
+    const dept = String(user?.department || '').trim();
+    if (dept.includes('،')) return dept.split('،')[0].trim();
+    return dept;
 }
 
 /**
@@ -700,6 +711,33 @@ export interface ExternalPortalCard {
 
 export const isExternalEntityUser = isExternalInquiryUser;
 
+export const PROVINCIAL_BRANCHES = [
+    'البصرة', 'ميسان', 'ذي قار', 'واسط', 'بغداد', 'بابل', 
+    'النجف الأشرف', 'كربلاء المقدسة', 'الديوانية', 'المثنى', 
+    'الأنبار', 'نينوى', 'كركوك', 'صلاح الدين', 'ديالى'
+];
+
+export function getDivisionForBranch(branchName: string): { divisionKey: string; route: string; label: string } {
+    if (!branchName) return { divisionKey: 'south', route: '/departments/southern', label: 'شعبة متابعة المنطقة الجنوبية وفرع واسط' };
+    const clean = branchName.replace(/^فرع\s+/, '').trim();
+    for (const [div, provinces] of Object.entries(DIVISION_PROVINCES)) {
+        if (provinces.some(p => p.includes(clean) || clean.includes(p))) {
+            const routeMap: Record<string, string> = {
+                south: '/departments/southern',
+                central: '/departments/central',
+                middle: '/departments/middle-euphrates',
+                western: '/departments/western',
+            };
+            return {
+                divisionKey: div,
+                route: routeMap[div] || '/departments/southern',
+                label: DIVISION_LABELS[div] || `شعبة ${div}`
+            };
+        }
+    }
+    return { divisionKey: 'south', route: '/departments/southern', label: DIVISION_LABELS['south'] || 'شعبة متابعة المنطقة الجنوبية وفرع واسط' };
+}
+
 /**
  * استخراج البطاقات المتاحة للمستخدم الخارجي بناءً على الصلاحيات الممنوحة له (استعلامات، مواقف، تقارير، الخ)
  */
@@ -710,6 +748,67 @@ export function getExternalUserCards(user: any): ExternalPortalCard[] {
 
     const hasInquiries = perms.admin_inquiries === 'view' || perms.admin_inquiries === 'edit' || 
                          perms.central_inquiries === 'view' || perms.central_inquiries === 'edit';
+
+    // أولوية 1: إذا كان للمستخدم فرع مخصص (مثل موظف فرع واسط أو فرع البصرة...)
+    if (user.assignedBranch) {
+        const cleanBranch = user.assignedBranch.replace(/^فرع\s+/, '').trim();
+        const divInfo = getDivisionForBranch(cleanBranch);
+        const reportKey = user.assignedReportKey;
+
+        if (reportKey && reportKey !== 'all' && reportKey !== 'inquiries') {
+            const repConfig = BRANCH_REPORTS.find(r => r.key === reportKey);
+            const repTitle = repConfig?.title || 'الموقف المخصص';
+            const cat = repConfig?.category || 'admin';
+            cards.push({
+                id: `branch_report_${reportKey}`,
+                title: `${repTitle} - فرع ${cleanBranch}`,
+                category: divInfo.label,
+                desc: `إدخال وتحديث وتدقيق ${repTitle} لفرع ${cleanBranch} وتصدير ملفات Excel وPDF.`,
+                href: `${divInfo.route}?tab=${cat}&report=${reportKey}`,
+                iconType: divInfo.divisionKey === 'south' ? 'southern' : divInfo.divisionKey === 'middle' ? 'middle' : divInfo.divisionKey === 'western' ? 'western' : 'central',
+                gradient: 'from-emerald-500/10 via-teal-500/10 to-cyan-500/10 hover:from-emerald-500/20 hover:via-teal-500/20 hover:to-cyan-500/20',
+                borderGlow: 'border-emerald-400/40 hover:border-emerald-500 shadow-xl hover:shadow-emerald-500/20',
+                iconBg: 'bg-emerald-600 text-white shadow-emerald-600/30',
+                badgeStyle: 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
+                btnLabel: `دخول لـ ${repTitle} (${cleanBranch})`,
+                btnClass: 'bg-emerald-600 hover:bg-emerald-500 shadow-emerald-600/30'
+            });
+        } else if (reportKey === 'all' || !reportKey) {
+            cards.push({
+                id: `branch_all_${cleanBranch}`,
+                title: `مواقف وسجلات فرع ${cleanBranch}`,
+                category: divInfo.label,
+                desc: `متابعة واستعراض وتحديث كافة المواقف والسجلات المعتمدة لفرع ${cleanBranch}.`,
+                href: `${divInfo.route}?tab=positions`,
+                iconType: divInfo.divisionKey === 'south' ? 'southern' : divInfo.divisionKey === 'middle' ? 'middle' : divInfo.divisionKey === 'western' ? 'western' : 'central',
+                gradient: 'from-teal-500/10 via-cyan-500/10 to-blue-500/10 hover:from-teal-500/20 hover:via-cyan-500/20 hover:to-blue-500/20',
+                borderGlow: 'border-teal-400/40 hover:border-teal-500 shadow-xl hover:shadow-teal-500/20',
+                iconBg: 'bg-teal-600 text-white shadow-teal-600/30',
+                badgeStyle: 'bg-teal-500/20 text-teal-700 dark:text-teal-300 border-teal-500/30',
+                btnLabel: `دخول لمواقف فرع ${cleanBranch}`,
+                btnClass: 'bg-teal-600 hover:bg-teal-500 shadow-teal-600/30'
+            });
+        }
+
+        if (hasInquiries || (Array.isArray(user.externalEntities) && user.externalEntities.length > 0) || reportKey === 'inquiries') {
+            cards.push({
+                id: 'inquiries',
+                title: 'متابعة الاستعلامات',
+                category: 'الاستعلامات والتنسيق',
+                desc: 'تسجيل المراجعين، تدقيق الهويات، متابعة الإجراءات، وسجلات الدخول الخاصة بالجهة.',
+                href: '/departments/central?tab=inquiries',
+                iconType: 'search',
+                gradient: 'from-indigo-500/10 via-purple-500/10 to-blue-500/10 hover:from-indigo-500/20 hover:via-purple-500/20 hover:to-blue-500/20',
+                borderGlow: 'border-indigo-400/40 hover:border-indigo-500 shadow-xl hover:shadow-indigo-500/20',
+                iconBg: 'bg-indigo-600 text-white shadow-indigo-600/30',
+                badgeStyle: 'bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border-indigo-500/30',
+                btnLabel: 'دخول لمتابعة الاستعلامات',
+                btnClass: 'bg-indigo-600 hover:bg-indigo-500 shadow-indigo-600/30'
+            });
+        }
+
+        return cards;
+    }
 
     const hasSouthern = perms.southern_positions === 'view' || perms.southern_positions === 'edit' ||
                         perms.southern_admin === 'view' || perms.southern_admin === 'edit' ||
@@ -963,7 +1062,8 @@ export function canExternalUserAccessPath(user: any, pathname: string, currentTa
             if (reqTab === currentTab) return true;
 
             // في شعب المواقف، السماح بتبويبات المواقف الفرعية إن وجدت
-            if (reqTab === 'positions' && (!currentTab || currentTab === 'positions' || currentTab === 'admin' || currentTab === 'products' || currentTab === 'factories' || currentTab === 'stations')) {
+            if ((reqTab === 'positions' || ['admin', 'products', 'factories', 'stations'].includes(reqTab)) && 
+                (!currentTab || currentTab === 'positions' || ['admin', 'products', 'factories', 'stations'].includes(currentTab))) {
                 return true;
             }
         }

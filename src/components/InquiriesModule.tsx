@@ -130,6 +130,53 @@ function InquiriesTracker({
     const [selectedEntityFilter, setSelectedEntityFilter] = useState('all');
     const uniqueDestinations = Array.from(new Set(inquiries.map(item => item.destination))).filter(Boolean);
 
+    const [usersMap, setUsersMap] = useState<Record<string, any>>({});
+    useEffect(() => {
+        const unsub = onSnapshot(collection(db, 'users_login'), (snap) => {
+            const map: Record<string, any> = {};
+            snap.docs.forEach(d => {
+                const data = d.data();
+                map[d.id] = data;
+                if (data.name) map[data.name.trim()] = data;
+                if (data.username) map[data.username.trim().toLowerCase()] = data;
+            });
+            setUsersMap(map);
+        });
+        return () => unsub();
+    }, []);
+
+    const cleanWorkplace = (wp?: string) => {
+        if (!wp) return '';
+        let w = String(wp).trim();
+        if (w.includes('،')) w = w.split('،')[0].trim();
+        else if (w.includes(',')) w = w.split(',')[0].trim();
+        else if (w.includes(' - ') && !w.startsWith('فرع')) w = w.split(' - ')[0].trim();
+        return w;
+    };
+
+    const resolveEntrantWithWorkplace = (m: any) => {
+        const rawName = resolveUserName(m?.createdBy || m?.createdByUid || '');
+        if (!rawName) return '-';
+
+        let wp = m?.createdByWorkplace || '';
+        if (!wp && usersMap) {
+            const u = (m?.createdByUid && usersMap[m.createdByUid]) || usersMap[m?.createdBy] || usersMap[rawName];
+            if (u) {
+                wp = u.workplace || u.department || u.assignedBranch || '';
+            }
+        }
+        if (!wp && m?.createdByEntity) {
+            wp = m.createdByEntity;
+        }
+
+        wp = cleanWorkplace(wp);
+
+        if (wp && !rawName.includes(wp)) {
+            return `${rawName} (${wp})`;
+        }
+        return rawName;
+    };
+
     const openNotes = async (m: any) => {
         setViewNotes(m);
         if (m.hasUnreadNotes) {
@@ -490,7 +537,7 @@ function InquiriesTracker({
                             </td>
                             <td className="block lg:table-cell p-3 lg:p-4 border-b border-slate-100 dark:border-slate-800 lg:border-none">
                                 <span className="lg:hidden font-black text-indigo-500 block mb-1">المدخل:</span>
-                                {m.createdBy ? <div className="text-xs text-indigo-600 dark:text-indigo-400 flex items-center lg:justify-start justify-end gap-1"><User className="w-3 h-3"/> {resolveUserName(m.createdBy)}</div> : '-'}
+                                {m.createdBy ? <div className="text-xs text-indigo-600 dark:text-indigo-400 flex items-center lg:justify-start justify-end gap-1 font-bold"><User className="w-3 h-3 shrink-0"/> {resolveEntrantWithWorkplace(m)}</div> : '-'}
                             </td>
                             <td className="block lg:table-cell p-3 lg:p-4 border-b border-slate-100 dark:border-slate-800 lg:border-none">
                                 <span className="lg:hidden font-black text-indigo-500 block mb-2">الإجراء:</span>
@@ -590,11 +637,13 @@ function InquiriesTracker({
                                         <img src="/logo.png" alt="OPDC Logo" className="w-20 h-20 mb-2" />
                                         <h2 className="text-lg font-bold text-emerald-800">شركة توزيع المنتجات النفطية</h2>
                                         <h3 className="text-lg font-bold text-emerald-800 mt-1">
-                                            {isExternal && (userEntities.length > 0 || userEntity) 
-                                                ? `${selectedEntityFilter !== 'all' ? selectedEntityFilter : (userEntities.length > 0 ? userEntities.join(' - ') : userEntity)} - مكتب الاستعلامات` 
+                                            {isExternal 
+                                                ? `${cleanWorkplace(profile?.workplace) || cleanWorkplace(profile?.department) || userEntity || 'مكتب الاستعلامات'}` 
                                                 : 'قسم التنسيق والمتابعة المركزي'}
                                         </h3>
-                                        <h3 className="text-xl font-bold mt-6">الى / السيد مدير القسم المحترم</h3>
+                                        <h3 className="text-xl font-bold mt-6">
+                                            {isExternal ? 'الى / السيد المحترم' : 'الى / السيد مدير القسم المحترم'}
+                                        </h3>
                                     </div>
                                     
                                     <div className="text-center flex flex-col items-center w-1/3">
@@ -602,7 +651,7 @@ function InquiriesTracker({
                                         <h2 className="text-md font-bold mt-1" dir="ltr">Republic of Iraq | Ministry of oil</h2>
                                         
                                         <h3 className="text-xl font-bold mt-12 underline">
-                                            م/ متابعة سجل الاستعلامات {isExternal && (userEntities.length > 0 || userEntity) ? `- ${selectedEntityFilter !== 'all' ? selectedEntityFilter : (userEntities.length > 0 ? userEntities.join(' - ') : userEntity)}` : ''} بتاريخ {reportDateString}
+                                            م/ متابعة سجل الاستعلامات {selectedEntityFilter !== 'all' ? `- ${selectedEntityFilter}` : ''} بتاريخ {reportDateString}
                                         </h3>
                                         {printChunks.length > 1 && (
                                             <p className="text-sm mt-2 font-bold">(صفحة {chunkIndex + 1} من {printChunks.length})</p>
@@ -645,7 +694,7 @@ function InquiriesTracker({
                                             <td className="p-3 border border-black">{m.destination}{m.detailedDestination ? ` - ${m.detailedDestination}` : ''}</td>
                                             <td className="p-3 border border-black">{m.purpose || '-'}</td>
                                             <td className="p-3 border border-black" dir="ltr">{formatBaghdadTime(m)}</td>
-                                            <td className="p-3 border border-black">{resolveUserName(m.createdBy)}</td>
+                                            <td className="p-3 border border-black font-bold">{resolveEntrantWithWorkplace(m)}</td>
                                             <td className="p-3 border border-black">
                                                 {m.actionTaken === 'نعم' ? (m.actionTakenBy === 'المراجع (عبر QR)' ? 'منجز (الجهة المعنية)' : 'منجز (المدخل)') : m.actionTaken === 'لا' ? 'غير منجز' : m.actionTaken}
                                                 {m.actionTaken === 'نعم' && m.actionTakenBy && m.actionTakenBy !== 'المراجع (عبر QR)' && ` (بواسطة: ${resolveUserName(m.actionTakenBy)})`}
@@ -1063,6 +1112,7 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
             notes,
             createdBy: displayFullName,
             createdByUid: user?.uid || '',
+            createdByWorkplace: profile?.workplace || profile?.department || (isExternal ? (userEntities[0] || userEntity) : 'قسم التنسيق والمتابعة المركزي'),
             createdByEntity: destination || userEntity || '',
             isExternalCreated: !!isExternal,
             hasUnreadNotes: false,

@@ -1,5 +1,5 @@
 "use client";
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { FileText, Droplet } from 'lucide-react';
 import SharedReportViewer from './SharedReportViewer';
 import { getReportsByCategory } from '@/lib/branchReports';
@@ -8,6 +8,22 @@ const REPORTS = getReportsByCategory('products' as any);
 
 export default function ProductsMovement({ dbUser, DEPARTMENTS, theme, permissionKey = 'southern_follow_up', collectionPrefix = 'south' }: any) {
   const [activeReport, setActiveReport] = useState<any>(null);
+  const autoLoadedRef = useRef(false);
+
+  useEffect(() => {
+    if (!autoLoadedRef.current && typeof window !== 'undefined') {
+      autoLoadedRef.current = true;
+      const urlReport = new URLSearchParams(window.location.search).get('report');
+      const targetKey = urlReport || (dbUser?.assignedReportKey && dbUser.assignedReportKey !== 'all' ? dbUser.assignedReportKey : null);
+      if (targetKey) {
+        const found = REPORTS.find((r: any) => r.key === targetKey);
+        if (found) {
+          setActiveReport(found);
+        }
+      }
+    }
+  }, [dbUser]);
+
   if (activeReport) return <SharedReportViewer config={activeReport} onBack={() => setActiveReport(null)} dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey={permissionKey} collectionPrefix={collectionPrefix} />;
   return (
     <div className="animate-in fade-in zoom-in-95 duration-200">

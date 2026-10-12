@@ -60,9 +60,11 @@ export async function POST(req: NextRequest) {
         education: body.education || '',
         workTraining: body.workTraining || '',
         permissions: body.role === 'admin' ? null : (body.permissions || {}),
-        workplace: body.department || (Array.isArray(body.workplace) ? body.workplace[0] : body.workplace) || '',
+        workplace: body.workplace || body.department || (Array.isArray(body.workplace) ? body.workplace[0] : '') || '',
         allowedScope: body.role === 'admin' ? ['all'] : (Array.isArray(body.allowedScope) && body.allowedScope.length ? body.allowedScope : []),
-        isExternalEntity: (Array.isArray(body.externalEntities) && body.externalEntities.length > 0) || (body.isExternalEntity === true) || (!isCoordinationDepartment(body.department || body.workplace) && body.isExternalEntity === true),
+        assignedBranch: body.assignedBranch || '',
+        assignedReportKey: body.assignedReportKey || 'all',
+        isExternalEntity: (Array.isArray(body.externalEntities) && body.externalEntities.length > 0) || (body.isExternalEntity === true) || Boolean(body.assignedBranch) || (!isCoordinationDepartment(body.department || body.workplace) && body.isExternalEntity === true),
         externalEntity: (Array.isArray(body.externalEntities) && body.externalEntities.length > 0) 
           ? (body.externalEntity || body.externalEntities.join('، ')) 
           : (!isCoordinationDepartment(body.department || body.workplace) ? (body.externalEntity || '') : ''),
@@ -95,7 +97,7 @@ export async function POST(req: NextRequest) {
         await adminAuth.updateUser(uid, authUpdatePayload);
       }
 
-      const hasExplicitExt = (Array.isArray(body.externalEntities) && body.externalEntities.length > 0) || (body.isExternalEntity === true);
+      const hasExplicitExt = (Array.isArray(body.externalEntities) && body.externalEntities.length > 0) || (body.isExternalEntity === true) || Boolean(body.assignedBranch);
       const isCoord = !hasExplicitExt && isCoordinationDepartment(body.department || body.workplace);
 
       await adminDb.collection('users_login').doc(uid).set({
@@ -108,8 +110,10 @@ export async function POST(req: NextRequest) {
         education: body.education || '',
         workTraining: body.workTraining || '',
         permissions: body.role === 'admin' ? null : (body.permissions || {}),
-        workplace: body.department || (Array.isArray(body.workplace) ? body.workplace[0] : body.workplace) || '',
+        workplace: body.workplace || body.department || (Array.isArray(body.workplace) ? body.workplace[0] : '') || '',
         allowedScope: body.role === 'admin' ? ['all'] : (Array.isArray(body.allowedScope) && body.allowedScope.length ? body.allowedScope : []),
+        ...(body.assignedBranch !== undefined ? { assignedBranch: body.assignedBranch } : {}),
+        ...(body.assignedReportKey !== undefined ? { assignedReportKey: body.assignedReportKey } : {}),
         ...(body.isExternalEntity !== undefined ? { isExternalEntity: hasExplicitExt ? true : (isCoord ? false : (body.isExternalEntity === true)) } : {}),
         ...(body.externalEntity !== undefined ? { externalEntity: hasExplicitExt ? (body.externalEntity || (Array.isArray(body.externalEntities) ? body.externalEntities.join('، ') : '')) : (isCoord ? '' : (body.externalEntity || '')) } : {}),
         ...(body.externalEntities !== undefined ? { externalEntities: hasExplicitExt ? (Array.isArray(body.externalEntities) ? body.externalEntities : []) : (isCoord ? [] : (Array.isArray(body.externalEntities) ? body.externalEntities : [])) } : {}),

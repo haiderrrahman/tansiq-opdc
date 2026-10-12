@@ -8,7 +8,22 @@ import { DIVISION_LABELS, type BranchReportConfig, type ReportField } from '@/li
 import { cellToFieldValue, exportReportXlsx, readReportWorkbook, sanitizeXlsxFileName, parseExcelFileForFields } from '@/lib/xlsxReports';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { logActivity } from '@/lib/activityLog';
-import { isSupervisoryRole } from '@/lib/departments';
+import { isSupervisoryRole, isExternalInquiryUser } from '@/lib/departments';
+
+const normalizeBranchName = (b: any) => String(b || '')
+  .replace(/^فرع\s+/, '')
+  .replace(/[إأآا]/g, 'ا')
+  .replace(/ة/g, 'ه')
+  .replace(/ى/g, 'ي')
+  .trim()
+  .toLowerCase();
+
+const isMatchingBranch = (b1: any, b2: any) => {
+  const n1 = normalizeBranchName(b1);
+  const n2 = normalizeBranchName(b2);
+  if (!n1 || !n2) return false;
+  return n1 === n2 || n1.includes(n2) || n2.includes(n1);
+};
 
 type Toast = { message: string; type: 'success' | 'error' } | null;
 
@@ -167,10 +182,24 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   const normalizedPrefix = collectionPrefix === 'southern' ? 'south' : collectionPrefix === 'middle_euphrates' ? 'middle' : collectionPrefix;
   const divisionLabel = DIVISION_LABELS[normalizedPrefix] || DIVISION_LABELS[collectionPrefix] || `شعبة ${collectionPrefix}`;
   const officialReportTitle = `شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي / ${divisionLabel} / ${report.title} / ${periodLabel}`;
+  const userAssignedBranch = dbUser?.assignedBranch || (
+    isExternalInquiryUser(dbUser) && dbUser?.workplace && !dbUser?.workplace?.includes('شعبة') && !dbUser?.workplace?.includes('قسم')
+      ? dbUser?.workplace
+      : ''
+  );
+  const cleanUserBranch = userAssignedBranch ? String(userAssignedBranch).replace(/^فرع\s+/, '').trim() : '';
+  const isRestrictedBranch = Boolean(cleanUserBranch && !['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(dbUser?.role));
+
   const collectionName = `${normalizedPrefix}_${report.dbCollection}`;
   const isSupervisory = isSupervisoryRole(dbUser?.role);
-  const canEdit = dbUser?.role === 'admin' || isSupervisory || dbUser?.permissions?.[permissionKey] === 'edit' || dbUser?.permissions?.[`${normalizedPrefix}_follow_up`] === 'edit' || dbUser?.permissions?.[`${collectionPrefix}_follow_up`] === 'edit' || dbUser?.permissions?.['southern_positions'] === 'edit' || dbUser?.permissions?.['middle_euphrates_positions'] === 'edit' || dbUser?.permissions?.['central_positions'] === 'edit' || dbUser?.permissions?.['western_positions'] === 'edit';
-  const fields: ReportField[] = useMemo(() => (report.fields || []).map((field) => field.name === 'branch' ? { ...field, options: DEPARTMENTS || [] } : field), [report.fields, DEPARTMENTS]);
+  const canEdit = dbUser?.role === 'admin' || isSupervisory || Boolean(cleanUserBranch) || dbUser?.permissions?.[permissionKey] === 'edit' || dbUser?.permissions?.[`${normalizedPrefix}_follow_up`] === 'edit' || dbUser?.permissions?.[`${collectionPrefix}_follow_up`] === 'edit' || dbUser?.permissions?.['southern_positions'] === 'edit' || dbUser?.permissions?.['middle_euphrates_positions'] === 'edit' || dbUser?.permissions?.['central_positions'] === 'edit' || dbUser?.permissions?.['western_positions'] === 'edit';
+  const fields: ReportField[] = useMemo(() => (report.fields || []).map((field) => {
+    if (field.name === 'branch') {
+      const options = (isRestrictedBranch && cleanUserBranch) ? [cleanUserBranch] : (DEPARTMENTS || []);
+      return { ...field, options };
+    }
+    return field;
+  }), [report.fields, DEPARTMENTS, isRestrictedBranch, cleanUserBranch]);
 
   useEffect(() => {
     const q = query(collection(db, collectionName), orderBy('timestamp', 'asc'));
@@ -182,15 +211,21 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           const isValid = p && p !== 'undefined' && p !== 'null' && !p.includes('[object');
           if (!isValid) return false;
         }
-        if (isWeekly) {
-          return (row.weekId === makeWeekId(selectedMonth, selectedWeek) || (row.periodMonth === selectedMonth && Number(row.weekNumber) === Number(selectedWeek)));
+        const matchesPeriod = isWeekly
+          ? (row.weekId === makeWeekId(selectedMonth, selectedWeek) || (row.periodMonth === selectedMonth && Number(row.weekNumber) === Number(selectedWeek)))
+          : (row.month === selectedMonth || row.periodMonth === selectedMonth);
+
+        if (!matchesPeriod) return false;
+
+        if (isRestrictedBranch && cleanUserBranch) {
+          return isMatchingBranch(row.branch, cleanUserBranch);
         }
-        return row.month === selectedMonth || row.periodMonth === selectedMonth;
+        return true;
       });
       setRows(filtered);
     }, () => setRows([]));
     return () => unsub();
-  }, [collectionName, isWeekly, selectedMonth, selectedWeek, report.key]);
+  }, [collectionName, isWeekly, selectedMonth, selectedWeek, report.key, isRestrictedBranch, cleanUserBranch]);
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type });
@@ -200,6 +235,9 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   const emptyPayloadForPeriod = (customMonth?: string) => {
     const m = customMonth || selectedMonth;
     const payload: any = { timestamp: serverTimestamp(), updatedAt: serverTimestamp(), periodMonth: m, month: m };
+    if (isRestrictedBranch && cleanUserBranch) {
+      payload.branch = cleanUserBranch;
+    }
     if (isWeekly) {
       payload.weekNumber = Number(selectedWeek);
       payload.weekId = makeWeekId(m, selectedWeek);
@@ -220,6 +258,9 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       const value = formData.get(field.name) ?? '';
       payload[field.name] = field.type === 'number' ? toNumber(value) : String(value);
     });
+    if (isRestrictedBranch && cleanUserBranch) {
+      payload.branch = cleanUserBranch;
+    }
     try {
       if (editingItem?.id) {
         await updateDoc(doc(db, collectionName, editingItem.id), payload);
@@ -251,7 +292,13 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     });
   };
 
-  const handleSavePdf = () => openPdfPrintWindow({ title: officialReportTitle, meta: `${divisionLabel} — ${periodLabel}`, fields, rows });
+  const branchSuffix = (isRestrictedBranch && cleanUserBranch) ? ` - فرع ${cleanUserBranch}` : '';
+  const handleSavePdf = () => openPdfPrintWindow({ 
+    title: `${officialReportTitle}${branchSuffix}`, 
+    meta: `${divisionLabel}${branchSuffix} — ${periodLabel}`, 
+    fields, 
+    rows 
+  });
 
   const totals = useMemo(() => {
     const keys = report.totalFields || fields.filter((f) => f.total || f.type === 'number').map((f) => f.name);
@@ -280,17 +327,18 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   const exportXls = async (onlyTemplate = false) => {
     try {
       let exportRows: any[] = [];
+      const branchList = (isRestrictedBranch && cleanUserBranch)
+        ? [cleanUserBranch]
+        : ((DEPARTMENTS && DEPARTMENTS.length > 0) ? DEPARTMENTS : ['الفرع']);
+
       if (onlyTemplate) {
         if (report.key === 'weekly_quantities') {
           const prods = ['سوبر', 'محسن', 'عادي', 'نفط أبيض', 'زيت الغاز', 'الغاز السائل'];
-          const branchesList = (DEPARTMENTS && DEPARTMENTS.length > 0) ? DEPARTMENTS : ['الفرع'];
-          exportRows = branchesList.flatMap((dept: string) =>
+          exportRows = branchList.flatMap((dept: string) =>
             prods.map(prod => ({ branch: dept, product: prod }))
           );
         } else {
-          exportRows = (DEPARTMENTS && DEPARTMENTS.length > 0)
-            ? DEPARTMENTS.map((dept: string) => ({ branch: dept }))
-            : Array.from({ length: 5 }, () => ({}));
+          exportRows = branchList.map((dept: string) => ({ branch: dept }));
         }
       } else {
         exportRows = rows;
@@ -299,11 +347,11 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       const divName = divisionLabel;
       const periodStr = isWeekly ? `${makeWeekId(selectedMonth, selectedWeek)}` : selectedMonth;
       
-      const fullTitle = officialReportTitle;
-      const fullMeta = `${divName} | ${periodLabel}`;
+      const fullTitle = `${officialReportTitle}${branchSuffix}`;
+      const fullMeta = `${divName}${branchSuffix} | ${periodLabel}`;
 
       await exportReportXlsx({
-        fileName: `${onlyTemplate ? 'نموذج_إكسل_فارغ' : 'تصدير_موقف'}_${sanitizeXlsxFileName(report.title)}_${periodStr}`,
+        fileName: `${onlyTemplate ? 'نموذج_إكسل_فارغ' : 'تصدير_موقف'}_${sanitizeXlsxFileName(report.title)}${branchSuffix}_${periodStr}`,
         sheetName: sanitizeXlsxFileName(report.title),
         title: fullTitle,
         meta: fullMeta,
@@ -312,7 +360,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         totals: onlyTemplate ? [{ key: 'dummy', value: '' }] : totals,
         templateRows: 0,
       });
-      await logActivity(dbUser, 'تصدير إكسل', `تم ${onlyTemplate ? 'تنزيل نموذج إكسل فارغ' : 'تصدير الموقف'}: ${report.title}`);
+      await logActivity(dbUser, 'تصدير إكسل', `تم ${onlyTemplate ? 'تنزيل نموذج إكسل فارغ' : 'تصدير الموقف'}: ${report.title}${branchSuffix}`);
       showToast(onlyTemplate ? 'تم تنزيل نموذج Excel فارغ بنجاح' : 'تم حفظ وتصدير ملف Excel بنجاح');
     } catch (error) {
       console.error(error);
@@ -374,7 +422,13 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           if (rawB && !rawB.includes('المجموع') && rawB !== 'الفرع') {
             currentBranch = rawB;
           }
-          const branch = currentBranch || (DEPARTMENTS && DEPARTMENTS[0]) || 'البصرة';
+          let branch = currentBranch || (DEPARTMENTS && DEPARTMENTS[0]) || 'البصرة';
+          if (isRestrictedBranch && cleanUserBranch) {
+            if (rawB && !isMatchingBranch(rawB, cleanUserBranch)) {
+              continue;
+            }
+            branch = cleanUserBranch;
+          }
 
           const commName = nameIdx >= 0 ? String(r[nameIdx] ?? '').trim() : '';
           const commSubject = subjectIdx >= 0 ? String(r[subjectIdx] ?? '').trim() : '';
@@ -483,6 +537,14 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
             payload.branch = lastBranch;
           }
 
+          if (isRestrictedBranch && cleanUserBranch) {
+            const checkBranch = payload.branch || lastBranch;
+            if (checkBranch && !isMatchingBranch(checkBranch, cleanUserBranch)) {
+              continue; // تخطي أسطر الفروع الأخرى
+            }
+            payload.branch = cleanUserBranch;
+          }
+
           const p = String(payload.product || '').trim();
           const b = String(payload.branch || '').trim();
           const isValidProduct = !isWeekly || (p && p !== 'undefined' && p !== 'null' && !p.includes('[object') && !p.includes('مجموع'));
@@ -510,7 +572,16 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       const snap = await getDocs(q);
       
       const operations: { type: 'delete' | 'set', ref: any, data?: any }[] = [];
-      snap.docs.forEach(d => operations.push({ type: 'delete', ref: d.ref }));
+      snap.docs.forEach(d => {
+        const rowData = d.data();
+        if (isRestrictedBranch && cleanUserBranch) {
+          if (isMatchingBranch(rowData.branch, cleanUserBranch)) {
+            operations.push({ type: 'delete', ref: d.ref });
+          }
+        } else {
+          operations.push({ type: 'delete', ref: d.ref });
+        }
+      });
       allPayloads.forEach(payload => {
          operations.push({ type: 'set', ref: doc(collection(db, collectionName)), data: payload });
       });
@@ -556,8 +627,16 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         <div className="flex items-center gap-3">
           <button type="button" onClick={onBack} className="px-4 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-slate-700 text-slate-800 dark:text-white font-black flex items-center gap-2"><ArrowRight className="w-5 h-5"/>رجوع</button>
           <div>
-            <h3 className="text-lg lg:text-xl font-black text-slate-800 dark:text-white flex items-center gap-2 leading-8"><FileText className="w-5 h-5 text-cyan-400 shrink-0"/>{officialReportTitle}</h3>
-            <p className="text-xs font-bold text-cyan-300 mt-1">{divisionLabel} — {periodLabel}</p>
+            <h3 className="text-lg lg:text-xl font-black text-slate-800 dark:text-white flex items-center gap-2 leading-8 flex-wrap">
+              <FileText className="w-5 h-5 text-cyan-400 shrink-0"/>
+              {officialReportTitle}{branchSuffix}
+              {isRestrictedBranch && cleanUserBranch && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                  فرع {cleanUserBranch} حصراً
+                </span>
+              )}
+            </h3>
+            <p className="text-xs font-bold text-cyan-300 mt-1">{divisionLabel}{branchSuffix} — {periodLabel}</p>
             {report.subtitle && <p className="text-xs text-slate-400 mt-1 max-w-3xl">{report.subtitle}</p>}
           </div>
         </div>
@@ -581,7 +660,10 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       {!!totals.length && <div className="grid grid-cols-2 md:grid-cols-4 gap-3 no-print">{totals.slice(0,8).map((t) => <div key={t.key} className="rounded-2xl bg-white/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 p-4"><p className="text-xs font-bold text-slate-500 dark:text-slate-400">{t.label}</p><p className="text-2xl font-black text-cyan-300 mt-1">{t.value.toLocaleString()}</p></div>)}</div>}
 
       <div className="bg-white/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-[2rem] overflow-hidden shadow-xl">
-        <div className="p-5 text-center border-b border-slate-200 dark:border-slate-700"><h2 className="text-2xl font-black text-slate-800 dark:text-white leading-10">{officialReportTitle}</h2><p className="font-bold text-cyan-700 dark:text-cyan-300 mt-2">{divisionLabel} — {periodLabel}</p></div>
+        <div className="p-5 text-center border-b border-slate-200 dark:border-slate-700">
+          <h2 className="text-2xl font-black text-slate-800 dark:text-white leading-10">{officialReportTitle}{branchSuffix}</h2>
+          <p className="font-bold text-cyan-700 dark:text-cyan-300 mt-2">{divisionLabel}{branchSuffix} — {periodLabel}</p>
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1100px] text-center text-sm">
             <thead><tr className="bg-slate-50 dark:bg-slate-800 text-cyan-700 dark:text-cyan-300"><th className="border border-slate-200 dark:border-slate-700 p-3">ت</th>{fields.map((f) => <th key={f.name} className="border border-slate-200 dark:border-slate-700 p-3">{f.label}</th>)}{canEdit && <th className="border border-slate-200 dark:border-slate-700 p-3 no-print">إجراءات</th>}</tr></thead>
@@ -810,7 +892,22 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           <form key={editingItem ? JSON.stringify(editingItem) : 'empty'} onSubmit={handleSubmit} className="grid grid-cols-2 md:grid-cols-2 gap-4">
             {fields.map((field) => <div key={field.name} className={field.type === 'textarea' ? 'md:col-span-2' : ''}>
               <label className="block text-xs font-black text-slate-300 mb-2">{field.label}</label>
-              {field.type === 'select' ? <select name={field.name} defaultValue={editingItem?.[field.name] ?? ''} required={field.required} className={inputClass}><option value="">اختر</option>{(field.options || []).map((opt) => <option key={opt} value={opt}>{opt}</option>)}</select> : field.type === 'textarea' ? <textarea name={field.name} defaultValue={editingItem?.[field.name] ?? ''} rows={3} className={inputClass} /> : <input name={field.name} type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text'} step="any" defaultValue={editingItem?.[field.name] ?? ''} required={field.required} className={inputClass} />}
+              {field.type === 'select' ? (
+                <select 
+                  name={field.name} 
+                  defaultValue={(field.name === 'branch' && isRestrictedBranch && cleanUserBranch) ? cleanUserBranch : (editingItem?.[field.name] ?? '')} 
+                  required={field.required} 
+                  disabled={field.name === 'branch' && isRestrictedBranch}
+                  className={inputClass}
+                >
+                  <option value="">اختر</option>
+                  {(field.options || []).map((opt) => <option key={opt} value={opt}>{opt}</option>)}
+                </select>
+              ) : field.type === 'textarea' ? (
+                <textarea name={field.name} defaultValue={editingItem?.[field.name] ?? ''} rows={3} className={inputClass} />
+              ) : (
+                <input name={field.name} type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text'} step="any" defaultValue={editingItem?.[field.name] ?? ''} required={field.required} className={inputClass} />
+              )}
             </div>)}
             <div className="md:col-span-2 flex justify-end gap-3 pt-3"><button type="button" onClick={() => { setShowForm(false); setEditingItem(null); }} className="px-6 py-3 rounded-xl bg-slate-700 text-white font-black">إلغاء</button><button type="submit" className="px-8 py-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-black">حفظ</button></div>
           </form>
