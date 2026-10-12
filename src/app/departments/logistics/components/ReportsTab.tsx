@@ -5,6 +5,20 @@ import { FileText, Plus, Trash2, Edit, X, Printer, Paperclip, Download, Upload, 
 import { AnimatePresence } from 'motion/react';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { exportReportXlsx, exportBlankExcelTemplate, parseExcelFileForFields, type XlsxField } from '@/lib/xlsxReports';
+import { isCoordinationDepartment, getUserExternalEntity } from '@/lib/departments';
+
+const ALL_COMPANY_ENTITIES = [
+  // الفروع التوزيعية
+  'فرع البصرة', 'فرع نينوى', 'فرع كركوك', 'فرع ميسان', 'فرع ذي قار', 'فرع واسط', 'فرع بابل', 'فرع كربلاء المقدسة', 'فرع النجف الأشرف', 'فرع الديوانية', 'فرع المثنى', 'فرع الأنبار', 'فرع صلاح الدين', 'فرع ديالى', 'هيأة توزيع بغداد', 'فرع الرصافة', 'فرع الكرخ',
+  // الهيآت بمقر الشركة
+  'هيأة المواد والمستودعات', 'هيأة التجهيز والنقل', 'هيأة الدراسات والتخطيط والمتابعة', 'هيأة الشؤون المالية', 'هيأة الشؤون القانونية', 'هيأة إدارة وتنمية الموارد البشرية', 'هيأة التفتيش', 'الهيأة الهندسية', 'هيأة تقنية المعلومات والحاسبة', 'هيأة المشاريع',
+  // الأقسام المركزية بمقر الشركة
+  'قسم العلاقات والإعلام المركزي', 'قسم البيئة المركزي', 'قسم الخدمات المركزية', 'قسم البحوث المركزي', 'قسم المطابقة المركزي', 'قسم الفحص الهندسي المركزي', 'قسم التدقيق والرقابة الداخلية', 'قسم السلامة والإطفاء المركزي', 'قسم العمليات وتنسيق التجهيز', 'قسم شؤون المواطنين',
+  // مقر الشركة والإدارة العليا
+  'مقر الشركة', 'مكتب السيد المدير العام', 'مكتب السيد معاون المدير العام الأول', 'مكتب السيد معاون المدير العام الثاني', 'أمانة سر مجلس الإدارة',
+  // مكاتب وزارة النفط
+  'وزارة النفط - مكتب السيد الوزير', 'وزارة النفط - مكتب السيد وكيل الوزارة لشؤون التوزيع', 'وزارة النفط - الدائرة الفنية', 'وزارة النفط - الدائرة الإدارية والمالية', 'وزارة النفط - الدائرة القانونية', 'وزارة النفط - دائرة الدراسات والتخطيط والمتابعة'
+];
 
 const REPORTS_FIELDS: XlsxField[] = [
   { name: 'department', label: 'الجهة / القسم', aliases: ['القسم', 'الجهة', 'الدائرة'] },
@@ -32,9 +46,14 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
   const [repSubjInput, setRepSubjInput] = useState('');
 
   const isAdmin = dbUser?.role === 'admin';
-  const canEdit = isAdmin || dbUser?.permissions?.[type] === 'edit';
+  const canEdit = isAdmin || dbUser?.permissions?.[type] === 'edit' || dbUser?.reportAccessLevel === 'edit' || (dbUser?.permissions?.logistics_follow_up === 'edit');
   const isAllScopes = isAdmin || safeArray(dbUser?.allowedScope).includes('all');
   const userScopes = safeArray(dbUser?.allowedScope);
+
+  const userWorkplace = (dbUser?.workplace || dbUser?.department || '').trim();
+  const isExternal = Boolean(dbUser?.isExternalEntity) || (dbUser?.assignedReportKey && dbUser?.assignedReportKey !== 'none') || (!isCoordinationDepartment(userWorkplace) && userWorkplace !== '');
+  const scopedEntity = isExternal ? (getUserExternalEntity(dbUser) || userWorkplace) : '';
+  const combinedDepts = useMemo(() => Array.from(new Set([...(DEPARTMENTS || []), ...ALL_COMPANY_ENTITIES])), [DEPARTMENTS]);
 
   useEffect(() => {
     const unsub = onSnapshot(query(collection(db, 'official_reports'), orderBy('timestamp', 'desc')), (s) => setOfficialReports(s.docs.map(d => ({ id: d.id, ...d.data() }))));
@@ -118,7 +137,21 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
     w.document.close();
   };
 
-  const filteredReports = useMemo(() => safeArray(officialReports).filter(r => r.type === type && r.month === reportMonthFilter && (safeStringIncludes(r.subject, searchQuery) || safeStringIncludes(r.bookNumberDate, searchQuery))), [officialReports, searchQuery, type, reportMonthFilter]);
+  const filteredReports = useMemo(() => {
+    return safeArray(officialReports).filter(r => {
+      if (r.type !== type || r.month !== reportMonthFilter) return false;
+      if (isExternal && scopedEntity && !isAdmin && !isAllScopes) {
+        const rDept = String(r.department || '').trim();
+        const sDept = String(scopedEntity).trim();
+        const cleanR = rDept.replace(/^شركة توزيع المنتجات النفطية - /, '').replace(/^فرع /, '');
+        const cleanS = sDept.replace(/^شركة توزيع المنتجات النفطية - /, '').replace(/^فرع /, '');
+        const match = rDept === sDept || cleanR === cleanS || rDept.includes(cleanS) || sDept.includes(cleanR);
+        if (!match) return false;
+      }
+      return safeStringIncludes(r.subject, searchQuery) || safeStringIncludes(r.bookNumberDate, searchQuery) || safeStringIncludes(r.department, searchQuery);
+    });
+  }, [officialReports, searchQuery, type, reportMonthFilter, isExternal, scopedEntity, isAdmin, isAllScopes]);
+
   const uniqueSubjects = Array.from(new Set(safeArray(officialReports).map(r => r.subject))).filter(Boolean);
   const uniqueSources = Array.from(new Set(safeArray(officialReports).map(r => r.source))).filter(Boolean);
 
@@ -129,11 +162,12 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
 
   const handleDownloadBlankTemplate = async () => {
     try {
+      const templateDepts = (isExternal && scopedEntity) ? [{ department: scopedEntity }] : combinedDepts.slice(0, 5).map((d: any) => ({ department: d }));
       await exportBlankExcelTemplate({
         fileName: `نموذج_إكسل_فارغ_تقارير_${type === 'minister' ? 'الوزير' : 'الوكيل'}_${reportMonthFilter}`,
         title: `شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي / تقارير ${titleText} - شهر ${reportMonthFilter}`,
         fields: REPORTS_FIELDS,
-        defaultRows: (DEPARTMENTS || []).slice(0, 5).map((d: any) => ({ department: d })),
+        defaultRows: templateDepts,
       });
     } catch (e) {
       console.error(e);
@@ -146,9 +180,10 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
       const items = await parseExcelFileForFields(file, REPORTS_FIELDS);
       if (!items.length) return globalShowAlert('لم يتم العثور على سجلات مطابقة في الملف', 'error');
       for (const item of items) {
+        const itemDept = (isExternal && scopedEntity && !isAdmin) ? scopedEntity : (item.department || scopedEntity || '');
         await addDoc(collection(db, 'official_reports'), {
           type,
-          department: item.department || '',
+          department: itemDept,
           bookNumberDate: item.bookNumberDate || '',
           subject: item.subject || '',
           source: item.source || '',
@@ -274,7 +309,23 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
                setShowReportForm(false);
             }}>
                <div className="grid grid-cols-2 md:grid-cols-2 gap-4">
-                  <div className="md:col-span-2"><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">القسم / الجهة</label><select name="department" required defaultValue={editingItem?.department||""} className={`w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-${colorTheme}-500`}><option value="" disabled>-- اختر --</option>{DEPARTMENTS.map((d: string, i: number) => <option key={i} value={d}>{d}</option>)}</select></div>
+                  <div className="md:col-span-2">
+                    <label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">القسم / الجهة</label>
+                    {isExternal && scopedEntity && !isAdmin ? (
+                      <input 
+                        type="text" 
+                        name="department" 
+                        readOnly 
+                        value={editingItem?.department || scopedEntity} 
+                        className="w-full h-12 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-black outline-none cursor-not-allowed opacity-90 shadow-inner" 
+                      />
+                    ) : (
+                      <select name="department" required defaultValue={editingItem?.department||""} className={`w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-${colorTheme}-500`}>
+                        <option value="" disabled>-- اختر القسم أو الجهة --</option>
+                        {combinedDepts.map((d: string, i: number) => <option key={i} value={d}>{d}</option>)}
+                      </select>
+                    )}
+                  </div>
                   <div><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">رقم وتاريخ الكتاب</label><input type="text" name="bookNumberDate" required defaultValue={editingItem?.bookNumberDate||''} className={`w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-${colorTheme}-500`} /></div>
                   <div><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">الموضوع</label><input type="text" name="subject" list={repSubjInput.length > 0 ? `subj-${type}` : undefined} autoComplete="off" value={repSubjInput} onChange={(e)=>setRepSubjInput(e.target.value)} required className={`w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-${colorTheme}-500`} /></div>
                   <div><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">الجهة الوارد منها</label><input type="text" name="source" list={repSourceInput.length > 0 ? `src-${type}` : undefined} autoComplete="off" value={repSourceInput} onChange={(e)=>setRepSourceInput(e.target.value)} required className={`w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-${colorTheme}-500`} /></div>

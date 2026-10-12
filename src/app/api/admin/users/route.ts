@@ -63,7 +63,8 @@ export async function POST(req: NextRequest) {
         workplace: body.workplace || body.department || (Array.isArray(body.workplace) ? body.workplace[0] : '') || '',
         allowedScope: body.role === 'admin' ? ['all'] : (Array.isArray(body.allowedScope) && body.allowedScope.length ? body.allowedScope : []),
         assignedBranch: body.assignedBranch || '',
-        assignedReportKey: body.assignedReportKey || 'all',
+        assignedReportKey: body.assignedReportKey || 'none',
+        reportAccessLevel: body.reportAccessLevel || 'edit',
         isExternalEntity: (Array.isArray(body.externalEntities) && body.externalEntities.length > 0) || (body.isExternalEntity === true) || Boolean(body.assignedBranch) || (!isCoordinationDepartment(body.department || body.workplace) && body.isExternalEntity === true),
         externalEntity: (Array.isArray(body.externalEntities) && body.externalEntities.length > 0) 
           ? (body.externalEntity || body.externalEntities.join('، ')) 
@@ -114,6 +115,7 @@ export async function POST(req: NextRequest) {
         allowedScope: body.role === 'admin' ? ['all'] : (Array.isArray(body.allowedScope) && body.allowedScope.length ? body.allowedScope : []),
         ...(body.assignedBranch !== undefined ? { assignedBranch: body.assignedBranch } : {}),
         ...(body.assignedReportKey !== undefined ? { assignedReportKey: body.assignedReportKey } : {}),
+        ...(body.reportAccessLevel !== undefined ? { reportAccessLevel: body.reportAccessLevel } : {}),
         ...(body.isExternalEntity !== undefined ? { isExternalEntity: hasExplicitExt ? true : (isCoord ? false : (body.isExternalEntity === true)) } : {}),
         ...(body.externalEntity !== undefined ? { externalEntity: hasExplicitExt ? (body.externalEntity || (Array.isArray(body.externalEntities) ? body.externalEntities.join('، ') : '')) : (isCoord ? '' : (body.externalEntity || '')) } : {}),
         ...(body.externalEntities !== undefined ? { externalEntities: hasExplicitExt ? (Array.isArray(body.externalEntities) ? body.externalEntities : []) : (isCoord ? [] : (Array.isArray(body.externalEntities) ? body.externalEntities : [])) } : {}),

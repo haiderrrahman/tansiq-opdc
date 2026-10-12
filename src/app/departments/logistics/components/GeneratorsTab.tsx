@@ -5,6 +5,7 @@ import { Zap, Plus, Trash2, Edit, Printer, X, Download, Upload, FileDown } from 
 import { AnimatePresence } from 'motion/react';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { exportReportXlsx, exportBlankExcelTemplate, parseExcelFileForFields, type XlsxField } from '@/lib/xlsxReports';
+import { PROVINCIAL_BRANCHES, extractBranchFromWorkplace, isCoordinationDepartment } from '@/lib/departments';
 
 const GENERATORS_FIELDS: XlsxField[] = [
   { name: 'province', label: 'الفروع / المحافظة', aliases: ['الفرع', 'المحافظة', 'الفروع'] },
@@ -20,10 +21,7 @@ const GENERATORS_FIELDS: XlsxField[] = [
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 const getThisMonthSafe = () => { try { return new Date().toISOString().slice(0, 7); } catch(e) { return '2026-01'; } };
 
-const DEPARTMENTS = [
-  'قسم التنسيق والمتابعة المركزي - شعبة الادارة والحاسبة', 'قسم التنسيق والمتابعة المركزي - شعبة المتابعة اللوجستية', 'قسم التنسيق والمتابعة المركزي - شعبة المتابعة المركزية', 'قسم التنسيق والمتابعة المركزي - شعبة متابعة النقل الاهلي', 'قسم التنسيق والمتابعة المركزي - شعبة متابعة الغربية وفرعي كركوك وديالى', 'قسم التنسيق والمتابعة المركزي - شعبة متابعة الجنوبية', 'قسم التنسيق والمتابعة المركزي - شعبة متابعة الفرات الاوسط', 'قسم التنسيق والمتابعة المركزي - شعبة متابعة الحوضيات', 'قسم التنسيق والمتابعة المركزي - وحدة تقييم الاداء',
-  'الهيأة المالية', 'هيأة التفتيش', 'الهيأة الهندسية', 'هيأة إدارة وتنمية الموارد البشرية', 'هيأة التجهيز', 'الهيأة الشؤون القانونية', 'هيأة النقل', 'هيأة المواد', 'هيأة الدراسات والتخطيط والمتابعة', 'قسم القياس والمعايرة المركزي', 'قسم التنسيق والمتابعة المركزي', 'قسم السلامة والاطفاء المركزي', 'قسم البيئة المركزي', 'قسم البحوث المركزى', 'قسم الفحص الهندسي المركزي', 'قسم العلاقات والاعلام المركزي', 'هيأة توزيع بغداد', 'فرع كركوك', 'فرع النجف الاشرف', 'فرع واسط', 'فرع ديالى', 'فرع كربلاء المقدسة', 'فرع الديوانية', 'فرع نينوى', 'فرع المثنى', 'فرع صلاح الدين', 'فرع ميسان', 'فرع ذي قار', 'فرع بابل', 'فرع البصرة'
-];
+const BRANCH_DEPARTMENTS = PROVINCIAL_BRANCHES.map(b => `فرع ${b}`);
 
 export default function GeneratorsTab({ dbUser }: any) {
   const [generatorReports, setGeneratorReports] = useState<any[]>([]);
@@ -31,9 +29,15 @@ export default function GeneratorsTab({ dbUser }: any) {
   const [showGenForm, setShowGenForm] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
 
-  const canEditGens = dbUser?.role === 'admin' || dbUser?.permissions?.generators === 'edit';
-  const isAllScopes = dbUser?.role === 'admin' || safeArray(dbUser?.allowedScope).includes('all');
+  const isAdmin = dbUser?.role === 'admin';
+  const isAllScopes = isAdmin || safeArray(dbUser?.allowedScope).includes('all');
   const userScopes = safeArray(dbUser?.allowedScope);
+
+  const userWorkplace = (dbUser?.workplace || dbUser?.department || '').trim();
+  const userBranch = extractBranchFromWorkplace(userWorkplace);
+  const isExternal = Boolean(dbUser?.isExternalEntity) || (dbUser?.assignedReportKey && dbUser?.assignedReportKey !== 'none') || (!isCoordinationDepartment(userWorkplace) && userWorkplace !== '');
+
+  const canEditGens = isAdmin || dbUser?.permissions?.generators === 'edit' || dbUser?.reportAccessLevel === 'edit' || (dbUser?.permissions?.logistics_follow_up === 'edit');
 
   useEffect(() => {
     const unsub = onSnapshot(collection(db, 'generator_reports'), (s) => setGeneratorReports(s.docs.map(d => ({ id: d.id, ...d.data() }))));
@@ -144,17 +148,27 @@ export default function GeneratorsTab({ dbUser }: any) {
     w.document.close();
   };
 
-  const currentMonthGens = useMemo(() => safeArray(generatorReports).filter(g => g.month === genMonthFilter), [generatorReports, genMonthFilter]);
+  const currentMonthGens = useMemo(() => {
+    return safeArray(generatorReports).filter(g => {
+      if (g.month !== genMonthFilter) return false;
+      if (isExternal && userBranch && !isAdmin && !isAllScopes) {
+        const prov = String(g.province || '').trim();
+        if (!prov.includes(userBranch) && !userBranch.includes(prov)) return false;
+      }
+      return true;
+    });
+  }, [generatorReports, genMonthFilter, isExternal, userBranch, isAdmin, isAllScopes]);
 
   const generatorsFileRef = useRef<HTMLInputElement>(null);
 
   const handleDownloadBlankTemplate = async () => {
     try {
+      const templateBranches = (isExternal && userBranch) ? [{ province: userBranch }] : PROVINCIAL_BRANCHES.map(b => ({ province: b }));
       await exportBlankExcelTemplate({
         fileName: `نموذج_إكسل_فارغ_المولدات_السكنية_${genMonthFilter}`,
         title: `شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي / الموقف الشهري للمولدات السكنية - شهر ${genMonthFilter}`,
         fields: GENERATORS_FIELDS,
-        defaultRows: DEPARTMENTS.filter(d => d.startsWith('فرع')).map(d => ({ province: d.replace('فرع ', '') })),
+        defaultRows: templateBranches,
       });
     } catch (e) {
       console.error(e);
@@ -320,7 +334,23 @@ export default function GeneratorsTab({ dbUser }: any) {
             }}>
                <div className="grid grid-cols-2 sm:grid-cols-2 gap-4">
                   <div className="sm:col-span-2 bg-white/50 dark:bg-[#0a0f1c]/50 p-4 rounded-xl border border-emerald-500/30 text-emerald-400 font-bold text-center">إدخال إحصائية المولدات لشهر: <span className="text-slate-800 dark:text-white">{genMonthFilter}</span></div>
-                  <div className="sm:col-span-2"><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">مقر العمل / الفرع</label><select name="province" required defaultValue={editingItem?.province||""} className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-emerald-500"><option value="" disabled>-- اختر --</option>{DEPARTMENTS.map((d, i) => <option key={i} value={d} disabled={!isAllScopes && !userScopes.includes(d)}>{d}</option>)}</select></div>
+                  <div className="sm:col-span-2">
+                    <label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">الفرع التوزيعي</label>
+                    {isExternal && userBranch && !isAdmin ? (
+                      <input 
+                        type="text" 
+                        name="province" 
+                        readOnly 
+                        value={editingItem?.province || userBranch} 
+                        className="w-full h-12 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-black outline-none cursor-not-allowed opacity-90 shadow-inner" 
+                      />
+                    ) : (
+                      <select name="province" required defaultValue={editingItem?.province||""} className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-emerald-500">
+                        <option value="" disabled>-- اختر الفرع التوزيعي --</option>
+                        {BRANCH_DEPARTMENTS.map((d, i) => <option key={i} value={d.replace('فرع ', '')}>{d}</option>)}
+                      </select>
+                    )}
+                  </div>
                   <div><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">المولدات المسجلة</label><input type="number" name="registeredCount" required defaultValue={editingItem?.registeredCount||''} className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-emerald-500" /></div>
                   <div><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">المولدات المجهزة</label><input type="number" name="suppliedCount" required defaultValue={editingItem?.suppliedCount||''} className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-emerald-500" /></div>
                   <div><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">القدرة الكلية KV</label><input type="number" name="totalCapacityKV" required defaultValue={editingItem?.totalCapacityKV||''} className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-emerald-500" /></div>

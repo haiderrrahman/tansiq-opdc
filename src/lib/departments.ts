@@ -636,11 +636,22 @@ export function getUserExternalEntities(user: any): string[] {
     return entities;
 }
 
+export function extractBranchFromWorkplace(workplace?: string): string {
+    if (!workplace) return '';
+    const clean = String(workplace).trim();
+    for (const b of PROVINCIAL_BRANCHES) {
+        if (clean.includes(b)) return b;
+    }
+    return '';
+}
+
 /**
- * استخراج اسم الجهة الخارجية (أو الجهات مجمعة) التي يتبع لها موظف الاستعلامات
+ * استخراج اسم الجهة الخارجية (أو الجهات مجمعة) التي يتبع لها موظف الاستعلامات أو الجهة الخارجية
  */
 export function getUserExternalEntity(user: any): string {
     if (user?.assignedBranch) return user.assignedBranch;
+    const branch = extractBranchFromWorkplace(user?.workplace || user?.department);
+    if (branch) return `فرع ${branch}`;
     if (user?.workplace && !isCoordinationDepartment(user.workplace)) {
         let wp = String(user.workplace).trim();
         if (wp.includes('،')) wp = wp.split('،')[0].trim();
@@ -746,52 +757,14 @@ export function getExternalUserCards(user: any): ExternalPortalCard[] {
     const perms = user.permissions || {};
     const cards: ExternalPortalCard[] = [];
 
-    const hasInquiries = perms.admin_inquiries === 'view' || perms.admin_inquiries === 'edit' || 
-                         perms.central_inquiries === 'view' || perms.central_inquiries === 'edit';
+    const reportKey = user.assignedReportKey;
+    const cleanBranch = (user.assignedBranch || extractBranchFromWorkplace(user.workplace || user.department) || '').replace(/^فرع\s+/, '').trim();
+    const divInfo = getDivisionForBranch(cleanBranch);
 
-    // أولوية 1: إذا كان للمستخدم فرع مخصص (مثل موظف فرع واسط أو فرع البصرة...)
-    if (user.assignedBranch) {
-        const cleanBranch = user.assignedBranch.replace(/^فرع\s+/, '').trim();
-        const divInfo = getDivisionForBranch(cleanBranch);
-        const reportKey = user.assignedReportKey;
-
-        if (reportKey && reportKey !== 'all' && reportKey !== 'inquiries') {
-            const repConfig = BRANCH_REPORTS.find(r => r.key === reportKey);
-            const repTitle = repConfig?.title || 'الموقف المخصص';
-            const cat = repConfig?.category || 'admin';
-            cards.push({
-                id: `branch_report_${reportKey}`,
-                title: `${repTitle} - فرع ${cleanBranch}`,
-                category: divInfo.label,
-                desc: `إدخال وتحديث وتدقيق ${repTitle} لفرع ${cleanBranch} وتصدير ملفات Excel وPDF.`,
-                href: `${divInfo.route}?tab=${cat}&report=${reportKey}`,
-                iconType: divInfo.divisionKey === 'south' ? 'southern' : divInfo.divisionKey === 'middle' ? 'middle' : divInfo.divisionKey === 'western' ? 'western' : 'central',
-                gradient: 'from-emerald-500/10 via-teal-500/10 to-cyan-500/10 hover:from-emerald-500/20 hover:via-teal-500/20 hover:to-cyan-500/20',
-                borderGlow: 'border-emerald-400/40 hover:border-emerald-500 shadow-xl hover:shadow-emerald-500/20',
-                iconBg: 'bg-emerald-600 text-white shadow-emerald-600/30',
-                badgeStyle: 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
-                btnLabel: `دخول لـ ${repTitle} (${cleanBranch})`,
-                btnClass: 'bg-emerald-600 hover:bg-emerald-500 shadow-emerald-600/30'
-            });
-        } else if (reportKey === 'all' || !reportKey) {
-            cards.push({
-                id: `branch_all_${cleanBranch}`,
-                title: `مواقف وسجلات فرع ${cleanBranch}`,
-                category: divInfo.label,
-                desc: `متابعة واستعراض وتحديث كافة المواقف والسجلات المعتمدة لفرع ${cleanBranch}.`,
-                href: `${divInfo.route}?tab=positions`,
-                iconType: divInfo.divisionKey === 'south' ? 'southern' : divInfo.divisionKey === 'middle' ? 'middle' : divInfo.divisionKey === 'western' ? 'western' : 'central',
-                gradient: 'from-teal-500/10 via-cyan-500/10 to-blue-500/10 hover:from-teal-500/20 hover:via-cyan-500/20 hover:to-blue-500/20',
-                borderGlow: 'border-teal-400/40 hover:border-teal-500 shadow-xl hover:shadow-teal-500/20',
-                iconBg: 'bg-teal-600 text-white shadow-teal-600/30',
-                badgeStyle: 'bg-teal-500/20 text-teal-700 dark:text-teal-300 border-teal-500/30',
-                btnLabel: `دخول لمواقف فرع ${cleanBranch}`,
-                btnClass: 'bg-teal-600 hover:bg-teal-500 shadow-teal-600/30'
-            });
-        }
-
-        if (hasInquiries || (Array.isArray(user.externalEntities) && user.externalEntities.length > 0) || reportKey === 'inquiries') {
-            cards.push({
+    // 1. أولوية عليا: إذا كانت الصفحة أو الموقف محدداً بصراحة (عزل تام وتخصيص دقيق للموقف المطلوب)
+    if (reportKey && reportKey !== 'none') {
+        if (reportKey === 'inquiries') {
+            return [{
                 id: 'inquiries',
                 title: 'متابعة الاستعلامات',
                 category: 'الاستعلامات والتنسيق',
@@ -804,11 +777,143 @@ export function getExternalUserCards(user: any): ExternalPortalCard[] {
                 badgeStyle: 'bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border-indigo-500/30',
                 btnLabel: 'دخول لمتابعة الاستعلامات',
                 btnClass: 'bg-indigo-600 hover:bg-indigo-500 shadow-indigo-600/30'
-            });
+            }];
         }
 
-        return cards;
+        if (reportKey === 'minister') {
+            const entityName = getUserExternalEntity(user) || 'الجهة التابعة للشركة';
+            return [{
+                id: 'minister_reports',
+                title: 'تقارير السيد الوزير',
+                category: 'شعبة المتابعة اللوجستية',
+                desc: `إدخال ومتابعة وتدقيق تقارير السيد الوزير الخاصة بـ (${entityName}).`,
+                href: '/departments/logistics?tab=minister',
+                iconType: 'committees',
+                gradient: 'from-blue-500/10 via-indigo-500/10 to-purple-500/10 hover:from-blue-500/20 hover:via-indigo-500/20 hover:to-purple-500/20',
+                borderGlow: 'border-blue-400/40 hover:border-blue-500 shadow-xl hover:shadow-blue-500/20',
+                iconBg: 'bg-blue-600 text-white shadow-blue-600/30',
+                badgeStyle: 'bg-blue-500/20 text-blue-700 dark:text-blue-300 border-blue-500/30',
+                btnLabel: 'دخول لتقارير السيد الوزير',
+                btnClass: 'bg-blue-600 hover:bg-blue-500 shadow-blue-600/30'
+            }];
+        }
+
+        if (reportKey === 'deputy') {
+            const entityName = getUserExternalEntity(user) || 'الجهة التابعة للشركة';
+            return [{
+                id: 'deputy_reports',
+                title: 'تقارير السيد وكيل الوزارة',
+                category: 'شعبة المتابعة اللوجستية',
+                desc: `إدخال ومتابعة وتدقيق تقارير السيد الوكيل الخاصة بـ (${entityName}).`,
+                href: '/departments/logistics?tab=deputy',
+                iconType: 'committees',
+                gradient: 'from-fuchsia-500/10 via-pink-500/10 to-purple-500/10 hover:from-fuchsia-500/20 hover:via-pink-500/20 hover:to-purple-500/20',
+                borderGlow: 'border-fuchsia-400/40 hover:border-fuchsia-500 shadow-xl hover:shadow-fuchsia-500/20',
+                iconBg: 'bg-fuchsia-600 text-white shadow-fuchsia-600/30',
+                badgeStyle: 'bg-fuchsia-500/20 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-500/30',
+                btnLabel: 'دخول لتقارير السيد الوكيل',
+                btnClass: 'bg-fuchsia-600 hover:bg-fuchsia-500 shadow-fuchsia-600/30'
+            }];
+        }
+
+        if (reportKey === 'generators') {
+            return [{
+                id: 'generators_reports',
+                title: `موقف المولدات السكنية${cleanBranch ? ` - فرع ${cleanBranch}` : ''}`,
+                category: 'شعبة المتابعة اللوجستية',
+                desc: `إدخال وتحديث الموقف الشهري للمولدات السكنية والكميات المجهزة${cleanBranch ? ` لفرع ${cleanBranch}` : ''}.`,
+                href: '/departments/logistics?tab=generators',
+                iconType: 'committees',
+                gradient: 'from-amber-500/10 via-yellow-500/10 to-orange-500/10 hover:from-amber-500/20 hover:via-yellow-500/20 hover:to-orange-500/20',
+                borderGlow: 'border-amber-400/40 hover:border-amber-500 shadow-xl hover:shadow-amber-500/20',
+                iconBg: 'bg-amber-600 text-white shadow-amber-600/30',
+                badgeStyle: 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/30',
+                btnLabel: 'دخول لموقف المولدات السكنية',
+                btnClass: 'bg-amber-600 hover:bg-amber-500 shadow-amber-600/30'
+            }];
+        }
+
+        if (reportKey === 'branch_all' || reportKey === 'all') {
+            return [{
+                id: `branch_all_${cleanBranch || 'default'}`,
+                title: `مواقف وسجلات فرع ${cleanBranch || 'الفرع'}`,
+                category: divInfo.label,
+                desc: `متابعة واستعراض وتحديث كافة المواقف والسجلات المعتمدة لفرع ${cleanBranch || 'الفرع'}.`,
+                href: `${divInfo.route}?tab=positions`,
+                iconType: divInfo.divisionKey === 'south' ? 'southern' : divInfo.divisionKey === 'middle' ? 'middle' : divInfo.divisionKey === 'western' ? 'western' : 'central',
+                gradient: 'from-teal-500/10 via-cyan-500/10 to-blue-500/10 hover:from-teal-500/20 hover:via-cyan-500/20 hover:to-blue-500/20',
+                borderGlow: 'border-teal-400/40 hover:border-teal-500 shadow-xl hover:shadow-teal-500/20',
+                iconBg: 'bg-teal-600 text-white shadow-teal-600/30',
+                badgeStyle: 'bg-teal-500/20 text-teal-700 dark:text-teal-300 border-teal-500/30',
+                btnLabel: `دخول لمواقف فرع ${cleanBranch || 'الفرع'}`,
+                btnClass: 'bg-teal-600 hover:bg-teal-500 shadow-teal-600/30'
+            }];
+        }
+
+        // موقف فرعي محدد للفرع (لجان، محطات، معامل، مشاريع، الخ)
+        const repConfig = BRANCH_REPORTS.find(r => r.key === reportKey);
+        const repTitle = repConfig?.title || 'الموقف المخصص';
+        const cat = repConfig?.category || 'admin';
+        return [{
+            id: `branch_report_${reportKey}`,
+            title: `${repTitle} - فرع ${cleanBranch || 'الفرع'}`,
+            category: divInfo.label,
+            desc: `إدخال وتحديث وتدقيق ${repTitle} لفرع ${cleanBranch || 'الفرع'} وتصدير ملفات Excel وPDF.`,
+            href: `${divInfo.route}?tab=${cat}&report=${reportKey}`,
+            iconType: divInfo.divisionKey === 'south' ? 'southern' : divInfo.divisionKey === 'middle' ? 'middle' : divInfo.divisionKey === 'western' ? 'western' : 'central',
+            gradient: 'from-emerald-500/10 via-teal-500/10 to-cyan-500/10 hover:from-emerald-500/20 hover:via-teal-500/20 hover:to-cyan-500/20',
+            borderGlow: 'border-emerald-400/40 hover:border-emerald-500 shadow-xl hover:shadow-emerald-500/20',
+            iconBg: 'bg-emerald-600 text-white shadow-emerald-600/30',
+            badgeStyle: 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
+            btnLabel: `دخول لـ ${repTitle} (${cleanBranch || 'الفرع'})`,
+            btnClass: 'bg-emerald-600 hover:bg-emerald-500 shadow-emerald-600/30'
+        }];
     }
+
+    // 2. إذا لم يكن assignedReportKey محدداً:
+    // إذا كان الموظف يتبع فرعاً توزيعياً
+    if (cleanBranch) {
+        return [{
+            id: `branch_all_${cleanBranch}`,
+            title: `مواقف وسجلات فرع ${cleanBranch}`,
+            category: divInfo.label,
+            desc: `متابعة واستعراض وتحديث كافة المواقف والسجلات المعتمدة لفرع ${cleanBranch}.`,
+            href: `${divInfo.route}?tab=positions`,
+            iconType: divInfo.divisionKey === 'south' ? 'southern' : divInfo.divisionKey === 'middle' ? 'middle' : divInfo.divisionKey === 'western' ? 'western' : 'central',
+            gradient: 'from-teal-500/10 via-cyan-500/10 to-blue-500/10 hover:from-teal-500/20 hover:via-cyan-500/20 hover:to-blue-500/20',
+            borderGlow: 'border-teal-400/40 hover:border-teal-500 shadow-xl hover:shadow-teal-500/20',
+            iconBg: 'bg-teal-600 text-white shadow-teal-600/30',
+            badgeStyle: 'bg-teal-500/20 text-teal-700 dark:text-teal-300 border-teal-500/30',
+            btnLabel: `دخول لمواقف فرع ${cleanBranch}`,
+            btnClass: 'bg-teal-600 hover:bg-teal-500 shadow-teal-600/30'
+        }];
+    }
+
+    // فحص ما إذا كان المستخدم جهة خارجية (موظف استعلامات جهة خارجية)
+    const hasInquiries = perms.admin_inquiries === 'view' || perms.admin_inquiries === 'edit' || 
+                         perms.central_inquiries === 'view' || perms.central_inquiries === 'edit' ||
+                         (Array.isArray(user.externalEntities) && user.externalEntities.length > 0);
+
+    const isExternalUser = isExternalInquiryUser(user);
+
+    if (isExternalUser && hasInquiries) {
+        return [{
+            id: 'inquiries',
+            title: 'متابعة الاستعلامات',
+            category: 'الاستعلامات والتنسيق',
+            desc: 'تسجيل المراجعين، تدقيق الهويات، متابعة الإجراءات، وسجلات الدخول الخاصة بالجهة.',
+            href: '/departments/central?tab=inquiries',
+            iconType: 'search',
+            gradient: 'from-indigo-500/10 via-purple-500/10 to-blue-500/10 hover:from-indigo-500/20 hover:via-purple-500/20 hover:to-blue-500/20',
+            borderGlow: 'border-indigo-400/40 hover:border-indigo-500 shadow-xl hover:shadow-indigo-500/20',
+            iconBg: 'bg-indigo-600 text-white shadow-indigo-600/30',
+            badgeStyle: 'bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border-indigo-500/30',
+            btnLabel: 'دخول لمتابعة الاستعلامات',
+            btnClass: 'bg-indigo-600 hover:bg-indigo-500 shadow-indigo-600/30'
+        }];
+    }
+
+    // 3. كادر قسم التنسيق والمتابعة الداخلي فقط (الشعب والأقسام المركزية):
 
     const hasSouthern = perms.southern_positions === 'view' || perms.southern_positions === 'edit' ||
                         perms.southern_admin === 'view' || perms.southern_admin === 'edit' ||
