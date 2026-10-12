@@ -32,7 +32,7 @@ import { globalShowAlert } from '@/components/UIProvider';
 import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
 import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
 import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
-import { isSupervisoryRole } from '@/lib/departments';
+import { isSupervisoryRole, isExternalInquiryUser } from '@/lib/departments';
 import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
 
 function CentralContent() {
@@ -56,9 +56,17 @@ function CentralContent() {
 
   useEffect(() => { if (!loading && !user) router.replace('/auth/login'); }, [user, loading, router]);
 
+  const isExternal = isExternalInquiryUser(dbUser);
+
+  useEffect(() => {
+    if (isExternal && activeTab !== 'inquiries') {
+      router.replace('/departments/central?tab=inquiries');
+    }
+  }, [isExternal, activeTab, router]);
+
   const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(dbUser?.role);
   const isSupervisory = isSupervisoryRole(dbUser?.role);
-  const canView = isLeadership || dbUser?.permissions?.[PERMISSION_KEY] === 'view' || dbUser?.permissions?.[PERMISSION_KEY] === 'edit';
+  const canView = isLeadership || isExternal || dbUser?.permissions?.[PERMISSION_KEY] === 'view' || dbUser?.permissions?.[PERMISSION_KEY] === 'edit';
 
   const canViewTab = (key: string) => {
     if (isLeadership) return true;
@@ -86,19 +94,25 @@ function CentralContent() {
   };
 
   let unauthorizedTab = false;
-  if (['staff_mail', 'staff_evaluations', 'staff_activity_log'].includes(activeTab) && !isSupervisory) {
-    unauthorizedTab = true;
-  }
-  if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'inquiries', 'archive', 'admin_archive'].includes(activeTab)) {
-    if (tabPermMap[activeTab] && !canViewTab(tabPermMap[activeTab])) {
+  if (isExternal) {
+    if (activeTab !== 'inquiries') {
       unauthorizedTab = true;
     }
-  }
-  if (activeTab === 'inquiries' && !canViewTab('central_inquiries') && !canViewTab('admin_inquiries')) {
-    unauthorizedTab = true;
-  }
-  if (activeTab === 'archive' && !canViewTab('central_archive') && !canViewTab('u_central_archive')) {
-    unauthorizedTab = true;
+  } else {
+    if (['staff_mail', 'staff_evaluations', 'staff_activity_log'].includes(activeTab) && !isSupervisory) {
+      unauthorizedTab = true;
+    }
+    if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'inquiries', 'archive', 'admin_archive'].includes(activeTab)) {
+      if (tabPermMap[activeTab] && !canViewTab(tabPermMap[activeTab])) {
+        unauthorizedTab = true;
+      }
+    }
+    if (activeTab === 'inquiries' && !canViewTab('central_inquiries') && !canViewTab('admin_inquiries')) {
+      unauthorizedTab = true;
+    }
+    if (activeTab === 'archive' && !canViewTab('central_archive') && !canViewTab('u_central_archive')) {
+      unauthorizedTab = true;
+    }
   }
 
   const hasAnyUnit = canViewTab('u_tech_hq') || canViewTab('u_tech_baghdad') || canViewTab('u_elec_stations') || canViewTab('u_depots_private_trans') || canViewTab('u_heavy_trans');
@@ -119,14 +133,14 @@ function CentralContent() {
           </div>
         )}
 
-        {activeTab === 'home' && <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 relative z-10 no-print">
+        {activeTab === 'home' && !isExternal && <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 relative z-10 no-print">
           <div className="flex items-center gap-4">
             <div className="h-14 w-14 rounded-2xl flex items-center justify-center border shadow-sm bg-cyan-500/20 border-cyan-500/50"><MapPin className="w-7 h-7 text-cyan-400" /></div>
             <div><h2 className={`text-2xl font-black tracking-tight text-slate-900 dark:text-white`}>شعبة المتابعة المركزية</h2><p className={`text-sm font-bold mt-1 text-cyan-700 dark:text-cyan-400`}>مقر الشركة وهيأة توزيع بغداد (الرصافة والكرخ)</p></div>
           </div>
         </div>}
 
-        {activeTab === 'home' && <div className={`rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60`}>
+        {activeTab === 'home' && !isExternal && <div className={`rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60`}>
           {canView ? <div className="space-y-8 w-full">
             {hasAnyUnit && (
             <div className="w-full">

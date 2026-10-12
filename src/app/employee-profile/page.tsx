@@ -5,6 +5,7 @@ import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter } from 'next/navigation';
 import { Briefcase } from 'lucide-react';
 import EmployeeProfileTabs from '@/components/EmployeeProfileTabs';
+import { isExternalInquiryUser } from '@/lib/departments';
 
 function EmployeeProfileContent() {
     const { user, profile, loading } = useAuth() as any;
@@ -12,9 +13,12 @@ function EmployeeProfileContent() {
 
     React.useEffect(() => {
         if (!loading && !user) router.replace('/auth/login');
-    }, [user, loading, router]);
+        if (!loading && user && isExternalInquiryUser(profile || user)) {
+            router.replace('/departments/central?tab=inquiries');
+        }
+    }, [user, profile, loading, router]);
 
-    if (loading || !user) return (
+    if (loading || !user || isExternalInquiryUser(profile || user)) return (
         <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-[#050810]">
             <div className="w-10 h-10 rounded-full border-4 border-indigo-500 border-t-transparent animate-spin" />
         </div>

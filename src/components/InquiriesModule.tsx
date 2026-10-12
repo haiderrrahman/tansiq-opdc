@@ -4,7 +4,7 @@
 import React, { useState, useEffect } from 'react';
 import { db } from '@/lib/firebase';
 import { collection, addDoc, onSnapshot, query, orderBy, doc, updateDoc, serverTimestamp, deleteDoc, arrayUnion, setDoc } from 'firebase/firestore';
-import { Search, Plus, Trash2, Send, Download, Image as ImageIcon, QrCode, Lock, Edit2, CheckCircle2, MessageCircle, X, Eye, User, MessageSquare, PenTool } from 'lucide-react';
+import { Search, Plus, Trash2, Send, Download, Image as ImageIcon, QrCode, Lock, Edit2, CheckCircle2, MessageCircle, X, Eye, User, MessageSquare, PenTool, Building } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { QRCodeSVG } from 'qrcode.react';
 import jsPDF from 'jspdf';
@@ -13,6 +13,7 @@ import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { logActivity } from '@/lib/activityLog';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { compressDocumentScan } from '@/lib/imageCompression';
+import { isExternalInquiryUser, getUserExternalEntity, isCoordinationStaff, matchesInquiryDestination } from '@/lib/departments';
 
 const compressImageAsBase64 = async (file: File): Promise<string> => {
     return compressDocumentScan(file);
@@ -89,7 +90,30 @@ function SmartInput({ name, placeholder, defaultValue, type = 'text', options = 
 
 
 
-function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolveUserName, viewQR, setViewQR }: { inquiries: any[], onAdd: () => void, onDelete: (id: string) => void, displayFullName: string, resolveUserName: (s: string) => string, viewQR?: any, setViewQR?: any }) {
+function InquiriesTracker({ 
+    inquiries, 
+    onAdd, 
+    onDelete, 
+    displayFullName, 
+    resolveUserName, 
+    viewQR, 
+    setViewQR,
+    isExternal = false,
+    userEntity = '',
+    isCoordination = true
+}: { 
+    inquiries: any[], 
+    onAdd: () => void, 
+    onDelete: (id: string) => void, 
+    displayFullName: string, 
+    resolveUserName: (s: string) => string, 
+    viewQR?: any, 
+    setViewQR?: any,
+    isExternal?: boolean,
+    userEntity?: string,
+    isCoordination?: boolean
+}) {
+    const { user, profile } = useAuth() as any;
     const [filterType, setFilterType] = useState<'all' | 'daily' | 'weekly' | 'monthly' | 'custom'>('daily');
     const [statusFilter, setStatusFilter] = useState<'all' | 'نعم' | 'لا'>('all');
     const [startDate, setStartDate] = useState('');
@@ -202,8 +226,16 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
     };
 
     const filteredInquiries = inquiries.filter(item => {
+        // إذا كان الموظف خارجياً: يرى حصراً معاملات جهته أو المعاملات التي قام بإدخالها بنفسه
+        if (isExternal && userEntity) {
+            const matchDest = matchesInquiryDestination(item.destination, userEntity);
+            const isCreator = (item.createdByUid && item.createdByUid === user?.uid) || 
+                              (item.createdBy && displayFullName && item.createdBy.trim() === displayFullName.trim());
+            if (!matchDest && !isCreator) return false;
+        }
+
         if (statusFilter !== 'all' && item.actionTaken !== statusFilter) return false;
-        if (destinationFilter !== 'all' && item.destination !== destinationFilter) return false;
+        if (!isExternal && destinationFilter !== 'all' && item.destination !== destinationFilter) return false;
 
         const itemDate = new Date(getSortTime(item));
         const today = new Date();
@@ -288,7 +320,8 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                 pdf.addImage(imgData, 'JPEG', x, 5, imgWidth, imgHeight);
             }
             
-            pdf.save(`استعلامات_${new Date().toLocaleDateString('en-GB').replace(/\//g, '-')}.pdf`);
+            const safeEntity = (isExternal && userEntity) ? `_${userEntity.replace(/\s+/g, '_')}` : '';
+            pdf.save(`استعلامات${safeEntity}_${new Date().toLocaleDateString('en-GB').replace(/\//g, '-')}.pdf`);
         } catch (error) {
             console.error("PDF Export Error", error);
             globalShowAlert("حدث خطأ أثناء تصدير الملف.", "error");
@@ -370,13 +403,20 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                     <button onClick={() => setStatusFilter('لا')} className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${statusFilter === 'لا' ? 'bg-rose-500 text-white shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>غير كامل</button>
                 </div>
                 
-                <div className="flex flex-wrap gap-2 bg-white/60 dark:bg-[#0a0f1c]/60 p-3 rounded-2xl border border-slate-200 dark:border-slate-700">
-                    <span className="px-2 py-2 text-xs font-bold text-slate-500 self-center">الجهة:</span>
-                    <select value={destinationFilter} onChange={(e) => setDestinationFilter(e.target.value)} className="px-4 py-2 rounded-xl text-xs font-black bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-600 outline-none w-48">
-                        <option value="all">الكل</option>
-                        {uniqueDestinations.map((dest: any) => <option key={dest} value={dest}>{dest}</option>)}
-                    </select>
-                </div>
+                {isExternal ? (
+                    <div className="flex items-center gap-2 bg-indigo-50/90 dark:bg-indigo-950/60 p-2.5 px-3.5 rounded-2xl border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300">
+                        <Building className="w-4 h-4 text-indigo-500" />
+                        <span className="text-xs font-black">الجهة المخصصة: <strong className="font-black text-indigo-900 dark:text-white">{userEntity || 'جهة خارجية'}</strong></span>
+                    </div>
+                ) : (
+                    <div className="flex flex-wrap gap-2 bg-white/60 dark:bg-[#0a0f1c]/60 p-3 rounded-2xl border border-slate-200 dark:border-slate-700">
+                        <span className="px-2 py-2 text-xs font-bold text-slate-500 self-center">الجهة:</span>
+                        <select value={destinationFilter} onChange={(e) => setDestinationFilter(e.target.value)} className="px-4 py-2 rounded-xl text-xs font-black bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-600 outline-none w-48">
+                            <option value="all">الكل (كافة الجهات)</option>
+                            {uniqueDestinations.map((dest: any) => <option key={dest} value={dest}>{dest}</option>)}
+                        </select>
+                    </div>
+                )}
             </div>
 
             <div id="inquiries-table-container" className="overflow-x-auto custom-scrollbar bg-white dark:bg-[#0a0f1c] rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl p-4">
@@ -461,7 +501,9 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                                         {m.hasUnreadNotes && <span className="absolute -top-1 -right-1 flex h-3 w-3"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span><span className="relative inline-flex rounded-full h-3 w-3 bg-rose-500"></span></span>}
                                     </button>
                                     {m.actionTaken === 'لا' && <button onClick={() => setEditInquiry(m)} className="p-2 bg-teal-500/20 text-teal-500 rounded-xl hover:bg-teal-600 hover:text-white" title="تعديل"><PenTool className="w-4 h-4"/></button>}
-                                    <button onClick={() => onDelete(m.id)} className="p-2 bg-rose-500/20 text-rose-400 rounded-xl hover:bg-rose-600 hover:text-white" title="حذف"><Trash2 className="w-4 h-4"/></button>
+                                    {!isExternal && (
+                                        <button onClick={() => onDelete(m.id)} className="p-2 bg-rose-500/20 text-rose-400 rounded-xl hover:bg-rose-600 hover:text-white" title="حذف"><Trash2 className="w-4 h-4"/></button>
+                                    )}
                                 </div>
                             </td>}
                         </tr>
@@ -522,7 +564,9 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                                     <div className="text-right flex flex-col items-start w-1/3">
                                         <img src="/logo.png" alt="OPDC Logo" className="w-20 h-20 mb-2" />
                                         <h2 className="text-lg font-bold text-emerald-800">شركة توزيع المنتجات النفطية</h2>
-                                        <h3 className="text-lg font-bold text-emerald-800 mt-1">قسم التنسيق والمتابعة المركزي</h3>
+                                        <h3 className="text-lg font-bold text-emerald-800 mt-1">
+                                            {isExternal && userEntity ? `${userEntity} - مكتب الاستعلامات` : 'قسم التنسيق والمتابعة المركزي'}
+                                        </h3>
                                         <h3 className="text-xl font-bold mt-6">الى / السيد مدير القسم المحترم</h3>
                                     </div>
                                     
@@ -531,7 +575,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                                         <h2 className="text-md font-bold mt-1" dir="ltr">Republic of Iraq | Ministry of oil</h2>
                                         
                                         <h3 className="text-xl font-bold mt-12 underline">
-                                            م/ متابعة سجل الاستعلامات بتاريخ {reportDateString}
+                                            م/ متابعة سجل الاستعلامات {isExternal && userEntity ? `- ${userEntity}` : ''} بتاريخ {reportDateString}
                                         </h3>
                                         {printChunks.length > 1 && (
                                             <p className="text-sm mt-2 font-bold">(صفحة {chunkIndex + 1} من {printChunks.length})</p>
@@ -637,24 +681,36 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         <div>
                             <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">الجهة المقصودة *</label>
-                            <select name="destination" required defaultValue={editInquiry.destination || ''} className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30 cursor-pointer">
-                                <option value="" disabled>اختر الجهة المقصودة...</option>
-                                <option value="هيأة الشؤون القانونية">هيأة الشؤون القانونية</option>
-                                <option value="هيأة الشؤون المالية">هيأة الشؤون المالية</option>
-                                <option value="هيأة التجهيز">هيأة التجهيز</option>
-                                <option value="هيأة الدراسات">هيأة الدراسات</option>
-                                <option value="هيأة ادارة وتنمية البشرية">هيأة ادارة وتنمية البشرية</option>
-                                <option value="هيأة المواد">هيأة المواد</option>
-                                <option value="قسم البحوث المركزي">قسم البحوث المركزي</option>
-                                <option value="قسم البيئة المركزي">قسم البيئة المركزي</option>
-                                <option value="قسم الخدمات">قسم الخدمات</option>
-                                <option value="قسم التنسيق والمتابعة المركزي">قسم التنسيق والمتابعة المركزي</option>
-                                <option value="قسم المطابقة المركزي">قسم المطابقة المركزي</option>
-                                <option value="قسم الاعلام المركزي">قسم الاعلام المركزي</option>
-                                <option value="مكتب المدير العام">مكتب المدير العام</option>
-                                <option value="مكتب المعاون الاول">مكتب المعاون الاول</option>
-                                <option value="مكتب المعاون الثاني">مكتب المعاون الثاني</option>
-                            </select>
+                            {isExternal && userEntity ? (
+                                <div>
+                                    <input 
+                                        type="text" 
+                                        readOnly 
+                                        value={userEntity} 
+                                        className="w-full h-11 rounded-xl border border-teal-300 dark:border-teal-700 bg-teal-50/70 dark:bg-teal-950/40 px-3.5 text-xs sm:text-sm font-black text-teal-800 dark:text-teal-200 cursor-not-allowed select-none" 
+                                    />
+                                    <input type="hidden" name="destination" value={userEntity} />
+                                </div>
+                            ) : (
+                                <select name="destination" required defaultValue={editInquiry.destination || ''} className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30 cursor-pointer">
+                                    <option value="" disabled>اختر الجهة المقصودة...</option>
+                                    <option value="هيأة الشؤون القانونية">هيأة الشؤون القانونية</option>
+                                    <option value="هيأة الشؤون المالية">هيأة الشؤون المالية</option>
+                                    <option value="هيأة التجهيز">هيأة التجهيز</option>
+                                    <option value="هيأة الدراسات">هيأة الدراسات</option>
+                                    <option value="هيأة ادارة وتنمية البشرية">هيأة ادارة وتنمية البشرية</option>
+                                    <option value="هيأة المواد">هيأة المواد</option>
+                                    <option value="قسم البحوث المركزي">قسم البحوث المركزي</option>
+                                    <option value="قسم البيئة المركزي">قسم البيئة المركزي</option>
+                                    <option value="قسم الخدمات">قسم الخدمات</option>
+                                    <option value="قسم التنسيق والمتابعة المركزي">قسم التنسيق والمتابعة المركزي</option>
+                                    <option value="قسم المطابقة المركزي">قسم المطابقة المركزي</option>
+                                    <option value="قسم الاعلام المركزي">قسم الاعلام المركزي</option>
+                                    <option value="مكتب المدير العام">مكتب المدير العام</option>
+                                    <option value="مكتب المعاون الاول">مكتب المعاون الاول</option>
+                                    <option value="مكتب المعاون الثاني">مكتب المعاون الثاني</option>
+                                </select>
+                            )}
                         </div>
                         <div>
                             <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">الجهة التفصيلية</label>
@@ -900,7 +956,11 @@ function BasicModal({ title, icon, onClose, onSubmit, btnColor, children }: any)
 }
 
 export default function InquiriesModule({ displayFullName, resolveUserName }: { displayFullName: string, resolveUserName: (s: string) => string }) {
-    const { user } = useAuth() as any;
+    const { user, profile } = useAuth() as any;
+    const isExternal = isExternalInquiryUser(profile || user);
+    const userEntity = getUserExternalEntity(profile || user);
+    const isCoordination = isCoordinationStaff(profile || user);
+
     const [inquiries, setInquiries] = useState<any[]>([]);
     const [showInquiryForm, setShowInquiryForm] = useState(false);
     const [inquiryAutofill, setInquiryAutofill] = useState<any>(null);
@@ -913,6 +973,10 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
     }, []);
 
     const handleDelete = async (collectionName: string, id: string) => {
+        if (isExternal) {
+            globalShowAlert("غير مصرح لك بحذف السجلات.", "error");
+            return;
+        }
         globalShowConfirm("هل أنت متأكد من حذف هذا العنصر؟", async () => {
             try {
                 await deleteDoc(doc(db, collectionName, id));
@@ -930,7 +994,7 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
         const visitorIdType = (form.elements.namedItem('visitorIdType') as HTMLSelectElement)?.value || '';
         const visitorId = (form.elements.namedItem('visitorId') as HTMLInputElement)?.value || '';
         const visitorPhone = (form.elements.namedItem('visitorPhone') as HTMLInputElement)?.value || '';
-        const destination = form.elements.namedItem('destination').value;
+        const destination = (isExternal && userEntity) ? userEntity : form.elements.namedItem('destination').value;
         const detailedDestination = form.elements.namedItem('detailedDestination')?.value || '';
         const purpose = (form.elements.namedItem('purpose') as HTMLTextAreaElement)?.value || '';
         const notes = (form.elements.namedItem('notes') as HTMLTextAreaElement)?.value || '';
@@ -954,6 +1018,9 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
             actionTakenDate: '',
             notes,
             createdBy: displayFullName,
+            createdByUid: user?.uid || '',
+            createdByEntity: userEntity || '',
+            isExternalCreated: !!isExternal,
             hasUnreadNotes: false,
             chatClosed: false,
             history: [],
@@ -996,6 +1063,9 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
                 resolveUserName={resolveUserName}
                 viewQR={viewQR}
                 setViewQR={setViewQR}
+                isExternal={isExternal}
+                userEntity={userEntity}
+                isCoordination={isCoordination}
             />
             <AnimatePresence>
                 {showInquiryForm && (
@@ -1033,24 +1103,34 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             <div>
                                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">الجهة المقصودة *</label>
-                                <select name="destination" required defaultValue={inquiryAutofill?.destination || ''} className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer">
-                                    <option value="" disabled>اختر الجهة...</option>
-                                    <option value="هيأة الشؤون القانونية">هيأة الشؤون القانونية</option>
-                                    <option value="هيأة الشؤون المالية">هيأة الشؤون المالية</option>
-                                    <option value="هيأة التجهيز">هيأة التجهيز</option>
-                                    <option value="هيأة الدراسات">هيأة الدراسات</option>
-                                    <option value="هيأة ادارة وتنمية البشرية">هيأة ادارة وتنمية البشرية</option>
-                                    <option value="هيأة المواد">هيأة المواد</option>
-                                    <option value="قسم البحوث المركزي">قسم البحوث المركزي</option>
-                                    <option value="قسم البيئة المركزي">قسم البيئة المركزي</option>
-                                    <option value="قسم الخدمات">قسم الخدمات</option>
-                                    <option value="قسم التنسيق والمتابعة المركزي">قسم التنسيق والمتابعة المركزي</option>
-                                    <option value="قسم المطابقة المركزي">قسم المطابقة المركزي</option>
-                                    <option value="قسم الاعلام المركزي">قسم الاعلام المركزي</option>
-                                    <option value="مكتب المدير العام">مكتب المدير العام</option>
-                                    <option value="مكتب المعاون الاول">مكتب المعاون الاول</option>
-                                    <option value="مكتب المعاون الثاني">مكتب المعاون الثاني</option>
-                                </select>
+                                {isExternal && userEntity ? (
+                                    <div>
+                                        <div className="flex items-center gap-2 h-11 rounded-xl border border-indigo-300 dark:border-indigo-700 bg-indigo-50/70 dark:bg-indigo-950/40 px-3.5 text-xs sm:text-sm font-black text-indigo-900 dark:text-indigo-200">
+                                            <Building className="w-4 h-4 text-indigo-500" />
+                                            <span>{userEntity}</span>
+                                        </div>
+                                        <input type="hidden" name="destination" value={userEntity} />
+                                    </div>
+                                ) : (
+                                    <select name="destination" required defaultValue={inquiryAutofill?.destination || ''} className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer">
+                                        <option value="" disabled>اختر الجهة...</option>
+                                        <option value="هيأة الشؤون القانونية">هيأة الشؤون القانونية</option>
+                                        <option value="هيأة الشؤون المالية">هيأة الشؤون المالية</option>
+                                        <option value="هيأة التجهيز">هيأة التجهيز</option>
+                                        <option value="هيأة الدراسات">هيأة الدراسات</option>
+                                        <option value="هيأة ادارة وتنمية البشرية">هيأة ادارة وتنمية البشرية</option>
+                                        <option value="هيأة المواد">هيأة المواد</option>
+                                        <option value="قسم البحوث المركزي">قسم البحوث المركزي</option>
+                                        <option value="قسم البيئة المركزي">قسم البيئة المركزي</option>
+                                        <option value="قسم الخدمات">قسم الخدمات</option>
+                                        <option value="قسم التنسيق والمتابعة المركزي">قسم التنسيق والمتابعة المركزي</option>
+                                        <option value="قسم المطابقة المركزي">قسم المطابقة المركزي</option>
+                                        <option value="قسم الاعلام المركزي">قسم الاعلام المركزي</option>
+                                        <option value="مكتب المدير العام">مكتب المدير العام</option>
+                                        <option value="مكتب المعاون الاول">مكتب المعاون الاول</option>
+                                        <option value="مكتب المعاون الثاني">مكتب المعاون الثاني</option>
+                                    </select>
+                                )}
                             </div>
                             <div>
                                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">الجهة التفصيلية</label>

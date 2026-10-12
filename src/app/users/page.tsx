@@ -8,7 +8,7 @@ import { db, auth } from '@/lib/firebase';
 import { collection, onSnapshot, doc, updateDoc, setDoc, deleteDoc, serverTimestamp, query, orderBy, limit } from 'firebase/firestore';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { Briefcase, Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, FileSpreadsheet, ClipboardCheck, CheckCircle, Check, Plane, Calendar, Clock, Table2, Network, Award, GraduationCap, TrendingUp, Globe, Filter, ChevronDown } from 'lucide-react';
-import { normalizeDepartmentName, OFFICIAL_DEPARTMENTS } from '@/lib/departments';
+import { normalizeDepartmentName, OFFICIAL_DEPARTMENTS, EXTERNAL_COMPANY_ENTITIES, isExternalInquiryUser, getUserExternalEntity } from '@/lib/departments';
 import { logActivity } from '@/lib/activityLog';
 
 const PERMISSION_GROUPS = [
@@ -354,6 +354,17 @@ function UsersContent() {
       const token = await auth.currentUser?.getIdToken();
       if (!token) throw new Error('الرجاء تسجيل الدخول مجددا');
       
+      const extMatch = EXTERNAL_COMPANY_ENTITIES.find(e => 
+        e.aliases.some(alias => department.includes(alias)) || department.includes(e.name) || (e.keyword && department.includes(e.keyword))
+      );
+      const isExternalEntity = !!extMatch;
+      const externalEntity = extMatch ? extMatch.name : '';
+
+      if (isExternalEntity) {
+        permissions.admin_inquiries = 'edit';
+        permissions.central_inquiries = 'edit';
+      }
+
       if (editingUser) {
         // تحديث مستخدم موجود
         const res = await fetch('/api/admin/users', {
@@ -365,6 +376,8 @@ function UsersContent() {
             name, username, role, department, unit, jobTitle, education, isActive, permissions,
             workplace: department,
             workTraining,
+            isExternalEntity,
+            externalEntity,
             ...(password && password.length >= 6 ? { password } : {})
           })
         });
@@ -381,7 +394,9 @@ function UsersContent() {
             action: 'create',
             name, username, password, role, department, unit, jobTitle, education, isActive, permissions,
             workplace: department,
-            workTraining
+            workTraining,
+            isExternalEntity,
+            externalEntity
           })
         });
         const data = await res.json();
@@ -470,6 +485,7 @@ function UsersContent() {
   const availableDepartments = useMemo(() => {
     const depts = new Set<string>();
     OFFICIAL_DEPARTMENTS.forEach(d => depts.add(d.name));
+    EXTERNAL_COMPANY_ENTITIES.forEach(e => depts.add(e.name));
     users.forEach(u => {
       if (u.department) depts.add(normalizeDepartmentName(u.department));
     });
@@ -628,8 +644,15 @@ function UsersContent() {
                       <td className="p-4">
                         <div className="text-slate-800 dark:text-white font-bold">{u.name || '-'}</div>
                         {(u.department || u.workplace) && (
-                          <div className="text-[10px] font-bold text-sky-500 mt-1">
-                            {u.department || u.workplace}{u.unit ? ` - ${u.unit}` : ''}
+                          <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                            <span className="text-[10px] font-bold text-sky-500">
+                              {u.department || u.workplace}{u.unit ? ` - ${u.unit}` : ''}
+                            </span>
+                            {isExternalInquiryUser(u) && (
+                              <span className="text-[9px] font-black px-1.5 py-0.5 rounded-md bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
+                                استعلامات جهة خارجية
+                              </span>
+                            )}
                           </div>
                         )}
                       </td>
@@ -771,10 +794,17 @@ function UsersContent() {
                         className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
                       >
                         <option value="">بدون تحديد مكان عمل (أو إدارة عليا)</option>
-                        {WORKPLACES.map(w => (
-                          <option key={w} value={w}>{w}</option>
-                        ))}
-                        {currentDept && !WORKPLACES.includes(currentDept) && (
+                        <optgroup label="تشكيلات قسم التنسيق والمتابعة المركزي">
+                          {WORKPLACES.map(w => (
+                            <option key={w} value={w}>{w}</option>
+                          ))}
+                        </optgroup>
+                        <optgroup label="جهات وهيآت تابعة للشركة (موظفي متابعة الاستعلامات - جهات خارجية)">
+                          {EXTERNAL_COMPANY_ENTITIES.map(ext => (
+                            <option key={ext.name} value={ext.name}>{ext.name} (جهة خارجية)</option>
+                          ))}
+                        </optgroup>
+                        {currentDept && !WORKPLACES.includes(currentDept) && !EXTERNAL_COMPANY_ENTITIES.some(e => e.name === currentDept) && (
                           <option key={currentDept} value={currentDept}>{currentDept}</option>
                         )}
                       </select>

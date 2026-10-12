@@ -15,7 +15,7 @@ import { BRANCH_REPORTS, CATEGORY_TITLES } from '@/lib/branchReports';
 import TheatricalMailAlert from '@/components/TheatricalMailAlert';
 import { compressAvatarFile } from '@/lib/imageCompression';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
-import { isSupervisoryRole, isExecutiveMarginRole, getEntityNoun, isSameDepartment } from '@/lib/departments';
+import { isSupervisoryRole, isExecutiveMarginRole, getEntityNoun, isSameDepartment, isExternalInquiryUser, getUserExternalEntity, isCoordinationStaff } from '@/lib/departments';
 import SystemHelpModal from '@/components/SystemHelpModal';
 import { detectGuideForPath } from '@/lib/systemGuides';
 
@@ -80,6 +80,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const currentTab = searchParams.get('tab') || 'home';
+  const currentReport = searchParams.get('report') || '';
   
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -156,6 +158,18 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
   const currentRole = dbUserData?.role || profile?.role || user?.role;
   const isSupervisory = isSupervisoryRole(currentRole);
+  const isExternalUser = isExternalInquiryUser(dbUserData || profile || user);
+  const userExternalEntity = getUserExternalEntity(dbUserData || profile || user);
+
+  useEffect(() => {
+    if (loading) return;
+    if (isExternalUser) {
+      const isAllowed = pathname === '/departments/central' && currentTab === 'inquiries';
+      if (!isAllowed) {
+        router.replace('/departments/central?tab=inquiries');
+      }
+    }
+  }, [loading, isExternalUser, pathname, currentTab, router]);
 
   // ===== INBOX LOGIC =====
   const [inboxMail, setInboxMail] = useState<any[]>([]);
@@ -621,9 +635,6 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const isAdmin = pathname.includes('/departments/admin');
   const isTankers = pathname.includes('/departments/tankers');
   const isHomePage = pathname === '/';
-  
-  const currentTab = searchParams.get('tab') || 'home';
-  const currentReport = searchParams.get('report') || '';
 
   const displayFullName = dbUserData?.name || cachedName || user?.displayName || user?.name || 'مستخدم';
   const displayPhoto = dbUserData?.photoURL || cachedPhoto || user?.photoURL || '';
@@ -664,16 +675,58 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             ${(!isHomePage && isSidebarOpen) ? "lg:translate-x-0 lg:w-72 lg:opacity-100 lg:pointer-events-auto lg:overflow-visible" : "lg:translate-x-full lg:w-0 lg:opacity-0 lg:pointer-events-none lg:overflow-hidden"}
         `}>
            <div className={`flex h-20 items-center justify-between border-b p-4 min-w-[18rem] relative bg-white/50 border-slate-100 dark:bg-[#0a0f1c]/40 dark:border-slate-800`}>
-              <Link href="/" prefetch={true} className={`flex flex-col items-center group cursor-pointer w-full text-center p-2 rounded-xl transition-colors hover:bg-slate-100 dark:hover:bg-slate-800`}>
-                 <Home className={`w-6 h-6 mb-1 transition-colors text-slate-400 group-hover:text-cyan-600 dark:text-slate-500 dark:group-hover:text-cyan-400`} />
-                 <span className={`text-[11px] font-bold whitespace-nowrap text-slate-600 dark:text-slate-400`}>العودة للوحة الرئيسية</span>
-              </Link>
+              {isExternalUser ? (
+                 <div className="flex items-center gap-3 w-full px-2">
+                    <div className="p-2.5 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+                       <Building className="w-5 h-5" />
+                    </div>
+                    <div className="flex-1 min-w-0 text-right">
+                       <h4 className="text-xs font-black text-slate-800 dark:text-white truncate">{userExternalEntity || 'جهة تابعة للشركة'}</h4>
+                       <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">مكتب الاستعلامات والمتابعة</span>
+                    </div>
+                 </div>
+              ) : (
+                 <Link href="/" prefetch={true} className={`flex flex-col items-center group cursor-pointer w-full text-center p-2 rounded-xl transition-colors hover:bg-slate-100 dark:hover:bg-slate-800`}>
+                    <Home className={`w-6 h-6 mb-1 transition-colors text-slate-400 group-hover:text-cyan-600 dark:text-slate-500 dark:group-hover:text-cyan-400`} />
+                    <span className={`text-[11px] font-bold whitespace-nowrap text-slate-600 dark:text-slate-400`}>العودة للوحة الرئيسية</span>
+                 </Link>
+              )}
               <button onClick={() => setIsMobileMenuOpen(false)} className={`lg:hidden absolute left-4 p-2 rounded-xl border shadow-sm transition-colors bg-white border-slate-200 text-rose-500 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-rose-400 dark:hover:bg-slate-700`}>
                  <X className="w-5 h-5" />
               </button>
            </div>
            
            <nav className="flex-1 py-6 overflow-y-auto custom-scrollbar flex flex-col px-3 space-y-1.5 z-10 min-w-[16rem]">
+              {isExternalUser ? (
+                 <>
+                    <div className="mb-4 p-3 rounded-2xl bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-right">
+                       <span className="text-[10px] font-black text-indigo-600 dark:text-indigo-400 px-2 py-0.5 rounded-full bg-indigo-500/10">جهة خارجية تابعة للشركة</span>
+                       <h3 className="text-sm font-black text-slate-900 dark:text-white mt-1.5 truncate">{userExternalEntity || 'جهة خارجية'}</h3>
+                       <p className="text-[11px] text-slate-500 dark:text-slate-400 font-bold mt-0.5">متابعة شؤون الاستعلامات والمراجعين</p>
+                    </div>
+
+                    <NavItem 
+                       theme={theme} 
+                       href="/departments/central?tab=inquiries" 
+                       icon={<Search className="w-5 h-5 text-indigo-400"/>} 
+                       label="متابعة الاستعلامات" 
+                       active={pathname === '/departments/central' && currentTab === 'inquiries'} 
+                    />
+
+                    <button
+                       onClick={() => {
+                          setHelpInitialSection('inquiries');
+                          setShowHelpModal(true);
+                          setIsMobileMenuOpen(false);
+                       }}
+                       className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all duration-200 text-slate-700 dark:text-slate-300 hover:bg-cyan-50 dark:hover:bg-slate-800 hover:text-cyan-600 dark:hover:text-cyan-400 group text-right"
+                    >
+                       <HelpCircle className="w-5 h-5 text-cyan-400 group-hover:scale-110 transition-transform" />
+                       <span>عن النظام</span>
+                    </button>
+                 </>
+              ) : (
+                 <>
               
               <div className={`mb-6`}>
                  <div className="mb-2 p-3 rounded-2xl bg-gradient-to-r from-rose-500/10 via-cyan-500/10 to-blue-500/10 border-2 border-cyan-500/30 shadow-md">
@@ -1142,6 +1195,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     <NavItem theme={theme} href="/users" icon={<Users className="w-5 h-5"/>} label="المستخدمين والصلاحيات" active={true} />
                  </>
               )}
+                 </>
+              )}
            </nav>
         </aside>
       )}
@@ -1192,42 +1247,52 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  {unreadNotifs.length > 0 && <span className="absolute -top-1 -right-1 bg-rose-500 text-white text-[10px] font-black w-5 h-5 flex items-center justify-center rounded-full animate-bounce">{unreadNotifs.length}</span>}
               </button>
 
-              {/* بادج ملفي الشخصي: يظهر في الهيدر للشاشات الكبيرة فقط لأن الموبايل لديه زر ملفي الشخصي في المنتصف بالأسفل */}
-              <div className="hidden lg:flex items-center gap-2">
-                 <Link 
-                    href="/employee-profile" 
-                    prefetch={true}
-                    title="الانتقال إلى ملفي الشخصي"
-                    className={`flex items-center gap-2 p-1 pl-3 pr-1 rounded-full border shadow-sm transition-all duration-300 group cursor-pointer ${
-                       pathname === '/employee-profile'
-                          ? 'bg-gradient-to-r from-cyan-600 to-blue-600 text-white border-transparent ring-2 ring-cyan-400/50 shadow-cyan-500/30'
-                          : 'bg-white border-cyan-400/60 hover:border-cyan-500 hover:bg-cyan-50/60 dark:bg-[#0a0f1c]/80 dark:border-cyan-500/40 dark:hover:border-cyan-400 dark:hover:bg-slate-800/80 shadow-cyan-500/10'
-                    }`}
-                 >
-                    <div className={`h-8 w-8 rounded-full border-2 shadow-sm flex items-center justify-center overflow-hidden flex-shrink-0 transition-transform group-hover:scale-105 ${
-                       pathname === '/employee-profile' ? 'border-white bg-white/20' : 'border-cyan-600 bg-white dark:border-cyan-500 dark:bg-slate-800'
-                    }`}>
-                       {displayPhoto ? <img src={displayPhoto} className="w-full h-full object-cover" alt="Profile" /> : <UserCircle className={`w-full h-full ${pathname === '/employee-profile' ? 'text-white' : 'text-cyan-600 dark:text-cyan-500'}`} />}
-                    </div>
+              {/* بادج ملفي الشخصي أو بادج الجهة الخارجية */}
+              {isExternalUser ? (
+                 <div className="flex items-center gap-2 p-1.5 px-3 rounded-full border shadow-sm bg-indigo-50/80 border-indigo-300 dark:bg-indigo-950/40 dark:border-indigo-800">
+                    <Building className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                     <div className="text-right">
-                        <div className="flex items-center gap-1">
-                           <span className={`text-[9px] font-black px-1.5 py-0.2 rounded-full ${
-                              pathname === '/employee-profile' ? 'bg-white/25 text-white' : 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
-                           }`}>ملفي الشخصي</span>
-                        </div>
-                        <p className={`text-[11px] font-black truncate max-w-[110px] ${
-                           pathname === '/employee-profile' ? 'text-white' : 'text-slate-800 dark:text-slate-200'
-                        }`}>{displayFullName}</p>
+                       <span className="text-[9px] font-black px-1.5 py-0.2 rounded-full bg-indigo-200/70 text-indigo-900 dark:bg-indigo-900/60 dark:text-indigo-200">جهة خارجية تابعة للشركة</span>
+                       <p className="text-[11px] font-black text-indigo-950 dark:text-white truncate max-w-[150px]">{userExternalEntity || displayFullName}</p>
                     </div>
-                 </Link>
-                 <button 
-                    onClick={() => setShowProfileModal(true)} 
-                    className="p-2 rounded-xl text-slate-400 hover:text-cyan-600 hover:bg-slate-100 dark:hover:text-cyan-400 dark:hover:bg-slate-800 transition-colors"
-                    title="إعدادات الحساب السريعة"
-                 >
-                    <Settings className="w-4 h-4" />
-                 </button>
-              </div>
+                 </div>
+              ) : (
+                 <div className="hidden lg:flex items-center gap-2">
+                    <Link 
+                       href="/employee-profile" 
+                       prefetch={true}
+                       title="الانتقال إلى ملفي الشخصي"
+                       className={`flex items-center gap-2 p-1 pl-3 pr-1 rounded-full border shadow-sm transition-all duration-300 group cursor-pointer ${
+                          pathname === '/employee-profile'
+                             ? 'bg-gradient-to-r from-cyan-600 to-blue-600 text-white border-transparent ring-2 ring-cyan-400/50 shadow-cyan-500/30'
+                             : 'bg-white border-cyan-400/60 hover:border-cyan-500 hover:bg-cyan-50/60 dark:bg-[#0a0f1c]/80 dark:border-cyan-500/40 dark:hover:border-cyan-400 dark:hover:bg-slate-800/80 shadow-cyan-500/10'
+                       }`}
+                    >
+                       <div className={`h-8 w-8 rounded-full border-2 shadow-sm flex items-center justify-center overflow-hidden flex-shrink-0 transition-transform group-hover:scale-105 ${
+                          pathname === '/employee-profile' ? 'border-white bg-white/20' : 'border-cyan-600 bg-white dark:border-cyan-500 dark:bg-slate-800'
+                       }`}>
+                          {displayPhoto ? <img src={displayPhoto} className="w-full h-full object-cover" alt="Profile" /> : <UserCircle className={`w-full h-full ${pathname === '/employee-profile' ? 'text-white' : 'text-cyan-600 dark:text-cyan-500'}`} />}
+                       </div>
+                       <div className="text-right">
+                           <div className="flex items-center gap-1">
+                              <span className={`text-[9px] font-black px-1.5 py-0.2 rounded-full ${
+                                 pathname === '/employee-profile' ? 'bg-white/25 text-white' : 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
+                              }`}>ملفي الشخصي</span>
+                           </div>
+                           <p className={`text-[11px] font-black truncate max-w-[110px] ${
+                              pathname === '/employee-profile' ? 'text-white' : 'text-slate-800 dark:text-slate-200'
+                           }`}>{displayFullName}</p>
+                       </div>
+                    </Link>
+                    <button 
+                       onClick={() => setShowProfileModal(true)} 
+                       className="p-2 rounded-xl text-slate-400 hover:text-cyan-600 hover:bg-slate-100 dark:hover:text-cyan-400 dark:hover:bg-slate-800 transition-colors"
+                       title="إعدادات الحساب السريعة"
+                    >
+                       <Settings className="w-4 h-4" />
+                    </button>
+                 </div>
+              )}
            </div>
            
            {/* الوسط: شعار النظام والشركة */}
@@ -1257,76 +1322,124 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         </main>
 
         {/* شريط التنقل السفلي الفخم للهواتف الذكية - خالي من التكرار وسهل الوصول */}
-        <nav 
-          aria-label="شريط التنقل السريع للهواتف" 
-          className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border-t border-slate-200/80 dark:border-slate-800 shadow-[0_-5px_25px_rgba(0,0,0,0.12)] px-4 py-2 flex items-center justify-around print:hidden"
-        >
-           {/* 1. الرئيسية */}
-           <Link 
-              href="/" 
-              prefetch={true}
-              className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl transition-all ${
-                 isHomePage 
-                    ? 'text-cyan-600 dark:text-cyan-400 font-black' 
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white font-bold'
-              }`}
+        {isExternalUser ? (
+           <nav 
+             aria-label="شريط التنقل السريع لموظفي الجهات الخارجية" 
+             className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border-t border-slate-200/80 dark:border-slate-800 shadow-[0_-5px_25px_rgba(0,0,0,0.12)] px-4 py-2 flex items-center justify-around print:hidden"
            >
-              <div className={`p-1 rounded-lg ${isHomePage ? 'bg-cyan-500/10' : ''}`}>
-                 <Home className="w-5 h-5" />
-              </div>
-              <span className="text-[10px]">الرئيسية</span>
-           </Link>
+              {/* 1. متابعة الاستعلامات */}
+              <Link 
+                 href="/departments/central?tab=inquiries" 
+                 prefetch={true}
+                 className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl transition-all ${
+                    pathname === '/departments/central' && currentTab === 'inquiries'
+                       ? 'text-indigo-600 dark:text-indigo-400 font-black' 
+                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white font-bold'
+                 }`}
+              >
+                 <div className={`p-1 rounded-lg ${pathname === '/departments/central' && currentTab === 'inquiries' ? 'bg-indigo-500/10' : ''}`}>
+                    <Search className="w-5 h-5" />
+                 </div>
+                 <span className="text-[10px]">الاستعلامات</span>
+              </Link>
 
-           {/* 2. الإشعارات مع شارة العدد غير المقروء */}
-           <button 
-              onClick={() => setShowNotifications(true)}
-              className="flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white font-bold relative"
-           >
-              <div className="p-1 rounded-lg relative">
-                 <Bell className="w-5 h-5" />
-                 {unreadNotifs.length > 0 && (
-                    <span className="absolute -top-1 -right-1 bg-rose-500 text-white text-[9px] font-black w-4 h-4 flex items-center justify-center rounded-full animate-bounce">
-                       {unreadNotifs.length}
-                    </span>
-                 )}
-              </div>
-              <span className="text-[10px]">الإشعارات</span>
-           </button>
+              {/* 2. عن النظام */}
+              <button 
+                 onClick={() => {
+                    setHelpInitialSection('inquiries');
+                    setShowHelpModal(true);
+                 }}
+                 className="flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white font-bold"
+              >
+                 <div className="p-1 rounded-lg">
+                    <HelpCircle className="w-5 h-5" />
+                 </div>
+                 <span className="text-[10px]">عن النظام</span>
+              </button>
 
-           {/* 3. الزر المميز لملفي الشخصي في المنتصف مرتفع وبارز */}
-           <Link 
-              href="/employee-profile" 
-              prefetch={true}
-              className={`relative -top-3 flex flex-col items-center justify-center px-4 py-1.5 rounded-2xl shadow-xl transition-all duration-300 border-2 ${
-                 pathname === '/employee-profile'
-                    ? 'bg-gradient-to-r from-cyan-600 to-blue-600 text-white border-cyan-300 shadow-cyan-500/40 scale-105'
-                    : 'bg-gradient-to-r from-slate-900 via-slate-800 to-cyan-950 text-white border-cyan-500/50 shadow-slate-900/30 dark:from-cyan-600 dark:to-blue-700 hover:scale-105'
-              }`}
+              {/* 3. تسجيل الخروج */}
+              <button 
+                 onClick={handleLogout}
+                 className="flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl text-rose-500 hover:text-rose-600 font-bold"
+              >
+                 <div className="p-1 rounded-lg bg-rose-500/10">
+                    <LogOut className="w-5 h-5 text-rose-500" />
+                 </div>
+                 <span className="text-[10px]">خروج</span>
+              </button>
+           </nav>
+        ) : (
+           <nav 
+             aria-label="شريط التنقل السريع للهواتف" 
+             className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border-t border-slate-200/80 dark:border-slate-800 shadow-[0_-5px_25px_rgba(0,0,0,0.12)] px-4 py-2 flex items-center justify-around print:hidden"
            >
-              <div className="h-7 w-7 rounded-full overflow-hidden border border-white/50 flex items-center justify-center bg-white/20 mb-0.5">
-                 {displayPhoto ? (
-                    <img src={displayPhoto} className="w-full h-full object-cover" alt="Profile" />
-                 ) : (
-                    <UserCheck className="w-4 h-4 text-white" />
-                 )}
-              </div>
-              <span className="text-[10px] font-black px-1 whitespace-nowrap">ملفي الشخصي</span>
-              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-emerald-400 rounded-full border-2 border-white dark:border-slate-900"></span>
-           </Link>
+              {/* 1. الرئيسية */}
+              <Link 
+                 href="/" 
+                 prefetch={true}
+                 className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl transition-all ${
+                    isHomePage 
+                       ? 'text-cyan-600 dark:text-cyan-400 font-black' 
+                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white font-bold'
+                 }`}
+              >
+                 <div className={`p-1 rounded-lg ${isHomePage ? 'bg-cyan-500/10' : ''}`}>
+                    <Home className="w-5 h-5" />
+                 </div>
+                 <span className="text-[10px]">الرئيسية</span>
+              </Link>
 
-           {/* 4. القائمة لفتح درج الشعب والأقسام */}
-           <button 
-              onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl font-bold transition-all ${
-                 isMobileMenuOpen ? 'text-cyan-600 dark:text-cyan-400 font-black' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white'
-              }`}
-           >
-              <div className="p-1 rounded-lg">
-                 <Menu className="w-5 h-5" />
-              </div>
-              <span className="text-[10px]">القائمة</span>
-           </button>
-        </nav>
+              {/* 2. الإشعارات مع شارة العدد غير المقروء */}
+              <button 
+                 onClick={() => setShowNotifications(true)}
+                 className="flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white font-bold relative"
+              >
+                 <div className="p-1 rounded-lg relative">
+                    <Bell className="w-5 h-5" />
+                    {unreadNotifs.length > 0 && (
+                       <span className="absolute -top-1 -right-1 bg-rose-500 text-white text-[9px] font-black w-4 h-4 flex items-center justify-center rounded-full animate-bounce">
+                          {unreadNotifs.length}
+                       </span>
+                    )}
+                 </div>
+                 <span className="text-[10px]">الإشعارات</span>
+              </button>
+
+              {/* 3. الزر المميز لملفي الشخصي في المنتصف مرتفع وبارز */}
+              <Link 
+                 href="/employee-profile" 
+                 prefetch={true}
+                 className={`relative -top-3 flex flex-col items-center justify-center px-4 py-1.5 rounded-2xl shadow-xl transition-all duration-300 border-2 ${
+                    pathname === '/employee-profile'
+                       ? 'bg-gradient-to-r from-cyan-600 to-blue-600 text-white border-cyan-300 shadow-cyan-500/40 scale-105'
+                       : 'bg-gradient-to-r from-slate-900 via-slate-800 to-cyan-950 text-white border-cyan-500/50 shadow-slate-900/30 dark:from-cyan-600 dark:to-blue-700 hover:scale-105'
+                 }`}
+              >
+                 <div className="h-7 w-7 rounded-full overflow-hidden border border-white/50 flex items-center justify-center bg-white/20 mb-0.5">
+                    {displayPhoto ? (
+                       <img src={displayPhoto} className="w-full h-full object-cover" alt="Profile" />
+                    ) : (
+                       <UserCheck className="w-4 h-4 text-white" />
+                    )}
+                 </div>
+                 <span className="text-[10px] font-black px-1 whitespace-nowrap">ملفي الشخصي</span>
+                 <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-emerald-400 rounded-full border-2 border-white dark:border-slate-900"></span>
+              </Link>
+
+              {/* 4. القائمة لفتح درج الشعب والأقسام */}
+              <button 
+                 onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+                 className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl font-bold transition-all ${
+                    isMobileMenuOpen ? 'text-cyan-600 dark:text-cyan-400 font-black' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white'
+                 }`}
+              >
+                 <div className="p-1 rounded-lg">
+                    <Menu className="w-5 h-5" />
+                 </div>
+                 <span className="text-[10px]">القائمة</span>
+              </button>
+           </nav>
+        )}
       </div>
       <TheatricalMailAlert />
 

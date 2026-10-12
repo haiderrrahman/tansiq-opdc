@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import { Monitor, Truck, FileSignature, Bus, Map, MapPin, Droplets, TrendingUp, ShieldCheck, Layers, Cpu, Target, Info, X, Globe, LayoutDashboard, ArrowLeft, Lock, Network, UserCheck, Sparkles } from 'lucide-react';
 import Link from 'next/link';
+import { isExternalInquiryUser } from '@/lib/departments';
 
 export default function MainPortal() {
   const { user, profile, loading } = useAuth() as any;
@@ -28,8 +29,10 @@ export default function MainPortal() {
   useEffect(() => { 
     if (!loading && !user) {
       router.replace('/auth/login');
+    } else if (!loading && user && isExternalInquiryUser(profile || user)) {
+      router.replace('/departments/central?tab=inquiries');
     }
-  }, [user, loading, router]);
+  }, [user, profile, loading, router]);
 
   useEffect(() => {
     
@@ -77,6 +80,14 @@ export default function MainPortal() {
   ];
 
   const visibleDivisions = divisions.filter(d => d.show);
+
+  if (loading || !user || isExternalInquiryUser(profile || user)) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-[#050810]">
+        <div className="w-10 h-10 rounded-full border-4 border-indigo-500 border-t-transparent animate-spin" />
+      </div>
+    );
+  }
 
   return (
     <DashboardLayout>
