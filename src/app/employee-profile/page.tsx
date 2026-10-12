@@ -14,7 +14,7 @@ function EmployeeProfileContent() {
     React.useEffect(() => {
         if (!loading && !user) router.replace('/auth/login');
         if (!loading && user && isExternalInquiryUser(profile || user)) {
-            router.replace('/departments/central?tab=inquiries');
+            router.replace('/');
         }
     }, [user, profile, loading, router]);
 

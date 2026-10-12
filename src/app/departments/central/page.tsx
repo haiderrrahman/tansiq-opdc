@@ -58,21 +58,34 @@ function CentralContent() {
 
   const isExternal = isExternalInquiryUser(dbUser);
 
-  useEffect(() => {
-    if (isExternal && activeTab !== 'inquiries') {
-      router.replace('/departments/central?tab=inquiries');
-    }
-  }, [isExternal, activeTab, router]);
-
-  const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(dbUser?.role);
-  const isSupervisory = isSupervisoryRole(dbUser?.role);
-  const canView = isLeadership || isExternal || dbUser?.permissions?.[PERMISSION_KEY] === 'view' || dbUser?.permissions?.[PERMISSION_KEY] === 'edit';
-
   const canViewTab = (key: string) => {
     if (isLeadership) return true;
     const p = dbUser?.permissions?.[key];
     return p === 'view' || p === 'edit';
   };
+
+  useEffect(() => {
+    if (isExternal) {
+      const hasPositions = canViewTab('central_positions') || canViewTab('central_admin') || canViewTab('central_products') || canViewTab('central_factories') || canViewTab('central_stations');
+      const hasInquiries = canViewTab('central_inquiries') || canViewTab('admin_inquiries');
+
+      if (activeTab === 'inquiries' && !hasInquiries && hasPositions) {
+        router.replace('/departments/central?tab=positions');
+      } else if (activeTab !== 'inquiries' && activeTab !== 'positions' && !['admin', 'products', 'factories', 'stations'].includes(activeTab)) {
+        if (hasInquiries) {
+          router.replace('/departments/central?tab=inquiries');
+        } else if (hasPositions) {
+          router.replace('/departments/central?tab=positions');
+        } else {
+          router.replace('/');
+        }
+      }
+    }
+  }, [isExternal, activeTab, router, dbUser]);
+
+  const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(dbUser?.role);
+  const isSupervisory = isSupervisoryRole(dbUser?.role);
+  const canView = isLeadership || isExternal || dbUser?.permissions?.[PERMISSION_KEY] === 'view' || dbUser?.permissions?.[PERMISSION_KEY] === 'edit';
 
   const tabPermMap: Record<string, string> = {
     positions: 'central_positions',
@@ -95,7 +108,18 @@ function CentralContent() {
 
   let unauthorizedTab = false;
   if (isExternal) {
-    if (activeTab !== 'inquiries') {
+    if (activeTab === 'inquiries') {
+      const hasInquiries = canViewTab('central_inquiries') || canViewTab('admin_inquiries');
+      const hasPositions = canViewTab('central_positions') || canViewTab('central_admin') || canViewTab('central_products');
+      if (!hasInquiries && hasPositions) {
+        unauthorizedTab = true;
+      }
+    } else if (['positions', 'admin', 'products', 'factories', 'stations'].includes(activeTab)) {
+      const hasPositions = canViewTab('central_positions') || canViewTab('central_admin') || canViewTab('central_products') || canViewTab('central_factories') || canViewTab('central_stations');
+      if (!hasPositions) {
+        unauthorizedTab = true;
+      }
+    } else {
       unauthorizedTab = true;
     }
   } else {
@@ -205,7 +229,7 @@ function CentralContent() {
             </div>
         )}
         
-        {activeTab === 'positions' && canViewTab('central_positions') && (
+        {activeTab === 'positions' && (canViewTab('central_positions') || canViewTab('central_admin') || canViewTab('central_products') || canViewTab('central_factories') || canViewTab('central_stations')) && (
           <div className={`rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60`}>
              <div className="flex items-center justify-between mb-6 flex-wrap gap-4">
                 <div className="flex items-center gap-3">

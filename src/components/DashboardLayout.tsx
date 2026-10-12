@@ -4,7 +4,7 @@
 import React, { useState, Suspense, useRef, useEffect } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { Briefcase, Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, ArrowLeft, Sparkles, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Banknote, PieChart, BarChart2, Calendar, Play, Check, CheckCheck, UserPlus, DownloadCloud, CheckCircle, Plane, Table2, GraduationCap, Lightbulb, Award, Network, FolderLock, HelpCircle } from 'lucide-react';
+import { Briefcase, Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, ArrowLeft, Sparkles, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Banknote, PieChart, BarChart2, Calendar, Play, Check, CheckCheck, UserPlus, DownloadCloud, CheckCircle, Plane, Table2, GraduationCap, Lightbulb, Award, Network, FolderLock, HelpCircle, Map, Target, Bus } from 'lucide-react';
 import { auth, db } from '@/lib/firebase';
 import { signOut, updatePassword, updateProfile } from 'firebase/auth';
 import { doc, onSnapshot, updateDoc, collection, query, orderBy, where, limit } from 'firebase/firestore';
@@ -15,7 +15,7 @@ import { BRANCH_REPORTS, CATEGORY_TITLES } from '@/lib/branchReports';
 import TheatricalMailAlert from '@/components/TheatricalMailAlert';
 import { compressAvatarFile } from '@/lib/imageCompression';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
-import { isSupervisoryRole, isExecutiveMarginRole, getEntityNoun, isSameDepartment, isExternalInquiryUser, getUserExternalEntity, isCoordinationStaff } from '@/lib/departments';
+import { isSupervisoryRole, isExecutiveMarginRole, getEntityNoun, isSameDepartment, isExternalInquiryUser, getUserExternalEntity, isCoordinationStaff, getExternalUserCards, canExternalUserAccessPath, type ExternalPortalCard } from '@/lib/departments';
 import SystemHelpModal from '@/components/SystemHelpModal';
 import { detectGuideForPath } from '@/lib/systemGuides';
 
@@ -92,6 +92,22 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const isSupervisory = isSupervisoryRole(currentRole);
   const isExternalUser = isExternalInquiryUser(dbUserData || profile || user);
   const userExternalEntity = getUserExternalEntity(dbUserData || profile || user);
+  const externalNavCards = isExternalUser ? getExternalUserCards(dbUserData || profile || user) : [];
+
+  const getExternalNavIcon = (type: ExternalPortalCard['iconType']) => {
+    switch (type) {
+      case 'search': return <Search className="w-5 h-5 text-indigo-400" />;
+      case 'southern': return <FileSpreadsheet className="w-5 h-5 text-emerald-400" />;
+      case 'middle': return <Droplets className="w-5 h-5 text-teal-400" />;
+      case 'western': return <Map className="w-5 h-5 text-orange-400" />;
+      case 'central': return <Target className="w-5 h-5 text-fuchsia-400" />;
+      case 'transport': return <Bus className="w-5 h-5 text-amber-400" />;
+      case 'tankers': return <Truck className="w-5 h-5 text-sky-400" />;
+      case 'fuel': return <Droplet className="w-5 h-5 text-rose-400" />;
+      case 'committees': return <ClipboardCheck className="w-5 h-5 text-cyan-400" />;
+      default: return <Search className="w-5 h-5 text-indigo-400" />;
+    }
+  };
   
   const [cachedName, setCachedName] = useState('');
   const [cachedPhoto, setCachedPhoto] = useState('');
@@ -165,12 +181,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (loading) return;
     if (isExternalUser) {
-      const isAllowed = pathname === '/' || (pathname === '/departments/central' && currentTab === 'inquiries');
+      const isAllowed = canExternalUserAccessPath(dbUserData || profile || user, pathname, currentTab);
       if (!isAllowed) {
-        router.replace('/departments/central?tab=inquiries');
+        router.replace('/');
       }
     }
-  }, [loading, isExternalUser, pathname, currentTab, router]);
+  }, [loading, isExternalUser, pathname, currentTab, dbUserData, profile, user, router]);
 
   // ===== INBOX LOGIC =====
   const [inboxMail, setInboxMail] = useState<any[]>([]);
@@ -683,7 +699,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     </div>
                     <div className="flex-1 min-w-0 text-right">
                        <h4 className="text-xs font-black text-slate-800 dark:text-white truncate">{userExternalEntity || 'جهة تابعة للشركة'}</h4>
-                       <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">مكتب الاستعلامات والمتابعة</span>
+                       <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                          {externalNavCards.length === 1 && externalNavCards[0].id === 'inquiries' ? 'مكتب الاستعلامات والمتابعة' : 'بوابة المواقف والمتابعة'}
+                       </span>
                     </div>
                  </div>
               ) : (
@@ -703,7 +721,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     <div className="mb-4 p-3 rounded-2xl bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-right">
                        <span className="text-[10px] font-black text-indigo-600 dark:text-indigo-400 px-2 py-0.5 rounded-full bg-indigo-500/10">جهة خارجية تابعة للشركة</span>
                        <h3 className="text-sm font-black text-slate-900 dark:text-white mt-1.5 truncate">{userExternalEntity || 'جهة خارجية'}</h3>
-                       <p className="text-[11px] text-slate-500 dark:text-slate-400 font-bold mt-0.5">متابعة شؤون الاستعلامات والمراجعين</p>
+                       <p className="text-[11px] text-slate-500 dark:text-slate-400 font-bold mt-0.5">الصفحات والمواقف المخصصة</p>
                     </div>
 
                     <NavItem 
@@ -714,13 +732,21 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                         active={pathname === '/'} 
                      />
 
-                     <NavItem 
-                       theme={theme} 
-                       href="/departments/central?tab=inquiries" 
-                       icon={<Search className="w-5 h-5 text-indigo-400"/>} 
-                       label="متابعة الاستعلامات" 
-                       active={pathname === '/departments/central' && currentTab === 'inquiries'} 
-                    />
+                     {externalNavCards.map(c => {
+                       const [path, query] = c.href.split('?');
+                       const reqTab = query ? new URLSearchParams(query).get('tab') : null;
+                       const isActive = pathname === path && (!reqTab || reqTab === currentTab);
+                       return (
+                         <NavItem 
+                           key={c.id}
+                           theme={theme} 
+                           href={c.href} 
+                           icon={getExternalNavIcon(c.iconType)} 
+                           label={c.title} 
+                           active={isActive} 
+                         />
+                       );
+                     })}
                  </>
               ) : (
                  <>
@@ -1324,29 +1350,13 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         {isExternalUser ? (
            <nav 
              aria-label="شريط التنقل السريع لموظفي الجهات الخارجية" 
-             className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border-t border-slate-200/80 dark:border-slate-800 shadow-[0_-5px_25px_rgba(0,0,0,0.12)] px-4 py-2 flex items-center justify-around print:hidden"
+             className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border-t border-slate-200/80 dark:border-slate-800 shadow-[0_-5px_25px_rgba(0,0,0,0.12)] px-2 py-2 flex items-center justify-around print:hidden gap-1"
            >
-              {/* 1. متابعة الاستعلامات */}
-              <Link 
-                 href="/departments/central?tab=inquiries" 
-                 prefetch={true}
-                 className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl transition-all ${
-                    pathname === '/departments/central' && currentTab === 'inquiries'
-                       ? 'text-indigo-600 dark:text-indigo-400 font-black' 
-                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white font-bold'
-                 }`}
-              >
-                 <div className={`p-1 rounded-lg ${pathname === '/departments/central' && currentTab === 'inquiries' ? 'bg-indigo-500/10' : ''}`}>
-                    <Search className="w-5 h-5" />
-                 </div>
-                 <span className="text-[10px]">الاستعلامات</span>
-              </Link>
-
-              {/* 2. اللوحة الرئيسية */}
+              {/* 1. اللوحة الرئيسية */}
               <Link 
                  href="/" 
                  prefetch={true}
-                 className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl transition-all ${
+                 className={`flex flex-col items-center justify-center gap-0.5 px-2.5 py-1 rounded-xl transition-all ${
                     pathname === '/'
                        ? 'text-indigo-600 dark:text-indigo-400 font-black' 
                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white font-bold'
@@ -1358,10 +1368,36 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  <span className="text-[10px]">الرئيسية</span>
               </Link>
 
+              {/* 2. الروابط المخصصة للجهة الخارجية */}
+              {externalNavCards.slice(0, 3).map(c => {
+                 const [path, query] = c.href.split('?');
+                 const reqTab = query ? new URLSearchParams(query).get('tab') : null;
+                 const isActive = pathname === path && (!reqTab || reqTab === currentTab);
+                 return (
+                   <Link 
+                      key={c.id}
+                      href={c.href} 
+                      prefetch={true}
+                      className={`flex flex-col items-center justify-center gap-0.5 px-2 py-1 rounded-xl transition-all ${
+                         isActive
+                            ? 'text-indigo-600 dark:text-indigo-400 font-black' 
+                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white font-bold'
+                      }`}
+                   >
+                      <div className={`p-1 rounded-lg ${isActive ? 'bg-indigo-500/10' : ''}`}>
+                         {getExternalNavIcon(c.iconType)}
+                      </div>
+                      <span className="text-[9px] sm:text-[10px] truncate max-w-[75px]">
+                        {c.title.replace('مواقف وسجلات ', '').replace('متابعة ', '')}
+                      </span>
+                   </Link>
+                 );
+              })}
+
               {/* 3. تسجيل الخروج */}
               <button 
                  onClick={handleLogout}
-                 className="flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl text-rose-500 hover:text-rose-600 font-bold"
+                 className="flex flex-col items-center justify-center gap-0.5 px-2.5 py-1 rounded-xl text-rose-500 hover:text-rose-600 font-bold"
               >
                  <div className="p-1 rounded-lg bg-rose-500/10">
                     <LogOut className="w-5 h-5 text-rose-500" />

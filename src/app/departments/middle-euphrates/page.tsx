@@ -174,7 +174,7 @@ function MiddleEuphratesContent() {
             </div>
         )}
         
-        {activeTab === 'positions' && canViewTab('middle_euphrates_positions') && (
+        {activeTab === 'positions' && (canViewTab('middle_euphrates_positions') || canViewTab('middle_euphrates_admin') || canViewTab('middle_euphrates_products') || canViewTab('middle_euphrates_factories') || canViewTab('middle_euphrates_stations')) && (
           <div className={`rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60`}>
              <div className="flex items-center justify-between mb-6 flex-wrap gap-4">
                 <div className="flex items-center gap-3">

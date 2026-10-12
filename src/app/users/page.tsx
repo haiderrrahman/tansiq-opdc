@@ -383,8 +383,11 @@ function UsersContent() {
       }
 
       if (isExternalEntity) {
-        permissions.admin_inquiries = 'edit';
-        permissions.central_inquiries = 'edit';
+        // إذا لم يتم تحديد أي صلاحيات مخصصة، يتم التعيين الافتراضي لمتابعة الاستعلامات
+        if (Object.keys(permissions).length === 0) {
+          permissions.admin_inquiries = 'edit';
+          permissions.central_inquiries = 'edit';
+        }
       }
 
       const finalDepartment = isExternalEntity ? (externalEntity || department) : department;
@@ -866,13 +869,13 @@ function UsersContent() {
                   </select>
                 </div>
 
-                {/* تخصيص الجهات الخارجية لموظفي الاستعلامات (دعم اختيار جهة أو أكثر) */}
+                {/* تخصيص الجهات الخارجية لموظفي الاستعلامات والمواقف (دعم اختيار جهة أو أكثر) */}
                 <div className="md:col-span-2 bg-indigo-50/60 dark:bg-indigo-950/20 border border-indigo-200 dark:border-indigo-800/60 rounded-2xl p-4 mt-1">
                   <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
                     <div className="flex items-center gap-2">
                       <Building className="w-4 h-4 text-indigo-500" />
                       <span className="text-xs font-black text-slate-800 dark:text-white">
-                        الجهات الخارجية التابعة للشركة (موظفي متابعة الاستعلامات)
+                        الجهات الخارجية التابعة للشركة (متابعة الاستعلامات والمواقف والصفحات المخصصة)
                       </span>
                     </div>
                     {selectedExtEntities.length > 0 && (
@@ -882,7 +885,7 @@ function UsersContent() {
                     )}
                   </div>
                   <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-3 leading-relaxed">
-                    إذا كان هذا المستخدم موظف استعلامات يتابع أكثر من جهة (مثل هيأة الدراسات، المواد، التجهيز)، قم بتحديد الجهات المخصصة له من هنا ليتمكن من اختيار إحداها أثناء إدخال وتصفية معاملات الاستعلامات:
+                    حدد الجهة الخارجية التابعة للشركة (مثل هيأة الدراسات، هيأة المواد، قسم الإعلام، هيأة التجهيز، وغيرها) لتخصيص حساب خارجي يدخل لصفحات الاستعلامات أو المواقف والتقارير المحددة له في قسم الصلاحيات أدناه:
                   </p>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     {EXTERNAL_COMPANY_ENTITIES.map(ext => {

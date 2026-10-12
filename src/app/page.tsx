@@ -4,9 +4,9 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
-import { Monitor, Truck, FileSignature, Bus, Map, MapPin, Droplets, TrendingUp, ShieldCheck, Layers, Cpu, Target, Info, X, Globe, LayoutDashboard, ArrowLeft, Lock, Network, UserCheck, Sparkles, Search } from 'lucide-react';
+import { Monitor, Truck, FileSignature, Bus, Map, MapPin, Droplets, TrendingUp, ShieldCheck, Layers, Cpu, Target, Info, X, Globe, LayoutDashboard, ArrowLeft, Lock, Network, UserCheck, Sparkles, Search, FileSpreadsheet, Droplet, ClipboardCheck, Building } from 'lucide-react';
 import Link from 'next/link';
-import { isExternalInquiryUser, getUserExternalEntity } from '@/lib/departments';
+import { isExternalInquiryUser, getUserExternalEntity, getExternalUserCards, type ExternalPortalCard } from '@/lib/departments';
 
 export default function MainPortal() {
   const { user, profile, loading } = useAuth() as any;
@@ -90,7 +90,32 @@ export default function MainPortal() {
     );
   }
 
+  const renderExternalCardIcon = (type: ExternalPortalCard['iconType']) => {
+    switch (type) {
+      case 'search': return <Search className="w-10 h-10 sm:w-12 sm:h-12" />;
+      case 'southern': return <FileSpreadsheet className="w-10 h-10 sm:w-12 sm:h-12" />;
+      case 'middle': return <Droplets className="w-10 h-10 sm:w-12 sm:h-12" />;
+      case 'western': return <Map className="w-10 h-10 sm:w-12 sm:h-12" />;
+      case 'central': return <Target className="w-10 h-10 sm:w-12 sm:h-12" />;
+      case 'transport': return <Bus className="w-10 h-10 sm:w-12 sm:h-12" />;
+      case 'tankers': return <Truck className="w-10 h-10 sm:w-12 sm:h-12" />;
+      case 'fuel': return <Droplet className="w-10 h-10 sm:w-12 sm:h-12" />;
+      case 'committees': return <ClipboardCheck className="w-10 h-10 sm:w-12 sm:h-12" />;
+      default: return <Search className="w-10 h-10 sm:w-12 sm:h-12" />;
+    }
+  };
+
   if (isExternal) {
+    const externalCards = getExternalUserCards(profile || user);
+    const isSingleCard = externalCards.length === 1;
+
+    let portalSubtitle = 'بوابة المواقف والمتابعة المخصصة';
+    if (isSingleCard && externalCards[0].id === 'inquiries') {
+      portalSubtitle = 'مكتب الاستعلامات والمتابعة';
+    } else if (externalCards.every(c => c.id.includes('position'))) {
+      portalSubtitle = 'بوابة المواقف والمتابعة الميدانية';
+    }
+
     return (
       <DashboardLayout>
         <div className="text-center mb-8 space-y-3 animate-in fade-in slide-in-from-bottom-4 duration-500 mt-4 relative z-10">
@@ -98,7 +123,7 @@ export default function MainPortal() {
              وزارة النفط - شركة توزيع المنتجات النفطية
            </h2>
            <h3 className="text-lg sm:text-2xl font-black drop-shadow-md text-indigo-700 dark:text-indigo-300">
-             مكتب الاستعلامات والمتابعة
+             {portalSubtitle}
            </h3>
            <div className="inline-block mt-2 px-6 sm:px-8 py-2 sm:py-2.5 backdrop-blur-xl border rounded-full shadow-lg bg-indigo-50/80 border-indigo-300 dark:bg-indigo-950/40 dark:border-indigo-800">
               <p className="text-xs sm:text-base font-extrabold text-indigo-800 dark:text-indigo-200">
@@ -107,35 +132,76 @@ export default function MainPortal() {
            </div>
         </div>
 
-        {/* بطاقة متابعة الاستعلامات - الأيقونة الوحيدة الحصرية */}
-        <div className="max-w-xl mx-auto px-4 relative z-10 animate-in fade-in zoom-in-95 duration-500">
-           <Link 
-             href="/departments/central?tab=inquiries" 
-             prefetch={true}
-             className="group relative flex flex-col items-center text-center p-8 sm:p-10 rounded-3xl bg-gradient-to-br from-indigo-500/10 via-purple-500/10 to-blue-500/10 hover:from-indigo-500/20 hover:via-purple-500/20 hover:to-blue-500/20 border-2 border-indigo-400/40 hover:border-indigo-500 shadow-xl hover:shadow-indigo-500/20 transition-all duration-300 backdrop-blur-xl gap-5 overflow-hidden"
-           >
-              <div className="h-20 w-20 sm:h-24 sm:w-24 rounded-3xl bg-indigo-600 text-white shadow-xl shadow-indigo-600/30 flex items-center justify-center group-hover:scale-110 transition-transform duration-300">
-                 <Search className="w-10 h-10 sm:w-12 sm:h-12" />
-              </div>
-              
-              <div>
-                 <span className="text-[11px] font-black px-3 py-1 rounded-full bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30">
-                    الاستعلامات والتنسيق
-                 </span>
-                 <h3 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white mt-3 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
-                    متابعة الاستعلامات
-                 </h3>
-                 <p className="text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300 mt-2 max-w-md mx-auto leading-relaxed">
-                    تسجيل المراجعين، تدقيق الهويات، متابعة الإجراءات، وسجلات الدخول الخاصة بالجهة.
-                 </p>
-              </div>
+        {/* عرض بطاقات الواجهات المخصصة للجهة الخارجية */}
+        {isSingleCard ? (
+          <div className="max-w-xl mx-auto px-4 relative z-10 animate-in fade-in zoom-in-95 duration-500">
+             {externalCards.map(card => (
+               <Link 
+                 key={card.id}
+                 href={card.href} 
+                 prefetch={true}
+                 className={`group relative flex flex-col items-center text-center p-8 sm:p-10 rounded-3xl bg-gradient-to-br ${card.gradient} border-2 ${card.borderGlow} transition-all duration-300 backdrop-blur-xl gap-5 overflow-hidden hover:scale-[1.02]`}
+               >
+                  <div className={`h-20 w-20 sm:h-24 sm:w-24 rounded-3xl ${card.iconBg} flex items-center justify-center group-hover:scale-110 transition-transform duration-300`}>
+                     {renderExternalCardIcon(card.iconType)}
+                  </div>
+                  
+                  <div>
+                     <span className={`text-[11px] font-black px-3 py-1 rounded-full border ${card.badgeStyle}`}>
+                        {card.category}
+                     </span>
+                     <h3 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white mt-3 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                        {card.title}
+                     </h3>
+                     <p className="text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300 mt-2 max-w-md mx-auto leading-relaxed">
+                        {card.desc}
+                     </p>
+                  </div>
 
-              <div className="w-full sm:w-auto px-8 py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-sm sm:text-base flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/30 group-hover:translate-x-[-4px] transition-all">
-                 <span>دخول لمتابعة الاستعلامات</span>
-                 <ArrowLeft className="w-5 h-5 group-hover:translate-x-[-3px] transition-transform" />
-              </div>
-           </Link>
-        </div>
+                  <div className={`w-full sm:w-auto px-8 py-3.5 rounded-2xl text-white font-black text-sm sm:text-base flex items-center justify-center gap-2 shadow-lg ${card.btnClass} group-hover:translate-x-[-4px] transition-all`}>
+                     <span>{card.btnLabel}</span>
+                     <ArrowLeft className="w-5 h-5 group-hover:translate-x-[-3px] transition-transform" />
+                  </div>
+               </Link>
+             ))}
+          </div>
+        ) : (
+          <div className="max-w-6xl mx-auto px-4 relative z-10 animate-in fade-in zoom-in-95 duration-500">
+             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+               {externalCards.map(card => (
+                 <Link 
+                   key={card.id}
+                   href={card.href} 
+                   prefetch={true}
+                   className={`group relative flex flex-col items-center text-center p-6 sm:p-8 rounded-3xl bg-gradient-to-br ${card.gradient} border-2 ${card.borderGlow} transition-all duration-300 backdrop-blur-xl justify-between gap-5 overflow-hidden hover:scale-[1.02]`}
+                 >
+                    <div className="flex flex-col items-center gap-4 w-full">
+                      <div className={`h-16 w-16 sm:h-20 sm:w-20 rounded-2xl ${card.iconBg} flex items-center justify-center group-hover:scale-110 transition-transform duration-300`}>
+                         {renderExternalCardIcon(card.iconType)}
+                      </div>
+                      
+                      <div>
+                         <span className={`text-[10px] sm:text-[11px] font-black px-3 py-0.5 rounded-full border ${card.badgeStyle}`}>
+                            {card.category}
+                         </span>
+                         <h3 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white mt-2 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                            {card.title}
+                         </h3>
+                         <p className="text-xs font-bold text-slate-600 dark:text-slate-300 mt-1.5 leading-relaxed line-clamp-3">
+                            {card.desc}
+                         </p>
+                      </div>
+                    </div>
+
+                    <div className={`w-full px-5 py-2.5 rounded-xl text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg ${card.btnClass} group-hover:translate-x-[-3px] transition-all mt-2`}>
+                       <span>{card.btnLabel}</span>
+                       <ArrowLeft className="w-4 h-4 group-hover:translate-x-[-2px] transition-transform" />
+                    </div>
+                 </Link>
+               ))}
+             </div>
+          </div>
+        )}
       </DashboardLayout>
     );
   }

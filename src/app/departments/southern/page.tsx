@@ -174,7 +174,7 @@ function SouthernContent() {
             </div>
         )}
         
-        {activeTab === 'positions' && canViewTab('southern_positions') && (
+        {activeTab === 'positions' && (canViewTab('southern_positions') || canViewTab('southern_admin') || canViewTab('southern_products') || canViewTab('southern_factories') || canViewTab('southern_stations')) && (
           <div className={`rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60`}>
              <div className="flex items-center justify-between mb-6 flex-wrap gap-4">
                 <div className="flex items-center gap-3">
