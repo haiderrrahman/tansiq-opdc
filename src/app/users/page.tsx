@@ -341,25 +341,31 @@ function UsersContent() {
 
   useEffect(() => {
     if (editingUser) {
-      setSelectedExtEntities(getUserExternalEntities(editingUser));
-      const rk = editingUser.assignedReportKey || (editingUser.assignedBranch ? 'branch_all' : (getUserExternalEntities(editingUser).length > 0 ? 'inquiries' : 'none'));
-      setAssignedReportKey(rk);
-      setReportAccessLevel(editingUser.reportAccessLevel || 'edit');
-      
-      const wp = (editingUser.workplace || editingUser.department || '').trim();
-      if (wp && !ALL_STRUCTURED_WORKPLACES.includes(wp)) {
-        setIsCustomWorkplace(true);
-        setCustomWorkplaceText(wp);
-        setSelectedWorkplace('custom');
-      } else {
-        setIsCustomWorkplace(false);
-        setCustomWorkplaceText('');
-        setSelectedWorkplace(wp || '');
-      }
+      try {
+        const extList = getUserExternalEntities(editingUser);
+        setSelectedExtEntities(Array.isArray(extList) ? extList : []);
+        const rk = editingUser.assignedReportKey || (editingUser.assignedBranch ? 'branch_all' : ((Array.isArray(extList) && extList.length > 0) ? 'inquiries' : 'none'));
+        setAssignedReportKey(rk);
+        setReportAccessLevel(editingUser.reportAccessLevel || 'edit');
+        
+        const rawWp = editingUser.workplace || editingUser.department || '';
+        const wp = (Array.isArray(rawWp) ? rawWp.join(' ') : String(rawWp || '')).trim();
+        if (wp && !ALL_STRUCTURED_WORKPLACES.includes(wp)) {
+          setIsCustomWorkplace(true);
+          setCustomWorkplaceText(wp);
+          setSelectedWorkplace('custom');
+        } else {
+          setIsCustomWorkplace(false);
+          setCustomWorkplaceText('');
+          setSelectedWorkplace(wp || '');
+        }
 
-      const isExt = Boolean(editingUser.isExternalEntity) || (rk !== 'none' && rk !== '') || (wp && !isCoordinationDepartment(wp));
-      setAccountType(isExt ? 'external' : 'internal');
-      setShowCoordinationPerms(false);
+        const isExt = Boolean(editingUser.isExternalEntity) || (rk !== 'none' && rk !== '') || (wp && !isCoordinationDepartment(wp));
+        setAccountType(isExt ? 'external' : 'internal');
+        setShowCoordinationPerms(false);
+      } catch (err) {
+        console.error('Error preparing editingUser state:', err);
+      }
     } else {
       setSelectedExtEntities([]);
       setAssignedReportKey('none');
@@ -1041,6 +1047,7 @@ function UsersContent() {
                   </div>
                   {isCustomWorkplace ? (
                     <input
+                      name="department"
                       type="text"
                       value={customWorkplaceText}
                       onChange={(e) => {

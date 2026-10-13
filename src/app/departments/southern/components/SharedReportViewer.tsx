@@ -1,14 +1,17 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { db } from '@/lib/firebase';
-import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc, writeBatch, getDocs, where } from 'firebase/firestore';
-import { AlertCircle, ArrowRight, CheckCircle2, Download, FileDown, FileText, Plus, Printer, Save, Trash2, Upload, X } from 'lucide-react';
+import { db, storage } from '@/lib/firebase';
+import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc, writeBatch, getDocs, where, setDoc } from 'firebase/firestore';
+import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { AlertCircle, ArrowRight, CheckCircle2, Download, FileDown, FileText, Plus, Printer, Save, Trash2, Upload, X, Paperclip, Eye, FileSpreadsheet, Loader2, Sparkles } from 'lucide-react';
 import { DIVISION_LABELS, type BranchReportConfig, type ReportField } from '@/lib/branchReports';
 import { cellToFieldValue, exportReportXlsx, readReportWorkbook, sanitizeXlsxFileName, parseExcelFileForFields } from '@/lib/xlsxReports';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { logActivity } from '@/lib/activityLog';
 import { isSupervisoryRole, isExternalInquiryUser } from '@/lib/departments';
+import { compressDocumentScan } from '@/lib/imageCompression';
+import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 
 const normalizeBranchName = (b: any) => String(b || '')
   .replace(/^فرع\s+/, '')
@@ -150,14 +153,46 @@ const getCurrentWeek = () => { const d = new Date().getDate(); return d <= 7 ? 4
 
 export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS, permissionKey = 'southern_follow_up', collectionPrefix = 'south' }: any) {
   const report = config as BranchReportConfig;
+  const isWeekly = report.period === 'weekly';
+  const normalizedPrefix = collectionPrefix === 'southern' ? 'south' : collectionPrefix === 'middle_euphrates' ? 'middle' : collectionPrefix;
+  const collectionName = `${normalizedPrefix}_${report.dbCollection}`;
+  const storageMonthKey = `shared_report_month_${collectionName}`;
+
   const [rows, setRows] = useState<any[]>([]);
-  const [selectedMonth, setSelectedMonth] = useState(todayMonth());
+  const [selectedMonth, setSelectedMonth] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem(storageMonthKey);
+        if (saved && /^\d{4}-\d{2}$/.test(saved)) return saved;
+      } catch {}
+    }
+    return todayMonth();
+  });
   const [selectedWeek, setSelectedWeek] = useState(getCurrentWeek());
   const [showForm, setShowForm] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
   const [toast, setToast] = useState<Toast>(null);
+  const showToast = (message: string, type: 'success' | 'error' = 'success') => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 2800);
+  };
   const fileRef = useRef<HTMLInputElement>(null);
   const modalFileRef = useRef<HTMLInputElement>(null);
+
+  // مستند / ورقة الموقف الرسمي المرفقة للشهر
+  const [monthAttachment, setMonthAttachment] = useState<any>(null);
+  const [attachmentUploading, setAttachmentUploading] = useState(false);
+  const [showAttachmentViewer, setShowAttachmentViewer] = useState(false);
+  const attachmentFileRef = useRef<HTMLInputElement>(null);
+
+  const handleMonthChange = (newMonth: string) => {
+    setSelectedMonth(newMonth);
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(storageMonthKey, newMonth);
+      } catch {}
+    }
+  };
 
   const handleFillModalFromExcel = async (file: File) => {
     try {
@@ -176,10 +211,8 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     }
   };
 
-  const isWeekly = report.period === 'weekly';
   const weekRange = useMemo(() => getWeekRange(selectedMonth, selectedWeek), [selectedMonth, selectedWeek]);
   const periodLabel = isWeekly ? `${weekRange.label} / ${selectedMonth}` : `شهر ${selectedMonth}`;
-  const normalizedPrefix = collectionPrefix === 'southern' ? 'south' : collectionPrefix === 'middle_euphrates' ? 'middle' : collectionPrefix;
   const divisionLabel = DIVISION_LABELS[normalizedPrefix] || DIVISION_LABELS[collectionPrefix] || `شعبة ${collectionPrefix}`;
   const officialReportTitle = `شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي / ${divisionLabel} / ${report.title} / ${periodLabel}`;
   const userAssignedBranch = dbUser?.assignedBranch || (
@@ -190,7 +223,6 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   const cleanUserBranch = userAssignedBranch ? String(userAssignedBranch).replace(/^فرع\s+/, '').trim() : '';
   const isRestrictedBranch = Boolean(cleanUserBranch && !['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(dbUser?.role));
 
-  const collectionName = `${normalizedPrefix}_${report.dbCollection}`;
   const isSupervisory = isSupervisoryRole(dbUser?.role);
   const canEdit = dbUser?.role === 'admin' || isSupervisory || Boolean(cleanUserBranch) || dbUser?.permissions?.[permissionKey] === 'edit' || dbUser?.permissions?.[`${normalizedPrefix}_follow_up`] === 'edit' || dbUser?.permissions?.[`${collectionPrefix}_follow_up`] === 'edit' || dbUser?.permissions?.['southern_positions'] === 'edit' || dbUser?.permissions?.['middle_euphrates_positions'] === 'edit' || dbUser?.permissions?.['central_positions'] === 'edit' || dbUser?.permissions?.['western_positions'] === 'edit';
   const fields: ReportField[] = useMemo(() => (report.fields || []).map((field) => {
@@ -201,11 +233,35 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     return field;
   }), [report.fields, DEPARTMENTS, isRestrictedBranch, cleanUserBranch]);
 
+  const periodKey = isWeekly ? makeWeekId(selectedMonth, selectedWeek) : selectedMonth;
+  const metaDocId = `meta_${periodKey}`;
+
+  // الاشتراك اللحظي بمستند ورقة/كتاب الموقف الرسمي للشهر
   useEffect(() => {
-    const q = query(collection(db, collectionName), orderBy('timestamp', 'asc'));
-    const unsub = onSnapshot(q, (snap) => {
-      const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    const metaRef = doc(db, collectionName, metaDocId);
+    const unsub = onSnapshot(metaRef, (snap) => {
+      if (snap.exists()) {
+        setMonthAttachment({ id: snap.id, ...snap.data() });
+      } else {
+        setMonthAttachment(null);
+      }
+    }, (err) => {
+      console.warn('Error listening to metaDoc attachment:', err);
+      setMonthAttachment(null);
+    });
+    return () => unsub();
+  }, [collectionName, metaDocId]);
+
+  // الاشتراك اللحظي بسجلات الجدول (مع استبعاد مستندات meta_* وحفظ الترتيب دون إسقاط السجلات التي لا تحوي timestamp)
+  useEffect(() => {
+    const colRef = collection(db, collectionName);
+    const unsub = onSnapshot(colRef, (snap) => {
+      const docs = snap.docs
+        .filter((d) => !d.id.startsWith('meta_'))
+        .map((d) => ({ id: d.id, ...d.data() }));
+
       const filtered = docs.filter((row: any) => {
+        if (row.isReportMeta) return false;
         if (report.key === 'weekly_quantities') {
           const p = String(row.product || '').trim();
           const isValid = p && p !== 'undefined' && p !== 'null' && !p.includes('[object');
@@ -222,14 +278,113 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         }
         return true;
       });
+
+      filtered.sort((a: any, b: any) => {
+        const tA = a.timestamp?.seconds || a.updatedAt?.seconds || 0;
+        const tB = b.timestamp?.seconds || b.updatedAt?.seconds || 0;
+        return tA - tB;
+      });
+
       setRows(filtered);
-    }, () => setRows([]));
+    }, (err) => {
+      console.error('Error fetching report rows:', err);
+      setRows([]);
+    });
     return () => unsub();
   }, [collectionName, isWeekly, selectedMonth, selectedWeek, report.key, isRestrictedBranch, cleanUserBranch]);
 
-  const showToast = (message: string, type: 'success' | 'error' = 'success') => {
-    setToast({ message, type });
-    setTimeout(() => setToast(null), 2800);
+  // دالة إرفاق مستند أو ورقة الموقف الرسمي يدوياً
+  const handleUploadOfficialAttachment = async (file: File) => {
+    if (!canEdit) return globalShowAlert('ليس لديك صلاحية إرفاق مستند لهذا الموقف', 'error');
+    try {
+      setAttachmentUploading(true);
+      let fileUrl = '';
+      const isImage = file.type.startsWith('image/');
+      const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+      const isExcel = file.name.toLowerCase().endsWith('.xlsx') || file.name.toLowerCase().endsWith('.xls') || file.name.toLowerCase().endsWith('.csv');
+
+      if (isImage) {
+        fileUrl = await compressDocumentScan(file);
+      } else if (file.size <= 700 * 1024) {
+        fileUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result as string);
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+      } else {
+        try {
+          const sRef = storageRef(storage, `report_attachments/${collectionName}/${metaDocId}_${Date.now()}_${file.name}`);
+          const uploadRes = await uploadBytes(sRef, file);
+          fileUrl = await getDownloadURL(uploadRes.ref);
+        } catch (stErr) {
+          console.warn('Storage upload fallback:', stErr);
+          if (file.size > 950 * 1024) {
+            setAttachmentUploading(false);
+            return globalShowAlert('حجم الملف كبير جداً ويتجاوز الحد المسموح (1 ميغابايت)، يرجى ضغط الملف أو استخدام حجم أصغر.', 'warning');
+          }
+          fileUrl = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result as string);
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+          });
+        }
+      }
+
+      const payload = {
+        isReportMeta: true,
+        periodKey,
+        periodMonth: selectedMonth,
+        month: selectedMonth,
+        weekNumber: isWeekly ? Number(selectedWeek) : null,
+        weekId: isWeekly ? makeWeekId(selectedMonth, selectedWeek) : null,
+        fileName: file.name,
+        fileType: file.type || (isPdf ? 'application/pdf' : isExcel ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/octet-stream'),
+        fileSize: file.size,
+        fileUrl,
+        uploadedBy: dbUser?.name || dbUser?.username || 'المستخدم',
+        uploadedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        reportTitle: report.title,
+        divisionLabel
+      };
+
+      await setDoc(doc(db, collectionName, metaDocId), payload, { merge: true });
+      await logActivity(dbUser, 'إرفاق مستند رسمي للموقف', `تم إرفاق الموقف الرسمي: ${file.name} لشهر ${periodLabel} في ${report.title}`);
+
+      showToast('تم حفظ وإرفاق مستند الموقف الرسمي بنجاح ولن يختفي بعد الآن');
+    } catch (error: any) {
+      console.error('Error uploading report attachment:', error);
+      globalShowAlert(error?.message || 'تعذر حفظ المرفق، يرجى المحاولة ثانية', 'error');
+    } finally {
+      setAttachmentUploading(false);
+      if (attachmentFileRef.current) attachmentFileRef.current.value = '';
+    }
+  };
+
+  const handleDeleteAttachment = () => {
+    if (!canEdit) return globalShowAlert('ليس لديك صلاحية حذف المرفق', 'error');
+    globalShowConfirm(`هل أنت متأكد من حذف مرفق الموقف الرسمي لشهر ${periodLabel}؟`, async () => {
+      try {
+        await deleteDoc(doc(db, collectionName, metaDocId));
+        await logActivity(dbUser, 'حذف مرفق الموقف', `تم حذف المرفق الرسمي لشهر ${periodLabel} من تقرير ${report.title}`);
+        showToast('تم حذف المرفق بنجاح');
+      } catch (err: any) {
+        console.error(err);
+        globalShowAlert('تعذر حذف المرفق', 'error');
+      }
+    });
+  };
+
+  const handleDownloadAttachment = () => {
+    if (!monthAttachment?.fileUrl) return;
+    const link = document.createElement('a');
+    link.href = monthAttachment.fileUrl;
+    link.download = monthAttachment.fileName || `موقف_${sanitizeXlsxFileName(report.title)}_${periodKey}`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   };
 
   const emptyPayloadForPeriod = (customMonth?: string) => {
@@ -375,22 +530,14 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       const normalizeHeader = (s: any) => String(s || '').replace(/\s+/g, ' ').trim();
       const header: string[] = Array.isArray(parsed.header) ? parsed.header.map(normalizeHeader) : [];
 
-      // 1. استخراج الشهر من اسم الملف أو من الخلايا الأولى إن وجد
+      // 1. تحديد الشهر المستهدف: الاعتماد على الشهر المختار افتراضياً
+      // ولا يتم تغيير الشهر إلا إذا كان اسم الملف نفسه يحتوي صراحة على تاريخ (YYYY-MM)
       let targetMonth = selectedMonth;
-      const fileNameMatch = file.name.match(/(\d{4})[-_](\d{1,2})/);
+      const fileNameMatch = file.name.match(/(20\d\d)[-_](\d{1,2})/);
       if (fileNameMatch) {
         const y = fileNameMatch[1];
         const m = String(fileNameMatch[2]).padStart(2, '0');
         targetMonth = `${y}-${m}`;
-      } else {
-        for (const r of (parsed.rows || []).slice(0, 5)) {
-          const rowStr = (r || []).join(' ');
-          const mMatch = rowStr.match(/(\d{4})[-_](\d{1,2})/);
-          if (mMatch) {
-            targetMonth = `${mMatch[1]}-${String(mMatch[2]).padStart(2, '0')}`;
-            break;
-          }
-        }
       }
 
       const allPayloads: any[] = [];
@@ -573,6 +720,9 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       
       const operations: { type: 'delete' | 'set', ref: any, data?: any }[] = [];
       snap.docs.forEach(d => {
+        // لا نحذف مستندات المرفقات meta_*
+        if (d.id.startsWith('meta_') || d.data().isReportMeta) return;
+
         const rowData = d.data();
         if (isRestrictedBranch && cleanUserBranch) {
           if (isMatchingBranch(rowData.branch, cleanUserBranch)) {
@@ -597,14 +747,64 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
          await batch.commit();
       }
 
-      let imported = allPayloads.length;
-
-      // تحديث الشهر المعروض في الواجهة ليطابق شهر الملف المستورد
-      if (targetMonth !== selectedMonth) {
-        setSelectedMonth(targetMonth);
+      // حفظ ملف الإكسل المرفوع كمرفق رسمي معتمد لهذا الشهر تلقائياً حتى لا يضيع أبداً
+      try {
+        const targetMetaId = isWeekly ? `meta_${makeWeekId(targetMonth, selectedWeek)}` : `meta_${targetMonth}`;
+        if (file.size <= 700 * 1024) {
+          const reader = new FileReader();
+          reader.onload = async () => {
+            const dataUrl = reader.result as string;
+            await setDoc(doc(db, collectionName, targetMetaId), {
+              isReportMeta: true,
+              periodKey: isWeekly ? makeWeekId(targetMonth, selectedWeek) : targetMonth,
+              periodMonth: targetMonth,
+              month: targetMonth,
+              weekNumber: isWeekly ? Number(selectedWeek) : null,
+              weekId: isWeekly ? makeWeekId(targetMonth, selectedWeek) : null,
+              fileName: file.name,
+              fileType: file.type || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+              fileSize: file.size,
+              fileUrl: dataUrl,
+              uploadedBy: dbUser?.name || dbUser?.username || 'المستخدم',
+              uploadedAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+              source: 'excel_import'
+            }, { merge: true });
+          };
+          reader.readAsDataURL(file);
+        } else {
+          const sRef = storageRef(storage, `report_attachments/${collectionName}/${targetMetaId}_${Date.now()}_${file.name}`);
+          uploadBytes(sRef, file).then(res => getDownloadURL(res.ref)).then(dlUrl => {
+            setDoc(doc(db, collectionName, targetMetaId), {
+              isReportMeta: true,
+              periodKey: isWeekly ? makeWeekId(targetMonth, selectedWeek) : targetMonth,
+              periodMonth: targetMonth,
+              month: targetMonth,
+              weekNumber: isWeekly ? Number(selectedWeek) : null,
+              weekId: isWeekly ? makeWeekId(targetMonth, selectedWeek) : null,
+              fileName: file.name,
+              fileType: file.type || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+              fileSize: file.size,
+              fileUrl: dlUrl,
+              uploadedBy: dbUser?.name || dbUser?.username || 'المستخدم',
+              uploadedAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+              source: 'excel_import'
+            }, { merge: true });
+          }).catch(console.warn);
+        }
+      } catch (attachErr) {
+        console.warn('Auto-save excel attachment error:', attachErr);
       }
 
-      showToast(`تم استيراد ${imported} إدخال من ملف Excel لشهر ${targetMonth} بنجاح`);
+      let imported = allPayloads.length;
+
+      // تحديث الشهر المعروض في الواجهة وتثبيته في الذاكرة المحلية
+      if (targetMonth !== selectedMonth) {
+        handleMonthChange(targetMonth);
+      }
+
+      showToast(`تم استيراد ${imported} إدخال من ملف Excel وحفظه رسمياً لشهر ${targetMonth} بنجاح`);
     } catch (error: any) {
       console.error('Import error:', error);
       const isPermError = error?.code === 'permission-denied' || String(error?.message || '').toLowerCase().includes('permission');
@@ -641,7 +841,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <input type="month" value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-800 dark:text-white" />
+          <input type="month" value={selectedMonth} onChange={(e) => handleMonthChange(e.target.value)} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-800 dark:text-white" />
           {isWeekly && <select value={selectedWeek} onChange={(e) => setSelectedWeek(Number(e.target.value))} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-800 dark:text-white">{[1,2,3,4].map((w) => { const r = getWeekRange(selectedMonth, w); return <option key={w} value={w}>{r.label}</option>; })}</select>}
           <button type="button" onClick={handleSavePdf} className="px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-800 dark:text-white font-black flex items-center gap-2"><Printer className="w-4 h-4"/>طباعة</button>
           <button type="button" onClick={handleSavePdf} className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black flex items-center gap-2"><FileText className="w-4 h-4"/>حفظ PDF</button>
@@ -649,12 +849,150 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           <button type="button" onClick={() => exportXls(false)} className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black flex items-center gap-2 shadow-md transition-all"><Download className="w-4 h-4"/>تصدير الموقف إكسل</button>
           {canEdit && (
             <>
+              {/* إرفاق مستند أو كتاب أو ورقة الموقف الرسمي */}
+              <input 
+                ref={attachmentFileRef} 
+                type="file" 
+                accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.csv" 
+                className="hidden" 
+                onChange={(e) => e.target.files?.[0] && handleUploadOfficialAttachment(e.target.files[0])} 
+              />
+              <button 
+                type="button" 
+                onClick={() => attachmentFileRef.current?.click()} 
+                className={`px-4 py-2.5 rounded-xl font-black text-white flex items-center gap-2 shadow-md transition-all ${
+                  monthAttachment 
+                    ? 'bg-emerald-700 hover:bg-emerald-600' 
+                    : 'bg-indigo-600 hover:bg-indigo-500'
+                }`}
+                title="إرفاق كتاب أو ورقة الموقف الرسمي المعتمد لهذا الشهر (PDF، صورة، أو إكسل)"
+              >
+                <Paperclip className="w-4 h-4"/>
+                <span>{monthAttachment ? 'تحديث المرفق الرسمي' : 'إرفاق كتاب الموقف'}</span>
+              </button>
+
               <input ref={fileRef} type="file" accept=".xlsx,.xls,.html,.csv,.txt" className="hidden" onChange={(e) => e.target.files?.[0] && importExcelLikeFile(e.target.files[0])} />
               <button type="button" onClick={() => fileRef.current?.click()} className="px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-black flex items-center gap-2 shadow-md transition-all"><Upload className="w-4 h-4"/>استيراد إكسل مملوء بالمعلومات</button>
               <button type="button" onClick={() => { setEditingItem(null); setShowForm(true); }} className="px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-black flex items-center gap-2 shadow-md transition-all"><Plus className="w-4 h-4"/>إدخال يدوي</button>
             </>
           )}
         </div>
+      </div>
+
+      {/* قسم عرض وتوثيق كتاب / ورقة الموقف الرسمي المرفقة للشهر */}
+      <div className="no-print">
+        {attachmentUploading ? (
+          <div className="p-4 rounded-2xl bg-slate-900/80 border border-cyan-500/50 shadow-lg flex items-center justify-center gap-3 text-cyan-300 font-bold animate-pulse">
+            <Loader2 className="w-5 h-5 animate-spin" />
+            <span>جاري معالجة ورفع وحفظ مستند الموقف الرسمي في النظام...</span>
+          </div>
+        ) : monthAttachment ? (
+          <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-slate-900/95 via-slate-800/90 to-slate-900/95 border border-emerald-500/40 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="flex items-start sm:items-center gap-3.5">
+              <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 shrink-0">
+                {monthAttachment.fileType?.includes('pdf') || monthAttachment.fileName?.endsWith('.pdf') ? (
+                  <FileText className="w-6 h-6 text-rose-400" />
+                ) : monthAttachment.fileType?.includes('sheet') || monthAttachment.fileName?.endsWith('.xlsx') || monthAttachment.fileName?.endsWith('.xls') ? (
+                  <FileSpreadsheet className="w-6 h-6 text-emerald-400" />
+                ) : (
+                  <Paperclip className="w-6 h-6 text-cyan-400" />
+                )}
+              </div>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    المستند والمرفق الرسمي المعتمد للموقف (شهر {selectedMonth})
+                  </span>
+                  {monthAttachment.source === 'excel_import' && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+                      محفوظ تلقائياً من ملف الإكسل
+                    </span>
+                  )}
+                </div>
+                <h4 className="text-sm sm:text-base font-black text-white mt-1 break-all">
+                  {monthAttachment.fileName || 'كتاب / ورقة الموقف الرسمي'}
+                </h4>
+                <p className="text-xs text-slate-400 font-bold mt-0.5 flex items-center gap-3 flex-wrap">
+                  {monthAttachment.fileSize ? <span>الحجم: {(monthAttachment.fileSize / 1024).toFixed(1)} KB</span> : null}
+                  {monthAttachment.uploadedBy ? <span>الجهة / الرافع: {monthAttachment.uploadedBy}</span> : null}
+                  {monthAttachment.uploadedAt?.toDate ? (
+                    <span>التاريخ: {monthAttachment.uploadedAt.toDate().toLocaleDateString('ar-IQ')}</span>
+                  ) : null}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowAttachmentViewer(true)}
+                className="px-3.5 py-2 rounded-xl bg-cyan-600/90 hover:bg-cyan-500 text-white font-bold text-xs flex items-center gap-1.5 shadow transition-all"
+                title="معاينة المستند بالكامل"
+              >
+                <Eye className="w-4 h-4" />
+                <span>معاينة المرفق</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleDownloadAttachment}
+                className="px-3.5 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold text-xs flex items-center gap-1.5 shadow transition-all"
+                title="تحميل الملف الأصلي"
+              >
+                <Download className="w-4 h-4" />
+                <span>تحميل</span>
+              </button>
+
+              {canEdit && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => attachmentFileRef.current?.click()}
+                    className="px-3 py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-500/30 font-bold text-xs flex items-center gap-1 transition-all"
+                    title="استبدال المرفق بملف آخر"
+                  >
+                    <span>استبدال</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDeleteAttachment}
+                    className="p-2 rounded-xl bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/30 transition-all"
+                    title="حذف المرفق"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="p-4 rounded-2xl bg-slate-900/40 border border-dashed border-slate-700/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-slate-300">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-xl bg-slate-800 text-slate-400">
+                <Paperclip className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-xs sm:text-sm font-bold text-slate-200">
+                  كتاب / ورقة الموقف الرسمي لشهر {selectedMonth} غير مرفقة حالياً
+                </p>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  يمكنك إرفاق نسخة رسمية معتمدة (PDF، صورة سكانر، أو ملف إكسل) لتُحفظ وتوثق دائماً في النظام ولن تختفي عند الخروج.
+                </p>
+              </div>
+            </div>
+            {canEdit && (
+              <button
+                type="button"
+                onClick={() => attachmentFileRef.current?.click()}
+                className="px-4 py-2 rounded-xl bg-indigo-600/90 hover:bg-indigo-500 text-white font-black text-xs flex items-center gap-2 shrink-0 shadow-md transition-all"
+              >
+                <Paperclip className="w-4 h-4" />
+                <span>إرفاق مستند الموقف الرسمي</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {!!totals.length && <div className="grid grid-cols-2 md:grid-cols-4 gap-3 no-print">{totals.slice(0,8).map((t) => <div key={t.key} className="rounded-2xl bg-white/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 p-4"><p className="text-xs font-bold text-slate-500 dark:text-slate-400">{t.label}</p><p className="text-2xl font-black text-cyan-300 mt-1">{t.value.toLocaleString()}</p></div>)}</div>}
@@ -913,6 +1251,64 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           </form>
         </div>
       </div>}
+
+      {/* نافذة معاينة المرفق الرسمي للموقف */}
+      {showAttachmentViewer && monthAttachment && (
+        <div className="fixed inset-0 z-[260] bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-5">
+          <div className="w-full max-w-5xl max-h-[92vh] flex flex-col bg-slate-900 border border-slate-700 rounded-3xl shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between p-4 border-b border-slate-800 bg-slate-950/70">
+              <div className="flex items-center gap-2.5">
+                <Paperclip className="w-5 h-5 text-cyan-400 shrink-0" />
+                <div>
+                  <h3 className="text-sm font-black text-white">{monthAttachment.fileName || 'مرفق الموقف الرسمي'}</h3>
+                  <p className="text-[11px] text-slate-400">{officialReportTitle}</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleDownloadAttachment}
+                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold flex items-center gap-1.5"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>تحميل</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAttachmentViewer(false)}
+                  className="p-1.5 rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="p-4 flex-1 overflow-auto flex items-center justify-center bg-slate-950/40 min-h-[400px]">
+              {monthAttachment.fileUrl?.startsWith('data:image/') || (!monthAttachment.fileUrl?.startsWith('data:application/pdf') && !monthAttachment.fileName?.endsWith('.xlsx') && !monthAttachment.fileName?.endsWith('.xls') && !monthAttachment.fileName?.endsWith('.csv') && !monthAttachment.fileUrl?.includes('firebase')) ? (
+                <DocumentZoomViewer src={monthAttachment.fileUrl} filename={monthAttachment.fileName} />
+              ) : monthAttachment.fileType?.includes('pdf') || monthAttachment.fileName?.endsWith('.pdf') ? (
+                <iframe src={monthAttachment.fileUrl} className="w-full h-[70vh] rounded-2xl border border-slate-800 bg-white" title="معاينة PDF" />
+              ) : (
+                <div className="text-center p-8 space-y-4">
+                  <FileSpreadsheet className="w-16 h-16 text-emerald-400 mx-auto" />
+                  <h4 className="text-base font-black text-white">{monthAttachment.fileName}</h4>
+                  <p className="text-xs text-slate-400 max-w-md mx-auto">
+                    هذا الملف هو جدول إكسل (Excel Spreadsheet). يمكنك تحميله لفتحه على جهازك أو استيراد بياناته إلى الجدول.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleDownloadAttachment}
+                    className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm inline-flex items-center gap-2 shadow-lg"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>تحميل وفتح ملف Excel</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
