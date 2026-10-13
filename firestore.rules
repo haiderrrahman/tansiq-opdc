@@ -29,6 +29,14 @@ service cloud.firestore {
       );
     }
 
+    // مدير القسم حصراً (دون الوكلاء ومسؤولي الشعب)
+    function isStrictDepartmentManager() {
+      return isActiveUser() && (
+        myProfile().data.role == 'department_manager' ||
+        myProfile().data.role == 'director'
+      );
+    }
+
     function isBranchManager() {
       return isActiveUser() && (
         myProfile().data.role == 'branch_manager' ||
@@ -214,12 +222,12 @@ service cloud.firestore {
       allow write: if isAdmin() || isDepartmentManager() || hasPerm('performance_org_chart') || hasPerm('performance_spss');
     }
     match /division_heads_evaluations/{docId} {
-      allow read:  if isAdmin() || isDepartmentManager() || hasPerm('performance_division_heads_evaluations') || hasPerm('performance_spss');
-      allow write: if isAdmin() || isDepartmentManager() || canEditPerm('performance_division_heads_evaluations') || canEditPerm('performance_spss');
+      allow read:  if isActiveUser();
+      allow write: if isAdmin() || isStrictDepartmentManager();
     }
     match /division_staff_evaluations/{docId} {
-      allow read:  if isAdmin() || isDepartmentManager() || isBranchManager() || hasPerm('staff_evaluations') || hasPerm('performance_spss');
-      allow write: if isAdmin() || isDepartmentManager() || isBranchManager() || canEditPerm('staff_evaluations') || canEditPerm('performance_spss');
+      allow read:  if isActiveUser();
+      allow write: if isAdmin() || isDepartmentManager() || isBranchManager() || canEditPerm('staff_evaluations');
     }
     match /employee_records/{docId} {
       allow read:  if isAdmin() || isDepartmentManager() || hasPerm('staff_directory') || hasPerm('performance_staff_directory') || (isActiveUser() && resource.data.uid == request.auth.uid);

@@ -4,7 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { db } from '@/lib/firebase';
 import { collection, query, where, orderBy, onSnapshot, addDoc, doc, deleteDoc, updateDoc } from 'firebase/firestore';
 import { useAuth } from '@/modules/auth/AuthContext';
-import { getStaffForDepartment, DIVISION_HEADS, isSupervisoryRole, normalizeDepartmentName, getEntityNoun } from '@/lib/departments';
+import { getStaffForDepartment, DIVISION_HEADS, isSupervisoryRole, normalizeDepartmentName, getEntityNoun, isSameDepartment } from '@/lib/departments';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { soundEffects } from '@/lib/soundEffects';
 import { 
@@ -48,9 +48,76 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
 
     // Current Head of this division from directory
     const currentHeadInfo = useMemo(() => {
-        const h = DIVISION_HEADS.find(dh => dh.department === departmentName);
-        return h || { head: profile?.name || 'مسؤول الشعبة', deputy: 'وكيل مسؤول الشعبة' };
-    }, [departmentName, profile]);
+        const normTarget = normalizeDepartmentName(departmentName);
+        const h = DIVISION_HEADS.find(dh => 
+            normalizeDepartmentName(dh.department) === normTarget ||
+            isSameDepartment(dh.department, departmentName)
+        );
+        return h || { 
+            id: 'dept_head',
+            department: departmentName,
+            head: profile?.name || 'مسؤول الشعبة', 
+            deputy: 'وكيل مسؤول الشعبة', 
+            headTitle: `مسؤول ${entityNoun.the}` 
+        };
+    }, [departmentName, entityNoun, profile]);
+
+    // الصلاحيات الإشرافية المباشرة وحصرية التقييم
+    const currentRole = (profile?.role || user?.role || '').toLowerCase().trim();
+    const isAdmin = ['admin', 'programmer', 'developer'].includes(currentRole);
+    const isDeptManager = ['department_manager', 'director', 'مدير قسم', 'مدير القسم'].includes(currentRole);
+
+    // فحص ما إذا كان المستخدم الحالي هو المسؤول المباشر أو وكيله لهذه الشعبة حصراً
+    const isSupervisorOfThisDivision = useMemo(() => {
+        const isSupervisorRole = [
+            'branch_manager', 'deputy_branch_manager',
+            'مسؤول شعبة', 'وكيل مسؤول شعبة',
+            'unit_manager', 'مسؤول وحدة',
+            'deputy_manager_1', 'deputy_manager_2'
+        ].includes(currentRole);
+
+        const userWp = profile?.workplace || profile?.department || user?.workplace || user?.department || '';
+        const userWpStr = Array.isArray(userWp) ? userWp.join(' ') : String(userWp);
+        const isDeptMatch = isSameDepartment(userWpStr, departmentName);
+
+        const userName = (profile?.name || user?.displayName || '').trim();
+        const isOfficialHeadByName = Boolean(
+            userName && currentHeadInfo?.head && (
+                userName.includes(currentHeadInfo.head) ||
+                currentHeadInfo.head.includes(userName)
+            )
+        );
+        const isOfficialDeputyByName = Boolean(
+            userName && currentHeadInfo?.deputy && currentHeadInfo.deputy !== 'وكيل مسؤول الشعبة' && (
+                userName.includes(currentHeadInfo.deputy) ||
+                currentHeadInfo.deputy.includes(userName)
+            )
+        );
+
+        return (isSupervisorRole && isDeptMatch) || isOfficialHeadByName || isOfficialDeputyByName;
+    }, [currentRole, profile, user, departmentName, currentHeadInfo]);
+
+    // حصراً: لا يقيم موظفي الشعبة إلا المسؤول عليهم أو مدير القسم أو المبرمج
+    // وفي وضع وحدة تقييم الأداء (performanceHubMode) يُمنع إنشاء تقييم جديد (عرض وأرشفة فقط)
+    const canEvaluateStaff = !performanceHubMode && (isAdmin || isDeptManager || isSupervisorOfThisDivision);
+
+    // فحص ما إذا كان الموظف ينتمي لنفس الشعبة (للسماح له برؤية تقييمه الشخصي فقط)
+    const isEmployeeOfThisDept = useMemo(() => {
+        const userWp = profile?.workplace || profile?.department || user?.workplace || user?.department || '';
+        const userWpStr = Array.isArray(userWp) ? userWp.join(' ') : String(userWp);
+        return isSameDepartment(userWpStr, departmentName);
+    }, [profile, user, departmentName]);
+
+    const isSupervisoryGeneral = isSupervisoryRole(currentRole);
+    // وضع استعراض الموظف لتقييمه الشخصي الصادر من مسؤوله
+    const isEmployeeSelfView = !isSupervisoryGeneral && !isAdmin && !isDeptManager && isEmployeeOfThisDept;
+
+    // حماية التبويب النشط: إعادة التوجيه لقائمة السجل فوراً إذا لم يكن مصرحاً له بالتقييم
+    useEffect(() => {
+        if (!canEvaluateStaff && activeSubTab !== 'list') {
+            setActiveSubTab('list');
+        }
+    }, [canEvaluateStaff, activeSubTab]);
 
     // Form state for Incentive Evaluation
     const [incentiveForm, setIncentiveForm] = useState({
@@ -63,7 +130,7 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
         disciplineScore: 25,     // الالتزام بالتعليمات والضوابط (من 25)
         incentiveStatus: 'full', // 'full' | 'partial' | 'withheld'
         evaluatorName: profile?.name || currentHeadInfo.head,
-        evaluatorRole: 'مسؤول الشعبة',
+        evaluatorRole: currentHeadInfo.headTitle || 'مسؤول الشعبة',
         notes: '',
     });
 
@@ -77,7 +144,7 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
         initiativeScore: 25,         // المبادرة وتحمل المسؤولية (من 25)
         responsivenessScore: 25,      // سرعة التجاوب والتطوير الذاتي (من 25)
         evaluatorName: profile?.name || currentHeadInfo.head,
-        evaluatorRole: 'مسؤول الشعبة',
+        evaluatorRole: currentHeadInfo.headTitle || 'مسؤول الشعبة',
         strengths: '',
         improvementAreas: '',
         recommendations: 'علاوة / ترقية مستحقة',
@@ -159,6 +226,10 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
     // Save Incentive Evaluation
     const handleSaveIncentive = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (!canEvaluateStaff) {
+            globalShowAlert(`عذراً، تقييم موظفي ${entityNoun.the} محصور بمسؤول ${entityNoun.the} المباشر (${currentHeadInfo.head}) حصراً.`, 'error');
+            return;
+        }
         if (!incentiveForm.staffName) {
             globalShowAlert('يرجى اختيار الموظف المراد تقييمه أولاً.');
             return;
@@ -178,8 +249,8 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
             },
             totalScore: incentiveTotal,
             incentiveStatus: incentiveTotal < 60 ? 'withheld' : incentiveForm.incentiveStatus,
-            evaluatorName: incentiveForm.evaluatorName || currentHeadInfo.head,
-            evaluatorRole: incentiveForm.evaluatorRole || 'مسؤول الشعبة',
+            evaluatorName: profile?.name || currentHeadInfo.head,
+            evaluatorRole: currentHeadInfo.headTitle || 'مسؤول الشعبة',
             notes: incentiveForm.notes,
             ...PERFORMANCE_UNIT_COPY,
             performanceUnitReceivedAt: new Date().toISOString(),
@@ -209,6 +280,10 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
     // Save Work Evaluation
     const handleSaveWork = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (!canEvaluateStaff) {
+            globalShowAlert(`عذراً، تقييم موظفي ${entityNoun.the} محصور بمسؤول ${entityNoun.the} المباشر (${currentHeadInfo.head}) حصراً.`, 'error');
+            return;
+        }
         if (!workForm.staffName) {
             globalShowAlert('يرجى اختيار الموظف المراد تقييمه أولاً.');
             return;
@@ -233,8 +308,8 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
             strengths: workForm.strengths,
             improvementAreas: workForm.improvementAreas,
             recommendations: workForm.recommendations,
-            evaluatorName: workForm.evaluatorName || currentHeadInfo.head,
-            evaluatorRole: workForm.evaluatorRole || 'مسؤول الشعبة',
+            evaluatorName: profile?.name || currentHeadInfo.head,
+            evaluatorRole: currentHeadInfo.headTitle || 'مسؤول الشعبة',
             notes: workForm.notes,
             ...PERFORMANCE_UNIT_COPY,
             performanceUnitReceivedAt: new Date().toISOString(),
@@ -262,6 +337,10 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
 
     // Delete evaluation
     const handleDelete = (id: string, name: string) => {
+        if (!canEvaluateStaff) {
+            globalShowAlert(`عذراً، صلاحية حذف استمارة التقييم محصورة بمسؤول ${entityNoun.the} المباشر أو مدير القسم فقط.`, 'error');
+            return;
+        }
         globalShowConfirm(`هل أنت متأكد من حذف استمارة تقييم الموظف (${name})؟`, async () => {
             try {
                 if (id) {
@@ -287,6 +366,13 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
     // Filter evaluations
     const filteredEvaluations = useMemo(() => {
         return evaluations.filter(item => {
+            // للموظف العادي داخل الشعبة: يستعرض تقييمه الشخصي فقط الصادر من مسؤول الشعبة
+            if (isEmployeeSelfView) {
+                const currentName = (profile?.name || user?.displayName || '').trim();
+                const matchesSelf = item.staffName === currentName || (item.staffId && String(item.staffId) === String(profile?.uid || profile?.id));
+                if (!matchesSelf) return false;
+            }
+
             const matchesType = filterType === 'all' || item.type === filterType;
             const matchesDept = !performanceHubMode || filterDept === 'all' || normalizeDepartmentName(item.departmentName || '') === filterDept;
             if (!matchesDept) return false;
@@ -297,7 +383,7 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
                 (item.notes && item.notes.toLowerCase().includes(searchQuery.toLowerCase()));
             return matchesType && matchesStaff && matchesSearch;
         });
-    }, [evaluations, filterType, filterStaff, searchQuery, filterDept, performanceHubMode]);
+    }, [evaluations, filterType, filterStaff, searchQuery, filterDept, performanceHubMode, isEmployeeSelfView, profile, user]);
 
     // Handle print view
     const triggerPrint = (ev: any) => {
@@ -307,8 +393,7 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
         }, 300);
     };
 
-    const isSupervisory = isSupervisoryRole(profile?.role || user?.role);
-    if (!loading && !isSupervisory && !performanceHubMode) {
+    if (!loading && !isSupervisoryGeneral && !isEmployeeOfThisDept && !performanceHubMode) {
         return (
             <div className="bg-slate-900/90 border border-amber-500/30 rounded-3xl p-10 text-center shadow-2xl backdrop-blur-xl max-w-2xl mx-auto my-12" dir="rtl">
                 <div className="w-20 h-20 rounded-3xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center mx-auto mb-6 text-amber-400">
@@ -316,7 +401,7 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
                 </div>
                 <h3 className="text-2xl font-black text-white mb-3">خاص بالقيادة والإشراف حصراً</h3>
                 <p className="text-slate-300 font-medium leading-relaxed mb-6">
-                    عذراً، تقييم موظفي الشعبة واستمارات الحافز مخصصة لمسؤول الشعبة، وكيل مسؤول الشعبة، ومدير القسم والوكلاء فقط لضمان سرية التقييمات الإدارية.
+                    عذراً، تقييم موظفي الشعبة واستمارات الحافز مخصصة لمسؤول الشعبة المباشر ({currentHeadInfo.head}) حصراً ومدير القسم لضمان سرية وعدالة التقييمات الإدارية.
                 </p>
                 <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold text-slate-400">
                     <span>دورك الحالي:</span>
@@ -370,29 +455,40 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
                             سجل التقييمات ({evaluations.length})
                         </button>
 
-                        <button
-                            onClick={() => setActiveSubTab('new_incentive')}
-                            className={`px-4 py-2.5 rounded-xl font-black text-sm flex items-center gap-2 transition-all ${
-                                activeSubTab === 'new_incentive' 
-                                ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/30 scale-105' 
-                                : 'bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 border border-emerald-500/40'
-                            }`}
-                        >
-                            <Sparkles className="w-4 h-4" />
-                            تقييم حافز جديد
-                        </button>
+                        {canEvaluateStaff && (
+                            <>
+                                <button
+                                    onClick={() => setActiveSubTab('new_incentive')}
+                                    className={`px-4 py-2.5 rounded-xl font-black text-sm flex items-center gap-2 transition-all ${
+                                        activeSubTab === 'new_incentive' 
+                                        ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/30 scale-105' 
+                                        : 'bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 border border-emerald-500/40'
+                                    }`}
+                                >
+                                    <Sparkles className="w-4 h-4" />
+                                    تقييم حافز جديد
+                                </button>
 
-                        <button
-                            onClick={() => setActiveSubTab('new_work')}
-                            className={`px-4 py-2.5 rounded-xl font-black text-sm flex items-center gap-2 transition-all ${
-                                activeSubTab === 'new_work' 
-                                ? 'bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/30 scale-105' 
-                                : 'bg-cyan-500/20 text-cyan-300 hover:bg-cyan-500/30 border border-cyan-500/40'
-                            }`}
-                        >
-                            <Star className="w-4 h-4" />
-                            تقييم عمل جديد
-                        </button>
+                                <button
+                                    onClick={() => setActiveSubTab('new_work')}
+                                    className={`px-4 py-2.5 rounded-xl font-black text-sm flex items-center gap-2 transition-all ${
+                                        activeSubTab === 'new_work' 
+                                        ? 'bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/30 scale-105' 
+                                        : 'bg-cyan-500/20 text-cyan-300 hover:bg-cyan-500/30 border border-cyan-500/40'
+                                    }`}
+                                >
+                                    <Star className="w-4 h-4" />
+                                    تقييم عمل جديد
+                                </button>
+                            </>
+                        )}
+
+                        {!canEvaluateStaff && !performanceHubMode && (
+                            <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800/90 border border-amber-500/30 text-amber-300 text-xs font-bold shadow-lg">
+                                <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0" />
+                                <span>تقييم كادر {entityNoun.the} محصور بمسؤول {entityNoun.the} المباشر ({currentHeadInfo.head}) حصراً</span>
+                            </div>
+                        )}
                     </div>
                 </div>
             </div>
@@ -457,13 +553,13 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
 
                             {/* Evaluator name */}
                             <div>
-                                <label className="block text-sm font-black text-slate-300 mb-2">اسم المقيّم (مسؤول الشعبة / الوكيل)</label>
-                                <input
-                                    type="text"
-                                    value={incentiveForm.evaluatorName}
-                                    onChange={(e) => setIncentiveForm(prev => ({ ...prev, evaluatorName: e.target.value }))}
-                                    className="w-full bg-slate-800 border border-slate-700 text-white rounded-xl px-4 py-3 font-bold focus:border-emerald-500 outline-none"
-                                />
+                                <label className="block text-sm font-black text-slate-300 mb-2">المقيّم المعتمد (مسؤول الشعبة المباشر)</label>
+                                <div className="w-full bg-slate-800 border border-slate-700 text-white rounded-xl px-4 py-3 font-bold flex items-center justify-between">
+                                    <span className="text-emerald-400 font-black">{profile?.name || currentHeadInfo.head}</span>
+                                    <span className="text-xs bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded font-mono">
+                                        {currentHeadInfo.headTitle || 'مسؤول الشعبة'}
+                                    </span>
+                                </div>
                             </div>
                         </div>
 
@@ -648,13 +744,13 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
 
                             {/* Evaluator name */}
                             <div>
-                                <label className="block text-sm font-black text-slate-300 mb-2">اسم المقيّم (مسؤول الشعبة / الوكيل)</label>
-                                <input
-                                    type="text"
-                                    value={workForm.evaluatorName}
-                                    onChange={(e) => setWorkForm(prev => ({ ...prev, evaluatorName: e.target.value }))}
-                                    className="w-full bg-slate-800 border border-slate-700 text-white rounded-xl px-4 py-3 font-bold focus:border-cyan-500 outline-none"
-                                />
+                                <label className="block text-sm font-black text-slate-300 mb-2">المقيّم المعتمد (مسؤول الشعبة المباشر)</label>
+                                <div className="w-full bg-slate-800 border border-slate-700 text-white rounded-xl px-4 py-3 font-bold flex items-center justify-between">
+                                    <span className="text-cyan-400 font-black">{profile?.name || currentHeadInfo.head}</span>
+                                    <span className="text-xs bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 px-2 py-0.5 rounded font-mono">
+                                        {currentHeadInfo.headTitle || 'مسؤول الشعبة'}
+                                    </span>
+                                </div>
                             </div>
                         </div>
 
@@ -880,6 +976,16 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
                         </div>
                     </div>
 
+                    {/* Employee Self-View Information Banner */}
+                    {isEmployeeSelfView && (
+                        <div className="p-4 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 flex items-center gap-3 text-indigo-300 text-xs sm:text-sm font-bold">
+                            <ShieldCheck className="w-5 h-5 text-indigo-400 shrink-0" />
+                            <span>
+                                أهلاً بك زميلنا ({profile?.name || user?.displayName}). تستعرض هنا استمارات تقييمك الرسمية المعتمدة من قبل مسؤول {entityNoun.the} المباشر ({currentHeadInfo.head}) حصراً.
+                            </span>
+                        </div>
+                    )}
+
                     {/* Records Table */}
                     {loading ? (
                         <div className="p-12 text-center text-slate-400 font-bold flex flex-col items-center justify-center gap-3">
@@ -893,7 +999,11 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
                             </div>
                             <h3 className="text-lg font-black text-white">لا توجد تقييمات محفوظة تطابق خيارات البحث</h3>
                             <p className="text-sm font-semibold text-slate-400 max-w-md mx-auto">
-                                يمكنك البدء بإضافة تقييم حافز شهري أو تقييم عمل لأي موظف في {departmentName} عبر الأزرار في الأعلى.
+                                {isEmployeeSelfView
+                                    ? `لم يتم إدراج تقييم معتمد لك حتى الآن من قبل مسؤول ${entityNoun.the} المباشر (${currentHeadInfo.head}).`
+                                    : canEvaluateStaff
+                                        ? `يمكنك البدء بإضافة تقييم حافز شهري أو تقييم عمل لأي موظف في ${departmentName} عبر الأزرار في الأعلى.`
+                                        : `استمارات تقييم موظفي ${departmentName} تصدر حصراً بتوقيع واعتماد مسؤول الشعبة المباشر (${currentHeadInfo.head}).`}
                             </p>
                         </div>
                     ) : (
@@ -981,7 +1091,7 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
 
                                             <div className="text-xs text-slate-400 font-bold flex items-center justify-between border-t border-slate-800/80 pt-2">
                                                 <span>المقيّم: {ev.evaluatorName || currentHeadInfo.head}</span>
-                                                <span className="text-slate-500">({ev.evaluatorRole || 'مسؤول الشعبة'})</span>
+                                                <span className="text-slate-500">({ev.evaluatorRole || currentHeadInfo.headTitle || 'مسؤول الشعبة'})</span>
                                             </div>
                                         </div>
 
@@ -995,13 +1105,15 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
                                                 طباعة الاستمارة
                                             </button>
 
-                                            <button
-                                                onClick={() => handleDelete(ev.id, ev.staffName)}
-                                                className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
-                                                title="حذف التقييم"
-                                            >
-                                                <Trash2 className="w-4 h-4" />
-                                            </button>
+                                            {canEvaluateStaff && (
+                                                <button
+                                                    onClick={() => handleDelete(ev.id, ev.staffName)}
+                                                    className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                                                    title="حذف التقييم"
+                                                >
+                                                    <Trash2 className="w-4 h-4" />
+                                                </button>
+                                            )}
                                         </div>
                                     </div>
                                 );

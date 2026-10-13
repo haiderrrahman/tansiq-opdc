@@ -107,9 +107,10 @@ export default function DivisionHeadsEvaluationTab() {
     const [filterEvaluatee, setFilterEvaluatee] = useState<string>('all');
     const [printingDoc, setPrintingDoc] = useState<any | null>(null);
 
-    const isDirectorOrAdmin = useMemo(() => {
-        const role = profile?.role || user?.role;
-        return ['admin', 'department_manager', 'director', 'deputy_manager_1', 'deputy_manager_2'].includes(role);
+    // تقييم مسؤولي الشعب والوكلاء محصور بالسيد مدير القسم حصراً (أو مبرمج/مسؤول النظام)
+    const isDepartmentManagerStrict = useMemo(() => {
+        const role = (profile?.role || user?.role || '').toLowerCase().trim();
+        return ['admin', 'programmer', 'developer', 'department_manager', 'director', 'مدير قسم', 'مدير القسم'].includes(role);
     }, [profile, user]);
 
     useEffect(() => {
@@ -137,8 +138,8 @@ export default function DivisionHeadsEvaluationTab() {
 
     const handleSaveEvaluation = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!isDirectorOrAdmin) {
-            globalShowAlert('عذراً، صلاحية تقييم مسؤولي الشعب والوكلاء محصورة بمدير القسم والوكلاء فقط.');
+        if (!isDepartmentManagerStrict) {
+            globalShowAlert('عذراً، صلاحية تقييم مسؤولي الشعب والوكلاء محصورة بالسيد مدير قسم التنسيق والمتابعة المركزي حصراً.', 'error');
             return;
         }
 
@@ -162,19 +163,19 @@ export default function DivisionHeadsEvaluationTab() {
                 totalScore: Number(totalScore),
                 grade: grade,
                 notes: notes,
-                evaluatorName: profile?.name || 'علي صباح حسن',
-                evaluatorPosition: profile?.position || 'مدير قسم التنسيق والمتابعة المركزي',
-                evaluatorRole: profile?.role || 'department_manager',
+                evaluatorName: 'علي صباح حسن',
+                evaluatorPosition: 'مدير قسم التنسيق والمتابعة المركزي',
+                evaluatorRole: 'department_manager',
                 copyToPerformanceUnit: true,
                 performanceUnitReceivedAt: new Date().toISOString(),
-                officialCopyNotice: 'نسخة رسمية مودعة ومحفوظة لدى وحدة تقييم الأداء والجودة المؤسسية',
+                officialCopyNotice: 'نسخة رسمية مودعة ومحفوظة لدى وحدة تقييم الأداء والجودة المؤسسية بتوقيع مدير القسم',
                 timestamp: serverTimestamp(),
                 createdAt: new Date().toISOString()
             };
 
             await addDoc(collection(db, 'division_heads_evaluations'), evalRecord);
             soundEffects.playSuccessChime();
-            globalShowAlert(`تم تثبيت تقييم (${target.name}) بنجاح بدرجة ${totalScore}% (${grade})، وإرسال نسخة رسمية محفوظة إلى وحدة تقييم الأداء.`, 'success');
+            globalShowAlert(`تم تثبيت تقييم (${target.name}) بنجاح بدرجة ${totalScore}% (${grade})، وإرسال نسخة رسمية معتمدة إلى وحدة تقييم الأداء.`, 'success');
             setNotes('');
         } catch (error) {
             console.error(error);
@@ -185,7 +186,10 @@ export default function DivisionHeadsEvaluationTab() {
     };
 
     const handleDeleteEvaluation = (id: string, name: string) => {
-        if (!isDirectorOrAdmin) return;
+        if (!isDepartmentManagerStrict) {
+            globalShowAlert('عذراً، حذف استمارة تقييم مسؤولي الشعب محصور بالسيد مدير القسم حصراً.', 'error');
+            return;
+        }
         globalShowConfirm(`هل أنت متأكد من حذف سجل تقييم (${name})؟`, async () => {
             try {
                 await deleteDoc(doc(db, 'division_heads_evaluations', id));
@@ -236,13 +240,32 @@ export default function DivisionHeadsEvaluationTab() {
                 </div>
             </div>
 
-            {/* Evaluation Form for Director / Deputies */}
-            {isDirectorOrAdmin && (
+            {/* Non-Manager Notice */}
+            {!isDepartmentManagerStrict && (
+                <div className="bg-slate-900/90 border border-amber-500/30 rounded-3xl p-8 text-center shadow-2xl backdrop-blur-xl no-print">
+                    <div className="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center mx-auto mb-4 text-amber-400 shadow-inner">
+                        <ShieldCheck className="w-8 h-8" />
+                    </div>
+                    <h3 className="text-xl font-black text-white mb-2">
+                        صلاحية تقييم مسؤولي الشعب والوكلاء محصورة بالسيد مدير القسم حصراً
+                    </h3>
+                    <p className="text-sm font-semibold text-slate-300 max-w-xl mx-auto leading-relaxed">
+                        وفقاً للضوابط الإدارية لقسم التنسيق والمتابعة المركزي، فإن صلاحية تقييم السادة مسؤولي الشعب والوكلاء محصورة بالسيد مدير القسم حصراً لضمان العدالة والحيادية المؤسسية، ولا يحق لأي مسؤول أو وكيل تقييم مسؤولي الشعب الآخرين.
+                    </p>
+                    <div className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold text-slate-400">
+                        <span>حسابك الحالي:</span>
+                        <span className="text-amber-400 font-black">{profile?.name || user?.displayName || 'مستخدم'} ({profile?.position || profile?.role || 'كادر القسم'})</span>
+                    </div>
+                </div>
+            )}
+
+            {/* Evaluation Form Strictly for Department Manager */}
+            {isDepartmentManagerStrict && (
                 <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl rounded-[2rem] p-6 sm:p-8 border border-slate-200 dark:border-slate-800 shadow-xl no-print">
                     <div className="flex items-center gap-2 mb-6 pb-3 border-b border-slate-200 dark:border-slate-800">
                         <Star className="w-6 h-6 text-amber-500 fill-amber-500" />
                         <h3 className="text-lg font-black text-slate-800 dark:text-white">
-                            استمارة التقييم والتقدير الدوري
+                            استمارة التقييم والتقدير الدوري (بصمة وتوقيع مدير القسم)
                         </h3>
                     </div>
 
@@ -560,7 +583,7 @@ export default function DivisionHeadsEvaluationTab() {
                                                     >
                                                         <Printer className="w-4 h-4" />
                                                     </button>
-                                                    {isDirectorOrAdmin && (
+                                                    {isDepartmentManagerStrict && (
                                                         <button 
                                                             onClick={() => handleDeleteEvaluation(ev.id, ev.evaluateeName)}
                                                             title="حذف التقييم"
