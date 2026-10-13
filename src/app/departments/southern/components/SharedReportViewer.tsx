@@ -151,7 +151,7 @@ const openPdfPrintWindow = (options: { title: string; meta: string; fields: Repo
 
 const getCurrentWeek = () => { const d = new Date().getDate(); return d <= 7 ? 4 : d <= 14 ? 1 : d <= 21 ? 2 : 3; };
 
-export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS, permissionKey = 'southern_follow_up', collectionPrefix = 'south' }: any) {
+export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS, permissionKey = 'southern_follow_up', collectionPrefix = 'south', initialMonth }: any) {
   const report = config as BranchReportConfig;
   const isWeekly = report.period === 'weekly';
   const normalizedPrefix = collectionPrefix === 'southern' ? 'south' : collectionPrefix === 'middle_euphrates' ? 'middle' : collectionPrefix;
@@ -160,6 +160,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
 
   const [rows, setRows] = useState<any[]>([]);
   const [selectedMonth, setSelectedMonth] = useState<string>(() => {
+    if (initialMonth && /^\d{4}-\d{2}$/.test(initialMonth)) return initialMonth;
     if (typeof window !== 'undefined') {
       try {
         const saved = localStorage.getItem(storageMonthKey);

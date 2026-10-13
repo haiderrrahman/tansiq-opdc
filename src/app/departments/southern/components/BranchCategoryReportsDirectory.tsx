@@ -1,0 +1,567 @@
+"use client";
+
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { 
+  FileText, Calendar, ChevronRight, ChevronLeft, Search, 
+  CheckCircle2, Clock, Sparkles, Filter, BarChart3, 
+  Layers, ArrowRight, RefreshCcw, Check, AlertCircle
+} from 'lucide-react';
+import { db } from '@/lib/firebase';
+import { collection, onSnapshot } from 'firebase/firestore';
+import SharedReportViewer from './SharedReportViewer';
+import { getReportsByCategory, type BranchReportConfig } from '@/lib/branchReports';
+import { isExternalInquiryUser } from '@/lib/departments';
+
+// دالة مساعدة لحساب الشهر الافتراضي (إذا كنا قبل اليوم 7، يعود للشهر السابق)
+const todayMonth = () => {
+  const d = new Date();
+  if (d.getDate() <= 7) d.setMonth(d.getMonth() - 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+};
+
+// أسماء الأشهر بالعربية للعرض الفخم
+const ARABIC_MONTHS = [
+  'كانون الثاني (1)', 'شباط (2)', 'آذار (3)', 'نيسان (4)', 
+  'أيار (5)', 'حزيران (6)', 'تموز (7)', 'آب (8)', 
+  'أيلول (9)', 'تشرين الأول (10)', 'تشرين الثاني (11)', 'كانون الأول (12)'
+];
+
+const formatArabicMonth = (monthStr: string) => {
+  if (!monthStr || !monthStr.includes('-')) return monthStr;
+  const [year, month] = monthStr.split('-').map(Number);
+  const monthName = ARABIC_MONTHS[(month - 1) % 12] || `شهر ${month}`;
+  return `${monthName} لسنة ${year}`;
+};
+
+const normalizeBranchName = (b: any) => String(b || '')
+  .replace(/^فرع\s+/, '')
+  .replace(/ة$/g, 'ه')
+  .replace(/أ|إ|آ/g, 'ا')
+  .replace(/ى/g, 'ي')
+  .trim()
+  .toLowerCase();
+
+const isMatchingBranch = (b1: any, b2: any) => {
+  const n1 = normalizeBranchName(b1);
+  const n2 = normalizeBranchName(b2);
+  if (!n1 || !n2) return false;
+  return n1 === n2 || n1.includes(n2) || n2.includes(n1);
+};
+
+interface BranchCategoryReportsDirectoryProps {
+  category: BranchReportConfig['category'];
+  categoryTitle: string;
+  categoryIcon: React.ReactNode;
+  accentColor?: 'blue' | 'cyan' | 'amber' | 'emerald';
+  dbUser?: any;
+  DEPARTMENTS?: string[];
+  theme?: string;
+  permissionKey?: string;
+  collectionPrefix?: string;
+}
+
+export default function BranchCategoryReportsDirectory({
+  category,
+  categoryTitle,
+  categoryIcon,
+  accentColor = 'blue',
+  dbUser,
+  DEPARTMENTS,
+  theme = 'dark',
+  permissionKey = 'southern_follow_up',
+  collectionPrefix = 'south'
+}: BranchCategoryReportsDirectoryProps) {
+  const REPORTS = useMemo(() => getReportsByCategory(category), [category]);
+  const [activeReport, setActiveReport] = useState<any>(null);
+  const autoLoadedRef = useRef(false);
+
+  // تخزين الشهر المختار مع حفظه محلياً ليتزامن مع عارض التقارير
+  const [selectedMonth, setSelectedMonth] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem('opdc_selected_reports_month');
+        if (saved && /^\d{4}-\d{2}$/.test(saved)) return saved;
+      } catch {}
+    }
+    return todayMonth();
+  });
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'filled' | 'empty'>('all');
+  const [reportCounts, setReportCounts] = useState<Record<string, number>>({});
+  const [loadingCounts, setLoadingCounts] = useState(true);
+
+  const normalizedPrefix = collectionPrefix === 'southern' ? 'south' : collectionPrefix === 'middle_euphrates' ? 'middle' : collectionPrefix;
+
+  // فحص حصر الفرع للمستخدم المقيد
+  const userAssignedBranch = dbUser?.assignedBranch || (
+    isExternalInquiryUser(dbUser) && dbUser?.workplace && !dbUser?.workplace?.includes('شعبة') && !dbUser?.workplace?.includes('قسم')
+      ? dbUser?.workplace
+      : ''
+  );
+  const cleanUserBranch = userAssignedBranch ? String(userAssignedBranch).replace(/^فرع\s+/, '').trim() : '';
+  const isRestrictedBranch = Boolean(cleanUserBranch && !['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(dbUser?.role));
+
+  // فتح التقرير المباشر في حال مرر عبر الرابط أو التعيين
+  useEffect(() => {
+    if (!autoLoadedRef.current && typeof window !== 'undefined') {
+      autoLoadedRef.current = true;
+      const urlReport = new URLSearchParams(window.location.search).get('report');
+      const targetKey = urlReport || (dbUser?.assignedReportKey && dbUser.assignedReportKey !== 'all' ? dbUser.assignedReportKey : null);
+      if (targetKey) {
+        const found = REPORTS.find((r: any) => r.key === targetKey);
+        if (found) {
+          setActiveReport(found);
+        }
+      }
+    }
+  }, [dbUser, REPORTS]);
+
+  // الاشتراك اللحظي بمجموع السجلات لكل موقف للفترة المحددة
+  useEffect(() => {
+    setLoadingCounts(true);
+    const unsubs: (() => void)[] = [];
+
+    REPORTS.forEach((report) => {
+      const colName = `${normalizedPrefix}_${report.dbCollection}`;
+      try {
+        const colRef = collection(db, colName);
+        const unsub = onSnapshot(colRef, (snap) => {
+          const docs = snap.docs
+            .filter((d) => !d.id.startsWith('meta_'))
+            .map((d) => ({ id: d.id, ...d.data() }));
+
+          const periodRows = docs.filter((row: any) => {
+            if (row.isReportMeta) return false;
+            if (report.key === 'weekly_quantities') {
+              const p = String(row.product || '').trim();
+              if (!p || p === 'undefined' || p === 'null' || p.includes('[object')) return false;
+            }
+
+            const matchesMonth = row.month === selectedMonth || row.periodMonth === selectedMonth;
+            if (!matchesMonth) return false;
+
+            if (isRestrictedBranch && cleanUserBranch) {
+              return isMatchingBranch(row.branch, cleanUserBranch);
+            }
+            return true;
+          });
+
+          setReportCounts((prev) => ({
+            ...prev,
+            [report.key]: periodRows.length
+          }));
+        }, (err) => {
+          console.warn(`Error counting records for ${colName}:`, err);
+          setReportCounts((prev) => ({ ...prev, [report.key]: 0 }));
+        });
+
+        unsubs.push(unsub);
+      } catch (err) {
+        console.warn(`Failed listening to ${colName}:`, err);
+      }
+    });
+
+    setLoadingCounts(false);
+
+    return () => {
+      unsubs.forEach((u) => u());
+    };
+  }, [REPORTS, normalizedPrefix, selectedMonth, isRestrictedBranch, cleanUserBranch]);
+
+  // تغيير الشهر وحفظه
+  const handleMonthChange = (newMonth: string) => {
+    setSelectedMonth(newMonth);
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('opdc_selected_reports_month', newMonth);
+      } catch {}
+    }
+  };
+
+  const handlePrevMonth = () => {
+    const [y, m] = selectedMonth.split('-').map(Number);
+    const prevDate = new Date(y, m - 2, 1);
+    const prevStr = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
+    handleMonthChange(prevStr);
+  };
+
+  const handleNextMonth = () => {
+    const [y, m] = selectedMonth.split('-').map(Number);
+    const nextDate = new Date(y, m, 1);
+    const nextStr = `${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, '0')}`;
+    handleMonthChange(nextStr);
+  };
+
+  // إحصائيات العداد الإجمالي لكافة المواقف في الفترة المحددة
+  const totalReportsCount = REPORTS.length;
+  const completedReportsCount = useMemo(() => {
+    return REPORTS.filter((r) => (reportCounts[r.key] || 0) > 0).length;
+  }, [REPORTS, reportCounts]);
+
+  const pendingReportsCount = totalReportsCount - completedReportsCount;
+  
+  const totalEntriesSum = useMemo(() => {
+    return Object.values(reportCounts).reduce((sum, c) => sum + (c || 0), 0);
+  }, [reportCounts]);
+
+  const completionPercentage = totalReportsCount > 0 
+    ? Math.round((completedReportsCount / totalReportsCount) * 100) 
+    : 0;
+
+  // تصفية البطاقات حسب البحث والحالة
+  const filteredReports = useMemo(() => {
+    return REPORTS.filter((report) => {
+      const count = reportCounts[report.key] || 0;
+      if (statusFilter === 'filled' && count === 0) return false;
+      if (statusFilter === 'empty' && count > 0) return false;
+
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase().trim();
+        const matchTitle = report.title.toLowerCase().includes(q);
+        const matchSub = (report.subtitle || '').toLowerCase().includes(q);
+        return matchTitle || matchSub;
+      }
+      return true;
+    });
+  }, [REPORTS, reportCounts, statusFilter, searchQuery]);
+
+  // نمط الألوان المخصص حسب الشعبة
+  const colorStyles = useMemo(() => {
+    switch (accentColor) {
+      case 'cyan':
+        return {
+          title: 'text-cyan-600 dark:text-cyan-400',
+          badgeBg: 'bg-cyan-500/15 border-cyan-500/30 text-cyan-400',
+          progress: 'from-cyan-600 to-blue-500',
+          hoverBorder: 'hover:border-cyan-500/50 hover:bg-cyan-600/5',
+        };
+      case 'amber':
+        return {
+          title: 'text-amber-600 dark:text-amber-400',
+          badgeBg: 'bg-amber-500/15 border-amber-500/30 text-amber-400',
+          progress: 'from-amber-500 to-yellow-500',
+          hoverBorder: 'hover:border-amber-500/50 hover:bg-amber-600/5',
+        };
+      case 'emerald':
+        return {
+          title: 'text-emerald-600 dark:text-emerald-400',
+          badgeBg: 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400',
+          progress: 'from-emerald-500 to-teal-500',
+          hoverBorder: 'hover:border-emerald-500/50 hover:bg-emerald-600/5',
+        };
+      case 'blue':
+      default:
+        return {
+          title: 'text-blue-600 dark:text-blue-400',
+          badgeBg: 'bg-blue-500/15 border-blue-500/30 text-blue-400',
+          progress: 'from-blue-600 to-cyan-500',
+          hoverBorder: 'hover:border-blue-500/50 hover:bg-blue-600/5',
+        };
+    }
+  }, [accentColor]);
+
+  // إذا تم اختيار تقرير معين، عرض شاشة التقرير التفصيلية
+  if (activeReport) {
+    return (
+      <SharedReportViewer 
+        config={activeReport} 
+        onBack={() => setActiveReport(null)} 
+        dbUser={dbUser} 
+        DEPARTMENTS={DEPARTMENTS} 
+        theme={theme} 
+        permissionKey={permissionKey} 
+        collectionPrefix={collectionPrefix} 
+        initialMonth={selectedMonth}
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-300">
+      
+      {/* 1. الشريط العلوي: العنوان الرئيسي وأداة اختيار الفترة المحددة */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-5 rounded-3xl bg-white/70 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 shadow-xl backdrop-blur-xl">
+        <div className="flex items-center gap-3">
+          <div className="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-blue-500 dark:text-blue-400 border border-slate-200 dark:border-slate-700 shadow-sm">
+            {categoryIcon}
+          </div>
+          <div>
+            <h3 className={`text-xl sm:text-2xl font-black ${colorStyles.title} flex items-center gap-2`}>
+              {categoryTitle}
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mt-0.5">
+              متابعة وإدخال السجلات والمواقف الرسمية مع عداد إجمالي للفترة المحددة
+            </p>
+          </div>
+        </div>
+
+        {/* محدد الفترة التفاعلي الفخم */}
+        <div className="flex items-center gap-2 flex-wrap bg-slate-50 dark:bg-slate-800/90 p-2 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-inner">
+          <div className="flex items-center gap-1.5 px-2 text-xs font-black text-slate-600 dark:text-slate-300">
+            <Calendar className="w-4 h-4 text-cyan-500" />
+            <span>الفترة المحددة:</span>
+          </div>
+
+          <button 
+            onClick={handlePrevMonth} 
+            className="p-1.5 rounded-xl bg-white dark:bg-slate-700 hover:bg-slate-100 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-200 transition-colors shadow-sm"
+            title="الشهر السابق"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+
+          <input 
+            type="month" 
+            value={selectedMonth} 
+            onChange={(e) => handleMonthChange(e.target.value)} 
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white px-3 py-1.5 rounded-xl text-xs font-black outline-none shadow-sm focus:border-cyan-500 transition-all cursor-pointer"
+          />
+
+          <button 
+            onClick={handleNextMonth} 
+            className="p-1.5 rounded-xl bg-white dark:bg-slate-700 hover:bg-slate-100 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-200 transition-colors shadow-sm"
+            title="الشهر القادم"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+
+          <button 
+            onClick={() => handleMonthChange(todayMonth())} 
+            className="px-2.5 py-1.5 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 text-[11px] font-black transition-colors border border-cyan-500/20"
+          >
+            هذا الشهر
+          </button>
+        </div>
+      </div>
+
+      {/* 2. شريط العداد الإجمالي لكافة المواقف في الفترة المحددة */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        {/* أ) إجمالي القيود المدخلة */}
+        <div className="p-4 rounded-3xl bg-gradient-to-br from-white/90 via-white/70 to-slate-50/50 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-slate-950/90 border border-slate-200 dark:border-slate-800 shadow-lg relative overflow-hidden">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">إجمالي السجلات المدخلة</span>
+            <div className="w-8 h-8 rounded-xl bg-blue-500/15 text-blue-500 flex items-center justify-center font-black">
+              <BarChart3 className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white font-mono">
+              {totalEntriesSum.toLocaleString()}
+            </span>
+            <span className="text-xs font-bold text-blue-600 dark:text-blue-400">قيد مسجل</span>
+          </div>
+          <p className="text-[11px] text-slate-400 mt-1 font-semibold truncate">
+            {formatArabicMonth(selectedMonth)}
+          </p>
+        </div>
+
+        {/* ب) المواقف المكتملة */}
+        <div className="p-4 rounded-3xl bg-gradient-to-br from-white/90 via-white/70 to-slate-50/50 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-slate-950/90 border border-slate-200 dark:border-slate-800 shadow-lg relative overflow-hidden">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">المواقف المكتملة</span>
+            <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center font-black">
+              <CheckCircle2 className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400 font-mono">
+              {completedReportsCount}
+            </span>
+            <span className="text-xs font-bold text-slate-500">من أصل {totalReportsCount} موقف</span>
+          </div>
+          <p className="text-[11px] text-emerald-600/80 dark:text-emerald-400/80 mt-1 font-semibold">
+            تحتوي على بيانات لهذا الشهر
+          </p>
+        </div>
+
+        {/* ج) المواقف بانتظار الإدخال */}
+        <div className="p-4 rounded-3xl bg-gradient-to-br from-white/90 via-white/70 to-slate-50/50 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-slate-950/90 border border-slate-200 dark:border-slate-800 shadow-lg relative overflow-hidden">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">بانتظار الإدخال</span>
+            <div className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center font-black">
+              <Clock className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-2xl sm:text-3xl font-black text-amber-600 dark:text-amber-400 font-mono">
+              {pendingReportsCount}
+            </span>
+            <span className="text-xs font-bold text-slate-500">موقف شاغر</span>
+          </div>
+          <p className="text-[11px] text-amber-600/80 dark:text-amber-400/80 mt-1 font-semibold">
+            لم تُسجل بها قيود بعد
+          </p>
+        </div>
+
+        {/* د) نسبة الإنجاز مع شريط التقدم */}
+        <div className="p-4 rounded-3xl bg-gradient-to-br from-white/90 via-white/70 to-slate-50/50 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-slate-950/90 border border-slate-200 dark:border-slate-800 shadow-lg relative overflow-hidden flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-500 dark:text-slate-400">نسبة اكتمال المواقف</span>
+              <span className="text-xs font-black px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-600 dark:text-cyan-400">
+                {completionPercentage}%
+              </span>
+            </div>
+            <div className="w-full bg-slate-200 dark:bg-slate-800 h-2.5 rounded-full mt-3 overflow-hidden">
+              <div 
+                className={`h-full bg-gradient-to-r ${colorStyles.progress} transition-all duration-500 rounded-full`}
+                style={{ width: `${completionPercentage}%` }}
+              />
+            </div>
+          </div>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-2 font-bold truncate">
+            {completedReportsCount === totalReportsCount ? '🎉 تم إنجاز كافة المواقف بنجاح' : `متبقي ${pendingReportsCount} موقف لإكمال الشهر`}
+          </p>
+        </div>
+      </div>
+
+      {/* 3. أدوات التصفية والبحث السريع */}
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-3 rounded-2xl bg-slate-100/80 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/60">
+        <div className="flex items-center gap-1.5 w-full sm:w-auto">
+          <button 
+            onClick={() => setStatusFilter('all')} 
+            className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all ${
+              statusFilter === 'all' 
+                ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' 
+                : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white'
+            }`}
+          >
+            كافة المواقف ({REPORTS.length})
+          </button>
+          <button 
+            onClick={() => setStatusFilter('filled')} 
+            className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all flex items-center gap-1 ${
+              statusFilter === 'filled' 
+                ? 'bg-emerald-500 text-white shadow-sm' 
+                : 'text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10'
+            }`}
+          >
+            المكتملة ({completedReportsCount})
+          </button>
+          <button 
+            onClick={() => setStatusFilter('empty')} 
+            className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all flex items-center gap-1 ${
+              statusFilter === 'empty' 
+                ? 'bg-amber-500 text-slate-950 shadow-sm' 
+                : 'text-amber-600 dark:text-amber-400 hover:bg-amber-500/10'
+            }`}
+          >
+            الشاغرة ({pendingReportsCount})
+          </button>
+        </div>
+
+        {/* حقل البحث بالاسم */}
+        <div className="relative w-full sm:w-72">
+          <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
+          <input 
+            type="text" 
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="بحث باسم الموقف..."
+            className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl pr-9 pl-4 py-2 text-xs text-slate-800 dark:text-white placeholder-slate-400 font-bold focus:border-cyan-500 outline-none shadow-sm"
+          />
+        </div>
+      </div>
+
+      {/* 4. شبكة بطاقات المواقف - وكل موقف يحوي العداد المباشر الخاص به */}
+      {filteredReports.length === 0 ? (
+        <div className="p-12 text-center rounded-3xl border border-slate-200 dark:border-slate-800 bg-white/50 dark:bg-slate-900/40">
+          <AlertCircle className="w-10 h-10 text-amber-500 mx-auto mb-3" />
+          <h4 className="text-base font-black text-slate-800 dark:text-white">لا توجد مواقف تطابق خيارات التصفية أو البحث</h4>
+          <p className="text-xs text-slate-500 mt-1">يرجى تعديل كلمة البحث أو اختيار كافة المواقف</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {filteredReports.map((report) => {
+            const count = reportCounts[report.key] || 0;
+            const hasData = count > 0;
+
+            return (
+              <button 
+                key={report.key} 
+                type="button" 
+                onClick={() => setActiveReport(report)}
+                className={`group p-5 rounded-[2rem] transition-all duration-300 text-center flex flex-col items-center justify-between gap-4 shadow-lg border relative overflow-hidden active:scale-[0.98] ${
+                  theme === 'dark' 
+                    ? `bg-[#0a0f1c]/70 border-slate-700/60 ${colorStyles.hoverBorder}` 
+                    : `bg-white border-slate-200 hover:bg-slate-50 hover:border-slate-300`
+                }`}
+              >
+                {/* توهج خفيف للبطاقة عند اكتمال الإدخال */}
+                {hasData && (
+                  <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-500/10 rounded-full blur-xl pointer-events-none" />
+                )}
+
+                {/* الجزء العلوي: أيقونة الموقف ونوعه */}
+                <div className="w-full flex items-center justify-between">
+                  <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${
+                    report.period === 'weekly' 
+                      ? 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20' 
+                      : 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20'
+                  }`}>
+                    {report.period === 'weekly' ? 'أسبوعي' : 'شهري'}
+                  </span>
+
+                  {/* شارة حالة الموقف الصغيرة */}
+                  {hasData ? (
+                    <span className="flex items-center gap-1 text-[10px] font-black text-emerald-600 dark:text-emerald-400">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                      مدخل
+                    </span>
+                  ) : (
+                    <span className="flex items-center gap-1 text-[10px] font-bold text-slate-400">
+                      <span className="w-2 h-2 rounded-full bg-slate-400"></span>
+                      شاغر
+                    </span>
+                  )}
+                </div>
+
+                {/* أيقونة المستند في المنتصف */}
+                <div className={`p-4 rounded-2xl transition-transform group-hover:scale-110 shadow-sm ${
+                  hasData 
+                    ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20' 
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700'
+                }`}>
+                  <FileText className="w-6 h-6" />
+                </div>
+
+                {/* عنوان الموقف */}
+                <div className="w-full flex-1 flex flex-col justify-center">
+                  <h4 className="font-black text-xs sm:text-sm text-slate-800 dark:text-slate-100 group-hover:text-cyan-600 dark:group-hover:text-cyan-400 transition-colors line-clamp-3">
+                    {report.title}
+                  </h4>
+                  {report.subtitle && (
+                    <p className="text-[10px] font-semibold text-slate-400 line-clamp-1 mt-1">
+                      {report.subtitle}
+                    </p>
+                  )}
+                </div>
+
+                {/* 5. العداد البارز الخاص بالموقف للفترة المحددة */}
+                <div className="w-full pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-center">
+                  {hasData ? (
+                    <div className="w-full py-1.5 px-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-400 flex items-center justify-center gap-1.5 shadow-sm">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                      <span className="text-xs font-black font-mono">
+                        {count} {count === 1 ? 'موقف مسجل' : count === 2 ? 'موقفان مسجلان' : count <= 10 ? 'مواقف مسجلة' : 'موقف مسجل'}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="w-full py-1.5 px-3 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 text-slate-500 dark:text-slate-400 flex items-center justify-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                      <span className="text-xs font-bold font-mono">
+                        لا توجد قيود (0)
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+    </div>
+  );
+}
