@@ -666,7 +666,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const unreadNotifs = displayNotifs.filter(n => !readNotifs.includes(n.id));
 
   return (
-    <div className={`flex h-screen font-sans overflow-hidden relative antialiased transition-colors duration-300 print:h-auto print:overflow-visible print:bg-white bg-slate-50 text-slate-800 dark:bg-[#050810] dark:text-slate-200`} dir="rtl">
+    <div className={`flex h-screen h-[100dvh] font-sans overflow-hidden relative antialiased transition-colors duration-300 print:h-auto print:overflow-visible print:bg-white bg-slate-50 text-slate-800 dark:bg-[#050810] dark:text-slate-200`} dir="rtl">
       
       <style>{`
         @keyframes fastFloat1 { 0%, 100% { transform: translate(0, 0); opacity: 0.6; } 50% { transform: translate(40px, 40px); opacity: 1; } }
@@ -1223,21 +1223,31 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         </aside>
       )}
 
-      <div className="flex-1 flex flex-col h-screen overflow-hidden w-full relative z-10 print:h-auto print:overflow-visible">
-        <header className={`sticky top-0 z-40 h-16 sm:h-20 flex-shrink-0 flex items-center justify-between px-3 sm:px-6 shadow-sm w-full print:hidden transition-colors duration-500 bg-white/90 backdrop-blur-xl border-b border-slate-200/80 dark:bg-slate-900/80 dark:border-slate-700`}>
+      <div className="flex-1 flex flex-col h-screen h-[100dvh] overflow-hidden w-full relative z-10 print:h-auto print:overflow-visible">
+        <header className={`sticky top-0 z-40 h-14 sm:h-16 lg:h-20 flex-shrink-0 flex items-center justify-between px-2 sm:px-6 shadow-sm w-full print:hidden transition-all duration-300 bg-white/90 backdrop-blur-xl border-b border-slate-200/80 dark:bg-slate-900/80 dark:border-slate-700`}>
            {/* الجهة اليمنى: أزرار التحكم الأساسية */}
-           <div className="flex items-center gap-1.5 sm:gap-2.5 flex-shrink-0">
+           <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
               {/* زر الرجوع للخلف عند التواجد خارج الصفحة الرئيسية */}
               {!isHomePage && ( 
-                 <button onClick={() => router.back()} className={`p-2 rounded-xl transition-all flex items-center justify-center border bg-white border-slate-200 text-slate-600 hover:text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-400 shadow-sm`} title="الرجوع">
+                 <button onClick={() => router.back()} className={`p-1.5 sm:p-2 rounded-xl transition-all flex items-center justify-center border bg-white border-slate-200 text-slate-600 hover:text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-400 shadow-sm`} title="الرجوع">
                     <ArrowRight className="h-4 w-4 sm:h-5 sm:w-5" />
                  </button>
               )}
 
-              {/* زر القائمة الجانبية للشاشات الكبيرة فقط (في الموبايل موجودة في الشريط السفلي) */}
+              {/* زر القائمة الجانبية للشاشات الكبيرة والمتوسطة والمحمولة عند التدوير الأفقي */}
               {!isHomePage && (
-                 <button onClick={() => setIsSidebarOpen(!isSidebarOpen)} className={`hidden lg:flex p-2 rounded-xl transition-all items-center justify-center border bg-white border-slate-200 text-slate-600 hover:text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-400 shadow-sm`} title="تبديل القائمة الجانبية">
-                    <Menu className="h-5 w-5" />
+                 <button 
+                    onClick={() => {
+                       if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
+                          setIsSidebarOpen(!isSidebarOpen);
+                       } else {
+                          setIsMobileMenuOpen(!isMobileMenuOpen);
+                       }
+                    }} 
+                    className={`flex p-1.5 sm:p-2 rounded-xl transition-all items-center justify-center border bg-white border-slate-200 text-slate-600 hover:text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-400 shadow-sm active:scale-95`} 
+                    title="تبديل القائمة الجانبية"
+                 >
+                    <Menu className="h-4 w-4 sm:h-5 sm:w-5" />
                  </button>
               )}
 
@@ -1265,15 +1275,15 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               </button>
 )}
 
-              {/* الإشعارات: تظهر في الهيدر على الشاشات الكبيرة فقط لأنها موجودة في الشريط السفلي بالموبايل */}
-              <button onClick={() => setShowNotifications(true)} className={`hidden lg:flex relative p-2.5 rounded-full transition-all items-center justify-center border shadow-sm bg-white border-slate-200 text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-cyan-400 dark:hover:bg-slate-700`} title="الإشعارات">
-                 <Bell className="w-5 h-5" />
-                 {unreadNotifs.length > 0 && <span className="absolute -top-1 -right-1 bg-rose-500 text-white text-[10px] font-black w-5 h-5 flex items-center justify-center rounded-full animate-bounce">{unreadNotifs.length}</span>}
+              {/* الإشعارات: تظهر في الهيدر على الشاشات الكبيرة والمتوسطة أو عند التدوير الأفقي */}
+              <button onClick={() => setShowNotifications(true)} className={`hidden sm:flex relative p-2 sm:p-2.5 rounded-full transition-all items-center justify-center border shadow-sm bg-white border-slate-200 text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-cyan-400 dark:hover:bg-slate-700`} title="الإشعارات">
+                 <Bell className="w-4 h-4 sm:w-5 sm:h-5" />
+                 {unreadNotifs.length > 0 && <span className="absolute -top-1 -right-1 bg-rose-500 text-white text-[10px] font-black w-4 h-4 sm:w-5 sm:h-5 flex items-center justify-center rounded-full animate-bounce">{unreadNotifs.length}</span>}
               </button>
 
               {/* بادج ملفي الشخصي أو بادج الجهة الخارجية */}
               {isExternalUser ? (
-                 <div className="flex items-center gap-2 p-1.5 px-3 rounded-full border shadow-sm bg-indigo-50/80 border-indigo-300 dark:bg-indigo-950/40 dark:border-indigo-800">
+                 <div className="hidden sm:flex items-center gap-2 p-1.5 px-3 rounded-full border shadow-sm bg-indigo-50/80 border-indigo-300 dark:bg-indigo-950/40 dark:border-indigo-800">
                     <Building className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                     <div className="text-right">
                        <span className="text-[9px] font-black px-1.5 py-0.2 rounded-full bg-indigo-200/70 text-indigo-900 dark:bg-indigo-900/60 dark:text-indigo-200">جهة خارجية تابعة للشركة</span>
@@ -1281,7 +1291,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     </div>
                  </div>
               ) : (
-                 <div className="hidden lg:flex items-center gap-2">
+                 <div className="hidden md:flex items-center gap-2">
                     <Link 
                        href="/employee-profile" 
                        prefetch={true}
@@ -1292,7 +1302,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                              : 'bg-white border-cyan-400/60 hover:border-cyan-500 hover:bg-cyan-50/60 dark:bg-[#0a0f1c]/80 dark:border-cyan-500/40 dark:hover:border-cyan-400 dark:hover:bg-slate-800/80 shadow-cyan-500/10'
                        }`}
                     >
-                       <div className={`h-8 w-8 rounded-full border-2 shadow-sm flex items-center justify-center overflow-hidden flex-shrink-0 transition-transform group-hover:scale-105 ${
+                       <div className={`h-7 w-7 sm:h-8 sm:w-8 rounded-full border-2 shadow-sm flex items-center justify-center overflow-hidden flex-shrink-0 transition-transform group-hover:scale-105 ${
                           pathname === '/employee-profile' ? 'border-white bg-white/20' : 'border-cyan-600 bg-white dark:border-cyan-500 dark:bg-slate-800'
                        }`}>
                           {displayPhoto ? <img src={displayPhoto} className="w-full h-full object-cover" alt="Profile" /> : <UserCircle className={`w-full h-full ${pathname === '/employee-profile' ? 'text-white' : 'text-cyan-600 dark:text-cyan-500'}`} />}
@@ -1310,7 +1320,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     </Link>
                     <button 
                        onClick={() => setShowProfileModal(true)} 
-                       className="p-2 rounded-xl text-slate-400 hover:text-cyan-600 hover:bg-slate-100 dark:hover:text-cyan-400 dark:hover:bg-slate-800 transition-colors"
+                       className="p-1.5 sm:p-2 rounded-xl text-slate-400 hover:text-cyan-600 hover:bg-slate-100 dark:hover:text-cyan-400 dark:hover:bg-slate-800 transition-colors"
                        title="إعدادات الحساب السريعة"
                     >
                        <Settings className="w-4 h-4" />
@@ -1320,9 +1330,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
            </div>
            
            {/* الوسط: شعار النظام والشركة */}
-           <div className="flex flex-col items-center justify-center gap-0.5 mx-2 flex-shrink min-w-0">
-              <img src="/logo.svg" alt="شعار الشركة" className="h-8 sm:h-10 w-auto object-contain drop-shadow-sm" />
-              <span className={`hidden md:block text-[11px] font-black tracking-wide text-slate-900 dark:text-white truncate`}>
+           <div className="flex flex-col items-center justify-center gap-0.5 mx-1 sm:mx-2 flex-shrink min-w-0">
+              <img src="/logo.svg" alt="شعار الشركة" className="h-7 sm:h-9 lg:h-10 w-auto object-contain drop-shadow-sm" />
+              <span className={`hidden md:block text-[10px] lg:text-[11px] font-black tracking-wide text-slate-900 dark:text-white truncate`}>
                  وزارة النفط - شركة توزيع المنتجات النفطية
               </span>
            </div>
@@ -1331,17 +1341,17 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
            <div className="flex items-center justify-end flex-shrink-0">
               <button 
                  onClick={handleLogout} 
-                 className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl transition-all font-black border flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm shadow-sm bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white border-rose-200 dark:bg-rose-500/15 dark:text-rose-400 dark:border-rose-500/30 dark:hover:bg-rose-600 dark:hover:text-white flex-shrink-0 cursor-pointer active:scale-95"
+                 className="px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-xl transition-all font-black border flex items-center gap-1 sm:gap-2 text-xs sm:text-sm shadow-sm bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white border-rose-200 dark:bg-rose-500/15 dark:text-rose-400 dark:border-rose-500/30 dark:hover:bg-rose-600 dark:hover:text-white flex-shrink-0 cursor-pointer active:scale-95"
                  title="تسجيل الخروج من النظام"
               >
-                 <LogOut className="h-4 w-4" />
+                 <LogOut className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                  <span>خروج</span>
                  <span className="hidden sm:inline">من النظام</span>
               </button>
            </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto p-2 sm:p-4 md:p-6 lg:p-8 pb-24 lg:pb-8 w-full relative custom-scrollbar bg-transparent print:p-0 print:overflow-visible print:block">
+        <main className="flex-1 overflow-y-auto p-2 sm:p-4 md:p-6 lg:p-8 pb-24 md:pb-8 landscape:max-md:pb-6 w-full relative custom-scrollbar bg-transparent print:p-0 print:overflow-visible print:block">
            {children}
         </main>
 
@@ -1349,7 +1359,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         {isExternalUser ? (
            <nav 
              aria-label="شريط التنقل السريع لموظفي الجهات الخارجية" 
-             className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border-t border-slate-200/80 dark:border-slate-800 shadow-[0_-5px_25px_rgba(0,0,0,0.12)] px-2 py-2 flex items-center justify-around print:hidden gap-1"
+             className="lg:hidden landscape:max-md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border-t border-slate-200/80 dark:border-slate-800 shadow-[0_-5px_25px_rgba(0,0,0,0.12)] px-2 py-2 flex items-center justify-around print:hidden gap-1"
            >
               {/* 1. اللوحة الرئيسية */}
               <Link 
@@ -1407,7 +1417,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         ) : (
            <nav 
              aria-label="شريط التنقل السريع للهواتف" 
-             className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border-t border-slate-200/80 dark:border-slate-800 shadow-[0_-5px_25px_rgba(0,0,0,0.12)] px-4 py-2 flex items-center justify-around print:hidden"
+             className="lg:hidden landscape:max-md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border-t border-slate-200/80 dark:border-slate-800 shadow-[0_-5px_25px_rgba(0,0,0,0.12)] px-4 py-2 flex items-center justify-around print:hidden"
            >
               {/* 1. الرئيسية */}
               <Link 
