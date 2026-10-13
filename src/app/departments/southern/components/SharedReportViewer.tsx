@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { db, storage } from '@/lib/firebase';
 import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc, writeBatch, getDocs, where, setDoc } from 'firebase/firestore';
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { AlertCircle, ArrowRight, CheckCircle2, Download, FileDown, FileText, Plus, Printer, Save, Trash2, Upload, X, Paperclip, Eye, FileSpreadsheet, Loader2, Sparkles } from 'lucide-react';
+import { AlertCircle, ArrowRight, CheckCircle2, Download, FileDown, FileText, Plus, Printer, Save, Trash2, Upload, X, Paperclip, Eye, FileSpreadsheet, Loader2, Sparkles, Building, BarChart3, Clock } from 'lucide-react';
 import { DIVISION_LABELS, type BranchReportConfig, type ReportField } from '@/lib/branchReports';
 import { cellToFieldValue, exportReportXlsx, readReportWorkbook, sanitizeXlsxFileName, parseExcelFileForFields } from '@/lib/xlsxReports';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
@@ -996,6 +996,94 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         )}
       </div>
 
+      {/* عداد داخل الموقف: إحصائيات السجلات والقيود المنجزة للفترة المحددة */}
+      <div className="no-print grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        {/* 1. إجمالي السجلات والقيود المدخلة */}
+        <div className="p-4 rounded-3xl bg-gradient-to-br from-white/90 via-white/70 to-slate-50/50 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-slate-950/90 border border-slate-200 dark:border-slate-700/80 shadow-md">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">إجمالي السجلات المدخلة</span>
+            <div className="w-8 h-8 rounded-xl bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 flex items-center justify-center font-black">
+              <BarChart3 className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white font-mono">
+              {rows.length}
+            </span>
+            <span className="text-xs font-bold text-cyan-600 dark:text-cyan-400">
+              {rows.length === 1 ? 'قيد مسجل' : rows.length === 2 ? 'قيدان مسجلان' : rows.length <= 10 ? 'قيود مسجلة' : 'قيد مسجل'}
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-400 mt-1 font-semibold truncate">
+            {periodLabel}
+          </p>
+        </div>
+
+        {/* 2. الفروع المغطاة بالبيانات */}
+        <div className="p-4 rounded-3xl bg-gradient-to-br from-white/90 via-white/70 to-slate-50/50 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-slate-950/90 border border-slate-200 dark:border-slate-700/80 shadow-md">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">الفروع المغطاة بالبيانات</span>
+            <div className="w-8 h-8 rounded-xl bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center font-black">
+              <Building className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-2xl sm:text-3xl font-black text-blue-600 dark:text-blue-400 font-mono">
+              {Array.from(new Set(rows.map((r: any) => String(r.branch || '').trim()).filter(Boolean))).length}
+            </span>
+            <span className="text-xs font-bold text-slate-500">
+              {DEPARTMENTS && DEPARTMENTS.length > 0 ? `من أصل ${DEPARTMENTS.length} فرع` : 'فروع مسجلة'}
+            </span>
+          </div>
+          <p className="text-[11px] text-blue-600/80 dark:text-blue-400/80 mt-1 font-semibold truncate">
+            {(() => {
+              const bList = Array.from(new Set(rows.map((r: any) => String(r.branch || '').trim()).filter(Boolean)));
+              return bList.length > 0 ? bList.slice(0, 3).join('، ') + (bList.length > 3 ? '...' : '') : 'لم تسجل فروع بعد';
+            })()}
+          </p>
+        </div>
+
+        {/* 3. حالة إدخال الموقف */}
+        <div className="p-4 rounded-3xl bg-gradient-to-br from-white/90 via-white/70 to-slate-50/50 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-slate-950/90 border border-slate-200 dark:border-slate-700/80 shadow-md">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">حالة إدخال الموقف</span>
+            <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-black ${
+              rows.length > 0 ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+            }`}>
+              {rows.length > 0 ? <CheckCircle2 className="w-4 h-4" /> : <Clock className="w-4 h-4" />}
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className={`text-base sm:text-lg font-black ${rows.length > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
+              {rows.length > 0 ? 'مكتمل ومسجل ✓' : 'بانتظار الإدخال'}
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-400 mt-1 font-semibold truncate">
+            {rows.length > 0 ? 'بيانات الموقف محفوظة' : 'لا توجد بيانات لهذا الشهر'}
+          </p>
+        </div>
+
+        {/* 4. المستند والمرفق الرسمي */}
+        <div className="p-4 rounded-3xl bg-gradient-to-br from-white/90 via-white/70 to-slate-50/50 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-slate-950/90 border border-slate-200 dark:border-slate-700/80 shadow-md">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">المستند والمرفق الرسمي</span>
+            <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-black ${
+              monthAttachment ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-slate-500/15 text-slate-400'
+            }`}>
+              <Paperclip className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className={`text-sm sm:text-base font-black truncate ${monthAttachment ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}`}>
+              {monthAttachment ? 'مرفق معتمد ✓' : 'غير مرفق'}
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-400 mt-1 font-semibold truncate">
+            {monthAttachment ? (monthAttachment.fileName || 'نسخة رسمية محفوظة') : 'يمكن إرفاق كتاب الموقف'}
+          </p>
+        </div>
+      </div>
+
       {!!totals.length && <div className="grid grid-cols-2 md:grid-cols-4 gap-3 no-print">{totals.slice(0,8).map((t) => <div key={t.key} className="rounded-2xl bg-white/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 p-4"><p className="text-xs font-bold text-slate-500 dark:text-slate-400">{t.label}</p><p className="text-2xl font-black text-cyan-300 mt-1">{t.value.toLocaleString()}</p></div>)}</div>}
 
       <div className="bg-white/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-[2rem] overflow-hidden shadow-xl">
@@ -1198,6 +1286,19 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
               })()}
             </tbody>
           </table>
+        </div>
+
+        {/* شريط عداد أسفل الجدول لتلخيص السجلات والقيود */}
+        <div className="p-4 bg-slate-50 dark:bg-slate-800/80 border-t border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-bold text-slate-600 dark:text-slate-300 no-print">
+          <div className="flex items-center gap-2">
+            <BarChart3 className="w-4 h-4 text-cyan-500" />
+            <span>إجمالي عدد السجلات والقيود المعروضة في هذا الموقف: <strong className="text-slate-900 dark:text-white font-mono text-sm px-2 py-0.5 rounded-lg bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border border-cyan-500/20">{rows.length}</strong> قيد</span>
+          </div>
+          <div className="flex items-center gap-3 text-slate-400">
+            <span>الفترة: {periodLabel}</span>
+            <span>•</span>
+            <span>الجهة: {divisionLabel}{branchSuffix}</span>
+          </div>
         </div>
       </div>
 

@@ -298,16 +298,39 @@ const ALL_STRUCTURED_WORKPLACES = [
 const WORKPLACES = ALL_STRUCTURED_WORKPLACES;
 
 const ASSIGNED_REPORT_OPTIONS = [
-  { value: 'none', label: 'بدون تحديد موقف مخصص (افتراضي / كادر داخلي)' },
-  { value: 'inquiries', label: 'متابعة الاستعلامات فقط (تحديد الجهات التي يسجل مراجعيها)' },
-  { value: 'minister', label: 'تقارير السيد الوزير (إدخال ومتابعة جهته التابعة للشركة)' },
-  { value: 'deputy', label: 'تقارير السيد وكيل الوزارة (إدخال ومتابعة جهته التابعة للشركة)' },
-  { value: 'generators', label: 'موقف المولدات السكنية (خاص بالفروع التوزيعية)' },
-  { value: 'committees_monthly', label: 'الموقف الشهري للجان التحقيقية (خاص بفرعه)' },
-  { value: 'weekly_quantities', label: 'موقف محطات الوقود والكميات الأسبوعية (خاص بفرعه)' },
-  { value: 'factories_monthly', label: 'الموقف الشهري للمجهز للمعامل ودوائر الدولة (خاص بفرعه)' },
-  { value: 'projects_monthly', label: 'الموقف الشهري للمشاريع والمستودعات (خاص بفرعه)' },
-  { value: 'branch_all', label: 'كافة مواقف وسجلات الفرع' },
+  { value: 'none', label: 'بدون تقييد موقف محدد (افتراضي - كادر داخلي يرى مواقف شعبته)', category: 'عام' },
+  { value: 'branch_all', label: 'كافة مواقف وسجلات الفرع / الشعبة (شامل)', category: 'عام' },
+  
+  // المحطات والمولدات
+  { value: 'weekly_quantities', label: 'موقف محطات الوقود والكميات الأسبوعية (تفصيلي)', category: 'المحطات والمولدات' },
+  { value: 'generators', label: 'موقف المولدات السكنية (خاص بالفروع التوزيعية)', category: 'المحطات والمولدات' },
+
+  // الإدارة والأمن
+  { value: 'committees_monthly', label: 'الموقف الشهري للجان التحقيقية والفنية', category: 'الإدارة والأمن' },
+  { value: 'projects_monthly', label: 'الموقف الشهري للمشاريع ونسب الإنجاز', category: 'الإدارة والأمن' },
+  { value: 'field_tours_monthly', label: 'الموقف الشهري للجولات الميدانية للمواقع والمنافذ', category: 'الإدارة والأمن' },
+  { value: 'advanced_staff_monthly', label: 'الموقف الشهري لتواجد الكوادر المتقدمة بالاستعلامات', category: 'الإدارة والأمن' },
+  
+  // المعامل ودوائر الدولة
+  { value: 'factories_monthly', label: 'الموقف الشهري للمجهز للمعامل (إسفلت، جص، طابوق...)', category: 'المعامل ودوائر الدولة' },
+  
+  // حركة المنتجات
+  { value: 'government_transport_monthly', label: 'الموقف الشهري لنشاط نقل السيارات الحكومية والحوضيات', category: 'حركة المنتجات' },
+  { value: 'lpg_sales_monthly', label: 'الموقف الشهري لمبيعات الغاز السائل والمنافذ', category: 'حركة المنتجات' },
+  { value: 'lpg_cylinders_sales_monthly', label: 'الموقف الشهري لمبيعات أسطوانات الغاز السائل والوكالات', category: 'حركة المنتجات' },
+  { value: 'bakeries_white_oil_monthly', label: 'الموقف الشهري لتجهيز الأفران والمخابز بالنفط الأبيض', category: 'حركة المنتجات' },
+  { value: 'white_oil_lpg_agencies_monthly', label: 'الموقف الشهري لوكالات النفط الأبيض والغاز الجوالة', category: 'حركة المنتجات' },
+  { value: 'stopped_quantities_monthly', label: 'الموقف الشهري بالكميات الموقوفة', category: 'حركة المنتجات' },
+  { value: 'stopped_quantities_companies_monthly', label: 'الموقف الشهري بالكميات الموقوفة للشركات الناقلة', category: 'حركة المنتجات' },
+  { value: 'packaged_oils_sales_monthly', label: 'الموقف الشهري لمبيعات الزيوت المعبأة', category: 'حركة المنتجات' },
+  { value: 'pos_revenue_monthly', label: 'الموقف الشهري لإيرادات الدفع الإلكتروني (POS)', category: 'حركة المنتجات' },
+  { value: 'pos_equipment_monthly', label: 'الموقف الشهري لأجهزة الدفع الإلكتروني (POS)', category: 'حركة المنتجات' },
+  { value: 'heavy_trans_monthly', label: 'موقف نشاط النقل والتكييل الثقيل', category: 'حركة المنتجات' },
+
+  // الاستعلامات والتقارير الرئاسية
+  { value: 'inquiries', label: 'متابعة الاستعلامات فقط (تسجيل المراجعين للجهات)', category: 'الاستعلامات والتقارير' },
+  { value: 'minister', label: 'تقارير السيد الوزير (إدخال ومتابعة جهته التابعة للشركة)', category: 'الاستعلامات والتقارير' },
+  { value: 'deputy', label: 'تقارير السيد وكيل الوزارة (إدخال ومتابعة جهته التابعة للشركة)', category: 'الاستعلامات والتقارير' },
 ];
 
 function UsersContent() {
@@ -329,6 +352,7 @@ function UsersContent() {
   const [editingUser, setEditingUser] = useState<any>(null);
   const [selectedExtEntities, setSelectedExtEntities] = useState<string[]>([]);
   const [assignedReportKey, setAssignedReportKey] = useState<string>('none');
+  const [assignedReports, setAssignedReports] = useState<string[]>([]);
   const [reportAccessLevel, setReportAccessLevel] = useState<'edit' | 'view'>('edit');
   const [selectedWorkplace, setSelectedWorkplace] = useState<string>('');
   const [isCustomWorkplace, setIsCustomWorkplace] = useState<boolean>(false);
@@ -346,6 +370,10 @@ function UsersContent() {
         setSelectedExtEntities(Array.isArray(extList) ? extList : []);
         const rk = editingUser.assignedReportKey || (editingUser.assignedBranch ? 'branch_all' : ((Array.isArray(extList) && extList.length > 0) ? 'inquiries' : 'none'));
         setAssignedReportKey(rk);
+        const initialReports = Array.isArray(editingUser.assignedReports)
+          ? editingUser.assignedReports
+          : (rk && rk !== 'none' && rk !== 'branch_all' ? [rk] : []);
+        setAssignedReports(initialReports);
         setReportAccessLevel(editingUser.reportAccessLevel || 'edit');
         
         const rawWp = editingUser.workplace || editingUser.department || '';
@@ -360,7 +388,7 @@ function UsersContent() {
           setSelectedWorkplace(wp || '');
         }
 
-        const isExt = Boolean(editingUser.isExternalEntity) || (rk !== 'none' && rk !== '') || (wp && !isCoordinationDepartment(wp));
+        const isExt = Boolean(editingUser.isExternalEntity) || (wp && !isCoordinationDepartment(wp)) || Boolean(editingUser.assignedBranch);
         setAccountType(isExt ? 'external' : 'internal');
         setShowCoordinationPerms(false);
       } catch (err) {
@@ -369,6 +397,7 @@ function UsersContent() {
     } else {
       setSelectedExtEntities([]);
       setAssignedReportKey('none');
+      setAssignedReports([]);
       setReportAccessLevel('edit');
       setIsCustomWorkplace(false);
       setCustomWorkplaceText('');
@@ -493,6 +522,30 @@ function UsersContent() {
 
       // ضبط الصلاحيات للموقف المخصص ومستوى الوصول (عرض أو إضافة)
       const repLevel = reportAccessLevel || 'edit';
+      const selectedReportsList = assignedReports.length > 0
+        ? assignedReports
+        : (assignedReportKey && assignedReportKey !== 'none' && assignedReportKey !== 'branch_all' ? [assignedReportKey] : []);
+
+      const getCategoryForReport = (key: string): 'admin' | 'products' | 'factories' | 'stations' | 'special' => {
+        if (['weekly_quantities', 'generators'].includes(key)) return 'stations';
+        if (['factories_monthly'].includes(key)) return 'factories';
+        if (['committees_monthly', 'projects_monthly', 'field_tours_monthly', 'advanced_staff_monthly'].includes(key)) return 'admin';
+        if (['inquiries', 'minister', 'deputy'].includes(key)) return 'special';
+        return 'products';
+      };
+
+      let prefix = '';
+      if (detectedBranch) {
+        const divInfo = getDivisionForBranch(detectedBranch);
+        prefix = divInfo.divisionKey === 'middle' ? 'middle_euphrates' : divInfo.divisionKey;
+      }
+      if (!prefix) {
+        if (realWorkplace.includes('الجنوبية')) prefix = 'southern';
+        else if (realWorkplace.includes('الفرات')) prefix = 'middle_euphrates';
+        else if (realWorkplace.includes('الغربية')) prefix = 'western';
+        else if (realWorkplace.includes('المركزية')) prefix = 'central';
+      }
+
       if (assignedReportKey === 'inquiries') {
         permissions.admin_inquiries = repLevel;
         permissions.central_inquiries = repLevel;
@@ -505,34 +558,32 @@ function UsersContent() {
       } else if (assignedReportKey === 'generators') {
         permissions.generators = repLevel;
         permissions.committees = 'view';
-      } else if (detectedBranch || (assignedReportKey !== 'none' && assignedReportKey !== '')) {
-        const cleanB = detectedBranch || '';
-        const divInfo = getDivisionForBranch(cleanB);
-        const divKey = divInfo.divisionKey;
-        const prefix = divKey === 'middle' ? 'middle_euphrates' : divKey;
-
-        if (assignedReportKey === 'committees_monthly' || assignedReportKey === 'projects_monthly') {
-          permissions[`${prefix}_admin`] = repLevel;
-          permissions[`${prefix}_positions`] = 'view';
-        } else if (assignedReportKey === 'weekly_quantities') {
-          permissions[`${prefix}_stations`] = repLevel;
-          permissions[`${prefix}_positions`] = 'view';
-        } else if (assignedReportKey === 'factories_monthly') {
-          permissions[`${prefix}_factories`] = repLevel;
-          permissions[`${prefix}_positions`] = 'view';
-        } else if (assignedReportKey === 'branch_all' || assignedReportKey === 'all') {
+      } else if (prefix) {
+        if (assignedReportKey === 'branch_all' || assignedReportKey === 'all') {
           permissions[`${prefix}_positions`] = repLevel;
           permissions[`${prefix}_admin`] = repLevel;
           permissions[`${prefix}_products`] = repLevel;
           permissions[`${prefix}_factories`] = repLevel;
           permissions[`${prefix}_stations`] = repLevel;
+        } else if (selectedReportsList.length > 0) {
+          permissions[`${prefix}_positions`] = 'view';
+          selectedReportsList.forEach(rk => {
+            const cat = getCategoryForReport(rk);
+            if (cat !== 'special') {
+              permissions[`${prefix}_${cat}`] = repLevel;
+            }
+          });
         }
       }
 
       const token = await auth.currentUser?.getIdToken();
       if (!token) throw new Error('الرجاء تسجيل الدخول مجددا');
       
-      let isExternalEntity = !isInternalAccount || Boolean(detectedBranch) || (assignedReportKey !== 'none' && assignedReportKey !== '');
+      let isExternalEntity = !isInternalAccount || Boolean(detectedBranch);
+      if (realWorkplace && !isCoordinationDepartment(realWorkplace)) {
+        isExternalEntity = true;
+      }
+
       let externalEntities: string[] = [];
       let externalEntity = '';
 
@@ -562,6 +613,7 @@ function UsersContent() {
         workplace: realWorkplace,
         assignedBranch: detectedBranch ? `فرع ${detectedBranch}` : '',
         assignedReportKey: assignedReportKey || 'none',
+        assignedReports: selectedReportsList,
         reportAccessLevel: repLevel,
         workTraining,
         isExternalEntity,
@@ -850,12 +902,16 @@ function UsersContent() {
                                 فرع {u.assignedBranch.replace(/^فرع\s+/, '')}
                               </span>
                             )}
-                            {u.assignedReportKey && u.assignedReportKey !== 'none' && u.assignedReportKey !== 'all' && (
+                            {Array.isArray(u.assignedReports) && u.assignedReports.length > 1 ? (
+                              <span className="text-[9px] font-black px-1.5 py-0.5 rounded-md bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20" title={u.assignedReports.join('، ')}>
+                                مصنف: {u.assignedReports.length} مواقف {u.reportAccessLevel === 'view' ? '(عرض)' : '(كامل)'}
+                              </span>
+                            ) : u.assignedReportKey && u.assignedReportKey !== 'none' && u.assignedReportKey !== 'all' ? (
                               <span className="text-[9px] font-black px-1.5 py-0.5 rounded-md bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
                                 {ASSIGNED_REPORT_OPTIONS.find(o => o.value === u.assignedReportKey)?.label?.split('(')[0]?.trim() || u.assignedReportKey}
                                 {u.reportAccessLevel === 'view' ? ' (عرض)' : ' (إضافة وعرض)'}
                               </span>
-                            )}
+                            ) : null}
                             {isExternalInquiryUser(u) && !u.assignedBranch && u.assignedReportKey !== 'inquiries' && (
                               <span className="text-[9px] font-black px-1.5 py-0.5 rounded-md bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
                                 استعلامات{getUserExternalEntity(u) ? `: ${getUserExternalEntity(u)}` : ''}
@@ -1139,61 +1195,125 @@ function UsersContent() {
                   </select>
                 </div>
 
-                {/* تخصيص الصفحة والموقف للجهة الخارجية أو الفروع */}
-                {(accountType === 'external' || assignedReportKey !== 'none' || Boolean(extractBranchFromWorkplace(isCustomWorkplace ? customWorkplaceText : selectedWorkplace))) && (
-                  <div className="col-span-2 bg-indigo-50/60 dark:bg-indigo-950/20 border border-indigo-200 dark:border-indigo-800/60 rounded-2xl p-4 mt-1 space-y-4">
-                    <div className="flex items-center justify-between flex-wrap gap-2">
-                      <div className="flex items-center gap-2">
-                        <Globe className="w-4 h-4 text-indigo-500" />
-                        <span className="text-xs font-black text-slate-800 dark:text-white">
-                          تخصيص الصفحة / الموقف المتاح بالجهة الخارجية ومستوى الصلاحية
+                {/* تخصيص وتصنيف المواقف المتاحة للمستخدم (كادر داخلي بالشعبة أو جهة خارجية / فرع) */}
+                <div className="col-span-2 bg-indigo-50/60 dark:bg-indigo-950/20 border border-indigo-200 dark:border-indigo-800/60 rounded-2xl p-4 mt-1 space-y-4">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <div className="flex items-center gap-2">
+                      <Globe className="w-4 h-4 text-indigo-500" />
+                      <span className="text-xs font-black text-slate-800 dark:text-white">
+                        تخصيص وتصنيف المواقف المتاحة للمستخدم (كادر داخلي بالشعبة أو جهة خارجية / فرع)
+                      </span>
+                    </div>
+                    {(() => {
+                      const curWp = isCustomWorkplace ? customWorkplaceText : selectedWorkplace;
+                      const detectedB = extractBranchFromWorkplace(curWp);
+                      if (!detectedB) return null;
+                      return (
+                        <span className="text-[11px] font-black px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                          📍 الفرع التوزيعي التابع له: فرع {detectedB}
                         </span>
-                      </div>
-                      {(() => {
-                        const curWp = isCustomWorkplace ? customWorkplaceText : selectedWorkplace;
-                        const detectedB = extractBranchFromWorkplace(curWp);
-                        if (!detectedB) return null;
-                        return (
-                          <span className="text-[11px] font-black px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                            📍 الفرع التوزيعي التابع له: فرع {detectedB}
+                      );
+                    })()}
+                  </div>
+                  <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 leading-relaxed">
+                    يمكنك تصنيف وتقييد الموظف بموقف محدد أو مواقف مخصصة بحيث لا يشاهد إلا مواقفه فقط داخل شعبته / فرعه، أو تركه افتراضياً لرؤية كافة مواقف الشعبة:
+                  </p>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                        الموقف الرئيسي المخصص له
+                      </label>
+                      <select 
+                        value={assignedReportKey} 
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setAssignedReportKey(val);
+                          if (val !== 'none' && val !== 'branch_all') {
+                            setAssignedReports(prev => prev.includes(val) ? prev : [...prev, val]);
+                          } else {
+                            setAssignedReports([]);
+                          }
+                        }}
+                        className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
+                      >
+                        {ASSIGNED_REPORT_OPTIONS.map(opt => (
+                          <option key={opt.value} value={opt.value}>{opt.label}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                        مستوى الصلاحية على الموقف
+                      </label>
+                      <select 
+                        value={reportAccessLevel} 
+                        onChange={(e) => setReportAccessLevel(e.target.value as any)}
+                        className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
+                      >
+                        <option value="edit">إضافة وتعديل وعرض (كامل)</option>
+                        <option value="view">عرض واطلاع فقط</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* إمكانية اختيار أكثر من موقف مخصص (تصنيف متعدد للموظف) */}
+                  <div className="pt-2 border-t border-indigo-200/60 dark:border-indigo-800/40">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-xs font-black text-slate-700 dark:text-slate-300">
+                        اختيار مواقف محددة للموظف (تصنيف مخصص متعدد):
+                      </span>
+                      {assignedReports.length > 0 && (
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-purple-600 text-white">
+                            محدد: {assignedReports.length} مواقف
                           </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAssignedReports([]);
+                              setAssignedReportKey('none');
+                            }}
+                            className="text-[10px] text-rose-500 hover:underline"
+                          >
+                            إلغاء التحديد
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-1.5 max-h-56 overflow-y-auto p-1.5 bg-white/50 dark:bg-slate-900/50 rounded-xl border border-slate-200 dark:border-slate-800">
+                      {ASSIGNED_REPORT_OPTIONS.filter(o => o.value !== 'none' && o.value !== 'branch_all').map(opt => {
+                        const isChecked = assignedReports.includes(opt.value) || assignedReportKey === opt.value;
+                        return (
+                          <label 
+                            key={opt.value}
+                            className={`flex items-center gap-2 p-2 rounded-lg text-xs cursor-pointer border transition-colors ${
+                              isChecked 
+                                ? 'bg-indigo-500/15 border-indigo-500/40 text-indigo-700 dark:text-indigo-300 font-black' 
+                                : 'bg-transparent border-transparent hover:bg-slate-200/50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 font-medium'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  setAssignedReports(prev => [...prev.filter(x => x !== opt.value), opt.value]);
+                                  if (assignedReportKey === 'none') setAssignedReportKey(opt.value);
+                                } else {
+                                  setAssignedReports(prev => prev.filter(x => x !== opt.value));
+                                  if (assignedReportKey === opt.value) setAssignedReportKey('none');
+                                }
+                              }}
+                              className="rounded text-indigo-600 focus:ring-0"
+                            />
+                            <span className="truncate">{opt.label}</span>
+                          </label>
                         );
-                      })()}
+                      })}
                     </div>
-                    <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 leading-relaxed">
-                      يتم تحديد الصفحة والموقف المتاح للموظف بالجهة الخارجية، وتكون صلاحيته محصورة به فقط دون ظهور مواقف أو سجلات المتابعة المركزية الداخلية:
-                    </p>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <div className="sm:col-span-2">
-                        <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
-                          الصفحة / الموقف المتاح له بالجهة الخارجية
-                        </label>
-                        <select 
-                          value={assignedReportKey} 
-                          onChange={(e) => setAssignedReportKey(e.target.value)}
-                          className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
-                        >
-                          {ASSIGNED_REPORT_OPTIONS.map(opt => (
-                            <option key={opt.value} value={opt.value}>{opt.label}</option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
-                          مستوى الصلاحية على الموقف
-                        </label>
-                        <select 
-                          value={reportAccessLevel} 
-                          onChange={(e) => setReportAccessLevel(e.target.value as any)}
-                          className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
-                        >
-                          <option value="edit">إضافة وتعديل وعرض (كامل)</option>
-                          <option value="view">عرض واطلاع فقط</option>
-                        </select>
-                      </div>
-                    </div>
+                  </div>
 
                     {/* جهات الاستعلامات التي يتابعها أو يسجل مراجعيها (تظهر حصراً عند اختيار متابعة الاستعلامات) */}
                     {assignedReportKey === 'inquiries' && (
@@ -1256,7 +1376,6 @@ function UsersContent() {
                       </div>
                     )}
                   </div>
-                )}
               </div>
 
               {/* الصلاحيات التفصيلية لشعب قسم التنسيق والمتابعة */}

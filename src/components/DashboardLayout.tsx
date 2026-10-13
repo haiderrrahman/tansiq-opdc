@@ -1261,6 +1261,20 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  {theme === 'dark' ? <Sun className="w-4 h-4 sm:w-5 sm:h-5" /> : <Moon className="w-4 h-4 sm:w-5 sm:h-5" />}
               </button>
 
+              {/* زر تثبيت التطبيق على الحاسوب أو الهاتف أو التلفاز */}
+              <button 
+                 onClick={() => {
+                   if (typeof window !== 'undefined') {
+                     window.dispatchEvent(new CustomEvent('open-pwa-install'));
+                   }
+                 }} 
+                 className="p-2 sm:px-3 sm:py-2 rounded-xl sm:rounded-full transition-all flex items-center gap-1.5 border shadow-sm bg-gradient-to-r from-emerald-500/15 to-teal-500/15 border-emerald-500/30 text-emerald-700 hover:bg-emerald-500/25 hover:scale-105 dark:bg-emerald-500/15 dark:border-emerald-500/40 dark:text-emerald-300 dark:hover:bg-emerald-500/25" 
+                 title="تثبيت التطبيق على جهازك (ويندوز، ماك، آيفون، أندرويد، شاشات ذكية)"
+              >
+                 <Download className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                 <span className="hidden xl:inline text-xs font-black">تثبيت التطبيق</span>
+              </button>
+
               {/* زر دليل الاستخدام والمساعدة الإرشادية */}
               {!isExternalUser && (
   <button 

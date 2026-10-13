@@ -374,3 +374,32 @@ export const CATEGORY_TITLES: Record<string, string> = {
 export const REPORTS_BY_KEY = Object.fromEntries(BRANCH_REPORTS.map((r) => [r.key, r]));
 export const getReportsByCategory = (category: BranchReportConfig['category']) => BRANCH_REPORTS.filter((r) => r.category === category);
 export const getCollectionName = (prefix: string, report: BranchReportConfig) => `${prefix}_${report.dbCollection}`;
+
+/**
+ * فحص ما إذا كان المستخدم مصرحاً له برؤية موقف معين
+ * يدعم تعيين المواقف للموظفين بحيث يرى كل موظف مواقفه المحددة فقط
+ */
+export const isUserAllowedReport = (user: any, reportKey: string, category?: string): boolean => {
+  if (!user) return true;
+  
+  // المدراء العامون ومسؤولو النظام يشاهدون كل شيء افتراضياً
+  const topRoles = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2'];
+  if (topRoles.includes(user.role)) return true;
+
+  // إذا تم تحديد مصفوفة مواقف مخصصة للموظف
+  if (Array.isArray(user.assignedReports) && user.assignedReports.length > 0) {
+    if (user.assignedReports.includes('all') || user.assignedReports.includes('branch_all')) return true;
+    return user.assignedReports.includes(reportKey);
+  }
+
+  // إذا كان للموظف مفتاح موقف محدد
+  const assigned = user.assignedReportKey;
+  if (assigned && assigned !== 'none' && assigned !== '') {
+    if (assigned === 'all' || assigned === 'branch_all') return true;
+    return assigned === reportKey;
+  }
+
+  // إذا لم يكن مقيداً، فالكادر يرى المواقف المتاحة
+  return true;
+};
+

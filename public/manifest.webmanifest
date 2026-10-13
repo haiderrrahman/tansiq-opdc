@@ -10,9 +10,10 @@
   "orientation": "any",
   "dir": "rtl",
   "lang": "ar-IQ",
-  "background_color": "#0f172a",
+  "background_color": "#0b1329",
   "theme_color": "#0f766e",
-  "categories": ["business", "productivity", "utilities"],
+  "prefer_related_applications": false,
+  "categories": ["business", "productivity", "utilities", "government"],
   "icons": [
     {
       "src": "/icons/icon-192.png",
@@ -31,6 +32,29 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "اللوحة المركزية",
+      "short_name": "الرئيسية",
+      "description": "فتح اللوحة المركزية للشعب والوحدات",
+      "url": "/?source=shortcut",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "المواقف الرسمية",
+      "short_name": "المواقف",
+      "description": "متابعة وإدخال المواقف التوزيعية",
+      "url": "/departments/central?tab=positions&source=shortcut",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "ملفي الشخصي",
+      "short_name": "ملفي",
+      "description": "ملف الموظف وسجل النشاط والحضور",
+      "url": "/employee-profile?source=shortcut",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
     }
   ]
 }

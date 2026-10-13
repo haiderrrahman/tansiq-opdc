@@ -74,6 +74,7 @@ export async function POST(req: NextRequest) {
         allowedScope: body.role === 'admin' ? ['all'] : (Array.isArray(body.allowedScope) && body.allowedScope.length ? body.allowedScope : []),
         assignedBranch: body.assignedBranch || '',
         assignedReportKey: body.assignedReportKey || 'none',
+        assignedReports: Array.isArray(body.assignedReports) ? body.assignedReports : (body.assignedReportKey && body.assignedReportKey !== 'none' ? [body.assignedReportKey] : []),
         reportAccessLevel: body.reportAccessLevel || 'edit',
         isExternalEntity: isExternalUser,
         externalEntity: (Array.isArray(body.externalEntities) && body.externalEntities.length > 0) 
@@ -140,6 +141,7 @@ export async function POST(req: NextRequest) {
         allowedScope: body.role === 'admin' ? ['all'] : (Array.isArray(body.allowedScope) && body.allowedScope.length ? body.allowedScope : []),
         ...(body.assignedBranch !== undefined ? { assignedBranch: body.assignedBranch } : {}),
         ...(body.assignedReportKey !== undefined ? { assignedReportKey: body.assignedReportKey } : {}),
+        ...(body.assignedReports !== undefined ? { assignedReports: body.assignedReports } : {}),
         ...(body.reportAccessLevel !== undefined ? { reportAccessLevel: body.reportAccessLevel } : {}),
         ...(body.isExternalEntity !== undefined ? { isExternalEntity: hasExplicitExt ? true : (isCoord ? false : (body.isExternalEntity === true)) } : {}),
         ...(body.externalEntity !== undefined ? { externalEntity: hasExplicitExt ? (body.externalEntity || (Array.isArray(body.externalEntities) ? body.externalEntities.join('، ') : '')) : (isCoord ? '' : (body.externalEntity || '')) } : {}),

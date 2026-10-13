@@ -9,7 +9,7 @@ import {
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot } from 'firebase/firestore';
 import SharedReportViewer from './SharedReportViewer';
-import { getReportsByCategory, type BranchReportConfig } from '@/lib/branchReports';
+import { getReportsByCategory, isUserAllowedReport, type BranchReportConfig } from '@/lib/branchReports';
 import { isExternalInquiryUser } from '@/lib/departments';
 
 // دالة مساعدة لحساب الشهر الافتراضي (إذا كنا قبل اليوم 7، يعود للشهر السابق)
@@ -71,7 +71,10 @@ export default function BranchCategoryReportsDirectory({
   permissionKey = 'southern_follow_up',
   collectionPrefix = 'south'
 }: BranchCategoryReportsDirectoryProps) {
-  const REPORTS = useMemo(() => getReportsByCategory(category), [category]);
+  const REPORTS = useMemo(() => {
+    const all = getReportsByCategory(category);
+    return all.filter((r) => isUserAllowedReport(dbUser, r.key, category));
+  }, [category, dbUser]);
   const [activeReport, setActiveReport] = useState<any>(null);
   const autoLoadedRef = useRef(false);
 

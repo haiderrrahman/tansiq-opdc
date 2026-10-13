@@ -28,6 +28,7 @@ import BranchMailSystem from '@/components/BranchMailSystem';
 import BranchAdminArchiveHub from '@/components/BranchAdminArchiveHub';
 import BroadcastsComponent from '@/components/BroadcastsComponent';
 import InquiriesModule from '@/components/InquiriesModule';
+import BranchPositionsTab from '@/components/BranchPositionsTab';
 import { globalShowAlert } from '@/components/UIProvider';
 import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
 import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
@@ -168,34 +169,44 @@ function CentralContent() {
           {canView ? <div className="space-y-8 w-full">
             {hasAnyUnit && (
             <div className="w-full">
-                <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700">وحدات الشعبة</h3>
+                <div className="flex items-center justify-between mb-4 border-b pb-2 dark:border-slate-700">
+                  <h3 className="text-xl font-black text-slate-800 dark:text-white">وحدات الشعبة</h3>
+                  <span className="px-3 py-1 rounded-full text-xs font-black bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30">
+                    5 وحدات تخصصية وميدانية
+                  </span>
+                </div>
                 <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-6 justify-center items-stretch">
-                    {canViewTab('u_tech_hq') && <HomeCard href="/departments/central?tab=u_tech_hq" theme={theme} title="وحدة المتابعة العامة في مقر الشركة" icon={<Building className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="متابعة أقسام وهيآت مقر الشركة" />}
-                    {canViewTab('u_tech_baghdad') && <HomeCard href="/departments/central?tab=u_tech_baghdad" theme={theme} title="وحدة المتابعة الفنية لهيأة توزيع بغداد" icon={<Wrench className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="الرصافة والكرخ والفروع التابعة" />}
-                    {canViewTab('u_elec_stations') && <HomeCard href="/departments/central?tab=u_elec_stations" theme={theme} title="وحدة متابعة محطات الكهرباء" icon={<Zap className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="مواقف وتجهيز محطات توليد الطاقة" />}
-                    {canViewTab('u_depots_private_trans') && <HomeCard href="/departments/central?tab=u_depots_private_trans" theme={theme} title="وحدة متابعة المستودعات والشركات الناقلة الأهلية" icon={<Warehouse className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="مستودعات بغداد والشركات المتعاقدة" />}
-                    {canViewTab('u_heavy_trans') && <HomeCard href="/departments/central?tab=u_heavy_trans" theme={theme} title="وحدة متابعة نشاط النقل والتكييل" icon={<Truck className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="عمليات التكييل وحركة النقل الثقيل" />}
+                    {canViewTab('u_tech_hq') && <HomeCard href="/departments/central?tab=u_tech_hq" theme={theme} badge="مقر الشركة" count="متابعة أقسام وهيآت المقر" title="وحدة المتابعة العامة في مقر الشركة" icon={<Building className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="متابعة أقسام وهيآت مقر الشركة" />}
+                    {canViewTab('u_tech_baghdad') && <HomeCard href="/departments/central?tab=u_tech_baghdad" theme={theme} badge="توزيع بغداد" count="الرصافة والكرخ والفروع" title="وحدة المتابعة الفنية لهيأة توزيع بغداد" icon={<Wrench className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="الرصافة والكرخ والفروع التابعة" />}
+                    {canViewTab('u_elec_stations') && <HomeCard href="/departments/central?tab=u_elec_stations" theme={theme} badge="محطات الكهرباء" count="مواقف وتجهيز المحطات" title="وحدة متابعة محطات الكهرباء" icon={<Zap className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="مواقف وتجهيز محطات توليد الطاقة" />}
+                    {canViewTab('u_depots_private_trans') && <HomeCard href="/departments/central?tab=u_depots_private_trans" theme={theme} badge="المستودعات والناقلة" count="المستودعات والشركات الأهلية" title="وحدة متابعة المستودعات والشركات الناقلة الأهلية" icon={<Warehouse className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="مستودعات بغداد والشركات المتعاقدة" />}
+                    {canViewTab('u_heavy_trans') && <HomeCard href="/departments/central?tab=u_heavy_trans" theme={theme} badge="النقل والتكييل" count="عمليات التكييل والنقل الثقيل" title="وحدة متابعة نشاط النقل والتكييل" icon={<Truck className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="عمليات التكييل وحركة النقل الثقيل" />}
                 </div>
             </div>
             )}
             <div className="w-full">
-                <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700 mt-8">إدارة وأعمال الشعبة</h3>
+                <div className="flex items-center justify-between mb-4 border-b pb-2 dark:border-slate-700 mt-8">
+                  <h3 className="text-xl font-black text-slate-800 dark:text-white">إدارة وأعمال الشعبة</h3>
+                  <span className="px-3 py-1 rounded-full text-xs font-black bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30">
+                    7 أقسام عمل ومتابعة
+                  </span>
+                </div>
                 <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 justify-center items-stretch">
                   {isSupervisory && (
                     <>
-                      <HomeCard href="/departments/central?tab=staff_mail" theme={theme} title="بريد موظفي الشعبة المحال" desc="متابعة لحظية لقراءة وإنجاز كتب أفراد الشعبة" icon={<Mail className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} />
-                      <HomeCard href="/departments/central?tab=staff_evaluations" theme={theme} title="تقييم موظفي الشعبة" desc="استمارة تقييم الحافز وتقييم الأداء والعمل الدوري" icon={<Award className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>} />
-                      <HomeCard href="/departments/central?tab=staff_activity_log" theme={theme} title="سجل حركات موظفي الشعبة" desc="متابعة العمليات والحركات اليومية لكادر الشعبة" icon={<Activity className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} />
+                      <HomeCard href="/departments/central?tab=staff_mail" theme={theme} badge="المراسلات" count="متابعة الكتب والإحالات" title="بريد موظفي الشعبة المحال" desc="متابعة لحظية لقراءة وإنجاز كتب أفراد الشعبة" icon={<Mail className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} />
+                      <HomeCard href="/departments/central?tab=staff_evaluations" theme={theme} badge="تقييم الأداء" count="الحافز والعمل الدوري" title="تقييم موظفي الشعبة" desc="استمارة تقييم الحافز وتقييم الأداء والعمل الدوري" icon={<Award className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>} />
+                      <HomeCard href="/departments/central?tab=staff_activity_log" theme={theme} badge="سجل النشاط" count="سجل الحركات اليومية" title="سجل حركات موظفي الشعبة" desc="متابعة العمليات والحركات اليومية لكادر الشعبة" icon={<Activity className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} />
                     </>
                   )}
                   {(canViewTab('central_admin') || canViewTab('central_products') || canViewTab('central_factories') || canViewTab('central_stations')) && (
-                      <HomeCard href="/departments/central?tab=positions" theme={theme} title="المواقف" desc="الإدارة والأمن، حركة المنتجات، المعامل، المحطات" icon={<FileSpreadsheet className="w-8 h-8 sm:w-12 sm:h-12 text-teal-400"/>} />
+                      <HomeCard href="/departments/central?tab=positions" theme={theme} badge="24 موقف رسمي" badgeColor="bg-teal-500/20 text-teal-700 dark:text-teal-300 border-teal-500/40" count="عداد: 4 أقسام مواقف رئيسية" title="المواقف" desc="الإدارة والأمن، حركة المنتجات، المعامل، المحطات" icon={<FileSpreadsheet className="w-8 h-8 sm:w-12 sm:h-12 text-teal-400"/>} />
                   )}
                   {(canViewTab('central_incoming_mail') || canViewTab('central_outgoing_mail') || canViewTab('central_archive') || canViewTab('u_central_archive') || canViewTab('central_admin')) && (
-                      <HomeCard href="/departments/central?tab=admin_archive" theme={theme} title="الإدارة والأرشفة" desc="البريد الوارد، البريد الصادر، الأرشفة والمراسلات" icon={<FolderArchive className="w-8 h-8 sm:w-12 sm:h-12 text-indigo-400"/>} />
+                      <HomeCard href="/departments/central?tab=admin_archive" theme={theme} badge="الأرشيف المركزي" count="الوارد، الصادر والمراسلات" title="الإدارة والأرشفة" desc="البريد الوارد، البريد الصادر، الأرشفة والمراسلات" icon={<FolderArchive className="w-8 h-8 sm:w-12 sm:h-12 text-indigo-400"/>} />
                   )}
-                  {canViewTab('central_stationery') && <HomeCard href="/departments/central?tab=stationery" theme={theme} title="احتياجات الشعبة" desc="قرطاسية وأثاث وحاسبات وتجهيزات" icon={<PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>} />}
-                  {(canViewTab('central_inquiries') || canViewTab('admin_inquiries')) && <HomeCard href="/departments/central?tab=inquiries" theme={theme} title="متابعة الاستعلامات" desc="طلبات مراجعي الشعبة" icon={<Search className="w-8 h-8 sm:w-12 sm:h-12 text-indigo-400"/>} />}
+                  {canViewTab('central_stationery') && <HomeCard href="/departments/central?tab=stationery" theme={theme} badge="الطلبات" count="قرطاسية وتجهيزات" title="احتياجات الشعبة" desc="قرطاسية وأثاث وحاسبات وتجهيزات" icon={<PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>} />}
+                  {(canViewTab('central_inquiries') || canViewTab('admin_inquiries')) && <HomeCard href="/departments/central?tab=inquiries" theme={theme} badge="المراجعين" count="طلبات واستفسارات" title="متابعة الاستعلامات" desc="طلبات مراجعي الشعبة" icon={<Search className="w-8 h-8 sm:w-12 sm:h-12 text-indigo-400"/>} />}
                 </div>
             </div>
           </div> : <div className="text-center text-slate-400 font-black p-10">لا توجد صلاحية لعرض هذه الشعبة</div>}
@@ -230,28 +241,16 @@ function CentralContent() {
         )}
         
         {activeTab === 'positions' && (canViewTab('central_positions') || canViewTab('central_admin') || canViewTab('central_products') || canViewTab('central_factories') || canViewTab('central_stations')) && (
-          <div className={`rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60`}>
-             <div className="flex items-center justify-between mb-6 flex-wrap gap-4">
-                <div className="flex items-center gap-3">
-                   <div className="w-10 h-10 rounded-xl bg-teal-500/20 flex items-center justify-center">
-                       <FileSpreadsheet className="w-5 h-5 text-teal-400"/>
-                   </div>
-                   <h3 className="text-xl font-black text-slate-800 dark:text-white">المواقف</h3>
-                </div>
-                {canView && (
-                  <button onClick={handleDownloadAllEmpty} className="px-5 py-2.5 rounded-xl bg-green-600 hover:bg-green-500 text-white font-black flex items-center gap-2 shadow-lg transition-colors">
-                    <FileDown className="w-5 h-5" />
-                    تحميل المواقف الفارغة
-                  </button>
-                )}
-             </div>
-             <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 justify-center items-stretch">
-                {canViewTab('central_admin') && <HomeCard href="/departments/central?tab=admin" theme={theme} title="الإدارة والأمن" desc="اللجان، الجولات، الكوادر" icon={<ShieldCheck className="w-8 h-8 sm:w-12 sm:h-12"/>} />}
-                {canViewTab('central_products') && <HomeCard href="/departments/central?tab=products" theme={theme} title="حركة المنتجات" desc="الزيوت، الغاز، POS، النقل" icon={<Droplet className="w-8 h-8 sm:w-12 sm:h-12"/>} />}
-                {canViewTab('central_factories') && <HomeCard href="/departments/central?tab=factories" theme={theme} title="المعامل ودوائر الدولة" desc="المجهز للمعامل" icon={<Factory className="w-8 h-8 sm:w-12 sm:h-12"/>} />}
-                {canViewTab('central_stations') && <HomeCard href="/departments/central?tab=stations" theme={theme} title="المحطات والمولدات" desc="موقف تجهيز محطات الوقود" icon={<Zap className="w-8 h-8 sm:w-12 sm:h-12"/>} />}
-             </div>
-          </div>
+          <BranchPositionsTab
+            departmentName="شعبة المتابعة المركزية"
+            theme={theme}
+            canView={canView}
+            canViewTab={canViewTab}
+            baseHref="/departments/central"
+            tabPrefix="central"
+            dbUser={dbUser}
+            onDownloadAllEmpty={handleDownloadAllEmpty}
+          />
         )}
 
         {activeTab === 'admin' && canViewTab('central_admin') && <Panel theme={theme}><AdminSecurity dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="central_admin" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
@@ -347,8 +346,36 @@ function CentralContent() {
 }
 
 function Panel({ children, theme }: any) { return <div className={`rounded-3xl p-6 shadow-xl border transition-colors bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:backdrop-blur-xl dark:border-slate-700/50`}>{children}</div>; }
-function HomeCard({ href, title, desc, icon, theme }: any) {
-  return <Link href={href} prefetch={true} className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full bg-white border-slate-200 hover:border-cyan-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-cyan-500/50`}><div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-cyan-600 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-cyan-400`}>{icon}</div><h3 className={`text-sm sm:text-lg font-black leading-snug mt-4 text-slate-900 dark:text-white`}>{title}</h3>{desc && <p className={`text-xs font-bold mt-2 text-slate-500 dark:text-slate-400`}>{desc}</p>}</Link>;
+function HomeCard({ href, title, desc, icon, theme, badge, badgeColor, count }: any) {
+  return (
+    <Link 
+      href={href} 
+      prefetch={true} 
+      className="group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-300 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col justify-between items-center h-full bg-white border-slate-200 hover:border-cyan-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-cyan-500/50"
+    >
+      {badge && (
+        <div className="absolute top-3 left-3 z-10">
+          <span className={`text-[10px] sm:text-[11px] font-black px-2.5 py-0.5 rounded-full border shadow-sm ${badgeColor || 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/30'}`}>
+            {badge}
+          </span>
+        </div>
+      )}
+      <div className="p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-cyan-600 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-cyan-400 mt-1">
+        {icon}
+      </div>
+      <div className="flex-1 flex flex-col justify-center my-2">
+        <h3 className="text-sm sm:text-lg font-black leading-snug text-slate-900 dark:text-white group-hover:text-cyan-600 dark:group-hover:text-cyan-400 transition-colors">
+          {title}
+        </h3>
+        {desc && <p className="text-xs font-bold mt-1.5 text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed">{desc}</p>}
+      </div>
+      {count && (
+        <div className="w-full pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] font-black text-cyan-600 dark:text-cyan-400 flex items-center justify-center gap-1">
+          <span>{count}</span>
+        </div>
+      )}
+    </Link>
+  );
 }
 
 export default function CentralPage() {
