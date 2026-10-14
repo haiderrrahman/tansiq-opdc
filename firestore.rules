@@ -278,6 +278,14 @@ service cloud.firestore {
       allow write: if isAdmin() || canEditPerm('private_transport') || canEditPerm('transport_contracts');
     }
 
+    // ─── محادثات واستفسارات الدعم الفني والمبرمج ──────────────────────────
+    match /developer_chats/{threadId} {
+      allow read, write: if isSignedIn();
+      match /messages/{msgId} {
+        allow read, write: if isSignedIn();
+      }
+    }
+
     // ─── مجموعات الفروع (branch collections by prefix) ───────────────────────
     match /{colId}/{docId} {
       allow read: if isAdmin() || isDepartmentManager() || isBranchManager() ||

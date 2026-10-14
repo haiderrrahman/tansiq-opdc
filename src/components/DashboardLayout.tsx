@@ -1353,7 +1353,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               >
                  <MessageSquareCode className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-600 dark:text-cyan-400" />
                  <span className="hidden xl:inline text-xs font-black">
-                    {isProgrammer ? "ردود حيدر رحمن على الموظفين" : "محادثة حيدر رحمن والـ AI"}
+                    {isProgrammer ? "محادثات الموظفين (حيدر رحمن)" : "محادثة حيدر رحمن والدعم"}
                  </span>
               </button>
 

@@ -287,6 +287,22 @@ export default function DeveloperSupportChat({
     }
   };
 
+function cleanFirestoreData(data: any): any {
+  if (data === null || data === undefined) return null;
+  if (typeof data !== 'object') return data;
+  if (data instanceof Date) return data;
+  if (Array.isArray(data)) return data.map(cleanFirestoreData).filter(v => v !== undefined);
+  if (data._methodName || (data.constructor && data.constructor.name === 'FieldValue')) return data;
+  
+  const clean: Record<string, any> = {};
+  for (const [key, val] of Object.entries(data)) {
+    if (val !== undefined) {
+      clean[key] = cleanFirestoreData(val);
+    }
+  }
+  return clean;
+}
+
   // Send message
   const handleSendMessage = async (e?: React.FormEvent, customText?: string) => {
     if (e) e.preventDefault();
@@ -296,11 +312,29 @@ export default function DeveloperSupportChat({
 
     setIsSubmitting(true);
     try {
-      const targetThreadId = isProgrammer ? selectedEmployeeId : user.uid;
-      if (!targetThreadId) return;
+      let targetThreadId = isProgrammer ? selectedEmployeeId : user.uid;
+      if (isProgrammer && !targetThreadId) {
+        if (allThreads.length > 0) {
+          targetThreadId = allThreads[0].id;
+          setSelectedEmployeeId(targetThreadId);
+        } else {
+          targetThreadId = user.uid;
+          setSelectedEmployeeId(user.uid);
+        }
+      }
+      if (!targetThreadId) {
+        targetThreadId = user.uid;
+      }
 
       const employeeInfo = isProgrammer 
-        ? allThreads.find(t => t.id === selectedEmployeeId) 
+        ? (allThreads.find(t => t.id === targetThreadId) || {
+            employeeId: targetThreadId,
+            employeeName: 'الموظف',
+            employeeUsername: '',
+            employeeWorkplace: 'قسم التنسيق والمتابعة المركزي',
+            employeeRole: 'موظف',
+            employeePhone: ''
+          })
         : {
             employeeId: user.uid,
             employeeName: profile?.name || user.displayName || user.email || 'موظف',
@@ -320,10 +354,10 @@ export default function DeveloperSupportChat({
       };
 
       if (!isProgrammer) {
-        msgPayload.issueType = selectedIssueCategory;
+        msgPayload.issueType = selectedIssueCategory || 'general';
         msgPayload.pageContext = {
-          title: attachedPageTitle || detectedPageTitle,
-          url: attachedPageUrl || pathname
+          title: attachedPageTitle || detectedPageTitle || 'نظام التنسيق والمتابعة',
+          url: attachedPageUrl || pathname || '/'
         };
       }
 
@@ -335,8 +369,26 @@ export default function DeveloperSupportChat({
         };
       }
 
+      // تحديث فوري وسريع للواجهة لضمان ظهور الرسالة بدون تأخير
+      const optimisticMsg: any = {
+        id: `temp_${Date.now()}`,
+        senderId: user.uid,
+        senderName: isProgrammer ? 'حيدر رحمن' : (profile?.name || user.displayName || 'موظف'),
+        senderRole: isProgrammer ? 'programmer' : 'employee',
+        text: textToSend,
+        createdAt: new Date(),
+        read: false,
+        issueType: !isProgrammer ? (selectedIssueCategory || 'general') : undefined,
+        attachment: attachmentImage ? {
+          url: attachmentImage,
+          name: attachmentName || 'صورة_مرفقة.jpg',
+          type: attachmentImage.startsWith('data:image') ? 'image' : 'file'
+        } : undefined
+      };
+      setMessages(prev => [...prev, optimisticMsg]);
+
       // Add user/programmer message
-      await addDoc(collection(db, 'developer_chats', targetThreadId, 'messages'), msgPayload);
+      await addDoc(collection(db, 'developer_chats', targetThreadId, 'messages'), cleanFirestoreData(msgPayload));
 
       // Thread metadata update
       const threadUpdate: any = {
@@ -350,21 +402,21 @@ export default function DeveloperSupportChat({
         threadUpdate.unreadByEmployee = increment(1);
       } else {
         threadUpdate.unreadByProgrammer = increment(1);
-        threadUpdate.employeeId = employeeInfo.employeeId;
-        threadUpdate.employeeName = employeeInfo.employeeName;
-        threadUpdate.employeeUsername = employeeInfo.employeeUsername;
-        threadUpdate.employeeWorkplace = employeeInfo.employeeWorkplace;
-        threadUpdate.employeeRole = employeeInfo.employeeRole;
-        threadUpdate.employeePhone = employeeInfo.employeePhone;
-        threadUpdate.activeIssueTitle = attachedPageTitle || detectedPageTitle;
-        threadUpdate.activeIssueUrl = attachedPageUrl || pathname;
-        threadUpdate.activeIssueType = selectedIssueCategory;
+        threadUpdate.employeeId = employeeInfo.employeeId || user.uid;
+        threadUpdate.employeeName = employeeInfo.employeeName || 'موظف';
+        threadUpdate.employeeUsername = employeeInfo.employeeUsername || '';
+        threadUpdate.employeeWorkplace = employeeInfo.employeeWorkplace || 'قسم التنسيق والمتابعة المركزي';
+        threadUpdate.employeeRole = employeeInfo.employeeRole || 'موظف';
+        threadUpdate.employeePhone = employeeInfo.employeePhone || '';
+        threadUpdate.activeIssueTitle = attachedPageTitle || detectedPageTitle || 'استفسار عام';
+        threadUpdate.activeIssueUrl = attachedPageUrl || pathname || '/';
+        threadUpdate.activeIssueType = selectedIssueCategory || 'general';
         if (!employeeThread || employeeThread.status === 'resolved') {
           threadUpdate.status = 'open';
         }
       }
 
-      await setDoc(doc(db, 'developer_chats', targetThreadId), threadUpdate, { merge: true });
+      await setDoc(doc(db, 'developer_chats', targetThreadId), cleanFirestoreData(threadUpdate), { merge: true });
 
       setNewMessage('');
       setAttachmentImage(null);
@@ -381,7 +433,7 @@ export default function DeveloperSupportChat({
           );
 
           // Add AI Assistant reply message
-          await addDoc(collection(db, 'developer_chats', targetThreadId, 'messages'), {
+          await addDoc(collection(db, 'developer_chats', targetThreadId, 'messages'), cleanFirestoreData({
             senderId: 'ai_assistant',
             senderName: 'المساعد الذكي (AI Assistant)',
             senderRole: 'assistant',
@@ -389,14 +441,14 @@ export default function DeveloperSupportChat({
             suggestedSteps: aiResult.suggestedSteps || [],
             suggestedActions: aiResult.suggestedActions || [],
             createdAt: serverTimestamp()
-          });
+          }));
 
           // Save AI diagnostic note in thread doc for the programmer
           if (aiResult.programmerDiagnosis) {
-            await updateDoc(doc(db, 'developer_chats', targetThreadId), {
+            await updateDoc(doc(db, 'developer_chats', targetThreadId), cleanFirestoreData({
               aiDiagnosis: aiResult.programmerDiagnosis,
               recommendedProgrammerFix: aiResult.recommendedProgrammerFix || ''
-            });
+            }));
           }
         } catch (aiErr) {
           console.warn('AI response error:', aiErr);
@@ -404,8 +456,9 @@ export default function DeveloperSupportChat({
           setIsAiAnswering(false);
         }
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Send message error:', err);
+      alert(`تعذر إرسال الرسالة: ${err?.message || 'يرجى التحقق من الاتصال بالإنترنت'}`);
     } finally {
       setIsSubmitting(false);
     }
@@ -555,7 +608,7 @@ export default function DeveloperSupportChat({
               )}
             </div>
             <span className="text-xs tracking-wide hidden sm:inline">
-              {isProgrammer ? 'ردود حيدر رحمن على الموظفين' : 'محادثة حيدر رحمن والـ AI'}
+              {isActualProgrammer && isProgrammer ? 'محادثات الموظفين (حيدر رحمن)' : 'محادثة حيدر رحمن والدعم'}
             </span>
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping hidden sm:inline-block" />
           </button>
@@ -601,15 +654,17 @@ export default function DeveloperSupportChat({
             </div>
 
             <div className="flex items-center gap-1.5">
-              {/* زر التبديل بين وضع الموظف ولوحة حيدر رحمن للتسهيل والتجربة السريعة */}
-              <button
-                onClick={() => setProgrammerModeOverride(!isProgrammer)}
-                className="px-2.5 py-1 rounded-xl text-[10px] font-black border transition-all flex items-center gap-1 bg-slate-800/80 border-slate-700 text-slate-300 hover:text-cyan-300 hover:border-cyan-500"
-                title="التبديل بين واجهة حيدر رحمن للرد على الموظفين وواجهة الموظف للاستفسار"
-              >
-                <RotateCcw className="w-3 h-3" />
-                <span>{isProgrammer ? 'عرض كـ موظف' : 'لوحة حيدر رحمن'}</span>
-              </button>
+              {/* زر التبديل يظهر فقط لحيدر رحمن (المبرمج الفعلي) لتجربة الواجهتين */}
+              {isActualProgrammer && (
+                <button
+                  onClick={() => setProgrammerModeOverride(!isProgrammer)}
+                  className="px-2.5 py-1 rounded-xl text-[10px] font-black border transition-all flex items-center gap-1 bg-slate-800/80 border-slate-700 text-slate-300 hover:text-cyan-300 hover:border-cyan-500"
+                  title="التبديل بين واجهة حيدر رحمن للرد على الموظفين وواجهة الموظف للاستفسار"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>{isProgrammer ? 'عرض كـ موظف' : 'لوحة حيدر رحمن'}</span>
+                </button>
+              )}
 
               {!embedded && (
                 <>

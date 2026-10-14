@@ -22,10 +22,13 @@ export function isStandaloneMode(): boolean {
     const isStandaloneMedia = window.matchMedia?.("(display-mode: standalone)")?.matches;
     const isFullscreenMedia = window.matchMedia?.("(display-mode: fullscreen)")?.matches;
     const isMinimalUi = window.matchMedia?.("(display-mode: minimal-ui)")?.matches;
+    const isWindowControlsOverlay = window.matchMedia?.("(display-mode: window-controls-overlay)")?.matches;
+    const isNotBrowser = window.matchMedia?.("(display-mode: browser)")?.matches === false;
     const iosStandalone = Boolean((window.navigator as any).standalone);
     const isAndroidReferrer = Boolean(document.referrer?.includes("android-app://"));
     const storedInstalled = localStorage.getItem("opdc_app_installed") === "1";
-    return Boolean(isStandaloneMedia || isFullscreenMedia || isMinimalUi || iosStandalone || isAndroidReferrer || storedInstalled);
+    const isUrlPwa = window.location.search.includes("source=pwa") || window.location.search.includes("mode=standalone");
+    return Boolean(isStandaloneMedia || isFullscreenMedia || isMinimalUi || isWindowControlsOverlay || isNotBrowser || iosStandalone || isAndroidReferrer || storedInstalled || isUrlPwa);
   } catch {
     return false;
   }
@@ -211,27 +214,6 @@ export default function PwaInstaller() {
 
   return (
     <>
-      {/* 1. زر عائم دائم لتثبيت التطبيق يظهر دائماً في الزاوية ما لم يكن مثبتاً */}
-      {!isVisible && (
-        <button
-          type="button"
-          onClick={() => {
-            setIsVisible(true);
-            setShowFullGuide(true);
-          }}
-          className="fixed bottom-20 left-5 z-[75] flex items-center gap-2 px-3.5 py-2.5 rounded-full bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 hover:from-emerald-500 hover:to-cyan-500 text-white font-black text-xs shadow-2xl shadow-emerald-900/40 border border-emerald-400/40 backdrop-blur-xl transition-all duration-300 hover:scale-105 active:scale-95 animate-in fade-in slide-in-from-bottom-5 no-print"
-          title="تثبيت التطبيق على جهازك (ماك، ويندوز، آيفون، أندرويد، تلفاز)"
-        >
-          <div className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center">
-            <Download className="w-3.5 h-3.5 text-white animate-bounce" />
-          </div>
-          <span>تثبيت التطبيق على جهازك</span>
-          <span className="flex h-2 w-2 relative">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-300 opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-200"></span>
-          </span>
-        </button>
-      )}
 
       {/* 2. النافذة الرئيسية التفاعلية لتثبيت التطبيق */}
       {isVisible && (

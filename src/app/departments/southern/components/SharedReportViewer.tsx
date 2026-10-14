@@ -187,6 +187,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   const attachmentFileRef = useRef<HTMLInputElement>(null);
 
   const handleMonthChange = (newMonth: string) => {
+    if (!newMonth || !/^\d{4}-\d{2}$/.test(newMonth)) return;
     setSelectedMonth(newMonth);
     if (typeof window !== 'undefined') {
       try {
@@ -752,36 +753,9 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       const normalizeHeader = (s: any) => String(s || '').replace(/\s+/g, ' ').trim();
       const header: string[] = Array.isArray(parsed.header) ? parsed.header.map(normalizeHeader) : [];
 
-      // 1. تحديد الشهر المستهدف والأسبوع المستهدف بذكاء فائق
-      let targetMonth = selectedMonth;
-      let targetWeek = selectedWeek;
-
-      const lowerName = file.name;
-      const yMatch = lowerName.match(/20\d\d/);
-      const year = yMatch ? yMatch[0] : new Date().getFullYear();
-
-      const numMonthMatch = lowerName.match(/(20\d\d)[-_](\d{1,2})/);
-      if (numMonthMatch) {
-        targetMonth = `${numMonthMatch[1]}-${String(numMonthMatch[2]).padStart(2, '0')}`;
-      } else if (lowerName.includes('كانون الثاني')) targetMonth = `${year}-01`;
-      else if (lowerName.includes('شباط')) targetMonth = `${year}-02`;
-      else if (lowerName.includes('آذار') || lowerName.includes('اذار')) targetMonth = `${year}-03`;
-      else if (lowerName.includes('نيسان')) targetMonth = `${year}-04`;
-      else if (lowerName.includes('أيار') || lowerName.includes('ايار')) targetMonth = `${year}-05`;
-      else if (lowerName.includes('حزيران')) targetMonth = `${year}-06`;
-      else if (lowerName.includes('تموز')) targetMonth = `${year}-07`;
-      else if (lowerName.includes('آب') || lowerName.includes('اب')) targetMonth = `${year}-08`;
-      else if (lowerName.includes('أيلول') || lowerName.includes('ايلول')) targetMonth = `${year}-09`;
-      else if (lowerName.includes('تشرين الاول') || lowerName.includes('تشرين الأول')) targetMonth = `${year}-10`;
-      else if (lowerName.includes('تشرين الثاني')) targetMonth = `${year}-11`;
-      else if (lowerName.includes('كانون الاول') || lowerName.includes('كانون الأول')) targetMonth = `${year}-12`;
-
-      if (isWeekly) {
-        if (lowerName.includes('الاول') || lowerName.includes('الأول') || lowerName.includes('W1') || lowerName.includes('week1') || lowerName.includes('الاسبوع 1') || lowerName.includes('الأسبوع 1')) targetWeek = 1;
-        else if (lowerName.includes('الثاني') || lowerName.includes('W2') || lowerName.includes('week2') || lowerName.includes('الاسبوع 2') || lowerName.includes('الأسبوع 2')) targetWeek = 2;
-        else if (lowerName.includes('الثالث') || lowerName.includes('W3') || lowerName.includes('week3') || lowerName.includes('الاسبوع 3') || lowerName.includes('الأسبوع 3')) targetWeek = 3;
-        else if (lowerName.includes('الرابع') || lowerName.includes('W4') || lowerName.includes('week4') || lowerName.includes('الاسبوع 4') || lowerName.includes('الأسبوع 4')) targetWeek = 4;
-      }
+      // 1. الاعتماد الصارم والمباشر على الشهر والأسبوع المحددين في الواجهة من قبل المستخدم
+      const targetMonth = selectedMonth;
+      const targetWeek = selectedWeek;
 
       const allPayloads: any[] = [];
       const isWeeklyQuantities = report.key === 'weekly_quantities';
@@ -1033,9 +1007,6 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
          await batch.commit();
       }
 
-      // Automatically update the view to match the imported period
-      if (targetMonth !== selectedMonth) setSelectedMonth(targetMonth);
-      if (isWeekly && targetWeek !== selectedWeek) setSelectedWeek(targetWeek);
 
       // حفظ ملف الإكسل المرفوع كمرفق رسمي معتمد لهذا الشهر تلقائياً حتى لا يضيع أبداً
       try {
@@ -1088,13 +1059,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       }
 
       let imported = allPayloads.length;
-
-      // تحديث الشهر المعروض في الواجهة وتثبيته في الذاكرة المحلية
-      if (targetMonth !== selectedMonth) {
-        handleMonthChange(targetMonth);
-      }
-
-      showToast(`تم استيراد ${imported} إدخال من ملف Excel وحفظه رسمياً لشهر ${targetMonth} بنجاح`);
+      showToast(`تم استيراد ${imported} إدخال من ملف Excel وحفظه رسمياً لشهر ${selectedMonth} بنجاح`);
     } catch (error: any) {
       console.error('Import error:', error);
       const isPermError = error?.code === 'permission-denied' || String(error?.message || '').toLowerCase().includes('permission');
@@ -1864,7 +1829,14 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       {showForm && <div className="fixed inset-0 z-[250] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
         <div className="w-full max-w-5xl max-h-[90vh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-[2rem] shadow-2xl p-6">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-            <h3 className="text-xl font-black text-slate-800 dark:text-white">{editingItem ? 'تعديل الإدخال' : 'إدخال يدوي'}</h3>
+            <div className="flex items-center gap-2">
+              <h3 className="text-xl font-black text-slate-800 dark:text-white">
+                {editingItem ? 'تعديل الإدخال' : 'إدخال يدوي جديد'}
+              </h3>
+              <span className="px-3 py-1 rounded-full text-xs font-black bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30">
+                {isWeekly ? `${weekRange.label} — شهر ${selectedMonth}` : `موقف شهر ${selectedMonth}`}
+              </span>
+            </div>
             <div className="flex items-center gap-2">
               <input
                 ref={modalFileRef}
