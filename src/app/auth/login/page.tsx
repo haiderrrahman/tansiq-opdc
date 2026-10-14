@@ -46,6 +46,10 @@ export default function LoginPage() {
         const actorName = profileData.name || profileData.displayName || cred.user.email || 'المستخدم';
         await logActivity({ uid: cred.user.uid, userId: cred.user.uid, email: cred.user.email, ...profileData }, 'تسجيل دخول', `قام ${actorName} بتسجيل الدخول إلى النظام`, { type: 'login', uid: cred.user.uid, userId: cred.user.uid }); 
       } catch {}
+      try {
+        sessionStorage.setItem('opdc_just_logged_in', 'true');
+        sessionStorage.removeItem('opdc_help_banner_dismissed');
+      } catch {}
       router.replace('/');
     } catch (err: any) {
       console.error(err);

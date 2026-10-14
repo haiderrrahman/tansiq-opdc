@@ -12,8 +12,8 @@ export type BranchReportConfig = {
   key: string;
   title: string;
   subtitle?: string;
-  category: 'admin' | 'products' | 'factories' | 'stations';
-  period: 'monthly' | 'weekly' | 'quarterly';
+  category: 'admin' | 'products' | 'factories' | 'stations' | 'depots' | 'electricity';
+  period: 'monthly' | 'weekly' | 'quarterly' | 'daily';
   dbCollection: string;
   fields: ReportField[];
   totalFields?: string[];
@@ -361,17 +361,91 @@ export const BRANCH_REPORTS: BranchReportConfig[] = [
     ],
     totalFields: ['calibrationAmount', 'maintenanceAmount', 'materialsSales', 'engineeringInspectionAmount', 'fireSystemsMaintenance', 'paperPrintsSales', 'otherRevenues'],
   },
+  {
+    key: 'depots_stations_supply_weekly',
+    category: 'depots',
+    period: 'weekly',
+    title: 'موقف استلام وتجهيز المحطات (الحكومية والمشيدة) من المنتجات النفطية - هيأة توزيع بغداد',
+    subtitle: 'يحسب أسبوعياً حسب تقسيم 1-7، 8-14، 15-21، 22-نهاية الشهر لمستودعات ونقلات بغداد',
+    dbCollection: 'rep_depots_stations_supply_weekly',
+    fields: [
+      { name: 'product', label: 'المنتوج', type: 'select', options: ['البنزين العادي', 'البنزين المحسن', 'البنزين السوبر', 'المجموع', 'زيت الغاز'], required: true },
+      { name: 'govStationsCount', label: 'عدد المحطات الحكومية العاملة', type: 'number', total: true },
+      { name: 'privateStationsCount', label: 'عدد المحطات المشيدة العاملة', type: 'number', total: true },
+      { name: 'govSuppliedLiters', label: 'المجهز للمحطات الحكومية (لتر)', type: 'number', total: true },
+      { name: 'privateSuppliedLiters', label: 'المجهز للمحطات المشيدة (لتر)', type: 'number', total: true },
+      { name: 'totalSuppliedLiters', label: 'الكمية المجهزة الكلية (لتر)', type: 'number', total: true },
+      { name: 'govTripsCount', label: 'عدد النقلات للمحطات الحكومية', type: 'number', total: true },
+      { name: 'govTripsAvg', label: 'معدل النقلات لكل محطة حكومية', type: 'number', total: true },
+      { name: 'privateTripsCount', label: 'عدد النقلات للمحطات المشيدة', type: 'number', total: true },
+      { name: 'privateTripsAvg', label: 'معدل النقلات لكل محطة مشيدة', type: 'number', total: true },
+      { name: 'tripsRatioTotal', label: 'نسبة معدل النقلات من الإجمالي %', type: 'number', total: true },
+      notesField,
+    ],
+    totalFields: ['govStationsCount', 'privateStationsCount', 'govSuppliedLiters', 'privateSuppliedLiters', 'totalSuppliedLiters', 'govTripsCount', 'privateTripsCount'],
+  },
+  {
+    key: 'daily_power_stations_operating',
+    category: 'electricity',
+    period: 'daily',
+    title: 'موقف محطات الكهرباء العاملة اليومي (الخزين والتجهيز)',
+    subtitle: 'موقف يومي لمتابعة الطاقة الخزنية والخزين الفعلي والكميات المخصصة والمستلمة لمحطات الكهرباء',
+    dbCollection: 'rep_daily_power_stations_operating',
+    fields: [
+      { name: 'seq', label: 'ت', type: 'number' },
+      { name: 'stationName', label: 'المحطة', type: 'text', required: true },
+      { name: 'productType', label: 'نوع المنتوج', type: 'select', options: ['زيت الغاز', 'نفط خام', 'خليط', 'غاز طبيعي', 'زيت الوقود', 'أخرى'], required: true },
+      { name: 'storageCapacity', label: 'الطاقة الخزنية م3', type: 'number', total: true },
+      { name: 'actualStock', label: 'الخزين الفعلي م3', type: 'number', total: true },
+      { name: 'allocatedQty', label: 'الكمية المخصصة م3', type: 'number', total: true },
+      { name: 'receivedQty', label: 'الكمية المستلمة م3', type: 'number', total: true },
+      { name: 'loadingLocation', label: 'موقع التحميل', type: 'text' },
+      { name: 'carrier', label: 'الناقل', type: 'select', options: ['شركات ناقلة', 'بالأنبوب', 'حكومي + محطات أهلية', 'حكومي', 'أهلي'] },
+      notesField,
+    ],
+    totalFields: ['storageCapacity', 'actualStock', 'allocatedQty', 'receivedQty'],
+  },
+  {
+    key: 'daily_power_stations_technical',
+    category: 'electricity',
+    period: 'daily',
+    title: 'موقف الكميات المجهزة للمحطات الكهربائية اليومي - الدائرة الفنية',
+    subtitle: 'موقف يومي لتجهيز وخزين منتوجي زيت الوقود وزيت الغاز لمحطات الكهرباء مع تفاصيل النقل والأوامر',
+    dbCollection: 'rep_daily_power_stations_technical',
+    fields: [
+      { name: 'seq', label: 'التسلسل', type: 'number' },
+      { name: 'stationName', label: 'اسم المحطة', type: 'text', required: true },
+      { name: 'fuelOilAllocated', label: 'زيت الوقود: المخصص م3', type: 'number', total: true },
+      { name: 'fuelOilSupplied', label: 'زيت الوقود: المجهز م3', type: 'number', total: true },
+      { name: 'fuelOilStock', label: 'زيت الوقود: الخزين الفعلي م3', type: 'number', total: true },
+      { name: 'fuelOilCapacity', label: 'زيت الوقود: الطاقة الخزنية م3', type: 'number', total: true },
+      { name: 'fuelOilTransport', label: 'زيت الوقود: النقل', type: 'select', options: ['بالأنبوب', 'شركات ناقلة', 'حوضيات', 'حكومي'] },
+      { name: 'gasOilAllocated', label: 'زيت الغاز: المخصص م3', type: 'number', total: true },
+      { name: 'gasOilSupplied', label: 'زيت الغاز: المجهز م3', type: 'number', total: true },
+      { name: 'gasOilStock', label: 'زيت الغاز: الخزين الفعلي م3', type: 'number', total: true },
+      { name: 'gasOilCapacity', label: 'زيت الغاز: الطاقة الخزنية م3', type: 'number', total: true },
+      notesField,
+    ],
+    totalFields: ['fuelOilAllocated', 'fuelOilSupplied', 'fuelOilStock', 'fuelOilCapacity', 'gasOilAllocated', 'gasOilSupplied', 'gasOilStock', 'gasOilCapacity'],
+  },
 ];
 
 export const CATEGORY_TITLES: Record<string, string> = {
-  stations: 'محطات التعبئة والكهرباء والمولدات',
+  stations: 'محطات التعبئة والمولدات',
   admin: 'الإدارة والأمن',
   products: 'حركة المنتجات',
   factories: 'المعامل ودوائر الدولة',
+  depots: 'وحدة متابعة المستودعات والشركات الناقلة',
+  electricity: 'وحدة متابعة محطات الكهرباء',
 };
 
 export const REPORTS_BY_KEY = Object.fromEntries(BRANCH_REPORTS.map((r) => [r.key, r]));
-export const getReportsByCategory = (category: BranchReportConfig['category']) => BRANCH_REPORTS.filter((r) => r.category === category);
+export const getReportsByCategory = (category: BranchReportConfig['category']) => {
+  if (category === 'depots') {
+    return BRANCH_REPORTS.filter((r) => r.category === 'depots' || r.key === 'weekly_quantities');
+  }
+  return BRANCH_REPORTS.filter((r) => r.category === category);
+};
 export const getCollectionName = (prefix: string, report: BranchReportConfig) => `${prefix}_${report.dbCollection}`;
 
 /**

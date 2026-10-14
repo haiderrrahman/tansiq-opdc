@@ -16,6 +16,7 @@ import AdminSecurity from '../southern/components/AdminSecurity';
 import ProductsMovement from '../southern/components/ProductsMovement';
 import FactoriesDepts from '../southern/components/FactoriesDepts';
 import StationsGenerators from '../southern/components/StationsGenerators';
+import BranchCategoryReportsDirectory from '../southern/components/BranchCategoryReportsDirectory';
 
 const DEPARTMENTS = ['بغداد'];
 const PERMISSION_KEY = 'central_follow_up';
@@ -279,30 +280,58 @@ function CentralContent() {
             </div>
         )}
 
-        {!unauthorizedTab && ['u_tech_hq', 'u_tech_baghdad', 'u_elec_stations', 'u_depots_private_trans', 'u_heavy_trans'].includes(activeTab) && canViewTab(activeTab) && (
+        {/* وحدة متابعة المستودعات والشركات الناقلة الأهلية: موقفان أسبوعيان (الأول التفصيلي والثاني هيأة توزيع بغداد) */}
+        {!unauthorizedTab && activeTab === 'u_depots_private_trans' && canViewTab('u_depots_private_trans') && (
+          <Panel theme={theme}>
+            <BranchCategoryReportsDirectory
+              category="depots"
+              categoryTitle="وحدة متابعة المستودعات والشركات الناقلة الأهلية"
+              categoryIcon={<Warehouse className="w-6 h-6 text-emerald-400" />}
+              accentColor="emerald"
+              dbUser={dbUser}
+              DEPARTMENTS={DEPARTMENTS}
+              theme={theme}
+              permissionKey="u_depots_private_trans"
+              collectionPrefix="central"
+            />
+          </Panel>
+        )}
+
+        {/* وحدة متابعة محطات الكهرباء: موقفان يوميان (محطات الكهرباء العاملة وموقف الدائرة الفنية) */}
+        {!unauthorizedTab && activeTab === 'u_elec_stations' && canViewTab('u_elec_stations') && (
+          <Panel theme={theme}>
+            <BranchCategoryReportsDirectory
+              category="electricity"
+              categoryTitle="وحدة متابعة محطات الكهرباء"
+              categoryIcon={<Zap className="w-6 h-6 text-amber-400" />}
+              accentColor="amber"
+              dbUser={dbUser}
+              DEPARTMENTS={DEPARTMENTS}
+              theme={theme}
+              permissionKey="u_elec_stations"
+              collectionPrefix="central"
+            />
+          </Panel>
+        )}
+
+        {!unauthorizedTab && ['u_tech_hq', 'u_tech_baghdad', 'u_heavy_trans'].includes(activeTab) && canViewTab(activeTab) && (
             <div className="rounded-3xl p-6 sm:p-8 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 space-y-6 animate-in fade-in duration-300">
                 <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-700">
                     <div className="flex items-center gap-3">
                         <div className="h-12 w-12 rounded-2xl bg-cyan-500/20 border border-cyan-500/50 flex items-center justify-center">
                             {activeTab === 'u_tech_hq' && <Building className="w-6 h-6 text-cyan-400" />}
                             {activeTab === 'u_tech_baghdad' && <Wrench className="w-6 h-6 text-cyan-400" />}
-                            {activeTab === 'u_elec_stations' && <Zap className="w-6 h-6 text-cyan-400" />}
-                            {activeTab === 'u_depots_private_trans' && <Warehouse className="w-6 h-6 text-cyan-400" />}
                             {activeTab === 'u_heavy_trans' && <Truck className="w-6 h-6 text-cyan-400" />}
                         </div>
                         <div>
                             <h3 className="text-xl font-black text-slate-800 dark:text-white">
                                 {activeTab === 'u_tech_hq' && 'وحدة المتابعة العامة في مقر الشركة'}
                                 {activeTab === 'u_tech_baghdad' && 'وحدة المتابعة الفنية لهيأة توزيع بغداد'}
-                                {activeTab === 'u_elec_stations' && 'وحدة متابعة محطات الكهرباء'}
-                                {activeTab === 'u_depots_private_trans' && 'وحدة متابعة المستودعات والشركات الناقلة الأهلية'}
                                 {activeTab === 'u_heavy_trans' && 'وحدة متابعة نشاط النقل والتكييل'}
                             </h3>
                             <p className="text-xs text-slate-400 font-bold mt-0.5">
                                 {activeTab === 'u_tech_hq' && 'متابعة تقارير ومواقف ومراسلات أقسام وهيآت مقر الشركة'}
                                 {activeTab === 'u_tech_baghdad' && 'متابعة الأعمال والمواقف الفنية لهيأة توزيع بغداد (فرعي الرصافة والكرخ)'}
-                                {activeTab === 'u_elec_stations' && 'متابعة خطط ومواقف تجهيز محطات توليد الطاقة الكهربائية بالوقود'}
-                                {activeTab === 'u_depots_private_trans' && 'متابعة مستودعات خزن وتوزيع المشتقات والشركات الناقلة الأهلية في قاطع بغداد'}
                                 {activeTab === 'u_heavy_trans' && 'متابعة حركة الشاحنات والتكييل والعدادات وعمليات النقل الثقيل'}
                             </p>
                         </div>

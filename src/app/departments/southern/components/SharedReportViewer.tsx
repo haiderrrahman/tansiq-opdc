@@ -154,6 +154,7 @@ const getCurrentWeek = () => { const d = new Date().getDate(); return d <= 7 ? 4
 export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS, permissionKey = 'southern_follow_up', collectionPrefix = 'south', initialMonth }: any) {
   const report = config as BranchReportConfig;
   const isWeekly = report.period === 'weekly';
+  const isDaily = report.period === 'daily';
   const normalizedPrefix = collectionPrefix === 'southern' ? 'south' : collectionPrefix === 'middle_euphrates' ? 'middle' : collectionPrefix;
   const collectionName = `${normalizedPrefix}_${report.dbCollection}`;
   const storageMonthKey = `shared_report_month_${collectionName}`;
@@ -170,6 +171,10 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     return todayMonth();
   });
   const [selectedWeek, setSelectedWeek] = useState(getCurrentWeek());
+  const [selectedDate, setSelectedDate] = useState<string>(() => {
+    const today = new Date();
+    return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  });
   const [showForm, setShowForm] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
   const [toast, setToast] = useState<Toast>(null);
@@ -214,7 +219,9 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   };
 
   const weekRange = useMemo(() => getWeekRange(selectedMonth, selectedWeek), [selectedMonth, selectedWeek]);
-  const periodLabel = isWeekly ? `${weekRange.label} / ${selectedMonth}` : `شهر ${selectedMonth}`;
+  const periodLabel = isDaily 
+    ? `يوم ${selectedDate}` 
+    : (isWeekly ? `${weekRange.label} / ${selectedMonth}` : `شهر ${selectedMonth}`);
   const divisionLabel = DIVISION_LABELS[normalizedPrefix] || DIVISION_LABELS[collectionPrefix] || `شعبة ${collectionPrefix}`;
   const officialReportTitle = `شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي / ${divisionLabel} / ${report.title} / ${periodLabel}`;
   const userAssignedBranch = dbUser?.assignedBranch || (
@@ -235,7 +242,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     return field;
   }), [report.fields, DEPARTMENTS, isRestrictedBranch, cleanUserBranch]);
 
-  const periodKey = isWeekly ? makeWeekId(selectedMonth, selectedWeek) : selectedMonth;
+  const periodKey = isDaily ? selectedDate : (isWeekly ? makeWeekId(selectedMonth, selectedWeek) : selectedMonth);
   const metaDocId = `meta_${periodKey}`;
 
   // الاشتراك اللحظي بمستند ورقة/كتاب الموقف الرسمي للشهر
@@ -269,9 +276,11 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           const isValid = p && p !== 'undefined' && p !== 'null' && !p.includes('[object');
           if (!isValid) return false;
         }
-        const matchesPeriod = isWeekly
-          ? (row.weekId === makeWeekId(selectedMonth, selectedWeek) || (row.periodMonth === selectedMonth && Number(row.weekNumber) === Number(selectedWeek)))
-          : (row.month === selectedMonth || row.periodMonth === selectedMonth);
+        const matchesPeriod = isDaily
+          ? (row.date === selectedDate || row.periodDate === selectedDate || row.periodKey === selectedDate)
+          : (isWeekly
+            ? (row.weekId === makeWeekId(selectedMonth, selectedWeek) || (row.periodMonth === selectedMonth && Number(row.weekNumber) === Number(selectedWeek)))
+            : (row.month === selectedMonth || row.periodMonth === selectedMonth));
 
         if (!matchesPeriod) return false;
 
@@ -390,8 +399,23 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   };
 
   const emptyPayloadForPeriod = (customMonth?: string) => {
+    if (isDaily) {
+      const payload: any = {
+        timestamp: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        date: selectedDate,
+        periodDate: selectedDate,
+        periodKey: selectedDate,
+        periodMonth: selectedDate.slice(0, 7),
+        month: selectedDate.slice(0, 7)
+      };
+      if (isRestrictedBranch && cleanUserBranch) {
+        payload.branch = cleanUserBranch;
+      }
+      return payload;
+    }
     const m = customMonth || selectedMonth;
-    const payload: any = { timestamp: serverTimestamp(), updatedAt: serverTimestamp(), periodMonth: m, month: m };
+    const payload: any = { timestamp: serverTimestamp(), updatedAt: serverTimestamp(), periodMonth: m, month: m, periodKey: isWeekly ? makeWeekId(m, selectedWeek) : m };
     if (isRestrictedBranch && cleanUserBranch) {
       payload.branch = cleanUserBranch;
     }
@@ -1096,8 +1120,19 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <input type="month" value={selectedMonth} onChange={(e) => handleMonthChange(e.target.value)} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-800 dark:text-white" />
-          {isWeekly && <select value={selectedWeek} onChange={(e) => setSelectedWeek(Number(e.target.value))} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-800 dark:text-white">{[1,2,3,4].map((w) => { const r = getWeekRange(selectedMonth, w); return <option key={w} value={w}>{r.label}</option>; })}</select>}
+          {isDaily ? (
+            <input 
+              type="date" 
+              value={selectedDate} 
+              onChange={(e) => setSelectedDate(e.target.value)} 
+              className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-800 dark:text-white shadow-sm" 
+            />
+          ) : (
+            <>
+              <input type="month" value={selectedMonth} onChange={(e) => handleMonthChange(e.target.value)} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-800 dark:text-white" />
+              {isWeekly && <select value={selectedWeek} onChange={(e) => setSelectedWeek(Number(e.target.value))} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-800 dark:text-white">{[1,2,3,4].map((w) => { const r = getWeekRange(selectedMonth, w); return <option key={w} value={w}>{r.label}</option>; })}</select>}
+            </>
+          )}
           <button type="button" onClick={handleSavePdf} className="px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-800 dark:text-white font-black flex items-center gap-2"><Printer className="w-4 h-4"/>طباعة</button>
           <button type="button" onClick={handleSavePdf} className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black flex items-center gap-2"><FileText className="w-4 h-4"/>حفظ PDF</button>
           <button type="button" onClick={() => exportXls(true)} className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black flex items-center gap-2 shadow-md transition-all"><FileDown className="w-4 h-4"/>تنزيل نموذج إكسل فارغ</button>
