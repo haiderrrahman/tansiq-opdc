@@ -18,14 +18,14 @@ export default function DevChatPage() {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-xl sm:text-2xl font-black text-white">
-                  المحادثة الفنية الخاصة مع المبرمج
+                  المحادثة الفنية الخاصة مع حيدر رحمن
                 </h1>
                 <span className="text-[10px] font-black uppercase px-2.5 py-1 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
                   قناة خاصة
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-slate-400 font-medium mt-1">
-                تشخيص المشاكل، الإبلاغ عن الأخطاء في المواقف والصفحات، ومتابعة إعادة التصميم مباشرة مع المبرمج (حيدر رحمن).
+                تشخيص المشاكل، الإبلاغ عن الأخطاء في المواقف والصفحات، ومتابعة إعادة التصميم مباشرة مع حيدر رحمن.
               </p>
             </div>
           </div>

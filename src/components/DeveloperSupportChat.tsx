@@ -312,7 +312,7 @@ export default function DeveloperSupportChat({
 
       const msgPayload: any = {
         senderId: user.uid,
-        senderName: isProgrammer ? 'المبرمج (حيدر رحمن)' : (profile?.name || user.displayName || 'موظف'),
+        senderName: isProgrammer ? 'حيدر رحمن' : (profile?.name || user.displayName || 'موظف'),
         senderRole: isProgrammer ? 'programmer' : 'employee',
         text: textToSend,
         createdAt: serverTimestamp(),
@@ -511,7 +511,7 @@ export default function DeveloperSupportChat({
               </div>
 
               <p className="text-xs text-slate-300 font-medium mt-1 leading-relaxed">
-                المساعد الذكي الفوري والمبرمج (حيدر رحمن) متواجدون لمساعدتك في أي استفسار أو حل أي خلل في المواقف والصفحات فوراً.
+                المساعد الذكي الفوري وحيدر رحمن متواجدون لمساعدتك في أي استفسار أو حل أي خلل في المواقف والصفحات فوراً.
               </p>
 
               <div className="flex items-center gap-2 mt-3">
@@ -544,7 +544,7 @@ export default function DeveloperSupportChat({
               setShowWelcomeBanner(false);
             }}
             className="group relative flex items-center gap-2.5 px-4 py-3 rounded-full bg-gradient-to-r from-indigo-600 via-purple-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white font-black shadow-2xl shadow-indigo-500/35 border border-white/20 transition-all duration-300 hover:scale-105 active:scale-95"
-            title={isProgrammer ? 'صندوق محادثات الموظفين (المبرمج)' : 'محادثة المبرمج والمساعد الذكي'}
+            title={isProgrammer ? 'صندوق محادثات الموظفين (حيدر رحمن)' : 'محادثة حيدر رحمن والمساعد الذكي'}
           >
             <div className="relative">
               <MessageSquareCode className="w-5 h-5 text-white animate-pulse" />
@@ -555,7 +555,7 @@ export default function DeveloperSupportChat({
               )}
             </div>
             <span className="text-xs tracking-wide hidden sm:inline">
-              {isProgrammer ? 'ردود المبرمج على الموظفين' : 'محادثة المبرمج والمساعد الذكي'}
+              {isProgrammer ? 'ردود حيدر رحمن على الموظفين' : 'محادثة حيدر رحمن والـ AI'}
             </span>
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping hidden sm:inline-block" />
           </button>
@@ -585,7 +585,7 @@ export default function DeveloperSupportChat({
               <div>
                 <div className="flex items-center gap-2">
                   <h3 className="text-sm font-black text-white">
-                    {isProgrammer ? '👨‍💻 لوحة المبرمج: الرد على استفسارات وبلاغات الموظفين' : '💬 محادثة خاصة مع المبرمج والمساعد الذكي'}
+                    {isProgrammer ? '👨‍💻 لوحة الرد على استفسارات وبلاغات الموظفين (حيدر رحمن)' : '💬 محادثة خاصة مع حيدر رحمن والمساعد الذكي'}
                   </h3>
                   <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1">
                     <Sparkles className="w-2.5 h-2.5" />
@@ -595,20 +595,20 @@ export default function DeveloperSupportChat({
                 <p className="text-[11px] text-slate-400 font-medium truncate max-w-[280px] sm:max-w-[460px]">
                   {isProgrammer 
                     ? `استعراض ومعالجة استفسارات ومشاكل الموظفين (${allThreads.length} محادثة نشطة)`
-                    : 'حيدر رحمن (مبرمج ومطور النظام) + المساعد الذكي الفوري جاهزون لمساعدتك'}
+                    : 'حيدر رحمن + المساعد الذكي الفوري جاهزون لمساعدتك'}
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-1.5">
-              {/* زر التبديل بين وضع الموظف والمبرمج للتسهيل والتجربة السريعة */}
+              {/* زر التبديل بين وضع الموظف ولوحة حيدر رحمن للتسهيل والتجربة السريعة */}
               <button
                 onClick={() => setProgrammerModeOverride(!isProgrammer)}
                 className="px-2.5 py-1 rounded-xl text-[10px] font-black border transition-all flex items-center gap-1 bg-slate-800/80 border-slate-700 text-slate-300 hover:text-cyan-300 hover:border-cyan-500"
-                title="التبديل بين واجهة المبرمج للرد على الموظفين وواجهة الموظف للاستفسار"
+                title="التبديل بين واجهة حيدر رحمن للرد على الموظفين وواجهة الموظف للاستفسار"
               >
                 <RotateCcw className="w-3 h-3" />
-                <span>{isProgrammer ? 'عرض كـ موظف' : 'وضع المبرمج'}</span>
+                <span>{isProgrammer ? 'عرض كـ موظف' : 'لوحة حيدر رحمن'}</span>
               </button>
 
               {!embedded && (
@@ -634,14 +634,14 @@ export default function DeveloperSupportChat({
 
           {!isMinimized && (
             <div className="flex-1 flex overflow-hidden">
-              {/* شريط جانبي للمبرمج لاختيار الموظف والرد عليه */}
+              {/* شريط جانبي لحيدر رحمن لاختيار الموظف والرد عليه */}
               {isProgrammer && (
                 <div className="w-64 sm:w-80 border-l border-slate-700/70 bg-slate-900/80 flex flex-col flex-shrink-0">
-                  {/* ترويسة إرشادية للمبرمج: أين يجاوب الموظف */}
+                  {/* ترويسة إرشادية: أين يجاوب حيدر رحمن */}
                   <div className="p-3 bg-indigo-950/40 border-b border-indigo-500/20 text-xs">
                     <div className="flex items-center gap-1.5 text-indigo-300 font-black mb-1">
                       <Info className="w-3.5 h-3.5 text-cyan-400" />
-                      <span>أين يجاوب المبرمج؟</span>
+                      <span>أين يجاوب حيدر رحمن؟</span>
                     </div>
                     <p className="text-[11px] text-slate-400 leading-snug">
                       اختر أي موظف من القائمة أدناه، واكتب ردك بالأسفل ليصله إشعار فوري وتوجيه فني.
@@ -835,10 +835,10 @@ export default function DeveloperSupportChat({
                   <div className="p-3.5 rounded-2xl bg-gradient-to-r from-indigo-950/50 via-slate-900 to-indigo-950/50 border border-indigo-500/30 text-right">
                     <div className="flex items-center gap-2 text-indigo-300 font-black text-xs">
                       <Sparkles className="w-4 h-4 text-cyan-400" />
-                      <span>مرحباً بك في المحادثة الفنية المباشرة مع المبرمج والمساعد الذكي</span>
+                      <span>مرحباً بك في المحادثة الفنية المباشرة مع حيدر رحمن والمساعد الذكي</span>
                     </div>
                     <p className="text-[11px] text-slate-300 mt-1 leading-relaxed">
-                      يمكنك طرح أي استفسار حول استخدام النظام (مواقف الإكسل، الأتمتة والبريد، الإجازات، أو الإبلاغ عن أي خلل فني). المساعد الذكي يجيبك فوراً، ويتولى المبرمج معالجة الأخطاء وإعادة التصميم مباشرة.
+                      يمكنك طرح أي استفسار حول استخدام النظام (مواقف الإكسل، الأتمتة والبريد، الإجازات، أو الإبلاغ عن أي خلل فني). المساعد الذكي يجيبك فوراً، ويتولى حيدر رحمن معالجة الأخطاء وإعادة التصميم مباشرة.
                     </p>
 
                     {/* مقترحات تعليمية سريعة للموظف بضغطة زر */}
@@ -964,7 +964,7 @@ export default function DeveloperSupportChat({
                             <span>{msg.senderName}</span>
                             {isProgrammerMsg && (
                               <span className="px-1.5 py-0.2 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 text-[9px] font-black">
-                                المبرمج (حيدر رحمن)
+                                حيدر رحمن
                               </span>
                             )}
                           </div>
@@ -1124,10 +1124,10 @@ export default function DeveloperSupportChat({
                       type="submit"
                       disabled={isSubmitting || (!newMessage.trim() && !attachmentImage)}
                       className="p-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white transition-all shadow-md shadow-cyan-500/20 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
-                      title={isProgrammer ? 'إرسال رد المبرمج' : 'إرسال'}
+                      title={isProgrammer ? 'إرسال الرد (حيدر رحمن)' : 'إرسال'}
                     >
                       <span className="hidden sm:inline text-xs font-black">
-                        {isProgrammer ? 'إرسال رد المبرمج' : 'إرسال'}
+                        {isProgrammer ? 'إرسال رد حيدر رحمن' : 'إرسال'}
                       </span>
                       <Send className="w-4 h-4 rotate-180" />
                     </button>

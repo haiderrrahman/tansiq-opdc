@@ -1252,14 +1252,14 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  </>
               )}
 
-              {/* محادثة المبرمج والدعم الفني */}
+              {/* محادثة حيدر رحمن والدعم الفني */}
               <div className="pt-2 mt-2 border-t border-slate-200 dark:border-slate-800">
-                 <span className="text-[10px] font-black text-slate-400 px-2 block mb-1">المبرمج والدعم الفني</span>
+                 <span className="text-[10px] font-black text-slate-400 px-2 block mb-1">الدعم الفني وحيدر رحمن</span>
                  <NavItem 
                    theme={theme} 
                    href="/dev-chat" 
                    icon={<MessageSquareCode className="w-5 h-5 text-indigo-400"/>} 
-                   label={isProgrammer ? "محادثات الموظفين (المبرمج)" : "محادثة المبرمج والدعم"} 
+                   label={isProgrammer ? "محادثات الموظفين (حيدر رحمن)" : "محادثة حيدر رحمن والدعم"} 
                    active={pathname === '/dev-chat'} 
                  />
               </div>
@@ -1337,7 +1337,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 </button>
               )}
 
-              {/* زر محادثة المبرمج والمساعد الذكي وتشخيص المشاكل */}
+              {/* زر محادثة حيدر رحمن والمساعد الذكي وتشخيص المشاكل */}
               <button 
                  onClick={() => {
                    if (typeof window !== 'undefined') {
@@ -1349,11 +1349,11 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                      ? 'bg-gradient-to-r from-purple-600/20 via-indigo-600/20 to-cyan-600/20 border-purple-500/40 text-purple-700 dark:text-cyan-300 hover:bg-purple-500/30' 
                      : 'bg-gradient-to-r from-purple-500/10 via-indigo-500/10 to-cyan-500/10 border-indigo-400/40 text-purple-600 dark:text-cyan-400 hover:bg-purple-50/80'
                  } hover:scale-105`} 
-                 title={isProgrammer ? "لوحة المبرمج: الرد على استفسارات ومشاكل الموظفين" : "محادثة خاصة مع المبرمج والمساعد الذكي لتشخيص المشاكل والأخطاء"}
+                 title={isProgrammer ? "لوحة حيدر رحمن: الرد على استفسارات ومشاكل الموظفين" : "محادثة خاصة مع حيدر رحمن والمساعد الذكي لتشخيص المشاكل والأخطاء"}
               >
                  <MessageSquareCode className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-600 dark:text-cyan-400" />
                  <span className="hidden xl:inline text-xs font-black">
-                    {isProgrammer ? "ردود المبرمج على الموظفين" : "محادثة المبرمج والـ AI"}
+                    {isProgrammer ? "ردود حيدر رحمن على الموظفين" : "محادثة حيدر رحمن والـ AI"}
                  </span>
               </button>
 
