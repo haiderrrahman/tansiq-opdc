@@ -43,28 +43,67 @@ export async function POST(req: NextRequest) {
         .collection('messages')
         .add(cleanMsg);
 
-      if (threadUpdate) {
-        const cleanThread = sanitizeData(threadUpdate);
-        delete cleanThread.updatedAt;
-        delete cleanThread.lastMessageAt;
-        cleanThread.updatedAt = FieldValue.serverTimestamp();
-        cleanThread.lastMessageAt = FieldValue.serverTimestamp();
+      const msgForArray = {
+        id: msgDocRef.id,
+        ...sanitizeData(msgPayload || {}),
+        createdAt: new Date().toISOString()
+      };
 
-        // Increment counters safely
-        if (cleanThread.unreadByEmployee) {
-          cleanThread.unreadByEmployee = FieldValue.increment(1);
-        }
-        if (cleanThread.unreadByProgrammer) {
-          cleanThread.unreadByProgrammer = FieldValue.increment(1);
-        }
+      const cleanThread = sanitizeData(threadUpdate || {});
+      delete cleanThread.updatedAt;
+      delete cleanThread.lastMessageAt;
+      cleanThread.updatedAt = FieldValue.serverTimestamp();
+      cleanThread.lastMessageAt = FieldValue.serverTimestamp();
 
-        await adminDb
-          .collection('developer_chats')
-          .doc(threadId)
-          .set(cleanThread, { merge: true });
+      cleanThread.lastMessage = cleanThread.lastMessage || cleanMsg.text || (cleanMsg.attachment?.type === 'audio' ? '🎙️ رسالة صوتية' : '📎 ملف مرفق');
+      cleanThread.lastSenderRole = cleanThread.lastSenderRole || cleanMsg.senderRole || 'employee';
+
+      // Increment counters safely
+      if (cleanThread.lastSenderRole === 'programmer') {
+        cleanThread.unreadByEmployee = FieldValue.increment(1);
+      } else {
+        cleanThread.unreadByProgrammer = FieldValue.increment(1);
       }
 
+      cleanThread.messages = FieldValue.arrayUnion(msgForArray);
+
+      await adminDb
+        .collection('developer_chats')
+        .doc(threadId)
+        .set(cleanThread, { merge: true });
+
       return NextResponse.json({ success: true, messageId: msgDocRef.id });
+    }
+
+    if (action === 'ai_response') {
+      const { aiMsgPayload } = body;
+      const cleanAiMsg = sanitizeData(aiMsgPayload || {});
+      cleanAiMsg.createdAt = FieldValue.serverTimestamp();
+
+      const aiDocRef = await adminDb
+        .collection('developer_chats')
+        .doc(threadId)
+        .collection('messages')
+        .add(cleanAiMsg);
+
+      const aiMsgForArray = {
+        id: aiDocRef.id,
+        ...sanitizeData(aiMsgPayload || {}),
+        createdAt: new Date().toISOString()
+      };
+
+      await adminDb
+        .collection('developer_chats')
+        .doc(threadId)
+        .set({
+          lastMessage: `🤖 ${(cleanAiMsg.text || '').substring(0, 45)}...`,
+          lastSenderRole: 'assistant',
+          updatedAt: FieldValue.serverTimestamp(),
+          lastMessageAt: FieldValue.serverTimestamp(),
+          messages: FieldValue.arrayUnion(aiMsgForArray)
+        }, { merge: true });
+
+      return NextResponse.json({ success: true, messageId: aiDocRef.id });
     }
 
     if (action === 'update_status') {
