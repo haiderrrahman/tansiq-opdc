@@ -18,6 +18,7 @@ import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 import { isSupervisoryRole, isExecutiveMarginRole, isProgrammerRole, getEntityNoun, isSameDepartment, isExternalInquiryUser, getUserExternalEntity, isCoordinationStaff, getExternalUserCards, canExternalUserAccessPath, type ExternalPortalCard } from '@/lib/departments';
 import SystemHelpModal from '@/components/SystemHelpModal';
 import DeveloperSupportChat from '@/components/DeveloperSupportChat';
+import { isStandaloneMode } from '@/components/PwaInstaller';
 import { detectGuideForPath } from '@/lib/systemGuides';
 
 const getDeptRoute = (dept: string) => {
@@ -116,6 +117,37 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState('dark');
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [helpInitialSection, setHelpInitialSection] = useState<string>('mail');
+  const [isAppInstalled, setIsAppInstalled] = useState(false);
+
+  useEffect(() => {
+    const updateInstallStatus = () => {
+      setIsAppInstalled(isStandaloneMode());
+    };
+
+    updateInstallStatus();
+
+    const mql = window.matchMedia?.('(display-mode: standalone)');
+    const handleMql = (e: MediaQueryListEvent) => {
+      if (e.matches) setIsAppInstalled(true);
+    };
+    mql?.addEventListener?.('change', handleMql);
+
+    const handleInstalled = () => {
+      setIsAppInstalled(true);
+      try {
+        localStorage.setItem('opdc_app_installed', '1');
+      } catch {}
+    };
+
+    window.addEventListener('appinstalled', handleInstalled);
+    window.addEventListener('pwa-installed-state-changed', updateInstallStatus);
+
+    return () => {
+      mql?.removeEventListener?.('change', handleMql);
+      window.removeEventListener('appinstalled', handleInstalled);
+      window.removeEventListener('pwa-installed-state-changed', updateInstallStatus);
+    };
+  }, []);
 
   useEffect(() => {
     const handleOpenHelp = (e: any) => {
@@ -1275,45 +1307,54 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  {theme === 'dark' ? <Sun className="w-4 h-4 sm:w-5 sm:h-5" /> : <Moon className="w-4 h-4 sm:w-5 sm:h-5" />}
               </button>
 
-              {/* زر تثبيت التطبيق على الحاسوب أو الهاتف أو التلفاز */}
-              <button 
-                 onClick={() => {
-                   if (typeof window !== 'undefined') {
-                     window.dispatchEvent(new CustomEvent('open-pwa-install'));
-                   }
-                 }} 
-                 className="p-2 sm:px-3 sm:py-2 rounded-xl sm:rounded-full transition-all flex items-center gap-1.5 border shadow-sm bg-gradient-to-r from-emerald-500/15 to-teal-500/15 border-emerald-500/30 text-emerald-700 hover:bg-emerald-500/25 hover:scale-105 dark:bg-emerald-500/15 dark:border-emerald-500/40 dark:text-emerald-300 dark:hover:bg-emerald-500/25" 
-                 title="تثبيت التطبيق على جهازك (ويندوز، ماك، آيفون، أندرويد، شاشات ذكية)"
-              >
-                 <Download className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                 <span className="hidden xl:inline text-xs font-black">تثبيت التطبيق</span>
-              </button>
+              {/* زر تثبيت التطبيق على الحاسوب أو الهاتف أو التلفاز (يختفي تلقائياً عند تثبيت التطبيق) */}
+              {!isAppInstalled && (
+                <button 
+                   onClick={() => {
+                     if (typeof window !== 'undefined') {
+                       window.dispatchEvent(new CustomEvent('open-pwa-install'));
+                     }
+                   }} 
+                   className="p-2 sm:px-3 sm:py-2 rounded-xl sm:rounded-full transition-all flex items-center gap-1.5 border shadow-sm bg-gradient-to-r from-emerald-500/15 to-teal-500/15 border-emerald-500/30 text-emerald-700 hover:bg-emerald-500/25 hover:scale-105 dark:bg-emerald-500/15 dark:border-emerald-500/40 dark:text-emerald-300 dark:hover:bg-emerald-500/25" 
+                   title="تثبيت التطبيق على جهازك (ويندوز، ماك، آيفون، أندرويد، شاشات ذكية)"
+                >
+                   <Download className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                   <span className="hidden xl:inline text-xs font-black">تثبيت التطبيق</span>
+                </button>
+              )}
 
               {/* زر دليل الاستخدام والمساعدة الإرشادية */}
               {!isExternalUser && (
-  <button 
-                 onClick={() => {
-                    setHelpInitialSection(detectGuideForPath(pathname, searchParams));
-                    setShowHelpModal(true);
-                 }} 
-                 className={`p-2 sm:p-2.5 rounded-full transition-all flex items-center justify-center border shadow-sm bg-gradient-to-r from-indigo-500/10 via-cyan-500/10 to-blue-500/10 border-indigo-400/40 text-indigo-600 hover:text-indigo-500 hover:bg-indigo-50/80 dark:bg-slate-800 dark:border-indigo-500/40 dark:text-cyan-400 dark:hover:bg-slate-700 hover:scale-105`} 
-                 title="دليل الاستخدام والمساعدة الإرشادية الشاملة"
-              >
-                 <HelpCircle className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-600 dark:text-cyan-400" />
-              </button>
-)}
+                <button 
+                   onClick={() => {
+                      setHelpInitialSection(detectGuideForPath(pathname, searchParams));
+                      setShowHelpModal(true);
+                   }} 
+                   className={`p-2 sm:p-2.5 rounded-full transition-all flex items-center justify-center border shadow-sm bg-gradient-to-r from-indigo-500/10 via-cyan-500/10 to-blue-500/10 border-indigo-400/40 text-indigo-600 hover:text-indigo-500 hover:bg-indigo-50/80 dark:bg-slate-800 dark:border-indigo-500/40 dark:text-cyan-400 dark:hover:bg-slate-700 hover:scale-105`} 
+                   title="دليل الاستخدام والمساعدة الإرشادية الشاملة"
+                >
+                   <HelpCircle className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-600 dark:text-cyan-400" />
+                </button>
+              )}
 
-              {/* زر محادثة المبرمج وتشخيص المشاكل */}
+              {/* زر محادثة المبرمج والمساعد الذكي وتشخيص المشاكل */}
               <button 
                  onClick={() => {
                    if (typeof window !== 'undefined') {
                      window.dispatchEvent(new CustomEvent('open-dev-chat'));
                    }
                  }} 
-                 className="p-2 sm:p-2.5 rounded-full transition-all flex items-center justify-center border shadow-sm bg-gradient-to-r from-purple-500/10 via-indigo-500/10 to-cyan-500/10 border-indigo-400/40 text-purple-600 hover:text-purple-500 hover:bg-purple-50/80 dark:bg-slate-800 dark:border-indigo-500/40 dark:text-cyan-400 dark:hover:bg-slate-700 hover:scale-105" 
-                 title={isProgrammer ? "صندوق محادثات الموظفين (المبرمج)" : "محادثة خاصة مع المبرمج لتشخيص المشاكل والأخطاء"}
+                 className={`p-2 sm:px-3 sm:py-2 rounded-xl sm:rounded-full transition-all flex items-center gap-1.5 border shadow-sm ${
+                   isProgrammer 
+                     ? 'bg-gradient-to-r from-purple-600/20 via-indigo-600/20 to-cyan-600/20 border-purple-500/40 text-purple-700 dark:text-cyan-300 hover:bg-purple-500/30' 
+                     : 'bg-gradient-to-r from-purple-500/10 via-indigo-500/10 to-cyan-500/10 border-indigo-400/40 text-purple-600 dark:text-cyan-400 hover:bg-purple-50/80'
+                 } hover:scale-105`} 
+                 title={isProgrammer ? "لوحة المبرمج: الرد على استفسارات ومشاكل الموظفين" : "محادثة خاصة مع المبرمج والمساعد الذكي لتشخيص المشاكل والأخطاء"}
               >
                  <MessageSquareCode className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-600 dark:text-cyan-400" />
+                 <span className="hidden xl:inline text-xs font-black">
+                    {isProgrammer ? "ردود المبرمج على الموظفين" : "محادثة المبرمج والـ AI"}
+                 </span>
               </button>
 
               {/* الإشعارات: تظهر في الهيدر على الشاشات الكبيرة والمتوسطة أو عند التدوير الأفقي */}

@@ -16,13 +16,19 @@ type BeforeInstallPromptEvent = Event & {
 
 type DeviceType = "windows" | "mac" | "ios" | "android" | "tv" | "other";
 
-function isStandaloneMode(): boolean {
+export function isStandaloneMode(): boolean {
   if (typeof window === "undefined") return false;
-  const isStandaloneMedia = window.matchMedia?.("(display-mode: standalone)")?.matches;
-  const isFullscreenMedia = window.matchMedia?.("(display-mode: fullscreen)")?.matches;
-  const isMinimalUi = window.matchMedia?.("(display-mode: minimal-ui)")?.matches;
-  const iosStandalone = Boolean((window.navigator as any).standalone);
-  return Boolean(isStandaloneMedia || isFullscreenMedia || isMinimalUi || iosStandalone);
+  try {
+    const isStandaloneMedia = window.matchMedia?.("(display-mode: standalone)")?.matches;
+    const isFullscreenMedia = window.matchMedia?.("(display-mode: fullscreen)")?.matches;
+    const isMinimalUi = window.matchMedia?.("(display-mode: minimal-ui)")?.matches;
+    const iosStandalone = Boolean((window.navigator as any).standalone);
+    const isAndroidReferrer = Boolean(document.referrer?.includes("android-app://"));
+    const storedInstalled = localStorage.getItem("opdc_app_installed") === "1";
+    return Boolean(isStandaloneMedia || isFullscreenMedia || isMinimalUi || iosStandalone || isAndroidReferrer || storedInstalled);
+  } catch {
+    return false;
+  }
 }
 
 export default function PwaInstaller() {
@@ -132,7 +138,11 @@ export default function PwaInstaller() {
       setIsVisible(false);
       setIsStandalone(true);
       setInstalledSuccessfully(true);
-      localStorage.setItem("opdc-pwa-install-dismissed", "1");
+      try {
+        localStorage.setItem("opdc_app_installed", "1");
+        localStorage.setItem("opdc-pwa-install-dismissed", "1");
+        window.dispatchEvent(new CustomEvent('pwa-installed-state-changed'));
+      } catch {}
     };
 
     window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
@@ -172,6 +182,11 @@ export default function PwaInstaller() {
           setIsVisible(false);
           setIsStandalone(true);
           setInstalledSuccessfully(true);
+          try {
+            localStorage.setItem("opdc_app_installed", "1");
+            localStorage.setItem("opdc-pwa-install-dismissed", "1");
+            window.dispatchEvent(new CustomEvent('pwa-installed-state-changed'));
+          } catch {}
         }
       } catch (err) {
         console.warn("Direct install prompt error:", err);
@@ -204,7 +219,7 @@ export default function PwaInstaller() {
             setIsVisible(true);
             setShowFullGuide(true);
           }}
-          className="fixed bottom-5 left-5 z-[9990] flex items-center gap-2 px-3.5 py-2.5 rounded-full bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 hover:from-emerald-500 hover:to-cyan-500 text-white font-black text-xs shadow-2xl shadow-emerald-900/40 border border-emerald-400/40 backdrop-blur-xl transition-all duration-300 hover:scale-105 active:scale-95 animate-in fade-in slide-in-from-bottom-5 no-print"
+          className="fixed bottom-20 left-5 z-[75] flex items-center gap-2 px-3.5 py-2.5 rounded-full bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 hover:from-emerald-500 hover:to-cyan-500 text-white font-black text-xs shadow-2xl shadow-emerald-900/40 border border-emerald-400/40 backdrop-blur-xl transition-all duration-300 hover:scale-105 active:scale-95 animate-in fade-in slide-in-from-bottom-5 no-print"
           title="تثبيت التطبيق على جهازك (ماك، ويندوز، آيفون، أندرويد، تلفاز)"
         >
           <div className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center">

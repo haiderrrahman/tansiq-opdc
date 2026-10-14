@@ -40,8 +40,8 @@ export default function DevChatPage() {
         </div>
 
         {/* عرض نافذة المحادثة مفتوحة دائماً داخل الصفحة */}
-        <div className="relative min-h-[620px] rounded-3xl overflow-hidden shadow-2xl border border-slate-700/80">
-          <DeveloperSupportChat isOpen={true} />
+        <div className="relative min-h-[680px] rounded-3xl overflow-hidden shadow-2xl border border-slate-700/80">
+          <DeveloperSupportChat isOpen={true} embedded={true} />
         </div>
       </div>
     </DashboardLayout>
