@@ -6,15 +6,26 @@
 
 * {
   font-family: 'Noto Kufi Arabic', sans-serif !important;
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:root {
+  --sat: env(safe-area-inset-top, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
 }
 
 html, body {
   margin: 0;
+  padding: 0;
   min-height: 100%;
+  width: 100%;
+  max-width: 100vw;
+  overflow-x: hidden;
   background: #050810;
-}
-
-html {
+  color: #e2e8f0;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
@@ -25,27 +36,51 @@ html {
   }
 }
 
-body {
-  color: #e2e8f0;
-}
-
-/* تحسين تجربة القراءة والتمرير الأفقي للجداول والمواقف */
+/* تحسين تجربة القراءة والتمرير الأفقي للجداول والمواقف على جميع الأجهزة */
 .custom-scrollbar {
   scrollbar-width: thin;
   scrollbar-color: rgba(6, 182, 212, 0.4) transparent;
+  -webkit-overflow-scrolling: touch;
 }
+
 .custom-scrollbar::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
+
 .custom-scrollbar::-webkit-scrollbar-track {
   background: transparent;
 }
+
 .custom-scrollbar::-webkit-scrollbar-thumb {
   background: rgba(6, 182, 212, 0.4);
   border-radius: 9999px;
 }
+
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: rgba(6, 182, 212, 0.7);
 }
 
+/* تحسين استجابة وتوافق الحقول والشاشات اللمسية على الهواتف والأجهزة اللوحية */
+@media screen and (max-width: 768px) {
+  /* منع تقريب الشاشة الإجباري المزعج في متصفحات الآيفون والأندرويد عند الضغط على الحقول */
+  input[type="text"],
+  input[type="number"],
+  input[type="date"],
+  input[type="month"],
+  input[type="search"],
+  input[type="password"],
+  input[type="email"],
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* تفعيل السحب اللمسي الناعم للجداول والقوائم الأفقية */
+.overflow-x-auto,
+.overflow-y-auto,
+table,
+.table-responsive {
+  -webkit-overflow-scrolling: touch;
+}

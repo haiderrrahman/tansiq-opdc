@@ -151,7 +151,7 @@ const openPdfPrintWindow = (options: { title: string; meta: string; fields: Repo
 
 const getCurrentWeek = () => { const d = new Date().getDate(); return d <= 7 ? 4 : d <= 14 ? 1 : d <= 21 ? 2 : 3; };
 
-export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS, permissionKey = 'southern_follow_up', collectionPrefix = 'south', initialMonth }: any) {
+export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS, permissionKey = 'southern_follow_up', collectionPrefix = 'south', initialMonth, initialDate }: any) {
   const report = config as BranchReportConfig;
   const isWeekly = report.period === 'weekly';
   const isDaily = report.period === 'daily';
@@ -172,6 +172,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   });
   const [selectedWeek, setSelectedWeek] = useState(getCurrentWeek());
   const [selectedDate, setSelectedDate] = useState<string>(() => {
+    if (initialDate && /^\d{4}-\d{2}-\d{2}$/.test(initialDate)) return initialDate;
     const today = new Date();
     return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   });
@@ -1650,7 +1651,13 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           <h2 className="text-2xl font-black text-slate-800 dark:text-white leading-10">{officialReportTitle}{branchSuffix}</h2>
           <p className="font-bold text-cyan-700 dark:text-cyan-300 mt-2">{divisionLabel}{branchSuffix} — {periodLabel}</p>
         </div>
-        <div className="overflow-x-auto">
+        {/* تنبيه لطيف للتمرير السلس على الهواتف والأجهزة اللوحية */}
+        <div className="lg:hidden flex items-center justify-between px-4 py-2 bg-slate-100/80 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-700 text-[11px] font-black text-cyan-600 dark:text-cyan-400 no-print">
+          <span>اسحب الجدول أفقياً لعرض باقي الأعمدة والتفاصيل</span>
+          <span className="animate-pulse">↔</span>
+        </div>
+
+        <div className="overflow-x-auto custom-scrollbar">
           <table className="w-full min-w-[1100px] text-center text-sm">
             <thead><tr className="bg-slate-50 dark:bg-slate-800 text-cyan-700 dark:text-cyan-300"><th className="border border-slate-200 dark:border-slate-700 p-3">ت</th>{fields.map((f) => <th key={f.name} className="border border-slate-200 dark:border-slate-700 p-3">{f.label}</th>)}{canEdit && <th className="border border-slate-200 dark:border-slate-700 p-3 no-print">إجراءات</th>}</tr></thead>
             <tbody>

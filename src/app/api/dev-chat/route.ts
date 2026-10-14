@@ -1,8 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAdminDb } from '@/lib/firebaseAdmin';
+import { getAdminDb, getAdminStorage } from '@/lib/firebaseAdmin';
 import { FieldValue } from 'firebase-admin/firestore';
 
 export const runtime = 'nodejs';
+
+interface DevChatMemoryStore {
+  threads: Map<string, any>;
+  messages: Map<string, any[]>;
+}
+
+function getMemoryStore(): DevChatMemoryStore {
+  if (!(globalThis as any).__devChatMemoryStore) {
+    (globalThis as any).__devChatMemoryStore = {
+      threads: new Map(),
+      messages: new Map()
+    };
+  }
+  return (globalThis as any).__devChatMemoryStore;
+}
 
 function sanitizeData(data: any): any {
   if (data === null || data === undefined) return null;
@@ -19,6 +34,78 @@ function sanitizeData(data: any): any {
   return clean;
 }
 
+function getStorageBucket() {
+  try {
+    return getAdminStorage().bucket();
+  } catch {
+    return null;
+  }
+}
+
+async function persistThreadToStorage(threadId: string, messages: any[], threadData?: any) {
+  const bucket = getStorageBucket();
+  if (!bucket) return;
+  try {
+    const file = bucket.file(`dev_chats_store/${threadId}.json`);
+    const payload = {
+      threadId,
+      threadData: threadData || {},
+      messages: (messages || []).slice(-150),
+      updatedAt: new Date().toISOString()
+    };
+    await file.save(Buffer.from(JSON.stringify(payload)), {
+      contentType: 'application/json',
+      resumable: false
+    });
+  } catch (err) {
+    console.warn('Storage persistThread notice:', err);
+  }
+}
+
+async function loadThreadFromStorage(threadId: string): Promise<{ messages: any[]; threadData?: any } | null> {
+  const bucket = getStorageBucket();
+  if (!bucket) return null;
+  try {
+    const file = bucket.file(`dev_chats_store/${threadId}.json`);
+    const [exists] = await file.exists();
+    if (!exists) return null;
+    const [content] = await file.download();
+    return JSON.parse(content.toString('utf-8'));
+  } catch (err) {
+    console.warn('Storage loadThread notice:', err);
+    return null;
+  }
+}
+
+async function persistAllThreadsToStorage(threads: any[]) {
+  const bucket = getStorageBucket();
+  if (!bucket) return;
+  try {
+    const file = bucket.file('dev_chats_store/_all_threads.json');
+    await file.save(Buffer.from(JSON.stringify((threads || []).slice(0, 50))), {
+      contentType: 'application/json',
+      resumable: false
+    });
+  } catch (err) {
+    console.warn('Storage persistAllThreads notice:', err);
+  }
+}
+
+async function loadAllThreadsFromStorage(): Promise<any[] | null> {
+  const bucket = getStorageBucket();
+  if (!bucket) return null;
+  try {
+    const file = bucket.file('dev_chats_store/_all_threads.json');
+    const [exists] = await file.exists();
+    if (!exists) return null;
+    const [content] = await file.download();
+    return JSON.parse(content.toString('utf-8'));
+  } catch (err) {
+    console.warn('Storage loadAllThreads notice:', err);
+    return null;
+  }
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
@@ -28,134 +115,194 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'threadId is required' }, { status: 400 });
     }
 
-    const adminDb = getAdminDb();
+    const store = getMemoryStore();
+    let adminDb: any = null;
+    try {
+      adminDb = getAdminDb();
+    } catch (e) {
+      console.warn('Firebase admin initialization notice:', e);
+    }
 
     if (action === 'send_message') {
       const { msgPayload, threadUpdate } = body;
 
       const cleanMsg = sanitizeData(msgPayload || {});
-      delete cleanMsg.createdAt;
-      cleanMsg.createdAt = FieldValue.serverTimestamp();
-
-      const msgDocRef = await adminDb
-        .collection('developer_chats')
-        .doc(threadId)
-        .collection('messages')
-        .add(cleanMsg);
+      const nowIso = new Date().toISOString();
+      const generatedMsgId = cleanMsg.id || `msg_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
 
       const msgForArray = {
-        id: msgDocRef.id,
-        ...sanitizeData(msgPayload || {}),
-        createdAt: new Date().toISOString()
+        id: generatedMsgId,
+        ...cleanMsg,
+        createdAt: cleanMsg.createdAt || nowIso
       };
 
       const cleanThread = sanitizeData(threadUpdate || {});
-      delete cleanThread.updatedAt;
-      delete cleanThread.lastMessageAt;
-      cleanThread.updatedAt = FieldValue.serverTimestamp();
-      cleanThread.lastMessageAt = FieldValue.serverTimestamp();
-
+      cleanThread.id = threadId;
       cleanThread.lastMessage = cleanThread.lastMessage || cleanMsg.text || (cleanMsg.attachment?.type === 'audio' ? '🎙️ رسالة صوتية' : '📎 ملف مرفق');
       cleanThread.lastSenderRole = cleanThread.lastSenderRole || cleanMsg.senderRole || 'employee';
+      cleanThread.updatedAt = nowIso;
+      cleanThread.lastMessageAt = nowIso;
 
-      // Increment counters safely
-      if (cleanThread.lastSenderRole === 'programmer') {
-        cleanThread.unreadByEmployee = FieldValue.increment(1);
-      } else {
-        cleanThread.unreadByProgrammer = FieldValue.increment(1);
+      // 1. الحفظ الفوري في الذاكرة السريعة
+      const curMsgs = store.messages.get(threadId) || [];
+      const filtered = curMsgs.filter(m => m.id !== generatedMsgId);
+      filtered.push(msgForArray);
+      store.messages.set(threadId, filtered);
+
+      const existingThread = store.threads.get(threadId) || {};
+      const updatedThread = {
+        ...existingThread,
+        ...cleanThread
+      };
+      store.threads.set(threadId, updatedThread);
+
+      // 2. الحفظ في Firebase Storage كنسخة احتياطية دائمة لا تعتمد على كوتا قراءة فايربيس
+      persistThreadToStorage(threadId, filtered, updatedThread).catch(() => {});
+      persistAllThreadsToStorage(Array.from(store.threads.values())).catch(() => {});
+
+      // 3. الحفظ في Firestore
+      if (adminDb) {
+        try {
+          const threadRef = adminDb.collection('developer_chats').doc(threadId);
+          
+          delete cleanMsg.createdAt;
+          cleanMsg.createdAt = FieldValue.serverTimestamp();
+
+          const addMsgPromise = threadRef.collection('messages').add(cleanMsg).catch(() => null);
+
+          delete cleanThread.updatedAt;
+          delete cleanThread.lastMessageAt;
+          cleanThread.updatedAt = FieldValue.serverTimestamp();
+          cleanThread.lastMessageAt = FieldValue.serverTimestamp();
+
+          if (cleanThread.lastSenderRole === 'programmer') {
+            cleanThread.unreadByEmployee = FieldValue.increment(1);
+          } else {
+            cleanThread.unreadByProgrammer = FieldValue.increment(1);
+          }
+
+          cleanThread.messages = FieldValue.arrayUnion(msgForArray);
+
+          const setThreadPromise = threadRef.set(cleanThread, { merge: true }).catch(() => null);
+
+          await Promise.allSettled([addMsgPromise, setThreadPromise]);
+        } catch (fsErr) {
+          console.warn('Firestore write skipped due to quota limit, preserved in storage & memory:', fsErr);
+        }
       }
 
-      cleanThread.messages = FieldValue.arrayUnion(msgForArray);
-
-      await adminDb
-        .collection('developer_chats')
-        .doc(threadId)
-        .set(cleanThread, { merge: true });
-
-      return NextResponse.json({ success: true, messageId: msgDocRef.id });
+      return NextResponse.json({ success: true, messageId: generatedMsgId });
     }
 
     if (action === 'ai_response') {
       const { aiMsgPayload } = body;
       const cleanAiMsg = sanitizeData(aiMsgPayload || {});
-      cleanAiMsg.createdAt = FieldValue.serverTimestamp();
-
-      const aiDocRef = await adminDb
-        .collection('developer_chats')
-        .doc(threadId)
-        .collection('messages')
-        .add(cleanAiMsg);
+      const nowIso = new Date().toISOString();
+      const generatedMsgId = cleanAiMsg.id || `ai_${Date.now()}`;
 
       const aiMsgForArray = {
-        id: aiDocRef.id,
-        ...sanitizeData(aiMsgPayload || {}),
-        createdAt: new Date().toISOString()
+        id: generatedMsgId,
+        ...cleanAiMsg,
+        createdAt: cleanAiMsg.createdAt || nowIso
       };
 
-      await adminDb
-        .collection('developer_chats')
-        .doc(threadId)
-        .set({
-          lastMessage: `🤖 ${(cleanAiMsg.text || '').substring(0, 45)}...`,
-          lastSenderRole: 'assistant',
-          updatedAt: FieldValue.serverTimestamp(),
-          lastMessageAt: FieldValue.serverTimestamp(),
-          messages: FieldValue.arrayUnion(aiMsgForArray)
-        }, { merge: true });
+      // 1. حفظ رد الذكاء في الذاكرة السريعة
+      const curMsgs = store.messages.get(threadId) || [];
+      curMsgs.push(aiMsgForArray);
+      store.messages.set(threadId, curMsgs);
 
-      return NextResponse.json({ success: true, messageId: aiDocRef.id });
+      const existingThread = store.threads.get(threadId) || {};
+      const updatedThread = {
+        ...existingThread,
+        id: threadId,
+        lastMessage: `🤖 ${(cleanAiMsg.text || '').substring(0, 45)}...`,
+        lastSenderRole: 'assistant',
+        updatedAt: nowIso
+      };
+      store.threads.set(threadId, updatedThread);
+
+      // 2. حفظ في Firebase Storage
+      persistThreadToStorage(threadId, curMsgs, updatedThread).catch(() => {});
+      persistAllThreadsToStorage(Array.from(store.threads.values())).catch(() => {});
+
+      // 3. حفظ في Firestore
+      if (adminDb) {
+        try {
+          delete cleanAiMsg.createdAt;
+          cleanAiMsg.createdAt = FieldValue.serverTimestamp();
+
+          const threadRef = adminDb.collection('developer_chats').doc(threadId);
+          await threadRef.collection('messages').add(cleanAiMsg).catch(() => null);
+          await threadRef.set({
+            lastMessage: `🤖 ${(cleanAiMsg.text || '').substring(0, 45)}...`,
+            lastSenderRole: 'assistant',
+            updatedAt: FieldValue.serverTimestamp(),
+            lastMessageAt: FieldValue.serverTimestamp(),
+            messages: FieldValue.arrayUnion(aiMsgForArray)
+          }, { merge: true }).catch(() => null);
+        } catch (fsErr) {
+          console.warn('Firestore AI save notice (storage & memory preserved):', fsErr);
+        }
+      }
+
+      return NextResponse.json({ success: true, messageId: generatedMsgId });
     }
 
     if (action === 'update_status') {
-      const { status, statusMessage } = body;
-      await adminDb.collection('developer_chats').doc(threadId).set({
-        status,
-        updatedAt: FieldValue.serverTimestamp()
-      }, { merge: true });
+      const { status } = body;
+      const existingThread = store.threads.get(threadId) || {};
+      const updated = { ...existingThread, id: threadId, status, updatedAt: new Date().toISOString() };
+      store.threads.set(threadId, updated);
+      persistAllThreadsToStorage(Array.from(store.threads.values())).catch(() => {});
 
-      if (statusMessage) {
-        const cleanStatusMsg = sanitizeData(statusMessage);
-        cleanStatusMsg.createdAt = FieldValue.serverTimestamp();
-        await adminDb
-          .collection('developer_chats')
-          .doc(threadId)
-          .collection('messages')
-          .add(cleanStatusMsg);
+      if (adminDb) {
+        try {
+          await adminDb.collection('developer_chats').doc(threadId).set({
+            status,
+            updatedAt: FieldValue.serverTimestamp()
+          }, { merge: true });
+        } catch {}
       }
 
       return NextResponse.json({ success: true });
     }
 
     if (action === 'mark_read') {
-      const { readerRole } = body; // 'programmer' or 'employee'
-      const updateData: Record<string, any> = {};
+      const { readerRole } = body;
+      const existingThread = store.threads.get(threadId) || {};
       if (readerRole === 'programmer') {
-        updateData.unreadByProgrammer = 0;
+        existingThread.unreadByProgrammer = 0;
       } else {
-        updateData.unreadByEmployee = 0;
+        existingThread.unreadByEmployee = 0;
       }
-      await adminDb.collection('developer_chats').doc(threadId).set(updateData, { merge: true });
+      store.threads.set(threadId, existingThread);
+      persistAllThreadsToStorage(Array.from(store.threads.values())).catch(() => {});
+
+      if (adminDb) {
+        try {
+          const updateData: Record<string, any> = readerRole === 'programmer'
+            ? { unreadByProgrammer: 0 }
+            : { unreadByEmployee: 0 };
+          await adminDb.collection('developer_chats').doc(threadId).set(updateData, { merge: true });
+        } catch {}
+      }
       return NextResponse.json({ success: true });
     }
 
     if (action === 'toggle_reaction') {
-      const { messageId, emoji, userName } = body;
-      if (!messageId || !emoji) {
-        return NextResponse.json({ success: false, error: 'messageId and emoji required' }, { status: 400 });
-      }
-      const msgRef = adminDb.collection('developer_chats').doc(threadId).collection('messages').doc(messageId);
-      const msgSnap = await msgRef.get();
-      if (msgSnap.exists) {
-        const existingReactions = msgSnap.data()?.reactions || {};
-        const currentCount = existingReactions[emoji] || 0;
-        const newReactions = { ...existingReactions };
-        if (currentCount > 0) {
-          delete newReactions[emoji];
-        } else {
-          newReactions[emoji] = 1;
+      const { messageId, emoji } = body;
+      const curMsgs = store.messages.get(threadId) || [];
+      const updated = curMsgs.map(m => {
+        if (m.id === messageId) {
+          const reactions = { ...(m.reactions || {}) };
+          if (reactions[emoji]) delete reactions[emoji];
+          else reactions[emoji] = 1;
+          return { ...m, reactions };
         }
-        await msgRef.update({ reactions: newReactions });
-      }
+        return m;
+      });
+      store.messages.set(threadId, updated);
+      persistThreadToStorage(threadId, updated).catch(() => {});
       return NextResponse.json({ success: true });
     }
 
@@ -167,49 +314,135 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
+  const store = getMemoryStore();
+
   try {
     const { searchParams } = new URL(req.url);
     const threadId = searchParams.get('threadId');
     const mode = searchParams.get('mode'); // 'threads' or 'messages'
 
-    const adminDb = getAdminDb();
+    let adminDb: any = null;
+    try {
+      adminDb = getAdminDb();
+    } catch {}
 
     if (mode === 'threads') {
-      const snap = await adminDb
-        .collection('developer_chats')
-        .orderBy('updatedAt', 'desc')
-        .get();
+      let threads: any[] = [];
+      let firestoreOk = false;
 
-      const threads = snap.docs.map(d => ({
-        id: d.id,
-        ...d.data(),
-        updatedAt: d.data().updatedAt?.toDate?.() ? d.data().updatedAt.toDate().toISOString() : null,
-        lastMessageAt: d.data().lastMessageAt?.toDate?.() ? d.data().lastMessageAt.toDate().toISOString() : null,
-      }));
+      if (adminDb) {
+        try {
+          const snap = await adminDb
+            .collection('developer_chats')
+            .orderBy('updatedAt', 'desc')
+            .limit(50)
+            .get();
+
+          threads = snap.docs.map((d: any) => ({
+            id: d.id,
+            ...d.data(),
+            updatedAt: d.data().updatedAt?.toDate?.() ? d.data().updatedAt.toDate().toISOString() : null,
+            lastMessageAt: d.data().lastMessageAt?.toDate?.() ? d.data().lastMessageAt.toDate().toISOString() : null,
+          }));
+
+          threads.forEach((t: any) => store.threads.set(t.id, { ...(store.threads.get(t.id) || {}), ...t }));
+          firestoreOk = true;
+          persistAllThreadsToStorage(threads).catch(() => {});
+        } catch (err: any) {
+          console.warn('Firestore threads query failed (trying storage/memory fallback):', err?.message);
+        }
+      }
+
+      if (!firestoreOk || threads.length === 0) {
+        const fromStorage = await loadAllThreadsFromStorage();
+        if (fromStorage && Array.isArray(fromStorage) && fromStorage.length > 0) {
+          fromStorage.forEach((t: any) => store.threads.set(t.id, { ...(store.threads.get(t.id) || {}), ...t }));
+        }
+        threads = Array.from(store.threads.values()).sort((a, b) => {
+          const tA = new Date(a.updatedAt || 0).getTime();
+          const tB = new Date(b.updatedAt || 0).getTime();
+          return tB - tA;
+        });
+      }
 
       return NextResponse.json({ success: true, threads });
     }
 
     if (threadId) {
-      const snap = await adminDb
-        .collection('developer_chats')
-        .doc(threadId)
-        .collection('messages')
-        .orderBy('createdAt', 'asc')
-        .get();
+      let messages: any[] = [];
+      let firestoreOk = false;
 
-      const messages = snap.docs.map(d => ({
-        id: d.id,
-        ...d.data(),
-        createdAt: d.data().createdAt?.toDate?.() ? d.data().createdAt.toDate().toISOString() : null,
-      }));
+      if (adminDb) {
+        try {
+          const snap = await adminDb
+            .collection('developer_chats')
+            .doc(threadId)
+            .collection('messages')
+            .orderBy('createdAt', 'asc')
+            .limit(100)
+            .get();
+
+          messages = snap.docs.map((d: any) => ({
+            id: d.id,
+            ...d.data(),
+            createdAt: d.data().createdAt?.toDate?.() ? d.data().createdAt.toDate().toISOString() : null,
+          }));
+
+          if (messages.length === 0) {
+            const threadDoc = await adminDb.collection('developer_chats').doc(threadId).get();
+            if (threadDoc.exists && Array.isArray(threadDoc.data()?.messages)) {
+              messages = threadDoc.data().messages;
+            }
+          }
+
+          if (messages.length > 0) {
+            firestoreOk = true;
+            const currentMem = store.messages.get(threadId) || [];
+            const map = new Map<string, any>();
+            currentMem.forEach(m => map.set(m.id || m.text, m));
+            messages.forEach((m: any) => map.set(m.id || m.text, m));
+            messages = Array.from(map.values()).sort((a, b) => {
+              const tA = new Date(a.createdAt || 0).getTime();
+              const tB = new Date(b.createdAt || 0).getTime();
+              return tA - tB;
+            });
+            store.messages.set(threadId, messages);
+            persistThreadToStorage(threadId, messages).catch(() => {});
+          }
+        } catch (err: any) {
+          console.warn(`Firestore messages query failed for ${threadId} (trying storage/memory fallback):`, err?.message);
+        }
+      }
+
+      if (!firestoreOk || messages.length === 0) {
+        const fromStorage = await loadThreadFromStorage(threadId);
+        if (fromStorage && Array.isArray(fromStorage.messages) && fromStorage.messages.length > 0) {
+          const curMem = store.messages.get(threadId) || [];
+          const map = new Map<string, any>();
+          fromStorage.messages.forEach((m: any) => map.set(m.id || m.text, m));
+          curMem.forEach(m => map.set(m.id || m.text, m));
+          messages = Array.from(map.values()).sort((a, b) => {
+            const tA = new Date(a.createdAt || 0).getTime();
+            const tB = new Date(b.createdAt || 0).getTime();
+            return tA - tB;
+          });
+          store.messages.set(threadId, messages);
+        } else {
+          messages = store.messages.get(threadId) || [];
+        }
+      }
 
       return NextResponse.json({ success: true, messages });
     }
 
     return NextResponse.json({ success: false, error: 'threadId or mode=threads required' }, { status: 400 });
   } catch (error: any) {
-    console.error('API GET /dev-chat error:', error);
-    return NextResponse.json({ success: false, error: error?.message || 'Internal error' }, { status: 500 });
+    console.error('API GET /dev-chat general error:', error);
+    const { searchParams } = new URL(req.url);
+    const threadId = searchParams.get('threadId');
+    if (threadId) {
+      return NextResponse.json({ success: true, messages: store.messages.get(threadId) || [], fromMemory: true });
+    }
+    return NextResponse.json({ success: true, threads: Array.from(store.threads.values()), fromMemory: true });
   }
 }

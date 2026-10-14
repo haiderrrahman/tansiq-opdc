@@ -517,6 +517,106 @@ export default function DeveloperSupportChat({
     };
   }, [user, isProgrammer]);
 
+  // معرف المحادثة النشطة الحالية (سواء للموظف أو لحيدر رحمن)
+  const currentTargetThreadId = isProgrammer ? selectedEmployeeId : user?.uid;
+
+  // 1. استرجاع الرسائل فوراً من localStorage لتفادي أي اختفاء عند الرفرش نهائياً
+  useEffect(() => {
+    if (!currentTargetThreadId || typeof window === 'undefined') return;
+    try {
+      const cached = localStorage.getItem(`opdc_chat_cache_${currentTargetThreadId}`);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setMessages(prev => mergeAndSortMessages(prev, parsed));
+        }
+      }
+    } catch {}
+  }, [currentTargetThreadId]);
+
+  // 2. حفظ الرسائل في localStorage فور أي إضافة أو تعديل
+  useEffect(() => {
+    if (!currentTargetThreadId || typeof window === 'undefined' || messages.length === 0) return;
+    try {
+      localStorage.setItem(`opdc_chat_cache_${currentTargetThreadId}`, JSON.stringify(messages.slice(-120)));
+    } catch {}
+  }, [messages, currentTargetThreadId]);
+
+  // 3. استرجاع وحفظ قائمة المحادثات عند حيدر رحمن محلياً
+  useEffect(() => {
+    if (!isProgrammer || typeof window === 'undefined') return;
+    try {
+      const cached = localStorage.getItem('opdc_chat_threads_cache');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setAllThreads(prev => (prev.length > 0 ? prev : parsed));
+        }
+      }
+    } catch {}
+  }, [isProgrammer]);
+
+  useEffect(() => {
+    if (!isProgrammer || typeof window === 'undefined' || allThreads.length === 0) return;
+    try {
+      localStorage.setItem('opdc_chat_threads_cache', JSON.stringify(allThreads.slice(0, 50)));
+    } catch {}
+  }, [allThreads, isProgrammer]);
+
+  // 4. استطلاع تلقائي ذكي كل 3 ثوانٍ أثناء فتح نافذة الدردشة (Smart Polling Fallback)
+  // يضمن وصول ردود حيدر رحمن للموظف والعكس حتى في نافذة التصفح الخفي (Incognito) أو عند توقف كوتا فايربيس
+  useEffect(() => {
+    if (!isOpen || !user) return;
+
+    const poll = async () => {
+      const curTid = isProgrammer ? selectedEmployeeIdRef.current : user.uid;
+      if (curTid) {
+        try {
+          const res = await fetch(`/api/dev-chat?threadId=${encodeURIComponent(curTid)}`);
+          if (res.ok) {
+            const data = await res.json();
+            if (data.success && Array.isArray(data.messages) && data.messages.length > 0) {
+              setMessages(prev => {
+                const merged = mergeAndSortMessages(prev, data.messages);
+                if (merged.length > prev.length) {
+                  const lastMsg = merged[merged.length - 1];
+                  if (lastMsg && lastMsg.senderId !== user.uid) {
+                    playWhatsAppTone('received');
+                  }
+                }
+                return merged;
+              });
+            }
+          }
+        } catch {}
+      }
+
+      if (isProgrammer) {
+        try {
+          const resThreads = await fetch('/api/dev-chat?mode=threads');
+          if (resThreads.ok) {
+            const data = await resThreads.json();
+            if (data.success && Array.isArray(data.threads) && data.threads.length > 0) {
+              setAllThreads(prev => {
+                const map = new Map<string, any>();
+                prev.forEach(t => map.set(t.id, t));
+                data.threads.forEach((t: any) => map.set(t.id, { ...(map.get(t.id) || {}), ...t }));
+                return Array.from(map.values()).sort((a, b) => {
+                  const tA = new Date(a.updatedAt || 0).getTime();
+                  const tB = new Date(b.updatedAt || 0).getTime();
+                  return tB - tA;
+                });
+              });
+            }
+          }
+        } catch {}
+      }
+    };
+
+    const intervalId = setInterval(poll, 3000);
+    return () => clearInterval(intervalId);
+  }, [isOpen, user, isProgrammer]);
+
   // دالة تشغيل الإشعار المسرحي الملكي
   const triggerStageNotification = (threadId: string, senderName: string, senderWorkplace: string, text: string) => {
     setStageNotification({
@@ -680,16 +780,24 @@ export default function DeveloperSupportChat({
       return;
     }
 
-    // تفريغ الرسائل السابقة فور تبديل الموظف لعدم تداخل المحادثات
-    setMessages([]);
+    // 1. مزامنة فورية أولية من الكاش المحلي للموظف المحدد أو من قائمة المحادثات
+    let initialMsgs: any[] = [];
+    if (typeof window !== 'undefined') {
+      try {
+        const cached = localStorage.getItem(`opdc_chat_cache_${selectedEmployeeId}`);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) initialMsgs = parsed;
+        }
+      } catch {}
+    }
 
-    // 1. مزامنة فورية أولية من قائمة المحادثات (allThreadsRef) لتفادي أي تأخير
     const curThread = allThreadsRef.current.find(t => t.id === selectedEmployeeId);
-    if (curThread) {
+    if (initialMsgs.length === 0 && curThread) {
       if (Array.isArray(curThread.messages) && curThread.messages.length > 0) {
-        setMessages(curThread.messages);
+        initialMsgs = curThread.messages;
       } else if (curThread.lastMessage) {
-        setMessages([{
+        initialMsgs = [{
           id: `init_${curThread.id}`,
           senderId: curThread.employeeId || curThread.id,
           senderName: curThread.employeeName || 'الموظف',
@@ -697,9 +805,10 @@ export default function DeveloperSupportChat({
           text: curThread.lastMessage,
           createdAt: curThread.lastMessageAt || curThread.updatedAt || new Date(),
           read: true
-        }]);
+        }];
       }
     }
+    setMessages(initialMsgs);
 
     // 2. جلب الرسائل المؤكدة من السيرفر كـ Fallback فوري ومباشر
     fetch(`/api/dev-chat?threadId=${encodeURIComponent(selectedEmployeeId)}`)
@@ -1437,7 +1546,7 @@ export default function DeveloperSupportChat({
 
       {/* زر المحادثة العائم في أسفل الشاشة */}
       {!isOpen && !embedded && (
-        <div className="fixed bottom-6 left-6 z-[80] no-print">
+        <div className="fixed bottom-20 lg:bottom-6 left-4 lg:left-6 z-[80] no-print">
           <button
             onClick={() => {
               setIsOpen(true);
@@ -1475,7 +1584,7 @@ export default function DeveloperSupportChat({
               ? 'w-full h-full min-h-[640px] bg-[#0b141a] rounded-3xl border border-slate-800 shadow-2xl flex flex-col overflow-hidden text-slate-100'
               : `fixed z-[90] transition-all duration-300 no-print text-slate-100 ${
                   isMinimized 
-                    ? 'bottom-5 left-5 w-80 h-14 bg-[#111b21] border border-emerald-500/40 rounded-2xl shadow-2xl overflow-hidden' 
+                    ? 'bottom-20 lg:bottom-5 left-3 sm:left-5 w-[calc(100vw-1.5rem)] sm:w-80 h-14 bg-[#111b21] border border-emerald-500/40 rounded-2xl shadow-2xl overflow-hidden' 
                     : 'inset-0 sm:inset-auto sm:bottom-6 sm:left-6 w-full sm:w-[600px] md:w-[780px] lg:w-[940px] h-full sm:h-[700px] max-h-[100dvh] sm:max-h-[90vh] bg-[#0b141a] sm:rounded-3xl border border-slate-800 sm:shadow-[0_25px_60px_rgba(0,0,0,0.8)] flex flex-col overflow-hidden'
                 }`
           }

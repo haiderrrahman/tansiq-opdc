@@ -939,7 +939,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                                    {canView(divisionConfig.permission.replace('_follow_up', '_factories')) && (
                                        <NavItem theme={theme} href={`${divisionConfig.path}?tab=factories`} icon={<Factory className="w-4 h-4"/>} label="المعامل والدوائر" active={currentTab === 'factories'} />
                                    )}
-                                   {canView(divisionConfig.permission.replace('_follow_up', '_stations')) && (
+                                   {divisionConfig.path !== '/departments/central' && canView(divisionConfig.permission.replace('_follow_up', '_stations')) && (
                                        <NavItem theme={theme} href={`${divisionConfig.path}?tab=stations`} icon={<Zap className="w-4 h-4"/>} label="المحطات والمولدات" active={currentTab === 'stations'} />
                                    )}
                                </div>

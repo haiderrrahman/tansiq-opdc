@@ -19,6 +19,12 @@ const todayMonth = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 };
 
+// دالة مساعدة لحساب اليوم الافتراضي
+const todayDateStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
 // أسماء الأشهر بالعربية للعرض الفخم
 const ARABIC_MONTHS = [
   'كانون الثاني (1)', 'شباط (2)', 'آذار (3)', 'نيسان (4)', 
@@ -31,6 +37,15 @@ const formatArabicMonth = (monthStr: string) => {
   const [year, month] = monthStr.split('-').map(Number);
   const monthName = ARABIC_MONTHS[(month - 1) % 12] || `شهر ${month}`;
   return `${monthName} لسنة ${year}`;
+};
+
+const formatArabicDate = (dateStr: string) => {
+  if (!dateStr || !dateStr.includes('-')) return dateStr;
+  const parts = dateStr.split('-').map(Number);
+  if (parts.length < 3) return dateStr;
+  const [year, month, day] = parts;
+  const monthName = ARABIC_MONTHS[(month - 1) % 12] || `شهر ${month}`;
+  return `${day} ${monthName} لسنة ${year}`;
 };
 
 const normalizeBranchName = (b: any) => String(b || '')
@@ -77,6 +92,40 @@ export default function BranchCategoryReportsDirectory({
   }, [category, dbUser]);
   const [activeReport, setActiveReport] = useState<any>(null);
   const autoLoadedRef = useRef(false);
+
+  const isDailyCategory = category === 'electricity' || (REPORTS.length > 0 && REPORTS.every((r) => r.period === 'daily'));
+
+  // تخزين التاريخ اليومي للمواقف اليومية مع حفظه محلياً
+  const [selectedDate, setSelectedDate] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem('opdc_selected_reports_date');
+        if (saved && /^\d{4}-\d{2}-\d{2}$/.test(saved)) return saved;
+      } catch {}
+    }
+    return todayDateStr();
+  });
+
+  const handleDateChange = (newDate: string) => {
+    setSelectedDate(newDate);
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('opdc_selected_reports_date', newDate);
+      } catch {}
+    }
+  };
+
+  const handlePrevDay = () => {
+    const d = new Date(selectedDate);
+    d.setDate(d.getDate() - 1);
+    handleDateChange(d.toISOString().split('T')[0]);
+  };
+
+  const handleNextDay = () => {
+    const d = new Date(selectedDate);
+    d.setDate(d.getDate() + 1);
+    handleDateChange(d.toISOString().split('T')[0]);
+  };
 
   // تخزين الشهر المختار مع حفظه محلياً ليتزامن مع عارض التقارير
   const [selectedMonth, setSelectedMonth] = useState<string>(() => {
@@ -141,8 +190,13 @@ export default function BranchCategoryReportsDirectory({
               if (!p || p === 'undefined' || p === 'null' || p.includes('[object')) return false;
             }
 
-            const matchesMonth = row.month === selectedMonth || row.periodMonth === selectedMonth;
-            if (!matchesMonth) return false;
+            if (isDailyCategory || report.period === 'daily') {
+              const matchesDate = row.date === selectedDate || row.periodDate === selectedDate || row.dayDate === selectedDate || row.periodKey === selectedDate;
+              if (!matchesDate) return false;
+            } else {
+              const matchesMonth = row.month === selectedMonth || row.periodMonth === selectedMonth;
+              if (!matchesMonth) return false;
+            }
 
             if (isRestrictedBranch && cleanUserBranch) {
               return isMatchingBranch(row.branch, cleanUserBranch);
@@ -170,7 +224,7 @@ export default function BranchCategoryReportsDirectory({
     return () => {
       unsubs.forEach((u) => u());
     };
-  }, [REPORTS, normalizedPrefix, selectedMonth, isRestrictedBranch, cleanUserBranch]);
+  }, [REPORTS, normalizedPrefix, selectedMonth, selectedDate, isDailyCategory, isRestrictedBranch, cleanUserBranch]);
 
   // تغيير الشهر وحفظه
   const handleMonthChange = (newMonth: string) => {
@@ -276,6 +330,7 @@ export default function BranchCategoryReportsDirectory({
         permissionKey={permissionKey} 
         collectionPrefix={collectionPrefix} 
         initialMonth={selectedMonth}
+        initialDate={selectedDate}
       />
     );
   }
@@ -303,38 +358,74 @@ export default function BranchCategoryReportsDirectory({
         <div className="flex items-center gap-2 flex-wrap bg-slate-50 dark:bg-slate-800/90 p-2 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-inner">
           <div className="flex items-center gap-1.5 px-2 text-xs font-black text-slate-600 dark:text-slate-300">
             <Calendar className="w-4 h-4 text-cyan-500" />
-            <span>الفترة المحددة:</span>
+            <span>{isDailyCategory ? 'اليوم المحدد:' : 'الفترة المحددة:'}</span>
           </div>
 
-          <button 
-            onClick={handlePrevMonth} 
-            className="p-1.5 rounded-xl bg-white dark:bg-slate-700 hover:bg-slate-100 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-200 transition-colors shadow-sm"
-            title="الشهر السابق"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
+          {isDailyCategory ? (
+            <>
+              <button 
+                onClick={handlePrevDay} 
+                className="p-1.5 rounded-xl bg-white dark:bg-slate-700 hover:bg-slate-100 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-200 transition-colors shadow-sm"
+                title="اليوم السابق"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
 
-          <input 
-            type="month" 
-            value={selectedMonth} 
-            onChange={(e) => handleMonthChange(e.target.value)} 
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white px-3 py-1.5 rounded-xl text-xs font-black outline-none shadow-sm focus:border-cyan-500 transition-all cursor-pointer"
-          />
+              <input 
+                type="date" 
+                value={selectedDate} 
+                onChange={(e) => handleDateChange(e.target.value)} 
+                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white px-3 py-1.5 rounded-xl text-xs font-black outline-none shadow-sm focus:border-cyan-500 transition-all cursor-pointer"
+              />
 
-          <button 
-            onClick={handleNextMonth} 
-            className="p-1.5 rounded-xl bg-white dark:bg-slate-700 hover:bg-slate-100 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-200 transition-colors shadow-sm"
-            title="الشهر القادم"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
+              <button 
+                onClick={handleNextDay} 
+                className="p-1.5 rounded-xl bg-white dark:bg-slate-700 hover:bg-slate-100 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-200 transition-colors shadow-sm"
+                title="اليوم التالي"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
 
-          <button 
-            onClick={() => handleMonthChange(todayMonth())} 
-            className="px-2.5 py-1.5 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 text-[11px] font-black transition-colors border border-cyan-500/20"
-          >
-            هذا الشهر
-          </button>
+              <button 
+                onClick={() => handleDateChange(todayDateStr())} 
+                className="px-2.5 py-1.5 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 text-[11px] font-black transition-colors border border-cyan-500/20"
+              >
+                اليوم
+              </button>
+            </>
+          ) : (
+            <>
+              <button 
+                onClick={handlePrevMonth} 
+                className="p-1.5 rounded-xl bg-white dark:bg-slate-700 hover:bg-slate-100 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-200 transition-colors shadow-sm"
+                title="الشهر السابق"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+
+              <input 
+                type="month" 
+                value={selectedMonth} 
+                onChange={(e) => handleMonthChange(e.target.value)} 
+                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white px-3 py-1.5 rounded-xl text-xs font-black outline-none shadow-sm focus:border-cyan-500 transition-all cursor-pointer"
+              />
+
+              <button 
+                onClick={handleNextMonth} 
+                className="p-1.5 rounded-xl bg-white dark:bg-slate-700 hover:bg-slate-100 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-200 transition-colors shadow-sm"
+                title="الشهر القادم"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+
+              <button 
+                onClick={() => handleMonthChange(todayMonth())} 
+                className="px-2.5 py-1.5 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 text-[11px] font-black transition-colors border border-cyan-500/20"
+              >
+                هذا الشهر
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -355,7 +446,7 @@ export default function BranchCategoryReportsDirectory({
             <span className="text-xs font-bold text-blue-600 dark:text-blue-400">قيد مسجل</span>
           </div>
           <p className="text-[11px] text-slate-400 mt-1 font-semibold truncate">
-            {formatArabicMonth(selectedMonth)}
+            {isDailyCategory ? formatArabicDate(selectedDate) : formatArabicMonth(selectedMonth)}
           </p>
         </div>
 
@@ -374,7 +465,7 @@ export default function BranchCategoryReportsDirectory({
             <span className="text-xs font-bold text-slate-500">من أصل {totalReportsCount} موقف</span>
           </div>
           <p className="text-[11px] text-emerald-600/80 dark:text-emerald-400/80 mt-1 font-semibold">
-            تحتوي على بيانات لهذا الشهر
+            {isDailyCategory ? 'تحتوي على بيانات لهذا اليوم' : 'تحتوي على بيانات لهذا الشهر'}
           </p>
         </div>
 
@@ -414,7 +505,11 @@ export default function BranchCategoryReportsDirectory({
             </div>
           </div>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-2 font-bold truncate">
-            {completedReportsCount === totalReportsCount ? '🎉 تم إنجاز كافة المواقف بنجاح' : `متبقي ${pendingReportsCount} موقف لإكمال الشهر`}
+            {completedReportsCount === totalReportsCount 
+              ? '🎉 تم إنجاز كافة المواقف بنجاح' 
+              : isDailyCategory 
+                ? `متبقي ${pendingReportsCount} موقف لإكمال اليوم`
+                : `متبقي ${pendingReportsCount} موقف لإكمال الشهر`}
           </p>
         </div>
       </div>
@@ -499,11 +594,13 @@ export default function BranchCategoryReportsDirectory({
                 {/* الجزء العلوي: أيقونة الموقف ونوعه */}
                 <div className="w-full flex items-center justify-between">
                   <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${
-                    report.period === 'weekly' 
-                      ? 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20' 
-                      : 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20'
+                    report.period === 'daily'
+                      ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
+                      : report.period === 'weekly' 
+                        ? 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20' 
+                        : 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20'
                   }`}>
-                    {report.period === 'weekly' ? 'أسبوعي' : 'شهري'}
+                    {report.period === 'daily' ? 'يومي' : report.period === 'weekly' ? 'أسبوعي' : 'شهري'}
                   </span>
 
                   {/* شارة حالة الموقف الصغيرة */}

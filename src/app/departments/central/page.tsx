@@ -15,7 +15,6 @@ import Link from 'next/link';
 import AdminSecurity from '../southern/components/AdminSecurity';
 import ProductsMovement from '../southern/components/ProductsMovement';
 import FactoriesDepts from '../southern/components/FactoriesDepts';
-import StationsGenerators from '../southern/components/StationsGenerators';
 import BranchCategoryReportsDirectory from '../southern/components/BranchCategoryReportsDirectory';
 
 const DEPARTMENTS = ['بغداد'];
@@ -200,8 +199,8 @@ function CentralContent() {
                       <HomeCard href="/departments/central?tab=staff_activity_log" theme={theme} badge="سجل النشاط" count="سجل الحركات اليومية" title="سجل حركات موظفي الشعبة" desc="متابعة العمليات والحركات اليومية لكادر الشعبة" icon={<Activity className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} />
                     </>
                   )}
-                  {(canViewTab('central_admin') || canViewTab('central_products') || canViewTab('central_factories') || canViewTab('central_stations')) && (
-                      <HomeCard href="/departments/central?tab=positions" theme={theme} badge="24 موقف رسمي" badgeColor="bg-teal-500/20 text-teal-700 dark:text-teal-300 border-teal-500/40" count="عداد: 4 أقسام مواقف رئيسية" title="المواقف" desc="الإدارة والأمن، حركة المنتجات، المعامل، المحطات" icon={<FileSpreadsheet className="w-8 h-8 sm:w-12 sm:h-12 text-teal-400"/>} />
+                  {(canViewTab('central_admin') || canViewTab('central_products') || canViewTab('central_factories')) && (
+                      <HomeCard href="/departments/central?tab=positions" theme={theme} badge="24 موقف رسمي" badgeColor="bg-teal-500/20 text-teal-700 dark:text-teal-300 border-teal-500/40" count="عداد: 3 أقسام مواقف رئيسية" title="المواقف" desc="الإدارة والأمن، حركة المنتجات، المعامل والدوائر" icon={<FileSpreadsheet className="w-8 h-8 sm:w-12 sm:h-12 text-teal-400"/>} />
                   )}
                   {(canViewTab('central_incoming_mail') || canViewTab('central_outgoing_mail') || canViewTab('central_archive') || canViewTab('u_central_archive') || canViewTab('central_admin')) && (
                       <HomeCard href="/departments/central?tab=admin_archive" theme={theme} badge="الأرشيف المركزي" count="الوارد، الصادر والمراسلات" title="الإدارة والأرشفة" desc="البريد الوارد، البريد الصادر، الأرشفة والمراسلات" icon={<FolderArchive className="w-8 h-8 sm:w-12 sm:h-12 text-indigo-400"/>} />
@@ -241,7 +240,7 @@ function CentralContent() {
             </div>
         )}
         
-        {activeTab === 'positions' && (canViewTab('central_positions') || canViewTab('central_admin') || canViewTab('central_products') || canViewTab('central_factories') || canViewTab('central_stations')) && (
+        {activeTab === 'positions' && (canViewTab('central_positions') || canViewTab('central_admin') || canViewTab('central_products') || canViewTab('central_factories')) && (
           <BranchPositionsTab
             departmentName="شعبة المتابعة المركزية"
             theme={theme}
@@ -257,7 +256,6 @@ function CentralContent() {
         {activeTab === 'admin' && canViewTab('central_admin') && <Panel theme={theme}><AdminSecurity dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="central_admin" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
         {activeTab === 'products' && canViewTab('central_products') && <Panel theme={theme}><ProductsMovement dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="central_products" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
         {activeTab === 'factories' && canViewTab('central_factories') && <Panel theme={theme}><FactoriesDepts dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="central_factories" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
-        {activeTab === 'stations' && canViewTab('central_stations') && <Panel theme={theme}><StationsGenerators dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="central_stations" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
 
         {!unauthorizedTab && activeTab === 'stationery' && canViewTab('central_stationery') && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">

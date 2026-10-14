@@ -232,9 +232,9 @@ export default function BranchPositionsTab({
         </div>
       </div>
 
-      {/* 3. شبكة بطاقات تصنيفات المواقف الأربعة مع العداد البارز لكل تصنيف */}
+      {/* 3. شبكة بطاقات تصنيفات المواقف مع العداد البارز لكل تصنيف */}
       <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 justify-center items-stretch pt-2">
-        {categories.map((cat) => {
+        {categories.filter((cat) => cat.reportsCount > 0).map((cat) => {
           if (!canViewTab(cat.permKey)) return null;
 
           return (
