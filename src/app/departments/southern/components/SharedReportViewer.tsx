@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { db, storage } from '@/lib/firebase';
 import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc, writeBatch, getDocs, where, setDoc } from 'firebase/firestore';
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { AlertCircle, ArrowRight, CheckCircle2, Download, FileDown, FileText, Plus, Printer, Save, Trash2, Upload, X, Paperclip, Eye, FileSpreadsheet, Loader2, Sparkles, Building, BarChart3, Clock } from 'lucide-react';
+import { AlertCircle, ArrowRight, CheckCircle2, Download, FileDown, FileText, Plus, Printer, Save, Trash2, Upload, X, Paperclip, Eye, FileSpreadsheet, Loader2, Sparkles, Building, BarChart3, Clock, TrendingUp, TrendingDown, ChevronDown, ChevronUp, PieChart, Activity, Fuel, Droplets, Gauge } from 'lucide-react';
 import { DIVISION_LABELS, type BranchReportConfig, type ReportField } from '@/lib/branchReports';
 import { cellToFieldValue, exportReportXlsx, readReportWorkbook, sanitizeXlsxFileName, parseExcelFileForFields } from '@/lib/xlsxReports';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
@@ -480,24 +480,245 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     });
   }, [rows, fields, report.totalFields, report.key]);
 
+  const [showExecutiveDashboard, setShowExecutiveDashboard] = useState(true);
+
+  const executiveStats = useMemo(() => {
+    if (rows.length === 0) return null;
+
+    const validRows = report.key === 'weekly_quantities'
+      ? rows.filter(r => !String(r.product || '').includes('مجموع'))
+      : rows;
+
+    const currentTotal = validRows.reduce((sum, r) => sum + (Number(r.weeklyQty) || Number(r.totalEquippedQty) || Number(r.totalQty) || Number(r.commercialQty) || 0), 0);
+    const previousTotal = validRows.reduce((sum, r) => sum + (Number(r.previousWeekQty) || 0), 0);
+    const growthPercent = previousTotal > 0 ? ((currentTotal - previousTotal) / previousTotal) * 100 : 0;
+    const dailyAvgTotal = validRows.reduce((sum, r) => sum + (Number(r.dailyAverage) || 0), 0);
+    const govTotal = validRows.reduce((sum, r) => sum + (Number(r.govWeeklyQty) || 0), 0);
+    const privateTotal = validRows.reduce((sum, r) => sum + (Number(r.privateWeeklyQty) || 0), 0);
+    const govShare = currentTotal > 0 ? (govTotal / currentTotal) * 100 : 0;
+    const privateShare = currentTotal > 0 ? (privateTotal / currentTotal) * 100 : 0;
+
+    // Outlets & stations
+    const uniqueBranchRowsMap = new Map<string, any>();
+    validRows.forEach(r => {
+      const b = String(r.branch || '').trim();
+      if (!uniqueBranchRowsMap.has(b)) uniqueBranchRowsMap.set(b, r);
+    });
+    const uniqueBranchRows = Array.from(uniqueBranchRowsMap.values());
+    const totalGovStations = uniqueBranchRows.reduce((sum, r) => sum + (Number(r.govStations) || 0), 0);
+    const totalPrivateStations = uniqueBranchRows.reduce((sum, r) => sum + (Number(r.privateStations) || 0), 0);
+    const totalGasOutlets = uniqueBranchRows.reduce((sum, r) => sum + (Number(r.gasOutlets) || 0), 0);
+    const totalGasOilOutlets = uniqueBranchRows.reduce((sum, r) => sum + (Number(r.gasOilOutlets) || 0), 0);
+    const totalWhiteOilOutlets = uniqueBranchRows.reduce((sum, r) => sum + (Number(r.whiteOilOutlets) || 0), 0);
+
+    // Products breakdown for weekly_quantities or products-based reports
+    const productsList = [
+      { name: 'بنزين سوبر', color: 'from-amber-500 to-yellow-600', textColor: 'text-amber-500 dark:text-amber-400' },
+      { name: 'بنزين محسن', color: 'from-blue-500 to-indigo-600', textColor: 'text-blue-500 dark:text-blue-400' },
+      { name: 'بنزين عادي', color: 'from-emerald-500 to-teal-600', textColor: 'text-emerald-500 dark:text-emerald-400' },
+      { name: 'زيت الغاز', color: 'from-purple-500 to-violet-600', textColor: 'text-purple-500 dark:text-purple-400' },
+      { name: 'نفط أبيض', color: 'from-cyan-500 to-sky-600', textColor: 'text-cyan-500 dark:text-cyan-400' },
+      { name: ' (LPG) غاز سائل ', color: 'from-rose-500 to-red-600', textColor: 'text-rose-500 dark:text-rose-400' }
+    ];
+
+    const productStats = productsList.map(item => {
+      const prod = item.name;
+      const prodRows = validRows.filter(r => {
+        const p = String(r.product || '').trim();
+        return p === prod || (prod.includes('سوبر') && p.includes('سوبر')) || (prod.includes('محسن') && p.includes('محسن')) || (prod.includes('عادي') && p.includes('عادي')) || (prod.includes('زيت') && p.includes('زيت')) || (prod.includes('نفط') && p.includes('نفط')) || (prod.includes('غاز') && (p.includes('غاز') || p.includes('LPG')));
+      });
+      const current = prodRows.reduce((sum, r) => sum + (Number(r.weeklyQty) || 0), 0);
+      const prev = prodRows.reduce((sum, r) => sum + (Number(r.previousWeekQty) || 0), 0);
+      const growth = prev > 0 ? ((current - prev) / prev) * 100 : (current > 0 ? 100 : 0);
+      const share = currentTotal > 0 ? (current / currentTotal) * 100 : 0;
+      const dailyAvg = prodRows.reduce((sum, r) => sum + (Number(r.dailyAverage) || 0), 0);
+      return { ...item, current, prev, growth, share, dailyAvg };
+    }).filter(p => p.current > 0 || p.prev > 0);
+
+    // Branch breakdown
+    const branchStats = Array.from(uniqueBranchRowsMap.keys()).map(branchName => {
+      const bRows = validRows.filter(r => String(r.branch || '').trim() === branchName);
+      const total = bRows.reduce((sum, r) => sum + (Number(r.weeklyQty) || Number(r.totalEquippedQty) || Number(r.totalQty) || Number(r.commercialQty) || 0), 0);
+      const share = currentTotal > 0 ? (total / currentTotal) * 100 : 0;
+      return { branch: branchName, total, share };
+    }).sort((a, b) => b.total - a.total);
+
+    return {
+      currentTotal,
+      previousTotal,
+      growthPercent,
+      dailyAvgTotal,
+      govTotal,
+      privateTotal,
+      govShare,
+      privateShare,
+      totalGovStations,
+      totalPrivateStations,
+      totalGasOutlets,
+      totalGasOilOutlets,
+      totalWhiteOilOutlets,
+      productStats,
+      branchStats
+    };
+  }, [rows, report.key]);
+
   const exportXls = async (onlyTemplate = false) => {
     try {
       let exportRows: any[] = [];
-      const branchList = (isRestrictedBranch && cleanUserBranch)
+      const branchList: string[] = (isRestrictedBranch && cleanUserBranch)
         ? [cleanUserBranch]
         : ((DEPARTMENTS && DEPARTMENTS.length > 0) ? DEPARTMENTS : ['الفرع']);
 
       if (onlyTemplate) {
         if (report.key === 'weekly_quantities') {
-          const prods = ['سوبر', 'محسن', 'عادي', 'نفط أبيض', 'زيت الغاز', 'الغاز السائل'];
+          const prods = ['بنزين سوبر', 'بنزين محسن', 'بنزين عادي', 'زيت الغاز', 'نفط أبيض', ' (LPG) غاز سائل '];
           exportRows = branchList.flatMap((dept: string) =>
             prods.map(prod => ({ branch: dept, product: prod }))
+          );
+        } else if (report.key === 'government_transport_monthly') {
+          const cats = [
+            { tankerType: 'تريلة / منتوج', capacityCategory: '36000 لتر' },
+            { tankerType: 'تك / منتوج', capacityCategory: '12500 لتر' },
+            { tankerType: ' (LPG) غاز فل  ', capacityCategory: '10 ــــ 20 طن' },
+          ];
+          exportRows = branchList.flatMap((dept: string) =>
+            cats.map(c => ({ branch: dept, ...c }))
           );
         } else {
           exportRows = branchList.map((dept: string) => ({ branch: dept }));
         }
       } else {
-        exportRows = rows;
+        if (report.key === 'weekly_quantities') {
+          const prodsOrder = ['بنزين سوبر', 'بنزين محسن', 'بنزين عادي', 'مجموع البنزين', 'زيت الغاز', 'نفط أبيض', ' (LPG) غاز سائل '];
+          const groupedByBranch = new Map<string, any[]>();
+          
+          rows.filter(r => !String(r.product || '').includes('مجموع')).forEach(r => {
+            const b = String(r.branch || '').trim();
+            if (!groupedByBranch.has(b)) groupedByBranch.set(b, []);
+            groupedByBranch.get(b)!.push(r);
+          });
+
+          exportRows = [];
+          const grandSums: Record<string, number> = {
+            gasOutlets: 0, gasOilOutlets: 0, whiteOilOutlets: 0, govStations: 0, privateStations: 0,
+            weeklyQty: 0, previousWeekQty: 0, dailyAverage: 0, govWeeklyQty: 0, privateWeeklyQty: 0
+          };
+
+          const allBranches = Array.from(new Set([...branchList, ...Array.from(groupedByBranch.keys())]));
+
+          allBranches.forEach((b: string) => {
+            const branchRows = groupedByBranch.get(b) || [];
+            const firstWithOutlets = branchRows.find(r => r.gasOutlets || r.govStations) || branchRows[0] || {};
+            const branchOutlets = {
+              gasOutlets: firstWithOutlets.gasOutlets || 0,
+              gasOilOutlets: firstWithOutlets.gasOilOutlets || 0,
+              whiteOilOutlets: firstWithOutlets.whiteOilOutlets || 0,
+              govStations: firstWithOutlets.govStations || 0,
+              privateStations: firstWithOutlets.privateStations || 0,
+              notes: firstWithOutlets.notes || ''
+            };
+
+            grandSums.gasOutlets += Number(branchOutlets.gasOutlets) || 0;
+            grandSums.gasOilOutlets += Number(branchOutlets.gasOilOutlets) || 0;
+            grandSums.whiteOilOutlets += Number(branchOutlets.whiteOilOutlets) || 0;
+            grandSums.govStations += Number(branchOutlets.govStations) || 0;
+            grandSums.privateStations += Number(branchOutlets.privateStations) || 0;
+
+            const benzeneRows: any[] = [];
+            prodsOrder.forEach(prod => {
+              if (prod === 'مجموع البنزين') {
+                if (benzeneRows.length > 0) {
+                  const bWeekly = benzeneRows.reduce((s, r) => s + (Number(r.weeklyQty) || 0), 0);
+                  const bPrev = benzeneRows.reduce((s, r) => s + (Number(r.previousWeekQty) || 0), 0);
+                  const bDaily = benzeneRows.reduce((s, r) => s + (Number(r.dailyAverage) || 0), 0);
+                  const bGov = benzeneRows.reduce((s, r) => s + (Number(r.govWeeklyQty) || 0), 0);
+                  const bPriv = benzeneRows.reduce((s, r) => s + (Number(r.privateWeeklyQty) || 0), 0);
+                  exportRows.push({
+                    branch: b,
+                    ...branchOutlets,
+                    product: 'مجموع البنزين',
+                    weeklyQty: bWeekly,
+                    previousWeekQty: bPrev,
+                    dailyAverage: bDaily,
+                    govWeeklyQty: bGov,
+                    privateWeeklyQty: bPriv,
+                    supplySource: 'ـــــــــــــــــــ',
+                    notes: branchOutlets.notes || ''
+                  });
+                }
+                return;
+              }
+
+              const row = branchRows.find(r => {
+                const p = String(r.product || '').trim();
+                return p === prod || (prod.includes('سوبر') && p.includes('سوبر')) || (prod.includes('محسن') && p.includes('محسن')) || (prod.includes('عادي') && p.includes('عادي')) || (prod.includes('زيت') && p.includes('زيت')) || (prod.includes('نفط') && p.includes('نفط')) || (prod.includes('غاز') && (p.includes('غاز') || p.includes('LPG')));
+              }) || {};
+
+              const rowObj = {
+                branch: b,
+                ...branchOutlets,
+                product: prod,
+                weeklyQty: Number(row.weeklyQty) || 0,
+                previousWeekQty: Number(row.previousWeekQty) || 0,
+                dailyAverage: Number(row.dailyAverage) || 0,
+                govWeeklyQty: Number(row.govWeeklyQty) || 0,
+                privateWeeklyQty: Number(row.privateWeeklyQty) || 0,
+                supplySource: row.supplySource || 'ـــــــــــــــــــ',
+                notes: row.notes || branchOutlets.notes || ''
+              };
+
+              if (['بنزين سوبر', 'بنزين محسن', 'بنزين عادي'].includes(prod)) {
+                benzeneRows.push(rowObj);
+              }
+
+              grandSums.weeklyQty += rowObj.weeklyQty;
+              grandSums.previousWeekQty += rowObj.previousWeekQty;
+              grandSums.dailyAverage += rowObj.dailyAverage;
+              grandSums.govWeeklyQty += rowObj.govWeeklyQty;
+              grandSums.privateWeeklyQty += rowObj.privateWeeklyQty;
+
+              exportRows.push(rowObj);
+            });
+          });
+
+          // Add grand total row
+          exportRows.push({
+            branch: 'المجموع',
+            gasOutlets: grandSums.gasOutlets,
+            gasOilOutlets: grandSums.gasOilOutlets,
+            whiteOilOutlets: grandSums.whiteOilOutlets,
+            govStations: grandSums.govStations,
+            privateStations: grandSums.privateStations,
+            product: '',
+            weeklyQty: grandSums.weeklyQty,
+            previousWeekQty: grandSums.previousWeekQty,
+            dailyAverage: grandSums.dailyAverage,
+            govWeeklyQty: grandSums.govWeeklyQty,
+            privateWeeklyQty: grandSums.privateWeeklyQty,
+            supplySource: '',
+            notes: ''
+          });
+        } else if (report.key === 'government_transport_monthly') {
+          const cats = [
+            { tankerType: 'تريلة / منتوج', capacityCategory: '36000 لتر' },
+            { tankerType: 'تك / منتوج', capacityCategory: '12500 لتر' },
+            { tankerType: ' (LPG) غاز فل  ', capacityCategory: '10 ــــ 20 طن' },
+          ];
+          exportRows = [];
+          branchList.forEach((dept: string) => {
+            const bRows = rows.filter(r => isMatchingBranch(r.branch, dept));
+            cats.forEach(c => {
+              const match = bRows.find(r => String(r.tankerType).includes(c.tankerType.slice(0, 3))) || {};
+              exportRows.push({
+                branch: dept,
+                ...c,
+                ...match
+              });
+            });
+          });
+        } else {
+          exportRows = rows;
+        }
       }
 
       const divName = divisionLabel;
@@ -531,18 +752,39 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       const normalizeHeader = (s: any) => String(s || '').replace(/\s+/g, ' ').trim();
       const header: string[] = Array.isArray(parsed.header) ? parsed.header.map(normalizeHeader) : [];
 
-      // 1. تحديد الشهر المستهدف: الاعتماد على الشهر المختار افتراضياً
-      // ولا يتم تغيير الشهر إلا إذا كان اسم الملف نفسه يحتوي صراحة على تاريخ (YYYY-MM)
+      // 1. تحديد الشهر المستهدف والأسبوع المستهدف بذكاء فائق
       let targetMonth = selectedMonth;
-      const fileNameMatch = file.name.match(/(20\d\d)[-_](\d{1,2})/);
-      if (fileNameMatch) {
-        const y = fileNameMatch[1];
-        const m = String(fileNameMatch[2]).padStart(2, '0');
-        targetMonth = `${y}-${m}`;
+      let targetWeek = selectedWeek;
+
+      const lowerName = file.name;
+      const yMatch = lowerName.match(/20\d\d/);
+      const year = yMatch ? yMatch[0] : new Date().getFullYear();
+
+      const numMonthMatch = lowerName.match(/(20\d\d)[-_](\d{1,2})/);
+      if (numMonthMatch) {
+        targetMonth = `${numMonthMatch[1]}-${String(numMonthMatch[2]).padStart(2, '0')}`;
+      } else if (lowerName.includes('كانون الثاني')) targetMonth = `${year}-01`;
+      else if (lowerName.includes('شباط')) targetMonth = `${year}-02`;
+      else if (lowerName.includes('آذار') || lowerName.includes('اذار')) targetMonth = `${year}-03`;
+      else if (lowerName.includes('نيسان')) targetMonth = `${year}-04`;
+      else if (lowerName.includes('أيار') || lowerName.includes('ايار')) targetMonth = `${year}-05`;
+      else if (lowerName.includes('حزيران')) targetMonth = `${year}-06`;
+      else if (lowerName.includes('تموز')) targetMonth = `${year}-07`;
+      else if (lowerName.includes('آب') || lowerName.includes('اب')) targetMonth = `${year}-08`;
+      else if (lowerName.includes('أيلول') || lowerName.includes('ايلول')) targetMonth = `${year}-09`;
+      else if (lowerName.includes('تشرين الاول') || lowerName.includes('تشرين الأول')) targetMonth = `${year}-10`;
+      else if (lowerName.includes('تشرين الثاني')) targetMonth = `${year}-11`;
+      else if (lowerName.includes('كانون الاول') || lowerName.includes('كانون الأول')) targetMonth = `${year}-12`;
+
+      if (isWeekly) {
+        if (lowerName.includes('الاول') || lowerName.includes('الأول') || lowerName.includes('W1') || lowerName.includes('week1') || lowerName.includes('الاسبوع 1') || lowerName.includes('الأسبوع 1')) targetWeek = 1;
+        else if (lowerName.includes('الثاني') || lowerName.includes('W2') || lowerName.includes('week2') || lowerName.includes('الاسبوع 2') || lowerName.includes('الأسبوع 2')) targetWeek = 2;
+        else if (lowerName.includes('الثالث') || lowerName.includes('W3') || lowerName.includes('week3') || lowerName.includes('الاسبوع 3') || lowerName.includes('الأسبوع 3')) targetWeek = 3;
+        else if (lowerName.includes('الرابع') || lowerName.includes('W4') || lowerName.includes('week4') || lowerName.includes('الاسبوع 4') || lowerName.includes('الأسبوع 4')) targetWeek = 4;
       }
 
       const allPayloads: any[] = [];
-      const isWeekly = report.key === 'weekly_quantities';
+      const isWeeklyQuantities = report.key === 'weekly_quantities';
 
       // فحص ما إذا كان الملف يمثل نموذج اللجان التفصيلي (من شعبة أو فروع)
       const isCommitteesDetailed = report.key === 'committees_monthly' && 
@@ -649,8 +891,10 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           allPayloads.push(payload);
         }
       } else {
-        // الوضع المعياري مع دعم تكرار الفرع (Forward-Fill)
+        // الوضع المعياري مع دعم تكرار الفرع وحقول المنافذ (Forward-Fill)
         let lastBranch = '';
+        let lastBranchFields: Record<string, any> = {};
+
         for (const recordRow of parsed.rows || []) {
           const payload: any = {
             timestamp: serverTimestamp(),
@@ -659,8 +903,8 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
             month: targetMonth
           };
           if (isWeekly) {
-            payload.weekNumber = Number(selectedWeek);
-            payload.weekId = makeWeekId(targetMonth, selectedWeek);
+            payload.weekNumber = Number(targetWeek);
+            payload.weekId = makeWeekId(targetMonth, targetWeek);
             payload.weekStartDay = weekRange.start;
             payload.weekEndDay = weekRange.end;
             payload.weekLabel = weekRange.label;
@@ -678,11 +922,26 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
             payload[field.name] = cellToFieldValue(raw, field.type);
           });
 
-          // Forward-fill branch إذا كانت الخلايا مدمجة
-          if (payload.branch) {
-            lastBranch = String(payload.branch).trim();
+          // Branch & Outlets forward-fill
+          const rawB = String(payload.branch || '').trim();
+          if (rawB && !rawB.includes('المجموع') && rawB !== 'الفرع' && !rawB.includes('الفروع')) {
+            lastBranch = rawB;
+            lastBranchFields = {
+              gasOutlets: payload.gasOutlets,
+              gasOilOutlets: payload.gasOilOutlets,
+              whiteOilOutlets: payload.whiteOilOutlets,
+              govStations: payload.govStations,
+              privateStations: payload.privateStations,
+              notes: payload.notes
+            };
           } else if (lastBranch) {
             payload.branch = lastBranch;
+            if (!payload.gasOutlets && lastBranchFields.gasOutlets) payload.gasOutlets = lastBranchFields.gasOutlets;
+            if (!payload.gasOilOutlets && lastBranchFields.gasOilOutlets) payload.gasOilOutlets = lastBranchFields.gasOilOutlets;
+            if (!payload.whiteOilOutlets && lastBranchFields.whiteOilOutlets) payload.whiteOilOutlets = lastBranchFields.whiteOilOutlets;
+            if (!payload.govStations && lastBranchFields.govStations) payload.govStations = lastBranchFields.govStations;
+            if (!payload.privateStations && lastBranchFields.privateStations) payload.privateStations = lastBranchFields.privateStations;
+            if (!payload.notes && lastBranchFields.notes) payload.notes = lastBranchFields.notes;
           }
 
           if (isRestrictedBranch && cleanUserBranch) {
@@ -691,6 +950,32 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
               continue; // تخطي أسطر الفروع الأخرى
             }
             payload.branch = cleanUserBranch;
+          }
+
+          // Product normalization
+          if (isWeekly && payload.product) {
+            const rawP = String(payload.product).trim();
+            if (rawP.includes('سوبر')) payload.product = 'بنزين سوبر';
+            else if (rawP.includes('محسن')) payload.product = 'بنزين محسن';
+            else if (rawP.includes('عادي')) payload.product = 'بنزين عادي';
+            else if (rawP.includes('زيت الغاز')) payload.product = 'زيت الغاز';
+            else if (rawP.includes('نفط')) payload.product = 'نفط أبيض';
+            else if (rawP.includes('غاز') || rawP.includes('LPG')) payload.product = ' (LPG) غاز سائل ';
+          }
+
+          // Tanker type normalization
+          if (report.key === 'government_transport_monthly' && payload.tankerType) {
+            const rawT = String(payload.tankerType).trim();
+            if (rawT.includes('تريل')) payload.tankerType = 'تريلة / منتوج';
+            else if (rawT.includes('تك')) payload.tankerType = 'تك / منتوج';
+            else if (rawT.includes('غاز') || rawT.includes('LPG') || rawT.includes('فل')) payload.tankerType = ' (LPG) غاز فل  ';
+          }
+
+          // Bakeries totalQty calculation
+          if (report.key === 'bakeries_white_oil_monthly') {
+            if (!payload.totalQty) {
+              payload.totalQty = (Number(payload.commercialQty) || 0) + (Number(payload.officialQty) || 0);
+            }
           }
 
           const p = String(payload.product || '').trim();
@@ -714,7 +999,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       const q = query(
         collection(db, collectionName),
         isWeekly 
-          ? where('weekId', '==', makeWeekId(targetMonth, selectedWeek))
+          ? where('weekId', '==', makeWeekId(targetMonth, targetWeek))
           : where('periodMonth', '==', targetMonth)
       );
       const snap = await getDocs(q);
@@ -747,6 +1032,10 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
          });
          await batch.commit();
       }
+
+      // Automatically update the view to match the imported period
+      if (targetMonth !== selectedMonth) setSelectedMonth(targetMonth);
+      if (isWeekly && targetWeek !== selectedWeek) setSelectedWeek(targetWeek);
 
       // حفظ ملف الإكسل المرفوع كمرفق رسمي معتمد لهذا الشهر تلقائياً حتى لا يضيع أبداً
       try {
@@ -1083,6 +1372,261 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           </p>
         </div>
       </div>
+
+      {/* لوحة المؤشرات والنمو بالمنتجات (Executive Dashboard) */}
+      {executiveStats && (
+        <div className="rounded-[2.5rem] bg-gradient-to-br from-slate-900/95 via-slate-900/85 to-slate-950/95 border border-cyan-500/30 p-6 shadow-2xl backdrop-blur-xl relative overflow-hidden no-print">
+          {/* خلفية جمالية متوهجة */}
+          <div className="absolute top-0 right-0 w-96 h-96 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20" />
+          <div className="absolute bottom-0 left-0 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none -ml-20 -mb-20" />
+
+          {/* ترويسة اللوحة */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-700/60 relative z-10">
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-cyan-600 to-blue-500 flex items-center justify-center text-white shadow-lg shadow-cyan-500/25">
+                <Activity className="w-6 h-6 animate-pulse" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-xl sm:text-2xl font-black text-white tracking-wide">
+                    لوحة المؤشرات والنمو بالمنتجات
+                  </h3>
+                  <span className="text-[10px] font-black uppercase px-2.5 py-1 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 tracking-wider">
+                    Executive Dashboard
+                  </span>
+                </div>
+                <p className="text-xs text-slate-400 font-medium mt-0.5">
+                  تحليل الأداء، الحصص السوقية، ومعدلات النمو بالفروع والمنتجات النفطية
+                </p>
+              </div>
+            </div>
+
+            <button
+              onClick={() => setShowExecutiveDashboard(prev => !prev)}
+              className="self-start sm:self-auto flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 text-slate-200 text-xs font-bold transition-all border border-slate-700 hover:border-cyan-500/50"
+            >
+              {showExecutiveDashboard ? (
+                <>
+                  <span>طي لوحة المؤشرات</span>
+                  <ChevronUp className="w-4 h-4 text-cyan-400" />
+                </>
+              ) : (
+                <>
+                  <span>عرض تفاصيل المؤشرات والنمو</span>
+                  <ChevronDown className="w-4 h-4 text-cyan-400" />
+                </>
+              )}
+            </button>
+          </div>
+
+          {showExecutiveDashboard && (
+            <div className="mt-6 space-y-6 relative z-10">
+              {/* البطاقات الإحصائية الرئيسية */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {/* 1. إجمالي الكمية المجهزة ونسبة النمو */}
+                <div className="p-4 rounded-2xl bg-slate-800/60 border border-slate-700/80 hover:border-cyan-500/40 transition-all shadow-md">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-400">إجمالي الكميات المجهزة</span>
+                    <div className={`flex items-center gap-1 text-[11px] font-black px-2 py-0.5 rounded-lg border ${
+                      executiveStats.growthPercent >= 0
+                        ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                        : 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                    }`}>
+                      {executiveStats.growthPercent >= 0 ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingDown className="w-3.5 h-3.5" />}
+                      <span>{executiveStats.growthPercent > 0 ? '+' : ''}{executiveStats.growthPercent.toFixed(1)}%</span>
+                    </div>
+                  </div>
+                  <div className="mt-3">
+                    <span className="text-2xl sm:text-3xl font-black text-cyan-300 font-mono">
+                      {executiveStats.currentTotal.toLocaleString()}
+                    </span>
+                    <span className="text-xs font-bold text-slate-400 mr-1.5">لتر / وحدة</span>
+                  </div>
+                  <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-700/50 pt-2 font-medium">
+                    <span>الفترة السابقة:</span>
+                    <span className="font-mono text-slate-300 font-bold">{executiveStats.previousTotal > 0 ? executiveStats.previousTotal.toLocaleString() : 'غير مسجلة'}</span>
+                  </div>
+                </div>
+
+                {/* 2. المعدل اليومي */}
+                <div className="p-4 rounded-2xl bg-slate-800/60 border border-slate-700/80 hover:border-cyan-500/40 transition-all shadow-md">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-400">المعدل اليومي للتجهيز</span>
+                    <Gauge className="w-4 h-4 text-blue-400" />
+                  </div>
+                  <div className="mt-3">
+                    <span className="text-2xl sm:text-3xl font-black text-blue-400 font-mono">
+                      {executiveStats.dailyAvgTotal > 0 ? executiveStats.dailyAvgTotal.toLocaleString() : Math.round(executiveStats.currentTotal / (isWeekly ? 7 : 30)).toLocaleString()}
+                    </span>
+                    <span className="text-xs font-bold text-slate-400 mr-1.5">لتر / يوم</span>
+                  </div>
+                  <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-700/50 pt-2 font-medium">
+                    <span>متوسط التدفق اليومي:</span>
+                    <span className="text-blue-300 font-bold">{isWeekly ? 'على مدار 7 أيام' : 'شهري تراكمي'}</span>
+                  </div>
+                </div>
+
+                {/* 3. توزيع التجهيز حكومي vs أهلي */}
+                <div className="p-4 rounded-2xl bg-slate-800/60 border border-slate-700/80 hover:border-cyan-500/40 transition-all shadow-md">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-400">حصة التجهيز (حكومي / مشيد)</span>
+                    <PieChart className="w-4 h-4 text-purple-400" />
+                  </div>
+                  <div className="mt-2.5 space-y-1.5">
+                    <div className="flex justify-between text-xs font-bold">
+                      <span className="text-emerald-400">حكومي: {executiveStats.govShare.toFixed(1)}%</span>
+                      <span className="text-amber-400">مشيد: {executiveStats.privateShare.toFixed(1)}%</span>
+                    </div>
+                    {/* شريط النسبة المئوية */}
+                    <div className="w-full h-3 rounded-full bg-slate-700/80 overflow-hidden flex">
+                      <div
+                        style={{ width: `${Math.max(executiveStats.govShare, 5)}%` }}
+                        className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-500"
+                        title={`حكومي: ${executiveStats.govTotal.toLocaleString()}`}
+                      />
+                      <div
+                        style={{ width: `${Math.max(executiveStats.privateShare, 5)}%` }}
+                        className="h-full bg-gradient-to-r from-amber-500 to-orange-400 transition-all duration-500"
+                        title={`مشيد: ${executiveStats.privateTotal.toLocaleString()}`}
+                      />
+                    </div>
+                  </div>
+                  <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-700/50 pt-2 font-medium">
+                    <span>حكومي: <strong className="text-slate-200">{executiveStats.govTotal.toLocaleString()}</strong></span>
+                    <span>مشيد: <strong className="text-slate-200">{executiveStats.privateTotal.toLocaleString()}</strong></span>
+                  </div>
+                </div>
+
+                {/* 4. البنية التحتية والمنافذ */}
+                <div className="p-4 rounded-2xl bg-slate-800/60 border border-slate-700/80 hover:border-cyan-500/40 transition-all shadow-md">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-400">المحطات والمنافذ التوزيعية</span>
+                    <Fuel className="w-4 h-4 text-amber-400" />
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-2 text-center">
+                    <div className="p-2 rounded-xl bg-slate-900/60 border border-slate-700/50">
+                      <span className="text-[10px] text-slate-400 block font-semibold">محطات حكومية</span>
+                      <span className="text-lg font-black text-emerald-400 font-mono">{executiveStats.totalGovStations || '-'}</span>
+                    </div>
+                    <div className="p-2 rounded-xl bg-slate-900/60 border border-slate-700/50">
+                      <span className="text-[10px] text-slate-400 block font-semibold">محطات مشيدة</span>
+                      <span className="text-lg font-black text-amber-400 font-mono">{executiveStats.totalPrivateStations || '-'}</span>
+                    </div>
+                  </div>
+                  <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-700/50 pt-1.5 font-medium">
+                    <span>منافذ الغاز: <strong className="text-slate-200">{executiveStats.totalGasOutlets || '-'}</strong></span>
+                    <span>زيت الغاز: <strong className="text-slate-200">{executiveStats.totalGasOilOutlets || '-'}</strong></span>
+                  </div>
+                </div>
+              </div>
+
+              {/* مصفوفة نمو المنتجات وحصصها السوقية */}
+              {executiveStats.productStats.length > 0 && (
+                <div className="p-5 rounded-2xl bg-slate-800/40 border border-slate-700/70">
+                  <div className="flex items-center justify-between mb-4">
+                    <div className="flex items-center gap-2">
+                      <Fuel className="w-4 h-4 text-cyan-400" />
+                      <h4 className="text-sm font-black text-white tracking-wide">
+                        مصفوفة مؤشرات المنتجات والنمو والحصص التوزيعية
+                      </h4>
+                    </div>
+                    <span className="text-xs text-slate-400 font-medium">
+                      {executiveStats.productStats.length} منتجات محللة
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                    {executiveStats.productStats.map((prod) => (
+                      <div
+                        key={prod.name}
+                        className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-700/60 hover:border-cyan-500/40 transition-all"
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <span className={`w-2.5 h-2.5 rounded-full bg-gradient-to-r ${prod.color}`} />
+                            <span className="text-xs font-black text-slate-200">{prod.name}</span>
+                          </div>
+                          <div className={`flex items-center gap-0.5 text-[10px] font-black px-1.5 py-0.5 rounded border ${
+                            prod.growth >= 0
+                              ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                              : 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                          }`}>
+                            {prod.growth >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+                            <span>{prod.growth > 0 ? '+' : ''}{prod.growth.toFixed(1)}%</span>
+                          </div>
+                        </div>
+
+                        <div className="mt-2.5 flex items-baseline justify-between">
+                          <div>
+                            <span className="text-lg font-black text-white font-mono">{prod.current.toLocaleString()}</span>
+                            <span className="text-[10px] text-slate-400 mr-1">لتر</span>
+                          </div>
+                          <span className="text-xs font-bold text-cyan-400 font-mono">
+                            {prod.share.toFixed(1)}% من الإجمالي
+                          </span>
+                        </div>
+
+                        {/* Progress bar for product share */}
+                        <div className="w-full h-1.5 rounded-full bg-slate-800 mt-2 overflow-hidden">
+                          <div
+                            style={{ width: `${Math.min(Math.max(prod.share, 2), 100)}%` }}
+                            className={`h-full bg-gradient-to-r ${prod.color} transition-all duration-500`}
+                          />
+                        </div>
+
+                        <div className="mt-2 flex items-center justify-between text-[10px] text-slate-400 border-t border-slate-800 pt-1.5">
+                          <span>سابق: {prod.prev > 0 ? prod.prev.toLocaleString() : '-'}</span>
+                          <span>معدل يومي: {prod.dailyAvg > 0 ? prod.dailyAvg.toLocaleString() : Math.round(prod.current / (isWeekly ? 7 : 30)).toLocaleString()}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* تصنيف ومساهمة الفروع */}
+              {executiveStats.branchStats.length > 0 && (
+                <div className="p-5 rounded-2xl bg-slate-800/40 border border-slate-700/70">
+                  <div className="flex items-center justify-between mb-3">
+                    <div className="flex items-center gap-2">
+                      <Building className="w-4 h-4 text-indigo-400" />
+                      <h4 className="text-sm font-black text-white tracking-wide">
+                        ترتيب ومساهمة الفروع التوزيعية في التجهيز
+                      </h4>
+                    </div>
+                    <span className="text-xs text-slate-400 font-medium">
+                      مرتب حسب حجم التجهيز
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                    {executiveStats.branchStats.map((b, idx) => (
+                      <div key={b.branch} className="p-3 rounded-xl bg-slate-900/60 border border-slate-800">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-black text-slate-200">
+                            <span className="text-slate-500 ml-1 font-mono">#{idx + 1}</span>
+                            {b.branch}
+                          </span>
+                          <span className="text-indigo-400 font-mono font-black">{b.share.toFixed(1)}%</span>
+                        </div>
+                        <div className="mt-1.5 text-base font-black text-white font-mono">
+                          {b.total.toLocaleString()}
+                        </div>
+                        <div className="w-full h-1.5 rounded-full bg-slate-800 mt-2 overflow-hidden">
+                          <div
+                            style={{ width: `${Math.min(Math.max(b.share, 4), 100)}%` }}
+                            className="h-full bg-gradient-to-r from-indigo-500 to-cyan-400"
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {!!totals.length && <div className="grid grid-cols-2 md:grid-cols-4 gap-3 no-print">{totals.slice(0,8).map((t) => <div key={t.key} className="rounded-2xl bg-white/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 p-4"><p className="text-xs font-bold text-slate-500 dark:text-slate-400">{t.label}</p><p className="text-2xl font-black text-cyan-300 mt-1">{t.value.toLocaleString()}</p></div>)}</div>}
 

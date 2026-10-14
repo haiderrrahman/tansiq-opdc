@@ -314,6 +314,23 @@ export async function readReportWorkbook(file: File, fields: XlsxField[]) {
     if (wb && wb.SheetNames && wb.SheetNames.length > 0) {
       const sheetName = wb.SheetNames[0];
       const ws = wb.Sheets[sheetName];
+      if (ws && ws['!merges']) {
+        ws['!merges'].forEach((range: any) => {
+          const topCellAddress = XLSX.utils.encode_cell(range.s);
+          const topCell = ws[topCellAddress];
+          if (topCell && topCell.v !== undefined && topCell.v !== null) {
+            for (let R = range.s.r; R <= range.e.r; ++R) {
+              for (let C = range.s.c; C <= range.e.c; ++C) {
+                if (R === range.s.r && C === range.s.c) continue;
+                const cellAddress = XLSX.utils.encode_cell({ r: R, c: C });
+                if (!ws[cellAddress] || ws[cellAddress].v === undefined || ws[cellAddress].v === '') {
+                  ws[cellAddress] = { ...topCell };
+                }
+              }
+            }
+          }
+        });
+      }
       const rawRows: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
       if (rawRows && rawRows.length > 0) {
         // Find header row matching field labels or aliases

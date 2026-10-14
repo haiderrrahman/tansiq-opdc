@@ -17,7 +17,7 @@ import ProductsMovement from '../southern/components/ProductsMovement';
 import FactoriesDepts from '../southern/components/FactoriesDepts';
 import StationsGenerators from '../southern/components/StationsGenerators';
 
-const DEPARTMENTS = ['النجف', 'كربلاء', 'بابل', 'الديوانية'];
+const DEPARTMENTS = ['بابل', 'الديوانية', 'كربلاء المقدسة', 'النجف الاشرف', 'المثنى'];
 const PERMISSION_KEY = 'middle_euphrates_follow_up';
 const COLLECTION_PREFIX = 'middle';
 
