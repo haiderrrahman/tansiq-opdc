@@ -337,19 +337,6 @@ export default function EmployeeForwardedMailTab() {
                         تتبع الكتب، قراءة التهميشات، ومعالجة البريد وإرسال الإجابة الرسمية عبر رفع كتاب صادر جديد لمدير القسم
                     </p>
                 </div>
-                <button
-                    type="button"
-                    onClick={() => {
-                        if (typeof window !== 'undefined') {
-                            window.dispatchEvent(new CustomEvent('open_system_help', { detail: { section: 'mail' } }));
-                        }
-                    }}
-                    className="px-4 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 rounded-xl font-black text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
-                    title="دليل دورة الأتمتة الحكومية واستخدام محرر Word"
-                >
-                    <HelpCircle className="w-4 h-4 text-cyan-500" />
-                    <span>دليل الأتمتة الحكومية والمساعدة</span>
-                </button>
             </div>
 
             <div className="grid grid-cols-1 gap-4">

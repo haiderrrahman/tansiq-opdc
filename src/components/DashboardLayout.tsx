@@ -16,10 +16,8 @@ import TheatricalMailAlert from '@/components/TheatricalMailAlert';
 import { compressAvatarFile } from '@/lib/imageCompression';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 import { isSupervisoryRole, isExecutiveMarginRole, isProgrammerRole, getEntityNoun, isSameDepartment, isExternalInquiryUser, getUserExternalEntity, isCoordinationStaff, getExternalUserCards, canExternalUserAccessPath, type ExternalPortalCard } from '@/lib/departments';
-import SystemHelpModal from '@/components/SystemHelpModal';
 import DeveloperSupportChat from '@/components/DeveloperSupportChat';
 import { isStandaloneMode } from '@/components/PwaInstaller';
-import { detectGuideForPath } from '@/lib/systemGuides';
 
 const getDeptRoute = (dept: string) => {
     switch(dept) {
@@ -115,8 +113,6 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const [cachedName, setCachedName] = useState('');
   const [cachedPhoto, setCachedPhoto] = useState('');
   const [theme, setTheme] = useState('dark');
-  const [showHelpModal, setShowHelpModal] = useState(false);
-  const [helpInitialSection, setHelpInitialSection] = useState<string>('mail');
   const [isAppInstalled, setIsAppInstalled] = useState(false);
 
   useEffect(() => {
@@ -152,16 +148,11 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const handleOpenHelp = (e: any) => {
       if (isExternalUser) return;
-      if (e.detail?.section) {
-        setHelpInitialSection(e.detail.section);
-      } else {
-        setHelpInitialSection(detectGuideForPath(pathname, searchParams));
-      }
-      setShowHelpModal(true);
+      window.dispatchEvent(new CustomEvent('open-dev-chat', { detail: { topic: e?.detail?.section } }));
     };
     window.addEventListener('open-system-help', handleOpenHelp);
     return () => window.removeEventListener('open-system-help', handleOpenHelp);
-  }, [pathname, searchParams, isExternalUser]);
+  }, [isExternalUser]);
 
   useEffect(() => {
       const savedTheme = localStorage.getItem('opdc_theme');
@@ -1323,19 +1314,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 </button>
               )}
 
-              {/* زر دليل الاستخدام والمساعدة الإرشادية */}
-              {!isExternalUser && (
-                <button 
-                   onClick={() => {
-                      setHelpInitialSection(detectGuideForPath(pathname, searchParams));
-                      setShowHelpModal(true);
-                   }} 
-                   className={`p-2 sm:p-2.5 rounded-full transition-all flex items-center justify-center border shadow-sm bg-gradient-to-r from-indigo-500/10 via-cyan-500/10 to-blue-500/10 border-indigo-400/40 text-indigo-600 hover:text-indigo-500 hover:bg-indigo-50/80 dark:bg-slate-800 dark:border-indigo-500/40 dark:text-cyan-400 dark:hover:bg-slate-700 hover:scale-105`} 
-                   title="دليل الاستخدام والمساعدة الإرشادية الشاملة"
-                >
-                   <HelpCircle className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-600 dark:text-cyan-400" />
-                </button>
-              )}
+
 
               {/* زر محادثة حيدر رحمن والمساعد الذكي وتشخيص المشاكل */}
               <button 
@@ -1773,14 +1752,6 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
          {showProfileModal && <AccountSettingsModal user={user} displayFullName={displayFullName} displayPhoto={displayPhoto} onClose={() => setShowProfileModal(false)} theme={theme} />}
 
-         {/* نافذة دليل الاستخدام والمساعدة الإرشادية التفاعلية */}
-         {!isExternalUser && (
-  <SystemHelpModal
-            isOpen={showHelpModal}
-            onClose={() => setShowHelpModal(false)}
-            initialSection={helpInitialSection}
-         />
-)}
       </AnimatePresence>
 
       {/* محادثة المبرمج والدعم الفني لتشخيص المشاكل والأخطاء */}

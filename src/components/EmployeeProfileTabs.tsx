@@ -1066,15 +1066,6 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                         </div>
 
                         <div className="flex items-center gap-2 flex-wrap">
-                            <button
-                                type="button"
-                                onClick={() => openSystemHelp('profile')}
-                                className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors"
-                            >
-                                <HelpCircle className="w-4 h-4 text-emerald-500" />
-                                <span>دليل الاستمارات والمستمسكات</span>
-                            </button>
-
                             {isAdmin && (
                                 <button
                                     onClick={() => setShowAddModal(true)}
@@ -1876,18 +1867,6 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                             </div>
                         </div>
                         <div className="flex items-center gap-2 flex-wrap">
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    if (activeTab === 'bonuses_title') openSystemHelp('bonuses');
-                                    else if (['attendance', 'leaves', 'time_offs', 'missions', 'overtime', 'absences', 'sick_leaves'].includes(activeTab)) openSystemHelp('fingerprint');
-                                    else openSystemHelp('profile');
-                                }}
-                                className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors"
-                            >
-                                <HelpCircle className="w-4 h-4 text-cyan-500" />
-                                <span>دليل التعليمات والمساعدة</span>
-                            </button>
                             {(isAdmin || ['suggestions', 'leaves', 'work_duties', 'sick_leaves'].includes(activeTab)) && (
                                 <button 
                                     onClick={() => setShowAddModal(true)} 
@@ -1997,14 +1976,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                         لا توجد إضافة من قبل الموظف في هذا التبويب؛ يتم إدخال بيانات العلاوات وتغيير العناوين الوظيفية والترفيعات حصراً من قبل وحدة تقييم الأداء وتُرسل لكل موظف بملفه الشخصي معلوماته الخاصة به فقط وفق الاستحقاق القانوني وسجلات الخدمة.
                                     </p>
                                 </div>
-                                <button
-                                    type="button"
-                                    onClick={() => openSystemHelp('bonuses')}
-                                    className="px-4 py-2.5 bg-pink-600 hover:bg-pink-500 text-white rounded-xl text-xs font-black shrink-0 transition-all shadow-md shadow-pink-600/25 flex items-center gap-1.5"
-                                >
-                                    <BookOpen className="w-4 h-4" />
-                                    <span>شرح الشروط والمدد القانونية</span>
-                                </button>
+
                             </div>
                         </div>
                     )}

@@ -14,7 +14,8 @@ import {
   orderBy, 
   serverTimestamp, 
   updateDoc, 
-  increment 
+  increment,
+  arrayUnion
 } from 'firebase/firestore';
 import { 
   MessageSquareCode, 
@@ -65,7 +66,13 @@ import {
 } from 'lucide-react';
 import { isProgrammerRole } from '@/lib/departments';
 import { compressDocumentScan } from '@/lib/imageCompression';
-import { getAiAssistantResponse, generateProgrammerQuickReplies } from '@/lib/supportAiEngine';
+import { STAFF_DATA } from '@/lib/staffData';
+import { 
+  getAiAssistantResponse, 
+  generateProgrammerQuickReplies, 
+  SYSTEM_GUIDE_TOPICS, 
+  getPredefinedGuideAnswer 
+} from '@/lib/supportAiEngine';
 
 export const SYSTEM_PAGES_LIST = [
   { id: 'middle_weekly', title: 'شعبة الفرات الأوسط - موقف تجهيز المحطات الأسبوعي', url: '/departments/middle-euphrates?report=weekly_quantities' },
@@ -116,8 +123,8 @@ const EMOJI_CATEGORIES = [
   }
 ];
 
-// توليد أصوات الواتساب باستخدام Web Audio API بدون الحاجة لملفات خارجية
-function playWhatsAppTone(type: 'sent' | 'received' | 'pop') {
+// توليد أصوات الواتساب والإشعارات المسرحية باستخدام Web Audio API بدون الحاجة لملفات خارجية
+function playWhatsAppTone(type: 'sent' | 'received' | 'pop' | 'theatrical') {
   if (typeof window === 'undefined') return;
   try {
     const isMuted = localStorage.getItem('opdc_chat_sound_muted') === 'true';
@@ -168,6 +175,22 @@ function playWhatsAppTone(type: 'sent' | 'received' | 'pop') {
       gain2.connect(ctx.destination);
       osc2.start(now + 0.08);
       osc2.stop(now + 0.35);
+    } else if (type === 'theatrical') {
+      // نغمة مسرحية ملكية مميزة متصاعدة (C5 -> E5 -> G5 -> C6) مع أثر صوتي جذاب
+      const notes = [523.25, 659.25, 783.99, 1046.50];
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        const start = now + (i * 0.09);
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0.25, start);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.38);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + 0.38);
+      });
     } else if (type === 'pop') {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -184,6 +207,49 @@ function playWhatsAppTone(type: 'sent' | 'received' | 'pop') {
   } catch (err) {
     console.debug('Sound playback error:', err);
   }
+}
+
+// مدة بقاء الصور أسبوع كامل (7 أيام = 604,800,000 مللي ثانية) ثم تحذف تلقائياً لتوفير المساحة
+export const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function isAttachmentExpired(attachment: any, createdAt: any): boolean {
+  if (!attachment || attachment.type !== 'image') return false;
+  if (attachment.expired) return true;
+  let timeMs = attachment.uploadedAt ? Number(attachment.uploadedAt) : 0;
+  if (!timeMs) {
+    if (createdAt?.toMillis) timeMs = createdAt.toMillis();
+    else if (createdAt?.seconds) timeMs = createdAt.seconds * 1000;
+    else if (typeof createdAt === 'string' || typeof createdAt === 'number') timeMs = new Date(createdAt).getTime();
+    else if (createdAt instanceof Date) timeMs = createdAt.getTime();
+  }
+  if (!timeMs || isNaN(timeMs)) return false;
+  return (Date.now() - timeMs) > SEVEN_DAYS_MS;
+}
+
+// استخراج وتدقيق بيانات الموظف ومكان عمله ووظيفته الرسمية ومطابقتها مع سجلات القسم
+export function resolveEmployeeInfo(thread: any, fallbackUser?: any) {
+  const name = thread?.employeeName || fallbackUser?.name || fallbackUser?.displayName || 'الموظف';
+  const username = thread?.employeeUsername || fallbackUser?.username || '';
+
+  const matched = STAFF_DATA.find(s => 
+    (name && s.name.trim() === name.trim()) ||
+    (username && s.id === username)
+  );
+
+  let workplace = thread?.employeeWorkplace || fallbackUser?.workplace || fallbackUser?.assignedBranch;
+  if (!workplace || workplace === 'قسم التنسيق والمتابعة المركزي' || workplace === 'الموظف' || workplace === 'القسم') {
+    if (matched) {
+      workplace = matched.unit ? `${matched.department} - ${matched.unit}` : matched.department;
+    } else {
+      workplace = 'قسم التنسيق والمتابعة المركزي';
+    }
+  }
+
+  const role = thread?.employeeRole || fallbackUser?.role || matched?.role || 'موظف';
+  const title = matched?.jobTitle || thread?.employeeRole || 'موظف';
+  const position = matched?.position || '';
+
+  return { name, workplace, role, title, position };
 }
 
 // مشغل التسجيل الصوتي في الواتساب
@@ -362,6 +428,37 @@ export default function DeveloperSupportChat({
   const [searchEmployeeQuery, setSearchEmployeeQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
 
+  // شريط أزرار المساعدة الذكية القابل للطي
+  const [showGuideChips, setShowGuideChips] = useState(false);
+
+  // حالة الإشعار المسرحي الأنيق (Theatrical Stage Notification) في واجهة النظام (موبايل/تابلت/حاسوب)
+  const [stageNotification, setStageNotification] = useState<{
+    threadId: string;
+    senderName: string;
+    senderWorkplace: string;
+    text: string;
+    time: string;
+  } | null>(null);
+
+  const stageTimerRef = useRef<any>(null);
+  const prevThreadsCountMapRef = useRef<Record<string, number>>({});
+
+  // دالة تشغيل الإشعار المسرحي الملكي
+  const triggerStageNotification = (threadId: string, senderName: string, senderWorkplace: string, text: string) => {
+    setStageNotification({
+      threadId,
+      senderName,
+      senderWorkplace,
+      text,
+      time: new Date().toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' })
+    });
+    playWhatsAppTone('theatrical');
+    if (stageTimerRef.current) clearTimeout(stageTimerRef.current);
+    stageTimerRef.current = setTimeout(() => {
+      setStageNotification(null);
+    }, 12000);
+  };
+
   // Input states
   const [newMessage, setNewMessage] = useState('');
   const [selectedIssueCategory, setSelectedIssueCategory] = useState<string>('bug');
@@ -397,94 +494,213 @@ export default function DeveloperSupportChat({
     }
   }, [isOpen, detectedPageTitle, pathname]);
 
-  // Employee: Subscribe to own thread document (خاصة به فقط)
+  // Previous messages count tracker to play incoming sound when other party sends message
+  const prevMessagesCountRef = useRef<number>(0);
+
+  // Employee: Subscribe to own thread document & messages (خاصة به فقط مع حيدر رحمن والمساعد الذكي)
   useEffect(() => {
     if (!user || isProgrammer) return;
+
     const threadRef = doc(db, 'developer_chats', user.uid);
-    const unsub = onSnapshot(threadRef, (snap) => {
+    const unsubDoc = onSnapshot(threadRef, (snap) => {
       if (snap.exists()) {
-        setEmployeeThread({ id: snap.id, ...snap.data() });
+        const d = snap.data();
+        setEmployeeThread({ id: snap.id, ...d });
+
+        if (Array.isArray(d.messages) && d.messages.length > 0) {
+          setMessages(d.messages);
+        }
+
+        // إذا وصلت رسالة جديدة من حيدر رحمن أو الذكاء الاصطناعي وكانت المحادثة مغلقة -> إشعار مسرحي
+        const unread = Number(d.unreadByEmployee) || 0;
+        if (unread > 0 && (!isOpen || isMinimized)) {
+          triggerStageNotification(
+            user.uid,
+            d.lastSenderRole === 'assistant' ? '🤖 المساعد الذكي لنظام التنسيق' : 'حيدر رحمن 👨‍💻 (المطور)',
+            'إدارة وتطوير النظام المركزي',
+            d.lastMessage || 'رد جديد في المحادثة الخاصة'
+          );
+        }
       } else {
         setEmployeeThread(null);
       }
     });
-    return () => unsub();
-  }, [user, isProgrammer]);
 
-  // Previous messages count tracker to play incoming sound when other party sends message
-  const prevMessagesCountRef = useRef<number>(0);
-
-  // Employee: Subscribe to messages in own thread
-  useEffect(() => {
-    if (!user || isProgrammer) return;
-    const msgsRef = collection(db, 'developer_chats', user.uid, 'messages');
-    const q = query(msgsRef, orderBy('createdAt', 'asc'));
-    const unsub = onSnapshot(q, (snap) => {
-      const msgs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      setMessages(msgs);
-
-      // إذا وصلت رسالة جديدة من حيدر رحمن أو المساعد الذكي
-      if (msgs.length > prevMessagesCountRef.current && prevMessagesCountRef.current > 0) {
-        const lastMsg: any = msgs[msgs.length - 1];
-        if (lastMsg && lastMsg.senderId !== user.uid) {
-          playWhatsAppTone('received');
+    // مراقبة الرسائل في المجموعة الفرعية بالتوازي
+    let unsubSub = () => {};
+    try {
+      const msgsRef = collection(db, 'developer_chats', user.uid, 'messages');
+      const q = query(msgsRef, orderBy('createdAt', 'asc'));
+      unsubSub = onSnapshot(q, (snap) => {
+        const subMsgs = snap.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() }));
+        if (subMsgs.length > 0) {
+          setMessages(prev => {
+            const map = new Map();
+            prev.forEach(m => map.set(m.id || `${m.text}_${m.senderId}`, m));
+            subMsgs.forEach((m: any) => map.set(m.id || `${m.text}_${m.senderId}`, m));
+            return Array.from(map.values());
+          });
         }
-      }
-      prevMessagesCountRef.current = msgs.length;
+      }, () => {});
+    } catch {}
 
-      if (isOpen) {
-        fetch('/api/dev-chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'mark_read', threadId: user.uid, readerRole: 'employee' })
-        }).catch(() => {});
-      }
-    });
-    return () => unsub();
-  }, [user, isProgrammer, isOpen]);
+    if (isOpen) {
+      fetch('/api/dev-chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'mark_read', threadId: user.uid, readerRole: 'employee' })
+      }).catch(() => {});
+      setDoc(threadRef, { unreadByEmployee: 0 }, { merge: true }).catch(() => {});
+    }
 
-  // Programmer (حيدر رحمن): Subscribe to all employee threads
+    return () => {
+      unsubDoc();
+      unsubSub();
+    };
+  }, [user, isProgrammer, isOpen, isMinimized]);
+
+  // Programmer (حيدر رحمن): Subscribe to all employee threads with Theatrical Notifications
   useEffect(() => {
     if (!user || !isProgrammer) return;
     const q = query(collection(db, 'developer_chats'), orderBy('updatedAt', 'desc'));
     const unsub = onSnapshot(q, (snap) => {
       const threads = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       setAllThreads(threads);
+
+      // فحص وصول رسائل جديدة لتشغيل الإشعار المسرحي بالصوت المميز
+      threads.forEach((t: any) => {
+        const currentUnread = Number(t.unreadByProgrammer) || 0;
+        const prevUnread = prevThreadsCountMapRef.current[t.id] ?? 0;
+        if (currentUnread > prevUnread && (!isOpen || isMinimized || selectedEmployeeId !== t.id)) {
+          const emp = resolveEmployeeInfo(t);
+          triggerStageNotification(
+            t.id,
+            emp.name,
+            emp.workplace,
+            t.lastMessage || 'رسالة جديدة من الموظف'
+          );
+        }
+        prevThreadsCountMapRef.current[t.id] = currentUnread;
+      });
+
       if (!selectedEmployeeId && threads.length > 0) {
         setSelectedEmployeeId(threads[0].id);
       }
     });
     return () => unsub();
-  }, [user, isProgrammer, selectedEmployeeId]);
+  }, [user, isProgrammer, selectedEmployeeId, isOpen, isMinimized]);
 
-  // Programmer (حيدر رحمن): Subscribe to messages for the selected employee
+  // Programmer (حيدر رحمن): Subscribe to messages for the selected employee (Direct Doc Sync + Fallback)
   useEffect(() => {
     if (!user || !isProgrammer || !selectedEmployeeId) return;
-    const msgsRef = collection(db, 'developer_chats', selectedEmployeeId, 'messages');
-    const q = query(msgsRef, orderBy('createdAt', 'asc'));
-    const unsub = onSnapshot(q, (snap) => {
-      const msgs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      setMessages(msgs);
 
-      // تنبيه صوتي لحيدر رحمن عند وصول رسالة جديدة من الموظف
-      if (msgs.length > prevMessagesCountRef.current && prevMessagesCountRef.current > 0) {
-        const lastMsg: any = msgs[msgs.length - 1];
-        if (lastMsg && lastMsg.senderRole === 'employee') {
-          playWhatsAppTone('received');
+    // 1. مزامنة فورية من قائمة المحادثات (allThreads) لتفادي أي تأخير أو حجب قواعد بيانات
+    const curThread = allThreads.find(t => t.id === selectedEmployeeId);
+    if (curThread) {
+      if (Array.isArray(curThread.messages) && curThread.messages.length > 0) {
+        setMessages(curThread.messages);
+      } else if (curThread.lastMessage) {
+        // توليد الرسالة الأولية تلقائياً حتى يراها حيدر رحمن فوراً بدون انتظار
+        setMessages([{
+          id: `init_${curThread.id}`,
+          senderId: curThread.employeeId || curThread.id,
+          senderName: curThread.employeeName || 'الموظف',
+          senderRole: curThread.lastSenderRole || 'employee',
+          text: curThread.lastMessage,
+          createdAt: curThread.lastMessageAt || curThread.updatedAt || new Date(),
+          read: true
+        }]);
+      }
+    }
+
+    // 2. اشتراك مباشر في وثيقة المحادثة developer_chats/{selectedEmployeeId}
+    const threadDocRef = doc(db, 'developer_chats', selectedEmployeeId);
+    const unsubDoc = onSnapshot(threadDocRef, (snap) => {
+      if (snap.exists()) {
+        const d = snap.data();
+        if (Array.isArray(d.messages) && d.messages.length > 0) {
+          setMessages(d.messages);
+        } else if (d.lastMessage) {
+          setMessages([{
+            id: `init_${snap.id}`,
+            senderId: d.employeeId || snap.id,
+            senderName: d.employeeName || 'الموظف',
+            senderRole: d.lastSenderRole || 'employee',
+            text: d.lastMessage,
+            createdAt: d.lastMessageAt || d.updatedAt || new Date(),
+            read: true
+          }]);
         }
       }
-      prevMessagesCountRef.current = msgs.length;
-
-      if (isOpen) {
-        fetch('/api/dev-chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'mark_read', threadId: selectedEmployeeId, readerRole: 'programmer' })
-        }).catch(() => {});
-      }
+    }, (err) => {
+      console.warn('Thread doc listener error:', err);
     });
-    return () => unsub();
-  }, [user, isProgrammer, selectedEmployeeId, isOpen]);
+
+    // 3. مراقبة المجموعة الفرعية للمرسلات إن سمحت القواعد
+    let unsubSub = () => {};
+    try {
+      const msgsRef = collection(db, 'developer_chats', selectedEmployeeId, 'messages');
+      const q = query(msgsRef, orderBy('createdAt', 'asc'));
+      unsubSub = onSnapshot(q, (snap) => {
+        const subMsgs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        if (subMsgs.length > 0) {
+          setMessages(prev => {
+            const map = new Map();
+            prev.forEach(m => map.set(m.id || `${m.text}_${m.senderId}`, m));
+            subMsgs.forEach((m: any) => map.set(m.id || `${m.text}_${m.senderId}`, m));
+            return Array.from(map.values());
+          });
+        }
+      }, () => {});
+    } catch {}
+
+    if (isOpen) {
+      fetch('/api/dev-chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'mark_read', threadId: selectedEmployeeId, readerRole: 'programmer' })
+      }).catch(() => {});
+      setDoc(threadDocRef, { unreadByProgrammer: 0 }, { merge: true }).catch(() => {});
+    }
+
+    return () => {
+      unsubDoc();
+      unsubSub();
+    };
+  }, [user, isProgrammer, selectedEmployeeId, allThreads, isOpen]);
+
+  // التنظيف التلقائي للصور التي تجاوزت أسبوعاً كاملاً (7 أيام) لحفظ مساحة التخزين وحذفها نهائياً
+  useEffect(() => {
+    if (!messages || messages.length === 0) return;
+    const targetThreadId = isProgrammer ? selectedEmployeeId : user?.uid;
+    if (!targetThreadId) return;
+
+    const hasExpiredImagesWithUrl = messages.some(m => 
+      m.attachment?.type === 'image' && 
+      m.attachment?.url && 
+      isAttachmentExpired(m.attachment, m.createdAt)
+    );
+
+    if (hasExpiredImagesWithUrl) {
+      const cleanedMessages = messages.map(m => {
+        if (m.attachment?.type === 'image' && isAttachmentExpired(m.attachment, m.createdAt)) {
+          return {
+            ...m,
+            attachment: {
+              ...m.attachment,
+              url: '',
+              expired: true
+            }
+          };
+        }
+        return m;
+      });
+
+      setDoc(doc(db, 'developer_chats', targetThreadId), {
+        messages: cleanFirestoreData(cleanedMessages)
+      }, { merge: true }).catch(() => {});
+    }
+  }, [messages, selectedEmployeeId, user, isProgrammer]);
 
   // Scroll to bottom when new messages arrive
   useEffect(() => {
@@ -644,6 +860,48 @@ export default function DeveloperSupportChat({
     return clean;
   }
 
+  // Trigger interactive AI system guide topic directly into chat
+  const handleTriggerGuideTopic = async (topicId: string) => {
+    const targetThreadId = isProgrammer ? selectedEmployeeId : user?.uid;
+    if (!targetThreadId) return;
+
+    const curThread = isProgrammer 
+      ? allThreads.find(t => t.id === targetThreadId) 
+      : employeeThread;
+    const emp = resolveEmployeeInfo(curThread, profile || user);
+    const guideRes = getPredefinedGuideAnswer(topicId, { employeeName: emp.name, employeeWorkplace: emp.workplace });
+
+    const guideMsgPayload: any = {
+      id: `guide_${Date.now()}`,
+      senderId: 'ai_assistant',
+      senderName: 'المساعد الذكي لنظام التنسيق والمتابعة',
+      senderRole: 'assistant',
+      text: guideRes.answer,
+      createdAt: new Date().toISOString(),
+      read: false,
+      suggestedActions: guideRes.suggestedActions || [],
+      suggestedSteps: guideRes.suggestedSteps || []
+    };
+
+    setMessages(prev => [...prev, guideMsgPayload]);
+    playWhatsAppTone('received');
+
+    try {
+      await setDoc(doc(db, 'developer_chats', targetThreadId), {
+        messages: arrayUnion(cleanFirestoreData(guideMsgPayload)),
+        lastMessage: `🤖 ${guideRes.answer.substring(0, 45)}...`,
+        lastSenderRole: 'assistant',
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+
+      try {
+        await addDoc(collection(db, 'developer_chats', targetThreadId, 'messages'), cleanFirestoreData(guideMsgPayload));
+      } catch {}
+    } catch (e) {
+      console.warn('Guide save error:', e);
+    }
+  };
+
   // Send message
   const handleSendMessage = async (e?: React.FormEvent, customText?: string) => {
     if (e) e.preventDefault();
@@ -669,30 +927,20 @@ export default function DeveloperSupportChat({
         targetThreadId = user.uid;
       }
 
-      const employeeInfo = isProgrammer 
-        ? (allThreads.find(t => t.id === targetThreadId) || {
-            employeeId: targetThreadId,
-            employeeName: 'الموظف',
-            employeeUsername: '',
-            employeeWorkplace: 'قسم التنسيق والمتابعة المركزي',
-            employeeRole: 'موظف',
-            employeePhone: ''
-          })
-        : {
-            employeeId: user.uid,
-            employeeName: profile?.name || user.displayName || user.email || 'موظف',
-            employeeUsername: profile?.username || user.username || user.email?.split('@')[0] || '',
-            employeeWorkplace: profile?.workplace || profile?.assignedBranch || 'قسم التنسيق والمتابعة المركزي',
-            employeeRole: profile?.role || user.role || 'موظف',
-            employeePhone: profile?.phone || user.phone || ''
-          };
+      const rawEmployeeInfo = isProgrammer 
+        ? (allThreads.find(t => t.id === targetThreadId) || { employeeId: targetThreadId })
+        : { employeeId: user.uid };
 
+      const empResolved = resolveEmployeeInfo(rawEmployeeInfo, profile || user);
+
+      const msgId = `msg_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
       const msgPayload: any = {
+        id: msgId,
         senderId: user.uid,
-        senderName: isProgrammer ? 'حيدر رحمن' : (profile?.name || user.displayName || 'موظف'),
+        senderName: isProgrammer ? 'حيدر رحمن' : empResolved.name,
         senderRole: isProgrammer ? 'programmer' : 'employee',
         text: textToSend,
-        createdAt: serverTimestamp(),
+        createdAt: new Date().toISOString(),
         read: false
       };
 
@@ -708,23 +956,23 @@ export default function DeveloperSupportChat({
         msgPayload.attachment = {
           url: attachmentImage,
           name: attachmentName || (attachmentType === 'audio' ? 'رسالة_صوتية.webm' : 'ملف_مرفق'),
-          type: attachmentType
+          type: attachmentType,
+          uploadedAt: Date.now()
         };
       }
 
       const threadUpdate: any = {
-        employeeId: employeeInfo.employeeId,
-        employeeName: employeeInfo.employeeName,
-        employeeUsername: employeeInfo.employeeUsername,
-        employeeWorkplace: employeeInfo.employeeWorkplace,
-        employeeRole: employeeInfo.employeeRole,
-        employeePhone: employeeInfo.employeePhone,
+        employeeId: targetThreadId,
+        employeeName: empResolved.name,
+        employeeWorkplace: empResolved.workplace,
+        employeeRole: empResolved.role,
         lastMessage: textToSend || (attachmentType === 'audio' ? '🎙️ رسالة صوتية' : '📎 ملف مرفق'),
         lastSenderRole: isProgrammer ? 'programmer' : 'employee',
         updatedAt: serverTimestamp(),
         lastMessageAt: serverTimestamp(),
         unreadByEmployee: isProgrammer ? increment(1) : 0,
         unreadByProgrammer: !isProgrammer ? increment(1) : 0,
+        messages: arrayUnion(cleanFirestoreData(msgPayload))
       };
 
       if (!isProgrammer) {
@@ -737,103 +985,64 @@ export default function DeveloperSupportChat({
       }
 
       // تحديث تفاؤلي فوري في الواجهة
-      const optimisticMsg: any = {
-        id: `temp_${Date.now()}`,
-        senderId: user.uid,
-        senderName: isProgrammer ? 'حيدر رحمن' : (profile?.name || user.displayName || 'موظف'),
-        senderRole: isProgrammer ? 'programmer' : 'employee',
-        text: textToSend,
-        createdAt: new Date(),
-        read: false,
-        issueType: !isProgrammer ? (selectedIssueCategory || 'general') : undefined,
-        attachment: attachmentImage ? {
-          url: attachmentImage,
-          name: attachmentName || 'ملف_مرفق',
-          type: attachmentType
-        } : undefined
-      };
-      setMessages(prev => [...prev, optimisticMsg]);
+      setMessages(prev => [...prev, msgPayload]);
 
-      // إرسال الرسالة عبر مسار Node.js API لتجاوز أي تعارض في قواعد Firestore كلياً
-      let sentViaApi = false;
+      // الحفظ المباشر في وثيقة المحادثة developer_chats/{targetThreadId} (100% موثوق)
+      await setDoc(doc(db, 'developer_chats', targetThreadId), cleanFirestoreData(threadUpdate), { merge: true });
+
+      // محاولة الحفظ في المجموعة الفرعية بالتوازي
       try {
-        const apiRes = await fetch('/api/dev-chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'send_message',
-            threadId: targetThreadId,
-            msgPayload: cleanFirestoreData(msgPayload),
-            threadUpdate: cleanFirestoreData(threadUpdate)
-          })
-        });
-        const apiJson = await apiRes.json();
-        if (apiJson?.success) {
-          sentViaApi = true;
-        }
-      } catch (apiErr) {
-        console.warn('API send error, falling back to client SDK:', apiErr);
-      }
-
-      if (!sentViaApi) {
         await addDoc(collection(db, 'developer_chats', targetThreadId, 'messages'), cleanFirestoreData(msgPayload));
-        await setDoc(doc(db, 'developer_chats', targetThreadId), cleanFirestoreData(threadUpdate), { merge: true });
-      }
+      } catch {}
 
       setNewMessage('');
       setAttachmentImage(null);
       setAttachmentName('');
       setShowEmojiPicker(false);
 
-      // إذا كان المرسل موظف: توليد إسناد ذكي فوري بالذكاء الاصطناعي مع إشعار حيدر رحمن
+      // إذا كان المرسل موظف: قيام المساعد الذكي بالرد الفوري وإرشاده بجميع تفاصيل النظام
       if (!isProgrammer && textToSend) {
         setIsAiAnswering(true);
-        try {
-          const aiResult = await getAiAssistantResponse(
-            textToSend,
-            { title: attachedPageTitle || detectedPageTitle, url: attachedPageUrl || pathname },
-            selectedIssueCategory
-          );
-
-          const aiMsgPayload = {
-            senderId: 'ai_assistant',
-            senderName: 'المساعد الذكي (AI Assistant)',
-            senderRole: 'assistant',
-            text: aiResult.answer,
-            suggestedSteps: aiResult.suggestedSteps || [],
-            suggestedActions: aiResult.suggestedActions || []
-          };
-
-          const aiThreadUpdate = aiResult.programmerDiagnosis ? {
-            aiDiagnosis: aiResult.programmerDiagnosis,
-            recommendedProgrammerFix: aiResult.recommendedProgrammerFix || ''
-          } : undefined;
-
+        setTimeout(async () => {
           try {
-            await fetch('/api/dev-chat', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                action: 'send_message',
-                threadId: targetThreadId,
-                msgPayload: aiMsgPayload,
-                threadUpdate: aiThreadUpdate
-              })
-            });
-          } catch {
-            await addDoc(collection(db, 'developer_chats', targetThreadId, 'messages'), cleanFirestoreData({
-              ...aiMsgPayload,
-              createdAt: serverTimestamp()
-            }));
-            if (aiThreadUpdate) {
-              await updateDoc(doc(db, 'developer_chats', targetThreadId), cleanFirestoreData(aiThreadUpdate));
-            }
+            const aiResult = await getAiAssistantResponse(
+              textToSend,
+              { title: attachedPageTitle || detectedPageTitle, url: attachedPageUrl || pathname },
+              selectedIssueCategory,
+              empResolved
+            );
+
+            const aiMsgPayload: any = {
+              id: `ai_${Date.now()}`,
+              senderId: 'ai_assistant',
+              senderName: 'المساعد الذكي لنظام التنسيق والمتابعة',
+              senderRole: 'assistant',
+              text: aiResult.answer,
+              createdAt: new Date().toISOString(),
+              read: false,
+              suggestedSteps: aiResult.suggestedSteps || [],
+              suggestedActions: aiResult.suggestedActions || []
+            };
+
+            setMessages(prev => [...prev, aiMsgPayload]);
+            playWhatsAppTone('received');
+
+            await setDoc(doc(db, 'developer_chats', targetThreadId), {
+              messages: arrayUnion(cleanFirestoreData(aiMsgPayload)),
+              lastMessage: `🤖 ${aiResult.answer.substring(0, 45)}...`,
+              lastSenderRole: 'assistant',
+              updatedAt: serverTimestamp()
+            }, { merge: true });
+
+            try {
+              await addDoc(collection(db, 'developer_chats', targetThreadId, 'messages'), cleanFirestoreData(aiMsgPayload));
+            } catch {}
+          } catch (aiErr) {
+            console.warn('AI response error:', aiErr);
+          } finally {
+            setIsAiAnswering(false);
           }
-        } catch (aiErr) {
-          console.warn('AI response error:', aiErr);
-        } finally {
-          setIsAiAnswering(false);
-        }
+        }, 800);
       }
     } catch (err: any) {
       console.error('Send message error:', err);
@@ -934,6 +1143,82 @@ export default function DeveloperSupportChat({
 
   return (
     <>
+      {/* الإشعار المسرحي الأنيق لظهور الرسائل في النظام (الموبايل، التابلت، الحاسوب) */}
+      {stageNotification && (
+        <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[999999] w-[95%] sm:w-auto sm:min-w-[560px] max-w-2xl animate-in slide-in-from-top-4 fade-in duration-500 no-print" dir="rtl">
+          <div className="relative rounded-3xl bg-gradient-to-r from-[#031d18] via-[#09352c] to-[#031d18] border-2 border-emerald-400/70 shadow-[0_15px_60px_rgba(16,185,129,0.45)] p-4 text-white overflow-hidden backdrop-blur-2xl">
+            {/* أضواء المسرح المنبثقة (Stage Spotlights) */}
+            <div className="absolute -top-12 -left-12 w-40 h-40 bg-emerald-400/25 rounded-full blur-3xl pointer-events-none" />
+            <div className="absolute -top-12 -right-12 w-40 h-40 bg-amber-400/20 rounded-full blur-3xl pointer-events-none" />
+            <div className="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-emerald-400 to-transparent animate-pulse" />
+
+            <div className="flex items-center justify-between gap-3 mb-2.5 border-b border-emerald-500/25 pb-2">
+              <div className="flex items-center gap-2">
+                <span className="flex h-3 w-3 rounded-full bg-emerald-400 animate-ping" />
+                <span className="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 text-xs font-black flex items-center gap-1.5 shadow-sm">
+                  <span>🎭 إشعار مسرحي عاجل في النظام</span>
+                  <span className="text-emerald-500/50">|</span>
+                  <span>رسالة واردة جديدة</span>
+                </span>
+              </div>
+              <button
+                onClick={() => setStageNotification(null)}
+                className="text-slate-400 hover:text-white p-1 rounded-xl hover:bg-white/10 transition-colors"
+                title="إغلاق الإشعار"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex items-start gap-3.5">
+              <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-400 via-teal-500 to-emerald-700 flex items-center justify-center text-slate-950 font-black text-lg shadow-xl shadow-emerald-500/30 flex-shrink-0">
+                {stageNotification.senderName.substring(0, 2)}
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="text-sm sm:text-base font-black text-white truncate">
+                    {stageNotification.senderName}
+                  </h4>
+                  <span className="text-[11px] font-bold text-emerald-300/80 font-mono flex-shrink-0">
+                    {stageNotification.time}
+                  </span>
+                </div>
+                <p className="text-xs text-emerald-300 font-bold truncate flex items-center gap-1 mt-0.5 mb-1.5">
+                  <Building className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
+                  <span>{stageNotification.senderWorkplace}</span>
+                </p>
+                <div className="p-2.5 rounded-2xl bg-black/40 border border-emerald-500/20 text-xs sm:text-sm text-slate-100 font-medium leading-relaxed line-clamp-2 select-text">
+                  {stageNotification.text}
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-3.5 flex items-center justify-between gap-2 pt-1 border-t border-emerald-500/15">
+              <button
+                onClick={() => {
+                  if (isProgrammer) {
+                    setSelectedEmployeeId(stageNotification.threadId);
+                  }
+                  setIsOpen(true);
+                  setIsMinimized(false);
+                  setStageNotification(null);
+                }}
+                className="flex-1 py-2.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-400 via-teal-400 to-emerald-500 hover:from-emerald-300 hover:to-teal-300 text-slate-950 font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-xl shadow-emerald-500/35 transition-all hover:scale-[1.02] active:scale-95 cursor-pointer"
+              >
+                <MessageSquareCode className="w-4 h-4 text-slate-950" />
+                <span>فتح المحادثة والرد الآن 🎬</span>
+              </button>
+              <button
+                onClick={() => setStageNotification(null)}
+                className="py-2.5 px-4 rounded-2xl bg-slate-800/80 hover:bg-slate-750 text-slate-300 hover:text-white font-bold text-xs transition-colors"
+              >
+                إغلاق
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* الشعار الترحيبي والتوجيهي: يظهر فقط عند تسجيل الدخول وللموظفين فقط */}
       {showWelcomeBanner && !isOpen && !embedded && !isProgrammer && (
         <div className="fixed bottom-24 left-5 z-[85] max-w-sm sm:max-w-md bg-gradient-to-tr from-slate-950 via-[#111b21] to-[#0b141a] border-2 border-emerald-500/50 rounded-3xl p-4 shadow-[0_20px_50px_rgba(16,185,129,0.35)] animate-in slide-in-from-bottom-5 fade-in duration-500 text-slate-100 no-print" dir="rtl">
@@ -1162,6 +1447,7 @@ export default function DeveloperSupportChat({
                         const isSelected = selectedEmployeeId === thread.id;
                         const unread = Number(thread.unreadByProgrammer) || 0;
                         const statusObj = STATUS_MAP[thread.status || 'open'] || STATUS_MAP.open;
+                        const empDetails = resolveEmployeeInfo(thread);
 
                         return (
                           <button
@@ -1176,7 +1462,7 @@ export default function DeveloperSupportChat({
                           >
                             <div className="flex items-center justify-between">
                               <span className="text-xs font-black text-white truncate max-w-[150px]">
-                                {thread.employeeName}
+                                {empDetails.name}
                               </span>
                               {unread > 0 && (
                                 <span className="px-1.5 py-0.2 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-black animate-pulse">
@@ -1184,8 +1470,9 @@ export default function DeveloperSupportChat({
                                 </span>
                               )}
                             </div>
-                            <span className="text-[10px] text-slate-400 font-medium truncate">
-                              {thread.employeeWorkplace || 'قسم التنسيق والمتابعة'}
+                            <span className="text-[10px] text-emerald-400 font-bold truncate flex items-center gap-1">
+                              <Building className="w-3 h-3 flex-shrink-0" />
+                              <span>{empDetails.workplace}</span>
                             </span>
                             <div className="flex items-center justify-between mt-1 text-[10px]">
                               <span className={`px-1.5 py-0.5 rounded border ${statusObj.color} text-[9px] font-bold`}>
@@ -1204,49 +1491,114 @@ export default function DeveloperSupportChat({
               )}
 
               {/* قسم المحادثة الرئيسي بنمط الواتساب */}
-              <div className="flex-1 flex flex-col overflow-hidden bg-[#0b141a] relative">
-                {/* شريط تشخيص الموقف المعني أو سياق الصفحة */}
-                <div className="px-4 py-2 bg-[#111b21] border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs flex-shrink-0">
-                  <div className="flex items-center gap-2 overflow-hidden">
-                    <span className="text-[10px] font-black px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 whitespace-nowrap">
-                      {isProgrammer ? `الموظف: ${currentActiveThread?.employeeName || 'موظف'}` : 'الصفحة أو الموقف'}
-                    </span>
-                    <span className="text-slate-200 font-bold truncate max-w-[260px] sm:max-w-[420px]" title={currentActiveThread?.activeIssueTitle || attachedPageTitle}>
-                      {currentActiveThread?.activeIssueTitle || attachedPageTitle || 'موقف النظام العام'}
-                    </span>
-                  </div>
+              {(() => {
+                const activeEmpDetails = resolveEmployeeInfo(currentActiveThread, profile || user);
 
-                  <div className="flex items-center gap-2">
-                    {/* رابط فتح الصفحة المعنية لتشخيص الخلل مباشرة */}
-                    {(currentActiveThread?.activeIssueUrl || attachedPageUrl) && (
-                      <a
-                        href={currentActiveThread?.activeIssueUrl || attachedPageUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex items-center gap-1 text-[11px] font-black text-emerald-400 hover:text-emerald-300 hover:underline bg-[#202c33] px-2.5 py-1 rounded-lg border border-slate-700 shadow-sm"
-                        title="الانتقال إلى الموقف لتشخيص المشكلة"
-                      >
-                        <span>فتح الموقف</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                    )}
+                return (
+                  <div className="flex-1 flex flex-col overflow-hidden bg-[#0b141a] relative">
+                    {/* شريط تفاصيل الموظف ومكان عمله والموقف ودليل المساعدة */}
+                    <div className="px-4 py-2.5 bg-[#111b21] border-b border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs flex-shrink-0 shadow-sm">
+                      {/* بيانات الموظف ومكان العمل وموقعه الوظيفي */}
+                      <div className="flex items-center gap-3 overflow-hidden min-w-0">
+                        <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-600 text-slate-950 font-black text-sm flex items-center justify-center flex-shrink-0 shadow-md">
+                          {activeEmpDetails.name.substring(0, 2)}
+                        </div>
+                        <div className="flex flex-col min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-black text-white text-sm truncate">
+                              {isProgrammer ? activeEmpDetails.name : 'محادثة الدعم الفني والمساعد الذكي'}
+                            </span>
+                            {isProgrammer && activeEmpDetails.position && (
+                              <span className="text-[10px] px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-bold">
+                                {activeEmpDetails.position}
+                              </span>
+                            )}
+                            <span className="text-[10px] px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 border border-slate-700">
+                              {isProgrammer ? (activeEmpDetails.title || activeEmpDetails.role) : 'حيدر رحمن 👨‍💻'}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 text-[11px] text-slate-300 mt-0.5 truncate">
+                            <Building className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
+                            <span className="font-bold text-emerald-300/90 truncate">
+                              {isProgrammer ? activeEmpDetails.workplace : 'قسم التنسيق والمتابعة المركزي'}
+                            </span>
+                            {(currentActiveThread?.activeIssueTitle || attachedPageTitle) && (
+                              <>
+                                <span className="text-slate-600">|</span>
+                                <span className="text-slate-400 truncate max-w-[220px]" title={currentActiveThread?.activeIssueTitle || attachedPageTitle}>
+                                  📍 {currentActiveThread?.activeIssueTitle || attachedPageTitle}
+                                </span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      </div>
 
-                    {/* خيار تعديل الحالة لحيدر رحمن */}
-                    {isProgrammer && currentActiveThread && (
-                      <select
-                        value={currentActiveThread.status || 'open'}
-                        onChange={(e) => handleUpdateStatus(e.target.value)}
-                        className="h-7 text-[11px] font-bold rounded-lg bg-[#202c33] border border-slate-700 text-slate-200 px-2 outline-none focus:border-emerald-500"
-                        title="تحديث حالة البلاغ"
-                      >
-                        <option value="open">جديد بانتظار المراجعة</option>
-                        <option value="in_progress">قيد المعالجة البرمجية</option>
-                        <option value="resolved">تم الحل والتحديث ✓</option>
-                        <option value="waiting_employee">بانتظار توضيح الموظف</option>
-                      </select>
+                      {/* إجراءات سريعة: دليل المساعدة التفاعلي، فتح الموقف، وتحديث الحالة */}
+                      <div className="flex items-center gap-2 flex-shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setShowGuideChips(prev => !prev)}
+                          className={`flex items-center gap-1.5 text-[11px] font-black px-3 py-1.5 rounded-xl border transition-all shadow-sm cursor-pointer ${
+                            showGuideChips 
+                              ? 'bg-emerald-500 text-slate-950 border-emerald-400' 
+                              : 'bg-[#182229] text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/15'
+                          }`}
+                          title="استعراض دليل المساعدة التفاعلي بالنظام"
+                        >
+                          <Bot className="w-3.5 h-3.5" />
+                          <span>دليل المساعدة الذكي</span>
+                        </button>
+
+                        {(currentActiveThread?.activeIssueUrl || attachedPageUrl) && (
+                          <a
+                            href={currentActiveThread?.activeIssueUrl || attachedPageUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="flex items-center gap-1 text-[11px] font-black text-emerald-400 hover:text-emerald-300 hover:underline bg-[#202c33] px-2.5 py-1.5 rounded-xl border border-slate-700 shadow-sm"
+                            title="الانتقال إلى الموقف لتشخيص المشكلة"
+                          >
+                            <span>فتح الموقف</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+
+                        {isProgrammer && currentActiveThread && (
+                          <select
+                            value={currentActiveThread.status || 'open'}
+                            onChange={(e) => handleUpdateStatus(e.target.value)}
+                            className="h-8 text-[11px] font-bold rounded-xl bg-[#202c33] border border-slate-700 text-slate-200 px-2 outline-none focus:border-emerald-500"
+                            title="تحديث حالة البلاغ"
+                          >
+                            <option value="open">جديد بانتظار المراجعة</option>
+                            <option value="in_progress">قيد المعالجة البرمجية</option>
+                            <option value="resolved">تم الحل والتحديث ✓</option>
+                            <option value="waiting_employee">بانتظار توضيح الموظف</option>
+                          </select>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* شريط أزرار مواضيع دليل المساعدة التفاعلي (قابل للطي) */}
+                    {showGuideChips && (
+                      <div className="px-4 py-2 bg-[#0c171d] border-b border-emerald-500/25 flex items-center gap-2 overflow-x-auto custom-scrollbar flex-shrink-0 animate-in slide-in-from-top-2">
+                        <span className="text-[10px] font-bold text-slate-400 whitespace-nowrap flex items-center gap-1">
+                          <Sparkles className="w-3 h-3 text-emerald-400" />
+                          اختر موضوع المساعدة:
+                        </span>
+                        {SYSTEM_GUIDE_TOPICS.map(topic => (
+                          <button
+                            key={topic.id}
+                            type="button"
+                            onClick={() => handleTriggerGuideTopic(topic.id)}
+                            className="text-[11px] font-bold px-3 py-1 rounded-lg bg-[#182229] hover:bg-emerald-500/20 text-slate-200 hover:text-emerald-300 border border-slate-700 hover:border-emerald-500/40 whitespace-nowrap transition-all shadow-sm flex items-center gap-1 flex-shrink-0 cursor-pointer"
+                            title={topic.description}
+                          >
+                            <span>{topic.label}</span>
+                          </button>
+                        ))}
+                      </div>
                     )}
-                  </div>
-                </div>
 
                 {/* منطقة رسائل المحادثة (خلفية الواتساب المظلمة مع الفقاعات) */}
                 <div 
@@ -1330,16 +1682,29 @@ export default function DeveloperSupportChat({
                               </p>
                             )}
 
-                            {/* مرفق صورة */}
+                            {/* مرفق صورة مع صلاحية 7 أيام وحذف تلقائي */}
                             {msg.attachment && msg.attachment.type === 'image' && (
-                              <div className="mt-2 rounded-xl overflow-hidden border border-black/20">
-                                <img
-                                  src={msg.attachment.url}
-                                  alt="مرفق"
-                                  onClick={() => setPreviewZoomImage(msg.attachment.url)}
-                                  className="max-h-60 rounded-xl cursor-pointer hover:opacity-90 transition object-cover"
-                                />
-                              </div>
+                              isAttachmentExpired(msg.attachment, msg.createdAt) || !msg.attachment.url ? (
+                                <div className="mt-2 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 flex items-center gap-2 text-xs">
+                                  <Clock className="w-4 h-4 flex-shrink-0 text-amber-400" />
+                                  <span className="leading-tight">
+                                    🗑️ تم حذف الصورة تلقائياً بعد مرور 7 أيام لتوفير مساحة التخزين.
+                                  </span>
+                                </div>
+                              ) : (
+                                <div className="mt-2 relative rounded-xl overflow-hidden border border-black/20 group">
+                                  <img
+                                    src={msg.attachment.url}
+                                    alt="مرفق"
+                                    onClick={() => setPreviewZoomImage(msg.attachment.url)}
+                                    className="max-h-60 rounded-xl cursor-pointer hover:opacity-90 transition object-cover"
+                                  />
+                                  <div className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-black/70 backdrop-blur-md text-[10px] text-emerald-300 flex items-center gap-1 font-mono">
+                                    <Clock className="w-3 h-3 text-emerald-400" />
+                                    <span>صلاحية 7 أيام</span>
+                                  </div>
+                                </div>
+                              )
                             )}
 
                             {/* مرفق صوتي (تسجيل صوتي) */}
@@ -1623,10 +1988,12 @@ export default function DeveloperSupportChat({
                   </form>
                 )}
               </div>
-            </div>
-          )}
+            );
+          })()}
         </div>
       )}
+    </div>
+  )}
 
       {/* تكبير الصورة المرفقة في Modal */}
       {previewZoomImage && (
