@@ -15,7 +15,8 @@ import {
   serverTimestamp, 
   updateDoc, 
   increment,
-  arrayUnion
+  arrayUnion,
+  limit
 } from 'firebase/firestore';
 import { 
   MessageSquareCode, 
@@ -475,6 +476,47 @@ export default function DeveloperSupportChat({
     allThreadsRef.current = allThreads;
   }, [allThreads]);
 
+  const selectedEmployeeIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    selectedEmployeeIdRef.current = selectedEmployeeId;
+  }, [selectedEmployeeId]);
+
+  // قناة البث الفوري المباشر بين نوافذ وتطبيقات المتصفح (حيدر رحمن والموظفين)
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('BroadcastChannel' in window)) return;
+    const channel = new BroadcastChannel('opdc_dev_chat_sync');
+
+    channel.onmessage = (event) => {
+      const { type, threadId, message, threadUpdate } = event.data || {};
+      if (type === 'NEW_MESSAGE' && message) {
+        const myActiveThreadId = isProgrammer ? selectedEmployeeIdRef.current : user?.uid;
+        if (threadId === myActiveThreadId) {
+          setMessages(prev => mergeAndSortMessages(prev, [message]));
+          if (message.senderId !== user?.uid) {
+            playWhatsAppTone('received');
+          }
+        }
+
+        // تحديث القائمة عند حيدر رحمن
+        if (isProgrammer && threadUpdate) {
+          setAllThreads(prev => {
+            const idx = prev.findIndex(t => t.id === threadId);
+            if (idx >= 0) {
+              const updated = [...prev];
+              updated[idx] = { ...updated[idx], ...threadUpdate, updatedAt: new Date().toISOString() };
+              return updated;
+            }
+            return [{ id: threadId, ...threadUpdate, updatedAt: new Date().toISOString() }, ...prev];
+          });
+        }
+      }
+    };
+
+    return () => {
+      channel.close();
+    };
+  }, [user, isProgrammer]);
+
   // دالة تشغيل الإشعار المسرحي الملكي
   const triggerStageNotification = (threadId: string, senderName: string, senderWorkplace: string, text: string) => {
     setStageNotification({
@@ -581,25 +623,24 @@ export default function DeveloperSupportChat({
       })
       .catch(() => {});
 
-    if (isOpen) {
+    if (isOpen && Number(employeeThread?.unreadByEmployee) > 0) {
       fetch('/api/dev-chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'mark_read', threadId: user.uid, readerRole: 'employee' })
       }).catch(() => {});
-      setDoc(threadRef, { unreadByEmployee: 0 }, { merge: true }).catch(() => {});
     }
 
     return () => {
       unsubDoc();
       unsubSub();
     };
-  }, [user, isProgrammer, isOpen, isMinimized]);
+  }, [user, isProgrammer]);
 
   // Programmer (حيدر رحمن): Subscribe to all employee threads with Theatrical Notifications
   useEffect(() => {
     if (!user || !isProgrammer) return;
-    const q = query(collection(db, 'developer_chats'), orderBy('updatedAt', 'desc'));
+    const q = query(collection(db, 'developer_chats'), orderBy('updatedAt', 'desc'), limit(50));
     const unsub = onSnapshot(q, (snap) => {
       const threads = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       setAllThreads(threads);
@@ -608,7 +649,7 @@ export default function DeveloperSupportChat({
       threads.forEach((t: any) => {
         const currentUnread = Number(t.unreadByProgrammer) || 0;
         const prevUnread = prevThreadsCountMapRef.current[t.id] ?? 0;
-        if (currentUnread > prevUnread && (!isOpen || isMinimized || selectedEmployeeId !== t.id)) {
+        if (currentUnread > prevUnread && (!isOpen || isMinimized || selectedEmployeeIdRef.current !== t.id)) {
           const emp = resolveEmployeeInfo(t);
           triggerStageNotification(
             t.id,
@@ -621,12 +662,14 @@ export default function DeveloperSupportChat({
       });
 
       // اختيار أول محادثة تلقائياً فقط في الديسكتوب؛ أما في الموبايل فتبقى قائمة الموظفين
-      if (!selectedEmployeeId && threads.length > 0 && typeof window !== 'undefined' && window.innerWidth >= 768) {
+      if (!selectedEmployeeIdRef.current && threads.length > 0 && typeof window !== 'undefined' && window.innerWidth >= 768) {
         setSelectedEmployeeId(threads[0].id);
       }
+    }, (err) => {
+      console.warn('Threads onSnapshot notice:', err);
     });
     return () => unsub();
-  }, [user, isProgrammer, selectedEmployeeId, isOpen, isMinimized]);
+  }, [user, isProgrammer]);
 
   // Programmer (حيدر رحمن): Subscribe to messages for the selected employee (Direct Doc Sync + Fallback)
   useEffect(() => {
@@ -707,13 +750,13 @@ export default function DeveloperSupportChat({
       }, () => {});
     } catch {}
 
-    if (isOpen) {
+    const curThreadObj = allThreadsRef.current.find(t => t.id === selectedEmployeeId);
+    if (isOpen && Number(curThreadObj?.unreadByProgrammer) > 0) {
       fetch('/api/dev-chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'mark_read', threadId: selectedEmployeeId, readerRole: 'programmer' })
       }).catch(() => {});
-      setDoc(threadDocRef, { unreadByProgrammer: 0 }, { merge: true }).catch(() => {});
     }
 
     return () => {
@@ -1051,6 +1094,20 @@ export default function DeveloperSupportChat({
       // 1. تحديث تفاؤلي فوري في الواجهة
       setMessages(prev => mergeAndSortMessages(prev, [msgPayload]));
 
+      // بث الرسالة فوراً عبر قناة المتصفح لنوافذ الموظف وحيدر رحمن بالتوازي
+      try {
+        if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+          const channel = new BroadcastChannel('opdc_dev_chat_sync');
+          channel.postMessage({
+            type: 'NEW_MESSAGE',
+            threadId: targetThreadId,
+            message: msgPayload,
+            threadUpdate
+          });
+          channel.close();
+        }
+      } catch {}
+
       setNewMessage('');
       setAttachmentImage(null);
       setAttachmentName('');
@@ -1111,6 +1168,18 @@ export default function DeveloperSupportChat({
 
             setMessages(prev => mergeAndSortMessages(prev, [aiMsgPayload]));
             playWhatsAppTone('received');
+
+            try {
+              if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+                const channel = new BroadcastChannel('opdc_dev_chat_sync');
+                channel.postMessage({
+                  type: 'NEW_MESSAGE',
+                  threadId: targetThreadId,
+                  message: aiMsgPayload
+                });
+                channel.close();
+              }
+            } catch {}
 
             // حفظ رد الذكاء عبر الخادم الآمن
             await fetch('/api/dev-chat', {
