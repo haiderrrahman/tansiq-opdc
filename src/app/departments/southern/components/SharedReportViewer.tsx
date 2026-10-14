@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { db, storage } from '@/lib/firebase';
 import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc, writeBatch, getDocs, where, setDoc } from 'firebase/firestore';
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { AlertCircle, ArrowRight, CheckCircle2, Download, FileDown, FileText, Plus, Printer, Save, Trash2, Upload, X, Paperclip, Eye, FileSpreadsheet, Loader2, Sparkles, Building, BarChart3, Clock, TrendingUp, TrendingDown, ChevronDown, ChevronUp, PieChart, Activity, Fuel, Droplets, Gauge } from 'lucide-react';
+import { AlertCircle, ArrowRight, CheckCircle2, Download, FileDown, FileText, Plus, Printer, Save, Trash2, Upload, X, Paperclip, Eye, FileSpreadsheet, Loader2, Sparkles, Building, BarChart3, Clock, TrendingUp, TrendingDown, ChevronDown, ChevronUp, PieChart, Activity, Fuel, Droplets, Gauge, MessageSquareCode } from 'lucide-react';
 import { DIVISION_LABELS, type BranchReportConfig, type ReportField } from '@/lib/branchReports';
 import { cellToFieldValue, exportReportXlsx, readReportWorkbook, sanitizeXlsxFileName, parseExcelFileForFields } from '@/lib/xlsxReports';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
@@ -1137,6 +1137,21 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           <button type="button" onClick={handleSavePdf} className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black flex items-center gap-2"><FileText className="w-4 h-4"/>حفظ PDF</button>
           <button type="button" onClick={() => exportXls(true)} className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black flex items-center gap-2 shadow-md transition-all"><FileDown className="w-4 h-4"/>تنزيل نموذج إكسل فارغ</button>
           <button type="button" onClick={() => exportXls(false)} className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black flex items-center gap-2 shadow-md transition-all"><Download className="w-4 h-4"/>تصدير الموقف إكسل</button>
+          <button 
+            type="button" 
+            onClick={() => {
+              if (typeof window !== 'undefined') {
+                window.dispatchEvent(new CustomEvent('open-dev-chat', {
+                  detail: { pageTitle: officialReportTitle, pageUrl: window.location.href }
+                }));
+              }
+            }} 
+            className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-black flex items-center gap-2 shadow-md transition-all hover:scale-105"
+            title="محادثة خاصة مع المبرمج لتشخيص أي مشكلة أو طلب تعديل وإعادة تصميم لهذا الموقف"
+          >
+            <MessageSquareCode className="w-4 h-4 text-cyan-300" />
+            <span>محادثة المبرمج</span>
+          </button>
           {canEdit && (
             <>
               {/* إرفاق مستند أو كتاب أو ورقة الموقف الرسمي */}

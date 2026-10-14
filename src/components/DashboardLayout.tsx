@@ -4,7 +4,7 @@
 import React, { useState, Suspense, useRef, useEffect } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { Briefcase, Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, ArrowLeft, Sparkles, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Banknote, PieChart, BarChart2, Calendar, Play, Check, CheckCheck, UserPlus, DownloadCloud, CheckCircle, Plane, Table2, GraduationCap, Lightbulb, Award, Network, FolderLock, HelpCircle, Map, Target, Bus } from 'lucide-react';
+import { Briefcase, Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, MessageSquareCode, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, ArrowLeft, Sparkles, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Banknote, PieChart, BarChart2, Calendar, Play, Check, CheckCheck, UserPlus, DownloadCloud, CheckCircle, Plane, Table2, GraduationCap, Lightbulb, Award, Network, FolderLock, HelpCircle, Map, Target, Bus } from 'lucide-react';
 import { auth, db } from '@/lib/firebase';
 import { signOut, updatePassword, updateProfile } from 'firebase/auth';
 import { doc, onSnapshot, updateDoc, collection, query, orderBy, where, limit } from 'firebase/firestore';
@@ -15,8 +15,9 @@ import { BRANCH_REPORTS, CATEGORY_TITLES } from '@/lib/branchReports';
 import TheatricalMailAlert from '@/components/TheatricalMailAlert';
 import { compressAvatarFile } from '@/lib/imageCompression';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
-import { isSupervisoryRole, isExecutiveMarginRole, getEntityNoun, isSameDepartment, isExternalInquiryUser, getUserExternalEntity, isCoordinationStaff, getExternalUserCards, canExternalUserAccessPath, type ExternalPortalCard } from '@/lib/departments';
+import { isSupervisoryRole, isExecutiveMarginRole, isProgrammerRole, getEntityNoun, isSameDepartment, isExternalInquiryUser, getUserExternalEntity, isCoordinationStaff, getExternalUserCards, canExternalUserAccessPath, type ExternalPortalCard } from '@/lib/departments';
 import SystemHelpModal from '@/components/SystemHelpModal';
+import DeveloperSupportChat from '@/components/DeveloperSupportChat';
 import { detectGuideForPath } from '@/lib/systemGuides';
 
 const getDeptRoute = (dept: string) => {
@@ -90,6 +91,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   
   const currentRole = dbUserData?.role || profile?.role || user?.role;
   const isSupervisory = isSupervisoryRole(currentRole);
+  const isProgrammer = isProgrammerRole(dbUserData || profile || user || currentRole);
   const isExternalUser = isExternalInquiryUser(dbUserData || profile || user);
   const userExternalEntity = getUserExternalEntity(dbUserData || profile || user);
   const externalNavCards = isExternalUser ? getExternalUserCards(dbUserData || profile || user) : [];
@@ -1217,6 +1219,18 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     <NavItem theme={theme} href="/users" icon={<Users className="w-5 h-5"/>} label="المستخدمين والصلاحيات" active={true} />
                  </>
               )}
+
+              {/* محادثة المبرمج والدعم الفني */}
+              <div className="pt-2 mt-2 border-t border-slate-200 dark:border-slate-800">
+                 <span className="text-[10px] font-black text-slate-400 px-2 block mb-1">المبرمج والدعم الفني</span>
+                 <NavItem 
+                   theme={theme} 
+                   href="/dev-chat" 
+                   icon={<MessageSquareCode className="w-5 h-5 text-indigo-400"/>} 
+                   label={isProgrammer ? "محادثات الموظفين (المبرمج)" : "محادثة المبرمج والدعم"} 
+                   active={pathname === '/dev-chat'} 
+                 />
+              </div>
                  </>
               )}
            </nav>
@@ -1288,6 +1302,19 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  <HelpCircle className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-600 dark:text-cyan-400" />
               </button>
 )}
+
+              {/* زر محادثة المبرمج وتشخيص المشاكل */}
+              <button 
+                 onClick={() => {
+                   if (typeof window !== 'undefined') {
+                     window.dispatchEvent(new CustomEvent('open-dev-chat'));
+                   }
+                 }} 
+                 className="p-2 sm:p-2.5 rounded-full transition-all flex items-center justify-center border shadow-sm bg-gradient-to-r from-purple-500/10 via-indigo-500/10 to-cyan-500/10 border-indigo-400/40 text-purple-600 hover:text-purple-500 hover:bg-purple-50/80 dark:bg-slate-800 dark:border-indigo-500/40 dark:text-cyan-400 dark:hover:bg-slate-700 hover:scale-105" 
+                 title={isProgrammer ? "صندوق محادثات الموظفين (المبرمج)" : "محادثة خاصة مع المبرمج لتشخيص المشاكل والأخطاء"}
+              >
+                 <MessageSquareCode className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-600 dark:text-cyan-400" />
+              </button>
 
               {/* الإشعارات: تظهر في الهيدر على الشاشات الكبيرة والمتوسطة أو عند التدوير الأفقي */}
               <button onClick={() => setShowNotifications(true)} className={`hidden sm:flex relative p-2 sm:p-2.5 rounded-full transition-all items-center justify-center border shadow-sm bg-white border-slate-200 text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-cyan-400 dark:hover:bg-slate-700`} title="الإشعارات">
@@ -1714,6 +1741,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
          />
 )}
       </AnimatePresence>
+
+      {/* محادثة المبرمج والدعم الفني لتشخيص المشاكل والأخطاء */}
+      <DeveloperSupportChat />
 
       <div className={`fixed bottom-3 left-1/2 -translate-x-1/2 text-[10px] font-black pointer-events-none z-[100] tracking-[0.2em] uppercase drop-shadow-md print:hidden text-slate-400/70 dark:text-slate-500/50`}>
          Designed by Haider Rahman
