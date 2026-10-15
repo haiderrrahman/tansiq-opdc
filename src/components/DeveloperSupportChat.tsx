@@ -69,7 +69,6 @@ import { isProgrammerRole } from '@/lib/departments';
 import { compressDocumentScan } from '@/lib/imageCompression';
 import { STAFF_DATA } from '@/lib/staffData';
 import { 
-  getAiAssistantResponse, 
   generateProgrammerQuickReplies, 
   SYSTEM_GUIDE_TOPICS, 
   getPredefinedGuideAnswer 
@@ -227,6 +226,17 @@ export function isAttachmentExpired(attachment: any, createdAt: any): boolean {
   return (Date.now() - timeMs) > SEVEN_DAYS_MS;
 }
 
+function parseMsgTimestamp(createdAt: any): number {
+  if (!createdAt) return 0;
+  if (typeof createdAt === 'number') return createdAt;
+  if (createdAt instanceof Date) return createdAt.getTime();
+  if (typeof createdAt.toMillis === 'function') return createdAt.toMillis();
+  if (typeof createdAt.toDate === 'function') return createdAt.toDate().getTime();
+  if (typeof createdAt.seconds === 'number') return createdAt.seconds * 1000;
+  const parsed = new Date(createdAt).getTime();
+  return isNaN(parsed) ? 0 : parsed;
+}
+
 // دمج وفرز الرسائل بدقة ومنع تكرارها أو اختفائها
 function mergeAndSortMessages(existing: any[], incoming: any[]): any[] {
   const map = new Map<string, any>();
@@ -249,9 +259,7 @@ function mergeAndSortMessages(existing: any[], incoming: any[]): any[] {
   });
 
   return Array.from(map.values()).sort((a, b) => {
-    const timeA = new Date(a.createdAt?.toDate?.() || a.createdAt || 0).getTime();
-    const timeB = new Date(b.createdAt?.toDate?.() || b.createdAt || 0).getTime();
-    return timeA - timeB;
+    return parseMsgTimestamp(a.createdAt) - parseMsgTimestamp(b.createdAt);
   });
 }
 
@@ -453,7 +461,20 @@ export default function DeveloperSupportChat({
 
   // For Programmer (حيدر رحمن): list of all employee threads and selected thread
   const [allThreads, setAllThreads] = useState<any[]>([]);
-  const [selectedEmployeeId, setSelectedEmployeeId] = useState<string | null>(null);
+  const [selectedEmployeeId, setSelectedEmployeeIdState] = useState<string | null>(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('opdc_last_selected_chat_employee') || null;
+    }
+    return null;
+  });
+
+  const setSelectedEmployeeId = (id: string | null) => {
+    setSelectedEmployeeIdState(id);
+    if (typeof window !== 'undefined') {
+      if (id) localStorage.setItem('opdc_last_selected_chat_employee', id);
+      else localStorage.removeItem('opdc_last_selected_chat_employee');
+    }
+  };
   const [searchEmployeeQuery, setSearchEmployeeQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
 
@@ -704,7 +725,7 @@ export default function DeveloperSupportChat({
     let unsubSub = () => {};
     try {
       const msgsRef = collection(db, 'developer_chats', user.uid, 'messages');
-      const q = query(msgsRef, orderBy('createdAt', 'asc'));
+      const q = query(msgsRef, limit(150));
       unsubSub = onSnapshot(q, (snap) => {
         const subMsgs = snap.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() }));
         if (subMsgs.length > 0) {
@@ -724,6 +745,7 @@ export default function DeveloperSupportChat({
       .catch(() => {});
 
     if (isOpen && Number(employeeThread?.unreadByEmployee) > 0) {
+      setDoc(doc(db, 'developer_chats', user.uid), { unreadByEmployee: 0 }, { merge: true }).catch(() => {});
       fetch('/api/dev-chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -740,9 +762,14 @@ export default function DeveloperSupportChat({
   // Programmer (حيدر رحمن): Subscribe to all employee threads with Theatrical Notifications
   useEffect(() => {
     if (!user || !isProgrammer) return;
-    const q = query(collection(db, 'developer_chats'), orderBy('updatedAt', 'desc'), limit(50));
+    const q = query(collection(db, 'developer_chats'), limit(100));
     const unsub = onSnapshot(q, (snap) => {
       const threads = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      threads.sort((a: any, b: any) => {
+        const timeA = parseMsgTimestamp(a.updatedAt || a.lastMessageAt);
+        const timeB = parseMsgTimestamp(b.updatedAt || b.lastMessageAt);
+        return timeB - timeA;
+      });
       setAllThreads(threads);
 
       // فحص وصول رسائل جديدة لتشغيل الإشعار المسرحي بالصوت المميز
@@ -761,9 +788,14 @@ export default function DeveloperSupportChat({
         prevThreadsCountMapRef.current[t.id] = currentUnread;
       });
 
-      // اختيار أول محادثة تلقائياً فقط في الديسكتوب؛ أما في الموبايل فتبقى قائمة الموظفين
+      // اختيار أول محادثة تلقائياً فقط في الديسكتوب؛ مع احترام المحادثة المحفوظة سابقاً
       if (!selectedEmployeeIdRef.current && threads.length > 0 && typeof window !== 'undefined' && window.innerWidth >= 768) {
-        setSelectedEmployeeId(threads[0].id);
+        const savedId = localStorage.getItem('opdc_last_selected_chat_employee');
+        if (savedId && threads.some(t => t.id === savedId)) {
+          setSelectedEmployeeId(savedId);
+        } else {
+          setSelectedEmployeeId(threads[0].id);
+        }
       }
     }, (err) => {
       console.warn('Threads onSnapshot notice:', err);
@@ -850,7 +882,7 @@ export default function DeveloperSupportChat({
     let unsubSub = () => {};
     try {
       const msgsRef = collection(db, 'developer_chats', selectedEmployeeId, 'messages');
-      const q = query(msgsRef, orderBy('createdAt', 'asc'));
+      const q = query(msgsRef, limit(150));
       unsubSub = onSnapshot(q, (snap) => {
         const subMsgs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         if (subMsgs.length > 0) {
@@ -861,6 +893,7 @@ export default function DeveloperSupportChat({
 
     const curThreadObj = allThreadsRef.current.find(t => t.id === selectedEmployeeId);
     if (isOpen && Number(curThreadObj?.unreadByProgrammer) > 0) {
+      setDoc(doc(db, 'developer_chats', selectedEmployeeId), { unreadByProgrammer: 0 }, { merge: true }).catch(() => {});
       fetch('/api/dev-chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1048,13 +1081,23 @@ export default function DeveloperSupportChat({
     }
   };
 
-  // تنظيف بيانات Firestore من undefined
+  function isFirebaseFieldValue(val: any): boolean {
+    if (!val || typeof val !== 'object') return false;
+    return (
+      val._methodName !== undefined ||
+      val._delegate !== undefined ||
+      typeof val.isEqual === 'function' ||
+      (val.constructor && (val.constructor.name === 'FieldValue' || val.constructor.name.includes('FieldValue')))
+    );
+  }
+
+  // تنظيف بيانات Firestore من undefined دون التأثير على FieldValue
   function cleanFirestoreData(data: any): any {
     if (data === null || data === undefined) return null;
     if (typeof data !== 'object') return data;
     if (data instanceof Date) return data;
+    if (isFirebaseFieldValue(data)) return data;
     if (Array.isArray(data)) return data.map(cleanFirestoreData).filter(v => v !== undefined);
-    if (data._methodName || (data.constructor && data.constructor.name === 'FieldValue')) return data;
     
     const clean: Record<string, any> = {};
     for (const [key, val] of Object.entries(data)) {
@@ -1177,41 +1220,29 @@ export default function DeveloperSupportChat({
         };
       }
 
-      const threadUpdate: any = {
-        employeeId: targetThreadId,
-        employeeName: empResolved.name,
-        employeeWorkplace: empResolved.workplace,
-        employeeRole: empResolved.role,
-        lastMessage: textToSend || (attachmentType === 'audio' ? '🎙️ رسالة صوتية' : '📎 ملف مرفق'),
-        lastSenderRole: isProgrammer ? 'programmer' : 'employee',
-        updatedAt: serverTimestamp(),
-        lastMessageAt: serverTimestamp(),
-        unreadByEmployee: isProgrammer ? increment(1) : 0,
-        unreadByProgrammer: !isProgrammer ? increment(1) : 0,
-        messages: arrayUnion(cleanFirestoreData(msgPayload))
-      };
-
-      if (!isProgrammer) {
-        threadUpdate.activeIssueTitle = attachedPageTitle || detectedPageTitle || 'موقف النظام العام';
-        threadUpdate.activeIssueUrl = attachedPageUrl || pathname || '/';
-        threadUpdate.activeIssueType = selectedIssueCategory || 'bug';
-        if (!employeeThread?.status || employeeThread.status === 'resolved') {
-          threadUpdate.status = 'open';
-        }
-      }
+      const cleanMsg = cleanFirestoreData(msgPayload);
 
       // 1. تحديث تفاؤلي فوري في الواجهة
-      setMessages(prev => mergeAndSortMessages(prev, [msgPayload]));
+      setMessages(prev => mergeAndSortMessages(prev, [cleanMsg]));
 
-      // بث الرسالة فوراً عبر قناة المتصفح لنوافذ الموظف وحيدر رحمن بالتوازي
+      // 2. حفظ الرسائل في localStorage فوراً لتفادي أي ضياع
+      if (typeof window !== 'undefined') {
+        try {
+          const curCached = localStorage.getItem(`opdc_chat_cache_${targetThreadId}`);
+          const parsedCached = curCached ? JSON.parse(curCached) : [];
+          const mergedCached = mergeAndSortMessages(parsedCached, [cleanMsg]);
+          localStorage.setItem(`opdc_chat_cache_${targetThreadId}`, JSON.stringify(mergedCached.slice(-120)));
+        } catch {}
+      }
+
+      // 3. بث الرسالة فوراً عبر قناة المتصفح لنوافذ وتطبيقات النظام
       try {
         if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
           const channel = new BroadcastChannel('opdc_dev_chat_sync');
           channel.postMessage({
             type: 'NEW_MESSAGE',
             threadId: targetThreadId,
-            message: msgPayload,
-            threadUpdate
+            message: cleanMsg
           });
           channel.close();
         }
@@ -1222,7 +1253,42 @@ export default function DeveloperSupportChat({
       setAttachmentName('');
       setShowEmojiPicker(false);
 
-      // 2. إرسال وحفظ الرسالة عبر الخادم الآمن (Firebase Admin SDK) - يتجاوز قيود الصلاحيات 100%
+      // 4. حفظ الرسالة مباشرة في Firestore عبر Client SDK بموثوقية 100%
+      const firestoreDocData: Record<string, any> = {
+        lastMessage: textToSend || (attachmentType === 'audio' ? '🎙️ رسالة صوتية' : '📎 ملف مرفق'),
+        lastSenderRole: isProgrammer ? 'programmer' : 'employee',
+        updatedAt: serverTimestamp(),
+        lastMessageAt: serverTimestamp(),
+        messages: arrayUnion(cleanMsg)
+      };
+
+      if (isProgrammer) {
+        firestoreDocData.unreadByEmployee = increment(1);
+      } else {
+        firestoreDocData.employeeId = targetThreadId;
+        firestoreDocData.employeeName = empResolved.name || 'الموظف';
+        firestoreDocData.employeeWorkplace = empResolved.workplace || '';
+        firestoreDocData.employeeRole = empResolved.role || '';
+        firestoreDocData.unreadByProgrammer = increment(1);
+        firestoreDocData.activeIssueTitle = attachedPageTitle || detectedPageTitle || 'موقف النظام العام';
+        firestoreDocData.activeIssueUrl = attachedPageUrl || pathname || '/';
+        firestoreDocData.activeIssueType = selectedIssueCategory || 'general';
+        if (!employeeThread?.status || employeeThread.status === 'resolved') {
+          firestoreDocData.status = 'open';
+        }
+      }
+
+      try {
+        await setDoc(doc(db, 'developer_chats', targetThreadId), firestoreDocData, { merge: true });
+        await addDoc(collection(db, 'developer_chats', targetThreadId, 'messages'), {
+          ...cleanMsg,
+          createdAt: serverTimestamp()
+        });
+      } catch (clientErr) {
+        console.error('Firestore client write error:', clientErr);
+      }
+
+      // 5. حفظ إضافي عبر السيرفر كنسخة احتياطية
       try {
         await fetch('/api/dev-chat', {
           method: 'POST',
@@ -1230,95 +1296,22 @@ export default function DeveloperSupportChat({
           body: JSON.stringify({
             action: 'send_message',
             threadId: targetThreadId,
-            msgPayload,
-            threadUpdate
+            msgPayload: cleanMsg,
+            threadUpdate: {
+              employeeId: targetThreadId,
+              employeeName: empResolved.name || 'الموظف',
+              employeeWorkplace: empResolved.workplace || '',
+              employeeRole: empResolved.role || '',
+              lastMessage: textToSend || (attachmentType === 'audio' ? '🎙️ رسالة صوتية' : '📎 ملف مرفق'),
+              lastSenderRole: isProgrammer ? 'programmer' : 'employee',
+              updatedAt: new Date().toISOString(),
+              lastMessageAt: new Date().toISOString(),
+              ...(isProgrammer ? { unreadByEmployee: 1 } : { unreadByProgrammer: 1 })
+            }
           })
         });
       } catch (apiErr) {
         console.warn('API send_message network error:', apiErr);
-      }
-
-      // 3. محاولة حفظ موازية عبر العميل إن سمحت الصلاحيات دون إيقاف التنفيذ أو إظهار أخطاء
-      try {
-        await setDoc(doc(db, 'developer_chats', targetThreadId), {
-          ...cleanFirestoreData(threadUpdate),
-          messages: arrayUnion(cleanFirestoreData(msgPayload)),
-          updatedAt: serverTimestamp(),
-          lastMessageAt: serverTimestamp()
-        }, { merge: true });
-        await addDoc(collection(db, 'developer_chats', targetThreadId, 'messages'), cleanFirestoreData(msgPayload));
-      } catch (clientErr) {
-        console.log('Client SDK write skipped (handled by server API):', clientErr);
-      }
-
-      // إذا كان المرسل موظف: قيام المساعد الذكي بالرد الفوري وإرشاده بجميع تفاصيل النظام
-      if (!isProgrammer && textToSend) {
-        setIsAiAnswering(true);
-        setTimeout(async () => {
-          try {
-            const aiResult = await getAiAssistantResponse(
-              textToSend,
-              { title: attachedPageTitle || detectedPageTitle, url: attachedPageUrl || pathname },
-              selectedIssueCategory,
-              empResolved
-            );
-
-            const aiMsgPayload: any = {
-              id: `ai_${Date.now()}`,
-              senderId: 'ai_assistant',
-              senderName: 'المساعد الذكي لنظام التنسيق والمتابعة',
-              senderRole: 'assistant',
-              text: aiResult.answer,
-              createdAt: new Date().toISOString(),
-              read: false,
-              suggestedSteps: aiResult.suggestedSteps || [],
-              suggestedActions: aiResult.suggestedActions || []
-            };
-
-            setMessages(prev => mergeAndSortMessages(prev, [aiMsgPayload]));
-            playWhatsAppTone('received');
-
-            try {
-              if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
-                const channel = new BroadcastChannel('opdc_dev_chat_sync');
-                channel.postMessage({
-                  type: 'NEW_MESSAGE',
-                  threadId: targetThreadId,
-                  message: aiMsgPayload
-                });
-                channel.close();
-              }
-            } catch {}
-
-            // حفظ رد الذكاء عبر الخادم الآمن
-            await fetch('/api/dev-chat', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                action: 'ai_response',
-                threadId: targetThreadId,
-                aiMsgPayload
-              })
-            }).catch(() => {});
-
-            try {
-              await setDoc(doc(db, 'developer_chats', targetThreadId), {
-                messages: arrayUnion(cleanFirestoreData(aiMsgPayload)),
-                lastMessage: `🤖 ${aiResult.answer.substring(0, 45)}...`,
-                lastSenderRole: 'assistant',
-                updatedAt: serverTimestamp()
-              }, { merge: true });
-
-              try {
-                await addDoc(collection(db, 'developer_chats', targetThreadId, 'messages'), cleanFirestoreData(aiMsgPayload));
-              } catch {}
-            } catch {}
-          } catch (aiErr) {
-            console.warn('AI response error:', aiErr);
-          } finally {
-            setIsAiAnswering(false);
-          }
-        }, 800);
       }
     } catch (err: any) {
       console.error('Send message general error:', err);
@@ -1338,15 +1331,33 @@ export default function DeveloperSupportChat({
       };
 
       const statusMsg = {
+        id: `status_${Date.now()}`,
         senderId: user.uid,
         senderName: 'حيدر رحمن',
         senderRole: 'system',
         text: `تم تحديث حالة البلاغ إلى: [${STATUS_MAP[newStatus]?.label || newStatus}]\n${statusLabels[newStatus] || ''}`,
-        createdAt: serverTimestamp(),
+        createdAt: new Date().toISOString(),
         read: false
       };
 
       playWhatsAppTone('sent');
+      setMessages(prev => mergeAndSortMessages(prev, [statusMsg]));
+
+      try {
+        await setDoc(doc(db, 'developer_chats', selectedEmployeeId), {
+          status: newStatus,
+          updatedAt: serverTimestamp(),
+          lastMessage: `تم تحديث الحالة: ${STATUS_MAP[newStatus]?.label || newStatus}`,
+          messages: arrayUnion(statusMsg)
+        }, { merge: true });
+
+        await addDoc(collection(db, 'developer_chats', selectedEmployeeId, 'messages'), {
+          ...statusMsg,
+          createdAt: serverTimestamp()
+        });
+      } catch (fsErr) {
+        console.error('Update status Firestore error:', fsErr);
+      }
 
       try {
         await fetch('/api/dev-chat', {
@@ -1359,15 +1370,8 @@ export default function DeveloperSupportChat({
             statusMessage: statusMsg
           })
         });
-      } catch {
-        await updateDoc(doc(db, 'developer_chats', selectedEmployeeId), {
-          status: newStatus,
-          updatedAt: serverTimestamp()
-        });
-        await addDoc(collection(db, 'developer_chats', selectedEmployeeId, 'messages'), {
-          ...statusMsg,
-          createdAt: serverTimestamp()
-        });
+      } catch (apiErr) {
+        console.warn('API update_status network error:', apiErr);
       }
     } catch (err) {
       console.error('Update status error:', err);
@@ -1521,7 +1525,7 @@ export default function DeveloperSupportChat({
               </div>
 
               <p className="text-xs text-slate-300 font-medium mt-1 leading-relaxed">
-                محادثة خاصة ومباشرة مثل الواتساب مع حيدر رحمن والمساعد الذكي لحل أي خلل في المواقف والصفحات والإجابة على استفساراتك فوراً.
+                محادثة خاصة ومباشرة مثل الواتساب مع حيدر رحمن لمعالجة أي خلل في المواقف والصفحات والإجابة على استفساراتك فوراً.
               </p>
 
               <div className="flex items-center gap-2 mt-3">
@@ -1810,7 +1814,7 @@ export default function DeveloperSupportChat({
                           <div className="flex flex-col min-w-0">
                             <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                               <span className="font-black text-white text-xs sm:text-sm truncate max-w-[130px] sm:max-w-none">
-                                {isProgrammer ? activeEmpDetails.name : 'محادثة الدعم الفني والمساعد الذكي'}
+                                {isProgrammer ? activeEmpDetails.name : 'محادثة الدعم الفني مع حيدر رحمن'}
                               </span>
                               {isProgrammer && activeEmpDetails.position && (
                                 <span className="hidden sm:inline-block text-[10px] px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-bold">
@@ -1915,7 +1919,7 @@ export default function DeveloperSupportChat({
                   {/* رسالة ترحيبية وتوضيحية */}
                   <div className="text-center my-2">
                     <span className="inline-block px-3 py-1 rounded-full bg-[#182229] border border-slate-800 text-[11px] text-slate-400 font-medium shadow-sm">
-                      🔒 المحادثة مشفرة وخاصة ومباشرة مع حيدr رحمن والمساعد الذكي
+                      🔒 المحادثة مشفرة وخاصة ومباشرة بينك وبين حيدر رحمن (مسؤول التطوير والبرمجة)
                     </span>
                   </div>
 

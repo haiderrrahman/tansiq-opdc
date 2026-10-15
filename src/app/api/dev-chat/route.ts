@@ -172,6 +172,7 @@ export async function POST(req: NextRequest) {
 
           delete cleanThread.updatedAt;
           delete cleanThread.lastMessageAt;
+          delete cleanThread.messages;
           cleanThread.updatedAt = FieldValue.serverTimestamp();
           cleanThread.lastMessageAt = FieldValue.serverTimestamp();
 
@@ -388,12 +389,18 @@ export async function GET(req: NextRequest) {
             createdAt: d.data().createdAt?.toDate?.() ? d.data().createdAt.toDate().toISOString() : null,
           }));
 
-          if (messages.length === 0) {
+          try {
             const threadDoc = await adminDb.collection('developer_chats').doc(threadId).get();
             if (threadDoc.exists && Array.isArray(threadDoc.data()?.messages)) {
-              messages = threadDoc.data().messages;
+              const docMsgs = threadDoc.data().messages;
+              const existingIds = new Set(messages.map(m => m.id || m.text));
+              docMsgs.forEach((dm: any) => {
+                if (!existingIds.has(dm.id || dm.text)) {
+                  messages.push(dm);
+                }
+              });
             }
-          }
+          } catch {}
 
           if (messages.length > 0) {
             firestoreOk = true;
