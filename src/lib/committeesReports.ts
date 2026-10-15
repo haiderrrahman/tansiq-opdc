@@ -205,7 +205,7 @@ export async function exportFinancialAuditXlsx(committees: CommitteeItem[]) {
   // الجهة المعنية والموضوع
   worksheet.mergeCells('A2:H2');
   const h2 = worksheet.getCell('A2');
-  h2.value = 'إلى / شركة توزيع المنتجات النفطية – الهيأة القانونية | شركة المعدات الهندسية الثقيلة – القسم القانوني | المركز الثقافي النفطي – الشعبة القانونية';
+  h2.value = 'إلى / شركة توزيع المنتجات النفطية – هيأة الشؤون المالية المحترمة';
   h2.font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF111827' } };
   h2.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF3F4F6' } };
   h2.alignment = { vertical: 'middle', horizontal: 'center' };
@@ -441,9 +441,7 @@ export function printFinancialAuditReport(committees: CommitteeItem[], options?:
   </div>
 
   <div class="recipient-block">
-    <div>إلى / شركة توزيع المنتجات النفطية – الهيأة القانونية</div>
-    <div style="margin-right: 32px;">شركة المعدات الهندسية الثقيلة – القسم القانوني</div>
-    <div style="margin-right: 32px;">المركز الثقافي النفطي – الشعبة القانونية</div>
+    <div>إلى / شركة توزيع المنتجات النفطية – هيأة الشؤون المالية المحترمة</div>
   </div>
 
   <div class="subject-block">

@@ -1291,10 +1291,8 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
                 </div>
 
                 {/* الجهة المعنية */}
-                <div className="font-bold text-sm leading-relaxed space-y-0.5">
-                  <div>إلى / شركة توزيع المنتجات النفطية – الهيأة القانونية</div>
-                  <div className="pr-8 text-slate-700">شركة المعدات الهندسية الثقيلة – القسم القانوني</div>
-                  <div className="pr-8 text-slate-700">المركز الثقافي النفطي – الشعبة القانونية</div>
+                <div className="font-bold text-sm sm:text-base leading-relaxed space-y-0.5 text-slate-900">
+                  <div>إلى / شركة توزيع المنتجات النفطية – هيأة الشؤون المالية المحترمة</div>
                 </div>
 
                 {/* الموضوع */}
