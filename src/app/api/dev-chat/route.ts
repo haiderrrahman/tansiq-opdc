@@ -307,6 +307,34 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true });
     }
 
+    if (action === 'delete_thread') {
+      store.threads.delete(threadId);
+      store.messages.delete(threadId);
+      const remainingThreads = Array.from(store.threads.values());
+      persistAllThreadsToStorage(remainingThreads).catch(() => {});
+
+      const bucket = getStorageBucket();
+      if (bucket) {
+        try {
+          await bucket.file(`dev_chats_store/${threadId}.json`).delete({ ignoreNotFound: true });
+        } catch {}
+      }
+
+      if (adminDb) {
+        try {
+          const msgsSnap = await adminDb.collection('developer_chats').doc(threadId).collection('messages').get();
+          const batch = adminDb.batch();
+          msgsSnap.docs.forEach((doc: any) => batch.delete(doc.ref));
+          batch.delete(adminDb.collection('developer_chats').doc(threadId));
+          await batch.commit();
+        } catch (fsErr) {
+          console.warn('Firestore delete thread error:', fsErr);
+        }
+      }
+
+      return NextResponse.json({ success: true });
+    }
+
     return NextResponse.json({ success: false, error: 'Unknown action' }, { status: 400 });
   } catch (error: any) {
     console.error('API /dev-chat error:', error);

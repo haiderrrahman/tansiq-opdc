@@ -49,6 +49,7 @@ export default function LoginPage() {
       try {
         sessionStorage.setItem('opdc_just_logged_in', 'true');
         sessionStorage.removeItem('opdc_help_banner_dismissed');
+        sessionStorage.removeItem('opdc_login_welcome_shown');
       } catch {}
       router.replace('/');
     } catch (err: any) {

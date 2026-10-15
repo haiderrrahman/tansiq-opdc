@@ -29,12 +29,16 @@ export default function BranchPositionsTab({
   dbUser,
   onDownloadAllEmpty
 }: BranchPositionsTabProps) {
+  const isCentral = tabPrefix === 'central';
+
   // حساب عدد المواقف الرسمية المعتمدة لكل تصنيف من الكتالوج المركزي
   const adminReportsCount = useMemo(() => getReportsByCategory('admin').length, []);
   const productsReportsCount = useMemo(() => getReportsByCategory('products').length, []);
   const factoriesReportsCount = useMemo(() => getReportsByCategory('factories').length, []);
   const stationsReportsCount = useMemo(() => getReportsByCategory('stations').length, []);
-  const totalReportsCount = adminReportsCount + productsReportsCount + factoriesReportsCount + stationsReportsCount;
+  const totalReportsCount = isCentral
+    ? (adminReportsCount + productsReportsCount + factoriesReportsCount)
+    : (adminReportsCount + productsReportsCount + factoriesReportsCount + stationsReportsCount);
 
   // فحص ما إذا كان المستخدم مقيداً بمواقف مخصصة
   const isRestricted = useMemo(() => {
@@ -50,7 +54,9 @@ export default function BranchPositionsTab({
   const userProductsCount = useMemo(() => getReportsByCategory('products').filter(r => isUserAllowedReport(dbUser, r.key, 'products')).length, [dbUser]);
   const userFactoriesCount = useMemo(() => getReportsByCategory('factories').filter(r => isUserAllowedReport(dbUser, r.key, 'factories')).length, [dbUser]);
   const userStationsCount = useMemo(() => getReportsByCategory('stations').filter(r => isUserAllowedReport(dbUser, r.key, 'stations')).length, [dbUser]);
-  const userTotalCount = userAdminCount + userProductsCount + userFactoriesCount + userStationsCount;
+  const userTotalCount = isCentral
+    ? (userAdminCount + userProductsCount + userFactoriesCount)
+    : (userAdminCount + userProductsCount + userFactoriesCount + userStationsCount);
 
   const categories = [
     {
@@ -233,8 +239,11 @@ export default function BranchPositionsTab({
       </div>
 
       {/* 3. شبكة بطاقات تصنيفات المواقف مع العداد البارز لكل تصنيف */}
-      <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 justify-center items-stretch pt-2">
-        {categories.filter((cat) => cat.reportsCount > 0).map((cat) => {
+      <div className={`grid grid-cols-2 md:grid-cols-2 ${isCentral ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-3 sm:gap-6 justify-center items-stretch pt-2`}>
+        {categories.filter((cat) => {
+          if (isCentral && cat.id === 'stations') return false;
+          return cat.reportsCount > 0;
+        }).map((cat) => {
           if (!canViewTab(cat.permKey)) return null;
 
           return (

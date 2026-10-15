@@ -16,7 +16,8 @@ import {
   updateDoc, 
   increment,
   arrayUnion,
-  limit
+  limit,
+  deleteDoc
 } from 'firebase/firestore';
 import { 
   MessageSquareCode, 
@@ -30,6 +31,8 @@ import {
   ExternalLink, 
   Search, 
   User, 
+  UserPlus,
+  Users,
   Building, 
   Bug, 
   Sparkles, 
@@ -209,11 +212,11 @@ function playWhatsAppTone(type: 'sent' | 'received' | 'pop' | 'theatrical') {
   }
 }
 
-// مدة بقاء الصور أسبوع كامل (7 أيام = 604,800,000 مللي ثانية) ثم تحذف تلقائياً لتوفير المساحة
-export const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+// مدة بقاء الصور والمرفقات 5 أيام (432,000,000 مللي ثانية) ثم تحذف تلقائياً لحفظ مساحة التخزين وحجم قاعدة البيانات
+export const FIVE_DAYS_MS = 5 * 24 * 60 * 60 * 1000;
 
 export function isAttachmentExpired(attachment: any, createdAt: any): boolean {
-  if (!attachment || attachment.type !== 'image') return false;
+  if (!attachment) return false;
   if (attachment.expired) return true;
   let timeMs = attachment.uploadedAt ? Number(attachment.uploadedAt) : 0;
   if (!timeMs) {
@@ -223,7 +226,40 @@ export function isAttachmentExpired(attachment: any, createdAt: any): boolean {
     else if (createdAt instanceof Date) timeMs = createdAt.getTime();
   }
   if (!timeMs || isNaN(timeMs)) return false;
-  return (Date.now() - timeMs) > SEVEN_DAYS_MS;
+  return (Date.now() - timeMs) > FIVE_DAYS_MS;
+}
+
+// دالة حاسمة لمنع تداخل واختلاط رسائل الموظفين وفصل كل محادثة بشكل قطعي
+export function isMessageForThread(msg: any, targetThreadId: string | null | undefined, expectedEmpName?: string): boolean {
+  if (!msg || !targetThreadId) return false;
+
+  // 1. إذا كان معرف المحادثة مخزناً في الرسالة بشكل صريح
+  if (msg.threadId && msg.threadId !== targetThreadId) {
+    return false;
+  }
+
+  // 2. إذا كانت الرسالة من موظف (وليست من حيدر رحمن أو الذكاء الاصطناعي)
+  if (msg.senderRole === 'employee') {
+    // إذا كان معرف مرسل الرسالة مختلفاً تماماً عن معرف الموظف صاحب المحادثة
+    if (msg.senderId && msg.senderId !== targetThreadId) {
+      const sId = String(msg.senderId).toLowerCase();
+      const tId = String(targetThreadId).toLowerCase();
+      if (sId !== tId && !sId.includes(tId) && !tId.includes(sId)) {
+        return false;
+      }
+    }
+
+    // إذا كان اسم الموظف مختلفاً تماماً عن اسم صاحب المحادثة الحالية (مثال: رعد في محادثة حنان)
+    if (expectedEmpName && msg.senderName) {
+      const cleanExpected = expectedEmpName.trim().replace(/\s+/g, ' ');
+      const cleanSender = msg.senderName.trim().replace(/\s+/g, ' ');
+      if (cleanExpected !== cleanSender && cleanSender !== 'الموظف' && cleanExpected !== 'الموظف') {
+        return false;
+      }
+    }
+  }
+
+  return true;
 }
 
 function parseMsgTimestamp(createdAt: any): number {
@@ -407,17 +443,18 @@ export default function DeveloperSupportChat({
     if (!nextVal) playWhatsAppTone('pop');
   };
 
-  // Welcome notification badge state ("هل تحتاج المساعدة؟") - تظهر فقط فور تسجيل الدخول مباشرة للموظفين فقط وليس لحيدر رحمن
+  // الشعار التوجيهي الترحيبي عند تسجيل الدخول ("هل لديك مشاكل أو سؤال عن النظام؟") - يظهر لمرة واحدة فقط بتسجيل الدخول للموظفين
   const [showWelcomeBanner, setShowWelcomeBanner] = useState(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
       const justLoggedIn = sessionStorage.getItem('opdc_just_logged_in') === 'true';
-      const dismissed = sessionStorage.getItem('opdc_help_banner_dismissed') === 'true';
-      if (justLoggedIn && !dismissed && !isActualProgrammer) {
+      const alreadyShown = sessionStorage.getItem('opdc_login_welcome_shown') === 'true';
+      if (justLoggedIn && !alreadyShown && !isActualProgrammer) {
         const timer = setTimeout(() => {
           setShowWelcomeBanner(true);
+          sessionStorage.setItem('opdc_login_welcome_shown', 'true');
           sessionStorage.removeItem('opdc_just_logged_in');
           playWhatsAppTone('received');
         }, 1200);
@@ -429,7 +466,8 @@ export default function DeveloperSupportChat({
   const handleDismissWelcomeBanner = () => {
     setShowWelcomeBanner(false);
     try {
-      sessionStorage.setItem('opdc_help_banner_dismissed', 'true');
+      sessionStorage.setItem('opdc_login_welcome_shown', 'true');
+      sessionStorage.removeItem('opdc_just_logged_in');
     } catch {}
   };
 
@@ -502,6 +540,179 @@ export default function DeveloperSupportChat({
     selectedEmployeeIdRef.current = selectedEmployeeId;
   }, [selectedEmployeeId]);
 
+  // مستخدمو النظام الفعليين من users_login
+  const [systemUsers, setSystemUsers] = useState<any[]>([]);
+  useEffect(() => {
+    if (!isProgrammer) return;
+    const unsub = onSnapshot(query(collection(db, 'users_login')), (snap) => {
+      const list = snap.docs.map(d => ({ uid: d.id, ...d.data() }));
+      setSystemUsers(list);
+    }, (err) => console.warn('users_login snapshot notice:', err));
+    return () => unsub();
+  }, [isProgrammer]);
+
+  // مودال بدء محادثة جديدة مع أي موظف
+  const [showNewChatModal, setShowNewChatModal] = useState(false);
+  const [newChatSearch, setNewChatSearch] = useState('');
+  const [newChatDeptFilter, setNewChatDeptFilter] = useState('all');
+
+  // قائمة جميع موظفي النظام لاختيار أي موظف وبدء محادثة معه
+  const allSystemStaff = useMemo(() => {
+    if (!isProgrammer) return [];
+    const map = new Map<string, any>();
+
+    // 1. إضافة جميع الحسابات المفعلة من users_login أولاً لضمان UID الحقيقي
+    systemUsers.forEach(u => {
+      const isProg = u.role === 'programmer' || isProgrammerRole(u.name) || isProgrammerRole(u.username);
+      if (isProg) return;
+
+      const matchedStaff = STAFF_DATA.find(s => 
+        (u.name && s.name.trim() === u.name.trim()) || 
+        (u.username && s.id === u.username)
+      );
+
+      map.set(u.uid, {
+        uid: u.uid,
+        id: u.username || matchedStaff?.id || u.uid,
+        name: u.name || matchedStaff?.name || u.displayName || 'موظف',
+        department: u.department || matchedStaff?.department || 'قسم التنسيق والمتابعة المركزي',
+        unit: u.unit || matchedStaff?.unit || '',
+        role: u.role || matchedStaff?.role || 'employee',
+        jobTitle: u.jobTitle || matchedStaff?.jobTitle || '',
+        position: u.position || matchedStaff?.position || '',
+        isRegisteredUser: true
+      });
+    });
+
+    // 2. إضافة باقي كوادر القسم من STAFF_DATA الذين لم يسجلوا بعد
+    STAFF_DATA.forEach(s => {
+      const isProg = isProgrammerRole(s.name) || isProgrammerRole(s.id);
+      if (isProg) return;
+
+      const exists = Array.from(map.values()).some(v => 
+        v.id === s.id || (s.name && v.name.trim() === s.name.trim())
+      );
+
+      if (!exists) {
+        map.set(s.id, {
+          uid: s.id,
+          id: s.id,
+          name: s.name,
+          department: s.department,
+          unit: s.unit || '',
+          role: s.role,
+          jobTitle: s.jobTitle,
+          position: s.position,
+          isRegisteredUser: false
+        });
+      }
+    });
+
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  }, [isProgrammer, systemUsers]);
+
+  // دالة بدء محادثة مع موظف مختار
+  const handleStartChatWithStaff = (staff: any) => {
+    const threadId = staff.uid || staff.id;
+    const existing = allThreads.find(t => 
+      t.id === threadId || 
+      t.employeeId === threadId || 
+      (staff.id && t.employeeUsername === staff.id) || 
+      (staff.name && t.employeeName === staff.name)
+    );
+
+    const actualId = existing ? existing.id : threadId;
+    setSelectedEmployeeId(actualId);
+
+    if (!existing) {
+      const draftThread = {
+        id: actualId,
+        employeeId: actualId,
+        employeeName: staff.name,
+        employeeWorkplace: staff.unit ? `${staff.department} - ${staff.unit}` : staff.department,
+        employeeRole: staff.role || 'موظف',
+        employeeUsername: staff.id || '',
+        status: 'open',
+        messages: [],
+        updatedAt: new Date().toISOString()
+      };
+      setAllThreads(prev => [draftThread, ...prev.filter(t => t.id !== actualId)]);
+      setMessages([]);
+    }
+
+    setShowNewChatModal(false);
+    playWhatsAppTone('pop');
+  };
+
+  // حالة حذف المحادثة بواسطة المبرمج
+  const [threadToDelete, setThreadToDelete] = useState<any | null>(null);
+  const [isDeletingThread, setIsDeletingThread] = useState(false);
+
+  const handleDeleteConversation = async (threadId: string) => {
+    if (!threadId || isDeletingThread) return;
+    setIsDeletingThread(true);
+    try {
+      // 1. الحذف المباشر من Firestore Client
+      try {
+        await deleteDoc(doc(db, 'developer_chats', threadId));
+      } catch (fsErr) {
+        console.warn('Firestore delete error:', fsErr);
+      }
+
+      // 2. استدعاء API السيرفر لحذف التخزين السحابي والذاكرة
+      try {
+        await fetch('/api/dev-chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'delete_thread', threadId })
+        });
+      } catch {}
+
+      // 3. مسح الكاش المحلي
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem(`opdc_chat_cache_${threadId}`);
+        try {
+          const cachedThreads = localStorage.getItem('opdc_chat_threads_cache');
+          if (cachedThreads) {
+            const parsed = JSON.parse(cachedThreads);
+            const filtered = parsed.filter((t: any) => t.id !== threadId);
+            localStorage.setItem('opdc_chat_threads_cache', JSON.stringify(filtered));
+          }
+        } catch {}
+      }
+
+      // 4. تحديث قائمة المحادثات في الواجهة
+      setAllThreads(prev => prev.filter(t => t.id !== threadId));
+
+      // 5. إذا كانت المحادثة المحذوفة هي المحددة، مسح الرسائل واختيار محادثة أخرى
+      if (selectedEmployeeIdRef.current === threadId || selectedEmployeeId === threadId) {
+        setMessages([]);
+        const remaining = allThreadsRef.current.filter(t => t.id !== threadId);
+        if (remaining.length > 0) {
+          setSelectedEmployeeId(remaining[0].id);
+        } else {
+          setSelectedEmployeeId(null);
+        }
+      }
+
+      // 6. بث الحذف عبر قناة النوافذ
+      try {
+        if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+          const channel = new BroadcastChannel('opdc_dev_chat_sync');
+          channel.postMessage({ type: 'THREAD_DELETED', threadId });
+          channel.close();
+        }
+      } catch {}
+
+      playWhatsAppTone('pop');
+      setThreadToDelete(null);
+    } catch (err) {
+      console.error('Failed to delete thread:', err);
+    } finally {
+      setIsDeletingThread(false);
+    }
+  };
+
   // قناة البث الفوري المباشر بين نوافذ وتطبيقات المتصفح (حيدر رحمن والموظفين)
   useEffect(() => {
     if (typeof window === 'undefined' || !('BroadcastChannel' in window)) return;
@@ -509,13 +720,39 @@ export default function DeveloperSupportChat({
 
     channel.onmessage = (event) => {
       const { type, threadId, message, threadUpdate } = event.data || {};
+      
+      if (type === 'THREAD_DELETED' && threadId) {
+        setAllThreads(prev => prev.filter(t => t.id !== threadId));
+        const myActiveThreadId = isProgrammer ? selectedEmployeeIdRef.current : user?.uid;
+        if (threadId === myActiveThreadId) {
+          setMessages([]);
+          if (isProgrammer) {
+            setSelectedEmployeeId(null);
+          }
+        }
+        return;
+      }
+
       if (type === 'NEW_MESSAGE' && message) {
         const myActiveThreadId = isProgrammer ? selectedEmployeeIdRef.current : user?.uid;
         if (threadId === myActiveThreadId) {
-          setMessages(prev => mergeAndSortMessages(prev, [message]));
+          setMessages(prev => {
+            const validPrev = prev.filter(m => isMessageForThread(m, myActiveThreadId));
+            return mergeAndSortMessages(validPrev, [message]);
+          });
           if (message.senderId !== user?.uid) {
             playWhatsAppTone('received');
           }
+        }
+
+        // إشعار مسرحي للموظف إذا وصلت رسالة جديدة من المبرمج وكانت النافذة مغلقة
+        if (!isProgrammer && threadId === user?.uid && message.senderRole === 'programmer') {
+          triggerStageNotification(
+            user.uid,
+            'حيدر رحمن 👨‍💻 (المسؤول عن النظام والمطور)',
+            'إدارة وتطوير النظام المركزي',
+            message.text || 'رسالة جديدة من مسؤول ومطور النظام'
+          );
         }
 
         // تحديث القائمة عند حيدر رحمن
@@ -541,25 +778,39 @@ export default function DeveloperSupportChat({
   // معرف المحادثة النشطة الحالية (سواء للموظف أو لحيدر رحمن)
   const currentTargetThreadId = isProgrammer ? selectedEmployeeId : user?.uid;
 
-  // 1. استرجاع الرسائل فوراً من localStorage لتفادي أي اختفاء عند الرفرش نهائياً
+  // 1. استرجاع الرسائل فوراً من localStorage مع فلترتها وتطهيرها لعزل كل محادثة
   useEffect(() => {
-    if (!currentTargetThreadId || typeof window === 'undefined') return;
+    if (!currentTargetThreadId || typeof window === 'undefined') {
+      setMessages([]);
+      return;
+    }
+    // مسح الرسائل فوراً عند تغيير المحادثة لمنع ظهور رسائل الموظف السابق
+    setMessages([]);
     try {
       const cached = localStorage.getItem(`opdc_chat_cache_${currentTargetThreadId}`);
       if (cached) {
         const parsed = JSON.parse(cached);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          setMessages(prev => mergeAndSortMessages(prev, parsed));
+          const activeThreadObj = allThreadsRef.current.find(t => t.id === currentTargetThreadId);
+          const empName = activeThreadObj?.employeeName;
+          const sanitized = parsed.filter(m => isMessageForThread(m, currentTargetThreadId, empName));
+          setMessages(sanitized);
+          localStorage.setItem(`opdc_chat_cache_${currentTargetThreadId}`, JSON.stringify(sanitized));
         }
       }
     } catch {}
   }, [currentTargetThreadId]);
 
-  // 2. حفظ الرسائل في localStorage فور أي إضافة أو تعديل
+  // 2. حفظ الرسائل المفلترة في localStorage فور أي إضافة أو تعديل
   useEffect(() => {
     if (!currentTargetThreadId || typeof window === 'undefined' || messages.length === 0) return;
     try {
-      localStorage.setItem(`opdc_chat_cache_${currentTargetThreadId}`, JSON.stringify(messages.slice(-120)));
+      const activeThreadObj = allThreadsRef.current.find(t => t.id === currentTargetThreadId);
+      const empName = activeThreadObj?.employeeName;
+      const validMsgs = messages.filter(m => isMessageForThread(m, currentTargetThreadId, empName));
+      if (validMsgs.length > 0) {
+        localStorage.setItem(`opdc_chat_cache_${currentTargetThreadId}`, JSON.stringify(validMsgs.slice(-120)));
+      }
     } catch {}
   }, [messages, currentTargetThreadId]);
 
@@ -597,9 +848,15 @@ export default function DeveloperSupportChat({
           if (res.ok) {
             const data = await res.json();
             if (data.success && Array.isArray(data.messages) && data.messages.length > 0) {
+              if ((isProgrammer ? selectedEmployeeIdRef.current : user.uid) !== curTid) return;
+              const activeThreadObj = allThreadsRef.current.find(t => t.id === curTid);
+              const empName = activeThreadObj?.employeeName;
+              const sanitizedIncoming = data.messages.filter((m: any) => isMessageForThread(m, curTid, empName));
+
               setMessages(prev => {
-                const merged = mergeAndSortMessages(prev, data.messages);
-                if (merged.length > prev.length) {
+                const validPrev = prev.filter(m => isMessageForThread(m, curTid, empName));
+                const merged = mergeAndSortMessages(validPrev, sanitizedIncoming);
+                if (merged.length > validPrev.length) {
                   const lastMsg = merged[merged.length - 1];
                   if (lastMsg && lastMsg.senderId !== user.uid) {
                     playWhatsAppTone('received');
@@ -806,31 +1063,38 @@ export default function DeveloperSupportChat({
   // Programmer (حيدر رحمن): Subscribe to messages for the selected employee (Direct Doc Sync + Fallback)
   useEffect(() => {
     if (!user || !isProgrammer || !selectedEmployeeId) {
-      if (isProgrammer && !selectedEmployeeId) {
-        setMessages([]);
-      }
+      setMessages([]);
       return;
     }
 
-    // 1. مزامنة فورية أولية من الكاش المحلي للموظف المحدد أو من قائمة المحادثات
+    const currentTid = selectedEmployeeId;
+    const curThread = allThreadsRef.current.find(t => t.id === currentTid);
+    const expectedEmpName = curThread?.employeeName;
+
+    // تصفير فوري لمنع تسرب رسائل الموظف السابق
+    setMessages([]);
+
+    // 1. مزامنة فورية أولية من الكاش المحلي للموظف المحدد بعد الفلترة الصارمة
     let initialMsgs: any[] = [];
     if (typeof window !== 'undefined') {
       try {
-        const cached = localStorage.getItem(`opdc_chat_cache_${selectedEmployeeId}`);
+        const cached = localStorage.getItem(`opdc_chat_cache_${currentTid}`);
         if (cached) {
           const parsed = JSON.parse(cached);
-          if (Array.isArray(parsed) && parsed.length > 0) initialMsgs = parsed;
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            initialMsgs = parsed.filter(m => isMessageForThread(m, currentTid, expectedEmpName));
+          }
         }
       } catch {}
     }
 
-    const curThread = allThreadsRef.current.find(t => t.id === selectedEmployeeId);
     if (initialMsgs.length === 0 && curThread) {
       if (Array.isArray(curThread.messages) && curThread.messages.length > 0) {
-        initialMsgs = curThread.messages;
+        initialMsgs = curThread.messages.filter((m: any) => isMessageForThread(m, currentTid, expectedEmpName));
       } else if (curThread.lastMessage) {
         initialMsgs = [{
           id: `init_${curThread.id}`,
+          threadId: currentTid,
           senderId: curThread.employeeId || curThread.id,
           senderName: curThread.employeeName || 'الموظف',
           senderRole: curThread.lastSenderRole || 'employee',
@@ -843,27 +1107,48 @@ export default function DeveloperSupportChat({
     setMessages(initialMsgs);
 
     // 2. جلب الرسائل المؤكدة من السيرفر كـ Fallback فوري ومباشر
-    fetch(`/api/dev-chat?threadId=${encodeURIComponent(selectedEmployeeId)}`)
+    fetch(`/api/dev-chat?threadId=${encodeURIComponent(currentTid)}`)
       .then(r => r.json())
       .then(res => {
+        if (selectedEmployeeIdRef.current !== currentTid) return;
         if (res.success && Array.isArray(res.messages) && res.messages.length > 0) {
-          setMessages(prev => mergeAndSortMessages(prev, res.messages));
+          const sanitized = res.messages.filter((m: any) => isMessageForThread(m, currentTid, expectedEmpName));
+          setMessages(prev => {
+            const validPrev = prev.filter(m => isMessageForThread(m, currentTid, expectedEmpName));
+            return mergeAndSortMessages(validPrev, sanitized);
+          });
         }
       })
       .catch(() => {});
 
-    // 3. اشتراك مباشر في وثيقة المحادثة developer_chats/{selectedEmployeeId}
-    const threadDocRef = doc(db, 'developer_chats', selectedEmployeeId);
+    // 3. اشتراك مباشر في وثيقة المحادثة developer_chats/{selectedEmployeeId} وتطهير أي رسائل دخيلة
+    const threadDocRef = doc(db, 'developer_chats', currentTid);
     const unsubDoc = onSnapshot(threadDocRef, (snap) => {
+      if (selectedEmployeeIdRef.current !== currentTid) return;
       if (snap.exists()) {
         const d = snap.data();
+        const docEmpName = d.employeeName || expectedEmpName;
         if (Array.isArray(d.messages) && d.messages.length > 0) {
-          setMessages(prev => mergeAndSortMessages(prev, d.messages));
+          const rawMsgs = d.messages;
+          const cleanDocMsgs = rawMsgs.filter((m: any) => isMessageForThread(m, currentTid, docEmpName));
+          
+          setMessages(prev => {
+            const validPrev = prev.filter(m => isMessageForThread(m, currentTid, docEmpName));
+            return mergeAndSortMessages(validPrev, cleanDocMsgs);
+          });
+
+          // إذا كانت الوثيقة تحتوي رسائل متداخلة لموظف آخر، نظفها في فايربيس فوراً لمنع تكرار المشكلة
+          if (cleanDocMsgs.length < rawMsgs.length) {
+            setDoc(threadDocRef, {
+              messages: cleanFirestoreData(cleanDocMsgs)
+            }, { merge: true }).catch(() => {});
+          }
         } else if (d.lastMessage) {
           setMessages(prev => {
             if (prev.length > 0) return prev;
             return [{
               id: `init_${snap.id}`,
+              threadId: currentTid,
               senderId: d.employeeId || snap.id,
               senderName: d.employeeName || 'الموظف',
               senderRole: d.lastSenderRole || 'employee',
@@ -881,12 +1166,17 @@ export default function DeveloperSupportChat({
     // 4. مراقبة المجموعة الفرعية للمرسلات إن سمحت القواعد
     let unsubSub = () => {};
     try {
-      const msgsRef = collection(db, 'developer_chats', selectedEmployeeId, 'messages');
+      const msgsRef = collection(db, 'developer_chats', currentTid, 'messages');
       const q = query(msgsRef, limit(150));
       unsubSub = onSnapshot(q, (snap) => {
+        if (selectedEmployeeIdRef.current !== currentTid) return;
         const subMsgs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         if (subMsgs.length > 0) {
-          setMessages(prev => mergeAndSortMessages(prev, subMsgs));
+          const sanitizedSub = subMsgs.filter(m => isMessageForThread(m, currentTid, expectedEmpName));
+          setMessages(prev => {
+            const validPrev = prev.filter(m => isMessageForThread(m, currentTid, expectedEmpName));
+            return mergeAndSortMessages(validPrev, sanitizedSub);
+          });
         }
       }, () => {});
     } catch {}
@@ -907,21 +1197,20 @@ export default function DeveloperSupportChat({
     };
   }, [user, isProgrammer, selectedEmployeeId, isOpen]);
 
-  // التنظيف التلقائي للصور التي تجاوزت أسبوعاً كاملاً (7 أيام) لحفظ مساحة التخزين وحذفها نهائياً
+  // التنظيف التلقائي للصور والمرفقات التي تجاوزت 5 أيام لحفظ مساحة التخزين وحجم قاعدة البيانات
   useEffect(() => {
     if (!messages || messages.length === 0) return;
     const targetThreadId = isProgrammer ? selectedEmployeeId : user?.uid;
     if (!targetThreadId) return;
 
-    const hasExpiredImagesWithUrl = messages.some(m => 
-      m.attachment?.type === 'image' && 
+    const hasExpiredAttachmentsWithUrl = messages.some(m => 
       m.attachment?.url && 
       isAttachmentExpired(m.attachment, m.createdAt)
     );
 
-    if (hasExpiredImagesWithUrl) {
+    if (hasExpiredAttachmentsWithUrl) {
       const cleanedMessages = messages.map(m => {
-        if (m.attachment?.type === 'image' && isAttachmentExpired(m.attachment, m.createdAt)) {
+        if (m.attachment?.url && isAttachmentExpired(m.attachment, m.createdAt)) {
           return {
             ...m,
             attachment: {
@@ -1195,6 +1484,7 @@ export default function DeveloperSupportChat({
       const msgId = `msg_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
       const msgPayload: any = {
         id: msgId,
+        threadId: targetThreadId,
         senderId: user.uid,
         senderName: isProgrammer ? 'حيدر رحمن' : empResolved.name,
         senderRole: isProgrammer ? 'programmer' : 'employee',
@@ -1264,6 +1554,13 @@ export default function DeveloperSupportChat({
 
       if (isProgrammer) {
         firestoreDocData.unreadByEmployee = increment(1);
+        firestoreDocData.employeeId = targetThreadId;
+        firestoreDocData.employeeName = empResolved.name || 'الموظف';
+        firestoreDocData.employeeWorkplace = empResolved.workplace || '';
+        firestoreDocData.employeeRole = empResolved.role || '';
+        if (!rawEmployeeInfo?.status) {
+          firestoreDocData.status = 'open';
+        }
       } else {
         firestoreDocData.employeeId = targetThreadId;
         firestoreDocData.employeeName = empResolved.name || 'الموظف';
@@ -1498,13 +1795,13 @@ export default function DeveloperSupportChat({
         </div>
       )}
 
-      {/* الشعار الترحيبي والتوجيهي: يظهر فقط عند تسجيل الدخول وللموظفين فقط */}
+      {/* الشعار الترحيبي والتوجيهي: يظهر فقط عند تسجيل الدخول وللموظفين فقط لمرة واحدة */}
       {showWelcomeBanner && !isOpen && !embedded && !isProgrammer && (
         <div className="fixed bottom-24 left-5 z-[85] max-w-sm sm:max-w-md bg-gradient-to-tr from-slate-950 via-[#111b21] to-[#0b141a] border-2 border-emerald-500/50 rounded-3xl p-4 shadow-[0_20px_50px_rgba(16,185,129,0.35)] animate-in slide-in-from-bottom-5 fade-in duration-500 text-slate-100 no-print" dir="rtl">
           <div className="flex items-start gap-3">
             <div className="relative flex-shrink-0">
               <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 via-teal-600 to-cyan-600 flex items-center justify-center text-white shadow-lg shadow-emerald-500/30">
-                <Bot className="w-6 h-6 animate-pulse" />
+                <MessageSquareCode className="w-6 h-6 animate-pulse" />
               </div>
               <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-slate-950 animate-ping" />
             </div>
@@ -1513,7 +1810,7 @@ export default function DeveloperSupportChat({
               <div className="flex items-center justify-between gap-2">
                 <h4 className="text-sm font-black text-white flex items-center gap-1.5">
                   <Sparkles className="w-4 h-4 text-emerald-400" />
-                  <span>هل تحتاج المساعدة؟ أبلغنا بالمشكلة</span>
+                  <span>هل لديك مشاكل أو سؤال عن النظام؟</span>
                 </h4>
                 <button
                   onClick={handleDismissWelcomeBanner}
@@ -1525,20 +1822,20 @@ export default function DeveloperSupportChat({
               </div>
 
               <p className="text-xs text-slate-300 font-medium mt-1 leading-relaxed">
-                محادثة خاصة ومباشرة مثل الواتساب مع حيدر رحمن لمعالجة أي خلل في المواقف والصفحات والإجابة على استفساراتك فوراً.
+                يرجى طرح السؤال وسيقوم حيدر رحمن (المسؤول عن النظام والمطور) بالرد المباشر عليك لمعالجة أي خلل أو استفسار.
               </p>
 
               <div className="flex items-center gap-2 mt-3">
                 <button
                   onClick={handleOpenFromWelcome}
-                  className="px-4 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-black text-xs shadow-md shadow-emerald-500/20 transition-all flex items-center gap-1.5 active:scale-95"
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-black text-xs shadow-md shadow-emerald-500/20 transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer"
                 >
                   <MessageSquareCode className="w-3.5 h-3.5 text-slate-950" />
-                  <span>بدء المحادثة الآن</span>
+                  <span>طرح السؤال الآن</span>
                 </button>
                 <button
                   onClick={handleDismissWelcomeBanner}
-                  className="px-3 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 font-bold text-xs transition-all"
+                  className="px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 font-bold text-xs transition-all cursor-pointer"
                 >
                   لاحقاً
                 </button>
@@ -1558,7 +1855,7 @@ export default function DeveloperSupportChat({
               playWhatsAppTone('pop');
             }}
             className="group relative flex items-center gap-2.5 px-4 py-3 rounded-full bg-gradient-to-r from-[#00a884] via-[#005c4b] to-[#128c7e] text-white shadow-[0_10px_35px_rgba(0,168,132,0.4)] hover:shadow-[0_15px_45px_rgba(0,168,132,0.6)] hover:scale-105 active:scale-95 transition-all duration-300 border border-emerald-400/40"
-            title={isProgrammer ? 'لوحة حيدر رحمن للرد على الموظفين' : 'محادثة خاصة مع حيدر رحمن (نمط واتساب)'}
+            title={isProgrammer ? 'لوحة المبرمج حيدر رحمن للرد على الموظفين' : 'مراسلة الدعم • حيدر رحمن'}
           >
             <div className="relative">
               {isProgrammer ? (
@@ -1573,7 +1870,7 @@ export default function DeveloperSupportChat({
               )}
             </div>
             <span className="text-xs font-black tracking-wide hidden sm:inline">
-              {isProgrammer ? '👨‍💻 لوحة حيدر رحمن (محادثات الموظفين)' : '💬 محادثة حيدر رحمن (خاص)'}
+              {isProgrammer ? '👨‍💻 لوحة المبرمج (محادثات الموظفين)' : '💬 مراسلة الدعم'}
             </span>
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping hidden sm:inline-block" />
           </button>
@@ -1681,6 +1978,18 @@ export default function DeveloperSupportChat({
                     </p>
                   </div>
 
+                  {/* زر بدء محادثة جديدة مع أي موظف من موظفي القسم */}
+                  <div className="p-2.5 bg-[#0c1317] border-b border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => setShowNewChatModal(true)}
+                      className="w-full py-2.5 px-3 rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 active:scale-95 transition-all cursor-pointer"
+                    >
+                      <UserPlus className="w-4 h-4 text-slate-950" />
+                      <span>بدء محادثة مع موظف ({allSystemStaff.length})</span>
+                    </button>
+                  </div>
+
                   {/* تصفية وبحث في الموظفين */}
                   <div className="p-3 border-b border-slate-800 space-y-2">
                     <div className="relative">
@@ -1731,25 +2040,38 @@ export default function DeveloperSupportChat({
                         const empDetails = resolveEmployeeInfo(thread);
 
                         return (
-                          <button
+                          <div
                             key={thread.id}
                             onClick={() => {
                               setSelectedEmployeeId(thread.id);
                               playWhatsAppTone('pop');
                             }}
-                            className={`w-full p-3 text-right flex flex-col gap-1 transition-all hover:bg-[#202c33]/70 ${
+                            className={`w-full p-3 text-right flex flex-col gap-1 transition-all hover:bg-[#202c33]/70 cursor-pointer group relative ${
                               isSelected ? 'bg-[#2a3942] border-r-4 border-emerald-500' : ''
                             }`}
                           >
                             <div className="flex items-center justify-between">
-                              <span className="text-xs font-black text-white truncate max-w-[150px]">
+                              <span className="text-xs font-black text-white truncate max-w-[140px]">
                                 {empDetails.name}
                               </span>
-                              {unread > 0 && (
-                                <span className="px-1.5 py-0.2 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-black animate-pulse">
-                                  {unread} جديد
-                                </span>
-                              )}
+                              <div className="flex items-center gap-1.5">
+                                {unread > 0 && (
+                                  <span className="px-1.5 py-0.2 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-black animate-pulse">
+                                    {unread} جديد
+                                  </span>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setThreadToDelete(thread);
+                                  }}
+                                  className="p-1 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/20 transition-all opacity-80 group-hover:opacity-100"
+                                  title="حذف المحادثة نهائياً"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
                             </div>
                             <span className="text-[10px] text-emerald-400 font-bold truncate flex items-center gap-1">
                               <Building className="w-3 h-3 flex-shrink-0" />
@@ -1763,7 +2085,7 @@ export default function DeveloperSupportChat({
                                 {thread.lastMessage || 'بدء المحادثة'}
                               </span>
                             </div>
-                          </button>
+                          </div>
                         );
                       })
                     )}
@@ -1873,17 +2195,28 @@ export default function DeveloperSupportChat({
                           )}
 
                           {isProgrammer && currentActiveThread && (
-                            <select
-                              value={currentActiveThread.status || 'open'}
-                              onChange={(e) => handleUpdateStatus(e.target.value)}
-                              className="h-8 text-[10px] sm:text-[11px] font-bold rounded-xl bg-[#202c33] border border-slate-700 text-slate-200 px-1.5 sm:px-2 outline-none focus:border-emerald-500 max-w-[110px] sm:max-w-none"
-                              title="تحديث حالة البلاغ"
-                            >
-                              <option value="open">جديد</option>
-                              <option value="in_progress">قيد المعالجة</option>
-                              <option value="resolved">تم الحل ✓</option>
-                              <option value="waiting_employee">بانتظار الموظف</option>
-                            </select>
+                            <>
+                              <select
+                                value={currentActiveThread.status || 'open'}
+                                onChange={(e) => handleUpdateStatus(e.target.value)}
+                                className="h-8 text-[10px] sm:text-[11px] font-bold rounded-xl bg-[#202c33] border border-slate-700 text-slate-200 px-1.5 sm:px-2 outline-none focus:border-emerald-500 max-w-[110px] sm:max-w-none"
+                                title="تحديث حالة البلاغ"
+                              >
+                                <option value="open">جديد</option>
+                                <option value="in_progress">قيد المعالجة</option>
+                                <option value="resolved">تم الحل ✓</option>
+                                <option value="waiting_employee">بانتظار الموظف</option>
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => setThreadToDelete(currentActiveThread)}
+                                className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 transition-all flex items-center gap-1 text-[10px] sm:text-[11px] font-bold cursor-pointer"
+                                title="حذف هذه المحادثة نهائياً من قاعدة البيانات"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span className="hidden sm:inline">حذف</span>
+                              </button>
+                            </>
                           )}
                         </div>
                       </div>
@@ -1923,7 +2256,8 @@ export default function DeveloperSupportChat({
                     </span>
                   </div>
 
-                  {messages.length === 0 ? (
+                  {/* قائمة الرسائل مع عزل وتصفية قطعية لمنع أي اختلاط بين الموظفين */}
+                  {messages.filter(msg => isMessageForThread(msg, currentTargetThreadId, activeEmpDetails.name)).length === 0 ? (
                     <div className="h-full flex flex-col items-center justify-center text-center p-6 text-slate-400">
                       <div className="w-16 h-16 rounded-3xl bg-[#111b21] border border-slate-800 flex items-center justify-center text-emerald-400 mb-3 shadow-xl">
                         <MessageSquareCode className="w-8 h-8" />
@@ -1938,7 +2272,7 @@ export default function DeveloperSupportChat({
                       </p>
                     </div>
                   ) : (
-                    messages.map((msg, index) => {
+                    messages.filter(msg => isMessageForThread(msg, currentTargetThreadId, activeEmpDetails.name)).map((msg, index) => {
                       const isMe = msg.senderId === user?.uid || (isProgrammer && msg.senderRole === 'programmer');
                       const isAi = msg.senderRole === 'assistant' || msg.senderId === 'ai_assistant';
                       const isSystem = msg.senderRole === 'system';
@@ -1991,13 +2325,13 @@ export default function DeveloperSupportChat({
                               </p>
                             )}
 
-                            {/* مرفق صورة مع صلاحية 7 أيام وحذف تلقائي */}
+                            {/* مرفق صورة مع صلاحية 5 أيام وحذف تلقائي */}
                             {msg.attachment && msg.attachment.type === 'image' && (
                               isAttachmentExpired(msg.attachment, msg.createdAt) || !msg.attachment.url ? (
                                 <div className="mt-2 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 flex items-center gap-2 text-xs">
                                   <Clock className="w-4 h-4 flex-shrink-0 text-amber-400" />
                                   <span className="leading-tight">
-                                    🗑️ تم حذف الصورة تلقائياً بعد مرور 7 أيام لتوفير مساحة التخزين.
+                                    🗑️ تم حذف الصورة المرفقة تلقائياً بعد مرور 5 أيام للحفاظ على حجم البيانات.
                                   </span>
                                 </div>
                               ) : (
@@ -2010,7 +2344,7 @@ export default function DeveloperSupportChat({
                                   />
                                   <div className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-black/70 backdrop-blur-md text-[10px] text-emerald-300 flex items-center gap-1 font-mono">
                                     <Clock className="w-3 h-3 text-emerald-400" />
-                                    <span>صلاحية 7 أيام</span>
+                                    <span>صلاحية 5 أيام</span>
                                   </div>
                                 </div>
                               )
@@ -2018,27 +2352,49 @@ export default function DeveloperSupportChat({
 
                             {/* مرفق صوتي (تسجيل صوتي) */}
                             {msg.attachment && msg.attachment.type === 'audio' && (
-                              <div className="mt-2">
-                                <WhatsAppAudioPlayer audioUrl={msg.attachment.url} />
-                              </div>
+                              isAttachmentExpired(msg.attachment, msg.createdAt) || !msg.attachment.url ? (
+                                <div className="mt-2 p-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 flex items-center gap-2 text-xs">
+                                  <Clock className="w-4 h-4 flex-shrink-0 text-amber-400" />
+                                  <span className="leading-tight">
+                                    🗑️ تم حذف التسجيل الصوتي تلقائياً بعد مرور 5 أيام للحفاظ على حجم البيانات.
+                                  </span>
+                                </div>
+                              ) : (
+                                <div className="mt-2">
+                                  <WhatsAppAudioPlayer audioUrl={msg.attachment.url} />
+                                </div>
+                              )
                             )}
 
-                            {/* مرفق ملف أو إكسل أو وورد */}
+                            {/* مرفق ملف أو إكسل أو وورد مع صلاحية 5 أيام */}
                             {msg.attachment && msg.attachment.type === 'file' && (
-                              <div className="mt-2 p-2 rounded-xl bg-black/30 border border-white/10 flex items-center justify-between gap-3 text-xs">
-                                <div className="flex items-center gap-2 truncate">
-                                  <FileSpreadsheet className="w-5 h-5 text-emerald-400 flex-shrink-0" />
-                                  <span className="truncate font-bold">{msg.attachment.name || 'ملف مرفق'}</span>
+                              isAttachmentExpired(msg.attachment, msg.createdAt) || !msg.attachment.url ? (
+                                <div className="mt-2 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 flex items-center gap-2 text-xs">
+                                  <Clock className="w-4 h-4 flex-shrink-0 text-amber-400" />
+                                  <span className="leading-tight">
+                                    🗑️ تم حذف الملف المرفق ({msg.attachment.name || 'ملف'}) تلقائياً بعد مرور 5 أيام للحفاظ على حجم البيانات.
+                                  </span>
                                 </div>
-                                <a
-                                  href={msg.attachment.url}
-                                  download={msg.attachment.name || 'file'}
-                                  className="p-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black"
-                                  title="تحميل الملف"
-                                >
-                                  <Download className="w-3.5 h-3.5" />
-                                </a>
-                              </div>
+                              ) : (
+                                <div className="mt-2 p-2 rounded-xl bg-black/30 border border-white/10 flex items-center justify-between gap-3 text-xs">
+                                  <div className="flex items-center gap-2 truncate">
+                                    <FileSpreadsheet className="w-5 h-5 text-emerald-400 flex-shrink-0" />
+                                    <span className="truncate font-bold">{msg.attachment.name || 'ملف مرفق'}</span>
+                                    <span className="text-[10px] text-emerald-400/80 font-mono flex items-center gap-0.5">
+                                      <Clock className="w-2.5 h-2.5" />
+                                      (صلاحية 5 أيام)
+                                    </span>
+                                  </div>
+                                  <a
+                                    href={msg.attachment.url}
+                                    download={msg.attachment.name || 'file'}
+                                    className="p-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black cursor-pointer shadow-sm"
+                                    title="تحميل الملف"
+                                  >
+                                    <Download className="w-3.5 h-3.5" />
+                                  </a>
+                                </div>
+                              )
                             )}
 
                             {/* تفاعلات الرسالة (Reactions) بنمط الواتساب */}
@@ -2304,6 +2660,218 @@ export default function DeveloperSupportChat({
       )}
     </div>
   )}
+
+      {/* مودال بدء محادثة جديدة مع أي موظف من موظفي القسم */}
+      {showNewChatModal && (
+        <div 
+          className="fixed inset-0 z-[110] bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 no-print"
+          dir="rtl"
+          onClick={() => setShowNewChatModal(false)}
+        >
+          <div 
+            className="w-full max-w-xl max-h-[85vh] bg-[#111b21] border border-slate-800 rounded-3xl shadow-2xl flex flex-col overflow-hidden text-slate-100 animate-in zoom-in-95 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* رأس المودال */}
+            <div className="p-4 bg-[#202c33] border-b border-slate-800 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center border border-emerald-500/30">
+                  <UserPlus className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm sm:text-base font-black text-white">
+                    بدء محادثة جديدة مع أي موظف
+                  </h3>
+                  <p className="text-[11px] text-emerald-400/90 font-medium">
+                    اختر أي موظف من ملاك القسم لبدء محادثة خاصة وفورية معه
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowNewChatModal(false)}
+                className="p-1.5 rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white transition"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* حقل البحث وتصفية الشعب */}
+            <div className="p-3 bg-[#111b21] border-b border-slate-800 space-y-2">
+              <div className="relative">
+                <input
+                  type="text"
+                  value={newChatSearch}
+                  onChange={(e) => setNewChatSearch(e.target.value)}
+                  placeholder="ابحث باسم الموظف، المسمى الوظيفي، أو الشعبة..."
+                  className="w-full h-10 rounded-2xl bg-[#202c33] border border-slate-700 text-xs pr-9 pl-3 text-white placeholder-slate-400 outline-none focus:border-emerald-500"
+                  autoFocus
+                />
+                <Search className="w-4 h-4 text-slate-400 absolute right-3 top-3" />
+              </div>
+
+              {/* فلاتر الشعب السريعة */}
+              <div className="flex gap-1.5 overflow-x-auto pb-1 text-[11px] font-bold custom-scrollbar">
+                {[
+                  { id: 'all', label: 'كافة الموظفين' },
+                  { id: 'مكتب مدير القسم', label: 'مكتب المدير' },
+                  { id: 'الإدارة والحاسبة', label: 'الإدارة والحاسبة' },
+                  { id: 'الجنوبية', label: 'المنطقة الجنوبية' },
+                  { id: 'الفرات الأوسط', label: 'الفرات الأوسط' },
+                  { id: 'الغربية', label: 'المنطقة الغربية' },
+                  { id: 'الحوضيات', label: 'شعبة الحوضيات' },
+                  { id: 'المستودعات', label: 'المستودعات' },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    onClick={() => setNewChatDeptFilter(tab.id)}
+                    className={`px-2.5 py-1 rounded-xl whitespace-nowrap transition-all ${
+                      newChatDeptFilter === tab.id
+                        ? 'bg-emerald-500 text-slate-950 font-black'
+                        : 'bg-[#202c33] text-slate-300 hover:bg-[#2a3942]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* قائمة الموظفين */}
+            <div className="flex-1 overflow-y-auto divide-y divide-slate-800/60 p-2">
+              {(() => {
+                const filtered = allSystemStaff.filter(staff => {
+                  if (newChatSearch.trim()) {
+                    const q = newChatSearch.trim().toLowerCase();
+                    const matchName = staff.name?.toLowerCase().includes(q);
+                    const matchDept = staff.department?.toLowerCase().includes(q);
+                    const matchUnit = staff.unit?.toLowerCase().includes(q);
+                    const matchJob = staff.jobTitle?.toLowerCase().includes(q);
+                    const matchPos = staff.position?.toLowerCase().includes(q);
+                    if (!matchName && !matchDept && !matchUnit && !matchJob && !matchPos) return false;
+                  }
+                  if (newChatDeptFilter !== 'all') {
+                    if (!staff.department?.includes(newChatDeptFilter)) return false;
+                  }
+                  return true;
+                });
+
+                if (filtered.length === 0) {
+                  return (
+                    <div className="p-8 text-center text-xs text-slate-400 font-bold">
+                      لا يوجد موظف مطابق للبحث الحالي
+                    </div>
+                  );
+                }
+
+                return filtered.map((staff) => {
+                  const hasExisting = allThreads.some(t => 
+                    t.id === staff.uid || 
+                    t.employeeId === staff.uid || 
+                    (staff.id && t.employeeUsername === staff.id) || 
+                    (staff.name && t.employeeName === staff.name)
+                  );
+
+                  return (
+                    <div
+                      key={staff.uid || staff.id}
+                      onClick={() => handleStartChatWithStaff(staff)}
+                      className="p-3 rounded-2xl hover:bg-[#202c33] transition-all flex items-center justify-between gap-3 cursor-pointer group"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-emerald-500/20 to-teal-500/20 border border-emerald-500/30 text-emerald-300 font-black text-xs flex items-center justify-center flex-shrink-0 group-hover:scale-105 transition-transform">
+                          {staff.name.substring(0, 2)}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs sm:text-sm font-black text-white group-hover:text-emerald-300 transition-colors truncate">
+                              {staff.name}
+                            </span>
+                            {hasExisting && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 font-bold">
+                                محادثة سابقة
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 text-[10px] text-slate-400 mt-0.5 truncate">
+                            <span className="text-emerald-400/90 font-bold">{staff.department}</span>
+                            {staff.unit && <span>• {staff.unit}</span>}
+                            {staff.jobTitle && <span className="text-slate-500">({staff.jobTitle})</span>}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex-shrink-0">
+                        <span className="px-3 py-1.5 rounded-xl bg-emerald-500/15 group-hover:bg-emerald-500 group-hover:text-slate-950 text-emerald-400 font-black text-xs border border-emerald-500/30 transition-all flex items-center gap-1 shadow-sm">
+                          <span>مراسلة</span>
+                          <Send className="w-3 h-3 rotate-180" />
+                        </span>
+                      </div>
+                    </div>
+                  );
+                });
+              })()}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* مودال تأكيد حذف المحادثة للمبرمج */}
+      {threadToDelete && (
+        <div 
+          className="fixed inset-0 z-[120] bg-black/85 backdrop-blur-md flex items-center justify-center p-4 no-print"
+          dir="rtl"
+          onClick={() => !isDeletingThread && setThreadToDelete(null)}
+        >
+          <div 
+            className="w-full max-w-md bg-[#111b21] border-2 border-rose-500/50 rounded-3xl p-6 shadow-[0_20px_50px_rgba(244,63,94,0.35)] text-white animate-in zoom-in-95 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-12 h-12 rounded-2xl bg-rose-500/20 border border-rose-500/40 text-rose-400 flex items-center justify-center flex-shrink-0">
+                <Trash2 className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="text-base font-black text-white">
+                  حذف المحادثة نهائياً؟
+                </h3>
+                <p className="text-xs text-rose-400/90 font-medium">
+                  إجراء فوري لحذف سجل الدردشة من قاعدة البيانات
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-300 leading-relaxed mb-6 bg-rose-500/5 p-3 rounded-2xl border border-rose-500/20">
+              هل أنت متأكد من حذف محادثة الموظف <span className="font-black text-white underline">{threadToDelete.employeeName || 'الموظف'}</span>؟
+              <br />
+              سيتم مسح كافة الرسائل وسجل المحادثة نهائياً من قاعدة البيانات والتخزين.
+            </p>
+
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={isDeletingThread}
+                onClick={() => handleDeleteConversation(threadToDelete.id)}
+                className="px-5 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs sm:text-sm flex items-center gap-2 shadow-lg shadow-rose-600/30 active:scale-95 transition-all disabled:opacity-50 cursor-pointer"
+              >
+                {isDeletingThread ? (
+                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                ) : (
+                  <Trash2 className="w-4 h-4" />
+                )}
+                <span>نعم، حذف المحادثة</span>
+              </button>
+              <button
+                type="button"
+                disabled={isDeletingThread}
+                onClick={() => setThreadToDelete(null)}
+                className="px-4 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs sm:text-sm transition-all cursor-pointer"
+              >
+                إلغاء
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* تكبير الصورة المرفقة في Modal */}
       {previewZoomImage && (
