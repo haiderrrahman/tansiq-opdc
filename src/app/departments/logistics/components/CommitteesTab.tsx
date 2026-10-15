@@ -42,6 +42,19 @@ import {
   Building,
   CheckCircle,
   XCircle,
+  Sliders,
+  ZoomIn,
+  ZoomOut,
+  Maximize2,
+  Minimize2,
+  ChevronDown,
+  ChevronUp,
+  Link2,
+  PlusCircle,
+  FolderPlus,
+  Send,
+  CornerDownLeft,
+  Sparkles,
 } from 'lucide-react';
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Legend } from 'recharts';
 import { AnimatePresence, motion } from 'motion/react';
@@ -182,6 +195,26 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
   const [showCommitteeForm, setShowCommitteeForm] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
 
+  // أدوات العرض وسلايد التمرير والتكبير والتصغير
+  const [tableZoom, setTableZoom] = useState(1.0);
+  const [scrollPercent, setScrollPercent] = useState(0);
+  const [isFullscreenTable, setIsFullscreenTable] = useState(false);
+  const tableContainerRef = useRef<HTMLDivElement>(null);
+
+  // السلايد الداخلي والسلايد الجانبي للجان والأوامر الإدارية
+  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
+  const [slideDrawerItem, setSlideDrawerItem] = useState<any | null>(null);
+
+  // نوافذ إضافة إجراءات وربط لجان ضمن الأمر الإداري
+  const [actionModalItem, setActionModalItem] = useState<any | null>(null);
+  const [linkingModalOrder, setLinkingModalOrder] = useState<any | null>(null);
+  const [selectedCommitteeToLink, setSelectedCommitteeToLink] = useState<string>('');
+  const [newCaseSubject, setNewCaseSubject] = useState<string>('');
+  const [newCaseMemo, setNewCaseMemo] = useState<string>('');
+  const [newActionText, setNewActionText] = useState<string>('');
+  const [newActionType, setNewActionType] = useState<'followup' | 'response'>('followup');
+  const [newActionStatus, setNewActionStatus] = useState<string>('unchanged');
+
   // تنبيهات Toast
   const [toastMessage, setToastMessage] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
@@ -265,6 +298,200 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
     });
     return map;
   }, [allCommittees]);
+
+  // فهرسة القضايا واللجان المرتبطة بالأوامر الإدارية ورؤساء اللجان
+  const relatedCasesMap = useMemo(() => {
+    const map: Record<string, CommitteeItem[]> = {};
+    allCommittees.forEach((c) => {
+      const ordNo = (c.adminOrderNumber || '').trim();
+      if (ordNo && ordNo !== '-') {
+        if (!map[ordNo]) map[ordNo] = [];
+        map[ordNo].push(c);
+      }
+    });
+    return map;
+  }, [allCommittees]);
+
+  // إيجاد القضايا واللجان الضمنية التابعة لنفس الأمر الإداري أو اللجنة
+  const getSubCasesForCommittee = (item: CommitteeItem) => {
+    const ordNo = (item.adminOrderNumber || '').trim();
+    if (ordNo && ordNo !== '-' && relatedCasesMap[ordNo] && relatedCasesMap[ordNo].length > 1) {
+      return relatedCasesMap[ordNo];
+    }
+    const headName = (item.headName || '').trim();
+    if (headName && headName.length > 5) {
+      const byHead = allCommittees.filter((c) => (c.headName || '').trim() === headName);
+      if (byHead.length > 1) return byHead;
+    }
+    return [item];
+  };
+
+  // معالجة التمرير الأفقي عبر السلايد
+  const handleTableScroll = () => {
+    if (!tableContainerRef.current) return;
+    const el = tableContainerRef.current;
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    if (maxScroll <= 0) {
+      setScrollPercent(0);
+      return;
+    }
+    const current = Math.abs(el.scrollLeft);
+    const p = Math.min(100, Math.max(0, (current / maxScroll) * 100));
+    setScrollPercent(p);
+  };
+
+  const handleSliderChange = (percent: number) => {
+    setScrollPercent(percent);
+    if (!tableContainerRef.current) return;
+    const el = tableContainerRef.current;
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    if (maxScroll <= 0) return;
+    const target = (percent / 100) * maxScroll;
+    el.scrollLeft = -target;
+  };
+
+  const scrollStep = (direction: 'right' | 'left') => {
+    if (!tableContainerRef.current) return;
+    const el = tableContainerRef.current;
+    const step = 320;
+    if (direction === 'left') {
+      el.scrollBy({ left: -step, behavior: 'smooth' });
+    } else {
+      el.scrollBy({ left: step, behavior: 'smooth' });
+    }
+  };
+
+  const handleFitToWidth = () => {
+    if (!tableContainerRef.current) return;
+    const containerW = tableContainerRef.current.clientWidth;
+    const scale = Math.min(1.0, Math.max(0.65, (containerW - 30) / 1450));
+    setTableZoom(Number(scale.toFixed(2)));
+    showToast(`تم ضبط مقياس العرض (${Math.round(scale * 100)}%) ليتناسب مع شاشتك بالكامل`, 'success');
+  };
+
+  // إضافة إجراء جديد للجنة
+  const handleAddNewAction = async (committeeId: string, actionText: string, actionType: 'followup' | 'response', newStatus?: string) => {
+    if (!actionText.trim()) {
+      return globalShowAlert('يرجى كتابة نص الإجراء أو رقم وتاريخ المتابعة أولاً', 'error');
+    }
+    try {
+      const item = allCommittees.find((x) => x.id === committeeId);
+      if (!item) return;
+
+      let updatedFollowups = item.followupInquiries || '';
+      let updatedResponses = item.headResponse || '';
+
+      if (actionType === 'followup') {
+        updatedFollowups = updatedFollowups ? `${updatedFollowups}\n${actionText.trim()}` : actionText.trim();
+      } else {
+        updatedResponses = updatedResponses ? `${updatedResponses}\n${actionText.trim()}` : actionText.trim();
+      }
+
+      const payload: any = {
+        followupInquiries: updatedFollowups,
+        headResponse: updatedResponses,
+        updatedAt: new Date().toISOString(),
+      };
+
+      if (newStatus && newStatus !== 'unchanged') {
+        payload.status = newStatus;
+        payload.statusRaw = newStatus;
+      }
+
+      if (item.id && !String(item.id).startsWith('comm_2026_')) {
+        await updateDoc(doc(db, 'committees', item.id), payload);
+      } else {
+        await addDoc(collection(db, 'committees'), {
+          ...item,
+          ...payload,
+          createdAt: serverTimestamp(),
+        });
+      }
+
+      showToast('تمت إضافة الإجراء وتحديث موقف اللجنة بنجاح', 'success');
+      setActionModalItem(null);
+      setNewActionText('');
+    } catch (err) {
+      console.error('Error adding action:', err);
+      globalShowAlert('حدث خطأ أثناء حفظ الإجراء', 'error');
+    }
+  };
+
+  // ربط لجنة قائمة من الجدول بهذا الأمر الإداري ("وتاخذه من الجدول تضيفه")
+  const handleLinkCommitteeToOrder = async (targetCommitteeId: string, parentOrder: CommitteeItem) => {
+    if (!targetCommitteeId) return;
+    try {
+      const target = allCommittees.find((x) => x.id === targetCommitteeId);
+      if (!target) return;
+
+      const orderNo = parentOrder.adminOrderNumber || parentOrder.adminOrderNumberAndDate;
+      const orderDate = parentOrder.adminOrderDate;
+      const combinedOrd = orderDate ? `${orderNo} في ${orderDate}` : orderNo;
+
+      const payload = {
+        adminOrderNumber: orderNo,
+        adminOrderDate: orderDate || target.adminOrderDate,
+        adminOrderNumberAndDate: combinedOrd,
+        updatedAt: new Date().toISOString(),
+      };
+
+      if (target.id && !String(target.id).startsWith('comm_2026_')) {
+        await updateDoc(doc(db, 'committees', target.id), payload);
+      } else {
+        await addDoc(collection(db, 'committees'), {
+          ...target,
+          ...payload,
+          createdAt: serverTimestamp(),
+        });
+      }
+
+      showToast(`تم ربط اللجنة بالنجاح ضمن الأمر الإداري ${orderNo}`, 'success');
+      setLinkingModalOrder(null);
+      setSelectedCommitteeToLink('');
+    } catch (err) {
+      console.error('Error linking committee:', err);
+      globalShowAlert('حدث خطأ أثناء ربط اللجنة', 'error');
+    }
+  };
+
+  // إضافة قضية جديدة تماماً ضمن هذا الأمر الإداري
+  const handleCreateNewCaseUnderOrder = async (parentOrder: CommitteeItem, caseSubject: string, memoNumber: string, initialStatus: string) => {
+    if (!caseSubject.trim()) return globalShowAlert('يرجى إدخال موضوع القضية', 'error');
+    try {
+      const orderNo = parentOrder.adminOrderNumber || parentOrder.adminOrderNumberAndDate;
+      const payload = {
+        seq: allCommittees.length + 1,
+        name: caseSubject.trim(),
+        subject: caseSubject.trim(),
+        adminOrderNumber: orderNo,
+        adminOrderDate: parentOrder.adminOrderDate || '',
+        adminOrderNumberAndDate: parentOrder.adminOrderNumberAndDate || orderNo,
+        headAndMembers: parentOrder.headAndMembers || '',
+        headName: parentOrder.headName || '',
+        type: parentOrder.type || 'تحقيقية',
+        workplace: parentOrder.workplace || '',
+        status: initialStatus || 'مستمر',
+        statusRaw: initialStatus || 'مستمر',
+        followupInquiries: memoNumber ? `مذكرة إحالة: ${memoNumber}` : '',
+        headResponse: '',
+        legalRecommendations: '',
+        dgApproval: '',
+        completionReportDate: '',
+        delayReasons: '',
+        createdAt: serverTimestamp(),
+        updatedAt: new Date().toISOString(),
+      };
+
+      await addDoc(collection(db, 'committees'), payload);
+      showToast('تمت إضافة القضية ضمن الأمر الإداري بنجاح', 'success');
+      setLinkingModalOrder(null);
+      setNewCaseSubject('');
+      setNewCaseMemo('');
+    } catch (err) {
+      console.error('Error creating case:', err);
+      globalShowAlert('حدث خطأ أثناء إضافة القضية', 'error');
+    }
+  };
 
   // تصفية البيانات الذكية
   const filteredCommittees = useMemo(() => {
@@ -1124,10 +1351,113 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
         </div>
       </div>
 
+      {/* شريط التحكم المتقدم بالجدول: السلايد الأفقي + التكبير والتصغير والملاءمة الشاملة */}
+      <div className="bg-white/80 dark:bg-[#0a0f1c]/80 backdrop-blur-xl p-4 rounded-3xl border border-slate-200/70 dark:border-slate-800/70 shadow-lg flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+        {/* سلايد التمرير الأفقي */}
+        <div className="flex-1 flex items-center gap-3 bg-slate-50 dark:bg-slate-900/90 p-2.5 px-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-inner">
+          <div className="flex items-center gap-1.5 text-xs font-black text-slate-700 dark:text-slate-200 shrink-0">
+            <Sliders className="w-4 h-4 text-cyan-500" />
+            <span>سلايد سحب الجدول:</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => scrollStep('right')}
+            title="تمرير يميناً (بداية الأعمدة)"
+            className="p-1.5 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors"
+          >
+            <ChevronRight className="w-5 h-5" />
+          </button>
+          <div className="relative flex-1 flex items-center">
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={scrollPercent}
+              onChange={(e) => handleSliderChange(Number(e.target.value))}
+              className="w-full h-2.5 bg-slate-200 dark:bg-slate-800 rounded-lg appearance-none cursor-pointer accent-cyan-500 hover:accent-cyan-400 transition-all"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => scrollStep('left')}
+            title="تمرير يساراً (نهاية الأعمدة)"
+            className="p-1.5 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors"
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+          <div className="text-[11px] font-black text-cyan-600 dark:text-cyan-400 min-w-[35px] text-center">
+            {Math.round(scrollPercent)}%
+          </div>
+        </div>
+
+        {/* أدوات تكبير وتصغير الجدول وملاءمة الشاشة */}
+        <div className="flex items-center justify-end gap-2 shrink-0 flex-wrap">
+          <span className="text-xs font-black text-slate-500 dark:text-slate-400 hidden sm:inline">حجم العرض:</span>
+          <div className="flex items-center gap-1 bg-slate-50 dark:bg-slate-900/90 p-1 rounded-2xl border border-slate-200/80 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={() => setTableZoom((z) => Math.max(0.65, Number((z - 0.05).toFixed(2))))}
+              title="تصغير الجدول"
+              className="p-1.5 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-black transition-colors"
+            >
+              <ZoomOut className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setTableZoom(1.0)}
+              title="إعادة ضبط الحجم الافتراضي (100%)"
+              className="px-2 py-1 text-xs font-black text-slate-800 dark:text-white rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
+            >
+              {Math.round(tableZoom * 100)}%
+            </button>
+            <button
+              type="button"
+              onClick={() => setTableZoom((z) => Math.min(1.30, Number((z + 0.05).toFixed(2))))}
+              title="تكبير الجدول"
+              className="p-1.5 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-black transition-colors"
+            >
+              <ZoomIn className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* زر ملاءمة الشاشة التلقائية */}
+          <button
+            type="button"
+            onClick={handleFitToWidth}
+            className="px-3 py-2 rounded-2xl bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-600 dark:text-cyan-400 border border-cyan-500/30 text-xs font-black flex items-center gap-1.5 transition-all shadow-sm"
+            title="ملاءمة كامل أعمدة الجدول ضمن عرض الشاشة الحالية دون الحاجة للتمرير"
+          >
+            <Maximize2 className="w-3.5 h-3.5" />
+            <span>ملاءمة عرض الشاشة</span>
+          </button>
+
+          {/* زر ملء الشاشة */}
+          <button
+            type="button"
+            onClick={() => setIsFullscreenTable(!isFullscreenTable)}
+            className={`p-2 rounded-2xl border text-xs font-black transition-all ${
+              isFullscreenTable
+                ? 'bg-rose-500 text-white border-rose-500 shadow-md shadow-rose-500/30'
+                : 'bg-slate-100 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
+            }`}
+            title={isFullscreenTable ? 'إلغاء ملء الشاشة' : 'استعراض الجدول بملء الشاشة'}
+          >
+            {isFullscreenTable ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+          </button>
+        </div>
+      </div>
+
       {/* جدول اللجان الرئيسي المعتمد لعام 2026 */}
-      <div className="bg-white/80 dark:bg-[#0a0f1c]/80 backdrop-blur-xl rounded-[2.5rem] border border-slate-200/70 dark:border-slate-800/70 shadow-2xl overflow-hidden">
-        <div className="overflow-x-auto custom-scrollbar">
-          <table className="w-full text-right text-xs sm:text-sm min-w-[1500px]">
+      <div className={`bg-white/80 dark:bg-[#0a0f1c]/80 backdrop-blur-xl rounded-[2.5rem] border border-slate-200/70 dark:border-slate-800/70 shadow-2xl overflow-hidden transition-all ${
+        isFullscreenTable ? 'fixed inset-2 sm:inset-4 z-[300] overflow-y-auto p-4 flex flex-col justify-between' : ''
+      }`}>
+        <div
+          ref={tableContainerRef}
+          onScroll={handleTableScroll}
+          className="overflow-x-auto custom-scrollbar"
+        >
+          <div style={{ zoom: tableZoom }}>
+            <table className="w-full text-right text-xs sm:text-sm min-w-[1450px]">
             <thead>
               <tr className="bg-slate-100/80 dark:bg-slate-900/80 text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
                 <th className="p-3.5 text-center font-black w-14">ت</th>
@@ -1160,12 +1490,12 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
                   const isIntegrity = isIntegrityCase(c);
 
                   return (
-                    <tr
-                      key={c.id || i}
-                      className={`hover:bg-cyan-50/40 dark:hover:bg-cyan-950/20 transition-colors ${
-                        isDelayed ? 'bg-rose-50/30 dark:bg-rose-950/10' : ''
-                      }`}
-                    >
+                    <React.Fragment key={c.id || i}>
+                      <tr
+                        className={`hover:bg-cyan-50/40 dark:hover:bg-cyan-950/20 transition-colors ${
+                          isDelayed ? 'bg-rose-50/30 dark:bg-rose-950/10' : ''
+                        }`}
+                      >
                       {/* ت */}
                       <td className="p-3 text-center text-slate-500 font-black">{c.seq || absoluteIndex}</td>
 
@@ -1174,21 +1504,26 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
                         <div className="font-black text-cyan-600 dark:text-cyan-400">
                           {c.adminOrderNumberAndDate || (c.adminOrderNumber ? `${c.adminOrderNumber} في ${c.adminOrderDate}` : '-')}
                         </div>
-                        {orderCaseCounts[c.adminOrderNumber || ''] > 1 && (
-                          <div className="mt-1">
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSearchQuery(c.adminOrderNumber || '');
-                              }}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 hover:scale-105 transition-all shadow-sm"
-                              title={`هذا الأمر الإداري يتضمن ${orderCaseCounts[c.adminOrderNumber || '']} قضايا محالة - اضغط للفرز`}
-                            >
-                              <Layers className="w-3 h-3 text-indigo-500" />
-                              {orderCaseCounts[c.adminOrderNumber || '']} قضايا محالة
-                            </button>
-                          </div>
-                        )}
+                        {/* زر السلايد الداخلي للقضايا والإجراءات */}
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setExpandedOrderId(expandedOrderId === c.id ? null : c.id);
+                            }}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-black border transition-all shadow-sm ${
+                              expandedOrderId === c.id
+                                ? 'bg-cyan-600 text-white border-cyan-500 shadow-cyan-600/30 ring-2 ring-cyan-400/50'
+                                : 'bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 border-cyan-500/30'
+                            }`}
+                            title="فتح السلايد الداخلي للقضايا واللجان والإجراءات التابعة لهذا الأمر الإداري"
+                          >
+                            <Sliders className="w-3.5 h-3.5 text-cyan-500" />
+                            <span>السلايد الداخلي ({getSubCasesForCommittee(c).length} قضايا)</span>
+                            {expandedOrderId === c.id ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
                       </td>
 
                       {/* أسماء رئيس اللجنة والأعضاء */}
@@ -1260,7 +1595,17 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
                       {/* إجراءات */}
                       <td className="p-3 text-center">
                         <div className="flex items-center justify-center gap-1.5">
+                          {/* زر السلايد الجانبي السحاب */}
                           <button
+                            type="button"
+                            onClick={() => setSlideDrawerItem(c)}
+                            className="p-1.5 bg-indigo-500/10 hover:bg-indigo-600 text-indigo-600 hover:text-white rounded-xl border border-indigo-500/20 transition-all shadow-sm"
+                            title="فتح السلايد الجانبي السحاب للجنة وإضافة إجراءات"
+                          >
+                            <Sliders className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => setSelectedDetail(c)}
                             className="p-1.5 bg-cyan-500/10 hover:bg-cyan-500 text-cyan-600 hover:text-white rounded-xl border border-cyan-500/20 transition-all"
                             title="عرض كافة التفاصيل والـ 13 حقلاً للجنة"
@@ -1282,11 +1627,121 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
                         </div>
                       </td>
                     </tr>
-                  );
-                })
+
+                    {/* السلايد الداخلي للأمر الإداري واللجان والقضايا التابعة له */}
+                    {expandedOrderId === c.id && (
+                      <tr key={`nested-slide-${c.id || i}`} className="bg-slate-100/95 dark:bg-slate-900/95 border-y-2 border-cyan-500/40">
+                        <td colSpan={10} className="p-4 sm:p-6">
+                          <div className="bg-white dark:bg-[#070b14] rounded-3xl p-5 border border-cyan-500/30 shadow-xl space-y-5">
+                            {/* ترويسة السلايد الداخلي */}
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800 gap-3">
+                              <div className="flex items-center gap-3">
+                                <span className="p-2.5 bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 rounded-2xl border border-cyan-500/30">
+                                  <Sliders className="w-5 h-5" />
+                                </span>
+                                <div>
+                                  <h4 className="text-base font-black text-slate-800 dark:text-white flex items-center gap-2">
+                                    <span>السلايد الداخلي: {c.adminOrderNumberAndDate || c.adminOrderNumber}</span>
+                                    <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border border-cyan-500/30">
+                                      {getSubCasesForCommittee(c).length} قضايا محالة
+                                    </span>
+                                  </h4>
+                                  <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mt-0.5">
+                                    رئيس اللجنة: <span className="text-slate-700 dark:text-slate-200 font-black">{c.headName || 'غير محدد'}</span> | {c.workplace || ''}
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <button
+                                  type="button"
+                                  onClick={() => setActionModalItem(c)}
+                                  className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black rounded-xl shadow-md shadow-emerald-600/20 flex items-center gap-1.5 transition-all"
+                                >
+                                  <PlusCircle className="w-4 h-4" />
+                                  <span>إضافة إجراء جديد للجنة</span>
+                                </button>
+                                {canEditComms && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setLinkingModalOrder(c)}
+                                    className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black rounded-xl shadow-md shadow-indigo-600/20 flex items-center gap-1.5 transition-all"
+                                  >
+                                    <Link2 className="w-4 h-4" />
+                                    <span>ربط أو إضافة قضية جديدة</span>
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* جدول القضايا واللجان الضمنية */}
+                            <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
+                              <table className="w-full text-right text-xs">
+                                <thead>
+                                  <tr className="bg-slate-50 dark:bg-slate-900/90 text-slate-600 dark:text-slate-300 font-black border-b border-slate-200 dark:border-slate-800">
+                                    <th className="p-3 w-12 text-center">ت</th>
+                                    <th className="p-3 w-40">رقم وتاريخ المذكرة / الإحالة</th>
+                                    <th className="p-3 min-w-[260px]">موضوع القضية والمهام المكلفة بها</th>
+                                    <th className="p-3 w-28 text-center">حالة الإنجاز</th>
+                                    <th className="p-3 w-48">إجراءاتنا والمتابعة</th>
+                                    <th className="p-3 w-52">إجابة رئيس اللجنة وتوصياته</th>
+                                    <th className="p-3 w-24 text-center">إجراءات</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-200 dark:divide-slate-800 font-bold">
+                                  {getSubCasesForCommittee(c).map((sc, scIdx) => {
+                                    const scDone = (sc.status || '').includes('منجز');
+                                    return (
+                                      <tr key={sc.id || scIdx} className="hover:bg-slate-50/70 dark:hover:bg-slate-900/50 transition-colors">
+                                        <td className="p-2.5 text-center text-slate-500">{sc.seq || scIdx + 1}</td>
+                                        <td className="p-2.5 text-cyan-600 dark:text-cyan-400 font-black">
+                                          {sc.adminOrderNumberAndDate || sc.adminOrderNumber || '-'}
+                                        </td>
+                                        <td className="p-2.5 text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed">
+                                          {sc.subject || sc.name}
+                                        </td>
+                                        <td className="p-2.5 text-center">
+                                          <span className={`inline-block px-2.5 py-1 rounded-lg text-[10px] font-black ${
+                                            scDone
+                                              ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                                              : 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300'
+                                          }`}>
+                                            {sc.status || 'مستمر'}
+                                          </span>
+                                        </td>
+                                        <td className="p-2.5 text-slate-600 dark:text-slate-300 whitespace-pre-wrap text-[11px]">
+                                          {sc.followupInquiries || '-'}
+                                        </td>
+                                        <td className="p-2.5 text-slate-600 dark:text-slate-300 whitespace-pre-wrap text-[11px]">
+                                          {sc.headResponse || sc.legalRecommendations || '-'}
+                                        </td>
+                                        <td className="p-2.5 text-center">
+                                          <button
+                                            type="button"
+                                            onClick={() => setActionModalItem(sc)}
+                                            className="px-2 py-1 bg-cyan-500/10 hover:bg-cyan-500 text-cyan-600 hover:text-white rounded-lg text-[10px] font-black transition-colors"
+                                            title="إضافة إجراء أو إجابة لهذه القضية"
+                                          >
+                                            إجراء جديد
+                                          </button>
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
+                );
+              })
               )}
             </tbody>
           </table>
+          </div>
         </div>
 
         {/* شريط ترقيم الصفحات */}
@@ -1890,6 +2345,389 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
                   </button>
                 </div>
               </form>
+            </div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* ========================================================================= */}
+      {/* 1. السلايد الجانبي السحاب للجنة (Slide-Over Drawer) */}
+      {/* ========================================================================= */}
+      <AnimatePresence>
+        {slideDrawerItem && (
+          <div className="fixed inset-0 z-[260] flex justify-end bg-black/60 backdrop-blur-sm animate-in fade-in">
+            <div
+              onClick={() => setSlideDrawerItem(null)}
+              className="flex-1"
+            />
+            <div className="w-full max-w-2xl bg-white dark:bg-[#070b14] h-full shadow-2xl flex flex-col border-r border-slate-200 dark:border-slate-800 animate-in slide-in-from-right duration-300 overflow-hidden">
+              {/* ترويسة السلايد السحاب */}
+              <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-900/90">
+                <div className="flex items-center gap-3">
+                  <span className="p-2.5 bg-cyan-600 text-white rounded-2xl shadow-md shadow-cyan-600/30">
+                    <Sliders className="w-5 h-5" />
+                  </span>
+                  <div>
+                    <h3 className="text-base font-black text-slate-800 dark:text-white">
+                      ملف ومتابعة الأمر الإداري
+                    </h3>
+                    <p className="text-xs text-cyan-600 dark:text-cyan-400 font-bold">
+                      {slideDrawerItem.adminOrderNumberAndDate || slideDrawerItem.adminOrderNumber || '-'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSlideDrawerItem(null)}
+                  className="p-2 text-slate-400 hover:text-rose-500 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* محتوى السلايد السحاب */}
+              <div className="flex-1 overflow-y-auto custom-scrollbar p-6 space-y-6">
+                {/* معلومات رئيس اللجنة والأعضاء */}
+                <div className="bg-slate-50 dark:bg-slate-900/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs text-slate-400 font-bold">أسماء رئيس اللجنة والأعضاء وعناوينهم الوظيفية</span>
+                    <span className="px-2 py-0.5 rounded-lg text-[10px] font-black bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border border-cyan-500/20">
+                      {slideDrawerItem.type || 'تحقيقية'}
+                    </span>
+                  </div>
+                  <div className="text-sm font-bold text-slate-800 dark:text-slate-100 whitespace-pre-wrap leading-relaxed">
+                    {slideDrawerItem.headAndMembers || '-'}
+                  </div>
+                </div>
+
+                {/* موضوع اللجنة */}
+                <div className="bg-slate-50 dark:bg-slate-900/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
+                  <span className="text-xs text-slate-400 font-bold block mb-1">موضوع اللجنة والمهام المكلفة بها</span>
+                  <p className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 whitespace-pre-wrap leading-relaxed">
+                    {slideDrawerItem.subject || slideDrawerItem.name || '-'}
+                  </p>
+                </div>
+
+                {/* أزرار الإجراءات السريعة في السلايد */}
+                <div className="flex items-center gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setActionModalItem(slideDrawerItem)}
+                    className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-black shadow-md shadow-emerald-600/20 flex items-center justify-center gap-1.5 transition-all"
+                  >
+                    <PlusCircle className="w-4 h-4" />
+                    <span>إضافة إجراء جديد</span>
+                  </button>
+                  {canEditComms && (
+                    <button
+                      type="button"
+                      onClick={() => setLinkingModalOrder(slideDrawerItem)}
+                      className="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-black shadow-md shadow-indigo-600/20 flex items-center justify-center gap-1.5 transition-all"
+                    >
+                      <Link2 className="w-4 h-4" />
+                      <span>ربط قضية من الجدول</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* القضايا واللجان الضمنية التابعة لهذا الأمر */}
+                <div className="space-y-3 pt-2">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-sm font-black text-slate-800 dark:text-white flex items-center gap-2">
+                      <Layers className="w-4 h-4 text-cyan-500" />
+                      <span>القضايا واللجان الضمنية التابعة للأمر ({getSubCasesForCommittee(slideDrawerItem).length})</span>
+                    </h4>
+                  </div>
+
+                  <div className="space-y-3">
+                    {getSubCasesForCommittee(slideDrawerItem).map((sc, scIdx) => (
+                      <div
+                        key={sc.id || scIdx}
+                        className="bg-slate-50 dark:bg-slate-900/40 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2 hover:border-cyan-500/40 transition-colors"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="font-black text-xs text-cyan-600 dark:text-cyan-400">
+                            #{sc.seq || scIdx + 1} - {sc.adminOrderNumberAndDate || sc.adminOrderNumber || '-'}
+                          </span>
+                          <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black ${
+                            (sc.status || '').includes('منجز')
+                              ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300'
+                          }`}>
+                            {sc.status || 'مستمر'}
+                          </span>
+                        </div>
+                        <p className="text-xs font-bold text-slate-800 dark:text-slate-200 leading-relaxed">
+                          {sc.subject || sc.name}
+                        </p>
+                        {sc.followupInquiries && (
+                          <div className="text-[11px] text-slate-500 font-bold bg-white dark:bg-slate-950/50 p-2 rounded-xl border border-slate-200 dark:border-slate-800/80">
+                            <span className="text-cyan-500 font-black">المتابعة: </span>
+                            {sc.followupInquiries}
+                          </div>
+                        )}
+                        {sc.headResponse && (
+                          <div className="text-[11px] text-slate-600 dark:text-slate-300 font-bold bg-white dark:bg-slate-950/50 p-2 rounded-xl border border-slate-200 dark:border-slate-800/80">
+                            <span className="text-emerald-500 font-black">إجابة الرئيس: </span>
+                            {sc.headResponse}
+                          </div>
+                        )}
+                        <div className="pt-1 flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => setActionModalItem(sc)}
+                            className="px-2.5 py-1 bg-cyan-500/10 hover:bg-cyan-500 text-cyan-600 hover:text-white rounded-lg text-[10px] font-black transition-colors"
+                          >
+                            + إضافة إجراء لهذه القضية
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* تذييل السلايد */}
+              <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/90 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setSlideDrawerItem(null)}
+                  className="px-6 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold transition-all"
+                >
+                  إغلاق السلايد
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* ========================================================================= */}
+      {/* 2. نافذة إضافة إجراء جديد للجنة / القضية */}
+      {/* ========================================================================= */}
+      <AnimatePresence>
+        {actionModalItem && (
+          <div className="fixed inset-0 z-[270] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in">
+            <div className="bg-white dark:bg-slate-900 rounded-[2.5rem] shadow-2xl w-full max-w-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
+              <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-950/60">
+                <div className="flex items-center gap-3">
+                  <span className="p-2.5 bg-emerald-600 text-white rounded-2xl shadow-md shadow-emerald-600/30">
+                    <PlusCircle className="w-5 h-5" />
+                  </span>
+                  <div>
+                    <h3 className="text-base font-black text-slate-800 dark:text-white">
+                      إضافة إجراء ومتابعة جديدة
+                    </h3>
+                    <p className="text-xs text-slate-400 font-bold truncate max-w-[280px]">
+                      {actionModalItem.adminOrderNumberAndDate || actionModalItem.subject}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActionModalItem(null)}
+                  className="p-2 text-slate-400 hover:text-rose-500 rounded-xl"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-6 space-y-4">
+                <div>
+                  <label className="text-xs font-bold text-slate-500 block mb-1">نوع الإجراء</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setNewActionType('followup')}
+                      className={`py-2 rounded-xl text-xs font-black border transition-all ${
+                        newActionType === 'followup'
+                          ? 'bg-cyan-600 text-white border-cyan-600 shadow-md shadow-cyan-600/30'
+                          : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      متابعة / استفسار من قبلنا
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNewActionType('response')}
+                      className={`py-2 rounded-xl text-xs font-black border transition-all ${
+                        newActionType === 'response'
+                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-md shadow-emerald-600/30'
+                          : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      إجابة / رفع توصيات رئيس اللجنة
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-slate-500 block mb-1">
+                    {newActionType === 'followup' ? 'نص المتابعة ورقم وتاريخ الكتاب' : 'نص إجابة رئيس اللجنة وتوصياته'}
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={newActionText}
+                    onChange={(e) => setNewActionText(e.target.value)}
+                    placeholder={newActionType === 'followup' ? 'مثال: مذكرة تأكيدية 1098 في 12/4/2026 أو استفسار 106 في 21/1/2026' : 'مثال: تم رفع التوصيات 5 في 5/3/2026 أو منجز 15445 في 17/5/2026'}
+                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-slate-500 block mb-1">تحديث حالة الإنجاز (اختياري)</label>
+                  <select
+                    value={newActionStatus}
+                    onChange={(e) => setNewActionStatus(e.target.value)}
+                    className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-xs font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
+                  >
+                    <option value="unchanged">إبقاء الحالة الحالية ({actionModalItem.status || 'مستمر'})</option>
+                    <option value="مستمر">مستمر (قيد الإجراء / التحقيق)</option>
+                    <option value="منجز">منجز (مكتمل / تم الرفع)</option>
+                    <option value="متأخر">متأخر (تجاوز المدة)</option>
+                    <option value="ملغاة">ملغاة</option>
+                  </select>
+                </div>
+
+                <div className="flex justify-end gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => setActionModalItem(null)}
+                    className="px-5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300"
+                  >
+                    إلغاء
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleAddNewAction(actionModalItem.id, newActionText, newActionType, newActionStatus)}
+                    className="px-6 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-black shadow-lg shadow-emerald-600/30"
+                  >
+                    حفظ الإجراء فوراً
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* ========================================================================= */}
+      {/* 3. نافذة ربط أو إضافة قضية جديدة للأمر الإداري ("وتاخذه من الجدول تضيفه") */}
+      {/* ========================================================================= */}
+      <AnimatePresence>
+        {linkingModalOrder && (
+          <div className="fixed inset-0 z-[270] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in">
+            <div className="bg-white dark:bg-slate-900 rounded-[2.5rem] shadow-2xl w-full max-w-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+              <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-950/60">
+                <div className="flex items-center gap-3">
+                  <span className="p-2.5 bg-indigo-600 text-white rounded-2xl shadow-md shadow-indigo-600/30">
+                    <Link2 className="w-5 h-5" />
+                  </span>
+                  <div>
+                    <h3 className="text-base font-black text-slate-800 dark:text-white">
+                      إضافة / ربط قضية بالأمر الإداري
+                    </h3>
+                    <p className="text-xs text-indigo-600 dark:text-indigo-400 font-bold">
+                      الأمر الإداري: {linkingModalOrder.adminOrderNumberAndDate || linkingModalOrder.adminOrderNumber}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setLinkingModalOrder(null)}
+                  className="p-2 text-slate-400 hover:text-rose-500 rounded-xl"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-6 space-y-5">
+                {/* خيار 1: اختيار لجنة قائمة من الجدول لربطها */}
+                <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-3">
+                  <h4 className="text-xs font-black text-slate-700 dark:text-slate-200 flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-indigo-500" />
+                    <span>الخيار الأول: اختر لجنة / قضية مسجلة بالجدول لضمها لهذا الأمر الإداري</span>
+                  </h4>
+                  <p className="text-[11px] text-slate-400 font-bold">
+                    اختر أي لجنة من الجدول لربطها لتصبح قضية ضمنية ضمن هذا الأمر الإداري فوراً:
+                  </p>
+                  <select
+                    value={selectedCommitteeToLink}
+                    onChange={(e) => setSelectedCommitteeToLink(e.target.value)}
+                    className="w-full h-11 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 text-xs font-bold text-slate-800 dark:text-white outline-none focus:border-indigo-500"
+                  >
+                    <option value="">-- اضغط هنا لاختيار لجنة من الجدول لضمها --</option>
+                    {allCommittees
+                      .filter((c) => c.id !== linkingModalOrder.id)
+                      .map((c) => (
+                        <option key={c.id} value={c.id}>
+                          #{c.seq} - {c.subject?.substring(0, 70) || c.name?.substring(0, 70)}... ({c.workplace || ''})
+                        </option>
+                      ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={!selectedCommitteeToLink}
+                    onClick={() => handleLinkCommitteeToOrder(selectedCommitteeToLink, linkingModalOrder)}
+                    className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white rounded-xl text-xs font-black transition-all shadow-md shadow-indigo-600/20"
+                  >
+                    ضم وربط اللجنة المختارة بهذا الأمر الإداري
+                  </button>
+                </div>
+
+                <div className="text-center font-black text-xs text-slate-400">-- أو --</div>
+
+                {/* خيار 2: إنشاء قضية جديدة تماماً */}
+                <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-3">
+                  <h4 className="text-xs font-black text-slate-700 dark:text-slate-200 flex items-center gap-2">
+                    <PlusCircle className="w-4 h-4 text-emerald-500" />
+                    <span>الخيار الثاني: إدخال قضية جديدة وإضافتها ضمن هذا الأمر</span>
+                  </h4>
+                  <div>
+                    <label className="text-[11px] text-slate-400 font-bold block mb-1">موضوع القضية والمهام المكلفة بها</label>
+                    <input
+                      type="text"
+                      value={newCaseSubject}
+                      onChange={(e) => setNewCaseSubject(e.target.value)}
+                      placeholder="مثال: التحقيق في المخالفات المذكورة بمطالعة هيأة التفتيش..."
+                      className="w-full h-10 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 text-xs font-bold text-slate-800 dark:text-white outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-[11px] text-slate-400 font-bold block mb-1">رقم وتاريخ مذكرة الإحالة</label>
+                      <input
+                        type="text"
+                        value={newCaseMemo}
+                        onChange={(e) => setNewCaseMemo(e.target.value)}
+                        placeholder="مثال: مذكرة 270 في 22/1/2026"
+                        className="w-full h-10 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 text-xs font-bold text-slate-800 dark:text-white outline-none focus:border-emerald-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] text-slate-400 font-bold block mb-1">حالة الإنجاز</label>
+                      <select
+                        id="newCaseInitialStatus"
+                        className="w-full h-10 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-2 text-xs font-bold text-slate-800 dark:text-white outline-none focus:border-emerald-500"
+                      >
+                        <option value="مستمر">مستمر (قيد الإجراء)</option>
+                        <option value="منجز">منجز</option>
+                        <option value="متأخر">متأخر</option>
+                      </select>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const sel = document.getElementById('newCaseInitialStatus') as HTMLSelectElement;
+                      handleCreateNewCaseUnderOrder(linkingModalOrder, newCaseSubject, newCaseMemo, sel?.value || 'مستمر');
+                    }}
+                    className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-black transition-all shadow-md shadow-emerald-600/20"
+                  >
+                    حفظ وإضافة القضية الجديدة ضمن هذا الأمر
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         )}
