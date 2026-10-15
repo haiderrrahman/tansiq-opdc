@@ -151,6 +151,12 @@ export default function TrackInquiryPage({ params }: { params: { id: string } })
                             <h3 className="text-sm font-black text-indigo-500 mb-1">تفاصيل المراجعة</h3>
                             <h2 className="text-xl font-black text-slate-800 dark:text-white mb-4 leading-tight">{inquiry.visitorName}</h2>
                             <div className="space-y-3">
+                                {inquiry.bookNumberDate && (
+                                    <div className="bg-indigo-500/10 dark:bg-indigo-500/20 p-3 rounded-xl border border-indigo-200 dark:border-indigo-800/50">
+                                        <p className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400">رقم وتاريخ الكتاب</p>
+                                        <p className="text-sm font-black text-indigo-700 dark:text-indigo-300 font-mono" dir="auto">{inquiry.bookNumberDate}</p>
+                                    </div>
+                                )}
                                 <div className="bg-slate-50 dark:bg-slate-800 p-3 rounded-xl border border-slate-100 dark:border-slate-700">
                                     <p className="text-[10px] font-bold text-slate-400">الجهة المقصودة</p>
                                     <p className="text-sm font-bold text-slate-700 dark:text-slate-300">{inquiry.destination}{inquiry.detailedDestination ? ` - ${inquiry.detailedDestination}` : ''}</p>

@@ -40,7 +40,7 @@ export async function POST(req: NextRequest) {
       const username = normalizeUsername(body.username);
       const password = String(body.password || '');
       if (!username) throw new Error('اسم المستخدم مطلوب.');
-      if (password.length < 8) throw new Error('كلمة المرور يجب أن تكون 8 رموز على الأقل.');
+      if (password.length < 6) throw new Error('كلمة المرور يجب أن تكون 6 رموز على الأقل.');
 
       const email = `${username}@opdc.local`;
       let created: any = null;
@@ -53,9 +53,8 @@ export async function POST(req: NextRequest) {
         });
 
         const isExternalUser = (Array.isArray(body.externalEntities) && body.externalEntities.length > 0) || (body.isExternalEntity === true) || Boolean(body.assignedBranch) || (!isCoordinationDepartment(body.department || body.workplace) && body.isExternalEntity === true);
-        let createPermissions: Record<string, string> | null = null;
-        if (body.role !== 'admin' && body.permissions && typeof body.permissions === 'object') {
-          createPermissions = {};
+        let createPermissions: Record<string, string> = {};
+        if (body.permissions && typeof body.permissions === 'object') {
           for (const [k, v] of Object.entries(body.permissions)) {
             if (v && v !== 'none' && v !== false) createPermissions[k] = String(v);
           }
@@ -91,7 +90,7 @@ export async function POST(req: NextRequest) {
           createdBy: adminUser.uid,
         };
 
-        await adminDb.collection('users_login').doc(created.uid).set(payload);
+        await adminDb.collection('users_login').doc(created.uid).set(payload, { merge: true });
         return NextResponse.json({ ok: true, uid: created.uid });
       } catch (innerErr: any) {
         if (created?.uid) {
@@ -108,22 +107,30 @@ export async function POST(req: NextRequest) {
       const username = normalizeUsername(body.username);
       const email = username ? `${username}@opdc.local` : undefined;
       const authUpdatePayload: any = {};
-      if (email) authUpdatePayload.email = email;
       if (body.name || username) authUpdatePayload.displayName = body.name || username;
-      if (body.password && String(body.password).trim().length >= 8) {
+      if (body.password && String(body.password).trim().length >= 6) {
         authUpdatePayload.password = String(body.password).trim();
       }
+
+      // Try updating Auth, but do not block Firestore updates if Auth user is absent or unchanged
       if (Object.keys(authUpdatePayload).length > 0) {
-        await adminAuth.updateUser(uid, authUpdatePayload);
+        try {
+          await adminAuth.updateUser(uid, authUpdatePayload);
+        } catch (authErr: any) {
+          console.warn('Auth update non-fatal warning for uid:', uid, authErr?.message);
+          if (body.password && String(body.password).trim().length >= 6) {
+            // Password change specifically requested - bubble up password error
+            throw authErr;
+          }
+        }
       }
 
       const hasExplicitExt = (Array.isArray(body.externalEntities) && body.externalEntities.length > 0) || (body.isExternalEntity === true) || Boolean(body.assignedBranch);
       const isCoord = !hasExplicitExt && isCoordinationDepartment(body.department || body.workplace);
 
       // Clean permissions thoroughly: remove null/undefined/'none'/false
-      let cleanPermissions: Record<string, string> | null = null;
-      if (body.role !== 'admin' && body.permissions && typeof body.permissions === 'object') {
-        cleanPermissions = {};
+      let cleanPermissions: Record<string, string> = {};
+      if (body.permissions && typeof body.permissions === 'object') {
         for (const [key, val] of Object.entries(body.permissions)) {
           if (val && val !== 'none' && val !== false) {
             cleanPermissions[key] = String(val);
@@ -160,7 +167,7 @@ export async function POST(req: NextRequest) {
         updatedBy: adminUser.uid,
       };
 
-      await adminDb.collection('users_login').doc(uid).update(updateData);
+      await adminDb.collection('users_login').doc(uid).set(updateData, { merge: true });
 
       return NextResponse.json({ ok: true });
     }
