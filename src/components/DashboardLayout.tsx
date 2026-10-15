@@ -1243,14 +1243,14 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  </>
               )}
 
-              {/* محادثة حيدر رحمن والدعم الفني */}
+              {/* محادثة الدعم الفني */}
               <div className="pt-2 mt-2 border-t border-slate-200 dark:border-slate-800">
-                 <span className="text-[10px] font-black text-slate-400 px-2 block mb-1">الدعم الفني وحيدر رحمن</span>
+                 <span className="text-[10px] font-black text-slate-400 px-2 block mb-1">الدعم الفني</span>
                  <NavItem 
                    theme={theme} 
                    href="/dev-chat" 
                    icon={<MessageSquareCode className="w-5 h-5 text-indigo-400"/>} 
-                   label={isProgrammer ? "محادثات الموظفين (حيدر رحمن)" : "محادثة حيدر رحمن والدعم"} 
+                   label={isProgrammer ? "محادثات الموظفين (حيدر رحمن)" : "محادثة الدعم"} 
                    active={pathname === '/dev-chat'} 
                  />
               </div>
@@ -1332,7 +1332,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               >
                  <MessageSquareCode className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-600 dark:text-cyan-400" />
                  <span className="hidden xl:inline text-xs font-black">
-                    {isProgrammer ? "محادثات الموظفين (حيدر رحمن)" : "محادثة حيدر رحمن والدعم"}
+                    {isProgrammer ? "محادثات الموظفين (حيدر رحمن)" : "محادثة الدعم"}
                  </span>
               </button>
 

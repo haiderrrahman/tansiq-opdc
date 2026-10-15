@@ -784,8 +784,10 @@ export default function DeveloperSupportChat({
       setMessages([]);
       return;
     }
-    // مسح الرسائل فوراً عند تغيير المحادثة لمنع ظهور رسائل الموظف السابق
-    setMessages([]);
+    // مسح الرسائل فوراً عند تغيير المحادثة لمنع ظهور رسائل الموظف السابق (للمبرمج فقط)
+    if (isProgrammer) {
+      setMessages([]);
+    }
     try {
       const cached = localStorage.getItem(`opdc_chat_cache_${currentTargetThreadId}`);
       if (cached) {
@@ -949,9 +951,22 @@ export default function DeveloperSupportChat({
   // Previous messages count tracker to play incoming sound when other party sends message
   const prevMessagesCountRef = useRef<number>(0);
 
-  // Employee: Subscribe to own thread document & messages (خاصة به فقط مع حيدر رحمن والمساعد الذكي)
+  // Employee: Subscribe to own thread document & messages (محادثة الدعم الفني)
   useEffect(() => {
     if (!user || isProgrammer) return;
+
+    // استرجاع الكاش المحلي فوراً للموظف
+    if (typeof window !== 'undefined') {
+      try {
+        const cached = localStorage.getItem(`opdc_chat_cache_${user.uid}`);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setMessages(parsed);
+          }
+        }
+      } catch {}
+    }
 
     const threadRef = doc(db, 'developer_chats', user.uid);
     const unsubDoc = onSnapshot(threadRef, (snap) => {
@@ -968,9 +983,9 @@ export default function DeveloperSupportChat({
         if (unread > 0 && (!isOpen || isMinimized)) {
           triggerStageNotification(
             user.uid,
-            d.lastSenderRole === 'assistant' ? '🤖 المساعد الذكي لنظام التنسيق' : 'حيدر رحمن 👨‍💻 (المطور)',
+            d.lastSenderRole === 'assistant' ? '🤖 المساعد الذكي لنظام التنسيق' : 'فريق الدعم الفني 🎧',
             'إدارة وتطوير النظام المركزي',
-            d.lastMessage || 'رد جديد في المحادثة الخاصة'
+            d.lastMessage || 'رد جديد في محادثة الدعم'
           );
         }
       } else {
@@ -1060,9 +1075,10 @@ export default function DeveloperSupportChat({
     return () => unsub();
   }, [user, isProgrammer]);
 
-  // Programmer (حيدر رحمن): Subscribe to messages for the selected employee (Direct Doc Sync + Fallback)
+  // Programmer: Subscribe to messages for the selected employee (Direct Doc Sync + Fallback)
   useEffect(() => {
-    if (!user || !isProgrammer || !selectedEmployeeId) {
+    if (!user || !isProgrammer) return;
+    if (!selectedEmployeeId) {
       setMessages([]);
       return;
     }
@@ -1486,7 +1502,7 @@ export default function DeveloperSupportChat({
         id: msgId,
         threadId: targetThreadId,
         senderId: user.uid,
-        senderName: isProgrammer ? 'حيدر رحمن' : empResolved.name,
+        senderName: isProgrammer ? 'الدعم الفني' : empResolved.name,
         senderRole: isProgrammer ? 'programmer' : 'employee',
         text: textToSend,
         createdAt: new Date().toISOString(),
@@ -1822,7 +1838,7 @@ export default function DeveloperSupportChat({
               </div>
 
               <p className="text-xs text-slate-300 font-medium mt-1 leading-relaxed">
-                يرجى طرح السؤال وسيقوم حيدر رحمن (المسؤول عن النظام والمطور) بالرد المباشر عليك لمعالجة أي خلل أو استفسار.
+                يرجى طرح السؤال وسيقوم فريق الدعم الفني بالرد المباشر عليك لمعالجة أي خلل أو استفسار.
               </p>
 
               <div className="flex items-center gap-2 mt-3">
@@ -1907,11 +1923,11 @@ export default function DeveloperSupportChat({
                   <h3 className="text-xs sm:text-sm font-black text-white truncate max-w-[150px] sm:max-w-none">
                     {isProgrammer 
                       ? '👨‍💻 لوحة حيدر رحمن (محادثات الموظفين)' 
-                      : '💬 حيدر رحمن خليف'}
+                      : '💬 الدعم الفني'}
                   </h3>
                   <span className="hidden sm:inline-flex text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 items-center gap-1 flex-shrink-0">
                     <ShieldCheck className="w-3 h-3 text-emerald-400" />
-                    {isProgrammer ? 'المطور ومدير النظام' : 'محادثة خاصة'}
+                    {isProgrammer ? 'المطور ومدير النظام' : 'محادثة الدعم'}
                   </span>
                 </div>
                 <p className="text-[10px] sm:text-[11px] text-emerald-400/90 font-medium flex items-center gap-1.5 mt-0.5 truncate max-w-[180px] sm:max-w-none">
@@ -1919,7 +1935,7 @@ export default function DeveloperSupportChat({
                   <span className="truncate">
                     {isProgrammer 
                       ? `استعراض محادثات الموظفين والرد الفوري عليهم (${allThreads.length} محادثة)`
-                      : 'متصل الآن • مسؤول التطوير والبرمجة'}
+                      : 'متصل الآن • فريق الدعم الفني'}
                   </span>
                 </p>
               </div>
@@ -2136,7 +2152,7 @@ export default function DeveloperSupportChat({
                           <div className="flex flex-col min-w-0">
                             <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                               <span className="font-black text-white text-xs sm:text-sm truncate max-w-[130px] sm:max-w-none">
-                                {isProgrammer ? activeEmpDetails.name : 'محادثة الدعم الفني مع حيدر رحمن'}
+                                {isProgrammer ? activeEmpDetails.name : 'محادثة الدعم الفني'}
                               </span>
                               {isProgrammer && activeEmpDetails.position && (
                                 <span className="hidden sm:inline-block text-[10px] px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-bold">
@@ -2144,7 +2160,7 @@ export default function DeveloperSupportChat({
                                 </span>
                               )}
                               <span className="text-[10px] px-1.5 sm:px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 border border-slate-700">
-                                {isProgrammer ? (activeEmpDetails.title || activeEmpDetails.role) : 'حيدر رحمن 👨‍💻'}
+                                {isProgrammer ? (activeEmpDetails.title || activeEmpDetails.role) : 'الدعم الفني 🎧'}
                               </span>
                             </div>
                             <div className="flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-[11px] text-slate-300 mt-0.5 truncate">
@@ -2252,27 +2268,27 @@ export default function DeveloperSupportChat({
                   {/* رسالة ترحيبية وتوضيحية */}
                   <div className="text-center my-2">
                     <span className="inline-block px-3 py-1 rounded-full bg-[#182229] border border-slate-800 text-[11px] text-slate-400 font-medium shadow-sm">
-                      🔒 المحادثة مشفرة وخاصة ومباشرة بينك وبين حيدر رحمن (مسؤول التطوير والبرمجة)
+                      {isProgrammer ? '🔒 المحادثة مشفرة وخاصة ومباشرة مع الموظف' : '🔒 المحادثة مشفرة وخاصة ومباشرة مع فريق الدعم الفني'}
                     </span>
                   </div>
 
                   {/* قائمة الرسائل مع عزل وتصفية قطعية لمنع أي اختلاط بين الموظفين */}
-                  {messages.filter(msg => isMessageForThread(msg, currentTargetThreadId, activeEmpDetails.name)).length === 0 ? (
+                  {(isProgrammer ? messages.filter(msg => isMessageForThread(msg, currentTargetThreadId, activeEmpDetails.name)) : messages).length === 0 ? (
                     <div className="h-full flex flex-col items-center justify-center text-center p-6 text-slate-400">
                       <div className="w-16 h-16 rounded-3xl bg-[#111b21] border border-slate-800 flex items-center justify-center text-emerald-400 mb-3 shadow-xl">
                         <MessageSquareCode className="w-8 h-8" />
                       </div>
                       <h4 className="text-sm font-black text-white mb-1">
-                        {isProgrammer ? 'لا توجد رسائل سابقة مع هذا الموظف' : 'مرحباً بك في المحادثة الخاصة مع حيدر رحمن'}
+                        {isProgrammer ? 'لا توجد رسائل سابقة مع هذا الموظف' : 'مرحباً بك في محادثة الدعم الفني'}
                       </h4>
                       <p className="text-xs text-slate-400 max-w-sm leading-relaxed">
                         {isProgrammer 
                           ? 'يمكنك كتابة رد مباشر أو إرسال توجيه فني للموظف هنا.'
-                          : 'يمكنك إرسال أي استفسار، إرفاق لقطة شاشة، تسجيل صوتي، أو اختيار الرموز مثل الواتساب وسيتولى حيدر رحمن والمساعد الذكي حلها فوراً.'}
+                          : 'يمكنك إرسال أي استفسار، إرفاق لقطة شاشة، تسجيل صوتي، أو اختيار الرموز مثل الواتساب وسيتولى فريق الدعم الفني والمساعد الذكي حلها فوراً.'}
                       </p>
                     </div>
                   ) : (
-                    messages.filter(msg => isMessageForThread(msg, currentTargetThreadId, activeEmpDetails.name)).map((msg, index) => {
+                    (isProgrammer ? messages.filter(msg => isMessageForThread(msg, currentTargetThreadId, activeEmpDetails.name)) : messages).map((msg, index) => {
                       const isMe = msg.senderId === user?.uid || (isProgrammer && msg.senderRole === 'programmer');
                       const isAi = msg.senderRole === 'assistant' || msg.senderId === 'ai_assistant';
                       const isSystem = msg.senderRole === 'system';
@@ -2297,7 +2313,7 @@ export default function DeveloperSupportChat({
                           {/* اسم المرسل إن لم يكن المرسل أنا */}
                           {!isMe && (
                             <span className="text-[10px] font-black text-emerald-400 mb-1 px-1">
-                              {isAi ? '🤖 المساعد الذكي الفوري' : (isProgrammer ? msg.senderName || 'الموظف' : 'حيدر رحمن')}
+                              {isAi ? '🤖 المساعد الذكي الفوري' : (isProgrammer ? msg.senderName || 'الموظف' : 'الدعم الفني')}
                             </span>
                           )}
 
@@ -2625,7 +2641,7 @@ export default function DeveloperSupportChat({
                       type="text"
                       value={newMessage}
                       onChange={(e) => setNewMessage(e.target.value)}
-                      placeholder={isProgrammer ? 'اكتب رد حيدر رحمن...' : 'اكتب رسالة خاصة لحيدر رحمن...'}
+                      placeholder={isProgrammer ? 'اكتب رد الدعم...' : 'اكتب رسالتك للدعم الفني...'}
                       className="flex-1 min-w-0 h-10 sm:h-11 px-3 sm:px-4 rounded-2xl bg-[#202c33] border border-transparent text-xs sm:text-sm text-white placeholder-slate-400 outline-none focus:border-emerald-500/50 transition font-medium"
                     />
 

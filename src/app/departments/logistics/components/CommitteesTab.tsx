@@ -10,17 +10,17 @@ import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { exportReportXlsx, exportBlankExcelTemplate, parseExcelFileForFields, type XlsxField } from '@/lib/xlsxReports';
 
 const COMMITTEES_FIELDS: XlsxField[] = [
-  { name: 'adminOrderNumber', label: 'رقم الأمر الإداري', aliases: ['رقم الامر الاداري', 'الامر الاداري', 'رقم الامر'] },
+  { name: 'adminOrderNumber', label: 'رقم الأمر الإداري', aliases: ['رقم الامر الاداري', 'الامر الاداري', 'رقم الامر', 'رقم الامر الاداري بتشكيل اللجنة وتاريخه', 'رقم الأمر الإداري بتشكيل اللجنة وتاريخه'] },
   { name: 'adminOrderDate', label: 'تاريخ الأمر الإداري', aliases: ['تاريخ الامر الاداري', 'تاريخ الامر', 'التاريخ'] },
-  { name: 'headName', label: 'رئيس اللجنة', aliases: ['اسم رئيس اللجنة', 'الرئيس'] },
-  { name: 'workplace', label: 'مقر عمله', aliases: ['مقر العمل', 'جهة العمل', 'القسم'] },
-  { name: 'type', label: 'نوع اللجنة (دائمية/تحقيقية)', aliases: ['النوع', 'نوع اللجنة'] },
-  { name: 'name', label: 'اسم أو موضوع اللجنة', aliases: ['اسم اللجنة', 'الموضوع'] },
-  { name: 'issues', label: 'القضايا', aliases: ['القضية', 'موضوع القضية'] },
-  { name: 'issueAdminOrder', label: 'رقم وتاريخ الأمر للقضايا', aliases: ['أمر القضايا', 'امر القضايا'] },
-  { name: 'latestActions', label: 'آخر الإجراءات', aliases: ['اخر الاجراءات', 'الاجراءات'] },
-  { name: 'status', label: 'حالة اللجنة (منجز/قيد التحقيق)', aliases: ['الحالة', 'حالة التحقيق'] },
-  { name: 'notes', label: 'الملاحظات', aliases: ['ملاحظات', 'الوصف'] },
+  { name: 'headName', label: 'رئيس اللجنة', aliases: ['اسم رئيس اللجنة', 'الرئيس', 'رئيس اللجنة ومقر عمله', 'رئيس اللجنه'] },
+  { name: 'workplace', label: 'مقر عمله', aliases: ['مقر العمل', 'جهة العمل', 'القسم', 'المقر'] },
+  { name: 'type', label: 'نوع اللجنة (دائمية/تحقيقية)', aliases: ['النوع', 'نوع اللجنة', 'دائمية/تحقيقية', 'دائمية / تحقيقية'] },
+  { name: 'name', label: 'اسم أو موضوع اللجنة', aliases: ['اسم اللجنة', 'الموضوع', 'موضوع اللجنة'] },
+  { name: 'issues', label: 'القضايا', aliases: ['القضية', 'موضوع القضية', 'القضايا المحالة'] },
+  { name: 'issueAdminOrder', label: 'رقم وتاريخ الأمر للقضايا', aliases: ['أمر القضايا', 'امر القضايا', 'رقم وتاريخ الامر الاداري للقضايا', 'رقم وتاريخ الأمر الإداري للقضايا', 'رقم وتاريخ الامر للقضايا'] },
+  { name: 'latestActions', label: 'آخر الإجراءات', aliases: ['اخر الاجراءات', 'الاجراءات', 'آخر الاجراءات', 'الاجراءات المتخذة'] },
+  { name: 'status', label: 'حالة اللجنة (منجز/قيد التحقيق)', aliases: ['الحالة', 'حالة التحقيق', 'منجز/ قيد التحقيق', 'منجز/قيد التحقيق', 'الموقف'] },
+  { name: 'notes', label: 'الملاحظات', aliases: ['ملاحظات', 'الوصف', 'الملاحظات العامة'] },
 ];
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
@@ -135,37 +135,86 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
     try {
       const items = await parseExcelFileForFields(file, COMMITTEES_FIELDS);
       if (!items.length) return globalShowAlert('لم يتم العثور على سجلات مطابقة في الملف', 'error');
-      for (const item of items) {
-        const commRef = await addDoc(collection(db, 'committees'), {
-          adminOrderNumber: item.adminOrderNumber || '',
-          adminOrderDate: item.adminOrderDate || new Date().toISOString().slice(0, 10),
-          headName: item.headName || '',
-          workplace: item.workplace || '',
-          type: item.type || 'تحقيقية',
-          name: item.name || '',
-          description: item.notes || '',
-          status: item.status || 'in-progress',
-          createdBy: user?.uid || 'system',
-          createdAt: serverTimestamp(),
-          updatedAt: new Date().toISOString(),
-        });
 
-        if (item.issues || item.latestActions || item.issueAdminOrder) {
-          await addDoc(collection(db, `committees/${commRef.id}/actions`), {
-            issues: item.issues || '',
-            issueAdminOrder: item.issueAdminOrder || '',
-            latestActions: item.latestActions || '',
-            investigationStatus: item.status || 'قيد التحقيق',
-            notes: item.notes || '',
-            timestamp: new Date().toISOString(),
-          });
+      globalShowConfirm(
+        `تم العثور على (${items.length}) لجنة في ملف الإكسل.\n\nسيتم مسح كافة السجلات السابقة والاعتماد كلياً على أحدث شيت لمنع تكرار البيانات. هل تود المتابعة؟`,
+        async () => {
+          try {
+            // 1. مسح كافة السجلات السابقة من اللجان وإجراءاتها
+            const oldSnap = await getDocs(collection(db, 'committees'));
+            const delPromises: Promise<any>[] = [];
+            for (const oldDoc of oldSnap.docs) {
+              const actsSnap = await getDocs(collection(db, `committees/${oldDoc.id}/actions`));
+              actsSnap.forEach(aDoc => delPromises.push(deleteDoc(doc(db, `committees/${oldDoc.id}/actions`, aDoc.id))));
+              delPromises.push(deleteDoc(doc(db, 'committees', oldDoc.id)));
+            }
+            await Promise.all(delPromises);
+
+            // 2. إدخال سجلات أحدث شيت مع حفظ latestAction في الوثيقة
+            for (const item of items) {
+              const actPayload = (item.issues || item.latestActions || item.issueAdminOrder) ? {
+                issues: item.issues || '',
+                issueAdminOrder: item.issueAdminOrder || '',
+                latestActions: item.latestActions || '',
+                investigationStatus: item.status || 'قيد التحقيق',
+                notes: item.notes || '',
+                timestamp: new Date().toISOString(),
+                updatedByName: dbUser?.displayName || 'استيراد أحدث شيت',
+              } : null;
+
+              const commRef = await addDoc(collection(db, 'committees'), {
+                adminOrderNumber: item.adminOrderNumber || '',
+                adminOrderDate: item.adminOrderDate || new Date().toISOString().slice(0, 10),
+                headName: item.headName || '',
+                workplace: item.workplace || '',
+                type: item.type || 'تحقيقية',
+                name: item.name || '',
+                description: item.notes || '',
+                status: item.status || 'in-progress',
+                createdBy: user?.uid || 'system',
+                createdAt: serverTimestamp(),
+                updatedAt: new Date().toISOString(),
+                latestAction: actPayload,
+              });
+
+              if (actPayload) {
+                await addDoc(collection(db, `committees/${commRef.id}/actions`), actPayload);
+              }
+            }
+
+            globalShowAlert(`تم استبدال البيانات بنجاح والاعتماد على أحدث شيت (${items.length} لجنة بدون تكرار).`, 'success');
+          } catch (err) {
+            console.error('Error importing latest sheet:', err);
+            globalShowAlert('حدث خطأ أثناء استبدال السجلات بملف Excel', 'error');
+          }
         }
-      }
-      globalShowAlert(`تم استيراد ${items.length} لجنة بنجاح`, 'success');
+      );
     } catch (e) {
       console.error(e);
-      globalShowAlert('تعذر استيراد اللجان من ملف Excel', 'error');
+      globalShowAlert('تعذر قراءة أو استيراد اللجان من ملف Excel', 'error');
     }
+  };
+
+  const handleClearAllCommittees = () => {
+    globalShowConfirm(
+      'هل أنت متأكد من مسح وتصفير كافة سجلات اللجان الحالية نهائياً من قاعدة البيانات لمنع التكرار؟',
+      async () => {
+        try {
+          const oldSnap = await getDocs(collection(db, 'committees'));
+          const delPromises: Promise<any>[] = [];
+          for (const oldDoc of oldSnap.docs) {
+            const actsSnap = await getDocs(collection(db, `committees/${oldDoc.id}/actions`));
+            actsSnap.forEach(aDoc => delPromises.push(deleteDoc(doc(db, `committees/${oldDoc.id}/actions`, aDoc.id))));
+            delPromises.push(deleteDoc(doc(db, 'committees', oldDoc.id)));
+          }
+          await Promise.all(delPromises);
+          globalShowAlert('تم تصفير ومسح كافة سجلات اللجان بنجاح.', 'success');
+        } catch (err) {
+          console.error(err);
+          globalShowAlert('حدث خطأ أثناء مسح السجلات', 'error');
+        }
+      }
+    );
   };
 
   useEffect(() => {
@@ -530,9 +579,19 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
                   type="button"
                   onClick={() => committeesFileRef.current?.click()}
                   className="px-3.5 py-2 bg-emerald-600/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 hover:bg-emerald-600/30 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
-                  title="استيراد لجان من ملف إكسل مملوء بالمعلومات"
+                  title="استيراد لجان من ملف إكسل مملوء بالمعلومات (اعتماد أحدث شيت واستبدال القديم لمنع التكرار)"
                 >
-                  <Upload className="w-4 h-4"/> استيراد إكسل مملوء بالمعلومات
+                  <Upload className="w-4 h-4"/> استيراد إكسل (اعتماد أحدث شيت)
+                </button>
+              )}
+              {canEditComms && (
+                <button
+                  type="button"
+                  onClick={handleClearAllCommittees}
+                  className="px-3 py-2 bg-rose-600/20 text-rose-600 dark:text-rose-400 border border-rose-500/30 hover:bg-rose-600/30 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+                  title="مسح وتصفير كافة سجلات اللجان من قاعدة البيانات"
+                >
+                  <Trash2 className="w-4 h-4"/> تصفير اللجان
                 </button>
               )}
               <button onClick={handleExportExcel} className="px-4 py-2.5 bg-amber-600 text-white rounded-xl font-black text-sm flex items-center gap-2 hover:bg-amber-500 shadow-lg"><Download className="w-4 h-4"/> إكسل</button>
