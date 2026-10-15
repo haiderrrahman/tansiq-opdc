@@ -4,13 +4,11 @@
 import React, { useState, useEffect } from 'react';
 import { db } from '@/lib/firebase';
 import { collection, addDoc, onSnapshot, query, orderBy, doc, updateDoc, serverTimestamp, deleteDoc, arrayUnion, setDoc } from 'firebase/firestore';
-import { Search, Plus, Trash2, Send, Download, Image as ImageIcon, QrCode, Lock, Edit2, CheckCircle2, MessageCircle, X, Eye, User, MessageSquare, PenTool, Building, FileSpreadsheet } from 'lucide-react';
+import { Search, Plus, Trash2, Send, Download, Image as ImageIcon, QrCode, Lock, Edit2, CheckCircle2, MessageCircle, X, Eye, User, MessageSquare, PenTool, Building } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { QRCodeSVG } from 'qrcode.react';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
-import * as XLSX from 'xlsx';
-import { saveAs } from 'file-saver';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { logActivity } from '@/lib/activityLog';
 import { useAuth } from '@/modules/auth/AuthContext';
@@ -234,9 +232,26 @@ function InquiriesTracker({
                 imageUrl = await compressImageAsBase64(rawFile);
             }
 
+            const bookNumber = (form.elements.namedItem('bookNumber') as HTMLInputElement)?.value?.trim() || '';
+            const bookDate = (form.elements.namedItem('bookDate') as HTMLInputElement)?.value?.trim() || '';
+            const rawBookNumberDate = (form.elements.namedItem('bookNumberDate') as HTMLInputElement)?.value?.trim() || '';
+
+            let finalBookNumberDate = rawBookNumberDate;
+            if (!finalBookNumberDate) {
+                if (bookNumber && bookDate) {
+                    finalBookNumberDate = `${bookNumber} في ${bookDate}`;
+                } else if (bookNumber) {
+                    finalBookNumberDate = bookNumber;
+                } else if (bookDate) {
+                    finalBookNumberDate = bookDate;
+                }
+            }
+
             const updates: any = {
                 visitorName: form.elements.namedItem('visitorName').value,
-                bookNumberDate: form.elements.namedItem('bookNumberDate')?.value || '',
+                bookNumber,
+                bookDate,
+                bookNumberDate: finalBookNumberDate,
                 visitorIdType: (form.elements.namedItem('visitorIdType') as HTMLSelectElement)?.value || 'هوية موحدة',
                 visitorId: form.elements.namedItem('visitorId').value || '',
                 visitorIdImage: imageUrl,
@@ -393,67 +408,6 @@ function InquiriesTracker({
         }
     };
 
-    const exportToExcel = () => {
-        try {
-            if (filteredInquiries.length === 0) {
-                globalShowAlert("لا توجد سجلات لتصديرها.", "error");
-                return;
-            }
-
-            const excelRows = filteredInquiries.map((m, idx) => ({
-                'ت': idx + 1,
-                'اسم المراجع': m.visitorName || '',
-                'رقم وتاريخ الكتاب': m.bookNumberDate || '-',
-                'نوع الهوية': m.visitorIdType || '-',
-                'رقم الهوية': m.visitorId || '-',
-                'رقم الهاتف': m.visitorPhone || '-',
-                'الجهة المقصودة': `${m.destination || ''}${m.detailedDestination ? ` - ${m.detailedDestination}` : ''}`,
-                'الهدف من المراجعة': m.purpose || '-',
-                'تاريخ ووقت المراجعة': formatBaghdadTime(m),
-                'المدخل': resolveEntrantWithWorkplace(m),
-                'حالة الإجراء': m.actionTaken === 'نعم' ? (m.actionTakenBy === 'المراجع (عبر QR)' ? 'منجز (الجهة المعنية)' : 'منجز (المدخل)') : 'غير منجز',
-                'منفذ الإجراء': m.actionTakenBy ? resolveUserName(m.actionTakenBy) : '-',
-                'تاريخ الإجراء': m.actionTakenDate || '-',
-                'ملاحظات': m.notes || '-'
-            }));
-
-            const ws = XLSX.utils.json_to_sheet(excelRows);
-            const wb = XLSX.utils.book_new();
-            XLSX.utils.book_append_sheet(wb, ws, "سجل الاستعلامات");
-
-            ws['!dir'] = 'rtl';
-            ws['!cols'] = [
-                { wch: 5 },  // ت
-                { wch: 25 }, // اسم المراجع
-                { wch: 22 }, // رقم وتاريخ الكتاب
-                { wch: 14 }, // نوع الهوية
-                { wch: 16 }, // رقم الهوية
-                { wch: 15 }, // رقم الهاتف
-                { wch: 25 }, // الجهة
-                { wch: 30 }, // الهدف من المراجعة
-                { wch: 20 }, // تاريخ المراجعة
-                { wch: 25 }, // المدخل
-                { wch: 16 }, // حالة الإجراء
-                { wch: 20 }, // منفذ الإجراء
-                { wch: 20 }, // تاريخ الإجراء
-                { wch: 30 }  // ملاحظات
-            ];
-
-            const dateStr = new Date().toLocaleDateString('en-GB').replace(/\//g, '-');
-            const entityForName = (isExternal && (userEntities.length > 0 || userEntity)) 
-                ? (selectedEntityFilter !== 'all' ? selectedEntityFilter : (userEntities[0] || userEntity)) 
-                : '';
-            const safeEntity = entityForName ? `_${entityForName.replace(/\s+/g, '_')}` : '';
-            const fileName = `سجل_الاستعلامات${safeEntity}_${dateStr}.xlsx`;
-            const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-            saveAs(new Blob([wbout], { type: 'application/octet-stream' }), fileName);
-            globalShowAlert("تم تصدير ملف الإكسل بنجاح", "success");
-        } catch (error) {
-            console.error("Excel Export Error", error);
-            globalShowAlert("حدث خطأ أثناء تصدير ملف الإكسل.", "error");
-        }
-    };
-
     const printChunks: any[][] = [];
     const chunkSize = 18;
     for (let i = 0; i < filteredInquiries.length; i += chunkSize) {
@@ -481,7 +435,6 @@ function InquiriesTracker({
                 <div className="flex gap-2 flex-wrap">
                     <button onClick={onAdd} className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-indigo-500/30"><Plus className="w-4 h-4"/> إضافة سجل</button>
                     <button onClick={exportToPDF} disabled={isExporting} className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-emerald-500/30 disabled:opacity-50"><Download className="w-4 h-4"/> {isExporting ? 'جاري السحب...' : 'سحب PDF'}</button>
-                    <button onClick={exportToExcel} className="px-5 py-2.5 bg-teal-600 hover:bg-teal-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-teal-500/30"><FileSpreadsheet className="w-4 h-4"/> سحب Excel</button>
                 </div>
             </div>
 
@@ -578,7 +531,13 @@ function InquiriesTracker({
                             </td>
                             <td className="block lg:table-cell p-3 lg:p-4 border-b border-slate-100 dark:border-slate-800 lg:border-none">
                                 <span className="lg:hidden font-black text-indigo-500 block mb-1">رقم وتاريخ الكتاب:</span>
-                                {m.bookNumberDate ? <div className="text-xs font-black text-indigo-700 dark:text-indigo-300 font-mono" dir="auto">{m.bookNumberDate}</div> : '-'}
+                                {m.bookNumberDate ? (
+                                    <div className="text-xs font-black text-indigo-700 dark:text-indigo-300 font-mono" dir="auto">{m.bookNumberDate}</div>
+                                ) : (m.bookNumber ? (
+                                    <div className="text-xs font-black text-indigo-700 dark:text-indigo-300 font-mono" dir="auto">
+                                        {m.bookNumber} {m.bookDate ? `في ${m.bookDate}` : ''}
+                                    </div>
+                                ) : '-')}
                             </td>
                             <td className="block lg:table-cell p-3 lg:p-4 border-b border-slate-100 dark:border-slate-800 lg:border-none">
                                 <span className="lg:hidden font-black text-indigo-500 block mb-1">رقم الهوية:</span>
@@ -762,7 +721,7 @@ function InquiriesTracker({
                                         <tr key={m.id || i}>
                                             <td className="p-3 border border-black font-bold text-center">{globalIndex}</td>
                                             <td className="p-3 border border-black font-bold">{m.visitorName}</td>
-                                            <td className="p-3 border border-black font-bold">{m.bookNumberDate || '-'}</td>
+                                            <td className="p-3 border border-black font-bold font-mono" dir="auto">{m.bookNumberDate || (m.bookNumber ? `${m.bookNumber} ${m.bookDate ? `في ${m.bookDate}` : ''}` : '-')}</td>
                                             <td className="p-3 border border-black font-mono" dir="ltr">{m.visitorId || '-'}</td>
                                             <td className="p-3 border border-black font-mono" dir="ltr">{m.visitorPhone || '-'}</td>
                                             <td className="p-3 border border-black">{m.destination}{m.detailedDestination ? ` - ${m.detailedDestination}` : ''}</td>
@@ -810,9 +769,25 @@ function InquiriesTracker({
                         <SmartInput name="visitorName" required defaultValue={editInquiry.visitorName} placeholder="اسم المراجع" className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30" options={Array.from(new Set(inquiries.map(i => i.visitorName)))} />
                     </div>
 
-                    <div>
-                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">رقم وتاريخ الكتاب (اختياري)</label>
-                        <SmartInput name="bookNumberDate" defaultValue={editInquiry.bookNumberDate || ''} placeholder="مثال: 1234 في 2026/10/15" className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30" />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">رقم الكتاب (اختياري)</label>
+                            <SmartInput 
+                                name="bookNumber" 
+                                defaultValue={editInquiry?.bookNumber || (editInquiry?.bookNumberDate && !editInquiry.bookNumberDate.includes(' في ') ? editInquiry.bookNumberDate : (editInquiry?.bookNumberDate ? editInquiry.bookNumberDate.split(' في ')[0] : ''))} 
+                                placeholder="مثال: 1234 أو ك/55" 
+                                className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30" 
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">تاريخ الكتاب (اختياري)</label>
+                            <SmartInput 
+                                name="bookDate" 
+                                defaultValue={editInquiry?.bookDate || (editInquiry?.bookNumberDate && editInquiry.bookNumberDate.includes(' في ') ? editInquiry.bookNumberDate.split(' في ')[1] : '')} 
+                                placeholder="مثال: 2026/10/15" 
+                                className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30" 
+                            />
+                        </div>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5">
@@ -1170,7 +1145,21 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
         const form = e.currentTarget;
         
         const visitorName = form.elements.namedItem('visitorName').value;
-        const bookNumberDate = (form.elements.namedItem('bookNumberDate') as HTMLInputElement)?.value || '';
+        const bookNumber = (form.elements.namedItem('bookNumber') as HTMLInputElement)?.value?.trim() || '';
+        const bookDate = (form.elements.namedItem('bookDate') as HTMLInputElement)?.value?.trim() || '';
+        const rawBookNumberDate = (form.elements.namedItem('bookNumberDate') as HTMLInputElement)?.value?.trim() || '';
+
+        let bookNumberDate = rawBookNumberDate;
+        if (!bookNumberDate) {
+            if (bookNumber && bookDate) {
+                bookNumberDate = `${bookNumber} في ${bookDate}`;
+            } else if (bookNumber) {
+                bookNumberDate = bookNumber;
+            } else if (bookDate) {
+                bookNumberDate = bookDate;
+            }
+        }
+
         const visitorIdType = (form.elements.namedItem('visitorIdType') as HTMLSelectElement)?.value || '';
         const visitorId = (form.elements.namedItem('visitorId') as HTMLInputElement)?.value || '';
         const visitorPhone = (form.elements.namedItem('visitorPhone') as HTMLInputElement)?.value || '';
@@ -1186,6 +1175,8 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
         const newInq = {
             id: newId,
             visitorName,
+            bookNumber,
+            bookDate,
             bookNumberDate,
             visitorIdType,
             visitorId,
@@ -1258,9 +1249,15 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
                             <SmartInput name="visitorName" required defaultValue={inquiryAutofill?.visitorName || ''} placeholder="أدخل اسم المراجع الكامل..." className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30" options={Array.from(new Set(inquiries.map(i => i.visitorName)))} />
                         </div>
 
-                        <div>
-                            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">رقم وتاريخ الكتاب (اختياري)</label>
-                            <SmartInput name="bookNumberDate" placeholder="مثال: 1234 في 2026/10/15" className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">رقم الكتاب (اختياري)</label>
+                                <SmartInput name="bookNumber" defaultValue={inquiryAutofill?.bookNumber || ''} placeholder="مثال: 1234 أو ك/55" className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">تاريخ الكتاب (اختياري)</label>
+                                <SmartInput name="bookDate" defaultValue={inquiryAutofill?.bookDate || ''} placeholder="مثال: 2026/10/15" className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+                            </div>
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5">

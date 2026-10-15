@@ -2,24 +2,55 @@
 @tailwind components;
 @tailwind utilities;
 
-@import url('https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400;700;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@300;400;500;600;700;800;900&display=swap');
 
-* {
-  font-family: 'Noto Kufi Arabic', sans-serif !important;
+:root {
+  --font-arabic-primary: 'Noto Kufi Arabic', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Geeza Pro', 'Cairo', 'Almarai', Tahoma, Arial, sans-serif;
+  --font-monospace: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  --sat: env(safe-area-inset-top, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+}
+
+/* تصغير وتعديل حجم الخط ليكون ملائماً ومريحاً وأنيقاً لكافة شاشات ومتصفحات النظام */
+html {
+  font-size: 14.5px; /* مقياس أساسي ملائم ومتناسق للنظام بدلاً من 16px الكبير */
+  font-size-adjust: from-font;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  box-sizing: border-box;
+}
+
+@media screen and (max-width: 768px) {
+  html {
+    font-size: 13.5px; /* مقياس ملائم جداً لشاشات الهواتف والأجهزة اللوحية */
+  }
+}
+
+*, *::before, *::after {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* تطبيق الخط العربي مع دعم وتوافقية تامة لكافة المتصفحات */
+html, body, button, input, select, textarea, optgroup {
+  font-family: var(--font-arabic-primary);
+}
+
+/* احترام خطوط الأرقام والبيانات التقنية والأكواد الأحادية المسافة وعدم تشويهها */
+.font-mono,
+code,
+kbd,
+samp,
+pre {
+  font-family: var(--font-monospace) !important;
+  font-feature-settings: "tnum" 1, "cv01" 1;
 }
 
 /* تسريع استجابة اللمس على الهواتف وإزالة تأخير النقر */
 button, a, input, select, textarea, [role="button"], .clickable {
   touch-action: manipulation;
-}
-
-:root {
-  --sat: env(safe-area-inset-top, 0px);
-  --sar: env(safe-area-inset-right, 0px);
-  --sab: env(safe-area-inset-bottom, 0px);
-  --sal: env(safe-area-inset-left, 0px);
 }
 
 html, body {
@@ -31,11 +62,17 @@ html, body {
   overflow-x: hidden;
   background: #050810;
   color: #e2e8f0;
-  -webkit-text-size-adjust: 100%;
-  text-size-adjust: 100%;
+  line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11", "kern" 1;
+  font-kerning: normal;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  text-wrap: balance;
+  letter-spacing: -0.015em;
 }
 
 @media screen and (orientation: landscape) {

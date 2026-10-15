@@ -63,6 +63,7 @@ import { exportBlankExcelTemplate, parseExcelFileForFields, type XlsxField } fro
 import {
   exportComprehensiveCommitteesXlsx,
   exportFinancialAuditXlsx,
+  exportOfficialAuditDocx,
   printFinancialAuditReport,
   printComprehensiveCommitteesReport,
   type CommitteeItem,
@@ -944,30 +945,7 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
             </button>
           )}
 
-          {/* زر مزامنة سجلات 2026 في السحابة */}
-          {isDivisionHead && (
-            <button
-              onClick={handleSyncSeedToFirestore}
-              disabled={isSyncingSeed}
-              className="px-3 py-2.5 bg-cyan-600/10 hover:bg-cyan-600/20 text-cyan-600 dark:text-cyan-400 border border-cyan-500/30 rounded-2xl font-bold text-xs flex items-center gap-1.5 transition-all"
-              title="تثبيت ومزامنة الـ 206 لجنة المعتمدة لعام 2026 في قاعدة البيانات السحابية"
-            >
-              <RefreshCw className={`w-4 h-4 ${isSyncingSeed ? 'animate-spin' : ''}`} />
-              مزامنة 2026 بالسحابة
-            </button>
-          )}
 
-          {/* زر تصفير اللجان */}
-          {isDivisionHead && (
-            <button
-              onClick={handleClearAllCommittees}
-              className="px-3 py-2.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/30 rounded-2xl font-bold text-xs flex items-center gap-1.5 transition-all"
-              title="مسح وتصفير كافة اللجان (صلاحية مسؤول الشعبة)"
-            >
-              <Trash2 className="w-4 h-4" />
-              تصفير اللجان
-            </button>
-          )}
 
           {/* زر لجنة جديدة */}
           {canEditComms && (
@@ -1795,32 +1773,42 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
           <div className="fixed inset-0 z-[250] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in">
             <div className="bg-white dark:bg-slate-900 rounded-[2.5rem] shadow-2xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden border border-slate-200 dark:border-slate-800">
               {/* شريط أدوات النافذة */}
-              <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-950/60">
+              <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap justify-between items-center gap-3 bg-slate-50 dark:bg-slate-950/60">
                 <div className="flex items-center gap-3">
-                  <span className="p-2 bg-indigo-600 text-white rounded-2xl shadow-md shadow-indigo-600/30">
-                    <ShieldAlert className="w-5 h-5" />
+                  <span className="p-2.5 bg-indigo-600 text-white rounded-2xl shadow-md shadow-indigo-600/30">
+                    <FileText className="w-5 h-5" />
                   </span>
                   <div>
-                    <h3 className="text-lg font-black text-slate-800 dark:text-white">
-                      تقرير الرقابة المالية الرسمي (ديوان الرقابة المالية الاتحادي)
+                    <h3 className="text-base sm:text-lg font-black text-slate-800 dark:text-white">
+                      مذكرة إعداد موقف - اللجان التحقيقية والتدقيقية
                     </h3>
                     <p className="text-xs text-slate-500 font-bold">
-                      موقف اللجان التحقيقية والتدقيقية المعد رسمياً بموجب الـ 8 أعمدة الخاصة بديوان الرقابة
+                      كتاب رسمي موجه إلى هيأة الشؤون المالية بموجب الـ 8 أعمدة الخاصة بديوان الرقابة المالية
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    onClick={() => exportOfficialAuditDocx(filteredCommittees)}
+                    className="px-3.5 py-2 bg-blue-700 hover:bg-blue-600 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-md shadow-blue-700/20 active:scale-95"
+                    title="تحميل الكتاب الرسمي بصيغة Word (.docx) مطابق 100% لملف العمل المعتمد"
+                  >
+                    <FileText className="w-4 h-4" />
+                    تحميل Word (.docx)
+                  </button>
                   <button
                     onClick={() => exportFinancialAuditXlsx(filteredCommittees)}
-                    className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-md"
+                    className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-md active:scale-95"
+                    title="تصدير جدول الـ 8 أعمدة بصيغة إكسل"
                   >
                     <Download className="w-4 h-4" />
                     تصدير إكسل
                   </button>
                   <button
                     onClick={() => printFinancialAuditReport(filteredCommittees)}
-                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-xs flex items-center gap-1.5 transition-all shadow-md shadow-indigo-600/20"
+                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-xs flex items-center gap-1.5 transition-all shadow-md shadow-indigo-600/20 active:scale-95"
+                    title="معاينة وطباعة الكتاب الرسمي"
                   >
                     <Printer className="w-4 h-4" />
                     طباعة الكتاب الرسمي
@@ -1834,53 +1822,58 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
                 </div>
               </div>
 
-              {/* محتوى الكتاب الرسمي المطابق 100% للصورة المرفقة */}
-              <div className="p-6 overflow-y-auto custom-scrollbar space-y-6 bg-white text-slate-900 font-sans" dir="rtl">
-                {/* ترويسة ديوان الرقابة المالية */}
-                <div className="flex justify-between items-start border-b-2 border-dashed border-slate-400 pb-4">
+              {/* محتوى الكتاب الرسمي المطابق 100% للملف المعتمد */}
+              <div className="p-6 sm:p-8 overflow-y-auto custom-scrollbar space-y-6 bg-white text-slate-900 font-sans" dir="rtl">
+                {/* ترويسة المذكرة الرسمية */}
+                <div className="flex justify-between items-start border-b-2 border-black pb-4">
                   <div className="text-right font-bold text-xs sm:text-sm leading-relaxed">
-                    <div>جمهورية العراق</div>
-                    <div className="font-black text-slate-900">ديوان الرقابة المالية الاتحادي</div>
-                    <div>دائرة تدقيق النشاط الصناعي</div>
-                    <div className="font-black text-indigo-900">هيئة الرقابة المالية (١٦)</div>
+                    <div className="font-black text-slate-900">جمهوريـــة العـراق | وزارة النفط</div>
+                    <div className="text-[11px] text-slate-600 font-mono" dir="ltr">Republic of Iraq | Ministry of oil</div>
                   </div>
 
                   <div className="text-center">
-                    <div className="w-16 h-16 mx-auto border-2 border-slate-800 rounded-full flex items-center justify-center bg-slate-50 font-black text-xs shadow-inner">
-                      شعار الرقابة
+                    <img 
+                      src="/docx-assets/opdc_logo.jpeg" 
+                      alt="شعار الشركة" 
+                      className="w-14 h-14 mx-auto object-contain mb-1" 
+                      onError={(e) => { (e.target as HTMLElement).style.display = 'none'; }} 
+                    />
+                    <div className="text-xs sm:text-sm font-black text-slate-900">شركة توزيع المنتجات النفطية</div>
+                    <div className="text-[11px] sm:text-xs font-bold text-slate-800">قسم التنسيق والمتابعة المركزي</div>
+                    <div className="inline-block px-4 py-0.5 border border-black rounded text-xs font-black mt-1 bg-slate-50">
+                      مـذكـرة
                     </div>
-                    <div className="text-[11px] font-black text-slate-800 mt-1">ديوان الرقابة المالية الاتحادي</div>
                   </div>
 
                   <div className="text-left font-bold text-xs sm:text-sm leading-relaxed">
-                    <div>العدد: ٦ / ١٦ / م</div>
-                    <div>التاريخ: {new Date().toLocaleDateString('ar-IQ')}</div>
+                    <div>العدد : </div>
+                    <div>التاريخ : {new Date().toLocaleDateString('ar-IQ')}</div>
                   </div>
                 </div>
 
                 {/* الجهة المعنية */}
-                <div className="font-bold text-sm sm:text-base leading-relaxed space-y-0.5 text-slate-900">
-                  <div>إلى / شركة توزيع المنتجات النفطية – هيأة الشؤون المالية المحترمة</div>
+                <div className="font-black text-sm sm:text-base leading-relaxed text-slate-900">
+                  <div>إلى /  هيأة الشؤون المالية المحترمة</div>
                 </div>
 
                 {/* الموضوع */}
-                <div className="text-center my-3">
-                  <span className="font-black text-base border-b-2 border-slate-900 pb-0.5 px-6">
-                    م/ إعـــــداد مـــــوقـــــف
+                <div className="text-center my-2">
+                  <span className="font-black text-sm sm:text-base border-b-2 border-slate-900 pb-0.5 px-6">
+                    م/ إعـــــداد مـــــوقـــــف - اللجان التحقيقية والتدقيقية
                   </span>
                 </div>
 
                 {/* ديباجة الكتاب */}
-                <div className="text-sm font-bold leading-relaxed text-justify">
-                  <span className="block mb-1">بعد التحية:</span>
-                  لأغراض أعمال الرقابة والتدقيق ، يرجى تزويدنا بالتفاصيل المبينة في الجدول أدناه الخاصة بإنجاز أعمال اللجان التحقيقية والتدقيقية في موعد أقصاه (60) يوم من تاريخ تشكيلها :-
+                <div className="text-xs sm:text-sm font-bold leading-relaxed text-justify">
+                  <span className="block mb-1 font-black">تحية طيبة،،</span>
+                  لأغراض أعمال الرقابة والتدقيق ، نرفق طياً جدول تفاصيل موقف إنجاز أعمال اللجان التحقيقية والتدقيقية في شركتنا في موعد أقصاه (60) يوم من تاريخ تشكيلها والمبينة تفاصيلها في الجدول أدناه :-
                 </div>
 
                 {/* جدول الـ 8 أعمدة الخاص بالرقابة المالية */}
                 <div className="overflow-x-auto border border-black rounded-lg">
                   <table className="w-full text-right text-xs border-collapse">
                     <thead>
-                      <tr className="bg-slate-200 text-slate-900 border-b border-black text-center font-black">
+                      <tr className="bg-slate-100 text-slate-900 border-b border-black text-center font-black">
                         <th className="p-2 border-l border-black w-10">ت</th>
                         <th className="p-2 border-l border-black w-44">اسم اللجنة</th>
                         <th className="p-2 border-l border-black w-32">رقم وتاريخ أمر تشكيلها</th>
@@ -1892,57 +1885,73 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-black font-bold">
-                      {filteredCommittees.slice(0, 100).map((c, idx) => (
-                        <tr key={idx} className="hover:bg-slate-50">
-                          <td className="p-2 border-l border-black text-center">{c.seq || idx + 1}</td>
-                          <td className="p-2 border-l border-black whitespace-pre-wrap">
-                            {c.headAndMembers || (c.headName ? `${c.headName} / ${c.workplace || ''}` : '-')}
+                      {filteredCommittees.length === 0 ? (
+                        <tr>
+                          <td colSpan={8} className="p-8 text-center text-slate-500 font-bold">
+                            لا توجد لجان مسجلة تطابق التصفية الحالية.
                           </td>
-                          <td className="p-2 border-l border-black text-center font-bold">
-                            {c.adminOrderNumberAndDate || (c.adminOrderNumber ? `${c.adminOrderNumber} في ${c.adminOrderDate}` : '-')}
-                          </td>
-                          <td className="p-2 border-l border-black text-center">{c.type || 'تحقيقية'}</td>
-                          <td className="p-2 border-l border-black whitespace-pre-wrap">{c.subject || c.name || c.issues || '-'}</td>
-                          <td className="p-2 border-l border-black text-center">
-                            <span
-                              className={`px-2 py-0.5 rounded text-[11px] font-black ${
-                                (c.status || '').includes('منجز')
-                                  ? 'text-emerald-700'
-                                  : (c.status || '').includes('متأخر')
-                                  ? 'text-rose-700'
-                                  : 'text-amber-700'
-                              }`}
-                            >
-                              {c.status || c.statusRaw || 'مستمرة'}
-                            </span>
-                          </td>
-                          <td className="p-2 border-l border-black text-center">{c.completionReportDate || '-'}</td>
-                          <td className="p-2 whitespace-pre-wrap text-rose-800">{c.delayReasons || '-'}</td>
                         </tr>
-                      ))}
+                      ) : (
+                        filteredCommittees.map((c, idx) => (
+                          <tr key={c.id || idx} className="hover:bg-slate-50">
+                            <td className="p-2 border-l border-black text-center">{c.seq || idx + 1}</td>
+                            <td className="p-2 border-l border-black whitespace-pre-wrap">
+                              {c.headAndMembers || (c.headName ? `${c.headName} / ${c.workplace || ''}` : '-')}
+                            </td>
+                            <td className="p-2 border-l border-black text-center font-bold">
+                              {c.adminOrderNumberAndDate || (c.adminOrderNumber ? `${c.adminOrderNumber} في ${c.adminOrderDate}` : '-')}
+                            </td>
+                            <td className="p-2 border-l border-black text-center">{c.type || 'تحقيقية'}</td>
+                            <td className="p-2 border-l border-black whitespace-pre-wrap">{c.subject || c.name || c.issues || '-'}</td>
+                            <td className="p-2 border-l border-black text-center">
+                              <span
+                                className={`px-2 py-0.5 rounded text-[11px] font-black ${
+                                  (c.status || '').includes('منجز')
+                                    ? 'text-emerald-700 bg-emerald-50'
+                                    : (c.status || '').includes('متأخر') || (c.status || '').includes('متاخر')
+                                    ? 'text-rose-700 bg-rose-50'
+                                    : 'text-amber-700 bg-amber-50'
+                                }`}
+                              >
+                                {c.status || c.statusRaw || 'مستمرة'}
+                              </span>
+                            </td>
+                            <td className="p-2 border-l border-black text-center">{c.completionReportDate || '-'}</td>
+                            <td className="p-2 whitespace-pre-wrap text-rose-800">{c.delayReasons || '-'}</td>
+                          </tr>
+                        ))
+                      )}
                     </tbody>
                   </table>
                 </div>
 
-                {/* تذييل وتوقيع الكتاب */}
-                <div className="pt-4 space-y-2 font-bold text-sm">
-                  <p>مع تزويدنا بكافة الأوليات المعززة للإجابة.</p>
-                  <p>راجين الإجابة خلال يومين .... شاكرين تعاونكم معنا ..... مع التقدير .</p>
+                {/* تذييل وخاتمة الكتاب */}
+                <div className="pt-2 font-black text-xs sm:text-sm">
+                  <p>مع وافر الاحترام والتقدير .</p>
                 </div>
 
-                <div className="flex justify-between items-end pt-6">
-                  <div className="border border-slate-700 p-2.5 rounded-xl text-center text-xs font-bold w-48">
-                    <div>شركة توزيع المنتجات النفطية</div>
-                    <div>الهيأة المالية - شعبة الإدارة</div>
-                    <div>الوارد</div>
+                {/* توقيع مدير قسم التنسيق والمتابعة المركزي */}
+                <div className="flex justify-end pt-3">
+                  <div className="text-center w-64">
+                    <div className="text-sm sm:text-base font-black text-slate-900">علي صباح حسن</div>
+                    <div className="text-xs font-bold text-slate-700 mt-0.5">مدير قسم التنسيق والمتابعة المركزي</div>
+                    <div className="text-xs font-bold text-slate-500 mt-1">&nbsp;&nbsp;&nbsp;&nbsp; / &nbsp;&nbsp;&nbsp;&nbsp; / 2026</div>
                   </div>
+                </div>
 
-                  <div className="text-center font-bold pl-8">
-                    <div className="text-sm">المحاسب القانوني</div>
-                    <div className="text-base font-black mt-1">د. نوار باسم مجيد</div>
-                    <div className="text-xs text-slate-700">رئيس هيئة الرقابة المالية</div>
-                    <div className="text-xs text-slate-500 mt-1">{new Date().toLocaleDateString('ar-IQ')}</div>
-                  </div>
+                {/* نسخة منه إلى */}
+                <div className="pt-4 border-t border-dashed border-slate-300 text-xs font-bold text-slate-800 space-y-1">
+                  <div className="font-black">نسخة من الى:</div>
+                  <div>مكتب السيد المعاون محمود بدر عبد/ لنفس الغرض أعلاه ................................... مع وافر الاحترام.</div>
+                  <div>مكتب السيد المعاون الأستاذ فلاح حسن الزاملي/ لنفس الغرض اعلاه ....................... مع وافر الاحترام.</div>
+                  <div>شعبة الإدارة والحاسبة / للحفظ والارشفة ...................................................................... لطفا</div>
+                  <div>شعبة المتابعة اللوجستية / للمتابعة .............................................................................. لطفا</div>
+                </div>
+
+                {/* شريط الأيزو الرسمي */}
+                <div className="pt-3 border-t-2 border-black flex justify-between items-center text-[10px] sm:text-[11px] font-bold text-slate-700">
+                  <div>Doc. No. IMS/04/F2 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Revision No.: 01 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Revision Date : 2026</div>
+                  <div>شعبة المتابعة اللوجستية / إعداد: حيدر رحمن خليف</div>
                 </div>
               </div>
             </div>
