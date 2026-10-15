@@ -701,7 +701,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       {isMobileMenuOpen && ( <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[45] lg:hidden print:hidden" onClick={() => setIsMobileMenuOpen(false)} /> )}
 
       {(!isHomePage || isMobileMenuOpen) && (
-        <aside className={`fixed lg:relative inset-y-0 right-0 flex-shrink-0 flex flex-col shadow-[10px_0_40px_rgba(0,0,0,0.05)] transition-all duration-300 z-50 h-full print:hidden bg-white/80 backdrop-blur-xl border-l border-slate-200 dark:bg-slate-900/95 dark:border-slate-800
+        <aside className={`fixed lg:relative inset-y-0 right-0 flex-shrink-0 flex flex-col shadow-[10px_0_40px_rgba(0,0,0,0.05)] transition-all duration-300 z-50 lg:z-20 h-full print:hidden bg-white/80 backdrop-blur-xl border-l border-slate-200 dark:bg-slate-900/95 dark:border-slate-800
             ${isMobileMenuOpen ? "translate-x-0 w-72 opacity-100 pointer-events-auto overflow-visible" : "translate-x-full w-0 opacity-0 pointer-events-none overflow-hidden"}
             ${(!isHomePage && isSidebarOpen) ? "lg:translate-x-0 lg:w-72 lg:opacity-100 lg:pointer-events-auto lg:overflow-visible" : "lg:translate-x-full lg:w-0 lg:opacity-0 lg:pointer-events-none lg:overflow-hidden"}
         `}>
@@ -1249,7 +1249,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         </aside>
       )}
 
-      <div className="flex-1 flex flex-col h-screen h-[100dvh] overflow-hidden w-full relative z-10 print:h-auto print:overflow-visible">
+      <div className="flex-1 flex flex-col h-screen h-[100dvh] overflow-hidden w-full relative z-10 lg:z-30 print:h-auto print:overflow-visible">
         <header className={`sticky top-0 z-40 h-14 sm:h-16 lg:h-20 flex-shrink-0 flex items-center justify-between px-2 sm:px-6 shadow-sm w-full print:hidden transition-all duration-300 bg-white/90 backdrop-blur-xl border-b border-slate-200/80 dark:bg-slate-900/80 dark:border-slate-700`}>
            {/* الجهة اليمنى: أزرار التحكم الأساسية */}
            <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">

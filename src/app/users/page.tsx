@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, Suspense } from 'react';
+import { createPortal } from 'react-dom';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
@@ -362,6 +363,11 @@ function UsersContent() {
   const [showPassword, setShowPassword] = useState(false);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     if (editingUser) {
@@ -1006,28 +1012,28 @@ function UsersContent() {
       )}
 
       {/* Modal إضافة/تعديل مستخدم */}
-      {showModal && (
-        <div className="fixed inset-0 z-[250] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-5xl max-h-[92vh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-[2rem] shadow-2xl">
-            <div className="flex items-center justify-between p-6 border-b border-slate-800">
+      {mounted && showModal && createPortal(
+        <div className="fixed inset-0 z-[9999] bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6" dir="rtl">
+          <div className="w-full max-w-5xl max-h-[92vh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-[2rem] shadow-2xl custom-scrollbar flex flex-col animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between p-5 sm:p-6 border-b border-slate-200 dark:border-slate-800 sticky top-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md z-20">
               <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">
-                <Users className="w-5 h-5 text-indigo-400" />
-                {editingUser ? 'تعديل بيانات مستخدم' : 'إضافة مستخدم جديد'}
+                <Users className="w-5 h-5 text-indigo-500 dark:text-indigo-400" />
+                {editingUser ? 'تعديل بيانات وصلاحيات المستخدم' : 'إضافة مستخدم جديد'}
               </h3>
-              <button onClick={() => { setShowModal(false); setEditingUser(null); }} className="p-2 rounded-xl hover:bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400"><X className="w-5 h-5" /></button>
+              <button onClick={() => { setShowModal(false); setEditingUser(null); }} className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 transition-colors"><X className="w-5 h-5" /></button>
             </div>
-            <form key={editingUser ? editingUser.id : 'create-new-user'} onSubmit={handleSubmit} className="p-6 space-y-5">
-              <div className="grid grid-cols-2 md:grid-cols-2 gap-4">
+            <form key={editingUser ? editingUser.id : 'create-new-user'} onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-5 flex-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-black text-slate-400 mb-1">الاسم الكامل</label>
-                  <input name="name" required defaultValue={editingUser?.name || ''} autoComplete="off" className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" />
+                  <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">الاسم الكامل</label>
+                  <input name="name" required defaultValue={editingUser?.name || ''} autoComplete="off" className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" />
                 </div>
                   <div>
-                    <label className="block text-xs font-black text-slate-400 mb-1">اسم المستخدم (لاتيني)</label>
-                    <input name="username" required defaultValue={editingUser?.username || ''} autoComplete="off" pattern="[a-z0-9_.]+" title="أحرف لاتينية صغيرة وأرقام وشرطة سفلية فقط" className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 font-mono" dir="ltr" />
+                    <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">اسم المستخدم (لاتيني)</label>
+                    <input name="username" required defaultValue={editingUser?.username || ''} autoComplete="off" pattern="[a-z0-9_.]+" title="أحرف لاتينية صغيرة وأرقام وشرطة سفلية فقط" className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 font-mono" dir="ltr" />
                   </div>
-                <div className="md:col-span-2">
-                  <label className="block text-xs font-black text-slate-400 mb-1">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
                     {editingUser ? 'تغيير كلمة المرور (اتركها فارغة إذا لم ترغب بالتغيير)' : 'كلمة المرور (6 أحرف على الأقل)'}
                   </label>
                   <div className="relative">
@@ -1037,7 +1043,7 @@ function UsersContent() {
                       required={!editingUser} 
                       minLength={6} 
                       placeholder={editingUser ? '•••••••• (اترك الحقل فارغاً للإبقاء على الحالية)' : ''} 
-                      className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 font-mono" 
+                      className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 font-mono" 
                       dir="ltr" 
                     />
                     <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">
@@ -1046,9 +1052,9 @@ function UsersContent() {
                   </div>
                 </div>
                 {/* تصنيف الحساب */}
-                <div className="col-span-2 p-3 bg-slate-100/80 dark:bg-slate-900/80 rounded-2xl border border-slate-200 dark:border-slate-800">
+                <div className="sm:col-span-2 p-3 bg-slate-100/80 dark:bg-slate-900/80 rounded-2xl border border-slate-200 dark:border-slate-800">
                   <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-2">تصنيف الحساب ونطاق العمل</label>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <button
                       type="button"
                       onClick={() => {
@@ -1083,15 +1089,15 @@ function UsersContent() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-black text-slate-400 mb-1">المنصب / الصلاحية</label>
-                  <select name="role" required defaultValue={editingUser?.role || 'employee'} className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500">
+                  <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">المنصب / الصلاحية</label>
+                  <select name="role" required defaultValue={editingUser?.role || 'employee'} className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500">
                     {ROLES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
                   </select>
                 </div>
 
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-black text-slate-400">مكان العمل</label>
+                    <label className="block text-xs font-black text-slate-700 dark:text-slate-300">مكان العمل</label>
                     <button
                       type="button"
                       onClick={() => {
@@ -1117,7 +1123,7 @@ function UsersContent() {
                         if (b) setAccountType('external');
                       }}
                       placeholder="اكتب اسم مكان العمل أو الجهة هنا..."
-                      className="w-full bg-slate-950/70 border border-indigo-500 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none"
+                      className="w-full bg-slate-50 dark:bg-slate-950/70 border border-indigo-500 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none"
                     />
                   ) : (
                     <select
@@ -1143,7 +1149,7 @@ function UsersContent() {
                           if (assignedReportKey === 'none') setAssignedReportKey('minister');
                         }
                       }}
-                      className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
+                      className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
                     >
                       <option value="">بدون تحديد مكان عمل (أو إدارة عليا)</option>
                       <optgroup label="تشكيلات قسم التنسيق والمتابعة المركزي">
@@ -1180,27 +1186,27 @@ function UsersContent() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-black text-slate-400 mb-1">الوحدة التابع لها (اختياري)</label>
-                  <input name="unit" defaultValue={editingUser?.unit || ''} autoComplete="off" className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" placeholder="مثال: وحدة المتابعة المركزية" />
+                  <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">الوحدة التابع لها (اختياري)</label>
+                  <input name="unit" defaultValue={editingUser?.unit || ''} autoComplete="off" className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" placeholder="مثال: وحدة المتابعة المركزية" />
                 </div>
                 <div>
-                  <label className="block text-xs font-black text-slate-400 mb-1">العنوان الوظيفي</label>
-                  <input name="jobTitle" defaultValue={editingUser?.jobTitle || ''} autoComplete="off" className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" placeholder="مثال: رئيس مهندسين اقدم" />
+                  <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">العنوان الوظيفي</label>
+                  <input name="jobTitle" defaultValue={editingUser?.jobTitle || ''} autoComplete="off" className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" placeholder="مثال: رئيس مهندسين اقدم" />
                 </div>
                 <div>
-                  <label className="block text-xs font-black text-slate-400 mb-1">التحصيل الدراسي</label>
-                  <input name="education" defaultValue={editingUser?.education || ''} autoComplete="off" className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" placeholder="مثال: بكالوريوس" />
+                  <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">التحصيل الدراسي</label>
+                  <input name="education" defaultValue={editingUser?.education || ''} autoComplete="off" className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" placeholder="مثال: بكالوريوس" />
                 </div>
                 <div>
-                  <label className="block text-xs font-black text-slate-400 mb-1">حالة الحساب</label>
-                  <select name="isActive" defaultValue={editingUser?.isActive !== false ? 'true' : 'false'} className="w-full bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500">
+                  <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">حالة الحساب</label>
+                  <select name="isActive" defaultValue={editingUser?.isActive !== false ? 'true' : 'false'} className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500">
                     <option value="true">نشط</option>
                     <option value="false">موقوف</option>
                   </select>
                 </div>
 
                 {/* تخصيص وتصنيف المواقف المتاحة للمستخدم (كادر داخلي بالشعبة أو جهة خارجية / فرع) */}
-                <div className="col-span-2 bg-indigo-50/60 dark:bg-indigo-950/20 border border-indigo-200 dark:border-indigo-800/60 rounded-2xl p-4 mt-1 space-y-4">
+                <div className="col-span-1 sm:col-span-2 bg-indigo-50/60 dark:bg-indigo-950/20 border border-indigo-200 dark:border-indigo-800/60 rounded-2xl p-4 mt-1 space-y-4">
                   <div className="flex items-center justify-between flex-wrap gap-2">
                     <div className="flex items-center gap-2">
                       <Globe className="w-4 h-4 text-indigo-500" />
@@ -1286,7 +1292,7 @@ function UsersContent() {
                         </div>
                       )}
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-1.5 max-h-56 overflow-y-auto p-1.5 bg-white/50 dark:bg-slate-900/50 rounded-xl border border-slate-200 dark:border-slate-800">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-1.5 max-h-56 overflow-y-auto p-1.5 bg-white/50 dark:bg-slate-900/50 rounded-xl border border-slate-200 dark:border-slate-800 custom-scrollbar">
                       {ASSIGNED_REPORT_OPTIONS.filter(o => o.value !== 'none' && o.value !== 'branch_all').map(opt => {
                         const isChecked = assignedReports.includes(opt.value) || assignedReportKey === opt.value;
                         return (
@@ -1460,20 +1466,21 @@ function UsersContent() {
                 )}
               </div>
 
-              <div className="flex justify-end gap-3 pt-3">
-                <button type="button" onClick={() => { setShowModal(false); setEditingUser(null); }} className="px-6 py-3 rounded-xl bg-slate-700 text-slate-800 dark:text-white font-black">إلغاء</button>
-                <button type="submit" disabled={saving} className="px-8 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black disabled:opacity-50">
-                  {saving ? 'جاري الحفظ...' : 'حفظ'}
+              <div className="flex justify-end gap-3 pt-3 sticky bottom-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md p-4 border-t border-slate-200 dark:border-slate-800 -mx-5 sm:-mx-6 -mb-5 sm:-mb-6 rounded-b-[2rem] z-20">
+                <button type="button" onClick={() => { setShowModal(false); setEditingUser(null); }} className="px-6 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-black transition-colors">إلغاء</button>
+                <button type="submit" disabled={saving} className="px-8 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black disabled:opacity-50 shadow-lg shadow-indigo-600/30 transition-all">
+                  {saving ? 'جاري الحفظ...' : 'حفظ التعديلات'}
                 </button>
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Modal عرض كافة صلاحيات المستخدم */}
-      {viewingPermsUser && (
-        <div className="fixed inset-0 z-[260] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200" dir="rtl">
+      {mounted && viewingPermsUser && createPortal(
+        <div className="fixed inset-0 z-[9999] bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 animate-in fade-in duration-200" dir="rtl">
           <div className="w-full max-w-xl max-h-[85vh] overflow-hidden flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-[2rem] shadow-2xl">
             {/* رأس النافذة */}
             <div className="flex items-center justify-between p-6 border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
@@ -1570,13 +1577,14 @@ function UsersContent() {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Logs Modal */}
-      {showLogsModal && viewingLogsUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6" dir="rtl">
-          <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={() => setShowLogsModal(false)}></div>
+      {mounted && showLogsModal && viewingLogsUser && createPortal(
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-6" dir="rtl">
+          <div className="absolute inset-0 bg-black/80 backdrop-blur-md" onClick={() => setShowLogsModal(false)}></div>
           <div className="relative w-full max-w-4xl bg-white dark:bg-slate-900 rounded-[2rem] shadow-2xl border border-slate-200 dark:border-slate-700 flex flex-col max-h-[90vh]">
             <div className="flex items-center justify-between p-6 border-b border-slate-200 dark:border-slate-800 flex-shrink-0">
               <div className="flex items-center gap-4">
@@ -1593,7 +1601,7 @@ function UsersContent() {
               </button>
             </div>
 
-            <div className="p-6 overflow-y-auto flex-1">
+            <div className="p-6 overflow-y-auto flex-1 custom-scrollbar">
               {logsLoading ? (
                 <div className="flex justify-center items-center py-12">
                   <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-500"></div>
@@ -1624,12 +1632,13 @@ function UsersContent() {
               )}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* ================= نافذة تأكيد إعادة تعيين كلمة المرور الحديثة ================= */}
-      {confirmResetUser && (
-        <div className="fixed inset-0 z-[250] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-in fade-in duration-200" dir="rtl">
+      {mounted && confirmResetUser && createPortal(
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200" dir="rtl">
           <div className="relative w-full max-w-md bg-gradient-to-b from-white via-white to-slate-50 dark:from-[#0d1424] dark:via-[#090e1a] dark:to-[#050811] rounded-3xl shadow-[0_25px_70px_rgba(0,0,0,0.6)] border border-slate-200 dark:border-slate-800 p-6 sm:p-8 text-center overflow-hidden animate-in zoom-in-95 duration-200">
             {/* Glowing background halo */}
             <div className="absolute top-0 right-1/2 translate-x-1/2 -mt-20 w-48 h-48 bg-amber-500/20 rounded-full blur-3xl pointer-events-none" />
@@ -1713,7 +1722,8 @@ function UsersContent() {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </DashboardLayout>
   );
