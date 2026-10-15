@@ -269,10 +269,11 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'mark_read') {
-      const { readerRole } = body;
+      const { readerRole, newStatus } = body;
       const existingThread = store.threads.get(threadId) || {};
       if (readerRole === 'programmer') {
         existingThread.unreadByProgrammer = 0;
+        if (newStatus) existingThread.status = newStatus;
       } else {
         existingThread.unreadByEmployee = 0;
       }
@@ -284,10 +285,86 @@ export async function POST(req: NextRequest) {
           const updateData: Record<string, any> = readerRole === 'programmer'
             ? { unreadByProgrammer: 0 }
             : { unreadByEmployee: 0 };
+          if (readerRole === 'programmer' && newStatus) {
+            updateData.status = newStatus;
+          }
           await adminDb.collection('developer_chats').doc(threadId).set(updateData, { merge: true });
         } catch {}
       }
       return NextResponse.json({ success: true });
+    }
+
+    if (action === 'edit_message') {
+      const { messageId, newText } = body;
+      if (!messageId || newText === undefined) {
+        return NextResponse.json({ success: false, error: 'messageId and newText are required' }, { status: 400 });
+      }
+
+      const curMsgs = store.messages.get(threadId) || [];
+      const updatedMsgs = curMsgs.map(m => {
+        if (m.id === messageId) {
+          return {
+            ...m,
+            text: newText,
+            isEdited: true,
+            editedAt: new Date().toISOString()
+          };
+        }
+        return m;
+      });
+      store.messages.set(threadId, updatedMsgs);
+
+      const curThread = store.threads.get(threadId) || {};
+      if (updatedMsgs.length > 0 && updatedMsgs[updatedMsgs.length - 1].id === messageId) {
+        curThread.lastMessage = newText;
+        store.threads.set(threadId, curThread);
+      }
+      persistThreadToStorage(threadId, updatedMsgs, curThread).catch(() => {});
+
+      if (adminDb) {
+        try {
+          const docRef = adminDb.collection('developer_chats').doc(threadId);
+          const docSnap = await docRef.get();
+          if (docSnap.exists) {
+            const data = docSnap.data() || {};
+            const docMsgs = (data.messages || []).map((m: any) => {
+              if (m.id === messageId) {
+                return {
+                  ...m,
+                  text: newText,
+                  isEdited: true,
+                  editedAt: new Date().toISOString()
+                };
+              }
+              return m;
+            });
+
+            const updateData: any = {
+              messages: docMsgs,
+              updatedAt: FieldValue.serverTimestamp()
+            };
+            if (data.lastMessage && docMsgs.length > 0 && docMsgs[docMsgs.length - 1].id === messageId) {
+              updateData.lastMessage = newText;
+            }
+
+            await docRef.set(updateData, { merge: true });
+
+            const subDoc = docRef.collection('messages').doc(messageId);
+            const subSnap = await subDoc.get();
+            if (subSnap.exists) {
+              await subDoc.update({
+                text: newText,
+                isEdited: true,
+                editedAt: new Date().toISOString()
+              });
+            }
+          }
+        } catch (fsErr) {
+          console.warn('Firestore edit_message notice:', fsErr);
+        }
+      }
+
+      return NextResponse.json({ success: true, messageId, newText });
     }
 
     if (action === 'toggle_reaction') {

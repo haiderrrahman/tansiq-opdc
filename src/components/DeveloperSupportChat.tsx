@@ -26,6 +26,7 @@ import {
   Image as ImageIcon, 
   Paperclip, 
   CheckCircle2, 
+  Edit3,
   Clock, 
   AlertTriangle, 
   ExternalLink, 
@@ -540,6 +541,19 @@ export default function DeveloperSupportChat({
     selectedEmployeeIdRef.current = selectedEmployeeId;
   }, [selectedEmployeeId]);
 
+  // حالة تعديل الرسالة المرسلة
+  const [editingMessage, setEditingMessage] = useState<{ id: string; text: string } | null>(null);
+
+  const handleStartEdit = (msg: any) => {
+    setEditingMessage({ id: msg.id, text: msg.text || '' });
+    setNewMessage(msg.text || '');
+  };
+
+  const handleCancelEdit = () => {
+    setEditingMessage(null);
+    setNewMessage('');
+  };
+
   // مستخدمو النظام الفعليين من users_login
   const [systemUsers, setSystemUsers] = useState<any[]>([]);
   useEffect(() => {
@@ -610,6 +624,43 @@ export default function DeveloperSupportChat({
 
     return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
   }, [isProgrammer, systemUsers]);
+
+  // دالة اختيار محادثة الموظف وتصفير إشعار وبادج 'جديد' فوراً
+  const handleSelectThread = (threadId: string) => {
+    setSelectedEmployeeId(threadId);
+    playWhatsAppTone('pop');
+    setMessages([]);
+
+    setAllThreads(prev => prev.map(t => {
+      if (t.id === threadId) {
+        return {
+          ...t,
+          unreadByProgrammer: 0,
+          status: t.status === 'open' || !t.status ? 'in_progress' : t.status
+        };
+      }
+      return t;
+    }));
+
+    const curThread = allThreads.find(t => t.id === threadId);
+    const newStatus = curThread?.status === 'open' || !curThread?.status ? 'in_progress' : curThread?.status;
+
+    setDoc(doc(db, 'developer_chats', threadId), {
+      unreadByProgrammer: 0,
+      status: newStatus
+    }, { merge: true }).catch(() => {});
+
+    fetch('/api/dev-chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'mark_read',
+        threadId,
+        readerRole: 'programmer',
+        newStatus
+      })
+    }).catch(() => {});
+  };
 
   // دالة بدء محادثة مع موظف مختار
   const handleStartChatWithStaff = (staff: any) => {
@@ -729,6 +780,19 @@ export default function DeveloperSupportChat({
           if (isProgrammer) {
             setSelectedEmployeeId(null);
           }
+        }
+        return;
+      }
+
+      if (type === 'EDIT_MESSAGE' && event.data.messageId && event.data.newText !== undefined) {
+        const myActiveThreadId = isProgrammer ? selectedEmployeeIdRef.current : user?.uid;
+        if (threadId === myActiveThreadId) {
+          setMessages(prev => prev.map(m => m.id === event.data.messageId ? {
+            ...m,
+            text: event.data.newText,
+            isEdited: true,
+            editedAt: new Date().toISOString()
+          } : m));
         }
         return;
       }
@@ -1473,6 +1537,82 @@ export default function DeveloperSupportChat({
     const textToSend = (customText !== undefined ? customText : newMessage).trim();
     if (!textToSend && !attachmentImage) return;
 
+    // إذا كانت العملية تعديلاً لرسالة سابقة
+    if (editingMessage) {
+      const msgIdToEdit = editingMessage.id;
+      const updatedText = textToSend;
+      setEditingMessage(null);
+      setNewMessage('');
+
+      let targetThreadId = isProgrammer ? selectedEmployeeId : user.uid;
+      if (!targetThreadId) targetThreadId = user.uid;
+
+      // 1. تحديث تفاؤلي فوري في الواجهة
+      setMessages(prev => prev.map(m => m.id === msgIdToEdit ? {
+        ...m,
+        text: updatedText,
+        isEdited: true,
+        editedAt: new Date().toISOString()
+      } : m));
+
+      // 2. تحديث التخزين المحلي
+      if (typeof window !== 'undefined') {
+        try {
+          const curCached = localStorage.getItem(`opdc_chat_cache_${targetThreadId}`);
+          if (curCached) {
+            const parsed = JSON.parse(curCached);
+            const updatedCache = parsed.map((m: any) => m.id === msgIdToEdit ? {
+              ...m,
+              text: updatedText,
+              isEdited: true,
+              editedAt: new Date().toISOString()
+            } : m);
+            localStorage.setItem(`opdc_chat_cache_${targetThreadId}`, JSON.stringify(updatedCache));
+          }
+        } catch {}
+      }
+
+      // 3. بث التعديل للطرف الآخر لحظياً
+      try {
+        if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+          const channel = new BroadcastChannel('opdc_dev_chat_sync');
+          channel.postMessage({
+            type: 'EDIT_MESSAGE',
+            threadId: targetThreadId,
+            messageId: msgIdToEdit,
+            newText: updatedText
+          });
+          channel.close();
+        }
+      } catch {}
+
+      // 4. تحديث في Firestore
+      try {
+        const threadDocRef = doc(db, 'developer_chats', targetThreadId);
+        const subMsgRef = doc(db, `developer_chats/${targetThreadId}/messages`, msgIdToEdit);
+        updateDoc(subMsgRef, {
+          text: updatedText,
+          isEdited: true,
+          editedAt: new Date().toISOString()
+        }).catch(() => {});
+      } catch {}
+
+      // 5. استدعاء API لضمان المزامنة في الذاكرة وقاعدة البيانات
+      fetch('/api/dev-chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'edit_message',
+          threadId: targetThreadId,
+          messageId: msgIdToEdit,
+          newText: updatedText
+        })
+      }).catch(() => {});
+
+      playWhatsAppTone('pop');
+      return;
+    }
+
     setIsSubmitting(true);
     playWhatsAppTone('sent');
 
@@ -2058,10 +2198,7 @@ export default function DeveloperSupportChat({
                         return (
                           <div
                             key={thread.id}
-                            onClick={() => {
-                              setSelectedEmployeeId(thread.id);
-                              playWhatsAppTone('pop');
-                            }}
+                            onClick={() => handleSelectThread(thread.id)}
                             className={`w-full p-3 text-right flex flex-col gap-1 transition-all hover:bg-[#202c33]/70 cursor-pointer group relative ${
                               isSelected ? 'bg-[#2a3942] border-r-4 border-emerald-500' : ''
                             }`}
@@ -2071,7 +2208,7 @@ export default function DeveloperSupportChat({
                                 {empDetails.name}
                               </span>
                               <div className="flex items-center gap-1.5">
-                                {unread > 0 && (
+                                {unread > 0 && !isSelected && (
                                   <span className="px-1.5 py-0.2 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-black animate-pulse">
                                     {unread} جديد
                                   </span>
@@ -2094,8 +2231,8 @@ export default function DeveloperSupportChat({
                               <span>{empDetails.workplace}</span>
                             </span>
                             <div className="flex items-center justify-between mt-1 text-[10px]">
-                              <span className={`px-1.5 py-0.5 rounded border ${statusObj.color} text-[9px] font-bold`}>
-                                {statusObj.label.split(' ')[0]}
+                              <span className={`px-1.5 py-0.5 rounded border ${isSelected || thread.status !== 'open' ? 'text-amber-400 bg-amber-500/15 border-amber-500/30' : statusObj.color} text-[9px] font-bold`}>
+                                {isSelected || thread.status !== 'open' ? (thread.status === 'resolved' ? 'منجز' : 'قيد المتابعة') : 'جديد'}
                               </span>
                               <span className="text-slate-400 truncate max-w-[130px]">
                                 {thread.lastMessage || 'بدء المحادثة'}
@@ -2427,6 +2564,11 @@ export default function DeveloperSupportChat({
 
                             {/* وقت الرسالة وصحين القراءة ✓✓ */}
                             <div className="flex items-center justify-end gap-1 mt-1 text-[10px] text-slate-300/80 font-mono" dir="ltr">
+                              {msg.isEdited && (
+                                <span className="text-[9px] text-emerald-400 font-sans font-bold">
+                                  (معدلة)
+                                </span>
+                              )}
                               <span>
                                 {msg.createdAt?.toDate 
                                   ? msg.createdAt.toDate().toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' })
@@ -2438,7 +2580,7 @@ export default function DeveloperSupportChat({
                             </div>
                           </div>
 
-                          {/* قائمة إضافة تفاعل بالرموز عند التحويم (Quick Reactions) */}
+                          {/* قائمة إضافة تفاعل بالرموز عند التحويم وزر التعديل للمرسل */}
                           {activeReactionMsgId === msg.id && (
                             <div className={`absolute -top-7 ${isMe ? 'right-0' : 'left-0'} z-20 flex items-center gap-1 p-1 bg-[#1f2c34] border border-slate-700 rounded-full shadow-lg animate-in fade-in duration-200`}>
                               {['👍', '❤️', '👏', '😂', '💡', '🙏'].map(emoji => (
@@ -2451,6 +2593,16 @@ export default function DeveloperSupportChat({
                                   {emoji}
                                 </button>
                               ))}
+                              {isMe && msg.text && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleStartEdit(msg)}
+                                  className="w-6 h-6 rounded-full bg-emerald-500/20 hover:bg-emerald-500 hover:text-slate-950 text-emerald-400 transition flex items-center justify-center text-xs ml-0.5 border border-emerald-500/30"
+                                  title="تعديل الرسالة"
+                                >
+                                  <Edit3 className="w-3 h-3" />
+                                </button>
+                              )}
                             </div>
                           )}
                         </div>
@@ -2589,6 +2741,25 @@ export default function DeveloperSupportChat({
                   </div>
                 )}
 
+                {/* شريط مؤشر تعديل الرسالة */}
+                {editingMessage && (
+                  <div className="px-3 sm:px-4 py-2 bg-[#182229] border-t border-emerald-500/40 flex items-center justify-between text-xs text-amber-300">
+                    <div className="flex items-center gap-2 truncate">
+                      <Edit3 className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+                      <span className="font-bold text-white">تعديل الرسالة:</span>
+                      <span className="truncate text-slate-300 font-medium">«{editingMessage.text}»</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCancelEdit}
+                      className="px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition flex items-center gap-1 text-[11px] font-bold"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>إلغاء</span>
+                    </button>
+                  </div>
+                )}
+
                 {/* صندوق الكتابة والإرسال بنمط الواتساب */}
                 {!isRecording && (
                   <form onSubmit={handleSendMessage} className="p-2 sm:p-3 bg-[#111b21] border-t border-slate-800 flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
@@ -2656,14 +2827,18 @@ export default function DeveloperSupportChat({
                         <Mic className="w-4 h-4 sm:w-5 sm:h-5" />
                       </button>
                     ) : (
-                      /* زر الإرسال */
+                      /* زر الإرسال أو حفظ التعديل */
                       <button
                         type="submit"
                         disabled={isSubmitting || (!newMessage.trim() && !attachmentImage)}
                         className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#00a884] hover:bg-[#00c298] text-slate-950 font-black flex items-center justify-center transition shadow-md active:scale-95 disabled:opacity-50 flex-shrink-0"
-                        title="إرسال الرسالة"
+                        title={editingMessage ? "حفظ تعديل الرسالة" : "إرسال الرسالة"}
                       >
-                        <Send className="w-4 h-4 sm:w-5 sm:h-5 ml-0.5" />
+                        {editingMessage ? (
+                          <CheckCircle2 className="w-5 h-5" />
+                        ) : (
+                          <Send className="w-4 h-4 sm:w-5 sm:h-5 ml-0.5" />
+                        )}
                       </button>
                     )}
                   </form>

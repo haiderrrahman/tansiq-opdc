@@ -234,31 +234,35 @@ export function isExecutiveMarginRole(role?: string): boolean {
  * يُستخدم للعمليات الحساسة والاستثنائية مثل حذف كتب البريد أثناء التجارب والاختبارات
  */
 export function isProgrammerRole(userOrRole?: any): boolean {
+    if (userOrRole) {
+        if (typeof userOrRole === 'string') {
+            const r = userOrRole.toLowerCase().trim();
+            return r === 'admin' || r === 'programmer' || r === 'developer' || r === 'مبرمج' || r === 'المبرمج' || r.includes('haider') || r.includes('حيدر رحمن');
+        }
+        const role = (userOrRole.role || '').toLowerCase().trim();
+        const username = (userOrRole.username || '').toLowerCase().trim();
+        const email = (userOrRole.email || '').toLowerCase().trim();
+        const name = (userOrRole.name || userOrRole.displayName || '').toLowerCase().trim();
+        const id = (userOrRole.id || userOrRole.uid || '').toLowerCase().trim();
+        return (
+            role === 'admin' || role === 'programmer' || role === 'developer' || role === 'مبرمج' || role === 'المبرمج' ||
+            username === 'admin' || username === 'programmer' || username.includes('haider') ||
+            email.startsWith('admin@') || email.includes('haider') ||
+            name.includes('حيدر رحمن') ||
+            id === 'haider_rahman' || id.includes('haider')
+        );
+    }
+
     if (typeof window !== 'undefined') {
         const cachedName = (localStorage.getItem('opdc_cached_name') || '').toLowerCase().trim();
-        if (cachedName.includes('حيدر رحمن') || cachedName.includes('حيدر')) return true;
+        if (cachedName.includes('حيدر رحمن') || cachedName.includes('haider')) return true;
         const currentRole = (localStorage.getItem('currentRole') || '').toLowerCase().trim();
         if (currentRole === 'admin' || currentRole === 'programmer' || currentRole === 'developer' || currentRole === 'مبرمج' || currentRole === 'المبرمج') return true;
         const cachedUser = localStorage.getItem('opdc_last_user') || '';
         if (cachedUser.includes('haider') || cachedUser.includes('حيدر')) return true;
     }
-    if (!userOrRole) return false;
-    if (typeof userOrRole === 'string') {
-        const r = userOrRole.toLowerCase().trim();
-        return r === 'admin' || r === 'programmer' || r === 'developer' || r === 'مبرمج' || r === 'المبرمج' || r.includes('haider') || r.includes('حيدر');
-    }
-    const role = (userOrRole.role || '').toLowerCase().trim();
-    const username = (userOrRole.username || '').toLowerCase().trim();
-    const email = (userOrRole.email || '').toLowerCase().trim();
-    const name = (userOrRole.name || userOrRole.displayName || '').toLowerCase().trim();
-    const id = (userOrRole.id || userOrRole.uid || '').toLowerCase().trim();
-    return (
-        role === 'admin' || role === 'programmer' || role === 'developer' || role === 'مبرمج' || role === 'المبرمج' ||
-        username === 'admin' || username === 'programmer' || username.includes('haider') ||
-        email.startsWith('admin@') || email.includes('haider') ||
-        name.includes('حيدر رحمن') || name.includes('حيدر') ||
-        id === 'haider_rahman' || id.includes('haider')
-    );
+
+    return false;
 }
 
 /**
