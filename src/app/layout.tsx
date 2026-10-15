@@ -1,9 +1,17 @@
 import type { Metadata, Viewport } from "next";
+import { Noto_Kufi_Arabic } from "next/font/google";
 import { AuthProvider } from "@/modules/auth/AuthContext";
 import PwaInstaller from "@/components/PwaInstaller";
 import ClientRuntimeGuard from "@/components/ClientRuntimeGuard";
 import { UIProvider } from "@/components/UIProvider";
 import "./globals.css";
+
+const notoKufiArabic = Noto_Kufi_Arabic({
+  subsets: ["arabic"],
+  weight: ["400", "500", "600", "700", "800", "900"],
+  display: "swap",
+  variable: "--font-noto-kufi",
+});
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -48,14 +56,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="ar" dir="rtl">
+    <html lang="ar" dir="rtl" className={notoKufiArabic.variable}>
       <head>
         <link rel="manifest" href="/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
         <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400;700;900&display=swap" rel="stylesheet" />
+        <link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
         <meta name="apple-mobile-web-app-title" content="قسم التنسيق والمتابعة" />
@@ -76,7 +84,7 @@ export default function RootLayout({
         />
       </head>
 
-      <body className="antialiased bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
+      <body className={`${notoKufiArabic.className} antialiased bg-white dark:bg-slate-900 text-slate-900 dark:text-white`}>
         <UIProvider>
           <AuthProvider>
             <ClientRuntimeGuard />

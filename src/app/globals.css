@@ -1,14 +1,24 @@
+@import url('https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400;500;600;700;800;900&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-* {
-  font-family: 'Noto Kufi Arabic', system-ui, -apple-system, sans-serif !important;
+*,
+*::before,
+*::after,
+html,
+body,
+button,
+input,
+select,
+textarea {
+  font-family: var(--font-noto-kufi), 'Noto Kufi Arabic', -apple-system, BlinkMacSystemFont, 'Segoe UI', Tahoma, Arial, sans-serif !important;
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
 }
 
-/* تسريع استجابة اللمس على الهواتف وإزالة تأخير النقر 300ms */
+/* تسريع استجابة اللمس على الهواتف وإزالة تأخير النقر */
 button, a, input, select, textarea, [role="button"], .clickable {
   touch-action: manipulation;
 }
@@ -31,6 +41,9 @@ html, body {
   color: #e2e8f0;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
 @media screen and (orientation: landscape) {
@@ -39,7 +52,7 @@ html, body {
   }
 }
 
-/* تحسين تجربة القراءة والتمرير الأفقي للجداول والمواقف على جميع الأجهزة */
+/* تحسين تجربة القراءة والتمرير السريع للجداول والمواقف على جميع الأجهزة */
 .custom-scrollbar {
   scrollbar-width: thin;
   scrollbar-color: rgba(6, 182, 212, 0.4) transparent;
@@ -64,7 +77,7 @@ html, body {
   background: rgba(6, 182, 212, 0.7);
 }
 
-/* تفعيل السحب اللمسي الناعم للجداول والقوائم الأفقية */
+/* تفعيل السحب اللمسي الناعم للجداول والقوائم الأفقية لجميع المتصفحات */
 .overflow-x-auto,
 .overflow-y-auto,
 table,
@@ -72,7 +85,7 @@ table,
   -webkit-overflow-scrolling: touch;
 }
 
-/* حزمة تحسينات السرعة والأداء الاستثنائية للهواتف الذكية */
+/* تحسين الأداء وسرعة المعالجة لكافة المتصفحات والموبايل */
 @media screen and (max-width: 768px) {
   /* منع تقريب الشاشة الإجباري في متصفحات الموبايل عند لمس الحقول */
   input[type="text"],
@@ -87,42 +100,11 @@ table,
     font-size: 16px !important;
   }
 
-  /* تخفيف ضغط معالجة الرسوميات (GPU) على الهواتف مع الحفاظ على المظهر الزجاجي الفخم */
+  /* تحسين كفاءة الرسوميات بدون إثقال المعالج */
   .backdrop-blur-3xl,
   .backdrop-blur-2xl,
   .backdrop-blur-xl {
-    backdrop-filter: blur(8px) !important;
-    -webkit-backdrop-filter: blur(8px) !important;
-  }
-
-  /* تسريع التمرير وإلغاء التعليق عبر التسريع العتادي GPU Hardware Acceleration */
-  main,
-  .custom-scrollbar,
-  .overflow-y-auto,
-  .overflow-x-auto {
-    transform: translateZ(0);
-    -webkit-overflow-scrolling: touch;
-    overscroll-behavior-y: contain;
-  }
-
-  /* تقليل كثافة الفلاتر الثقيلة لتوفير طاقة المعالج وسلاسة الاستجابة */
-  .blur-\[100px\],
-  .blur-\[120px\],
-  .blur-3xl {
-    filter: blur(16px) !important;
-  }
-
-  /* إبطاء حركات النبض والقفز لتوفير تردد المعالج بالهاتف */
-  .animate-pulse {
-    animation-duration: 3s !important;
-  }
-
-  .animate-bounce {
-    animation-duration: 2.5s !important;
-  }
-
-  /* تخفيف ظلال العناصر المعقدة لتسريع إعادة الرسم */
-  .shadow-2xl {
-    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3) !important;
+    backdrop-filter: blur(10px) !important;
+    -webkit-backdrop-filter: blur(10px) !important;
   }
 }

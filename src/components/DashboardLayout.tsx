@@ -693,21 +693,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   return (
     <div className={`flex h-screen h-[100dvh] font-sans overflow-hidden relative antialiased transition-colors duration-300 print:h-auto print:overflow-visible print:bg-white bg-slate-50 text-slate-800 dark:bg-[#050810] dark:text-slate-200`} dir="rtl">
       
-      <style>{`
-        @keyframes fastFloat1 { 0%, 100% { transform: translate(0, 0); opacity: 0.6; } 50% { transform: translate(40px, 40px); opacity: 1; } }
-        @keyframes fastFloat2 { 0%, 100% { transform: translate(0, 0); opacity: 0.5; } 50% { transform: translate(-40px, -20px); opacity: 0.9; } }
-        @keyframes fastFloat3 { 0%, 100% { transform: translate(0, 0); opacity: 0.5; } 50% { transform: translate(30px, -40px); opacity: 0.9; } }
-        .blob-green-fast { animation: fastFloat1 6s ease-in-out infinite; background-color: rgba(16, 185, 129, 0.35); }
-        .blob-yellow-fast { animation: fastFloat2 7s ease-in-out infinite; background-color: rgba(234, 179, 8, 0.35); }
-        .blob-blue-fast { animation: fastFloat3 8s ease-in-out infinite; background-color: rgba(56, 189, 248, 0.35); }
-      `}</style>
-
       <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden print:hidden">
-         <div className={`absolute inset-0 transition-opacity duration-500 opacity-[0.04] dark:opacity-[0.06]`} style={{ backgroundImage: 'radial-gradient(#94a3b8 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
-         <div className={`hidden md:block absolute top-[-5%] left-[10%] w-[30rem] h-[30rem] rounded-full filter blur-[100px] blob-green-fast transition-all duration-500 mix-blend-multiply opacity-70 dark:mix-blend-screen dark:opacity-100`}></div>
-         <div className={`hidden md:block absolute bottom-[-5%] right-[10%] w-[35rem] h-[35rem] rounded-full filter blur-[120px] blob-yellow-fast transition-all duration-500 mix-blend-multiply opacity-70 dark:mix-blend-screen dark:opacity-100`}></div>
-         <div className={`hidden md:block absolute top-[25%] right-[20%] w-[25rem] h-[25rem] rounded-full filter blur-[100px] blob-blue-fast transition-all duration-500 mix-blend-multiply opacity-70 dark:mix-blend-screen dark:opacity-100`}></div>
-         <div className="md:hidden absolute inset-0 bg-gradient-to-b from-cyan-950/15 via-transparent to-slate-950/30 pointer-events-none"></div>
+         <div className="absolute inset-0 opacity-[0.04] dark:opacity-[0.06]" style={{ backgroundImage: 'radial-gradient(#94a3b8 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
+         <div className="absolute inset-0 bg-[radial-gradient(circle_at_15%_10%,rgba(16,185,129,0.06),transparent_40%),radial-gradient(circle_at_85%_85%,rgba(234,179,8,0.06),transparent_45%),radial-gradient(circle_at_80%_25%,rgba(56,189,248,0.06),transparent_35%)] dark:bg-[radial-gradient(circle_at_15%_10%,rgba(16,185,129,0.12),transparent_45%),radial-gradient(circle_at_85%_85%,rgba(234,179,8,0.10),transparent_50%),radial-gradient(circle_at_80%_25%,rgba(56,189,248,0.12),transparent_40%)] pointer-events-none"></div>
       </div>
 
       {isMobileMenuOpen && ( <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[45] lg:hidden print:hidden" onClick={() => setIsMobileMenuOpen(false)} /> )}
