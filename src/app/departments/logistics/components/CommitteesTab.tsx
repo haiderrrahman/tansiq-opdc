@@ -2,121 +2,189 @@
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, onSnapshot, addDoc, updateDoc, serverTimestamp, query, orderBy, deleteDoc, doc, getDocs } from 'firebase/firestore';
-import { Users, Search, Trash2, Edit, CheckCircle2, AlertCircle, FileText, Plus, X, Printer, ChevronRight, ChevronLeft, BellRing, Layers, Zap, Archive, Download, Clock, Upload, FileDown } from 'lucide-react';
+import {
+  collection,
+  onSnapshot,
+  addDoc,
+  updateDoc,
+  serverTimestamp,
+  query,
+  orderBy,
+  deleteDoc,
+  doc,
+  getDocs,
+  writeBatch,
+} from 'firebase/firestore';
+import {
+  Users,
+  Search,
+  Trash2,
+  Edit,
+  CheckCircle2,
+  AlertCircle,
+  FileText,
+  Plus,
+  X,
+  Printer,
+  ChevronRight,
+  ChevronLeft,
+  Layers,
+  Zap,
+  Download,
+  Clock,
+  Upload,
+  FileDown,
+  ShieldAlert,
+  AlertTriangle,
+  Eye,
+  RefreshCw,
+  FileCheck,
+  Building,
+  CheckCircle,
+  XCircle,
+} from 'lucide-react';
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Legend } from 'recharts';
 import { AnimatePresence, motion } from 'motion/react';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
-import { exportReportXlsx, exportBlankExcelTemplate, parseExcelFileForFields, type XlsxField } from '@/lib/xlsxReports';
+import { exportBlankExcelTemplate, parseExcelFileForFields, type XlsxField } from '@/lib/xlsxReports';
+import {
+  exportComprehensiveCommitteesXlsx,
+  exportFinancialAuditXlsx,
+  printFinancialAuditReport,
+  printComprehensiveCommitteesReport,
+  type CommitteeItem,
+} from '@/lib/committeesReports';
 import { isProgrammerRole } from '@/lib/departments';
+import seedCommitteesRaw from '@/data/committees_2026_seed.json';
+
+const seedCommittees: CommitteeItem[] = seedCommitteesRaw as CommitteeItem[];
 
 const COMMITTEES_FIELDS: XlsxField[] = [
-  { name: 'adminOrderNumber', label: 'رقم الأمر الإداري', aliases: ['رقم الامر الاداري', 'الامر الاداري', 'رقم الامر', 'رقم الامر الاداري بتشكيل اللجنة وتاريخه', 'رقم الأمر الإداري بتشكيل اللجنة وتاريخه'] },
-  { name: 'adminOrderDate', label: 'تاريخ الأمر الإداري', aliases: ['تاريخ الامر الاداري', 'تاريخ الامر', 'التاريخ'] },
-  { name: 'headName', label: 'رئيس اللجنة', aliases: ['اسم رئيس اللجنة', 'الرئيس', 'رئيس اللجنة ومقر عمله', 'رئيس اللجنه'] },
-  { name: 'workplace', label: 'مقر عمله', aliases: ['مقر العمل', 'جهة العمل', 'القسم', 'المقر'] },
-  { name: 'type', label: 'نوع اللجنة (دائمية/تحقيقية)', aliases: ['النوع', 'نوع اللجنة', 'دائمية/تحقيقية', 'دائمية / تحقيقية'] },
-  { name: 'name', label: 'اسم أو موضوع اللجنة', aliases: ['اسم اللجنة', 'الموضوع', 'موضوع اللجنة'] },
-  { name: 'issues', label: 'القضايا', aliases: ['القضية', 'موضوع القضية', 'القضايا المحالة'] },
-  { name: 'issueAdminOrder', label: 'رقم وتاريخ الأمر للقضايا', aliases: ['أمر القضايا', 'امر القضايا', 'رقم وتاريخ الامر الاداري للقضايا', 'رقم وتاريخ الأمر الإداري للقضايا', 'رقم وتاريخ الامر للقضايا'] },
-  { name: 'latestActions', label: 'آخر الإجراءات', aliases: ['اخر الاجراءات', 'الاجراءات', 'آخر الاجراءات', 'الاجراءات المتخذة'] },
-  { name: 'status', label: 'حالة اللجنة (منجز/قيد التحقيق)', aliases: ['الحالة', 'حالة التحقيق', 'منجز/ قيد التحقيق', 'منجز/قيد التحقيق', 'الموقف'] },
-  { name: 'notes', label: 'الملاحظات', aliases: ['ملاحظات', 'الوصف', 'الملاحظات العامة'] },
+  { name: 'seq', label: 'التسلسل', aliases: ['ت', 'التسلسل', 'تسلسل', 'الرقم'] },
+  {
+    name: 'adminOrderNumberAndDate',
+    label: 'رقم وتاريخ تشكيل اللجنة',
+    aliases: ['رقم وتاريخ تشكيل اللجنة', 'رقم الامر الاداري بتشكيل اللجنة وتاريخه', 'رقم وتاريخ أمر تشكيلها', 'رقم الأمر وتاريخه', 'رقم وتاريخ تشكيل اللجنه'],
+  },
+  {
+    name: 'headAndMembers',
+    label: 'اسماء رئيس اللجنة والاعضاء',
+    aliases: ['اسماء رئيس اللجنة والاعضاء', 'رئيس اللجنة والاعضاء', 'اسم اللجنة', 'رئيس اللجنة', 'الاعضاء', 'اسماء رئيس اللجنه والاعضاء'],
+  },
+  {
+    name: 'type',
+    label: 'نوع اللجنة',
+    aliases: ['نوع اللجنة', 'النوع', 'نوع اللجنة (تحقيقية / تدقيقية)', 'تحقيقية / تدقيقية', 'دائمية/تحقيقية'],
+  },
+  {
+    name: 'subject',
+    label: 'موضوع اللجنة والمهام المكلفة بها',
+    aliases: ['موضوع اللجنة والمهام المكلفة بها', 'موضوع اللجنة (المهام المكلفة بها)', 'موضوع اللجنة', 'الموضوع', 'المهام المكلفة بها'],
+  },
+  {
+    name: 'status',
+    label: 'حالة انجاز اللجنة',
+    aliases: ['حالة انجاز اللجنة  مستمر / منجز / متاخر', 'حالة انجاز اللجنة', 'حالة اللجنة', 'حالة اللجنة (منجزة/مستمرة/متأخرة)', 'الحالة'],
+  },
+  {
+    name: 'legalRecommendations',
+    label: 'رفع التوصيات الى القانونية',
+    aliases: ['رفع التوصيات الى القانونية', 'التوصيات', 'رفع التوصيات إلى القانونية'],
+  },
+  {
+    name: 'dgApproval',
+    label: 'المصادقة من قبل المدير العام',
+    aliases: ['المصادقة من قبل المدير العام', 'مصادقة المدير العام', 'المصادقة'],
+  },
+  {
+    name: 'completionReportDate',
+    label: 'تاريخ تقرير انجاز اللجنة',
+    aliases: ['تاريخ تقرير انجاز اللجنة', 'تاريخ تقرير انجاز عمل اللجنة', 'تاريخ تقرير إنجاز اللجنة', 'تاريخ تقرير إنجاز عمل اللجنة', 'تاريخ التقرير'],
+  },
+  {
+    name: 'delayReasons',
+    label: 'اسباب التاخير',
+    aliases: ['اسباب التاخير', 'أسباب التأخير', 'اسباب التأخير', 'أسباب التاخير'],
+  },
+  {
+    name: 'followupInquiries',
+    label: 'الاستفسارات من قبل المتابعة',
+    aliases: ['الاستفسارات من قبل المتابعة', 'استفسارات المتابعة', 'الاستفسارات'],
+  },
+  {
+    name: 'headResponse',
+    label: 'اجابة رئيس اللجنة',
+    aliases: ['اجابة رئيس اللجنة', 'إجابة رئيس اللجنة', 'اجابة رئيس اللجنه'],
+  },
+  {
+    name: 'workplace',
+    label: 'اسم الهيأة او الفرع',
+    aliases: ['اسم الهيأة او الفرع', 'اسم الهيئة او الفرع', 'الهيأة او الفرع', 'الهيئة أو الفرع', 'اسم الهيئة أو الفرع', 'الجهة', 'مقر العمل', 'مقر عمله'],
+  },
 ];
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
-const formatDateSafe = (dateStr: any) => { if (!dateStr) return '-'; const d = new Date(dateStr); return isNaN(d.getTime()) ? '-' : d.toLocaleDateString('ar-IQ'); };
-const safeStringIncludes = (source: any, query: any) => { if (source == null) return false; if (query == null || query === '') return true; return String(source).toLowerCase().includes(String(query).toLowerCase()); };
-
-const getEffectiveStatus = (committee: any) => { 
-    if (!committee) return 'in-progress'; 
-    if (committee.status === 'completed' || committee.status === 'منجز') return 'completed'; 
-    if (committee.status === 'under-approval' || committee.status === 'قيد المصادقة') return 'under-approval';
-    if (committee.status === 'delayed') return 'delayed';
-    
-    if (!committee.endDate) return 'in-progress'; 
-    const end = new Date(committee.endDate); 
-    if (isNaN(end.getTime())) return 'in-progress'; 
-    end.setHours(23, 59, 59, 999); 
-    return new Date() > end ? 'delayed' : 'in-progress'; 
+const safeStringIncludes = (source: any, query: any) => {
+  if (source == null) return false;
+  if (query == null || query === '') return true;
+  return String(source).toLowerCase().includes(String(query).toLowerCase());
 };
 
-const needsActionAlert = (committee: any) => {
-    if (getEffectiveStatus(committee) === 'completed') return false; 
-    let lastDate = committee.latestAction?.timestamp || committee.updatedAt || committee.adminOrderDate; 
-    if (!lastDate) return false;
-    const lastActionDate = new Date(lastDate).getTime();
-    const today = new Date().getTime();
-    const diffDays = Math.floor((today - lastActionDate) / (1000 * 60 * 60 * 24));
-    return diffDays >= 5;
+const normalizeStatus = (status: any) => {
+  const s = String(status || '').trim();
+  if (s.includes('منجز') || s.includes('مكتمل')) return 'منجز';
+  if (s.includes('متأخر') || s.includes('متاخر')) return 'متأخر';
+  if (s.includes('ملغاة') || s.includes('ملغى')) return 'ملغاة';
+  return 'مستمر';
 };
 
-const getThisMonthSafe = () => { 
-    try { 
-        const d = new Date();
-        const year = d.getFullYear();
-        const month = String(d.getMonth() + 1).padStart(2, '0');
-        return `${year}-${month}`; 
-    } catch(e) { 
-        return '2026-04'; 
-    } 
+const isIntegrityCase = (item: any) => {
+  const txt = `${item.subject || ''} ${item.name || ''} ${item.headAndMembers || ''} ${item.followupInquiries || ''} ${item.legalRecommendations || ''} ${item.delayReasons || ''}`;
+  return txt.includes('نزاهة') || txt.includes('النزاهة') || txt.includes('هيئة النزاهة') || txt.includes('قضية جزائية');
 };
 
-const getTodaySafe = () => { try { return new Date().toISOString().split('T')[0]; } catch(e) { return '2026-01-01'; } };
-const formatMonthYear = (val: string) => { if (!val) return 'لكافة الفترات'; const [year, month] = val.split('-'); return `لشهر ${month} / ${year}`; };
-
-// دالة المسميات للمخطط الدائري الخاص بالشاشة (تصميم مصغر ومناسب)
-const renderScreenLabel = ({ cx, cy, midAngle, outerRadius, name, value }: any) => {
-  if (value === 0) return null; 
+const renderScreenPieLabel = ({ cx, cy, midAngle, outerRadius, name, value, percent }: any) => {
+  if (!value) return null;
   const RADIAN = Math.PI / 180;
-  const radius = outerRadius + 22; 
+  const radius = outerRadius + 20;
   const x = cx + radius * Math.cos(-midAngle * RADIAN);
   const y = cy + radius * Math.sin(-midAngle * RADIAN);
   return (
-    <text x={x} y={y} fill="#334155" textAnchor={x > cx ? 'start' : 'end'} dominantBaseline="central" fontSize="12" fontWeight="900">
-      {name} ({value})
-    </text>
-  );
-};
-
-// دالة المسميات للمخطط الدائري الخاص بالطباعة (تصميم مكبر)
-const renderPrintLabel = ({ cx, cy, midAngle, outerRadius, name, value }: any) => {
-  if (value === 0) return null; 
-  const RADIAN = Math.PI / 180;
-  const radius = outerRadius + 35; 
-  const x = cx + radius * Math.cos(-midAngle * RADIAN);
-  const y = cy + radius * Math.sin(-midAngle * RADIAN);
-  return (
-    <text x={x} y={y} fill="black" textAnchor={x > cx ? 'start' : 'end'} dominantBaseline="central" fontSize="16" fontWeight="900">
+    <text x={x} y={y} fill="#1e293b" className="dark:fill-slate-200" textAnchor={x > cx ? 'start' : 'end'} dominantBaseline="central" fontSize="11" fontWeight="bold">
       {name} ({value})
     </text>
   );
 };
 
 export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
-  const [committees, setCommittees] = useState<any[]>([]);
-  const [selectedCommittee, setSelectedCommittee] = useState<any>(null);
-  const [actions, setActions] = useState<any[]>([]);
-  const [actionsCount, setActionsCount] = useState<Record<string, number>>({});
-  
+  const [firestoreCommittees, setFirestoreCommittees] = useState<any[]>([]);
+  const [useFallbackSeed, setUseFallbackSeed] = useState(false);
+  const [isSyncingSeed, setIsSyncingSeed] = useState(false);
+
+  // الفلاتر والبحث
   const [searchQuery, setSearchQuery] = useState('');
-  const [filterStatus, setFilterStatus] = useState('all');
-  const [commMonthFilter, setCommMonthFilter] = useState(getThisMonthSafe()); 
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [entityFilter, setEntityFilter] = useState('all');
+  const [typeFilter, setTypeFilter] = useState('all');
+  const [onlyIntegrity, setOnlyIntegrity] = useState(false);
+  const [onlyDelayed, setOnlyDelayed] = useState(false);
 
+  // الصفحات
   const [currentPage, setCurrentPage] = useState(1);
-  const [rowsPerPage, setRowsPerPage] = useState(10);
+  const [rowsPerPage, setRowsPerPage] = useState(25);
 
+  // النوافذ المنبثقة
+  const [showAuditModal, setShowAuditModal] = useState(false);
+  const [selectedDetail, setSelectedDetail] = useState<any>(null);
   const [showCommitteeForm, setShowCommitteeForm] = useState(false);
-  const [showActionForm, setShowActionForm] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
 
-  const [cNameInput, setCNameInput] = useState('');
-  const [cHeadInput, setCHeadInput] = useState('');
-  
-  const [toastMessage, setToastMessage] = useState<{message: string, type: 'success' | 'error'} | null>(null);
-  const [showExportReminder, setShowExportReminder] = useState(false);
+  // تنبيهات Toast
+  const [toastMessage, setToastMessage] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
-  const isDivisionHead = 
+  const committeesFileRef = useRef<HTMLInputElement>(null);
+
+  const isDivisionHead =
     isProgrammerRole(dbUser) ||
     isProgrammerRole(user) ||
     ['admin', 'branch_manager', 'department_manager', 'director', 'مدير قسم', 'مدير القسم', 'مسؤول شعبة'].includes((dbUser?.role || '').toLowerCase().trim()) ||
@@ -124,21 +192,257 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
     (dbUser?.name && (dbUser.name.includes('حيدر رحمن') || dbUser.name.includes('حيدر')));
 
   const canEditComms = isDivisionHead || dbUser?.role === 'admin' || dbUser?.permissions?.committees === 'edit';
-  const committeesFileRef = useRef<HTMLInputElement>(null);
 
-  const handleDownloadBlankTemplate = async () => {
-    try {
-      await exportBlankExcelTemplate({
-        fileName: 'نموذج_إكسل_فارغ_موقف_اللجان',
-        title: 'شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي / الموقف التفصيلي للجان',
-        fields: COMMITTEES_FIELDS,
-      });
-    } catch (e) {
-      console.error(e);
-      globalShowAlert('حدث خطأ أثناء تنزيل النموذج الفارغ', 'error');
-    }
+  const showToast = (message: string, type: 'success' | 'error' = 'success') => {
+    setToastMessage({ message, type });
+    setTimeout(() => setToastMessage(null), 3500);
   };
 
+  // الاستماع لبيانات Firestore
+  useEffect(() => {
+    const q = query(collection(db, 'committees'), orderBy('seq', 'asc'));
+    const unsub = onSnapshot(
+      q,
+      (snapshot) => {
+        if (!snapshot.empty) {
+          const items = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+          setFirestoreCommittees(items);
+          setUseFallbackSeed(false);
+        } else {
+          setFirestoreCommittees([]);
+          setUseFallbackSeed(true);
+        }
+      },
+      (err) => {
+        console.warn('Firestore snapshot error for committees, using fallback seed:', err);
+        setUseFallbackSeed(true);
+      }
+    );
+    return () => unsub();
+  }, []);
+
+  // البيانات النشطة (من Firestore أو من بيانات 2026 المعتمدة الجاهزة)
+  const allCommittees: CommitteeItem[] = useMemo(() => {
+    if (!useFallbackSeed && firestoreCommittees.length > 0) {
+      return firestoreCommittees;
+    }
+    return seedCommittees;
+  }, [useFallbackSeed, firestoreCommittees]);
+
+  // قائمة الهيئات والأفرع الفريدة
+  const uniqueEntities = useMemo(() => {
+    const set = new Set<string>();
+    allCommittees.forEach((c) => {
+      if (c.workplace && typeof c.workplace === 'string' && c.workplace.trim()) {
+        set.add(c.workplace.trim());
+      }
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'ar'));
+  }, [allCommittees]);
+
+  // قائمة أنواع اللجان
+  const uniqueTypes = useMemo(() => {
+    const set = new Set<string>();
+    allCommittees.forEach((c) => {
+      if (c.type && typeof c.type === 'string' && c.type.trim()) {
+        set.add(c.type.trim());
+      }
+    });
+    return Array.from(set);
+  }, [allCommittees]);
+
+  // تصفية البيانات الذكية
+  const filteredCommittees = useMemo(() => {
+    return safeArray(allCommittees).filter((c) => {
+      // 1. بحث نصي
+      const matchesSearch =
+        safeStringIncludes(c.adminOrderNumberAndDate, searchQuery) ||
+        safeStringIncludes(c.adminOrderNumber, searchQuery) ||
+        safeStringIncludes(c.headAndMembers, searchQuery) ||
+        safeStringIncludes(c.headName, searchQuery) ||
+        safeStringIncludes(c.subject, searchQuery) ||
+        safeStringIncludes(c.name, searchQuery) ||
+        safeStringIncludes(c.workplace, searchQuery) ||
+        safeStringIncludes(c.delayReasons, searchQuery) ||
+        safeStringIncludes(c.legalRecommendations, searchQuery) ||
+        safeStringIncludes(c.followupInquiries, searchQuery);
+
+      if (!matchesSearch) return false;
+
+      // 2. فلتر الحالة
+      const normStatus = normalizeStatus(c.status || c.statusRaw);
+      if (statusFilter !== 'all' && normStatus !== statusFilter) {
+        return false;
+      }
+
+      // 3. فلتر الجهة / الفرع
+      if (entityFilter !== 'all' && (c.workplace || '').trim() !== entityFilter) {
+        return false;
+      }
+
+      // 4. فلتر النوع
+      if (typeFilter !== 'all' && (c.type || '').trim() !== typeFilter) {
+        return false;
+      }
+
+      // 5. فلتر قضايا النزاهة فقط
+      if (onlyIntegrity && !isIntegrityCase(c)) {
+        return false;
+      }
+
+      // 6. فلتر اللجان المتأخرة فقط
+      if (onlyDelayed && normStatus !== 'متأخر') {
+        return false;
+      }
+
+      return true;
+    });
+  }, [allCommittees, searchQuery, statusFilter, entityFilter, typeFilter, onlyIntegrity, onlyDelayed]);
+
+  // إحصائيات عامة ذكية
+  const stats = useMemo(() => {
+    let inProgress = 0;
+    let completed = 0;
+    let delayed = 0;
+    let cancelled = 0;
+    let integrity = 0;
+    let withRecommendations = 0;
+    let withDgApproval = 0;
+
+    allCommittees.forEach((c) => {
+      const s = normalizeStatus(c.status || c.statusRaw);
+      if (s === 'منجز') completed++;
+      else if (s === 'متأخر') delayed++;
+      else if (s === 'ملغاة') cancelled++;
+      else inProgress++;
+
+      if (isIntegrityCase(c)) integrity++;
+      if (c.legalRecommendations && c.legalRecommendations.trim()) withRecommendations++;
+      if (c.dgApproval && c.dgApproval.trim()) withDgApproval++;
+    });
+
+    return {
+      total: allCommittees.length,
+      inProgress,
+      completed,
+      delayed,
+      cancelled,
+      integrity,
+      withRecommendations,
+      withDgApproval,
+    };
+  }, [allCommittees]);
+
+  // بيانات المخطط الدائري
+  const statusPieData = useMemo(() => {
+    return [
+      { name: 'مستمر (قيد الإجراء)', value: stats.inProgress, color: '#f59e0b' },
+      { name: 'منجز (مكتمل)', value: stats.completed, color: '#10b981' },
+      { name: 'متأخر (تجاوز المدة)', value: stats.delayed, color: '#ef4444' },
+      { name: 'ملغاة', value: stats.cancelled, color: '#64748b' },
+    ].filter((x) => x.value > 0);
+  }, [stats]);
+
+  // بيانات مخطط الهيئات والأفرع الأكثر نشاطاً
+  const topEntitiesBarData = useMemo(() => {
+    const map: Record<string, { total: number; inProgress: number; completed: number; delayed: number }> = {};
+
+    allCommittees.forEach((c) => {
+      const entity = (c.workplace || 'أخرى').trim();
+      if (!map[entity]) {
+        map[entity] = { total: 0, inProgress: 0, completed: 0, delayed: 0 };
+      }
+      map[entity].total++;
+      const s = normalizeStatus(c.status || c.statusRaw);
+      if (s === 'منجز') map[entity].completed++;
+      else if (s === 'متأخر') map[entity].delayed++;
+      else map[entity].inProgress++;
+    });
+
+    return Object.entries(map)
+      .map(([name, data]) => ({
+        name: name.replace('قسم التنسيق والمتابعة المركزي - ', '').replace('هيأة توزيع ', ''),
+        'إجمالي اللجان': data.total,
+        'قيد الإجراء': data.inProgress,
+        'منجز': data.completed,
+      }))
+      .sort((a, b) => b['إجمالي اللجان'] - a['إجمالي اللجان'])
+      .slice(0, 8);
+  }, [allCommittees]);
+
+  // ترقيم الصفحات
+  const indexOfLastRow = currentPage * rowsPerPage;
+  const indexOfFirstRow = indexOfLastRow - rowsPerPage;
+  const currentRows = filteredCommittees.slice(indexOfFirstRow, indexOfLastRow);
+  const totalPages = Math.max(1, Math.ceil(filteredCommittees.length / rowsPerPage));
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, statusFilter, entityFilter, typeFilter, onlyIntegrity, onlyDelayed, rowsPerPage]);
+
+  // مزامنة سجلات 2026 إلى Firestore دفعة واحدة
+  const handleSyncSeedToFirestore = async () => {
+    if (!isDivisionHead) {
+      return globalShowAlert('عذراً، صلاحية تثبيت ومزامنة جدول 2026 محصورة بمسؤول الشعبة والإدارة العليا.', 'error');
+    }
+
+    globalShowConfirm(
+      `سيتم تثبيت وتحديث كافة سجلات اللجان لعام 2026 (${seedCommittees.length} لجنة) في قاعدة البيانات السحابية (Firestore) لتصبح دائمة وقابلة للتعديل والمتابعة اليومية.\n\nهل تود المتابعة؟`,
+      async () => {
+        try {
+          setIsSyncingSeed(true);
+          // 1. مسح القديم لتفادي التكرار
+          const oldSnap = await getDocs(collection(db, 'committees'));
+          const delBatches: any[] = [];
+          let currentDelBatch = writeBatch(db);
+          let delCount = 0;
+
+          for (const d of oldSnap.docs) {
+            currentDelBatch.delete(d.ref);
+            delCount++;
+            if (delCount >= 450) {
+              delBatches.push(currentDelBatch.commit());
+              currentDelBatch = writeBatch(db);
+              delCount = 0;
+            }
+          }
+          if (delCount > 0) delBatches.push(currentDelBatch.commit());
+          await Promise.all(delBatches);
+
+          // 2. إدخال سجلات 2026 بالكامل
+          const addBatches: any[] = [];
+          let currentAddBatch = writeBatch(db);
+          let addCount = 0;
+
+          for (const c of seedCommittees) {
+            const newRef = doc(collection(db, 'committees'));
+            currentAddBatch.set(newRef, {
+              ...c,
+              updatedAt: new Date().toISOString(),
+              importedAt: serverTimestamp(),
+            });
+            addCount++;
+            if (addCount >= 450) {
+              addBatches.push(currentAddBatch.commit());
+              currentAddBatch = writeBatch(db);
+              addCount = 0;
+            }
+          }
+          if (addCount > 0) addBatches.push(currentAddBatch.commit());
+          await Promise.all(addBatches);
+
+          showToast(`تم تثبيت ومزامنة (${seedCommittees.length}) لجنة لعام 2026 بنجاح!`, 'success');
+        } catch (err) {
+          console.error('Error syncing seed committees:', err);
+          globalShowAlert('حدث خطأ أثناء مزامنة سجلات اللجان', 'error');
+        } finally {
+          setIsSyncingSeed(false);
+        }
+      }
+    );
+  };
+
+  // استيراد شيت إكسل جديد والاعتماد عليه
   const handleImportExcel = async (file: File) => {
     try {
       const items = await parseExcelFileForFields(file, COMMITTEES_FIELDS);
@@ -148,890 +452,1337 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
         `تم العثور على (${items.length}) لجنة في ملف الإكسل.\n\nسيتم مسح كافة السجلات السابقة والاعتماد كلياً على أحدث شيت لمنع تكرار البيانات. هل تود المتابعة؟`,
         async () => {
           try {
-            // 1. مسح كافة السجلات السابقة من اللجان وإجراءاتها
+            // 1. مسح القديم
             const oldSnap = await getDocs(collection(db, 'committees'));
-            const delPromises: Promise<any>[] = [];
-            for (const oldDoc of oldSnap.docs) {
-              const actsSnap = await getDocs(collection(db, `committees/${oldDoc.id}/actions`));
-              actsSnap.forEach(aDoc => delPromises.push(deleteDoc(doc(db, `committees/${oldDoc.id}/actions`, aDoc.id))));
-              delPromises.push(deleteDoc(doc(db, 'committees', oldDoc.id)));
-            }
-            await Promise.all(delPromises);
+            const delBatches: any[] = [];
+            let currentDelBatch = writeBatch(db);
+            let delCount = 0;
 
-            // 2. إدخال سجلات أحدث شيت مع حفظ latestAction في الوثيقة
-            for (const item of items) {
-              const actPayload = (item.issues || item.latestActions || item.issueAdminOrder) ? {
-                issues: item.issues || '',
-                issueAdminOrder: item.issueAdminOrder || '',
-                latestActions: item.latestActions || '',
-                investigationStatus: item.status || 'قيد التحقيق',
-                notes: item.notes || '',
-                timestamp: new Date().toISOString(),
-                updatedByName: dbUser?.displayName || 'استيراد أحدث شيت',
-              } : null;
-
-              const commRef = await addDoc(collection(db, 'committees'), {
-                adminOrderNumber: item.adminOrderNumber || '',
-                adminOrderDate: item.adminOrderDate || new Date().toISOString().slice(0, 10),
-                headName: item.headName || '',
-                workplace: item.workplace || '',
-                type: item.type || 'تحقيقية',
-                name: item.name || '',
-                description: item.notes || '',
-                status: item.status || 'in-progress',
-                createdBy: user?.uid || 'system',
-                createdAt: serverTimestamp(),
-                updatedAt: new Date().toISOString(),
-                latestAction: actPayload,
-              });
-
-              if (actPayload) {
-                await addDoc(collection(db, `committees/${commRef.id}/actions`), actPayload);
+            for (const d of oldSnap.docs) {
+              currentDelBatch.delete(d.ref);
+              delCount++;
+              if (delCount >= 450) {
+                delBatches.push(currentDelBatch.commit());
+                currentDelBatch = writeBatch(db);
+                delCount = 0;
               }
             }
+            if (delCount > 0) delBatches.push(currentDelBatch.commit());
+            await Promise.all(delBatches);
 
-            globalShowAlert(`تم استبدال البيانات بنجاح والاعتماد على أحدث شيت (${items.length} لجنة بدون تكرار).`, 'success');
+            // 2. إدخال السجلات الجديدة
+            const addBatches: any[] = [];
+            let currentAddBatch = writeBatch(db);
+            let addCount = 0;
+
+            for (let i = 0; i < items.length; i++) {
+              const item = items[i];
+              const newRef = doc(collection(db, 'committees'));
+              currentAddBatch.set(newRef, {
+                seq: item.seq || i + 1,
+                adminOrderNumberAndDate: item.adminOrderNumberAndDate || '',
+                headAndMembers: item.headAndMembers || '',
+                type: item.type || 'تحقيقية',
+                subject: item.subject || '',
+                status: item.status || 'مستمر',
+                legalRecommendations: item.legalRecommendations || '',
+                dgApproval: item.dgApproval || '',
+                completionReportDate: item.completionReportDate || '',
+                delayReasons: item.delayReasons || '',
+                followupInquiries: item.followupInquiries || '',
+                headResponse: item.headResponse || '',
+                workplace: item.workplace || '',
+                updatedAt: new Date().toISOString(),
+                importedAt: serverTimestamp(),
+              });
+              addCount++;
+              if (addCount >= 450) {
+                addBatches.push(currentAddBatch.commit());
+                currentAddBatch = writeBatch(db);
+                addCount = 0;
+              }
+            }
+            if (addCount > 0) addBatches.push(currentAddBatch.commit());
+            await Promise.all(addBatches);
+
+            showToast(`تم استبدال البيانات بنجاح واعتماد أحدث شيت (${items.length} لجنة بدون تكرار).`, 'success');
           } catch (err) {
-            console.error('Error importing latest sheet:', err);
-            globalShowAlert('حدث خطأ أثناء استبدال السجلات بملف Excel', 'error');
+            console.error('Error importing excel:', err);
+            globalShowAlert('حدث خطأ أثناء استيراد ملف Excel', 'error');
           }
         }
       );
     } catch (e) {
       console.error(e);
-      globalShowAlert('تعذر قراءة أو استيراد اللجان من ملف Excel', 'error');
+      globalShowAlert('تعذر قراءة أو استيراد ملف Excel', 'error');
     }
   };
 
+  // تصفير اللجان (خاص بالسيد مسؤول الشعبة)
   const handleClearAllCommittees = () => {
     if (!isDivisionHead) {
       globalShowAlert('عذراً، صلاحية تصفير ومسح اللجان محصورة حصراً بالسيد مسؤول الشعبة والإدارة العليا.', 'error');
       return;
     }
-    globalShowConfirm(
-      'هل أنت متأكد من مسح وتصفير كافة سجلات اللجان الحالية نهائياً من قاعدة البيانات لمنع التكرار؟',
-      async () => {
-        try {
-          const oldSnap = await getDocs(collection(db, 'committees'));
-          const delPromises: Promise<any>[] = [];
-          for (const oldDoc of oldSnap.docs) {
-            const actsSnap = await getDocs(collection(db, `committees/${oldDoc.id}/actions`));
-            actsSnap.forEach(aDoc => delPromises.push(deleteDoc(doc(db, `committees/${oldDoc.id}/actions`, aDoc.id))));
-            delPromises.push(deleteDoc(doc(db, 'committees', oldDoc.id)));
+    globalShowConfirm('هل أنت متأكد من مسح وتصفير كافة سجلات اللجان الحالية نهائياً من قاعدة البيانات؟', async () => {
+      try {
+        const oldSnap = await getDocs(collection(db, 'committees'));
+        const delBatches: any[] = [];
+        let currentDelBatch = writeBatch(db);
+        let delCount = 0;
+
+        for (const d of oldSnap.docs) {
+          currentDelBatch.delete(d.ref);
+          delCount++;
+          if (delCount >= 450) {
+            delBatches.push(currentDelBatch.commit());
+            currentDelBatch = writeBatch(db);
+            delCount = 0;
           }
-          await Promise.all(delPromises);
-          globalShowAlert('تم تصفير ومسح كافة سجلات اللجان بنجاح.', 'success');
-        } catch (err) {
-          console.error(err);
-          globalShowAlert('حدث خطأ أثناء مسح السجلات', 'error');
         }
+        if (delCount > 0) delBatches.push(currentDelBatch.commit());
+        await Promise.all(delBatches);
+        setFirestoreCommittees([]);
+        setUseFallbackSeed(true);
+        showToast('تم تصفير ومسح كافة سجلات اللجان بنجاح.', 'success');
+      } catch (err) {
+        console.error(err);
+        globalShowAlert('حدث خطأ أثناء مسح السجلات', 'error');
       }
-    );
-  };
-
-  useEffect(() => {
-    const unsub = onSnapshot(query(collection(db, 'committees'), orderBy('adminOrderDate', 'desc')), (s) => setCommittees(s.docs.map(d => ({ id: d.id, ...d.data() }))));
-    return () => unsub();
-  }, []);
-
-  useEffect(() => {
-      const fetchActionsCount = async () => {
-          const countMap: Record<string, number> = {};
-          for (const c of committees) {
-              const actsSnap = await getDocs(collection(db, `committees/${c.id}/actions`));
-              countMap[c.id] = actsSnap.size;
-          }
-          setActionsCount(countMap);
-      };
-      if (committees.length > 0) {
-          fetchActionsCount();
-      }
-  }, [committees]);
-
-  useEffect(() => {
-    if (!selectedCommittee) return;
-    const unsub = onSnapshot(collection(db, `committees/${selectedCommittee.id}/actions`), (s) => {
-      const acts = s.docs.map(d => ({ id: d.id, ...d.data() } as any)); acts.sort((a: any, b: any) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()); setActions(acts);
     });
-    return () => unsub();
-  }, [selectedCommittee]);
-
-  useEffect(() => {
-      setCurrentPage(1);
-  }, [searchQuery, filterStatus, commMonthFilter, rowsPerPage]);
-
-  useEffect(() => {
-      const lastExportDate = localStorage.getItem('lastCommitteeExportDate');
-      if (lastExportDate !== getTodaySafe()) {
-          setShowExportReminder(true);
-      }
-  }, []);
-
-  const printEscape = (value: any) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-
-  const handlePrint = () => {
-    const reportTitle = commMonthFilter ? `تقرير اللجان - ${commMonthFilter}` : `تقرير اللجان لكافة الفترات`;
-    
-    const htmlRows = filteredCommittees.map((c, i) => `
-      <tr>
-          <td>${i+1}</td>
-          <td><span class="font-bold">${printEscape(c.adminOrderNumber)}</span><br/><span class="text-xs">في ${printEscape(formatDateSafe(c.adminOrderDate))}</span></td>
-          <td>${printEscape(c.headName)}</td>
-          <td>${printEscape(c.type || '-')}</td>
-          <td style="white-space: pre-wrap; text-align: right;">${printEscape(c.latestAction?.issues || '-')}</td>
-          <td>${printEscape(c.latestAction?.issueAdminOrder || '-')}</td>
-          <td style="white-space: pre-wrap; text-align: right;">${printEscape(c.latestAction?.latestActions || '-')}</td>
-          <td class="font-bold">${printEscape(c.latestAction?.investigationStatus || '-')}</td>
-          <td style="white-space: pre-wrap;">${printEscape(c.latestAction?.notes || '-')}</td>
-      </tr>
-    `).join('');
-
-    const html = `<!doctype html>
-<html dir="rtl" lang="ar">
-<head>
-  <meta charset="utf-8"/>
-  <title>${reportTitle}</title>
-  <style>
-    @page { size: landscape; margin: 10mm; }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body { width: 100%; direction: rtl; font-family: Arial, Tahoma, sans-serif; color: #000; background: #fff; }
-    .header { text-align: center; margin-bottom: 20px; }
-    .header h2 { font-size: 24px; font-weight: 900; margin-bottom: 8px; }
-    .header h3 { font-size: 20px; font-weight: bold; }
-    table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    th, td { border: 1px solid black !important; padding: 6px; text-align: center; vertical-align: middle; word-wrap: break-word; }
-    th { background-color: #e5e7eb !important; font-weight: bold; }
-    .font-bold { font-weight: bold; }
-    .text-xs { font-size: 10px; }
-  </style>
-</head>
-<body>
-  <div class="header">
-    <h2>قسم التنسيق والمتابعة المركزي - شعبة المتابعة اللوجستية</h2>
-    <h3>${reportTitle}</h3>
-  </div>
-  <table>
-    <thead>
-      <tr>
-        <th style="width:3%">ت</th>
-        <th style="width:12%">رقم الامر وتاريخه</th>
-        <th style="width:15%">رئيس اللجنة ومقر عمله</th>
-        <th style="width:8%">النوع</th>
-        <th style="width:20%">القضايا</th>
-        <th style="width:12%">امر القضايا</th>
-        <th style="width:15%">اخر الاجراءات</th>
-        <th style="width:7%">الحالة</th>
-        <th style="width:8%">الملاحظات</th>
-      </tr>
-    </thead>
-    <tbody>
-      ${htmlRows}
-    </tbody>
-  </table>
-  <script>
-    (function(){
-      var done = false;
-      function doPrint() { if(done) return; done = true; window.print(); }
-      if(document.readyState === 'complete') { doPrint(); } else { window.onload = doPrint; }
-      window.onafterprint = function() { window.close(); };
-    })();
-  </script>
-</body>
-</html>`;
-
-    const w = window.open('', '_blank', 'noopener,noreferrer,width=1280,height=900');
-    if (!w) return window.print();
-    w.document.open();
-    w.document.write(html);
-    w.document.close();
   };
 
-  const handleExportExcel = () => {
-      const exportPeriod = commMonthFilter ? commMonthFilter : 'لكافة_الفترات';
-      const fileName = `ارشيف_اللجان_${exportPeriod}.xls`;
-      
-      let tableHTML = `
-        <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
-        <head>
-            <meta charset="utf-8">
-            <style>
-                table { border-collapse: collapse; width: 100%; direction: rtl; font-family: 'Arial', sans-serif; }
-                th { background-color: #e2e8f0; color: black; border: 1px solid black; padding: 10px; font-size: 14px; font-weight: bold; text-align: center; }
-                td { border: 1px solid black; padding: 8px; font-size: 12px; text-align: center; vertical-align: top; white-space: pre-wrap; }
-                .text-right { text-align: right; }
-            </style>
-        </head>
-        <body dir="rtl">
-            <table>
-                <thead>
-                    <tr>
-                        <th>ت</th>
-                        <th>رقم الامر الاداري بتشكيل اللجنة وتاريخه</th>
-                        <th>رئيس اللجنة ومقر عمله</th>
-                        <th>دائمية/تحقيقية</th>
-                        <th>القضايا</th>
-                        <th>رقم وتاريخ الامر الاداري للقضايا</th>
-                        <th>اخر الاجراءات</th>
-                        <th>منجز/ قيد التحقيق</th>
-                        <th>الملاحظات</th>
-                    </tr>
-                </thead>
-                <tbody>
-      `;
-
-      filteredCommittees.forEach((c: any, i: number) => {
-          const effStatus = getEffectiveStatus(c);
-          const statusText = effStatus === 'completed' ? 'منجز' : effStatus === 'delayed' ? 'متأخر' : effStatus === 'under-approval' ? 'قيد المصادقة' : 'قيد التحقيق';
-          
-          tableHTML += `
-              <tr>
-                  <td>${i + 1}</td>
-                  <td>${c.adminOrderNumber}<br/>في ${formatDateSafe(c.adminOrderDate)}</td>
-                  <td>${c.headName}<br/>${c.workplace}</td>
-                  <td>${c.type === 'دائمية' ? c.name : c.type}</td>
-                  <td class="text-right">${c.latestAction?.issues || '-'}</td>
-                  <td>${c.latestAction?.issueAdminOrder || '-'}</td>
-                  <td class="text-right">${c.latestAction?.latestActions || '-'}</td>
-                  <td>${statusText}</td>
-                  <td>${c.description || '-'}</td>
-              </tr>
-          `;
+  // تنزيل نموذج إكسل فارغ
+  const handleDownloadBlankTemplate = async () => {
+    try {
+      await exportBlankExcelTemplate({
+        fileName: 'نموذج_إكسل_فارغ_موقف_اللجان_2026',
+        title: 'شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي / نموذج إدخال اللجان المعتمد',
+        fields: COMMITTEES_FIELDS,
       });
-
-      tableHTML += `</tbody></table></body></html>`;
-
-      const blob = new Blob([tableHTML], { type: 'application/vnd.ms-excel' });
-      const link = document.createElement("a");
-      const url = URL.createObjectURL(blob);
-      link.setAttribute("href", url);
-      link.setAttribute("download", fileName);
-      link.style.visibility = 'hidden';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-
-      localStorage.setItem('lastCommitteeExportDate', getTodaySafe());
-      setShowExportReminder(false);
-      showToast('تم تصدير الإكسل بنجاح', 'success');
+    } catch (e) {
+      console.error(e);
+      globalShowAlert('حدث خطأ أثناء تنزيل النموذج الفارغ', 'error');
+    }
   };
-
-  const showToast = (message: string, type: 'success' | 'error') => {
-      setToastMessage({ message, type });
-      setTimeout(() => setToastMessage(null), 3000);
-  };
-
-  const toggleFilter = (status: string) => {
-      if (filterStatus === status) { setFilterStatus('all'); } else { setFilterStatus(status); }
-  };
-
-  const filteredCommittees = useMemo(() => safeArray(committees).filter(c => {
-      const matchesSearch = 
-        safeStringIncludes(c.name, searchQuery) || 
-        safeStringIncludes(c.adminOrderNumber, searchQuery) || 
-        safeStringIncludes(c.headName, searchQuery) || 
-        safeStringIncludes(c.workplace, searchQuery);
-        
-      const effStatus = getEffectiveStatus(c);
-      
-      let matchesStatus = false;
-      if (filterStatus === 'all') matchesStatus = true;
-      else if (filterStatus === 'pending') matchesStatus = (effStatus === 'in-progress' || effStatus === 'delayed');
-      else matchesStatus = (effStatus === filterStatus);
-      
-      let matchesMonth = true;
-      if (commMonthFilter !== '') {
-          if (effStatus === 'completed') {
-              const updateDate = c.latestAction?.timestamp || c.updatedAt || c.adminOrderDate || '';
-              matchesMonth = updateDate.startsWith(commMonthFilter);
-          } else {
-              matchesMonth = true; 
-          }
-      }
-      return matchesSearch && matchesStatus && matchesMonth;
-  }), [committees, searchQuery, filterStatus, commMonthFilter]);
-
-  const indexOfLastRow = currentPage * rowsPerPage;
-  const indexOfFirstRow = indexOfLastRow - rowsPerPage;
-  const currentRows = filteredCommittees.slice(indexOfFirstRow, indexOfLastRow);
-  const totalPages = Math.max(1, Math.ceil(filteredCommittees.length / rowsPerPage));
-
-  const stats = useMemo(() => {
-    let inProgress = 0, completed = 0, delayed = 0, underApproval = 0; let validCount = 0;
-    filteredCommittees.forEach(c => { 
-        if (!c) return; validCount++; 
-        const s = getEffectiveStatus(c); 
-        if (s === 'in-progress') inProgress++; 
-        else if (s === 'under-approval') underApproval++;
-        else if (s === 'completed') completed++;
-        else delayed++; 
-    });
-    return { total: validCount, inProgress, underApproval, completed, delayed };
-  }, [filteredCommittees]);
-
-  const committeesChartData = [
-    { name: 'قيد التحقيق', value: stats.inProgress, color: '#f59e0b' },
-    { name: 'قيد المصادقة', value: stats.underApproval, color: '#0ea5e9' },
-    { name: 'منجزة', value: stats.completed, color: '#10b981' },
-    { name: 'متأخرة', value: stats.delayed, color: '#ef4444' }
-  ];
-
-  const workplaceChartData = useMemo(() => {
-      const wpCount: Record<string, number> = {};
-      filteredCommittees.forEach(c => {
-          if (c.workplace && getEffectiveStatus(c) !== 'completed') { wpCount[c.workplace] = (wpCount[c.workplace] || 0) + 1; }
-      });
-      return Object.entries(wpCount).map(([name, count]) => ({ name: name.replace('قسم التنسيق والمتابعة المركزي - ', '').replace('هيأة توزيع ', ''), 'لجان مفتوحة': count })).sort((a: any, b: any) => b['لجان مفتوحة'] - a['لجان مفتوحة']).slice(0, 10);
-  }, [filteredCommittees]);
-
-  const deduplicateCommittees = (arr: any[]) => {
-      const seen = new Set();
-      return arr.filter(c => {
-          const key = `${c.adminOrderNumber}-${c.headName}`;
-          if (seen.has(key)) return false;
-          seen.add(key);
-          return true;
-      });
-  };
-
-  const delayedCommittees = useMemo(() => {
-      const delayed = safeArray(committees).filter(c => getEffectiveStatus(c) === 'delayed');
-      return deduplicateCommittees(delayed);
-  }, [committees]);
-
-  const urgentCommittees = useMemo(() => {
-      const urgent = safeArray(committees).filter(c => {
-          const s = getEffectiveStatus(c);
-          if (s === 'completed' || s === 'under-approval' || !c.endDate) return false;
-          const end = new Date(c.endDate).getTime();
-          const today = new Date().getTime();
-          const diffDays = Math.ceil((end - today) / (1000 * 60 * 60 * 24));
-          return diffDays >= 0 && diffDays <= 3; 
-      });
-      return deduplicateCommittees(urgent);
-  }, [committees]);
-
-  const currentPeriodText = commMonthFilter ? formatMonthYear(commMonthFilter) : 'لكافة الفترات';
-  const uniqueComms = Array.from(new Set(safeArray(committees).map(c => c.name))).filter(Boolean);
-  const uniqueHeads = Array.from(new Set(safeArray(committees).map(c => c.headName))).filter(Boolean);
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       <AnimatePresence>
-          {toastMessage && (
-              <motion.div 
-                  initial={{ opacity: 0, y: -50 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -50 }}
-                  className={`fixed top-4 left-1/2 -translate-x-1/2 z-[300] px-6 py-3 rounded-xl shadow-2xl font-bold flex items-center gap-3 ${toastMessage.type === 'success' ? 'bg-emerald-500 text-white' : 'bg-rose-500 text-white'}`}
-              >
-                  {toastMessage.type === 'success' ? <CheckCircle2 className="w-5 h-5" /> : <AlertCircle className="w-5 h-5" />}
-                  {toastMessage.message}
-              </motion.div>
-          )}
+        {toastMessage && (
+          <motion.div
+            initial={{ opacity: 0, y: -50 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -50 }}
+            className={`fixed top-4 left-1/2 -translate-x-1/2 z-[300] px-6 py-3 rounded-2xl shadow-2xl font-bold flex items-center gap-3 ${
+              toastMessage.type === 'success' ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'
+            }`}
+          >
+            {toastMessage.type === 'success' ? <CheckCircle2 className="w-5 h-5" /> : <AlertCircle className="w-5 h-5" />}
+            {toastMessage.message}
+          </motion.div>
+        )}
       </AnimatePresence>
 
+      <input
+        ref={committeesFileRef}
+        type="file"
+        accept=".xlsx,.xls,.csv"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) handleImportExcel(f);
+          e.target.value = '';
+        }}
+      />
 
-      <datalist id="comm-names">{uniqueComms.map((n: any, i: number) => <option key={i} value={n} />)}</datalist>
-      <datalist id="comm-heads">{uniqueHeads.map((n: any, i: number) => <option key={i} value={n} />)}</datalist>
+      {/* لوحة التحكم والإجراءات العلوية */}
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 bg-white/70 dark:bg-[#0a0f1c]/70 backdrop-blur-md p-4 sm:p-5 rounded-3xl border border-slate-200/60 dark:border-slate-800/60 shadow-lg">
+        <div>
+          <h2 className="text-xl sm:text-2xl font-black text-slate-800 dark:text-white flex items-center gap-3">
+            <span className="p-2.5 bg-gradient-to-tr from-cyan-600 to-blue-600 text-white rounded-2xl shadow-md shadow-cyan-500/20">
+              <Users className="w-6 h-6" />
+            </span>
+            إدارة اللجان والتقارير الرقابية المعتمدة 2026
+          </h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mt-1">
+            جدول متابعة الأوامر الإدارية واللجان التحقيقية والإدارية لديوان الرقابة وهيئة النزاهة
+          </p>
+        </div>
 
-      {!selectedCommittee ? (
-      <>
-        {showExportReminder && canEditComms && (
-            <div className="bg-amber-500/20 border border-amber-500/50 p-4 rounded-2xl flex items-center justify-between print:hidden mb-4 shadow-lg shadow-amber-500/10">
-                <div className="flex items-center gap-3">
-                    <div className="bg-amber-500/20 p-2 rounded-full animate-bounce"><Archive className="w-5 h-5 text-amber-500" /></div>
-                    <div>
-                        <h4 className="text-amber-500 font-black text-sm">تنبيه أرشفة يومي!</h4>
-                        <p className="text-xs text-slate-300 font-bold">لم تقم بحفظ نسخة احتياطية (Excel) للجان هذا اليوم. يرجى الحفظ لتأمين البيانات.</p>
-                    </div>
-                </div>
-                <button onClick={handleExportExcel} className="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-xl font-black text-xs flex items-center gap-2 transition-all">
-                    <Download className="w-4 h-4"/> تحميل الإكسل الآن
-                </button>
+        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+          {/* زر تقرير الرقابة المالية الرسمي */}
+          <button
+            onClick={() => setShowAuditModal(true)}
+            className="px-4 py-2.5 bg-gradient-to-r from-indigo-600 to-blue-700 hover:from-indigo-500 hover:to-blue-600 text-white rounded-2xl font-black text-xs sm:text-sm flex items-center gap-2 shadow-lg shadow-indigo-600/20 transition-all active:scale-95"
+            title="عرض وطباعة تقرير الرقابة المالية الرسمي المطابق لكتاب ديوان الرقابة المالية الاتحادي"
+          >
+            <ShieldAlert className="w-4 h-4 text-cyan-200" />
+            تقرير الرقابة المالية (رسمي)
+          </button>
+
+          {/* زر تصدير إكسل الرقابة المالية */}
+          <button
+            onClick={() => exportFinancialAuditXlsx(filteredCommittees)}
+            className="px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 dark:bg-slate-800/80 dark:hover:bg-slate-700 text-cyan-300 border border-cyan-500/30 rounded-2xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm"
+            title="تصدير جدول الرقابة المالية المكون من الـ 8 أعمدة الخاصة بديوان الرقابة"
+          >
+            <Download className="w-4 h-4 text-cyan-400" />
+            إكسل الرقابة (8 حقول)
+          </button>
+
+          {/* زر تقرير اللجان الشامل (طباعة) */}
+          <button
+            onClick={() => printComprehensiveCommitteesReport(filteredCommittees)}
+            className="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-white rounded-2xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm"
+            title="طباعة الموقف التفصيلي الشامل لكافة الأعمدة واللجان"
+          >
+            <Printer className="w-4 h-4 text-blue-500" />
+            طباعة شاملة
+          </button>
+
+          {/* زر تصدير إكسل الشامل (13 حقل) */}
+          <button
+            onClick={() => exportComprehensiveCommitteesXlsx(filteredCommittees)}
+            className="px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-2xl font-black text-xs flex items-center gap-1.5 transition-all shadow-md shadow-emerald-600/20"
+            title="تصدير جدول اللجان الشامل بكافة الحقول الـ 13 لعام 2026"
+          >
+            <Download className="w-4 h-4" />
+            إكسل شامل (13 حقل)
+          </button>
+
+          {/* زر استيراد إكسل */}
+          {canEditComms && (
+            <button
+              onClick={() => committeesFileRef.current?.click()}
+              className="px-3 py-2.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30 rounded-2xl font-bold text-xs flex items-center gap-1.5 transition-all"
+              title="استيراد وتحديث جدول اللجان من ملف إكسل 2026"
+            >
+              <Upload className="w-4 h-4" />
+              استيراد إكسل
+            </button>
+          )}
+
+          {/* زر مزامنة سجلات 2026 في السحابة */}
+          {isDivisionHead && (
+            <button
+              onClick={handleSyncSeedToFirestore}
+              disabled={isSyncingSeed}
+              className="px-3 py-2.5 bg-cyan-600/10 hover:bg-cyan-600/20 text-cyan-600 dark:text-cyan-400 border border-cyan-500/30 rounded-2xl font-bold text-xs flex items-center gap-1.5 transition-all"
+              title="تثبيت ومزامنة الـ 206 لجنة المعتمدة لعام 2026 في قاعدة البيانات السحابية"
+            >
+              <RefreshCw className={`w-4 h-4 ${isSyncingSeed ? 'animate-spin' : ''}`} />
+              مزامنة 2026 بالسحابة
+            </button>
+          )}
+
+          {/* زر تصفير اللجان */}
+          {isDivisionHead && (
+            <button
+              onClick={handleClearAllCommittees}
+              className="px-3 py-2.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/30 rounded-2xl font-bold text-xs flex items-center gap-1.5 transition-all"
+              title="مسح وتصفير كافة اللجان (صلاحية مسؤول الشعبة)"
+            >
+              <Trash2 className="w-4 h-4" />
+              تصفير اللجان
+            </button>
+          )}
+
+          {/* زر لجنة جديدة */}
+          {canEditComms && (
+            <button
+              onClick={() => {
+                setEditingItem(null);
+                setShowCommitteeForm(true);
+              }}
+              className="px-4 py-2.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-2xl font-black text-xs flex items-center gap-1.5 shadow-md shadow-cyan-600/20 transition-all"
+            >
+              <Plus className="w-4 h-4" />
+              لجنة جديدة
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* لوحة متابعة اللجان التحقيقية والقضايا الإدارية الذكية (KPI Cards) */}
+      <div className="bg-white/80 dark:bg-[#0a0f1c]/80 backdrop-blur-xl rounded-[2.5rem] p-6 shadow-xl border border-slate-200/70 dark:border-slate-800/70">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center pb-4 mb-6 border-b border-slate-200/60 dark:border-slate-800/60 gap-2">
+          <div>
+            <h3 className="text-xl sm:text-2xl font-black text-slate-800 dark:text-white flex items-center gap-2">
+              لوحة متابعة اللجان التحقيقية والقضايا الإدارية الذكية
+              {useFallbackSeed && (
+                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-500 border border-cyan-500/30">
+                  سجلات 2026 المعتمدة
+                </span>
+              )}
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mt-0.5">
+              تحليل فوري لموقف اللجان وأوامر التشكيل ونسب الإنجاز وتوزيع الهيئات
+            </p>
+          </div>
+          <div className="text-left">
+            <span className="text-xs font-black text-cyan-600 dark:text-cyan-400 bg-cyan-50 dark:bg-cyan-950/50 px-3 py-1.5 rounded-xl border border-cyan-500/20">
+              المعروض: {filteredCommittees.length} من أصل {stats.total} لجنة
+            </span>
+          </div>
+        </div>
+
+        {/* كروت المؤشرات التفاعلية */}
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-8">
+          {/* إجمالي اللجان */}
+          <div
+            onClick={() => {
+              setStatusFilter('all');
+              setOnlyIntegrity(false);
+              setOnlyDelayed(false);
+            }}
+            className={`cursor-pointer rounded-3xl p-4 bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-lg shadow-blue-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
+              statusFilter === 'all' && !onlyIntegrity && !onlyDelayed ? 'ring-4 ring-blue-400/50' : ''
+            }`}
+          >
+            <div className="relative z-10">
+              <span className="text-[11px] font-black text-blue-200 block mb-1">إجمالي اللجان</span>
+              <div className="text-3xl font-black">{stats.total}</div>
+              <p className="text-[10px] text-blue-100 font-bold mt-1">كافة الأوامر المسجلة</p>
             </div>
-        )}
+            <Users className="absolute -left-2 -bottom-2 w-16 h-16 text-white/10" />
+          </div>
 
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4 print:hidden bg-white/60 dark:bg-[#0a0f1c]/60 p-3 sm:p-4 rounded-2xl sm:rounded-3xl border border-slate-200/50 dark:border-slate-700/50 shadow-md">
-           <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><Users className="w-5 h-5 text-cyan-400"/> إدارة اللجان والتقارير</h3>
-           <div className="flex flex-wrap gap-2">
-              <div className="relative flex items-center">
-                  <span className="absolute right-3 text-xs text-slate-400 font-bold pointer-events-none">تحديد فترة:</span>
-                  <input type="month" value={commMonthFilter} onChange={(e)=>setCommMonthFilter(e.target.value)} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl pl-3 pr-20 py-2 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500 w-44" />
-                  {commMonthFilter && <button onClick={()=>setCommMonthFilter('')} className="absolute left-2 text-rose-400 hover:text-rose-300"><X className="w-4 h-4"/></button>}
-              </div>
-              <select value={filterStatus} onChange={(e)=>setFilterStatus(e.target.value)} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-3 py-2 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500 w-40">
-                  <option value="all">كل الحالات</option>
-                  <option value="in-progress">قيد التحقيق</option>
-                  <option value="under-approval">قيد المصادقة</option>
-                  <option value="completed">منجزة</option>
-                  <option value="pending">قيد التحقيق / متأخرة</option>
-              </select>
-              <input type="text" placeholder="بحث بالاسم، الجهة، القرار..." value={searchQuery} onChange={(e)=>setSearchQuery(e.target.value)} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-3 py-2 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500 w-48 sm:w-auto" />
-              <input
-                ref={committeesFileRef}
-                type="file"
-                accept=".xlsx,.xls,.csv"
-                className="hidden"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) handleImportExcel(f);
-                  e.target.value = '';
-                }}
-              />
-              <button
-                type="button"
-                onClick={handleDownloadBlankTemplate}
-                className="px-3.5 py-2 bg-blue-600/20 text-blue-600 dark:text-blue-400 border border-blue-500/30 hover:bg-blue-600/30 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
-                title="تنزيل نموذج إكسل فارغ لإدخال اللجان"
-              >
-                <FileDown className="w-4 h-4"/> تنزيل نموذج إكسل فارغ
+          {/* اللجان المستمرة */}
+          <div
+            onClick={() => {
+              setStatusFilter('مستمر');
+              setOnlyIntegrity(false);
+              setOnlyDelayed(false);
+            }}
+            className={`cursor-pointer rounded-3xl p-4 bg-gradient-to-br from-amber-500 to-amber-600 text-white shadow-lg shadow-amber-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
+              statusFilter === 'مستمر' ? 'ring-4 ring-amber-300' : ''
+            }`}
+          >
+            <div className="relative z-10">
+              <span className="text-[11px] font-black text-amber-100 block mb-1">لجان مستمرة</span>
+              <div className="text-3xl font-black">{stats.inProgress}</div>
+              <p className="text-[10px] text-amber-100 font-bold mt-1">قيد إجراءات التحقيق</p>
+            </div>
+            <Clock className="absolute -left-2 -bottom-2 w-16 h-16 text-white/10" />
+          </div>
+
+          {/* اللجان المنجزة */}
+          <div
+            onClick={() => {
+              setStatusFilter('منجز');
+              setOnlyIntegrity(false);
+              setOnlyDelayed(false);
+            }}
+            className={`cursor-pointer rounded-3xl p-4 bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
+              statusFilter === 'منجز' ? 'ring-4 ring-emerald-300' : ''
+            }`}
+          >
+            <div className="relative z-10">
+              <span className="text-[11px] font-black text-emerald-100 block mb-1">لجان منجزة</span>
+              <div className="text-3xl font-black">{stats.completed}</div>
+              <p className="text-[10px] text-emerald-100 font-bold mt-1">مكتملة ومرفوعة</p>
+            </div>
+            <CheckCircle className="absolute -left-2 -bottom-2 w-16 h-16 text-white/10" />
+          </div>
+
+          {/* اللجان المتأخرة */}
+          <div
+            onClick={() => {
+              setOnlyDelayed(!onlyDelayed);
+              setStatusFilter('all');
+              setOnlyIntegrity(false);
+            }}
+            className={`cursor-pointer rounded-3xl p-4 bg-gradient-to-br from-rose-600 to-rose-700 text-white shadow-lg shadow-rose-600/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
+              onlyDelayed ? 'ring-4 ring-rose-300' : ''
+            }`}
+          >
+            <div className="relative z-10">
+              <span className="text-[11px] font-black text-rose-200 block mb-1 flex items-center gap-1">
+                لجان متأخرة
+                <span className="w-2 h-2 rounded-full bg-white animate-ping" />
+              </span>
+              <div className="text-3xl font-black">{stats.delayed}</div>
+              <p className="text-[10px] text-rose-100 font-bold mt-1">تجاوزت المدة (60 يوم)</p>
+            </div>
+            <AlertTriangle className="absolute -left-2 -bottom-2 w-16 h-16 text-white/10" />
+          </div>
+
+          {/* قضايا النزاهة */}
+          <div
+            onClick={() => {
+              setOnlyIntegrity(!onlyIntegrity);
+              setStatusFilter('all');
+              setOnlyDelayed(false);
+            }}
+            className={`cursor-pointer rounded-3xl p-4 bg-gradient-to-br from-purple-600 to-violet-700 text-white shadow-lg shadow-purple-600/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
+              onlyIntegrity ? 'ring-4 ring-purple-300' : ''
+            }`}
+          >
+            <div className="relative z-10">
+              <span className="text-[11px] font-black text-purple-200 block mb-1">قضايا النزاهة</span>
+              <div className="text-3xl font-black">{stats.integrity}</div>
+              <p className="text-[10px] text-purple-100 font-bold mt-1">هيئة النزاهة والجزائية</p>
+            </div>
+            <ShieldAlert className="absolute -left-2 -bottom-2 w-16 h-16 text-white/10" />
+          </div>
+
+          {/* لجان ملغاة */}
+          <div
+            onClick={() => {
+              setStatusFilter('ملغاة');
+              setOnlyIntegrity(false);
+              setOnlyDelayed(false);
+            }}
+            className={`cursor-pointer rounded-3xl p-4 bg-gradient-to-br from-slate-600 to-slate-700 text-white shadow-lg shadow-slate-600/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
+              statusFilter === 'ملغاة' ? 'ring-4 ring-slate-300' : ''
+            }`}
+          >
+            <div className="relative z-10">
+              <span className="text-[11px] font-black text-slate-200 block mb-1">لجان ملغاة</span>
+              <div className="text-3xl font-black">{stats.cancelled}</div>
+              <p className="text-[10px] text-slate-200 font-bold mt-1">أوامر ملغاة رسمياً</p>
+            </div>
+            <XCircle className="absolute -left-2 -bottom-2 w-16 h-16 text-white/10" />
+          </div>
+        </div>
+
+        {/* المخططات البيانية التفاعلية */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 pt-4 border-t border-slate-200/60 dark:border-slate-800/60">
+          {/* المخطط الدائري: توزيع الحالات */}
+          <div className="lg:col-span-5 bg-slate-50/70 dark:bg-slate-900/50 p-5 rounded-3xl border border-slate-200/60 dark:border-slate-800/60">
+            <h4 className="font-black text-slate-800 dark:text-white text-sm mb-3 flex items-center justify-between">
+              <span>التوزيع الإحصائي لموقف اللجان</span>
+              <span className="text-[11px] text-slate-400 font-bold">حسب الحالة الفعلية</span>
+            </h4>
+            <ResponsiveContainer width="100%" height={260}>
+              <PieChart margin={{ top: 10, right: 30, bottom: 10, left: 30 }}>
+                <Pie
+                  data={statusPieData}
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={55}
+                  outerRadius={80}
+                  paddingAngle={5}
+                  dataKey="value"
+                  stroke="none"
+                  label={renderScreenPieLabel}
+                >
+                  {statusPieData.map((entry, index) => (
+                    <Cell key={`pie-${index}`} fill={entry.color} />
+                  ))}
+                </Pie>
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: '#0f172a',
+                    borderRadius: '12px',
+                    border: '1px solid #334155',
+                    color: '#fff',
+                    fontWeight: 'bold',
+                  }}
+                  itemStyle={{ color: '#38bdf8' }}
+                />
+                <Legend verticalAlign="bottom" height={36} wrapperStyle={{ fontWeight: 'bold', fontSize: '11px' }} />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+
+          {/* المخطط الشريطي: اللجان حسب الهيئات والأفرع */}
+          <div className="lg:col-span-7 bg-slate-50/70 dark:bg-slate-900/50 p-5 rounded-3xl border border-slate-200/60 dark:border-slate-800/60">
+            <h4 className="font-black text-slate-800 dark:text-white text-sm mb-3 flex items-center justify-between">
+              <span>توزيع اللجان حسب الهيئات والأفرع الأكثر نشاطاً</span>
+              <span className="text-[11px] text-cyan-500 font-bold">أعلى 8 جهات مسجلة</span>
+            </h4>
+            <ResponsiveContainer width="100%" height={260}>
+              <BarChart data={topEntitiesBarData} margin={{ top: 15, right: 10, left: -20, bottom: 25 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#cbd5e1" opacity={0.3} />
+                <XAxis dataKey="name" tick={{ fontSize: 10, fontWeight: 'bold' }} angle={-20} textAnchor="end" interval={0} />
+                <YAxis tick={{ fontSize: 10, fontWeight: 'bold' }} allowDecimals={false} />
+                <Tooltip
+                  cursor={{ fill: 'rgba(56, 189, 248, 0.08)' }}
+                  contentStyle={{
+                    backgroundColor: '#0f172a',
+                    borderRadius: '12px',
+                    border: '1px solid #334155',
+                    color: '#fff',
+                    fontWeight: 'bold',
+                  }}
+                />
+                <Legend verticalAlign="top" height={30} wrapperStyle={{ fontSize: '11px', fontWeight: 'bold' }} />
+                <Bar dataKey="قيد الإجراء" fill="#f59e0b" radius={[4, 4, 0, 0]} barSize={16} />
+                <Bar dataKey="منجز" fill="#10b981" radius={[4, 4, 0, 0]} barSize={16} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      </div>
+
+      {/* شريط البحث والفلترة الذكية */}
+      <div className="bg-white/70 dark:bg-[#0a0f1c]/70 backdrop-blur-md p-4 rounded-3xl border border-slate-200/60 dark:border-slate-800/60 shadow-md space-y-3">
+        <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3">
+          {/* حقل البحث */}
+          <div className="relative flex-1">
+            <Search className="w-5 h-5 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              placeholder="بحث برقم وتاريخ الأمر، أسماء الرئيس والأعضاء، موضوع اللجنة، الهيأة أو الفرع، أسباب التأخير..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl pr-11 pl-4 py-2.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white placeholder-slate-400 focus:outline-none focus:border-cyan-500"
+            />
+            {searchQuery && (
+              <button onClick={() => setSearchQuery('')} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-rose-500">
+                <X className="w-4 h-4" />
               </button>
-              {canEditComms && (
-                <button
-                  type="button"
-                  onClick={() => committeesFileRef.current?.click()}
-                  className="px-3.5 py-2 bg-emerald-600/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 hover:bg-emerald-600/30 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
-                  title="استيراد لجان من ملف إكسل مملوء بالمعلومات (اعتماد أحدث شيت واستبدال القديم لمنع التكرار)"
-                >
-                  <Upload className="w-4 h-4"/> استيراد إكسل (اعتماد أحدث شيت)
-                </button>
+            )}
+          </div>
+
+          {/* فلتر الحالة */}
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl px-3 py-2.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500"
+          >
+            <option value="all">كافة الحالات</option>
+            <option value="مستمر">مستمر (قيد الإجراء)</option>
+            <option value="منجز">منجز (مكتمل)</option>
+            <option value="متأخر">متأخر (تجاوز المدة)</option>
+            <option value="ملغاة">ملغاة</option>
+          </select>
+
+          {/* فلتر الهيأة أو الفرع */}
+          <select
+            value={entityFilter}
+            onChange={(e) => setEntityFilter(e.target.value)}
+            className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl px-3 py-2.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500 max-w-[220px]"
+          >
+            <option value="all">كافة الهيئات والأفرع ({uniqueEntities.length})</option>
+            {uniqueEntities.map((ent, idx) => (
+              <option key={idx} value={ent}>
+                {ent}
+              </option>
+            ))}
+          </select>
+
+          {/* فلتر نوع اللجنة */}
+          <select
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value)}
+            className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl px-3 py-2.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500"
+          >
+            <option value="all">كافة الأنواع</option>
+            {uniqueTypes.map((t, idx) => (
+              <option key={idx} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* أزرار التصفية السريعة */}
+        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200/50 dark:border-slate-800/50">
+          <span className="text-[11px] font-bold text-slate-400">تصفية سريعة:</span>
+
+          <button
+            onClick={() => setOnlyIntegrity(!onlyIntegrity)}
+            className={`px-3 py-1 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+              onlyIntegrity
+                ? 'bg-purple-600 text-white shadow-md shadow-purple-600/30'
+                : 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 hover:bg-purple-500/20'
+            }`}
+          >
+            <ShieldAlert className="w-3.5 h-3.5" />
+            قضايا هيأة النزاهة فقط ({stats.integrity})
+          </button>
+
+          <button
+            onClick={() => setOnlyDelayed(!onlyDelayed)}
+            className={`px-3 py-1 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+              onlyDelayed
+                ? 'bg-rose-600 text-white shadow-md shadow-rose-600/30'
+                : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 hover:bg-rose-500/20'
+            }`}
+          >
+            <AlertTriangle className="w-3.5 h-3.5" />
+            اللجان المتأخرة فقط ({stats.delayed})
+          </button>
+
+          {(searchQuery || statusFilter !== 'all' || entityFilter !== 'all' || typeFilter !== 'all' || onlyIntegrity || onlyDelayed) && (
+            <button
+              onClick={() => {
+                setSearchQuery('');
+                setStatusFilter('all');
+                setEntityFilter('all');
+                setTypeFilter('all');
+                setOnlyIntegrity(false);
+                setOnlyDelayed(false);
+              }}
+              className="px-3 py-1 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-rose-500 transition-colors flex items-center gap-1"
+            >
+              <X className="w-3.5 h-3.5" />
+              إعادة ضبط الفلاتر
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* جدول اللجان الرئيسي المعتمد لعام 2026 */}
+      <div className="bg-white/80 dark:bg-[#0a0f1c]/80 backdrop-blur-xl rounded-[2.5rem] border border-slate-200/70 dark:border-slate-800/70 shadow-2xl overflow-hidden">
+        <div className="overflow-x-auto custom-scrollbar">
+          <table className="w-full text-right text-xs sm:text-sm min-w-[1500px]">
+            <thead>
+              <tr className="bg-slate-100/80 dark:bg-slate-900/80 text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
+                <th className="p-3.5 text-center font-black w-14">ت</th>
+                <th className="p-3.5 font-black w-44">رقم وتاريخ أمر التشكيل</th>
+                <th className="p-3.5 font-black w-72">أسماء رئيس اللجنة والأعضاء</th>
+                <th className="p-3.5 font-black w-28 text-center">النوع</th>
+                <th className="p-3.5 font-black min-w-[280px]">موضوع اللجنة والمهام المكلفة بها</th>
+                <th className="p-3.5 font-black w-44">الهيأة / الفرع</th>
+                <th className="p-3.5 font-black w-32 text-center">حالة الإنجاز</th>
+                <th className="p-3.5 font-black w-36 text-center">تاريخ تقرير الإنجاز</th>
+                <th className="p-3.5 font-black w-60">أسباب التأخير / المتابعة</th>
+                <th className="p-3.5 font-black w-28 text-center">إجراءات</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200/50 dark:divide-slate-800/50 font-bold">
+              {currentRows.length === 0 ? (
+                <tr>
+                  <td colSpan={10} className="p-12 text-center text-slate-400">
+                    <AlertCircle className="w-8 h-8 mx-auto mb-2 text-slate-300 opacity-60" />
+                    لا توجد لجان مطابقة لمعايير البحث والفلترة المحددة.
+                  </td>
+                </tr>
+              ) : (
+                currentRows.map((c, i) => {
+                  const absoluteIndex = indexOfFirstRow + i + 1;
+                  const normStatus = normalizeStatus(c.status || c.statusRaw);
+                  const isDelayed = normStatus === 'متأخر';
+                  const isDone = normStatus === 'منجز';
+                  const isCancelled = normStatus === 'ملغاة';
+                  const isIntegrity = isIntegrityCase(c);
+
+                  return (
+                    <tr
+                      key={c.id || i}
+                      className={`hover:bg-cyan-50/40 dark:hover:bg-cyan-950/20 transition-colors ${
+                        isDelayed ? 'bg-rose-50/30 dark:bg-rose-950/10' : ''
+                      }`}
+                    >
+                      {/* ت */}
+                      <td className="p-3 text-center text-slate-500 font-black">{c.seq || absoluteIndex}</td>
+
+                      {/* رقم وتاريخ أمر التشكيل */}
+                      <td className="p-3 text-slate-800 dark:text-slate-100 font-bold whitespace-pre-wrap leading-relaxed">
+                        <div className="font-black text-cyan-600 dark:text-cyan-400">
+                          {c.adminOrderNumberAndDate || (c.adminOrderNumber ? `${c.adminOrderNumber} في ${c.adminOrderDate}` : '-')}
+                        </div>
+                      </td>
+
+                      {/* أسماء رئيس اللجنة والأعضاء */}
+                      <td className="p-3 whitespace-pre-wrap leading-relaxed text-slate-700 dark:text-slate-200">
+                        {c.headAndMembers || (c.headName ? `${c.headName} / ${c.workplace || ''}` : '-')}
+                      </td>
+
+                      {/* نوع اللجنة */}
+                      <td className="p-3 text-center">
+                        <span className="inline-block px-2.5 py-1 rounded-xl text-[11px] font-black bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                          {c.type || 'تحقيقية'}
+                        </span>
+                      </td>
+
+                      {/* موضوع اللجنة */}
+                      <td className="p-3 whitespace-pre-wrap leading-relaxed text-slate-800 dark:text-slate-100">
+                        <div>{c.subject || c.name || c.issues || '-'}</div>
+                        {isIntegrity && (
+                          <div className="mt-1">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-300 dark:border-purple-800">
+                              <ShieldAlert className="w-3 h-3" />
+                              قضية نزاهة
+                            </span>
+                          </div>
+                        )}
+                      </td>
+
+                      {/* الهيأة / الفرع */}
+                      <td className="p-3 text-slate-700 dark:text-slate-300 font-bold">
+                        <div className="flex items-center gap-1.5">
+                          <Building className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+                          <span>{c.workplace || '-'}</span>
+                        </div>
+                      </td>
+
+                      {/* حالة الإنجاز */}
+                      <td className="p-3 text-center">
+                        <span
+                          className={`inline-block px-3 py-1 rounded-xl text-xs font-black shadow-sm ${
+                            isDone
+                              ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
+                              : isDelayed
+                              ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800 animate-pulse'
+                              : isCancelled
+                              ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-300 dark:border-slate-700'
+                              : 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
+                          }`}
+                        >
+                          {c.status || c.statusRaw || 'مستمر'}
+                        </span>
+                      </td>
+
+                      {/* تاريخ تقرير الإنجاز */}
+                      <td className="p-3 text-center text-slate-600 dark:text-slate-300 text-xs">
+                        {c.completionReportDate || '-'}
+                      </td>
+
+                      {/* أسباب التأخير / المتابعة */}
+                      <td className="p-3 whitespace-pre-wrap leading-relaxed text-xs text-slate-600 dark:text-slate-300">
+                        {c.delayReasons ? (
+                          <div className="text-rose-600 dark:text-rose-400 font-bold">{c.delayReasons}</div>
+                        ) : c.followupInquiries ? (
+                          <div className="text-slate-500 font-bold">استفسار: {c.followupInquiries}</div>
+                        ) : (
+                          <span className="text-slate-400">-</span>
+                        )}
+                      </td>
+
+                      {/* إجراءات */}
+                      <td className="p-3 text-center">
+                        <div className="flex items-center justify-center gap-1.5">
+                          <button
+                            onClick={() => setSelectedDetail(c)}
+                            className="p-1.5 bg-cyan-500/10 hover:bg-cyan-500 text-cyan-600 hover:text-white rounded-xl border border-cyan-500/20 transition-all"
+                            title="عرض كافة التفاصيل والـ 13 حقلاً للجنة"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </button>
+                          {canEditComms && (
+                            <button
+                              onClick={() => {
+                                setEditingItem(c);
+                                setShowCommitteeForm(true);
+                              }}
+                              className="p-1.5 bg-blue-500/10 hover:bg-blue-500 text-blue-600 hover:text-white rounded-xl border border-blue-500/20 transition-all"
+                              title="تعديل بيانات اللجنة"
+                            >
+                              <Edit className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
-              {isDivisionHead && (
-                <button
-                  type="button"
-                  onClick={handleClearAllCommittees}
-                  className="px-3 py-2 bg-rose-600/20 text-rose-600 dark:text-rose-400 border border-rose-500/30 hover:bg-rose-600/30 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
-                  title="مسح وتصفير كافة سجلات اللجان من قاعدة البيانات (صلاحية مسؤول الشعبة حصراً)"
-                >
-                  <Trash2 className="w-4 h-4"/> تصفير اللجان
-                </button>
-              )}
-              <button onClick={handleExportExcel} className="px-4 py-2.5 bg-amber-600 text-white rounded-xl font-black text-sm flex items-center gap-2 hover:bg-amber-500 shadow-lg"><Download className="w-4 h-4"/> إكسل</button>
-              <button onClick={handlePrint} className="px-4 py-2.5 bg-slate-700 text-slate-800 dark:text-white rounded-xl font-black text-sm flex items-center gap-2 hover:bg-slate-600 shadow-lg"><Printer className="w-4 h-4"/> طباعة</button>
-              {canEditComms && <button onClick={() => { setEditingItem(null); setCNameInput(''); setCHeadInput(''); setShowCommitteeForm(true); }} className="px-4 py-2.5 bg-cyan-600 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg hover:bg-cyan-500"><Plus className="w-4 h-4"/> لجنة جديدة</button>}
-           </div>
+            </tbody>
+          </table>
         </div>
 
-        {delayedCommittees.length > 0 && (
-            <div className="bg-gradient-to-r from-red-600/20 to-red-900/20 border border-red-500/50 p-4 rounded-2xl flex items-start gap-4 print:hidden mb-4 shadow-lg shadow-red-500/10">
-                <div className="bg-red-500/20 p-2 rounded-full animate-pulse"><AlertCircle className="w-6 h-6 text-red-500" /></div>
-                <div>
-                    <h4 className="text-red-500 font-black text-lg mb-1 flex items-center gap-2">تحذير! <span className="text-xs bg-red-500 text-white px-2 py-0.5 rounded-full">لجان تجاوزت المدة القانونية (متأخرة)</span></h4>
-                    <ul className="list-disc list-inside text-sm text-slate-300 font-bold mt-2 space-y-1">
-                        {delayedCommittees.map((c: any) => <li key={c.id}>اللجنة برئاسة <span className="text-red-400">{c.headName}</span> (أمر: {c.adminOrderNumber}) - انتهت المدة في: {formatDateSafe(c.endDate)}</li>)}
-                    </ul>
-                </div>
-            </div>
-        )}
-
-        {urgentCommittees.length > 0 && (
-            <div className="bg-gradient-to-r from-rose-600/20 to-rose-900/20 border border-rose-500/50 p-4 rounded-2xl flex items-start gap-4 print:hidden mb-6 shadow-lg shadow-rose-500/10">
-                <div className="bg-rose-500/20 p-2 rounded-full animate-pulse"><BellRing className="w-6 h-6 text-rose-500" /></div>
-                <div>
-                    <h4 className="text-rose-500 font-black text-lg mb-1 flex items-center gap-2">تنبيه إداري عاجل! <span className="text-xs bg-rose-500 text-white px-2 py-0.5 rounded-full">لجان تقترب من انتهاء المدة القانونية (3 أيام أو أقل)</span></h4>
-                    <ul className="list-disc list-inside text-sm text-slate-300 font-bold mt-2 space-y-1">
-                        {urgentCommittees.map((c: any) => <li key={c.id}>اللجنة برئاسة <span className="text-rose-400">{c.headName}</span> (أمر: {c.adminOrderNumber}) - تنتهي في: {formatDateSafe(c.endDate)}</li>)}
-                    </ul>
-                </div>
-            </div>
-        )}
-
-        <div className="bg-white rounded-[2.5rem] p-6 shadow-xl border border-slate-200 mb-6 interactive-dashboard print:hidden">
-            <div className="text-center mb-8 border-b border-slate-100 pb-4">
-                <h2 className="text-2xl font-black text-slate-800">لوحة متابعة اللجان التحقيقية والقضايا الإدارية</h2>
-                <p className="text-cyan-600 font-bold mt-1 text-sm">{currentPeriodText}</p>
-            </div>
-
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-6 mb-8">
-                <div onClick={() => toggleFilter('completed')} className={`cursor-pointer bg-gradient-to-l from-emerald-500 to-emerald-400 rounded-[2rem] p-5 text-slate-800 dark:text-white shadow-lg shadow-emerald-500/30 relative overflow-hidden flex items-center h-32 hover:scale-[1.02] transition-all ${filterStatus === 'completed' ? 'ring-4 ring-emerald-300 ring-offset-2 ring-offset-slate-50' : ''}`}>
-                    <div className="flex-1 relative z-10"><h3 className="font-black text-xl mb-1 drop-shadow-md">قضايا منجزة</h3><p className="text-[10px] font-bold opacity-90 leading-tight max-w-[85%]">تم إغلاق ملفات التحقيق واستكمال كافة الإجراءات.</p></div>
-                    <div className="w-14 h-14 bg-white/20 rounded-full flex items-center justify-center flex-shrink-0 relative z-10"><CheckCircle2 className="w-8 h-8 text-slate-800 dark:text-white" /></div>
-                    <div className="absolute -left-2 -bottom-6 text-8xl font-black text-slate-800 dark:text-white/20 z-0">{stats.completed}</div>
-                </div>
-                
-                <div onClick={() => toggleFilter('under-approval')} className={`cursor-pointer bg-gradient-to-l from-amber-500 to-amber-400 rounded-[2rem] p-5 text-slate-800 dark:text-white shadow-lg shadow-amber-500/30 relative overflow-hidden flex items-center h-32 hover:scale-[1.02] transition-all ${filterStatus === 'under-approval' ? 'ring-4 ring-amber-300 ring-offset-2 ring-offset-slate-50' : ''}`}>
-                    <div className="flex-1 relative z-10"><h3 className="font-black text-xl mb-1 drop-shadow-md">قضايا قيد المصادقة</h3><p className="text-[10px] font-bold opacity-90 leading-tight max-w-[85%]">مرحلة تلي رفع التوصيات النهائية إلى الجهات العليا.</p></div>
-                    <div className="w-14 h-14 bg-white/20 rounded-full flex items-center justify-center flex-shrink-0 relative z-10"><FileText className="w-8 h-8 text-slate-800 dark:text-white" /></div>
-                    <div className="absolute -left-2 -bottom-6 text-8xl font-black text-slate-800 dark:text-white/20 z-0">{stats.underApproval}</div>
-                </div>
-
-                <div onClick={() => toggleFilter('pending')} className={`cursor-pointer bg-gradient-to-l from-rose-500 to-rose-400 rounded-[2rem] p-5 text-slate-800 dark:text-white shadow-lg shadow-rose-500/30 relative overflow-hidden flex items-center h-32 hover:scale-[1.02] transition-all ${filterStatus === 'pending' ? 'ring-4 ring-rose-300 ring-offset-2 ring-offset-slate-50' : ''}`}>
-                    <div className="flex-1 relative z-10"><h3 className="font-black text-xl mb-1 drop-shadow-md">قضايا قيد التحقيق/متأخرة</h3><p className="text-[10px] font-bold opacity-90 leading-tight max-w-[85%]">تشمل اللجان التي لا تزال في طور جمع الأدلة.</p></div>
-                    <div className="w-14 h-14 bg-white/20 rounded-full flex items-center justify-center flex-shrink-0 relative z-10"><Search className="w-8 h-8 text-slate-800 dark:text-white" /></div>
-                    <div className="absolute -left-2 -bottom-6 text-8xl font-black text-slate-800 dark:text-white/20 z-0">{stats.inProgress + stats.delayed}</div>
-                </div>
-            </div>
-
-            <div className="bg-slate-50 p-4 rounded-[2rem] border border-slate-200 flex flex-col lg:flex-row items-center gap-6 mb-8 shadow-sm">
-                <div className="lg:w-1/4 text-center border-b lg:border-b-0 lg:border-l border-slate-300 pb-4 lg:pb-0">
-                    <h4 className="font-black text-slate-800 text-xl leading-tight">تصنيف القضايا<br/>والمواضيع</h4>
-                </div>
-                <div className="lg:w-3/4 grid grid-cols-2 sm:grid-cols-3 gap-6">
-                    <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 sm:w-12 sm:h-12 bg-cyan-100 text-cyan-600 rounded-full flex items-center justify-center flex-shrink-0"><FileText className="w-6 h-6"/></div>
-                        <div><h5 className="font-black text-sm text-slate-800">الشكاوى والتظلمات</h5><p className="text-[10px] font-bold text-slate-500 leading-tight mt-1">تتخصص بدراسة تظلمات الموظفين والقرارات الإدارية.</p></div>
-                    </div>
-                    <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 sm:w-12 sm:h-12 bg-purple-100 text-purple-600 rounded-full flex items-center justify-center flex-shrink-0"><Layers className="w-6 h-6"/></div>
-                        <div><h5 className="font-black text-sm text-slate-800">العقود والاتفاقيات</h5><p className="text-[10px] font-bold text-slate-500 leading-tight mt-1">مراجعة وتجديد العقود وإنشاء الأبنية والمنشآت.</p></div>
-                    </div>
-                    <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 sm:w-12 sm:h-12 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center flex-shrink-0"><Zap className="w-6 h-6"/></div>
-                        <div><h5 className="font-black text-sm text-slate-800">المنتجات والطاقة</h5><p className="text-[10px] font-bold text-slate-500 leading-tight mt-1">قضايا المنتجات النفطية في المستودعات والمحطات.</p></div>
-                    </div>
-                </div>
-            </div>
-
-            <div className="grid grid-cols-2 lg:grid-cols-2 gap-6 pt-6 border-t border-slate-200">
-                 <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200">
-                    <h4 className="font-black text-slate-700 mb-2 text-center text-sm">التوزيع الإحصائي للحالة</h4>
-                    {/* تعديل الهوامش لمنع اختفاء الكلمات في المخطط */}
-                    <ResponsiveContainer width="100%" height={260}>
-                       <PieChart margin={{ top: 20, right: 50, bottom: 20, left: 50 }}>
-                          <Pie data={committeesChartData} cx="50%" cy="50%" innerRadius={45} outerRadius={70} paddingAngle={5} dataKey="value" stroke="none" label={renderScreenLabel}>
-                             {committeesChartData.map((entry: any, index: number) => <Cell key={`pie-${index}`} fill={entry.color} />)}
-                          </Pie>
-                          <Tooltip contentStyle={{ backgroundColor: '#ffffff', borderRadius: '12px', border: '1px solid #cbd5e1' }} itemStyle={{ color: '#0f172a', fontWeight: 'bold' }} />
-                          <Legend verticalAlign="bottom" height={30} wrapperStyle={{ fontWeight: 'bold', fontSize: '11px', color: '#334155' }} />
-                       </PieChart>
-                    </ResponsiveContainer>
-                 </div>
-                 <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200">
-                    <h4 className="font-black text-slate-700 mb-4 text-center text-sm">اللجان المفتوحة حسب الجهة</h4>
-                    <ResponsiveContainer width="100%" height={200}>
-                       <BarChart data={workplaceChartData} margin={{ top: 10, right: 10, left: -20, bottom: 20 }}>
-                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#cbd5e1" />
-                          <XAxis dataKey="name" tick={{ fontSize: 10, fontWeight: 'bold', fill: 'black' }} angle={-25} textAnchor="end" interval={0} />
-                          <YAxis tick={{ fontSize: 10, fontWeight: 'bold', fill: 'black' }} allowDecimals={false} />
-                          <Tooltip cursor={{ fill: '#f1f5f9' }} contentStyle={{ borderRadius: '8px', border: '1px solid #cbd5e1', fontWeight: 'bold' }} />
-                          <Bar dataKey="لجان مفتوحة" fill="#0ea5e9" radius={[4, 4, 0, 0]} barSize={25} />
-                       </BarChart>
-                    </ResponsiveContainer>
-                 </div>
-            </div>
-        </div>
-
-        {/* إزالة كود pageBreakBefore="always" لبدء الطباعة من الصفحة الأولى مباشرة */}
-        <div className="text-center hidden print:block mb-4 mt-4">
-            <h2 className="text-xl font-black mb-1">قسم التنسيق والمتابعة المركزي - شعبة المتابعة اللوجستية</h2>
-            <h3 className="text-lg font-bold">الموقف التفصيلي للجان (التحقيقية والدائمية) {commMonthFilter ? `- ${commMonthFilter}` : ''}</h3>
-        </div>
-
-        <div className="print-wrapper overflow-x-auto custom-scrollbar bg-white/80 dark:bg-[#0a0f1c]/80 rounded-[2rem] border border-slate-300/60 dark:border-slate-600/60 print:border-none shadow-2xl print:shadow-none print:bg-white print:overflow-visible">
-           <table className="w-full text-center text-sm print-com-table min-w-[1600px] print:min-w-0">
-              <thead><tr className="bg-white dark:bg-slate-900 text-slate-800 dark:text-white print:bg-gray-200 print:text-black">
-                 <th className="p-3 border border-slate-200 dark:border-slate-700 col-1">ت</th>
-                 <th className="p-3 border border-slate-200 dark:border-slate-700 col-2">رقم الامر الاداري<br/>بتشكيل اللجنة وتاريخه</th>
-                 <th className="p-3 border border-slate-200 dark:border-slate-700 col-3">رئيس اللجنة ومقر عمله</th>
-                 <th className="p-3 border border-slate-200 dark:border-slate-700 col-4">دائمية/تحقيقية</th>
-                 <th className="p-3 border border-slate-200 dark:border-slate-700 col-5">القضايا</th>
-                 <th className="p-3 border border-slate-200 dark:border-slate-700 col-6">رقم وتاريخ الامر<br/>الاداري للقضايا</th>
-                 <th className="p-3 border border-slate-200 dark:border-slate-700 col-7">اخر الاجراءات</th>
-                 <th className="p-3 border border-slate-200 dark:border-slate-700 col-8">منجز/ قيد التحقيق</th>
-                 <th className="p-3 border border-slate-200 dark:border-slate-700 col-9">الملاحظات</th>
-                 <th className="p-3 border border-slate-200 dark:border-slate-700 print:hidden">إدارة</th>
-              </tr></thead>
-              
-              <tbody className="font-bold text-slate-300 divide-y divide-slate-700/50 print:hidden">
-                 {currentRows.length === 0 ? <tr><td colSpan={10} className="p-10 text-center text-slate-500">لا توجد لجان مطابقة للفترة المحددة.</td></tr> : currentRows.map((c: any, i: number) => {
-                     const effStatus = getEffectiveStatus(c);
-                     const rowColor = effStatus === 'delayed' ? 'bg-red-950/40' : 'hover:bg-slate-900/50';
-                     const needsAlert = needsActionAlert(c);
-                     const absoluteIndex = indexOfFirstRow + i + 1;
-                     
-                     return (
-                        <tr key={c.id} className={`${rowColor} transition-colors group cursor-default`} title={`الملاحظات: ${c.description || 'لا توجد'}`}>
-                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50">{absoluteIndex}</td>
-                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50">{c.adminOrderNumber}<br/><span className="text-xs text-slate-500">في {formatDateSafe(c.adminOrderDate)}</span></td>
-                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 text-cyan-300">{c.headName}<br/><span className="text-xs text-slate-400">/ {c.workplace}</span></td>
-                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 text-[11px] leading-relaxed whitespace-pre-wrap">
-                               {c.type === 'دائمية' ? c.name : c.type}
-                               {effStatus === 'delayed' && <div className="mt-1"><span className="bg-rose-600 text-white px-2 py-0.5 rounded-full text-[9px] font-black animate-pulse shadow-[0_0_8px_rgba(225,29,72,0.6)]">تجاوزت المدة القانونية!</span></div>}
-                           </td>
-                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 text-right whitespace-pre-wrap text-[11px] leading-[1.8]">{c.latestAction?.issues || '-'}</td>
-                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 text-[11px] whitespace-pre-wrap">{c.latestAction?.issueAdminOrder || '-'}</td>
-                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 text-right whitespace-pre-wrap text-[11px] leading-[1.8] text-emerald-300">
-                               {c.latestAction?.latestActions || '-'}
-                               {needsAlert && <div className="mt-2 inline-block px-2 py-0.5 bg-rose-500/20 text-rose-400 border border-rose-500/30 rounded text-[9px] font-black animate-pulse">مضت 5 أيام دون إجراء!</div>}
-                           </td>
-                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50">
-                               <span className={`text-[11px] font-black ${effStatus === 'completed' ? 'text-emerald-400' : effStatus === 'delayed' ? 'text-rose-400' : effStatus === 'under-approval' ? 'text-blue-400' : 'text-amber-400'}`}>
-                                 {effStatus === 'completed' ? 'منجز' : effStatus === 'delayed' ? 'متأخر' : effStatus === 'under-approval' ? 'قيد المصادقة' : 'قيد التحقيق'}
-                               </span>
-                           </td>
-                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 text-[10px] whitespace-pre-wrap text-slate-400">
-                               {c.description ? (c.description.length > 30 ? c.description.substring(0,30) + '...' : c.description) : '-'}
-                           </td>
-                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 print:hidden">
-                               <div className="flex flex-col gap-2">
-                                  <button onClick={() => setSelectedCommittee(c)} className="p-1.5 bg-indigo-500/20 text-indigo-400 rounded hover:bg-indigo-600 hover:text-white text-xs relative border border-indigo-500/30 transition-all flex justify-center items-center gap-1">
-                                      الجلسات <span className="bg-indigo-600 text-white rounded-full w-4 h-4 flex items-center justify-center text-[9px]">{actionsCount[c.id] || 0}</span>
-                                  </button>
-                                  {canEditComms && <button onClick={() => { setEditingItem(c); setCNameInput(c.name||''); setCHeadInput(c.headName||''); setShowCommitteeForm(true); }} className="p-1.5 bg-sky-500/20 text-sky-400 rounded hover:bg-sky-600 hover:text-slate-800 dark:text-white text-xs transition-all border border-sky-500/30">تعديل</button>}
-                               </div>
-                           </td>
-                        </tr>
-                     )
-                 })}
-              </tbody>
-
-              <tbody className="font-bold text-black divide-y divide-slate-700/50 hidden print:table-row-group">
-                 {filteredCommittees.map((c: any, i: number) => {
-                     const effStatus = getEffectiveStatus(c);
-                     const rowColor = effStatus === 'delayed' ? 'print:bg-red-50' : 'print:bg-white';
-                     return (
-                        <tr key={`print-${c.id}`} className={rowColor}>
-                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 print:border-black">{i+1}</td>
-                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 print:border-black">{c.adminOrderNumber}<br/><span className="text-xs print:text-black">في {formatDateSafe(c.adminOrderDate)}</span></td>
-                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 print:border-black print:text-black">{c.headName}<br/><span className="text-xs print:text-black">/ {c.workplace}</span></td>
-                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 print:border-black text-[11px] leading-relaxed whitespace-pre-wrap">
-                               {c.type === 'دائمية' ? c.name : c.type}
-                               {effStatus === 'delayed' && <div className="mt-1"><span className="text-rose-700 text-[9px] font-black">متأخرة!</span></div>}
-                           </td>
-                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 print:border-black text-right whitespace-pre-wrap text-[11px] leading-[1.8]">{c.latestAction?.issues || '-'}</td>
-                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 print:border-black text-[11px] whitespace-pre-wrap">{c.latestAction?.issueAdminOrder || '-'}</td>
-                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 print:border-black text-right whitespace-pre-wrap text-[11px] leading-[1.8] print:text-black">{c.latestAction?.latestActions || '-'}</td>
-                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 print:border-black">
-                               <span className={`text-[11px] font-black ${effStatus === 'completed' ? 'print:text-emerald-700' : effStatus === 'delayed' ? 'print:text-rose-700' : effStatus === 'under-approval' ? 'print:text-blue-700' : 'print:text-amber-700'}`}>{effStatus === 'completed' ? 'منجز' : effStatus === 'delayed' ? 'متأخر' : effStatus === 'under-approval' ? 'قيد المصادقة' : 'قيد التحقيق'}</span>
-                           </td>
-                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 print:border-black text-[10px] whitespace-pre-wrap">{c.description || '-'}</td>
-                           <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 print:hidden"></td>
-                        </tr>
-                     )
-                 })}
-              </tbody>
-           </table>
-        </div>
-
+        {/* شريط ترقيم الصفحات */}
         {filteredCommittees.length > 0 && (
-            <div className="flex flex-col sm:flex-row justify-between items-center mt-4 print:hidden bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50 gap-4">
-                <div className="flex items-center gap-3">
-                    <span className="text-sm font-bold text-slate-400">عرض:</span>
-                    <select value={rowsPerPage} onChange={(e) => setRowsPerPage(Number(e.target.value))} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-1.5 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500">
-                        <option value={10}>10</option><option value={30}>30</option><option value={50}>50</option><option value={100}>100</option>
-                    </select>
-                    <span className="text-sm font-bold text-slate-400">من أصل {filteredCommittees.length} سجل</span>
-                </div>
-                <div className="flex items-center gap-4">
-                    <button onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1} className="p-2 rounded-lg border border-slate-300 dark:border-slate-600 disabled:opacity-50 hover:bg-slate-700 text-slate-800 dark:text-white transition-colors"><ChevronRight className="w-5 h-5" /></button>
-                    <span className="text-sm font-bold text-slate-300">صفحة <span className="text-cyan-400">{currentPage}</span> من {totalPages}</span>
-                    <button onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages} className="p-2 rounded-lg border border-slate-300 dark:border-slate-600 disabled:opacity-50 hover:bg-slate-700 text-slate-800 dark:text-white transition-colors"><ChevronLeft className="w-5 h-5" /></button>
-                </div>
+          <div className="flex flex-col sm:flex-row justify-between items-center p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 gap-4">
+            <div className="flex items-center gap-3">
+              <span className="text-xs font-bold text-slate-500">عدد الأسطر بالصفحة:</span>
+              <select
+                value={rowsPerPage}
+                onChange={(e) => setRowsPerPage(Number(e.target.value))}
+                className="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-2.5 py-1 text-xs font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
+              >
+                <option value={10}>10</option>
+                <option value={25}>25</option>
+                <option value={50}>50</option>
+                <option value={100}>100</option>
+              </select>
+              <span className="text-xs font-bold text-slate-400">
+                عرض {indexOfFirstRow + 1} - {Math.min(indexOfLastRow, filteredCommittees.length)} من أصل {filteredCommittees.length} لجنة
+              </span>
             </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                disabled={currentPage === 1}
+                className="p-2 rounded-xl border border-slate-300 dark:border-slate-700 disabled:opacity-40 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition-colors"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+              <span className="text-xs font-bold text-slate-500">
+                صفحة <span className="text-cyan-500 font-black">{currentPage}</span> من {totalPages}
+              </span>
+              <button
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                disabled={currentPage === totalPages}
+                className="p-2 rounded-xl border border-slate-300 dark:border-slate-700 disabled:opacity-40 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition-colors"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
         )}
+      </div>
 
-        <div className="hidden print:flex print:flex-col items-center justify-center print-charts-container" style={{ pageBreakBefore: 'always', minHeight: '100vh' }}>
-           <h3 className="text-3xl font-black mb-12 text-center border-b-4 border-black pb-4 w-full">الملخص الإحصائي والرسوم البيانية للجان - {currentPeriodText}</h3>
-           
-           <div className="flex flex-row justify-around items-center w-full mb-16 gap-8">
-               <div className="flex-1 border-4 border-black rounded-3xl p-8 text-center bg-gray-50">
-                   <h4 className="font-black text-2xl mb-4">قضايا منجزة</h4>
-                   <div className="text-6xl font-black text-emerald-700">{stats.completed}</div>
-               </div>
-               <div className="flex-1 border-4 border-black rounded-3xl p-8 text-center bg-gray-50">
-                   <h4 className="font-black text-2xl mb-4">قيد المصادقة</h4>
-                   <div className="text-6xl font-black text-blue-700">{stats.underApproval}</div>
-               </div>
-               <div className="flex-1 border-4 border-black rounded-3xl p-8 text-center bg-gray-50">
-                   <h4 className="font-black text-2xl mb-4">قيد التحقيق / متأخرة</h4>
-                   <div className="text-6xl font-black text-rose-700">{stats.inProgress + stats.delayed}</div>
-               </div>
-           </div>
-
-           <div className="flex flex-col items-center justify-center w-full gap-16">
-              <div className="w-full flex flex-col items-center">
-                 <h4 className="font-bold text-xl mb-6 text-center bg-gray-200 px-6 py-2 rounded-full border border-black">التوزيع الإحصائي للحالة</h4>
-                 <PieChart width={600} height={400} margin={{ top: 30, right: 100, bottom: 30, left: 100 }}>
-                    <Pie data={committeesChartData} cx="50%" cy="50%" innerRadius={80} outerRadius={130} paddingAngle={5} dataKey="value" labelLine={{ stroke: 'black', strokeWidth: 2 }} label={renderPrintLabel}>
-                       {committeesChartData.map((entry: any, index: number) => <Cell key={`pie-p-${index}`} fill={entry.color} />)}
-                    </Pie>
-                 </PieChart>
-              </div>
-              <div className="w-full flex flex-col items-center mt-10">
-                 <h4 className="font-bold text-xl mb-6 text-center bg-gray-200 px-6 py-2 rounded-full border border-black">اللجان المفتوحة حسب الجهة</h4>
-                 <BarChart width={800} height={400} data={workplaceChartData} margin={{ top: 20, right: 20, left: -20, bottom: 40 }}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#cbd5e1" />
-                    <XAxis dataKey="name" tick={{ fontSize: 14, fontWeight: 'bold', fill: 'black' }} angle={-25} textAnchor="end" interval={0} />
-                    <YAxis tick={{ fontSize: 14, fontWeight: 'bold', fill: 'black' }} allowDecimals={false} />
-                    <Bar dataKey="لجان مفتوحة" fill="#0ea5e9" radius={[8, 8, 0, 0]} barSize={50} label={{ position: 'top', fontWeight: 'bold', fill: 'black', fontSize: 16 }} />
-                 </BarChart>
-              </div>
-           </div>
-        </div>
-
-      </>
-      ) : (
-         <div className="space-y-6 animate-in fade-in">
-            <div className="flex justify-between items-center bg-white/80 dark:bg-[#0a0f1c]/80 p-4 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 print:hidden">
-               <h3 className="text-xl font-black text-cyan-400">جلسات لجنة: {selectedCommittee.name}</h3>
-               <div className="flex gap-2">
-                  {canEditComms && <button onClick={() => { setShowActionForm(true); }} className="px-4 py-2 bg-emerald-600 text-white rounded-xl font-bold text-sm hover:bg-emerald-500">إضافة جلسة/إجراء</button>}
-                  <button onClick={() => setSelectedCommittee(null)} className="px-4 py-2 bg-slate-700 text-slate-800 dark:text-white rounded-xl font-bold text-sm hover:bg-slate-600">رجوع للجان</button>
-               </div>
-            </div>
-            <div className="space-y-4 print:hidden">
-               {actions.length === 0 ? <p className="text-center text-slate-500 p-6">لا توجد جلسات مسجلة.</p> : actions.map((act: any) => (
-                  <div key={act.id} className="bg-white/60 dark:bg-[#0a0f1c]/60 p-6 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 relative">
-                     {canEditComms && <button onClick={async () => { globalShowConfirm('حذف الجلسة؟', async () => { await deleteDoc(doc(db, `committees/${selectedCommittee.id}/actions`, act.id)); }) }} className="absolute top-4 left-4 p-2 bg-rose-500/20 text-rose-400 rounded-lg"><Trash2 className="w-4 h-4"/></button>}
-                     <h4 className="text-cyan-400 font-bold mb-2">الأمر: {act.issueAdminOrder}</h4>
-                     <p className="text-sm text-slate-300 whitespace-pre-wrap mb-4"><span className="text-slate-500">القضايا:</span><br/>{act.issues}</p>
-                     <p className="text-sm text-emerald-300 whitespace-pre-wrap border-t border-slate-200 dark:border-slate-700 pt-4"><span className="text-slate-500">آخر الإجراءات:</span><br/>{act.latestActions}</p>
-                     <div className="mt-4 flex justify-between text-xs font-bold text-slate-400 border-t border-slate-200/50 dark:border-slate-700/50 pt-3">
-                         <div className="flex items-center gap-2">
-                             <span className="text-amber-400">الحالة: {act.investigationStatus}</span>
-                             <span className="text-slate-500 hidden sm:inline">|</span>
-                             <span className="text-slate-300 flex items-center gap-1"><Clock className="w-3 h-3"/> تم التحديث بواسطة: {act.updatedByName || 'مسؤول النظام'}</span>
-                         </div>
-                         <span>{formatDateSafe(act.timestamp)}</span>
-                     </div>
-                  </div>
-               ))}
-            </div>
-         </div>
-      )}
-
+      {/* ========================================================================= */}
+      {/* نافذة معاينة تقرير الرقابة المالية الرسمي (مطابق للكتاب المرفق 100%) */}
+      {/* ========================================================================= */}
       <AnimatePresence>
-         {showCommitteeForm && (
-            <BasicModal title={editingItem ? 'تعديل بيانات اللجنة' : 'إضافة لجنة جديدة'} icon={<Users/>} color="blue" onClose={() => setShowCommitteeForm(false)} onSubmit={async (e:any) => {
-               e.preventDefault(); const form = e.target;
-               const d = form.duration.value; const sDate = form.adminOrderDate.value; 
-               let eDate = ''; if(sDate){ const dt = new Date(sDate); dt.setMonth(dt.getMonth() + Number(d)); eDate = dt.toISOString().split('T')[0]; }
-               const payload = { name: form.c_name.value, headName: form.headName.value, workplace: form.workplace.value, type: form.type.value, adminOrderNumber: form.adminOrderNumber.value, adminOrderDate: sDate, duration: d, status: form.status.value, description: form.description.value, endDate: eDate, updatedBy: user.uid, timestamp: serverTimestamp() };
-               let committeeIdToUpdate = editingItem?.id;
+        {showAuditModal && (
+          <div className="fixed inset-0 z-[250] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in">
+            <div className="bg-white dark:bg-slate-900 rounded-[2.5rem] shadow-2xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden border border-slate-200 dark:border-slate-800">
+              {/* شريط أدوات النافذة */}
+              <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-950/60">
+                <div className="flex items-center gap-3">
+                  <span className="p-2 bg-indigo-600 text-white rounded-2xl shadow-md shadow-indigo-600/30">
+                    <ShieldAlert className="w-5 h-5" />
+                  </span>
+                  <div>
+                    <h3 className="text-lg font-black text-slate-800 dark:text-white">
+                      تقرير الرقابة المالية الرسمي (ديوان الرقابة المالية الاتحادي)
+                    </h3>
+                    <p className="text-xs text-slate-500 font-bold">
+                      موقف اللجان التحقيقية والتدقيقية المعد رسمياً بموجب الـ 8 أعمدة الخاصة بديوان الرقابة
+                    </p>
+                  </div>
+                </div>
 
-               if(editingItem) {
-                   await updateDoc(doc(db, 'committees', editingItem.id), payload);
-                   showToast('تم التعديل بنجاح', 'success');
-               } else { 
-                   const newCommRef = await addDoc(collection(db, 'committees'), payload);
-                   committeeIdToUpdate = newCommRef.id;
-                   showToast('تمت إضافة اللجنة بنجاح', 'success');
-               }
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => exportFinancialAuditXlsx(filteredCommittees)}
+                    className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-md"
+                  >
+                    <Download className="w-4 h-4" />
+                    تصدير إكسل
+                  </button>
+                  <button
+                    onClick={() => printFinancialAuditReport(filteredCommittees)}
+                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-xs flex items-center gap-1.5 transition-all shadow-md shadow-indigo-600/20"
+                  >
+                    <Printer className="w-4 h-4" />
+                    طباعة الكتاب الرسمي
+                  </button>
+                  <button
+                    onClick={() => setShowAuditModal(false)}
+                    className="p-2 text-slate-400 hover:text-rose-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+              </div>
 
-               const actPayload = {
-                  issues: form.issues.value, 
-                  issueAdminOrder: form.issueAdminOrder.value, 
-                  latestActions: form.latestActions.value, 
-                  investigationStatus: form.status.value, 
-                  updatedByName: dbUser?.displayName || 'مسؤول النظام',
-                  timestamp: new Date().toISOString() 
-               };
-               await addDoc(collection(db, `committees/${committeeIdToUpdate}/actions`), actPayload);
-               await updateDoc(doc(db, 'committees', committeeIdToUpdate), { latestAction: actPayload });
+              {/* محتوى الكتاب الرسمي المطابق 100% للصورة المرفقة */}
+              <div className="p-6 overflow-y-auto custom-scrollbar space-y-6 bg-white text-slate-900 font-sans" dir="rtl">
+                {/* ترويسة ديوان الرقابة المالية */}
+                <div className="flex justify-between items-start border-b-2 border-dashed border-slate-400 pb-4">
+                  <div className="text-right font-bold text-xs sm:text-sm leading-relaxed">
+                    <div>جمهورية العراق</div>
+                    <div className="font-black text-slate-900">ديوان الرقابة المالية الاتحادي</div>
+                    <div>دائرة تدقيق النشاط الصناعي</div>
+                    <div className="font-black text-indigo-900">هيئة الرقابة المالية (١٦)</div>
+                  </div>
 
-               setShowCommitteeForm(false);
-            }}>
-               <div className="grid grid-cols-2 md:grid-cols-2 gap-4">
-                  <div className="md:col-span-2">
-                     <label className="text-xs text-slate-400 mb-1 block">موضوع اللجنة / اسمها (دائمية) </label>
-                     <input type="text" name="c_name" list={cNameInput.length > 0 ? "comm-names" : undefined} autoComplete="off" value={cNameInput} onChange={(e)=>setCNameInput(e.target.value)} required className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500" />
+                  <div className="text-center">
+                    <div className="w-16 h-16 mx-auto border-2 border-slate-800 rounded-full flex items-center justify-center bg-slate-50 font-black text-xs shadow-inner">
+                      شعار الرقابة
+                    </div>
+                    <div className="text-[11px] font-black text-slate-800 mt-1">ديوان الرقابة المالية الاتحادي</div>
                   </div>
-                  <div>
-                     <label className="text-xs text-slate-400 mb-1 block">رئيس اللجنة</label>
-                     <input type="text" name="headName" list={cHeadInput.length > 0 ? "comm-heads" : undefined} autoComplete="off" value={cHeadInput} onChange={(e)=>setCHeadInput(e.target.value)} required className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500" />
-                  </div>
-                  <div>
-                     <label className="text-xs text-slate-400 mb-1 block">مقر العمل</label>
-                     <select name="workplace" required defaultValue={editingItem?.workplace||""} className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500">
-                        <option value="" disabled>-- اختر مقر العمل --</option>
-                        {DEPARTMENTS.map((d: string, i: number) => <option key={i} value={d}>{d}</option>)}
-                     </select>
-                  </div>
-                  <div>
-                     <label className="text-xs text-slate-400 mb-1 block">نوع اللجنة</label>
-                     <select name="type" required defaultValue={editingItem?.type||""} className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500">
-                        <option value="" disabled>-- اختر --</option>
-                        <option value="تحقيقية">تحقيقية</option>
-                        <option value="دائمية">دائمية</option>
-                     </select>
-                  </div>
-                  <div>
-                     <label className="text-xs text-slate-400 mb-1 block">رقم الأمر الإداري بتشكيل اللجنة</label>
-                     <input type="text" name="adminOrderNumber" required defaultValue={editingItem?.adminOrderNumber||''} className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500" />
-                  </div>
-                  <div>
-                     <label className="text-xs text-slate-400 mb-1 block">تاريخ الأمر الإداري</label>
-                     <input type="date" name="adminOrderDate" required defaultValue={editingItem?.adminOrderDate||getTodaySafe()} className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-600 dark:text-slate-300 font-bold outline-none focus:border-cyan-500" />
-                  </div>
-                  <div>
-                     <label className="text-xs text-slate-400 mb-1 block">مدة اللجنة (بالأشهر)</label>
-                     <select name="duration" required defaultValue={editingItem?.duration||""} className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500">
-                        <option value="" disabled>-- اختر المدة --</option>
-                        <option value="1">شهر</option><option value="2">شهرين</option><option value="3">3 اشهر</option><option value="6">6 اشهر</option><option value="12">سنة</option>
-                     </select>
-                  </div>
-                  <div className="md:col-span-2">
-                     <label className="text-xs text-slate-400 mb-1 block">الحالة</label>
-                     <select name="status" required defaultValue={editingItem?.status||""} className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500">
-                        <option value="" disabled>-- اختر --</option>
-                        <option value="in-progress">قيد التحقيق</option><option value="under-approval">قيد المصادقة</option><option value="completed">منجزة</option><option value="delayed">متأخرة</option>
-                     </select>
-                  </div>
-                  <div className="md:col-span-2">
-                     <label className="text-xs text-slate-400 mb-1 block">القضايا</label>
-                     <textarea name="issues" required defaultValue={editingItem?.latestAction?.issues||''} rows={3} className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500"></textarea>
-                  </div>
-                  <div className="md:col-span-2">
-                     <label className="text-xs text-slate-400 mb-1 block">رقم وتاريخ الأمر الإداري للقضايا</label>
-                     <input type="text" name="issueAdminOrder" defaultValue={editingItem?.latestAction?.issueAdminOrder||''} className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500" />
-                  </div>
-                  <div className="md:col-span-2">
-                     <label className="text-xs text-slate-400 mb-1 block">آخر الإجراءات</label>
-                     <textarea name="latestActions" required defaultValue={editingItem?.latestAction?.latestActions||''} rows={3} className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500"></textarea>
-                  </div>
-                  <div className="md:col-span-2">
-                     <label className="text-xs text-slate-400 mb-1 block">ملاحظات عامة</label>
-                     <textarea name="description" defaultValue={editingItem?.description||''} rows={2} className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500"></textarea>
-                  </div>
-               </div>
-            </BasicModal>
-         )}
 
-         {showActionForm && selectedCommittee && (
-            <BasicModal title={`إضافة جلسة للجنة: ${selectedCommittee.name}`} icon={<Users/>} color="blue" onClose={() => setShowActionForm(false)} onSubmit={async (e:any) => {
-               e.preventDefault(); const form = e.target;
-               const payload = { 
-                   issues: form.issues.value, 
-                   issueAdminOrder: form.issueAdminOrder.value, 
-                   latestActions: form.latestActions.value, 
-                   investigationStatus: form.investigationStatus.value, 
-                   updatedByName: dbUser?.displayName || 'مسؤول النظام', 
-                   timestamp: new Date().toISOString() 
-               };
-               await addDoc(collection(db, `committees/${selectedCommittee.id}/actions`), payload);
-               await updateDoc(doc(db, 'committees', selectedCommittee.id), { latestAction: payload });
-               setShowActionForm(false);
-               showToast('تمت إضافة الجلسة بنجاح', 'success');
-            }}>
-               <div className="space-y-4">
-                  <div><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">القضايا</label><textarea name="issues" required rows={3} className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500"></textarea></div>
-                  <div><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">أمر القضايا</label><input type="text" name="issueAdminOrder" required className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500" /></div>
-                  <div><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">آخر الإجراءات</label><textarea name="latestActions" required rows={3} className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500"></textarea></div>
-                  <div><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">حالة التحقيق</label><select name="investigationStatus" required defaultValue="" className="w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500"><option value="قيد التحقيق">قيد التحقيق</option><option value="under-approval">قيد المصادقة</option><option value="منجزة">منجزة</option></select></div>
-               </div>
-            </BasicModal>
-         )}
+                  <div className="text-left font-bold text-xs sm:text-sm leading-relaxed">
+                    <div>العدد: ٦ / ١٦ / م</div>
+                    <div>التاريخ: {new Date().toLocaleDateString('ar-IQ')}</div>
+                  </div>
+                </div>
+
+                {/* الجهة المعنية */}
+                <div className="font-bold text-sm leading-relaxed space-y-0.5">
+                  <div>إلى / شركة توزيع المنتجات النفطية – الهيأة القانونية</div>
+                  <div className="pr-8 text-slate-700">شركة المعدات الهندسية الثقيلة – القسم القانوني</div>
+                  <div className="pr-8 text-slate-700">المركز الثقافي النفطي – الشعبة القانونية</div>
+                </div>
+
+                {/* الموضوع */}
+                <div className="text-center my-3">
+                  <span className="font-black text-base border-b-2 border-slate-900 pb-0.5 px-6">
+                    م/ إعـــــداد مـــــوقـــــف
+                  </span>
+                </div>
+
+                {/* ديباجة الكتاب */}
+                <div className="text-sm font-bold leading-relaxed text-justify">
+                  <span className="block mb-1">بعد التحية:</span>
+                  لأغراض أعمال الرقابة والتدقيق ، يرجى تزويدنا بالتفاصيل المبينة في الجدول أدناه الخاصة بإنجاز أعمال اللجان التحقيقية والتدقيقية في موعد أقصاه (60) يوم من تاريخ تشكيلها :-
+                </div>
+
+                {/* جدول الـ 8 أعمدة الخاص بالرقابة المالية */}
+                <div className="overflow-x-auto border border-black rounded-lg">
+                  <table className="w-full text-right text-xs border-collapse">
+                    <thead>
+                      <tr className="bg-slate-200 text-slate-900 border-b border-black text-center font-black">
+                        <th className="p-2 border-l border-black w-10">ت</th>
+                        <th className="p-2 border-l border-black w-44">اسم اللجنة</th>
+                        <th className="p-2 border-l border-black w-32">رقم وتاريخ أمر تشكيلها</th>
+                        <th className="p-2 border-l border-black w-28">نوع اللجنة<br/>(تحقيقية / تدقيقية)</th>
+                        <th className="p-2 border-l border-black min-w-[220px]">موضوع اللجنة<br/>(المهام المكلفة بها)</th>
+                        <th className="p-2 border-l border-black w-28">حالة اللجنة<br/>(منجزة/مستمرة/متأخرة)</th>
+                        <th className="p-2 border-l border-black w-28">تاريخ تقرير انجاز عمل اللجنة</th>
+                        <th className="p-2 w-48">أسباب التأخير</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-black font-bold">
+                      {filteredCommittees.slice(0, 100).map((c, idx) => (
+                        <tr key={idx} className="hover:bg-slate-50">
+                          <td className="p-2 border-l border-black text-center">{c.seq || idx + 1}</td>
+                          <td className="p-2 border-l border-black whitespace-pre-wrap">
+                            {c.headAndMembers || (c.headName ? `${c.headName} / ${c.workplace || ''}` : '-')}
+                          </td>
+                          <td className="p-2 border-l border-black text-center font-bold">
+                            {c.adminOrderNumberAndDate || (c.adminOrderNumber ? `${c.adminOrderNumber} في ${c.adminOrderDate}` : '-')}
+                          </td>
+                          <td className="p-2 border-l border-black text-center">{c.type || 'تحقيقية'}</td>
+                          <td className="p-2 border-l border-black whitespace-pre-wrap">{c.subject || c.name || c.issues || '-'}</td>
+                          <td className="p-2 border-l border-black text-center">
+                            <span
+                              className={`px-2 py-0.5 rounded text-[11px] font-black ${
+                                (c.status || '').includes('منجز')
+                                  ? 'text-emerald-700'
+                                  : (c.status || '').includes('متأخر')
+                                  ? 'text-rose-700'
+                                  : 'text-amber-700'
+                              }`}
+                            >
+                              {c.status || c.statusRaw || 'مستمرة'}
+                            </span>
+                          </td>
+                          <td className="p-2 border-l border-black text-center">{c.completionReportDate || '-'}</td>
+                          <td className="p-2 whitespace-pre-wrap text-rose-800">{c.delayReasons || '-'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* تذييل وتوقيع الكتاب */}
+                <div className="pt-4 space-y-2 font-bold text-sm">
+                  <p>مع تزويدنا بكافة الأوليات المعززة للإجابة.</p>
+                  <p>راجين الإجابة خلال يومين .... شاكرين تعاونكم معنا ..... مع التقدير .</p>
+                </div>
+
+                <div className="flex justify-between items-end pt-6">
+                  <div className="border border-slate-700 p-2.5 rounded-xl text-center text-xs font-bold w-48">
+                    <div>شركة توزيع المنتجات النفطية</div>
+                    <div>الهيأة المالية - شعبة الإدارة</div>
+                    <div>الوارد</div>
+                  </div>
+
+                  <div className="text-center font-bold pl-8">
+                    <div className="text-sm">المحاسب القانوني</div>
+                    <div className="text-base font-black mt-1">د. نوار باسم مجيد</div>
+                    <div className="text-xs text-slate-700">رئيس هيئة الرقابة المالية</div>
+                    <div className="text-xs text-slate-500 mt-1">{new Date().toLocaleDateString('ar-IQ')}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* ========================================================================= */}
+      {/* نافذة بطاقة التفاصيل الكاملة للجنة (13 حقلاً) */}
+      {/* ========================================================================= */}
+      <AnimatePresence>
+        {selectedDetail && (
+          <div className="fixed inset-0 z-[250] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in">
+            <div className="bg-white dark:bg-slate-900 rounded-[2.5rem] shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden border border-slate-200 dark:border-slate-800">
+              <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-950/60">
+                <div className="flex items-center gap-3">
+                  <span className="p-2.5 bg-cyan-600 text-white rounded-2xl shadow-md shadow-cyan-600/30">
+                    <FileCheck className="w-5 h-5" />
+                  </span>
+                  <div>
+                    <h3 className="text-lg font-black text-slate-800 dark:text-white">
+                      بطاقة المتابعة التفصيلية للجنة ت ({selectedDetail.seq || '-'})
+                    </h3>
+                    <p className="text-xs text-cyan-600 dark:text-cyan-400 font-bold">
+                      {selectedDetail.adminOrderNumberAndDate || 'أمر إداري'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setSelectedDetail(null)}
+                  className="p-2 text-slate-400 hover:text-rose-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-6 overflow-y-auto custom-scrollbar space-y-6">
+                {/* 1. البيانات العامة */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
+                    <span className="text-xs text-slate-400 font-bold block mb-1">رقم وتاريخ أمر التشكيل</span>
+                    <span className="text-sm font-black text-cyan-600 dark:text-cyan-400">
+                      {selectedDetail.adminOrderNumberAndDate || '-'}
+                    </span>
+                  </div>
+
+                  <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
+                    <span className="text-xs text-slate-400 font-bold block mb-1">نوع اللجنة</span>
+                    <span className="text-sm font-black text-slate-800 dark:text-white">
+                      {selectedDetail.type || 'تحقيقية'}
+                    </span>
+                  </div>
+
+                  <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
+                    <span className="text-xs text-slate-400 font-bold block mb-1">حالة الإنجاز</span>
+                    <span className="text-sm font-black text-emerald-600 dark:text-emerald-400">
+                      {selectedDetail.status || selectedDetail.statusRaw || 'مستمر'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* 2. الهيأة أو الفرع + الأعضاء */}
+                <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200/60 dark:border-slate-700/60 space-y-3">
+                  <div>
+                    <span className="text-xs text-slate-400 font-bold block mb-1">الهيأة أو الفرع المعني</span>
+                    <div className="text-sm font-black text-slate-800 dark:text-white flex items-center gap-2">
+                      <Building className="w-4 h-4 text-cyan-500" />
+                      {selectedDetail.workplace || '-'}
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-200 dark:border-slate-700">
+                    <span className="text-xs text-slate-400 font-bold block mb-1">أسماء رئيس اللجنة والأعضاء</span>
+                    <div className="text-sm font-bold text-slate-700 dark:text-slate-200 whitespace-pre-wrap leading-relaxed">
+                      {selectedDetail.headAndMembers || selectedDetail.headName || '-'}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 3. موضوع اللجنة والمهام المكلفة بها */}
+                <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
+                  <span className="text-xs text-slate-400 font-bold block mb-1">موضوع اللجنة والمهام المكلفة بها</span>
+                  <div className="text-sm font-bold text-slate-800 dark:text-white whitespace-pre-wrap leading-relaxed">
+                    {selectedDetail.subject || selectedDetail.name || selectedDetail.issues || '-'}
+                  </div>
+                </div>
+
+                {/* 4. موقف التوصيات والمصادقات */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
+                    <span className="text-xs text-slate-400 font-bold block mb-1">رفع التوصيات إلى القانونية</span>
+                    <div className="text-xs font-bold text-slate-700 dark:text-slate-300 whitespace-pre-wrap">
+                      {selectedDetail.legalRecommendations || '-'}
+                    </div>
+                  </div>
+
+                  <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
+                    <span className="text-xs text-slate-400 font-bold block mb-1">المصادقة من قبل المدير العام</span>
+                    <div className="text-xs font-bold text-slate-700 dark:text-slate-300 whitespace-pre-wrap">
+                      {selectedDetail.dgApproval || '-'}
+                    </div>
+                  </div>
+
+                  <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
+                    <span className="text-xs text-slate-400 font-bold block mb-1">تاريخ تقرير إنجاز اللجنة</span>
+                    <div className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                      {selectedDetail.completionReportDate || '-'}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 5. المتابعة، الإجابات، وأسباب التأخير */}
+                <div className="space-y-4">
+                  {selectedDetail.delayReasons && (
+                    <div className="bg-rose-50 dark:bg-rose-950/40 p-4 rounded-2xl border border-rose-200 dark:border-rose-900/60">
+                      <span className="text-xs text-rose-600 dark:text-rose-400 font-black block mb-1">
+                        أسباب التأخير المسجلة
+                      </span>
+                      <div className="text-sm font-bold text-rose-800 dark:text-rose-200 whitespace-pre-wrap">
+                        {selectedDetail.delayReasons}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
+                      <span className="text-xs text-slate-400 font-bold block mb-1">الاستفسارات من قبل المتابعة</span>
+                      <div className="text-xs font-bold text-slate-700 dark:text-slate-300 whitespace-pre-wrap">
+                        {selectedDetail.followupInquiries || '-'}
+                      </div>
+                    </div>
+
+                    <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
+                      <span className="text-xs text-slate-400 font-bold block mb-1">إجابة رئيس اللجنة</span>
+                      <div className="text-xs font-bold text-slate-700 dark:text-slate-300 whitespace-pre-wrap">
+                        {selectedDetail.headResponse || '-'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 flex justify-end">
+                <button
+                  onClick={() => setSelectedDetail(null)}
+                  className="px-6 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-bold text-xs transition-all"
+                >
+                  إغلاق
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* ========================================================================= */}
+      {/* نافذة إضافة / تعديل لجنة */}
+      {/* ========================================================================= */}
+      <AnimatePresence>
+        {showCommitteeForm && (
+          <div className="fixed inset-0 z-[250] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in">
+            <div className="bg-white dark:bg-slate-900 rounded-[2.5rem] shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden border border-slate-200 dark:border-slate-800">
+              <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-950/60">
+                <div className="flex items-center gap-3">
+                  <span className="p-2.5 bg-cyan-600 text-white rounded-2xl shadow-md shadow-cyan-600/30">
+                    <Edit className="w-5 h-5" />
+                  </span>
+                  <h3 className="text-lg font-black text-slate-800 dark:text-white">
+                    {editingItem ? 'تعديل بيانات اللجنة' : 'إضافة لجنة جديدة'}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowCommitteeForm(false)}
+                  className="p-2 text-slate-400 hover:text-rose-500 rounded-xl"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <form
+                onSubmit={async (e: any) => {
+                  e.preventDefault();
+                  const form = e.target;
+                  const payload = {
+                    seq: form.seq.value ? Number(form.seq.value) : allCommittees.length + 1,
+                    adminOrderNumberAndDate: form.adminOrderNumberAndDate.value,
+                    headAndMembers: form.headAndMembers.value,
+                    type: form.type.value,
+                    subject: form.subject.value,
+                    workplace: form.workplace.value,
+                    status: form.status.value,
+                    legalRecommendations: form.legalRecommendations.value,
+                    dgApproval: form.dgApproval.value,
+                    completionReportDate: form.completionReportDate.value,
+                    delayReasons: form.delayReasons.value,
+                    followupInquiries: form.followupInquiries.value,
+                    headResponse: form.headResponse.value,
+                    updatedAt: new Date().toISOString(),
+                  };
+
+                  try {
+                    if (editingItem && editingItem.id) {
+                      await updateDoc(doc(db, 'committees', editingItem.id), payload);
+                      showToast('تم تحديث بيانات اللجنة بنجاح', 'success');
+                    } else {
+                      await addDoc(collection(db, 'committees'), {
+                        ...payload,
+                        createdAt: serverTimestamp(),
+                      });
+                      showToast('تمت إضافة اللجنة بنجاح', 'success');
+                    }
+                    setShowCommitteeForm(false);
+                  } catch (err) {
+                    console.error(err);
+                    globalShowAlert('حدث خطأ أثناء حفظ البيانات', 'error');
+                  }
+                }}
+                className="p-6 overflow-y-auto custom-scrollbar space-y-4"
+              >
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div>
+                    <label className="text-xs text-slate-400 font-bold block mb-1">التسلسل ت</label>
+                    <input
+                      type="number"
+                      name="seq"
+                      defaultValue={editingItem?.seq || allCommittees.length + 1}
+                      className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs text-slate-400 font-bold block mb-1">رقم وتاريخ أمر التشكيل</label>
+                    <input
+                      type="text"
+                      name="adminOrderNumberAndDate"
+                      required
+                      defaultValue={editingItem?.adminOrderNumberAndDate || ''}
+                      placeholder="مثال: 111 في 4/1/2026"
+                      className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs text-slate-400 font-bold block mb-1">نوع اللجنة</label>
+                    <select
+                      name="type"
+                      required
+                      defaultValue={editingItem?.type || 'تحقيقية'}
+                      className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
+                    >
+                      <option value="تحقيقية">تحقيقية</option>
+                      <option value="تدقيقية">تدقيقية</option>
+                      <option value="دائمية">دائمية</option>
+                      <option value="خاصة">خاصة</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-xs text-slate-400 font-bold block mb-1">الهيأة أو الفرع</label>
+                    <input
+                      type="text"
+                      name="workplace"
+                      required
+                      list="departments-list"
+                      defaultValue={editingItem?.workplace || ''}
+                      placeholder="مثال: الهيأة القانونية / هيأة التفتيش..."
+                      className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
+                    />
+                    <datalist id="departments-list">
+                      {uniqueEntities.map((ent, idx) => (
+                        <option key={idx} value={ent} />
+                      ))}
+                    </datalist>
+                  </div>
+
+                  <div>
+                    <label className="text-xs text-slate-400 font-bold block mb-1">حالة الإنجاز</label>
+                    <select
+                      name="status"
+                      required
+                      defaultValue={editingItem?.status || 'مستمر'}
+                      className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
+                    >
+                      <option value="مستمر">مستمر</option>
+                      <option value="منجز">منجز</option>
+                      <option value="متأخر">متأخر</option>
+                      <option value="ملغاة">ملغاة</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-xs text-slate-400 font-bold block mb-1">أسماء رئيس اللجنة والأعضاء</label>
+                  <textarea
+                    name="headAndMembers"
+                    required
+                    rows={3}
+                    defaultValue={editingItem?.headAndMembers || ''}
+                    placeholder="اسم رئيس اللجنة / جهة العمل / العنوان الوظيفي / الدور...&#10;اسم العضو / جهة العمل..."
+                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs text-slate-400 font-bold block mb-1">موضوع اللجنة والمهام المكلفة بها</label>
+                  <textarea
+                    name="subject"
+                    required
+                    rows={3}
+                    defaultValue={editingItem?.subject || editingItem?.name || ''}
+                    placeholder="تفاصيل المهام وموضوع التحقيق أو التدقيق..."
+                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div>
+                    <label className="text-xs text-slate-400 font-bold block mb-1">رفع التوصيات إلى القانونية</label>
+                    <input
+                      type="text"
+                      name="legalRecommendations"
+                      defaultValue={editingItem?.legalRecommendations || ''}
+                      placeholder="رقم وتاريخ رفع التوصيات..."
+                      className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs text-slate-400 font-bold block mb-1">المصادقة من قبل المدير العام</label>
+                    <input
+                      type="text"
+                      name="dgApproval"
+                      defaultValue={editingItem?.dgApproval || ''}
+                      placeholder="تاريخ أو رقم المصادقة..."
+                      className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs text-slate-400 font-bold block mb-1">تاريخ تقرير إنجاز اللجنة</label>
+                    <input
+                      type="text"
+                      name="completionReportDate"
+                      defaultValue={editingItem?.completionReportDate || ''}
+                      placeholder="تاريخ التقرير..."
+                      className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-xs text-rose-500 font-bold block mb-1">أسباب التأخير (إن وجدت)</label>
+                  <textarea
+                    name="delayReasons"
+                    rows={2}
+                    defaultValue={editingItem?.delayReasons || ''}
+                    placeholder="بيان أسباب تأخر إنجاز اللجنة إن تجاوزت المدة القانونية..."
+                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-xs text-slate-400 font-bold block mb-1">الاستفسارات من قبل المتابعة</label>
+                    <input
+                      type="text"
+                      name="followupInquiries"
+                      defaultValue={editingItem?.followupInquiries || ''}
+                      className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs text-slate-400 font-bold block mb-1">إجابة رئيس اللجنة</label>
+                    <input
+                      type="text"
+                      name="headResponse"
+                      defaultValue={editingItem?.headResponse || ''}
+                      className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => setShowCommitteeForm(false)}
+                    className="px-6 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-bold text-xs"
+                  >
+                    إلغاء
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-8 py-2.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl font-black text-xs shadow-lg shadow-cyan-600/20"
+                  >
+                    حفظ البيانات
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
       </AnimatePresence>
     </div>
   );
-}
-
-function BasicModal({ title, icon, color='cyan', onClose, onSubmit, children }: any) {
-   return (
-      <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in print:hidden">
-         <div className="bg-slate-50/90 dark:bg-slate-800/90 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-4xl overflow-hidden border border-slate-300/60 dark:border-slate-600/60 flex flex-col max-h-[90vh]">
-            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 bg-white/40 dark:bg-[#0a0f1c]/40 flex justify-between items-center flex-shrink-0">
-               <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">{icon} {title}</h3>
-               <button type="button" onClick={onClose} className="text-slate-400 hover:text-rose-400 p-2 hover:bg-slate-700 rounded-xl transition-all"><X className="w-5 h-5" /></button>
-            </div>
-            <form onSubmit={onSubmit} className="p-6 overflow-y-auto custom-scrollbar flex-1">
-               {children}
-               <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-slate-200/50 dark:border-slate-700/50">
-                  <button type="button" onClick={onClose} className="px-6 py-3 text-slate-300 font-bold border border-slate-300 dark:border-slate-600 rounded-xl hover:bg-slate-700 transition-all">إلغاء</button>
-                  <button type="submit" className={`px-8 py-3 bg-${color}-600 text-slate-800 dark:text-white font-black rounded-xl shadow-lg hover:bg-${color}-500 transition-all`}>حفظ البيانات</button>
-               </div>
-            </form>
-         </div>
-      </div>
-   )
 }
