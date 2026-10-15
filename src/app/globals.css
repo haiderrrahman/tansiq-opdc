@@ -2,12 +2,15 @@
 @tailwind components;
 @tailwind utilities;
 
-@import url('https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400;700;900&display=swap');
-
 * {
-  font-family: 'Noto Kufi Arabic', sans-serif !important;
+  font-family: 'Noto Kufi Arabic', system-ui, -apple-system, sans-serif !important;
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* تسريع استجابة اللمس على الهواتف وإزالة تأخير النقر 300ms */
+button, a, input, select, textarea, [role="button"], .clickable {
+  touch-action: manipulation;
 }
 
 :root {
@@ -61,9 +64,17 @@ html, body {
   background: rgba(6, 182, 212, 0.7);
 }
 
-/* تحسين استجابة وتوافق الحقول والشاشات اللمسية على الهواتف والأجهزة اللوحية */
+/* تفعيل السحب اللمسي الناعم للجداول والقوائم الأفقية */
+.overflow-x-auto,
+.overflow-y-auto,
+table,
+.table-responsive {
+  -webkit-overflow-scrolling: touch;
+}
+
+/* حزمة تحسينات السرعة والأداء الاستثنائية للهواتف الذكية */
 @media screen and (max-width: 768px) {
-  /* منع تقريب الشاشة الإجباري المزعج في متصفحات الآيفون والأندرويد عند الضغط على الحقول */
+  /* منع تقريب الشاشة الإجباري في متصفحات الموبايل عند لمس الحقول */
   input[type="text"],
   input[type="number"],
   input[type="date"],
@@ -75,12 +86,43 @@ html, body {
   textarea {
     font-size: 16px !important;
   }
-}
 
-/* تفعيل السحب اللمسي الناعم للجداول والقوائم الأفقية */
-.overflow-x-auto,
-.overflow-y-auto,
-table,
-.table-responsive {
-  -webkit-overflow-scrolling: touch;
+  /* تخفيف ضغط معالجة الرسوميات (GPU) على الهواتف مع الحفاظ على المظهر الزجاجي الفخم */
+  .backdrop-blur-3xl,
+  .backdrop-blur-2xl,
+  .backdrop-blur-xl {
+    backdrop-filter: blur(8px) !important;
+    -webkit-backdrop-filter: blur(8px) !important;
+  }
+
+  /* تسريع التمرير وإلغاء التعليق عبر التسريع العتادي GPU Hardware Acceleration */
+  main,
+  .custom-scrollbar,
+  .overflow-y-auto,
+  .overflow-x-auto {
+    transform: translateZ(0);
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+  }
+
+  /* تقليل كثافة الفلاتر الثقيلة لتوفير طاقة المعالج وسلاسة الاستجابة */
+  .blur-\[100px\],
+  .blur-\[120px\],
+  .blur-3xl {
+    filter: blur(16px) !important;
+  }
+
+  /* إبطاء حركات النبض والقفز لتوفير تردد المعالج بالهاتف */
+  .animate-pulse {
+    animation-duration: 3s !important;
+  }
+
+  .animate-bounce {
+    animation-duration: 2.5s !important;
+  }
+
+  /* تخفيف ظلال العناصر المعقدة لتسريع إعادة الرسم */
+  .shadow-2xl {
+    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3) !important;
+  }
 }

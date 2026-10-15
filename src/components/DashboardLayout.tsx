@@ -704,9 +704,10 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
       <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden print:hidden">
          <div className={`absolute inset-0 transition-opacity duration-500 opacity-[0.04] dark:opacity-[0.06]`} style={{ backgroundImage: 'radial-gradient(#94a3b8 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
-         <div className={`absolute top-[-5%] left-[10%] w-[30rem] h-[30rem] rounded-full filter blur-[100px] blob-green-fast transition-all duration-500 mix-blend-multiply opacity-70 dark:mix-blend-screen dark:opacity-100`}></div>
-         <div className={`absolute bottom-[-5%] right-[10%] w-[35rem] h-[35rem] rounded-full filter blur-[120px] blob-yellow-fast transition-all duration-500 mix-blend-multiply opacity-70 dark:mix-blend-screen dark:opacity-100`}></div>
-         <div className={`absolute top-[25%] right-[20%] w-[25rem] h-[25rem] rounded-full filter blur-[100px] blob-blue-fast transition-all duration-500 mix-blend-multiply opacity-70 dark:mix-blend-screen dark:opacity-100`}></div>
+         <div className={`hidden md:block absolute top-[-5%] left-[10%] w-[30rem] h-[30rem] rounded-full filter blur-[100px] blob-green-fast transition-all duration-500 mix-blend-multiply opacity-70 dark:mix-blend-screen dark:opacity-100`}></div>
+         <div className={`hidden md:block absolute bottom-[-5%] right-[10%] w-[35rem] h-[35rem] rounded-full filter blur-[120px] blob-yellow-fast transition-all duration-500 mix-blend-multiply opacity-70 dark:mix-blend-screen dark:opacity-100`}></div>
+         <div className={`hidden md:block absolute top-[25%] right-[20%] w-[25rem] h-[25rem] rounded-full filter blur-[100px] blob-blue-fast transition-all duration-500 mix-blend-multiply opacity-70 dark:mix-blend-screen dark:opacity-100`}></div>
+         <div className="md:hidden absolute inset-0 bg-gradient-to-b from-cyan-950/15 via-transparent to-slate-950/30 pointer-events-none"></div>
       </div>
 
       {isMobileMenuOpen && ( <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[45] lg:hidden print:hidden" onClick={() => setIsMobileMenuOpen(false)} /> )}

@@ -8,6 +8,7 @@ import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis
 import { AnimatePresence, motion } from 'motion/react';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { exportReportXlsx, exportBlankExcelTemplate, parseExcelFileForFields, type XlsxField } from '@/lib/xlsxReports';
+import { isProgrammerRole } from '@/lib/departments';
 
 const COMMITTEES_FIELDS: XlsxField[] = [
   { name: 'adminOrderNumber', label: 'رقم الأمر الإداري', aliases: ['رقم الامر الاداري', 'الامر الاداري', 'رقم الامر', 'رقم الامر الاداري بتشكيل اللجنة وتاريخه', 'رقم الأمر الإداري بتشكيل اللجنة وتاريخه'] },
@@ -115,7 +116,14 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
   const [toastMessage, setToastMessage] = useState<{message: string, type: 'success' | 'error'} | null>(null);
   const [showExportReminder, setShowExportReminder] = useState(false);
 
-  const canEditComms = dbUser?.role === 'admin' || dbUser?.permissions?.committees === 'edit';
+  const isDivisionHead = 
+    isProgrammerRole(dbUser) ||
+    isProgrammerRole(user) ||
+    ['admin', 'branch_manager', 'department_manager', 'director', 'مدير قسم', 'مدير القسم', 'مسؤول شعبة'].includes((dbUser?.role || '').toLowerCase().trim()) ||
+    (dbUser?.position && (dbUser.position.includes('مسؤول شعبة') || dbUser.position.includes('مسؤول الشعبة'))) ||
+    (dbUser?.name && (dbUser.name.includes('حيدر رحمن') || dbUser.name.includes('حيدر')));
+
+  const canEditComms = isDivisionHead || dbUser?.role === 'admin' || dbUser?.permissions?.committees === 'edit';
   const committeesFileRef = useRef<HTMLInputElement>(null);
 
   const handleDownloadBlankTemplate = async () => {
@@ -196,6 +204,10 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
   };
 
   const handleClearAllCommittees = () => {
+    if (!isDivisionHead) {
+      globalShowAlert('عذراً، صلاحية تصفير ومسح اللجان محصورة حصراً بالسيد مسؤول الشعبة والإدارة العليا.', 'error');
+      return;
+    }
     globalShowConfirm(
       'هل أنت متأكد من مسح وتصفير كافة سجلات اللجان الحالية نهائياً من قاعدة البيانات لمنع التكرار؟',
       async () => {
@@ -584,12 +596,12 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
                   <Upload className="w-4 h-4"/> استيراد إكسل (اعتماد أحدث شيت)
                 </button>
               )}
-              {canEditComms && (
+              {isDivisionHead && (
                 <button
                   type="button"
                   onClick={handleClearAllCommittees}
                   className="px-3 py-2 bg-rose-600/20 text-rose-600 dark:text-rose-400 border border-rose-500/30 hover:bg-rose-600/30 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
-                  title="مسح وتصفير كافة سجلات اللجان من قاعدة البيانات"
+                  title="مسح وتصفير كافة سجلات اللجان من قاعدة البيانات (صلاحية مسؤول الشعبة حصراً)"
                 >
                   <Trash2 className="w-4 h-4"/> تصفير اللجان
                 </button>

@@ -4,7 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { db } from '@/lib/firebase';
 import { collection, query, where, orderBy, onSnapshot, addDoc, doc, deleteDoc, updateDoc } from 'firebase/firestore';
 import { useAuth } from '@/modules/auth/AuthContext';
-import { getStaffForDepartment, DIVISION_HEADS, isSupervisoryRole, normalizeDepartmentName, getEntityNoun, isSameDepartment } from '@/lib/departments';
+import { getStaffForDepartment, DIVISION_HEADS, isSupervisoryRole, normalizeDepartmentName, getEntityNoun, isSameDepartment, isProgrammerRole } from '@/lib/departments';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { soundEffects } from '@/lib/soundEffects';
 import { 
@@ -41,11 +41,6 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
     const [selectedEval, setSelectedEval] = useState<any | null>(null);
     const [isPrinting, setIsPrinting] = useState(false);
 
-    // Staff list for this division
-    const staffList = useMemo(() => {
-        return getStaffForDepartment(departmentName);
-    }, [departmentName]);
-
     // Current Head of this division from directory
     const currentHeadInfo = useMemo(() => {
         const normTarget = normalizeDepartmentName(departmentName);
@@ -62,24 +57,28 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
         };
     }, [departmentName, entityNoun, profile]);
 
-    // الصلاحيات الإشرافية المباشرة وحصرية التقييم
+    // Staff list for this division (حصراً موظفي الشعبة مع استبعاد مسؤول الشعبة نفسه من قائمة التقييم)
+    const staffList = useMemo(() => {
+        const raw = getStaffForDepartment(departmentName);
+        return raw.filter(st => {
+            if (currentHeadInfo?.head && (st.name.includes(currentHeadInfo.head) || currentHeadInfo.head.includes(st.name))) {
+                return false;
+            }
+            if (st.role === 'branch_manager' && st.position && st.position.includes('مسؤول شعبة')) {
+                return false;
+            }
+            return true;
+        });
+    }, [departmentName, currentHeadInfo]);
+
+    // الصلاحيات الإشرافية المباشرة وحصرية التقييم لمسؤول الشعبة الخاص بموظفيه فقط
     const currentRole = (profile?.role || user?.role || '').toLowerCase().trim();
     const isAdmin = ['admin', 'programmer', 'developer'].includes(currentRole);
     const isDeptManager = ['department_manager', 'director', 'مدير قسم', 'مدير القسم'].includes(currentRole);
+    const isProgrammer = isProgrammerRole(profile) || isProgrammerRole(user) || isAdmin;
 
-    // فحص ما إذا كان المستخدم الحالي هو المسؤول المباشر أو وكيله لهذه الشعبة حصراً
+    // فحص ما إذا كان المستخدم الحالي هو مسؤول هذه الشعبة المباشر أو وكيلها حصراً
     const isSupervisorOfThisDivision = useMemo(() => {
-        const isSupervisorRole = [
-            'branch_manager', 'deputy_branch_manager',
-            'مسؤول شعبة', 'وكيل مسؤول شعبة',
-            'unit_manager', 'مسؤول وحدة',
-            'deputy_manager_1', 'deputy_manager_2'
-        ].includes(currentRole);
-
-        const userWp = profile?.workplace || profile?.department || user?.workplace || user?.department || '';
-        const userWpStr = Array.isArray(userWp) ? userWp.join(' ') : String(userWp);
-        const isDeptMatch = isSameDepartment(userWpStr, departmentName);
-
         const userName = (profile?.name || user?.displayName || '').trim();
         const isOfficialHeadByName = Boolean(
             userName && currentHeadInfo?.head && (
@@ -94,12 +93,17 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
             )
         );
 
-        return (isSupervisorRole && isDeptMatch) || isOfficialHeadByName || isOfficialDeputyByName;
+        const userWp = profile?.workplace || profile?.department || user?.workplace || user?.department || '';
+        const userWpStr = Array.isArray(userWp) ? userWp.join(' ') : String(userWp);
+        const isDeptMatch = isSameDepartment(userWpStr, departmentName);
+        const isHeadRole = ['branch_manager', 'مسؤول شعبة', 'مسؤول الشعبة'].includes(currentRole);
+
+        return isOfficialHeadByName || isOfficialDeputyByName || (isHeadRole && isDeptMatch);
     }, [currentRole, profile, user, departmentName, currentHeadInfo]);
 
-    // حصراً: لا يقيم موظفي الشعبة إلا المسؤول عليهم أو مدير القسم أو المبرمج
-    // وفي وضع وحدة تقييم الأداء (performanceHubMode) يُمنع إنشاء تقييم جديد (عرض وأرشفة فقط)
-    const canEvaluateStaff = !performanceHubMode && (isAdmin || isDeptManager || isSupervisorOfThisDivision);
+    // حصراً: تقييم الموظفين يتقيم من قبل مسؤول الشعبة الخاص بموظفينه فقط
+    // وفي وضع وحدة تقييم الأداء (performanceHubMode) يُمنع إنشاء تقييم جديد (عرض وأرشفة نسخ التقييمات فقط)
+    const canEvaluateStaff = !performanceHubMode && (isProgrammer || isSupervisorOfThisDivision);
 
     // فحص ما إذا كان الموظف ينتمي لنفس الشعبة (للسماح له برؤية تقييمه الشخصي فقط)
     const isEmployeeOfThisDept = useMemo(() => {
@@ -401,7 +405,7 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
                 </div>
                 <h3 className="text-2xl font-black text-white mb-3">خاص بالقيادة والإشراف حصراً</h3>
                 <p className="text-slate-300 font-medium leading-relaxed mb-6">
-                    عذراً، تقييم موظفي الشعبة واستمارات الحافز مخصصة لمسؤول الشعبة المباشر ({currentHeadInfo.head}) حصراً ومدير القسم لضمان سرية وعدالة التقييمات الإدارية.
+                    عذراً، تقييم موظفي الشعبة واستمارات الحافز مخصصة لمسؤول الشعبة المباشر ({currentHeadInfo.head}) لتقييم كادر شعبته فقط، لضمان استقلالية وسرية وعدالة التقييمات الإدارية.
                 </p>
                 <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold text-slate-400">
                     <span>دورك الحالي:</span>
