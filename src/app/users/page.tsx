@@ -655,7 +655,11 @@ function UsersContent() {
       setShowModal(false);
       setEditingUser(null);
     } catch (err: any) {
-      showToast(err?.message || 'خطأ في الحفظ', 'error');
+      let msg = err?.message || 'خطأ في الحفظ';
+      if (msg.includes('RESOURCE_EXHAUSTED') || msg.includes('Quota exceeded')) {
+        msg = 'تم استنفاد الحصة اليومية المجانية لمشروع Firebase (Quota Exceeded). يرجى تفعيل خطة Blaze (Pay as you go) من لوحة تحكم Firebase لإلغاء القيود ومتابعة إنشاء الحسابات دون توقف.';
+      }
+      showToast(msg, 'error');
     }
     setSaving(false);
   };

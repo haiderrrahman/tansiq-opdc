@@ -43,54 +43,62 @@ export async function POST(req: NextRequest) {
       if (password.length < 8) throw new Error('كلمة المرور يجب أن تكون 8 رموز على الأقل.');
 
       const email = `${username}@opdc.local`;
-      const created = await adminAuth.createUser({
-        email,
-        password,
-        displayName: body.name || username,
-        disabled: false,
-      });
+      let created: any = null;
+      try {
+        created = await adminAuth.createUser({
+          email,
+          password,
+          displayName: body.name || username,
+          disabled: false,
+        });
 
-      const isExternalUser = (Array.isArray(body.externalEntities) && body.externalEntities.length > 0) || (body.isExternalEntity === true) || Boolean(body.assignedBranch) || (!isCoordinationDepartment(body.department || body.workplace) && body.isExternalEntity === true);
-      let createPermissions: Record<string, string> | null = null;
-      if (body.role !== 'admin' && body.permissions && typeof body.permissions === 'object') {
-        createPermissions = {};
-        for (const [k, v] of Object.entries(body.permissions)) {
-          if (v && v !== 'none' && v !== false) createPermissions[k] = String(v);
+        const isExternalUser = (Array.isArray(body.externalEntities) && body.externalEntities.length > 0) || (body.isExternalEntity === true) || Boolean(body.assignedBranch) || (!isCoordinationDepartment(body.department || body.workplace) && body.isExternalEntity === true);
+        let createPermissions: Record<string, string> | null = null;
+        if (body.role !== 'admin' && body.permissions && typeof body.permissions === 'object') {
+          createPermissions = {};
+          for (const [k, v] of Object.entries(body.permissions)) {
+            if (v && v !== 'none' && v !== false) createPermissions[k] = String(v);
+          }
+          if (isExternalUser) delete createPermissions['central_follow_up'];
         }
-        if (isExternalUser) delete createPermissions['central_follow_up'];
+
+        const payload = {
+          name: body.name || username,
+          username,
+          role: body.role || 'custom',
+          department: body.department || '',
+          unit: body.unit || '',
+          jobTitle: body.jobTitle || '',
+          education: body.education || '',
+          workTraining: body.workTraining || '',
+          permissions: createPermissions,
+          workplace: body.workplace || body.department || (Array.isArray(body.workplace) ? body.workplace[0] : '') || '',
+          allowedScope: body.role === 'admin' ? ['all'] : (Array.isArray(body.allowedScope) && body.allowedScope.length ? body.allowedScope : []),
+          assignedBranch: body.assignedBranch || '',
+          assignedReportKey: body.assignedReportKey || 'none',
+          assignedReports: Array.isArray(body.assignedReports) ? body.assignedReports : (body.assignedReportKey && body.assignedReportKey !== 'none' ? [body.assignedReportKey] : []),
+          reportAccessLevel: body.reportAccessLevel || 'edit',
+          isExternalEntity: isExternalUser,
+          externalEntity: (Array.isArray(body.externalEntities) && body.externalEntities.length > 0) 
+            ? (body.externalEntity || body.externalEntities.join('، ')) 
+            : (!isCoordinationDepartment(body.department || body.workplace) ? (body.externalEntity || '') : ''),
+          externalEntities: Array.isArray(body.externalEntities) && body.externalEntities.length > 0 
+            ? body.externalEntities 
+            : (!isCoordinationDepartment(body.department || body.workplace) && Array.isArray(body.externalEntities) ? body.externalEntities : []),
+          isActive: true,
+          email,
+          createdAt: new Date().toISOString(),
+          createdBy: adminUser.uid,
+        };
+
+        await adminDb.collection('users_login').doc(created.uid).set(payload);
+        return NextResponse.json({ ok: true, uid: created.uid });
+      } catch (innerErr: any) {
+        if (created?.uid) {
+          await adminAuth.deleteUser(created.uid).catch(() => {});
+        }
+        throw innerErr;
       }
-
-      const payload = {
-        name: body.name || username,
-        username,
-        role: body.role || 'custom',
-        department: body.department || '',
-        unit: body.unit || '',
-        jobTitle: body.jobTitle || '',
-        education: body.education || '',
-        workTraining: body.workTraining || '',
-        permissions: createPermissions,
-        workplace: body.workplace || body.department || (Array.isArray(body.workplace) ? body.workplace[0] : '') || '',
-        allowedScope: body.role === 'admin' ? ['all'] : (Array.isArray(body.allowedScope) && body.allowedScope.length ? body.allowedScope : []),
-        assignedBranch: body.assignedBranch || '',
-        assignedReportKey: body.assignedReportKey || 'none',
-        assignedReports: Array.isArray(body.assignedReports) ? body.assignedReports : (body.assignedReportKey && body.assignedReportKey !== 'none' ? [body.assignedReportKey] : []),
-        reportAccessLevel: body.reportAccessLevel || 'edit',
-        isExternalEntity: isExternalUser,
-        externalEntity: (Array.isArray(body.externalEntities) && body.externalEntities.length > 0) 
-          ? (body.externalEntity || body.externalEntities.join('، ')) 
-          : (!isCoordinationDepartment(body.department || body.workplace) ? (body.externalEntity || '') : ''),
-        externalEntities: Array.isArray(body.externalEntities) && body.externalEntities.length > 0 
-          ? body.externalEntities 
-          : (!isCoordinationDepartment(body.department || body.workplace) && Array.isArray(body.externalEntities) ? body.externalEntities : []),
-        isActive: true,
-        email,
-        createdAt: new Date().toISOString(),
-        createdBy: adminUser.uid,
-      };
-
-      await adminDb.collection('users_login').doc(created.uid).set(payload);
-      return NextResponse.json({ ok: true, uid: created.uid });
     }
 
     if (action === 'update') {
@@ -189,7 +197,12 @@ export async function POST(req: NextRequest) {
 
     throw new Error('نوع العملية غير معروف.');
   } catch (error: any) {
-    const message = error?.message || 'حدث خطأ غير معروف.';
+    let message = error?.message || 'حدث خطأ غير معروف.';
+    if (message.includes('RESOURCE_EXHAUSTED') || message.includes('Quota exceeded')) {
+      message = 'تم تجاوز الحصة اليومية المجانية لمشروع Firebase (Quota Exceeded). يرجى ترقية مشروع Firebase إلى خطة Blaze (Pay as you go) من لوحة تحكم Firebase لإلغاء القيود فوراً وبدء إنشاء الحسابات.';
+    } else if (message.includes('EMAIL_EXISTS') || message.includes('email address is already in use')) {
+      message = 'اسم المستخدم مسجل مسبقاً في النظام، يرجى اختيار اسم مستخدم آخر.';
+    }
     return NextResponse.json({ ok: false, message }, { status: 400 });
   }
 }
