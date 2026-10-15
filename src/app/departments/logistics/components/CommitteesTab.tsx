@@ -163,6 +163,9 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
 
   // الفلاتر والبحث
   const [searchQuery, setSearchQuery] = useState('');
+  const [smartCategory, setSmartCategory] = useState<
+    'all' | 'permanent' | 'investigative' | 'integrity' | 'completed' | 'uncompleted' | 'pending_approval' | 'cancelled'
+  >('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [entityFilter, setEntityFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
@@ -251,6 +254,18 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
     return Array.from(set);
   }, [allCommittees]);
 
+  // إحصاء عدد القضايا المحالة لنفس الأمر الإداري
+  const orderCaseCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    allCommittees.forEach((c) => {
+      const num = (c.adminOrderNumber || '').trim();
+      if (num && num !== '-') {
+        map[num] = (map[num] || 0) + 1;
+      }
+    });
+    return map;
+  }, [allCommittees]);
+
   // تصفية البيانات الذكية
   const filteredCommittees = useMemo(() => {
     return safeArray(allCommittees).filter((c) => {
@@ -269,76 +284,115 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
 
       if (!matchesSearch) return false;
 
-      // 2. فلتر الحالة
       const normStatus = normalizeStatus(c.status || c.statusRaw);
+      const combined = ((c.type || '') + ' ' + (c.name || '') + ' ' + (c.subject || '')).toLowerCase();
+
+      // 2. فلتر الفئات الذكية للوحة المتابعة
+      if (smartCategory === 'permanent') {
+        if (!combined.includes('دائمية')) return false;
+      } else if (smartCategory === 'investigative') {
+        if (!combined.includes('تحقيقية')) return false;
+      } else if (smartCategory === 'integrity') {
+        if (!isIntegrityCase(c)) return false;
+      } else if (smartCategory === 'completed') {
+        if (normStatus !== 'منجز') return false;
+      } else if (smartCategory === 'uncompleted') {
+        if (normStatus === 'منجز' || normStatus === 'ملغاة') return false;
+      } else if (smartCategory === 'pending_approval') {
+        const isPending =
+          normStatus.includes('مصادقة') ||
+          Boolean(c.legalRecommendations?.includes('رفع التوصيات') && !c.dgApproval);
+        if (!isPending) return false;
+      } else if (smartCategory === 'cancelled') {
+        if (normStatus !== 'ملغاة') return false;
+      }
+
+      // 3. فلتر الحالة
       if (statusFilter !== 'all' && normStatus !== statusFilter) {
         return false;
       }
 
-      // 3. فلتر الجهة / الفرع
+      // 4. فلتر الجهة / الفرع
       if (entityFilter !== 'all' && (c.workplace || '').trim() !== entityFilter) {
         return false;
       }
 
-      // 4. فلتر النوع
+      // 5. فلتر النوع
       if (typeFilter !== 'all' && (c.type || '').trim() !== typeFilter) {
         return false;
       }
 
-      // 5. فلتر قضايا النزاهة فقط
+      // 6. فلتر قضايا النزاهة فقط
       if (onlyIntegrity && !isIntegrityCase(c)) {
         return false;
       }
 
-      // 6. فلتر اللجان المتأخرة فقط
+      // 7. فلتر اللجان المتأخرة فقط
       if (onlyDelayed && normStatus !== 'متأخر') {
         return false;
       }
 
       return true;
     });
-  }, [allCommittees, searchQuery, statusFilter, entityFilter, typeFilter, onlyIntegrity, onlyDelayed]);
+  }, [allCommittees, searchQuery, smartCategory, statusFilter, entityFilter, typeFilter, onlyIntegrity, onlyDelayed]);
 
-  // إحصائيات عامة ذكية
+  // إحصائيات عامة ذكية تطابق الأقسام الـ 8 المطلوبة
   const stats = useMemo(() => {
-    let inProgress = 0;
-    let completed = 0;
-    let delayed = 0;
-    let cancelled = 0;
-    let integrity = 0;
-    let withRecommendations = 0;
-    let withDgApproval = 0;
+    let total = allCommittees.length;
+    let permanent = 0;       // دائمية
+    let investigative = 0;   // تحقيقية
+    let integrity = 0;       // نزاهة
+    let completed = 0;       // منجزة
+    let uncompleted = 0;     // غير منجزة
+    let pendingApproval = 0; // قيد المصادقة
+    let cancelled = 0;       // ملغاة
+    let delayed = 0;         // متأخرة
+    let inProgress = 0;      // مستمرة
 
     allCommittees.forEach((c) => {
       const s = normalizeStatus(c.status || c.statusRaw);
-      if (s === 'منجز') completed++;
-      else if (s === 'متأخر') delayed++;
-      else if (s === 'ملغاة') cancelled++;
-      else inProgress++;
+      const combined = ((c.type || '') + ' ' + (c.name || '') + ' ' + (c.subject || '')).toLowerCase();
 
+      if (combined.includes('دائمية')) permanent++;
+      if (combined.includes('تحقيقية')) investigative++;
       if (isIntegrityCase(c)) integrity++;
-      if (c.legalRecommendations && c.legalRecommendations.trim()) withRecommendations++;
-      if (c.dgApproval && c.dgApproval.trim()) withDgApproval++;
+
+      if (s === 'منجز') {
+        completed++;
+      } else if (s === 'ملغاة') {
+        cancelled++;
+      } else {
+        uncompleted++;
+        if (s === 'متأخر') delayed++;
+        else inProgress++;
+      }
+
+      const isPending =
+        s.includes('مصادقة') ||
+        Boolean(c.legalRecommendations?.includes('رفع التوصيات') && !c.dgApproval);
+      if (isPending) pendingApproval++;
     });
 
     return {
-      total: allCommittees.length,
-      inProgress,
-      completed,
-      delayed,
-      cancelled,
+      total,
+      permanent,
+      investigative,
       integrity,
-      withRecommendations,
-      withDgApproval,
+      completed,
+      uncompleted,
+      pendingApproval,
+      cancelled,
+      delayed,
+      inProgress,
     };
   }, [allCommittees]);
 
   // بيانات المخطط الدائري
   const statusPieData = useMemo(() => {
     return [
-      { name: 'مستمر (قيد الإجراء)', value: stats.inProgress, color: '#f59e0b' },
       { name: 'منجز (مكتمل)', value: stats.completed, color: '#10b981' },
-      { name: 'متأخر (تجاوز المدة)', value: stats.delayed, color: '#ef4444' },
+      { name: 'غير منجز (مستمر)', value: stats.uncompleted, color: '#f59e0b' },
+      { name: 'قيد المصادقة', value: stats.pendingApproval, color: '#6366f1' },
       { name: 'ملغاة', value: stats.cancelled, color: '#64748b' },
     ].filter((x) => x.value > 0);
   }, [stats]);
@@ -378,7 +432,7 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, statusFilter, entityFilter, typeFilter, onlyIntegrity, onlyDelayed, rowsPerPage]);
+  }, [searchQuery, smartCategory, statusFilter, entityFilter, typeFilter, onlyIntegrity, onlyDelayed, rowsPerPage]);
 
   // مزامنة سجلات 2026 إلى Firestore دفعة واحدة
   const handleSyncSeedToFirestore = async () => {
@@ -727,123 +781,166 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
           </div>
         </div>
 
-        {/* كروت المؤشرات التفاعلية */}
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-8">
-          {/* إجمالي اللجان */}
+        {/* كروت المؤشرات التفاعلية الذكية (8 أقسام رئيسية حسب متطلبات النظام) */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3 mb-8">
+          {/* 1. لجان كلية */}
           <div
             onClick={() => {
+              setSmartCategory('all');
               setStatusFilter('all');
               setOnlyIntegrity(false);
               setOnlyDelayed(false);
             }}
-            className={`cursor-pointer rounded-3xl p-4 bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-lg shadow-blue-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
-              statusFilter === 'all' && !onlyIntegrity && !onlyDelayed ? 'ring-4 ring-blue-400/50' : ''
+            className={`cursor-pointer rounded-2xl p-3.5 bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-md shadow-blue-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
+              smartCategory === 'all' && statusFilter === 'all' && !onlyIntegrity && !onlyDelayed ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
             }`}
           >
             <div className="relative z-10">
-              <span className="text-[11px] font-black text-blue-200 block mb-1">إجمالي اللجان</span>
-              <div className="text-3xl font-black">{stats.total}</div>
-              <p className="text-[10px] text-blue-100 font-bold mt-1">كافة الأوامر المسجلة</p>
+              <span className="text-[11px] font-black text-blue-100 block mb-1">لجان كلية</span>
+              <div className="text-2xl font-black">{stats.total}</div>
+              <p className="text-[9px] text-blue-200 font-bold mt-1">كافة الأوامر</p>
             </div>
-            <Users className="absolute -left-2 -bottom-2 w-16 h-16 text-white/10" />
+            <Users className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
           </div>
 
-          {/* اللجان المستمرة */}
+          {/* 2. لجان دائمية */}
           <div
             onClick={() => {
-              setStatusFilter('مستمر');
-              setOnlyIntegrity(false);
-              setOnlyDelayed(false);
-            }}
-            className={`cursor-pointer rounded-3xl p-4 bg-gradient-to-br from-amber-500 to-amber-600 text-white shadow-lg shadow-amber-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
-              statusFilter === 'مستمر' ? 'ring-4 ring-amber-300' : ''
-            }`}
-          >
-            <div className="relative z-10">
-              <span className="text-[11px] font-black text-amber-100 block mb-1">لجان مستمرة</span>
-              <div className="text-3xl font-black">{stats.inProgress}</div>
-              <p className="text-[10px] text-amber-100 font-bold mt-1">قيد إجراءات التحقيق</p>
-            </div>
-            <Clock className="absolute -left-2 -bottom-2 w-16 h-16 text-white/10" />
-          </div>
-
-          {/* اللجان المنجزة */}
-          <div
-            onClick={() => {
-              setStatusFilter('منجز');
-              setOnlyIntegrity(false);
-              setOnlyDelayed(false);
-            }}
-            className={`cursor-pointer rounded-3xl p-4 bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
-              statusFilter === 'منجز' ? 'ring-4 ring-emerald-300' : ''
-            }`}
-          >
-            <div className="relative z-10">
-              <span className="text-[11px] font-black text-emerald-100 block mb-1">لجان منجزة</span>
-              <div className="text-3xl font-black">{stats.completed}</div>
-              <p className="text-[10px] text-emerald-100 font-bold mt-1">مكتملة ومرفوعة</p>
-            </div>
-            <CheckCircle className="absolute -left-2 -bottom-2 w-16 h-16 text-white/10" />
-          </div>
-
-          {/* اللجان المتأخرة */}
-          <div
-            onClick={() => {
-              setOnlyDelayed(!onlyDelayed);
+              setSmartCategory(smartCategory === 'permanent' ? 'all' : 'permanent');
               setStatusFilter('all');
               setOnlyIntegrity(false);
-            }}
-            className={`cursor-pointer rounded-3xl p-4 bg-gradient-to-br from-rose-600 to-rose-700 text-white shadow-lg shadow-rose-600/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
-              onlyDelayed ? 'ring-4 ring-rose-300' : ''
-            }`}
-          >
-            <div className="relative z-10">
-              <span className="text-[11px] font-black text-rose-200 block mb-1 flex items-center gap-1">
-                لجان متأخرة
-                <span className="w-2 h-2 rounded-full bg-white animate-ping" />
-              </span>
-              <div className="text-3xl font-black">{stats.delayed}</div>
-              <p className="text-[10px] text-rose-100 font-bold mt-1">تجاوزت المدة (60 يوم)</p>
-            </div>
-            <AlertTriangle className="absolute -left-2 -bottom-2 w-16 h-16 text-white/10" />
-          </div>
-
-          {/* قضايا النزاهة */}
-          <div
-            onClick={() => {
-              setOnlyIntegrity(!onlyIntegrity);
-              setStatusFilter('all');
               setOnlyDelayed(false);
             }}
-            className={`cursor-pointer rounded-3xl p-4 bg-gradient-to-br from-purple-600 to-violet-700 text-white shadow-lg shadow-purple-600/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
-              onlyIntegrity ? 'ring-4 ring-purple-300' : ''
+            className={`cursor-pointer rounded-2xl p-3.5 bg-gradient-to-br from-teal-600 to-emerald-700 text-white shadow-md shadow-teal-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
+              smartCategory === 'permanent' ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
             }`}
           >
             <div className="relative z-10">
-              <span className="text-[11px] font-black text-purple-200 block mb-1">قضايا النزاهة</span>
-              <div className="text-3xl font-black">{stats.integrity}</div>
-              <p className="text-[10px] text-purple-100 font-bold mt-1">هيئة النزاهة والجزائية</p>
+              <span className="text-[11px] font-black text-teal-100 block mb-1">دائمية</span>
+              <div className="text-2xl font-black">{stats.permanent}</div>
+              <p className="text-[9px] text-teal-200 font-bold mt-1">أوامر دائمية</p>
             </div>
-            <ShieldAlert className="absolute -left-2 -bottom-2 w-16 h-16 text-white/10" />
+            <Building className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
           </div>
 
-          {/* لجان ملغاة */}
+          {/* 3. لجان تحقيقية */}
           <div
             onClick={() => {
-              setStatusFilter('ملغاة');
+              setSmartCategory(smartCategory === 'investigative' ? 'all' : 'investigative');
+              setStatusFilter('all');
               setOnlyIntegrity(false);
               setOnlyDelayed(false);
             }}
-            className={`cursor-pointer rounded-3xl p-4 bg-gradient-to-br from-slate-600 to-slate-700 text-white shadow-lg shadow-slate-600/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
-              statusFilter === 'ملغاة' ? 'ring-4 ring-slate-300' : ''
+            className={`cursor-pointer rounded-2xl p-3.5 bg-gradient-to-br from-cyan-600 to-blue-700 text-white shadow-md shadow-cyan-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
+              smartCategory === 'investigative' ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
             }`}
           >
             <div className="relative z-10">
-              <span className="text-[11px] font-black text-slate-200 block mb-1">لجان ملغاة</span>
-              <div className="text-3xl font-black">{stats.cancelled}</div>
-              <p className="text-[10px] text-slate-200 font-bold mt-1">أوامر ملغاة رسمياً</p>
+              <span className="text-[11px] font-black text-cyan-100 block mb-1">تحقيقية</span>
+              <div className="text-2xl font-black">{stats.investigative}</div>
+              <p className="text-[9px] text-cyan-200 font-bold mt-1">لجان تحقيق</p>
             </div>
-            <XCircle className="absolute -left-2 -bottom-2 w-16 h-16 text-white/10" />
+            <FileText className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
+          </div>
+
+          {/* 4. قضايا النزاهة */}
+          <div
+            onClick={() => {
+              setSmartCategory(smartCategory === 'integrity' ? 'all' : 'integrity');
+              setStatusFilter('all');
+              setOnlyIntegrity(false);
+              setOnlyDelayed(false);
+            }}
+            className={`cursor-pointer rounded-2xl p-3.5 bg-gradient-to-br from-purple-600 to-violet-700 text-white shadow-md shadow-purple-600/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
+              smartCategory === 'integrity' ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
+            }`}
+          >
+            <div className="relative z-10">
+              <span className="text-[11px] font-black text-purple-100 block mb-1">نزاهة</span>
+              <div className="text-2xl font-black">{stats.integrity}</div>
+              <p className="text-[9px] text-purple-200 font-bold mt-1">هيئة النزاهة</p>
+            </div>
+            <ShieldAlert className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
+          </div>
+
+          {/* 5. لجان منجزة */}
+          <div
+            onClick={() => {
+              setSmartCategory(smartCategory === 'completed' ? 'all' : 'completed');
+              setStatusFilter('all');
+              setOnlyIntegrity(false);
+              setOnlyDelayed(false);
+            }}
+            className={`cursor-pointer rounded-2xl p-3.5 bg-gradient-to-br from-emerald-600 to-green-700 text-white shadow-md shadow-emerald-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
+              smartCategory === 'completed' ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
+            }`}
+          >
+            <div className="relative z-10">
+              <span className="text-[11px] font-black text-emerald-100 block mb-1">منجزة</span>
+              <div className="text-2xl font-black">{stats.completed}</div>
+              <p className="text-[9px] text-emerald-200 font-bold mt-1">مكتملة ومرفوعة</p>
+            </div>
+            <CheckCircle className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
+          </div>
+
+          {/* 6. لجان غير منجزة */}
+          <div
+            onClick={() => {
+              setSmartCategory(smartCategory === 'uncompleted' ? 'all' : 'uncompleted');
+              setStatusFilter('all');
+              setOnlyIntegrity(false);
+              setOnlyDelayed(false);
+            }}
+            className={`cursor-pointer rounded-2xl p-3.5 bg-gradient-to-br from-amber-600 to-orange-700 text-white shadow-md shadow-amber-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
+              smartCategory === 'uncompleted' ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
+            }`}
+          >
+            <div className="relative z-10">
+              <span className="text-[11px] font-black text-amber-100 block mb-1">غير منجزة</span>
+              <div className="text-2xl font-black">{stats.uncompleted}</div>
+              <p className="text-[9px] text-amber-200 font-bold mt-1">مستمرة / متأخرة</p>
+            </div>
+            <Clock className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
+          </div>
+
+          {/* 7. قيد المصادقة */}
+          <div
+            onClick={() => {
+              setSmartCategory(smartCategory === 'pending_approval' ? 'all' : 'pending_approval');
+              setStatusFilter('all');
+              setOnlyIntegrity(false);
+              setOnlyDelayed(false);
+            }}
+            className={`cursor-pointer rounded-2xl p-3.5 bg-gradient-to-br from-indigo-600 to-sky-700 text-white shadow-md shadow-indigo-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
+              smartCategory === 'pending_approval' ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
+            }`}
+          >
+            <div className="relative z-10">
+              <span className="text-[11px] font-black text-indigo-100 block mb-1">قيد المصادقة</span>
+              <div className="text-2xl font-black">{stats.pendingApproval}</div>
+              <p className="text-[9px] text-indigo-200 font-bold mt-1">لدى المدير العام</p>
+            </div>
+            <FileCheck className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
+          </div>
+
+          {/* 8. لجان ملغاة */}
+          <div
+            onClick={() => {
+              setSmartCategory(smartCategory === 'cancelled' ? 'all' : 'cancelled');
+              setStatusFilter('all');
+              setOnlyIntegrity(false);
+              setOnlyDelayed(false);
+            }}
+            className={`cursor-pointer rounded-2xl p-3.5 bg-gradient-to-br from-slate-600 to-gray-700 text-white shadow-md shadow-slate-600/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
+              smartCategory === 'cancelled' ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
+            }`}
+          >
+            <div className="relative z-10">
+              <span className="text-[11px] font-black text-slate-100 block mb-1">ملغاة</span>
+              <div className="text-2xl font-black">{stats.cancelled}</div>
+              <p className="text-[9px] text-slate-200 font-bold mt-1">أوامر ملغاة</p>
+            </div>
+            <XCircle className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
           </div>
         </div>
 
@@ -1007,10 +1104,11 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
             اللجان المتأخرة فقط ({stats.delayed})
           </button>
 
-          {(searchQuery || statusFilter !== 'all' || entityFilter !== 'all' || typeFilter !== 'all' || onlyIntegrity || onlyDelayed) && (
+          {(searchQuery || smartCategory !== 'all' || statusFilter !== 'all' || entityFilter !== 'all' || typeFilter !== 'all' || onlyIntegrity || onlyDelayed) && (
             <button
               onClick={() => {
                 setSearchQuery('');
+                setSmartCategory('all');
                 setStatusFilter('all');
                 setEntityFilter('all');
                 setTypeFilter('all');
@@ -1076,6 +1174,21 @@ export default function CommitteesTab({ dbUser, user, DEPARTMENTS }: any) {
                         <div className="font-black text-cyan-600 dark:text-cyan-400">
                           {c.adminOrderNumberAndDate || (c.adminOrderNumber ? `${c.adminOrderNumber} في ${c.adminOrderDate}` : '-')}
                         </div>
+                        {orderCaseCounts[c.adminOrderNumber || ''] > 1 && (
+                          <div className="mt-1">
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSearchQuery(c.adminOrderNumber || '');
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 hover:scale-105 transition-all shadow-sm"
+                              title={`هذا الأمر الإداري يتضمن ${orderCaseCounts[c.adminOrderNumber || '']} قضايا محالة - اضغط للفرز`}
+                            >
+                              <Layers className="w-3 h-3 text-indigo-500" />
+                              {orderCaseCounts[c.adminOrderNumber || '']} قضايا محالة
+                            </button>
+                          </div>
+                        )}
                       </td>
 
                       {/* أسماء رئيس اللجنة والأعضاء */}
