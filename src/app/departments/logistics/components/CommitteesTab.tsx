@@ -76,6 +76,7 @@ import {
   type CommitteeSubCase,
 } from '@/lib/committeesReports';
 import { isProgrammerRole } from '@/lib/departments';
+import { OPDC_LOGO_DATA_URL } from '@/lib/opdcLogoBase64';
 import seedCommitteesRaw from '@/data/committees_2026_seed.json';
 
 const seedCommittees: CommitteeItem[] = seedCommitteesRaw as CommitteeItem[];
@@ -2413,45 +2414,56 @@ export default function CommitteesTab({
 
               {/* محتوى الكتاب الرسمي المطابق 100% للملف المعتمد */}
               <div className="p-6 sm:p-8 overflow-y-auto custom-scrollbar space-y-6 bg-white text-slate-900 font-sans" dir="rtl">
-                <div className="flex justify-between items-start border-b-2 border-black pb-4">
-                  <div className="text-right font-bold text-xs sm:text-sm leading-relaxed">
-                    <div className="font-black text-slate-900">جمهوريـــة العـراق | وزارة النفط</div>
-                    <div className="text-[11px] text-slate-600 font-mono" dir="ltr">Republic of Iraq | Ministry of oil</div>
+                {/* 1. Official Top Header (الترويسة الرسمية واللوغو) - 3 columns */}
+                <div className="w-full flex justify-between items-center border-b-2 border-slate-800 pb-3 mb-5">
+                  <div className="w-[35%] text-right font-black text-xs sm:text-sm text-slate-900 leading-relaxed">
+                    <div>وزارة النفط</div>
+                    <div>شركة توزيع المنتجات النفطية</div>
+                    <div>قسم التنسيق والمتابعة المركزي</div>
                   </div>
 
-                  <div className="text-center">
+                  <div className="w-[30%] flex justify-center items-center">
                     <img 
-                      src="/docx-assets/opdc_logo.jpeg" 
-                      alt="شعار الشركة" 
-                      className="w-14 h-14 mx-auto object-contain mb-1" 
-                      onError={(e) => { (e.target as HTMLElement).style.display = 'none'; }} 
+                      src={OPDC_LOGO_DATA_URL} 
+                      alt="شعار شركة توزيع المنتجات النفطية" 
+                      style={{ width: '70px', height: '70px', objectFit: 'contain' }}
+                      className="mx-auto" 
                     />
-                    <div className="text-xs sm:text-sm font-black text-slate-900">شركة توزيع المنتجات النفطية</div>
-                    <div className="text-[11px] sm:text-xs font-bold text-slate-800">قسم التنسيق والمتابعة المركزي</div>
-                    <div className="inline-block px-4 py-0.5 border border-black rounded text-xs font-black mt-1 bg-slate-50">
-                      مـذكـرة
-                    </div>
                   </div>
 
-                  <div className="text-left font-bold text-xs sm:text-sm leading-relaxed">
-                    <div>العدد : </div>
-                    <div>التاريخ : {new Date().toLocaleDateString('ar-IQ')}</div>
+                  <div className="w-[35%] text-left font-black text-xs sm:text-sm text-slate-900 leading-relaxed">
+                    <div>العدد: </div>
+                    <div>التاريخ: &nbsp;&nbsp;&nbsp;&nbsp; / &nbsp;&nbsp;&nbsp;&nbsp; / 2026</div>
                   </div>
                 </div>
 
-                <div className="font-black text-sm sm:text-base leading-relaxed text-slate-900">
-                  <div>إلى /  هيأة الشؤون المالية المحترمة</div>
+                {/* 2. Addressee, Subject & Salutation */}
+                <div className="text-center font-black text-base sm:text-lg text-slate-900 mb-1.5">
+                  السيد المدير العام المحترم
                 </div>
 
-                <div className="text-center my-2">
-                  <span className="font-black text-sm sm:text-base border-b-2 border-slate-900 pb-0.5 px-6">
-                    م/ موقف - اللجان التحقيقية
+                <div className="text-center font-black text-sm sm:text-base text-slate-900 mb-4">
+                  <span className="border-b-2 border-slate-900 pb-1 px-4 inline-block">
+                    م/ موقف اللجان التحقيقية والقضايا الإدارية (2026)
                   </span>
                 </div>
 
-                <div className="text-xs sm:text-sm font-bold leading-relaxed text-justify">
-                  <span className="block mb-1 font-black">تحية طيبة ،،</span>
-                  لنرفق طياً جدول تفاصيل موقف إنجاز أعمال اللجان التحقيقية والدائميةفي شركتنا والمبينة تفاصيلها في الجدول ادناه :-
+                <div className="text-right font-black text-sm sm:text-base text-slate-900 mb-2">
+                  تحية طيبة..
+                </div>
+
+                <div className="text-xs sm:text-sm font-semibold leading-relaxed text-justify text-slate-900 mb-3">
+                  نرفق لسيادتكم خلاصة مؤشرات موقف اللجان التحقيقية والدائمية ولجان النزاهة والقضايا الإدارية في شركتنا لعام 2026 وموقف إنجازها، والمبينة تفاصيلها في الجدول أدناه:
+                </div>
+
+                {/* شريط الإحصائيات الموجز */}
+                <div className="flex flex-wrap items-center gap-3 bg-slate-50 border border-slate-300 p-2.5 rounded-lg text-xs font-bold text-slate-800 mb-3">
+                  <div><strong>إجمالي اللجان والقضايا:</strong> {filteredCommittees.length}</div>
+                  <div><strong>المنجزة:</strong> <span className="text-emerald-700">{filteredCommittees.filter(c => (c.status || '').includes('منجز')).length}</span></div>
+                  <div><strong>قيد الإجراء:</strong> <span className="text-amber-700">{filteredCommittees.filter(c => !(c.status || '').includes('منجز') && !(c.status || '').includes('ملغ')).length}</span></div>
+                  <div><strong>متأخرة:</strong> <span className="text-rose-700">{filteredCommittees.filter(c => (c.status || '').includes('متأخر') || (c.status || '').includes('متاخر')).length}</span></div>
+                  <div><strong>لجان وقضايا النزاهة:</strong> {filteredCommittees.filter(c => (c.type || '').includes('نزاهة') || (c.subject || '').includes('نزاهة')).length}</div>
+                  <div><strong>قيد المصادقة:</strong> {filteredCommittees.filter(c => (c.status || '').includes('مصادقة') || (c.dgApproval || '').includes('انتظار')).length}</div>
                 </div>
 
                 <table className="w-full text-xs border-collapse border border-black text-right">
@@ -2469,13 +2481,17 @@ export default function CommitteesTab({
                   </thead>
                   <tbody>
                     {filteredCommittees.map((c, idx) => (
-                      <tr key={idx} className="border border-black">
+                      <tr key={idx} className="border border-black hover:bg-slate-50">
                         <td className="border border-black p-1.5 text-center font-bold">{c.seq || idx + 1}</td>
                         <td className="border border-black p-1.5 whitespace-pre-wrap">{c.headAndMembers || '-'}</td>
                         <td className="border border-black p-1.5 text-center font-mono">{c.adminOrderNumberAndDate || '-'}</td>
                         <td className="border border-black p-1.5 text-center">{c.type || 'تحقيقية'}</td>
                         <td className="border border-black p-1.5 whitespace-pre-wrap">{c.subject || c.name || '-'}</td>
-                        <td className="border border-black p-1.5 text-center font-bold">{c.status || 'مستمر'}</td>
+                        <td className={`border border-black p-1.5 text-center font-black ${
+                          (c.status || '').includes('منجز') ? 'text-emerald-700' : (c.status || '').includes('متأخر') ? 'text-rose-700' : 'text-amber-800'
+                        }`}>
+                          {c.status || 'مستمر'}
+                        </td>
                         <td className="border border-black p-1.5 text-center font-mono">{c.completionReportDate || '-'}</td>
                         <td className="border border-black p-1.5 whitespace-pre-wrap">{c.delayReasons || '-'}</td>
                       </tr>
@@ -2483,28 +2499,38 @@ export default function CommitteesTab({
                   </tbody>
                 </table>
 
-                <div className="pt-2 text-xs sm:text-sm font-bold">
-                  <p>مع وافر الاحترام والتقدير .</p>
+                {/* Closing Line */}
+                <div className="text-center font-black text-sm sm:text-base text-slate-900 mt-4 mb-3">
+                  للتفضل بالاطلاع.... مع وافر الاحترام.
                 </div>
 
-                {/* توقيع مدير قسم التنسيق والمتابعة المركزي مع شهر التوقيع التلقائي */}
-                <div className="flex justify-end pt-3">
-                  <div className="text-center w-64">
-                    <div className="text-sm sm:text-base font-black text-slate-900">علي صباح حسن</div>
-                    <div className="text-xs font-bold text-slate-700 mt-0.5">مدير قسم التنسيق والمتابعة المركزي</div>
-                    <div className="text-xs font-bold text-slate-500 mt-1">
-                      &nbsp;&nbsp;&nbsp;&nbsp; / {String(new Date().getMonth() + 1).padStart(2, '0')} / {new Date().getFullYear()}
+                {/* 3. Attachments & Department Director Signature Block */}
+                <div className="w-full flex justify-between items-start mt-6 mb-7">
+                  <div className="text-right font-black text-xs sm:text-sm text-slate-900">
+                    المرفقات: موقف تفصيلي
+                  </div>
+
+                  <div className="flex justify-start">
+                    <div className="w-60 text-center font-black text-slate-900">
+                      <div className="text-sm sm:text-base">علي صباح حسن</div>
+                      <div className="text-xs sm:text-sm text-slate-800 mt-0.5">مدير قسم التنسيق والمتابعة المركزي</div>
+                      <div className="text-xs font-bold text-slate-600 mt-1">
+                        &nbsp;&nbsp;&nbsp;&nbsp; / {String(new Date().getMonth() + 1).padStart(2, '0')} / {new Date().getFullYear()}
+                      </div>
                     </div>
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-dashed border-slate-300 text-xs font-bold text-slate-800 space-y-1">
-                  <div className="font-black">نسخة من الى:</div>
-                  <div>مكتب السيد المدير العام / للتفضل بالاطلاع ................................... مع وافر الاحترام.</div>
-                  <div>مكتب السيد المعاون محمود بدر عبد/ للتفضل بالاطلاع ...................... مع وافر الاحترام.</div>
-                  <div>مكتب السيد المعاون الأستاذ فلاح حسن الزاملي/ للتفضل بالاطلاع .......... مع وافر الاحترام.</div>
-                  <div>شعبة الإدارة والحاسبة / للحفظ والارشفة ...................................................... لطفا</div>
-                  <div>شعبة المتابعة اللوجستية / للمتابعة .............................................................. لطفا</div>
+                {/* 4. Fixed Official Footer (نسخة منه الى:) */}
+                <div className="border-t border-slate-300 pt-2.5 text-right text-xs leading-relaxed text-slate-800 space-y-1">
+                  <div className="font-black text-slate-900">نسخة منه الى:</div>
+                  <div>- مكتب السيد المعاون (الاستاذ فلاح الزاملي) / للتفضل بالاطلاع ...................... مع وافر الاحترام.</div>
+                  <div>- شعبة متابعة المركزية / للمتابعة......................................................................... لطفا</div>
+                  <div>- شعبة متابعة الغربية / للمتابعة........................................................................... لطفا</div>
+                  <div>- شعبة متابعة الجنوبية / للمتابعة......................................................................... لطفا</div>
+                  <div>- شعبة متابعة الفرات الاوسط / للمتابعة.................................................................. لطفا</div>
+                  <div>- شعبة الإدارة والحاسبة / للحفظ والارشفة .............................................................. لطفاً</div>
+                  <div>- شعبة المتابعة اللوجستية / للمتابعة ...................................................................... لطفاً</div>
                 </div>
 
                 <div className="pt-3 border-t-2 border-black flex justify-between items-center text-[10px] sm:text-[11px] font-bold text-slate-700">
