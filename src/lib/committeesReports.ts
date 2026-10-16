@@ -2,9 +2,24 @@ import * as ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import JSZip from 'jszip';
 
+export interface CommitteeSubCase {
+  id: string;
+  caseNumber?: string;
+  caseDate?: string;
+  subject: string;
+  entity?: string;
+  status?: string;
+  followup?: string;
+  response?: string;
+  completionDate?: string;
+  notes?: string;
+  createdAt?: any;
+}
+
 export interface CommitteeItem {
   id?: string;
   seq?: number | string;
+  name?: string;
   adminOrderNumberAndDate?: string;
   adminOrderNumber?: string;
   adminOrderDate?: string;
@@ -12,7 +27,6 @@ export interface CommitteeItem {
   headName?: string;
   type?: string;
   subject?: string;
-  name?: string;
   status?: string;
   statusRaw?: string;
   legalRecommendations?: string;
@@ -22,7 +36,9 @@ export interface CommitteeItem {
   followupInquiries?: string;
   headResponse?: string;
   workplace?: string;
-  sourceFile?: string;
+  subCases?: CommitteeSubCase[];
+  followupList?: string[];
+  responseList?: string[];
   [key: string]: any;
 }
 
@@ -36,58 +52,60 @@ const printEscape = (value: any) =>
     .replace(/'/g, '&#39;');
 
 /**
- * تقرير اللجان الشامل - تصدير إكسل لكافة الأعمدة الـ 13 لعام 2026
+ * 1. تقرير اللجان الشامل - تصدير إكسل لكافة الأعمدة الـ 14 المعتمدة في ملف "النظام الجديد لمتابعة اللجان.xlsx"
  */
 export async function exportComprehensiveCommitteesXlsx(committees: CommitteeItem[], titleSuffix: string = '') {
   const workbook = new ExcelJS.Workbook();
-  const worksheet = workbook.addWorksheet('اللجان التحقيقية 2026', {
+  const worksheet = workbook.addWorksheet('النظام الجديد لمتابعة اللجان', {
     views: [{ rightToLeft: true }],
     properties: { defaultRowHeight: 25 },
   });
 
+  // الأعمدة الـ 14 المعتمدة في ورقة3 من ملف "النظام الجديد لمتابعة اللجان.xlsx"
   const columnsDef = [
-    { header: 'ت', key: 'seq', width: 8 },
-    { header: 'رقم وتاريخ أمر تشكيل اللجنة', key: 'adminOrder', width: 22 },
-    { header: 'أسماء رئيس اللجنة والأعضاء', key: 'headAndMembers', width: 38 },
-    { header: 'نوع اللجنة', key: 'type', width: 14 },
-    { header: 'موضوع اللجنة والمهام المكلفة بها', key: 'subject', width: 45 },
-    { header: 'حالة الإنجاز', key: 'status', width: 16 },
-    { header: 'رفع التوصيات إلى القانونية', key: 'legalRecommendations', width: 26 },
+    { header: 'التسلسل', key: 'seq', width: 9 },
+    { header: 'اسم اللجنة', key: 'name', width: 34 },
+    { header: 'رقم وتاريخ تشكيل اللجنة', key: 'adminOrder', width: 22 },
+    { header: 'اسماء رئيس اللجنة والاعضاء', key: 'headAndMembers', width: 38 },
+    { header: 'نوع اللجنة', key: 'type', width: 16 },
+    { header: 'موضوع اللجنة والمهام المكلفة بها', key: 'subject', width: 44 },
+    { header: 'حالة انجاز اللجنة  مستمر / منجز / متاخر', key: 'status', width: 20 },
+    { header: 'رفع التوصيات الى القانونية', key: 'legalRecommendations', width: 28 },
     { header: 'المصادقة من قبل المدير العام', key: 'dgApproval', width: 24 },
-    { header: 'تاريخ تقرير إنجاز اللجنة', key: 'completionReportDate', width: 20 },
-    { header: 'أسباب التأخير', key: 'delayReasons', width: 32 },
-    { header: 'الاستفسارات من قبل المتابعة', key: 'followupInquiries', width: 24 },
-    { header: 'إجابة رئيس اللجنة', key: 'headResponse', width: 26 },
-    { header: 'اسم الهيأة أو الفرع', key: 'workplace', width: 24 },
+    { header: 'تاريخ تقرير انجاز اللجنة', key: 'completionReportDate', width: 20 },
+    { header: 'اسباب التاخير', key: 'delayReasons', width: 30 },
+    { header: 'الاستفسارات من قبل المتابعة', key: 'followupInquiries', width: 26 },
+    { header: 'اجابة رئيس اللجنة', key: 'headResponse', width: 28 },
+    { header: 'اسم الهيأة او الفرع', key: 'workplace', width: 24 },
   ];
 
   worksheet.columns = columnsDef;
 
-  // العنوان الرئيسي
-  worksheet.mergeCells('A1:M1');
+  // سطر الترويسة الرئيسية
+  worksheet.mergeCells('A1:N1');
   const titleCell = worksheet.getCell('A1');
-  titleCell.value = 'وزارة النفط - شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي';
-  titleCell.font = { name: 'Arial', size: 16, bold: true, color: { argb: 'FFFFFFFF' } };
+  titleCell.value = 'وزارة النفط - شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي - شعبة المتابعة اللوجستية';
+  titleCell.font = { name: 'Arial', size: 15, bold: true, color: { argb: 'FFFFFFFF' } };
   titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F172A' } };
   titleCell.alignment = { vertical: 'middle', horizontal: 'center' };
-  worksheet.getRow(1).height = 35;
+  worksheet.getRow(1).height = 34;
 
-  // السطر الثاني: اسم الموقف والفترة
-  worksheet.mergeCells('A2:M2');
+  // السطر الثاني: اسم الموقف والعدد
+  worksheet.mergeCells('A2:N2');
   const subTitleCell = worksheet.getCell('A2');
-  subTitleCell.value = `جدول متابعة أعمال اللجان التحقيقية والإدارية المعتمد لعام 2026 ${titleSuffix ? `(${titleSuffix})` : ''} - إجمالي (${committees.length}) لجنة`;
-  subTitleCell.font = { name: 'Arial', size: 13, bold: true, color: { argb: 'FF0284C7' } };
+  subTitleCell.value = `جدول متابعة أعمال وقضايا اللجان التحقيقية والإدارية المعتمد لعام 2026 ${titleSuffix ? `(${titleSuffix})` : ''} - إجمالي (${committees.length}) لجنة وقضية`;
+  subTitleCell.font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF0284C7' } };
   subTitleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF0F9FF' } };
   subTitleCell.alignment = { vertical: 'middle', horizontal: 'center' };
   worksheet.getRow(2).height = 28;
 
-  // سطر الترويسة
+  // سطر رؤوس الأعمدة الـ 14
   const headerRow = worksheet.getRow(3);
-  headerRow.height = 32;
+  headerRow.height = 36;
   columnsDef.forEach((col, idx) => {
     const cell = headerRow.getCell(idx + 1);
     cell.value = col.header;
-    cell.font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.font = { name: 'Arial', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
     cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
     cell.border = {
@@ -98,35 +116,35 @@ export async function exportComprehensiveCommitteesXlsx(committees: CommitteeIte
     };
   });
 
-  // إضافة البيانات
+  // إضافة صفوف البيانات
   committees.forEach((c, index) => {
     const rowNumber = index + 4;
     const row = worksheet.getRow(rowNumber);
 
     const orderText = safeText(c.adminOrderNumberAndDate || (c.adminOrderNumber ? `${c.adminOrderNumber} في ${c.adminOrderDate || ''}` : ''));
     const membersText = safeText(c.headAndMembers || (c.headName ? `${c.headName} / ${c.workplace || ''}` : ''));
+    const commName = safeText(c.name || c.subject || '');
     const subjectText = safeText(c.subject || c.name || c.issues || '');
     const statusText = safeText(c.status || c.statusRaw || 'مستمر');
 
     row.getCell(1).value = c.seq || index + 1;
-    row.getCell(2).value = orderText;
-    row.getCell(3).value = membersText;
-    row.getCell(4).value = safeText(c.type || 'تحقيقية');
-    row.getCell(5).value = subjectText;
-    row.getCell(6).value = statusText;
-    row.getCell(7).value = safeText(c.legalRecommendations || '');
-    row.getCell(8).value = safeText(c.dgApproval || '');
-    row.getCell(9).value = safeText(c.completionReportDate || '');
-    row.getCell(10).value = safeText(c.delayReasons || '');
-    row.getCell(11).value = safeText(c.followupInquiries || '');
-    row.getCell(12).value = safeText(c.headResponse || '');
-    row.getCell(13).value = safeText(c.workplace || '');
+    row.getCell(2).value = commName;
+    row.getCell(3).value = orderText;
+    row.getCell(4).value = membersText;
+    row.getCell(5).value = safeText(c.type || 'تحقيقية');
+    row.getCell(6).value = subjectText;
+    row.getCell(7).value = statusText;
+    row.getCell(8).value = safeText(c.legalRecommendations || '');
+    row.getCell(9).value = safeText(c.dgApproval || '');
+    row.getCell(10).value = safeText(c.completionReportDate || '');
+    row.getCell(11).value = safeText(c.delayReasons || '');
+    row.getCell(12).value = safeText(c.followupInquiries || '');
+    row.getCell(13).value = safeText(c.headResponse || '');
+    row.getCell(14).value = safeText(c.workplace || '');
 
-    // ألوان وتنسيقات
     const isEven = index % 2 === 0;
     const bgArgb = isEven ? 'FFFFFFFF' : 'FFF8FAFC';
 
-    // تمييز حالة اللجنة
     let statusFg = 'FF0F172A';
     let statusBg = bgArgb;
     if (statusText.includes('منجز')) {
@@ -143,12 +161,12 @@ export async function exportComprehensiveCommitteesXlsx(committees: CommitteeIte
       statusBg = 'FFFFFBEB';
     }
 
-    for (let cIdx = 1; cIdx <= 13; cIdx++) {
+    for (let cIdx = 1; cIdx <= 14; cIdx++) {
       const cell = row.getCell(cIdx);
-      cell.font = { name: 'Arial', size: 10, bold: cIdx === 1 || cIdx === 6 };
+      cell.font = { name: 'Arial', size: 10, bold: cIdx === 1 || cIdx === 7 };
       cell.alignment = {
         vertical: 'middle',
-        horizontal: cIdx === 3 || cIdx === 5 || cIdx === 10 ? 'right' : 'center',
+        horizontal: cIdx === 2 || cIdx === 4 || cIdx === 6 || cIdx === 11 || cIdx === 12 || cIdx === 13 ? 'right' : 'center',
         wrapText: true,
       };
       cell.border = {
@@ -157,7 +175,7 @@ export async function exportComprehensiveCommitteesXlsx(committees: CommitteeIte
         bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
         right: { style: 'thin', color: { argb: 'FFE2E8F0' } },
       };
-      if (cIdx === 6) {
+      if (cIdx === 7) {
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: statusBg } };
         cell.font = { name: 'Arial', size: 11, bold: true, color: { argb: statusFg } };
       } else {
@@ -168,13 +186,175 @@ export async function exportComprehensiveCommitteesXlsx(committees: CommitteeIte
 
   const buffer = await workbook.xlsx.writeBuffer();
   const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-  const filename = `الموقف_التفصيلي_للجان_التحقيقية_2026_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  const filename = `النظام_الجديد_لمتابعة_اللجان_${new Date().toISOString().slice(0, 10)}.xlsx`;
   saveAs(blob, filename);
 }
 
 /**
- * استبدال أحرف XML الخاصة لمنع حدوث تلف في ملفات Word
+ * 2. تقرير الرقابة المالية - تصدير إكسل رسمي مطابق للصورة والملف المعتمد (8 أعمدة)
  */
+export async function exportFinancialAuditXlsx(committees: CommitteeItem[]) {
+  const currentMonth = new Date().getMonth() + 1;
+  const currentYear = new Date().getFullYear();
+
+  const workbook = new ExcelJS.Workbook();
+  const worksheet = workbook.addWorksheet('موقف اللجان - الرقابة المالية', {
+    views: [{ rightToLeft: true }],
+    properties: { defaultRowHeight: 25 },
+  });
+
+  worksheet.columns = [
+    { header: 'ت', key: 'seq', width: 8 },
+    { header: 'اسم اللجنة', key: 'headAndMembers', width: 38 },
+    { header: 'رقم وتاريخ أمر تشكيلها', key: 'adminOrder', width: 24 },
+    { header: 'نوع اللجنة (تحقيقية / تدقيقية)', key: 'type', width: 22 },
+    { header: 'موضوع اللجنة (المهام المكلفة بها)', key: 'subject', width: 45 },
+    { header: 'حالة اللجنة (منجزة/مستمرة/متأخرة)', key: 'status', width: 22 },
+    { header: 'تاريخ تقرير انجاز عمل اللجنة', key: 'completionReportDate', width: 22 },
+    { header: 'أسباب التأخير', key: 'delayReasons', width: 34 },
+  ];
+
+  // ترويسة المذكرة الرسمية
+  worksheet.mergeCells('A1:H1');
+  const h1 = worksheet.getCell('A1');
+  h1.value = 'وزارة النفط - شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي - مـذكـرة';
+  h1.font = { name: 'Arial', size: 14, bold: true, color: { argb: 'FFFFFFFF' } };
+  h1.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F2937' } };
+  h1.alignment = { vertical: 'middle', horizontal: 'center' };
+  worksheet.getRow(1).height = 32;
+
+  worksheet.mergeCells('A2:H2');
+  const h2 = worksheet.getCell('A2');
+  h2.value = 'إلى /  هيأة الشؤون المالية المحترمة';
+  h2.font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF111827' } };
+  h2.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF3F4F6' } };
+  h2.alignment = { vertical: 'middle', horizontal: 'center' };
+  worksheet.getRow(2).height = 26;
+
+  worksheet.mergeCells('A3:H3');
+  const h3 = worksheet.getCell('A3');
+  h3.value = 'م/ موقف - اللجان التحقيقية';
+  h3.font = { name: 'Arial', size: 13, bold: true, underline: true, color: { argb: 'FF000000' } };
+  h3.alignment = { vertical: 'middle', horizontal: 'center' };
+  worksheet.getRow(3).height = 26;
+
+  worksheet.mergeCells('A4:H4');
+  const h4 = worksheet.getCell('A4');
+  h4.value = 'تحية طيبة ،، لنرفق طياً جدول تفاصيل موقف إنجاز أعمال اللجان التحقيقية والدائميةفي شركتنا والمبينة تفاصيلها في الجدول ادناه :-';
+  h4.font = { name: 'Arial', size: 11, bold: true, italic: true, color: { argb: 'FF1F2937' } };
+  h4.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEFF6FF' } };
+  h4.alignment = { vertical: 'middle', horizontal: 'right', wrapText: true };
+  worksheet.getRow(4).height = 30;
+
+  // سطر رؤوس الأعمدة الـ 8
+  const headers = [
+    'ت',
+    'اسم اللجنة',
+    'رقم وتاريخ أمر تشكيلها',
+    'نوع اللجنة\n(تحقيقية / تدقيقية)',
+    'موضوع اللجنة\n(المهام المكلفة بها)',
+    'حالة اللجنة\n(منجزة/مستمرة/متأخرة)',
+    'تاريخ تقرير انجاز عمل اللجنة',
+    'أسباب التأخير',
+  ];
+
+  const headerRow = worksheet.getRow(5);
+  headerRow.height = 36;
+  headers.forEach((h, idx) => {
+    const cell = headerRow.getCell(idx + 1);
+    cell.value = h;
+    cell.font = { name: 'Arial', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF374151' } };
+    cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+    cell.border = {
+      top: { style: 'medium' },
+      left: { style: 'thin' },
+      bottom: { style: 'medium' },
+      right: { style: 'thin' },
+    };
+  });
+
+  // إضافة البيانات
+  committees.forEach((c, index) => {
+    const rowNumber = index + 6;
+    const row = worksheet.getRow(rowNumber);
+
+    const orderText = safeText(c.adminOrderNumberAndDate || (c.adminOrderNumber ? `${c.adminOrderNumber} في ${c.adminOrderDate || ''}` : ''));
+    const membersText = safeText(c.headAndMembers || (c.headName ? `${c.headName} / ${c.workplace || ''}` : ''));
+    const subjectText = safeText(c.subject || c.name || c.issues || '');
+    const statusText = safeText(c.status || c.statusRaw || 'مستمر');
+    const delayText = safeText(c.delayReasons || '');
+
+    row.getCell(1).value = c.seq || index + 1;
+    row.getCell(2).value = membersText;
+    row.getCell(3).value = orderText;
+    row.getCell(4).value = safeText(c.type || 'تحقيقية');
+    row.getCell(5).value = subjectText;
+    row.getCell(6).value = statusText;
+    row.getCell(7).value = safeText(c.completionReportDate || '-');
+    row.getCell(8).value = delayText || '-';
+
+    const isEven = index % 2 === 0;
+    const bgArgb = isEven ? 'FFFFFFFF' : 'FFF9FAFB';
+
+    for (let cIdx = 1; cIdx <= 8; cIdx++) {
+      const cell = row.getCell(cIdx);
+      cell.font = { name: 'Arial', size: 10, bold: cIdx === 1 || cIdx === 6 };
+      cell.alignment = {
+        vertical: 'middle',
+        horizontal: cIdx === 2 || cIdx === 5 || cIdx === 8 ? 'right' : 'center',
+        wrapText: true,
+      };
+      cell.border = {
+        top: { style: 'thin', color: { argb: 'FFD1D5DB' } },
+        left: { style: 'thin', color: { argb: 'FFD1D5DB' } },
+        bottom: { style: 'thin', color: { argb: 'FFD1D5DB' } },
+        right: { style: 'thin', color: { argb: 'FFD1D5DB' } },
+      };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bgArgb } };
+      if (cIdx === 6) {
+        if (statusText.includes('منجز')) {
+          cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF047857' } };
+        } else if (statusText.includes('متأخر') || statusText.includes('متاخر')) {
+          cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFB91C1C' } };
+        }
+      }
+    }
+  });
+
+  const lastDataRow = committees.length + 5;
+
+  const fRow1 = worksheet.getRow(lastDataRow + 2);
+  fRow1.getCell(1).value = 'مع وافر الاحترام والتقدير .';
+  fRow1.getCell(1).font = { name: 'Arial', size: 11, bold: true };
+  worksheet.mergeCells(`A${lastDataRow + 2}:H${lastDataRow + 2}`);
+
+  const sigRow1 = worksheet.getRow(lastDataRow + 4);
+  sigRow1.getCell(2).value = 'علي صباح حسن';
+  sigRow1.getCell(2).font = { name: 'Arial', size: 13, bold: true };
+  sigRow1.getCell(2).alignment = { horizontal: 'center' };
+
+  const sigRow2 = worksheet.getRow(lastDataRow + 5);
+  sigRow2.getCell(2).value = 'مدير قسم التنسيق والمتابعة المركزي';
+  sigRow2.getCell(2).font = { name: 'Arial', size: 11, bold: true };
+  sigRow2.getCell(2).alignment = { horizontal: 'center' };
+
+  const sigRow3 = worksheet.getRow(lastDataRow + 6);
+  sigRow3.getCell(2).value = `تاريخ التوقيع:      / ${currentMonth} / ${currentYear}`;
+  sigRow3.getCell(2).font = { name: 'Arial', size: 10, bold: true };
+  sigRow3.getCell(2).alignment = { horizontal: 'center' };
+
+  const distRow = worksheet.getRow(lastDataRow + 8);
+  distRow.getCell(1).value = 'نسخة منه إلى: مكتب السيد المدير العام | مكتب السيد المعاون محمود بدر عبد | مكتب السيد المعاون فلاح حسن الزاملي | شعبة الإدارة والحاسبة | شعبة المتابعة اللوجستية';
+  distRow.getCell(1).font = { name: 'Arial', size: 10, bold: true, italic: true };
+  worksheet.mergeCells(`A${lastDataRow + 8}:H${lastDataRow + 8}`);
+
+  const buffer = await workbook.xlsx.writeBuffer();
+  const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const filename = `تقرير_الرقابة_المالية_موقف_اللجان_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  saveAs(blob, filename);
+}
+
 function escapeXmlText(unsafe: any): string {
   return String(unsafe ?? '')
     .replace(/&/g, '&amp;')
@@ -185,11 +365,12 @@ function escapeXmlText(unsafe: any): string {
 }
 
 /**
- * تصدير كتاب موقف اللجان التحقيقية (الرقابة المالية) بصيغة Word (.docx) حقيقية
- * مطابق 100% لملف Word المعتمد مع الترويسة وشعار الشركة والتوقيع والجدول الديناميكي
+ * 3. تصدير كتاب موقف اللجان التحقيقية (الرقابة المالية) بصيغة Word (.docx) حقيقية
+ * مطابق 100% لملف Word المعتمد مع تحديث شهر التوقيع ديناميكياً بوقت السحب
  */
 export async function exportOfficialAuditDocx(committees: CommitteeItem[]) {
   try {
+    const currentMonth = new Date().getMonth() + 1;
     const resp = await fetch('/docx-assets/audit_committees_official_letter.docx');
     if (!resp.ok) {
       throw new Error('تعذر تحميل قالب ملف Word للرقابة المالية');
@@ -198,6 +379,10 @@ export async function exportOfficialAuditDocx(committees: CommitteeItem[]) {
     const zip = await JSZip.loadAsync(templateBuf);
     let docXml = await zip.file('word/document.xml')?.async('string');
     if (!docXml) throw new Error('ملف XML غير موجود داخل القالب');
+
+    // تحديث شهر التوقيع ديناميكياً بوقت السحب (بدلاً من الشهر الثابت)
+    const monthPattern = /(<w:t xml:space="preserve">\/\s*<\/w:t><\/w:r><w:r[^>]*>(?:<w:rPr>.*?<\/w:rPr>)?<w:t>)(\d{1,2})(<\/w:t><\/w:r><w:r[^>]*>(?:<w:rPr>.*?<\/w:rPr>)?<w:t>\/\s*202)/g;
+    docXml = docXml.replace(monthPattern, `$1${currentMonth}$3`);
 
     const tblStart = docXml.indexOf('<w:tbl>');
     const tblEnd = docXml.indexOf('</w:tbl>');
@@ -239,7 +424,7 @@ export async function exportOfficialAuditDocx(committees: CommitteeItem[]) {
       const order = safeText(c.adminOrderNumberAndDate || (c.adminOrderNumber ? `${c.adminOrderNumber} في ${c.adminOrderDate || ''}` : '-'));
       const commType = safeText(c.type || 'تحقيقية');
       const subject = safeText(c.subject || c.name || c.issues || '-');
-      const status = safeText(c.status || c.statusRaw || 'مستمرة');
+      const status = safeText(c.status || c.statusRaw || 'مستمر');
       const completionDate = safeText(c.completionReportDate || '-');
       const delay = safeText(c.delayReasons || '-');
 
@@ -285,179 +470,21 @@ export async function exportOfficialAuditDocx(committees: CommitteeItem[]) {
 }
 
 /**
- * تقرير الرقابة المالية - تصدير إكسل رسمي مطابق لمذكرة قسم التنسيق والمتابعة المركزي
- * 8 أعمدة مع الترويسة الرسمية والتذييل
- */
-export async function exportFinancialAuditXlsx(committees: CommitteeItem[]) {
-  const workbook = new ExcelJS.Workbook();
-  const worksheet = workbook.addWorksheet('موقف اللجان - الرقابة المالية', {
-    views: [{ rightToLeft: true }],
-    properties: { defaultRowHeight: 25 },
-  });
-
-  worksheet.columns = [
-    { header: 'ت', key: 'seq', width: 8 },
-    { header: 'اسم اللجنة', key: 'headAndMembers', width: 36 },
-    { header: 'رقم وتاريخ أمر تشكيلها', key: 'adminOrder', width: 24 },
-    { header: 'نوع اللجنة (تحقيقية / تدقيقية)', key: 'type', width: 22 },
-    { header: 'موضوع اللجنة (المهام المكلفة بها)', key: 'subject', width: 45 },
-    { header: 'حالة اللجنة (منجزة/مستمرة/متأخرة)', key: 'status', width: 22 },
-    { header: 'تاريخ تقرير إنجاز عمل اللجنة', key: 'completionReportDate', width: 22 },
-    { header: 'أسباب التأخير', key: 'delayReasons', width: 35 },
-  ];
-
-  // ترويسة شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي
-  worksheet.mergeCells('A1:H1');
-  const h1 = worksheet.getCell('A1');
-  h1.value = 'وزارة النفط - شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي - مـذكـرة';
-  h1.font = { name: 'Arial', size: 14, bold: true, color: { argb: 'FFFFFFFF' } };
-  h1.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F2937' } };
-  h1.alignment = { vertical: 'middle', horizontal: 'center' };
-  worksheet.getRow(1).height = 32;
-
-  // الجهة المعنية والموضوع
-  worksheet.mergeCells('A2:H2');
-  const h2 = worksheet.getCell('A2');
-  h2.value = 'إلى / هيأة الشؤون المالية المحترمة';
-  h2.font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF111827' } };
-  h2.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF3F4F6' } };
-  h2.alignment = { vertical: 'middle', horizontal: 'center' };
-  worksheet.getRow(2).height = 26;
-
-  worksheet.mergeCells('A3:H3');
-  const h3 = worksheet.getCell('A3');
-  h3.value = 'م/ إعـــــداد مــــوقـــــف - اللجان التحقيقية والتدقيقية';
-  h3.font = { name: 'Arial', size: 13, bold: true, underline: true, color: { argb: 'FF000000' } };
-  h3.alignment = { vertical: 'middle', horizontal: 'center' };
-  worksheet.getRow(3).height = 26;
-
-  // نص الطلب الرسمي
-  worksheet.mergeCells('A4:H4');
-  const h4 = worksheet.getCell('A4');
-  h4.value = 'تحية طيبة،، لأغراض أعمال الرقابة والتدقيق ، نرفق طياً جدول تفاصيل موقف إنجاز أعمال اللجان التحقيقية والتدقيقية في شركتنا في موعد أقصاه (60) يوم من تاريخ تشكيلها والمبينة تفاصيلها في الجدول أدناه :-';
-  h4.font = { name: 'Arial', size: 11, bold: true, italic: true, color: { argb: 'FF1F2937' } };
-  h4.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEFF6FF' } };
-  h4.alignment = { vertical: 'middle', horizontal: 'right', wrapText: true };
-  worksheet.getRow(4).height = 30;
-
-  // سطر رؤوس الأعمدة (الـ 8 أعمدة الخاصة بالصورة)
-  const headers = [
-    'ت',
-    'اسم اللجنة',
-    'رقم وتاريخ أمر تشكيلها',
-    'نوع اللجنة\n(تحقيقية / تدقيقية)',
-    'موضوع اللجنة\n(المهام المكلفة بها)',
-    'حالة اللجنة\n(منجزة/مستمرة/متأخرة)',
-    'تاريخ تقرير انجاز عمل اللجنة',
-    'أسباب التأخير',
-  ];
-
-  const headerRow = worksheet.getRow(5);
-  headerRow.height = 36;
-  headers.forEach((h, idx) => {
-    const cell = headerRow.getCell(idx + 1);
-    cell.value = h;
-    cell.font = { name: 'Arial', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
-    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF374151' } };
-    cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
-    cell.border = {
-      top: { style: 'medium' },
-      left: { style: 'thin' },
-      bottom: { style: 'medium' },
-      right: { style: 'thin' },
-    };
-  });
-
-  // إضافة صفوف البيانات (الـ 8 أعمدة)
-  committees.forEach((c, index) => {
-    const rowNumber = index + 6;
-    const row = worksheet.getRow(rowNumber);
-
-    const orderText = safeText(c.adminOrderNumberAndDate || (c.adminOrderNumber ? `${c.adminOrderNumber} في ${c.adminOrderDate || ''}` : ''));
-    const membersText = safeText(c.headAndMembers || (c.headName ? `${c.headName} / ${c.workplace || ''}` : ''));
-    const subjectText = safeText(c.subject || c.name || c.issues || '');
-    const statusText = safeText(c.status || c.statusRaw || 'مستمرة');
-    const delayText = safeText(c.delayReasons || '');
-
-    row.getCell(1).value = c.seq || index + 1;
-    row.getCell(2).value = membersText;
-    row.getCell(3).value = orderText;
-    row.getCell(4).value = safeText(c.type || 'تحقيقية');
-    row.getCell(5).value = subjectText;
-    row.getCell(6).value = statusText;
-    row.getCell(7).value = safeText(c.completionReportDate || '-');
-    row.getCell(8).value = delayText || '-';
-
-    const isEven = index % 2 === 0;
-    const bgArgb = isEven ? 'FFFFFFFF' : 'FFF9FAFB';
-
-    for (let cIdx = 1; cIdx <= 8; cIdx++) {
-      const cell = row.getCell(cIdx);
-      cell.font = { name: 'Arial', size: 10, bold: cIdx === 1 || cIdx === 6 };
-      cell.alignment = {
-        vertical: 'middle',
-        horizontal: cIdx === 2 || cIdx === 5 || cIdx === 8 ? 'right' : 'center',
-        wrapText: true,
-      };
-      cell.border = {
-        top: { style: 'thin', color: { argb: 'FFD1D5DB' } },
-        left: { style: 'thin', color: { argb: 'FFD1D5DB' } },
-        bottom: { style: 'thin', color: { argb: 'FFD1D5DB' } },
-        right: { style: 'thin', color: { argb: 'FFD1D5DB' } },
-      };
-      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bgArgb } };
-      if (cIdx === 6) {
-        if (statusText.includes('منجز')) {
-          cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF047857' } };
-        } else if (statusText.includes('متأخر') || statusText.includes('متاخر')) {
-          cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFB91C1C' } };
-        }
-      }
-    }
-  });
-
-  // تذييل الكتاب الرسمي وتوقيع مدير قسم التنسيق والمتابعة المركزي
-  const lastDataRow = committees.length + 5;
-
-  const fRow1 = worksheet.getRow(lastDataRow + 2);
-  fRow1.getCell(1).value = 'مع وافر الاحترام والتقدير .';
-  fRow1.getCell(1).font = { name: 'Arial', size: 11, bold: true };
-  worksheet.mergeCells(`A${lastDataRow + 2}:H${lastDataRow + 2}`);
-
-  const sigRow1 = worksheet.getRow(lastDataRow + 4);
-  sigRow1.getCell(2).value = 'علي صباح حسن';
-  sigRow1.getCell(2).font = { name: 'Arial', size: 13, bold: true };
-  sigRow1.getCell(2).alignment = { horizontal: 'center' };
-
-  const sigRow2 = worksheet.getRow(lastDataRow + 5);
-  sigRow2.getCell(2).value = 'مدير قسم التنسيق والمتابعة المركزي';
-  sigRow2.getCell(2).font = { name: 'Arial', size: 11, bold: true };
-  sigRow2.getCell(2).alignment = { horizontal: 'center' };
-
-  const distRow = worksheet.getRow(lastDataRow + 7);
-  distRow.getCell(1).value = 'نسخة منه إلى: مكتب السيد المعاون محمود بدر عبد | مكتب السيد المعاون فلاح حسن الزاملي | شعبة الإدارة والحاسبة | شعبة المتابعة اللوجستية';
-  distRow.getCell(1).font = { name: 'Arial', size: 10, bold: true, italic: true };
-  worksheet.mergeCells(`A${lastDataRow + 7}:H${lastDataRow + 7}`);
-
-  const buffer = await workbook.xlsx.writeBuffer();
-  const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-  const filename = `تقرير_الرقابة_المالية_موقف_اللجان_${new Date().toISOString().slice(0, 10)}.xlsx`;
-  saveAs(blob, filename);
-}
-
-/**
- * طباعة تقرير الرقابة المالية بصيغة المذكرة الرسمية المطابقة 100% لكتاب قسم التنسيق والمتابعة المركزي
+ * 4. طباعة تقرير الرقابة المالية - مطابق 100% للصورة المرفقة ومذكرة الرقابة (8 أعمدة)
+ * مع تحديث شهر التوقيع ديناميكياً بوقت السحب
  */
 export function printFinancialAuditReport(committees: CommitteeItem[], options?: { date?: string; docNumber?: string }) {
   const currentDate = options?.date || new Date().toLocaleDateString('ar-IQ');
   const docNumber = options?.docNumber || '';
+  const currentMonth = new Date().getMonth() + 1;
+  const currentYear = new Date().getFullYear();
 
   const rowsHtml = committees
     .map((c, i) => {
       const orderText = printEscape(c.adminOrderNumberAndDate || (c.adminOrderNumber ? `${c.adminOrderNumber} في ${c.adminOrderDate || ''}` : '-'));
       const membersText = printEscape(c.headAndMembers || (c.headName ? `${c.headName} / ${c.workplace || ''}` : '-'));
       const subjectText = printEscape(c.subject || c.name || c.issues || '-');
-      const statusText = printEscape(c.status || c.statusRaw || 'مستمرة');
+      const statusText = printEscape(c.status || c.statusRaw || 'مستمر');
       const completionDate = printEscape(c.completionReportDate || '-');
       const delayText = printEscape(c.delayReasons || '-');
 
@@ -480,29 +507,29 @@ export function printFinancialAuditReport(committees: CommitteeItem[], options?:
 <html dir="rtl" lang="ar">
 <head>
   <meta charset="utf-8"/>
-  <title>مذكرة إعداد موقف - اللجان التحقيقية والتدقيقية</title>
+  <title>مذكرة إعداد موقف - اللجان التحقيقية</title>
   <style>
-    @page { size: landscape; margin: 12mm 10mm; }
+    @page { size: landscape; margin: 10mm 8mm; }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Simplified Arabic', 'Traditional Arabic', 'Arial', sans-serif; }
     html, body { width: 100%; direction: rtl; background: #fff; color: #000; font-size: 13px; line-height: 1.4; }
     
-    .official-header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #000; padding-bottom: 12px; margin-bottom: 16px; }
+    .official-header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 14px; }
     .header-right { text-align: right; width: 32%; font-weight: bold; line-height: 1.5; font-size: 13.5px; }
     .header-center { text-align: center; width: 36%; }
-    .header-center .logo-emblem { width: 60px; height: auto; margin: 0 auto 3px auto; display: block; object-fit: contain; }
+    .header-center .logo-emblem { width: 55px; height: auto; margin: 0 auto 3px auto; display: block; object-fit: contain; }
     .header-left { text-align: left; width: 32%; font-weight: bold; font-size: 13.5px; line-height: 1.6; }
     
-    .memo-badge { display: inline-block; padding: 2px 18px; border: 1.5px solid #000; border-radius: 4px; font-weight: 900; font-size: 13px; margin-top: 4px; }
+    .memo-badge { display: inline-block; padding: 2px 20px; border: 1.5px solid #000; border-radius: 4px; font-weight: 900; font-size: 13px; margin-top: 4px; }
     
-    .recipient-block { margin: 14px 0 10px 0; font-size: 14.5px; font-weight: 900; line-height: 1.7; }
-    .subject-block { text-align: center; margin: 10px 0 14px 0; font-size: 15.5px; font-weight: 900; }
+    .recipient-block { margin: 12px 0 8px 0; font-size: 14.5px; font-weight: 900; line-height: 1.7; }
+    .subject-block { text-align: center; margin: 8px 0 12px 0; font-size: 15.5px; font-weight: 900; }
     .subject-block span { border-bottom: 2px solid #000; padding-bottom: 2px; }
     
     .intro-paragraph { margin-bottom: 12px; font-size: 13.5px; font-weight: bold; line-height: 1.8; text-align: justify; }
     
     table.audit-table { width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 11.5px; }
-    table.audit-table th, table.audit-table td { border: 1.2px solid #000 !important; padding: 6px 5px; vertical-align: middle; }
-    table.audit-table th { background-color: #f3f4f6 !important; font-weight: 900; text-align: center; font-size: 12px; }
+    table.audit-table th, table.audit-table td { border: 1.2px solid #000 !important; padding: 5px 4px; vertical-align: middle; }
+    table.audit-table th { background-color: #f3f4f6 !important; font-weight: 900; text-align: center; font-size: 11.5px; }
     
     .text-center { text-align: center; }
     .text-right { text-align: right; }
@@ -514,16 +541,16 @@ export function printFinancialAuditReport(committees: CommitteeItem[], options?:
     
     .closing-block { margin-top: 14px; font-size: 13.5px; font-weight: 900; }
     
-    .signature-section { display: flex; justify-content: flex-end; margin-top: 25px; padding-left: 30px; }
+    .signature-section { display: flex; justify-content: flex-end; margin-top: 20px; padding-left: 30px; }
     .signature-box { text-align: center; width: 280px; }
     .signature-box .sig-name { font-size: 16px; font-weight: 900; margin-bottom: 3px; }
     .signature-box .sig-role { font-size: 13px; font-weight: bold; margin-bottom: 3px; }
-    .signature-box .sig-date { font-size: 12px; font-weight: bold; }
+    .signature-box .sig-date { font-size: 13px; font-weight: bold; letter-spacing: 1px; }
     
-    .distribution-section { margin-top: 25px; font-size: 11.5px; font-weight: bold; line-height: 1.8; }
-    .distribution-section .dist-title { font-weight: 900; margin-bottom: 3px; font-size: 12px; }
+    .distribution-section { margin-top: 25px; font-size: 11px; font-weight: bold; line-height: 1.8; }
+    .distribution-section .dist-title { font-weight: 900; margin-bottom: 3px; font-size: 11.5px; }
     
-    .iso-footer { margin-top: 30px; border-top: 1.5px solid #000; padding-top: 5px; display: flex; justify-content: space-between; font-size: 10px; font-weight: bold; }
+    .iso-footer { margin-top: 25px; border-top: 1.5px solid #000; padding-top: 5px; display: flex; justify-content: space-between; font-size: 10px; font-weight: bold; }
   </style>
 </head>
 <body>
@@ -551,25 +578,25 @@ export function printFinancialAuditReport(committees: CommitteeItem[], options?:
   </div>
 
   <div class="subject-block">
-    <span>م/ إعداد موقف - اللجان التحقيقية والتدقيقية</span>
+    <span>م/ موقف - اللجان التحقيقية</span>
   </div>
 
   <div class="intro-paragraph">
-    <span style="display: block; margin-bottom: 4px;">تحية طيبة،،</span>
-    لأغراض أعمال الرقابة والتدقيق ، نرفق طياً جدول تفاصيل موقف إنجاز أعمال اللجان التحقيقية والتدقيقية في شركتنا في موعد أقصاه (60) يوم من تاريخ تشكيلها والمبينة تفاصيلها في الجدول أدناه :-
+    <span style="display: block; margin-bottom: 4px;">تحية طيبة ،،</span>
+    لنرفق طياً جدول تفاصيل موقف إنجاز أعمال اللجان التحقيقية والدائميةفي شركتنا والمبينة تفاصيلها في الجدول ادناه :-
   </div>
 
   <table class="audit-table">
     <thead>
       <tr>
         <th style="width: 4%;">ت</th>
-        <th style="width: 18%;">اسم اللجنة</th>
-        <th style="width: 12%;">رقم وتاريخ أمر تشكيلها</th>
+        <th style="width: 20%;">اسم اللجنة</th>
+        <th style="width: 12%;">رقم وتاريخ<br/>أمر تشكيلها</th>
         <th style="width: 10%;">نوع اللجنة<br/>(تحقيقية / تدقيقية)</th>
         <th style="width: 26%;">موضوع اللجنة<br/>(المهام المكلفة بها)</th>
-        <th style="width: 11%;">حالة اللجنة<br/>(منجزة/مستمرة/متأخرة)</th>
+        <th style="width: 10%;">حالة اللجنة<br/>(منجزة/مستمرة/متأخرة)</th>
         <th style="width: 9%;">تاريخ تقرير<br/>انجاز عمل اللجنة</th>
-        <th style="width: 10%;">أسباب التأخير</th>
+        <th style="width: 9%;">أسباب التأخير</th>
       </tr>
     </thead>
     <tbody>
@@ -585,21 +612,22 @@ export function printFinancialAuditReport(committees: CommitteeItem[], options?:
     <div class="signature-box">
       <div class="sig-name">علي صباح حسن</div>
       <div class="sig-role">مدير قسم التنسيق والمتابعة المركزي</div>
-      <div class="sig-date">&nbsp;&nbsp;&nbsp;&nbsp; / &nbsp;&nbsp;&nbsp;&nbsp; / 2026</div>
+      <div class="sig-date">&nbsp;&nbsp;&nbsp;&nbsp; / ${String(currentMonth).padStart(2, '0')} / ${currentYear}</div>
     </div>
   </div>
 
   <div class="distribution-section">
     <div class="dist-title">نسخة من الى:</div>
-    <div>مكتب السيد المعاون محمود بدر عبد/ لنفس الغرض أعلاه ................................... مع وافر الاحترام.</div>
-    <div>مكتب السيد المعاون الأستاذ فلاح حسن الزاملي/ لنفس الغرض اعلاه ....................... مع وافر الاحترام.</div>
-    <div>شعبة الإدارة والحاسبة / للحفظ والارشفة ...................................................................... لطفا</div>
-    <div>شعبة المتابعة اللوجستية / للمتابعة .............................................................................. لطفا</div>
+    <div>مكتب السيد المدير العام / للتفضل بالاطلاع ................................... مع وافر الاحترام.</div>
+    <div>مكتب السيد المعاون محمود بدر عبد/ للتفضل بالاطلاع ...................... مع وافر الاحترام.</div>
+    <div>مكتب السيد المعاون الأستاذ فلاح حسن الزاملي/ للتفضل بالاطلاع .......... مع وافر الاحترام.</div>
+    <div>شعبة الإدارة والحاسبة / للحفظ والارشفة ...................................................... لطفا</div>
+    <div>شعبة المتابعة اللوجستية / للمتابعة .............................................................. لطفا</div>
   </div>
 
   <div class="iso-footer">
     <div>Doc. No. IMS/04/F2 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Revision No.: 01 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Revision Date : 2026</div>
-    <div>شعبة المتابعة اللوجستية / إعداد: حيدر رحمن خليف</div>
+    <div>شعبة المتابعة اللوجستية / قسم التنسيق والمتابعة المركزي</div>
   </div>
 
   <script>
@@ -621,15 +649,209 @@ export function printFinancialAuditReport(committees: CommitteeItem[], options?:
 }
 
 /**
- * طباعة تقرير اللجان الشامل المطور والمخصص للطباعة
- * يتضمن في بدايته لوحة المؤشرات والإحصائيات وتوزيع الحالات والهيئات (مطابقة للصورة المعتمدة)
- * يليه جدول الموقف التفصيلي المخصص للطباعة متضمناً كافة الحقول والقضايا المرتبطة بكل لجنة
+ * 5. طباعة تقرير اللجان الشامل - موجه للسيد المدير العام المحترم (مطالعة) مع الشعار وكافة الأعمدة الـ 14
  */
 export function printComprehensiveCommitteesReport(committees: CommitteeItem[], filterText: string = '') {
-  const title = `الموقف التفصيلي والتحليلي للجان التحقيقية والإدارية لعام 2026 ${filterText ? `- ${filterText}` : ''}`;
   const currentDate = new Date().toLocaleDateString('ar-IQ');
+  const currentMonth = new Date().getMonth() + 1;
+  const currentYear = new Date().getFullYear();
 
-  // 1. حساب الإحصائيات والمؤشرات بدقة متطابقة مع شاشة النظام
+  const rowsHtml = committees
+    .map((c, i) => {
+      const order = printEscape(c.adminOrderNumberAndDate || (c.adminOrderNumber ? `${c.adminOrderNumber} في ${c.adminOrderDate || ''}` : '-'));
+      const members = printEscape(c.headAndMembers || (c.headName ? `${c.headName} / ${c.workplace || ''}` : '-'));
+      const commName = printEscape(c.name || c.subject || '-');
+      const subject = printEscape(c.subject || c.name || c.issues || '-');
+      const status = printEscape(c.status || c.statusRaw || 'مستمر');
+      const recs = printEscape(c.legalRecommendations || '-');
+      const approval = printEscape(c.dgApproval || '-');
+      const repDate = printEscape(c.completionReportDate || '-');
+      const delay = printEscape(c.delayReasons || '-');
+      const inquiries = printEscape(c.followupInquiries || '-');
+      const response = printEscape(c.headResponse || '-');
+      const workplace = printEscape(c.workplace || '-');
+      const commType = printEscape(c.type || 'تحقيقية');
+
+      return `
+        <tr>
+          <td class="text-center font-bold">${c.seq || i + 1}</td>
+          <td class="text-right whitespace-pre-wrap font-bold">${commName}</td>
+          <td class="text-center font-bold">${order}</td>
+          <td class="text-right whitespace-pre-wrap">${members}</td>
+          <td class="text-center">${commType}</td>
+          <td class="text-right whitespace-pre-wrap">${subject}</td>
+          <td class="text-center font-bold ${status.includes('منجز') ? 'status-done' : status.includes('متأخر') ? 'status-delayed' : ''}">${status}</td>
+          <td class="text-center whitespace-pre-wrap">${recs}</td>
+          <td class="text-center">${approval}</td>
+          <td class="text-center">${repDate}</td>
+          <td class="text-right whitespace-pre-wrap ${delay !== '-' ? 'status-delayed' : ''}">${delay}</td>
+          <td class="text-right whitespace-pre-wrap">${inquiries}</td>
+          <td class="text-right whitespace-pre-wrap">${response}</td>
+          <td class="text-center font-bold">${workplace}</td>
+        </tr>
+      `;
+    })
+    .join('');
+
+  const html = `<!doctype html>
+<html dir="rtl" lang="ar">
+<head>
+  <meta charset="utf-8"/>
+  <title>مطالعة - الموقف التفصيلي الشامل لأعمال اللجان التحقيقية والإدارية</title>
+  <style>
+    @page { size: landscape; margin: 8mm 6mm; }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Simplified Arabic', 'Traditional Arabic', 'Arial', sans-serif; }
+    html, body { width: 100%; direction: rtl; background: #fff; color: #000; font-size: 11px; line-height: 1.35; }
+
+    .official-header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 12px; }
+    .header-right { text-align: right; width: 32%; font-weight: bold; line-height: 1.5; font-size: 12px; }
+    .header-center { text-align: center; width: 36%; }
+    .header-center .logo-emblem { width: 60px; height: auto; margin: 0 auto 3px auto; display: block; object-fit: contain; }
+    .header-left { text-align: left; width: 32%; font-weight: bold; font-size: 12px; line-height: 1.6; }
+
+    .study-badge { display: inline-block; padding: 2px 24px; border: 2px solid #000; border-radius: 4px; font-weight: 900; font-size: 14px; margin-top: 4px; }
+
+    .recipient-block { margin: 10px 0 6px 0; font-size: 15px; font-weight: 900; line-height: 1.7; }
+    .subject-block { text-align: center; margin: 6px 0 10px 0; font-size: 15px; font-weight: 900; }
+    .subject-block span { border-bottom: 2px solid #000; padding-bottom: 2px; }
+
+    .intro-paragraph { margin-bottom: 10px; font-size: 12.5px; font-weight: bold; line-height: 1.7; text-align: justify; }
+
+    table.comprehensive-table { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 9.5px; }
+    table.comprehensive-table th, table.comprehensive-table td { border: 1.1px solid #000 !important; padding: 4px 3px; vertical-align: middle; }
+    table.comprehensive-table th { background-color: #f1f5f9 !important; font-weight: 900; text-align: center; font-size: 10px; }
+
+    .text-center { text-align: center; }
+    .text-right { text-align: right; }
+    .font-bold { font-weight: bold; }
+    .whitespace-pre-wrap { white-space: pre-wrap; word-break: break-word; }
+
+    .status-done { color: #047857; font-weight: 900; }
+    .status-delayed { color: #b91c1c; font-weight: 900; }
+
+    .closing-block { margin-top: 10px; font-size: 12.5px; font-weight: 900; }
+
+    .signature-section { display: flex; justify-content: flex-end; margin-top: 15px; padding-left: 20px; }
+    .signature-box { text-align: center; width: 280px; }
+    .signature-box .sig-name { font-size: 15px; font-weight: 900; margin-bottom: 2px; }
+    .signature-box .sig-role { font-size: 12px; font-weight: bold; margin-bottom: 2px; }
+    .signature-box .sig-date { font-size: 12px; font-weight: bold; letter-spacing: 1px; }
+
+    .distribution-section { margin-top: 15px; font-size: 10px; font-weight: bold; line-height: 1.7; }
+    .distribution-section .dist-title { font-weight: 900; margin-bottom: 2px; font-size: 10.5px; }
+
+    .iso-footer { margin-top: 20px; border-top: 1.5px solid #000; padding-top: 4px; display: flex; justify-content: space-between; font-size: 9.5px; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <div class="official-header">
+    <div class="header-right">
+      <div>جمهوريـــة العـراق - وزارة النفط</div>
+      <div>شركة توزيع المنتجات النفطية</div>
+      <div>قسم التنسيق والمتابعة المركزي</div>
+    </div>
+    
+    <div class="header-center">
+      <img class="logo-emblem" src="/docx-assets/opdc_logo.jpeg" alt="Logo" onerror="this.style.display='none'"/>
+      <div style="font-size: 13.5px; font-weight: 900;">شركة توزيع المنتجات النفطية</div>
+      <div class="study-badge">مـطـالـعـة</div>
+    </div>
+    
+    <div class="header-left">
+      <div>التاريخ : ${printEscape(currentDate)}</div>
+      <div>الموقف : لعام 2026 ${filterText ? `(${printEscape(filterText)})` : ''}</div>
+      <div>إجمالي اللجان : (${committees.length}) لجنة</div>
+    </div>
+  </div>
+
+  <div class="recipient-block">
+    <div>إلى /  السيد المدير العام المحترم</div>
+  </div>
+
+  <div class="subject-block">
+    <span>م/ موقف تفصيلي شامل لأعمال اللجان التحقيقية والإدارية لعام 2026</span>
+  </div>
+
+  <div class="intro-paragraph">
+    <span style="display: block; margin-bottom: 2px;">تحية طيبة ،،</span>
+    نرفع لسيادتكم طياً الموقف التفصيلي الشامل لأعمال اللجان التحقيقية والدائمية ولجان النزاهة في شركتنا وقضاياها الإدارية وموقف إنجازها والمبينة تفاصيلها في الجدول أدناه :-
+  </div>
+
+  <table class="comprehensive-table">
+    <thead>
+      <tr>
+        <th style="width: 2.5%;">ت</th>
+        <th style="width: 11%;">اسم اللجنة</th>
+        <th style="width: 8%;">رقم وتاريخ<br/>تشكيل اللجنة</th>
+        <th style="width: 14%;">أسماء رئيس اللجنة<br/>والأعضاء</th>
+        <th style="width: 6%;">نوع اللجنة</th>
+        <th style="width: 15%;">موضوع اللجنة<br/>والمهام المكلفة بها</th>
+        <th style="width: 6%;">حالة الإنجاز</th>
+        <th style="width: 7%;">رفع التوصيات<br/>إلى القانونية</th>
+        <th style="width: 6%;">مصادقة<br/>المدير العام</th>
+        <th style="width: 5%;">تاريخ تقرير<br/>الإنجاز</th>
+        <th style="width: 6%;">أسباب التأخير</th>
+        <th style="width: 6.5%;">استفسارات<br/>المتابعة</th>
+        <th style="width: 6.5%;">إجابة رئيس<br/>اللجنة</th>
+        <th style="width: 7.5%;">الهيأة أو الفرع</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${rowsHtml}
+    </tbody>
+  </table>
+
+  <div class="closing-block">
+    <p>للتفضل بالاطلاع وإجراء ما ترونه مناسباً ... مع وافر الاحترام والتقدير .</p>
+  </div>
+
+  <div class="signature-section">
+    <div class="signature-box">
+      <div class="sig-name">علي صباح حسن</div>
+      <div class="sig-role">مدير قسم التنسيق والمتابعة المركزي</div>
+      <div class="sig-date">&nbsp;&nbsp;&nbsp;&nbsp; / ${String(currentMonth).padStart(2, '0')} / ${currentYear}</div>
+    </div>
+  </div>
+
+  <div class="distribution-section">
+    <div class="dist-title">نسخة من الى:</div>
+    <div>مكتب السيد المعاون محمود بدر عبد/ للتفضل بالاطلاع ................................... مع وافر الاحترام.</div>
+    <div>مكتب السيد المعاون الأستاذ فلاح حسن الزاملي/ للتفضل بالاطلاع .......... مع وافر الاحترام.</div>
+    <div>شعبة الإدارة والحاسبة / للحفظ والارشفة ...................................................... لطفا</div>
+    <div>شعبة المتابعة اللوجستية / للمتابعة .............................................................. لطفا</div>
+  </div>
+
+  <div class="iso-footer">
+    <div>Doc. No. IMS/04/F2 &nbsp;&nbsp;|&nbsp;&nbsp; Revision No.: 01 &nbsp;&nbsp;|&nbsp;&nbsp; Revision Date: 2026</div>
+    <div>شعبة المتابعة اللوجستية / قسم التنسيق والمتابعة المركزي</div>
+  </div>
+
+  <script>
+    (function(){
+      var printed = false;
+      function runPrint() { if(printed) return; printed = true; window.print(); }
+      if(document.readyState === 'complete') runPrint(); else window.onload = runPrint;
+      window.onafterprint = function(){ window.close(); };
+    })();
+  </script>
+</body>
+</html>`;
+
+  const w = window.open('', '_blank', 'noopener,noreferrer,width=1400,height=900');
+  if (!w) return window.print();
+  w.document.open();
+  w.document.write(html);
+  w.document.close();
+}
+
+/**
+ * 6. طباعة اللوحة الذكية مع التوزيع الإحصائي - تقرير تحليلي تنفيذي احترافي
+ */
+export function printSmartDashboardReport(committees: CommitteeItem[]) {
+  const currentDate = new Date().toLocaleDateString('ar-IQ');
+  const currentMonth = new Date().getMonth() + 1;
+  const currentYear = new Date().getFullYear();
+
   const total = committees.length;
   let permanent = 0;
   let investigative = 0;
@@ -681,241 +903,93 @@ export function printComprehensiveCommitteesReport(committees: CommitteeItem[], 
   const uncompletedPct = total ? Math.round((uncompleted / total) * 100) : 0;
   const pendingPct = total ? Math.round((pendingApproval / total) * 100) : 0;
   const cancelledPct = total ? Math.round((cancelled / total) * 100) : 0;
+  const delayedPct = total ? Math.round((delayed / total) * 100) : 0;
 
   const topEntities = Object.entries(entityMap)
     .sort((a, b) => b[1].total - a[1].total)
-    .slice(0, 8);
-
-  const maxEntityTotal = topEntities.length > 0 ? topEntities[0][1].total : 1;
-
-  // 2. توليد صفوف الجدول التفصيلي (نمط احترافي خاص للطباعة يجمع كل حقل مع قضاياه المرتبطة)
-  const rowsHtml = committees
-    .map((c, i) => {
-      const order = printEscape(c.adminOrderNumberAndDate || (c.adminOrderNumber ? `${c.adminOrderNumber} في ${c.adminOrderDate || ''}` : '-'));
-      const members = printEscape(c.headAndMembers || (c.headName ? `${c.headName} / ${c.workplace || ''}` : '-'));
-      const subject = printEscape(c.subject || c.name || c.issues || '-');
-      const status = printEscape(c.status || c.statusRaw || 'مستمرة');
-      const recs = printEscape(c.legalRecommendations || '');
-      const approval = printEscape(c.dgApproval || '');
-      const repDate = printEscape(c.completionReportDate || '');
-      const delay = printEscape(c.delayReasons || '');
-      const inquiries = printEscape(c.followupInquiries || '');
-      const response = printEscape(c.headResponse || '');
-      const workplace = printEscape(c.workplace || '-');
-      const commType = printEscape(c.type || 'تحقيقية');
-
-      let statusBadgeClass = 'status-in-progress';
-      if (status.includes('منجز')) statusBadgeClass = 'status-completed';
-      else if (status.includes('متأخر') || status.includes('متاخر')) statusBadgeClass = 'status-delayed';
-      else if (status.includes('ملغاة')) statusBadgeClass = 'status-cancelled';
-      else if (status.includes('مصادقة')) statusBadgeClass = 'status-pending';
-
-      const hasFollowupDetails = recs || approval || repDate || delay || inquiries || response;
-
-      return `
-        <tbody class="committee-card-block">
-          <!-- السطر الرئيسي: الهيكل الإداري والموضوع -->
-          <tr class="main-tr">
-            <td class="text-center font-bold seq-cell">${c.seq || i + 1}</td>
-            <td class="order-cell">
-              <div class="order-no">${order}</div>
-              <div class="type-tag">${commType}</div>
-              <div class="workplace-tag">${workplace}</div>
-            </td>
-            <td class="members-cell">
-              <div class="members-content">${members}</div>
-            </td>
-            <td class="subject-cell">
-              <div class="subject-content">${subject}</div>
-            </td>
-            <td class="status-cell">
-              <span class="status-badge ${statusBadgeClass}">${status}</span>
-              ${repDate ? `<div class="rep-date">تاريخ الإنجاز: <strong>${repDate}</strong></div>` : ''}
-            </td>
-          </tr>
-
-          <!-- السطر الثانوي: القضايا المرتبطة وإجراءات المتابعة التفصيلية -->
-          ${hasFollowupDetails ? `
-          <tr class="details-tr">
-            <td colspan="5" class="details-td">
-              <div class="details-grid">
-                ${recs ? `
-                  <div class="detail-box">
-                    <span class="detail-label">⚖️ رفع التوصيات للقانونية:</span>
-                    <span class="detail-val">${recs}</span>
-                  </div>
-                ` : ''}
-                ${approval ? `
-                  <div class="detail-box">
-                    <span class="detail-label">✍️ مصادقة المدير العام:</span>
-                    <span class="detail-val">${approval}</span>
-                  </div>
-                ` : ''}
-                ${delay ? `
-                  <div class="detail-box text-rose-alert">
-                    <span class="detail-label">⚠️ أسباب التأخير:</span>
-                    <span class="detail-val font-bold">${delay}</span>
-                  </div>
-                ` : ''}
-                ${inquiries ? `
-                  <div class="detail-box">
-                    <span class="detail-label">💬 استفسارات المتابعة:</span>
-                    <span class="detail-val">${inquiries}</span>
-                  </div>
-                ` : ''}
-                ${response ? `
-                  <div class="detail-box">
-                    <span class="detail-label">📩 إجابة رئيس اللجنة:</span>
-                    <span class="detail-val">${response}</span>
-                  </div>
-                ` : ''}
-              </div>
-            </td>
-          </tr>
-          ` : ''}
-        </tbody>
-      `;
-    })
-    .join('');
+    .slice(0, 10);
 
   const html = `<!doctype html>
 <html dir="rtl" lang="ar">
 <head>
   <meta charset="utf-8"/>
-  <title>${title}</title>
+  <title>تقرير تحليلي: لوحة متابعة اللجان التحقيقية والتوزيع الإحصائي</title>
   <style>
-    @page { size: landscape; margin: 8mm 6mm; }
+    @page { size: landscape; margin: 10mm 8mm; }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Simplified Arabic', 'Traditional Arabic', 'Arial', sans-serif; }
-    html, body { width: 100%; direction: rtl; background: #fff; color: #0f172a; font-size: 11px; line-height: 1.4; }
+    html, body { width: 100%; direction: rtl; background: #fff; color: #0f172a; font-size: 12px; line-height: 1.4; }
 
-    /* رأس التقرير الرسمي */
-    .report-header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0f172a; padding-bottom: 10px; margin-bottom: 12px; }
+    .report-header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2.5px solid #0f172a; padding-bottom: 12px; margin-bottom: 16px; }
     .header-col-right { text-align: right; width: 30%; }
     .header-col-center { text-align: center; width: 40%; }
-    .header-col-left { text-align: left; width: 30%; font-size: 11px; font-weight: bold; }
-    .ministry-title { font-size: 13.5px; font-weight: 900; }
-    .opdc-title { font-size: 12px; font-weight: bold; color: #334155; }
-    .report-main-title { font-size: 16px; font-weight: 900; color: #0f172a; margin-top: 2px; }
-    .report-sub-title { font-size: 11px; font-weight: bold; color: #0284c7; }
+    .header-col-left { text-align: left; width: 30%; font-size: 12px; font-weight: bold; }
+    .logo-emblem { width: 65px; height: auto; margin: 0 auto 4px auto; display: block; object-fit: contain; }
 
-    /* لوحة المؤشرات العلوية (مطابقة للصورة الثانية 100%) */
-    .dashboard-panel { background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 12px; padding: 10px; margin-bottom: 14px; page-break-inside: avoid; }
-    .dashboard-title { font-size: 13px; font-weight: 900; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; }
-    
-    /* شبكة الكروت الإحصائية الـ 8 */
-    .kpi-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin-bottom: 12px; }
-    .kpi-card { border-radius: 8px; padding: 6px 8px; color: #fff; text-align: center; position: relative; }
-    .kpi-card.c-all { background: linear-gradient(135deg, #2563eb, #1d4ed8); }
-    .kpi-card.c-perm { background: linear-gradient(135deg, #0d9488, #047857); }
-    .kpi-card.c-inv { background: linear-gradient(135deg, #0891b2, #0284c7); }
-    .kpi-card.c-integ { background: linear-gradient(135deg, #7c3aed, #6d28d9); }
+    .panel-box { background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 14px; padding: 14px; margin-bottom: 16px; }
+    .panel-title { font-size: 14px; font-weight: 900; margin-bottom: 12px; border-bottom: 1.5px solid #e2e8f0; padding-bottom: 6px; display: flex; justify-content: space-between; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; margin-bottom: 16px; }
+    .kpi-card { border-radius: 10px; padding: 10px 8px; color: #fff; text-align: center; }
+    .kpi-card.c-all { background: linear-gradient(135deg, #1e40af, #1d4ed8); }
+    .kpi-card.c-perm { background: linear-gradient(135deg, #0f766e, #047857); }
+    .kpi-card.c-inv { background: linear-gradient(135deg, #0284c7, #0369a1); }
+    .kpi-card.c-integ { background: linear-gradient(135deg, #6d28d9, #5b21b6); }
     .kpi-card.c-comp { background: linear-gradient(135deg, #059669, #15803d); }
     .kpi-card.c-uncomp { background: linear-gradient(135deg, #d97706, #b45309); }
     .kpi-card.c-pend { background: linear-gradient(135deg, #4f46e5, #4338ca); }
     .kpi-card.c-canc { background: linear-gradient(135deg, #475569, #334155); }
-    .kpi-label { font-size: 10px; font-weight: 900; display: block; opacity: 0.95; }
-    .kpi-val { font-size: 18px; font-weight: 900; margin: 1px 0; }
-    .kpi-sub { font-size: 8.5px; opacity: 0.85; }
+    .kpi-label { font-size: 11px; font-weight: 900; display: block; opacity: 0.95; }
+    .kpi-val { font-size: 22px; font-weight: 900; margin: 2px 0; }
+    .kpi-sub { font-size: 9.5px; opacity: 0.85; }
 
-    /* القسمان التحليليان (توزيع الحالات وتوزيع الهيئات) */
-    .charts-row { display: grid; grid-template-columns: 5fr 7fr; gap: 10px; }
-    .chart-box { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; }
-    .chart-box-title { font-size: 11.5px; font-weight: 900; color: #0f172a; margin-bottom: 6px; display: flex; justify-content: space-between; }
-    
-    /* توزيع الحالات */
-    .status-bars-list { display: flex; flex-direction: column; gap: 5px; font-size: 10px; }
-    .status-bar-item { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-    .status-bar-meta { width: 110px; font-weight: bold; }
-    .status-bar-track { flex: 1; height: 9px; background: #f1f5f9; border-radius: 4px; overflow: hidden; }
-    .status-bar-fill { height: 100%; border-radius: 4px; }
-    .status-bar-count { width: 65px; text-align: left; font-weight: 900; font-family: monospace; }
+    .charts-row { display: grid; grid-template-columns: 5fr 7fr; gap: 14px; }
+    .chart-box { background: #ffffff; border: 1.5px solid #e2e8f0; border-radius: 12px; padding: 12px 14px; }
+    .chart-box-title { font-size: 13px; font-weight: 900; margin-bottom: 10px; display: flex; justify-content: space-between; border-bottom: 1px solid #f1f5f9; padding-bottom: 4px; }
 
-    /* توزيع الهيئات الأكثر نشاطاً */
-    .entities-table { width: 100%; border-collapse: collapse; font-size: 9.5px; }
-    .entities-table th { background: #f1f5f9; padding: 3px 5px; font-weight: 900; text-align: center; border: 1px solid #e2e8f0; }
-    .entities-table td { padding: 3px 5px; border: 1px solid #e2e8f0; vertical-align: middle; }
-    .entity-bar-mini { height: 6px; border-radius: 3px; display: flex; overflow: hidden; background: #e2e8f0; }
+    .status-bars-list { display: flex; flex-direction: column; gap: 8px; font-size: 11px; }
+    .status-bar-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .status-bar-meta { width: 130px; font-weight: bold; }
+    .status-bar-track { flex: 1; height: 12px; background: #f1f5f9; border-radius: 6px; overflow: hidden; border: 1px solid #e2e8f0; }
+    .status-bar-fill { height: 100%; border-radius: 6px; }
+    .status-bar-count { width: 85px; text-align: left; font-weight: 900; font-family: monospace; }
+
+    .entities-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+    .entities-table th { background: #f8fafc; padding: 5px 8px; font-weight: 900; text-align: center; border: 1px solid #cbd5e1; }
+    .entities-table td { padding: 5px 8px; border: 1px solid #cbd5e1; vertical-align: middle; }
+    .entity-bar-mini { height: 8px; border-radius: 4px; display: flex; overflow: hidden; background: #e2e8f0; }
     .entity-bar-prog { background: #f59e0b; height: 100%; }
     .entity-bar-comp { background: #10b981; height: 100%; }
 
-    /* فاصل الجدول التفصيلي */
-    .section-divider { font-size: 13px; font-weight: 900; color: #0f172a; margin: 14px 0 8px 0; border-right: 4px solid #0284c7; padding-right: 8px; display: flex; justify-content: space-between; align-items: center; }
-
-    /* الجدول التفصيلي المخصص للطباعة */
-    table.print-audit-table { width: 100%; border-collapse: collapse; margin-top: 4px; font-size: 10px; }
-    table.print-audit-table th { background-color: #0f172a !important; color: #ffffff !important; border: 1.2px solid #0f172a !important; padding: 6px 5px; font-weight: 900; text-align: center; font-size: 10.5px; }
-    
-    .committee-card-block { border-bottom: 2px solid #0f172a; page-break-inside: avoid !important; break-inside: avoid !important; }
-    .main-tr td { border: 1px solid #94a3b8; padding: 6px 6px; vertical-align: top; background: #ffffff; }
-    .seq-cell { width: 3.5%; font-size: 12px; font-weight: 900; vertical-align: middle !important; background: #f8fafc !important; }
-    .order-cell { width: 18%; }
-    .members-cell { width: 22%; }
-    .subject-cell { width: 41.5%; }
-    .status-cell { width: 15%; text-align: center; vertical-align: middle !important; }
-
-    .order-no { font-weight: 900; font-family: monospace; font-size: 11px; color: #0f172a; }
-    .type-tag { display: inline-block; font-size: 9px; font-weight: 900; background: #f1f5f9; padding: 1px 5px; border-radius: 3px; border: 1px solid #cbd5e1; margin-top: 2px; }
-    .workplace-tag { font-size: 10px; font-weight: bold; color: #0284c7; margin-top: 2px; }
-
-    .members-content { font-weight: bold; line-height: 1.5; white-space: pre-wrap; font-size: 10px; color: #1e293b; }
-    .subject-content { font-weight: bold; line-height: 1.5; text-align: justify; font-size: 10.5px; color: #0f172a; }
-
-    /* شارات الحالة */
-    .status-badge { display: inline-block; padding: 3px 8px; border-radius: 4px; font-weight: 900; font-size: 10px; border: 1px solid transparent; }
-    .status-completed { background: #dcfce7; color: #15803d; border-color: #86efac; }
-    .status-in-progress { background: #fef3c7; color: #b45309; border-color: #fde68a; }
-    .status-delayed { background: #fee2e2; color: #b91c1c; border-color: #fca5a5; }
-    .status-pending { background: #e0e7ff; color: #4338ca; border-color: #c7d2fe; }
-    .status-cancelled { background: #f1f5f9; color: #475569; border-color: #cbd5e1; }
-    .rep-date { font-size: 9px; margin-top: 3px; color: #475569; font-weight: bold; }
-
-    /* سطر التفاصيل والقضايا المرتبطة بكل لجنة */
-    .details-tr td { border: 1px solid #94a3b8; border-top: 1px dashed #cbd5e1; background: #f8fafc; padding: 5px 8px; }
-    .details-grid { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 9.5px; }
-    .detail-box { display: flex; align-items: baseline; gap: 4px; }
-    .detail-label { font-weight: 900; color: #475569; }
-    .detail-val { font-weight: bold; color: #0f172a; }
-    .text-rose-alert .detail-label { color: #b91c1c; }
-    .text-rose-alert .detail-val { color: #991b1b; }
-
-    /* تذييل الطباعة */
-    .footer-stamp { margin-top: 20px; display: flex; justify-content: space-between; font-size: 10.5px; font-weight: bold; border-top: 1.5px solid #0f172a; padding-top: 8px; page-break-inside: avoid; }
-
-    @media print {
-      body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      .no-print { display: none !important; }
-    }
+    .footer-stamp { margin-top: 30px; display: flex; justify-content: space-between; font-size: 12px; font-weight: bold; border-top: 2px solid #0f172a; padding-top: 10px; }
   </style>
 </head>
 <body>
-  <!-- رأس التقرير الرسمي -->
   <div class="report-header">
     <div class="header-col-right">
-      <div class="ministry-title">جمهورية العراق - وزارة النفط</div>
-      <div class="opdc-title">شركة توزيع المنتجات النفطية</div>
-      <div class="opdc-title font-bold">قسم التنسيق والمتابعة المركزي</div>
+      <div style="font-size: 14px; font-weight: 900;">جمهورية العراق - وزارة النفط</div>
+      <div style="font-size: 12.5px; font-weight: bold; color: #334155;">شركة توزيع المنتجات النفطية</div>
+      <div style="font-size: 12px; font-weight: bold;">قسم التنسيق والمتابعة المركزي</div>
     </div>
     
     <div class="header-col-center">
-      <div class="report-main-title">لوحة متابعة اللجان التحقيقية والقضايا الإدارية الذكية</div>
-      <div class="report-sub-title">${title}</div>
+      <img class="logo-emblem" src="/docx-assets/opdc_logo.jpeg" alt="Logo" onerror="this.style.display='none'"/>
+      <div style="font-size: 16px; font-weight: 900;">لوحة متابعة اللجان التحقيقية والقضايا الإدارية الذكية</div>
+      <div style="font-size: 12px; font-weight: bold; color: #0284c7;">التقرير الإحصائي والتحليلي المعتمد لعام 2026</div>
     </div>
     
     <div class="header-col-left">
       <div>تاريخ الإصدار: <strong>${currentDate}</strong></div>
-      <div>إجمالي اللجان المشمولة: <strong>${total} لجنة</strong></div>
+      <div>إجمالي السجلات: <strong>${total} لجنة</strong></div>
       <div>نسبة الإنجاز الكلية: <strong>${completedPct}%</strong></div>
     </div>
   </div>
 
-  <!-- لوحة المؤشرات والإحصائيات وتوزيع الحالات والهيئات (مطابقة للصورة الثانية) -->
-  <div class="dashboard-panel">
-    <div class="dashboard-title">
-      <span>📊 الملخص التحليلي الشامل لموقف اللجان وأوامر التشكيل لعام 2026</span>
-      <span style="font-size: 10.5px; font-weight: bold; color: #475569;">تحليل فوري ونسب الإنجاز وتوزيع الهيئات</span>
+  <div class="panel-box">
+    <div class="panel-title">
+      <span>📊 كروت المؤشرات الإحصائية الرئيسية لموقف اللجان وقضاياها الإدارية</span>
+      <span style="color: #64748b; font-size: 11px;">متابعة فورية ودقيقة لكافة الأوامر الصادرة</span>
     </div>
 
-    <!-- شبكة الكروت الـ 8 -->
     <div class="kpi-grid">
       <div class="kpi-card c-all">
         <span class="kpi-label">لجان كلية</span>
@@ -940,12 +1014,12 @@ export function printComprehensiveCommitteesReport(committees: CommitteeItem[], 
       <div class="kpi-card c-comp">
         <span class="kpi-label">منجزة</span>
         <div class="kpi-val">${completed}</div>
-        <div class="kpi-sub">مكتملة ومرفوعة</div>
+        <div class="kpi-sub">مكتملة (${completedPct}%)</div>
       </div>
       <div class="kpi-card c-uncomp">
         <span class="kpi-label">غير منجزة</span>
         <div class="kpi-val">${uncompleted}</div>
-        <div class="kpi-sub">مستمرة / متأخرة</div>
+        <div class="kpi-sub">مستمرة (${uncompletedPct}%)</div>
       </div>
       <div class="kpi-card c-pend">
         <span class="kpi-label">قيد المصادقة</span>
@@ -959,7 +1033,6 @@ export function printComprehensiveCommitteesReport(committees: CommitteeItem[], 
       </div>
     </div>
 
-    <!-- القسمان التحليليان -->
     <div class="charts-row">
       <!-- 1. التوزيع الإحصائي لموقف اللجان -->
       <div class="chart-box">
@@ -977,11 +1050,19 @@ export function printComprehensiveCommitteesReport(committees: CommitteeItem[], 
           </div>
 
           <div class="status-bar-item">
-            <span class="status-bar-meta">غير منجز (مستمر)</span>
+            <span class="status-bar-meta">مستمر (قيد التحقيق)</span>
             <div class="status-bar-track">
               <div class="status-bar-fill" style="width: ${uncompletedPct}%; background: #f59e0b;"></div>
             </div>
             <span class="status-bar-count" style="color: #d97706;">${uncompleted} (${uncompletedPct}%)</span>
+          </div>
+
+          <div class="status-bar-item">
+            <span class="status-bar-meta">متأخر (تجاوز المدة)</span>
+            <div class="status-bar-track">
+              <div class="status-bar-fill" style="width: ${delayedPct}%; background: #ef4444;"></div>
+            </div>
+            <span class="status-bar-count" style="color: #dc2626;">${delayed} (${delayedPct}%)</span>
           </div>
 
           <div class="status-bar-item">
@@ -1006,13 +1087,13 @@ export function printComprehensiveCommitteesReport(committees: CommitteeItem[], 
       <div class="chart-box">
         <div class="chart-box-title">
           <span>توزيع اللجان حسب الهيئات والأفرع الأكثر نشاطاً</span>
-          <span style="color: #0284c7;">أعلى 8 جهات مسجلة</span>
+          <span style="color: #0284c7;">أعلى 10 تشكيلات مسجلة</span>
         </div>
         <table class="entities-table">
           <thead>
             <tr>
-              <th style="width: 32%;">اسم الهيأة / الفرع</th>
-              <th style="width: 40%;">الموقف النسبي</th>
+              <th style="width: 34%;">اسم الهيأة / الفرع</th>
+              <th style="width: 38%;">الموقف النسبي</th>
               <th style="width: 14%;">قيد الإجراء</th>
               <th style="width: 14%;">منجز</th>
             </tr>
@@ -1041,30 +1122,10 @@ export function printComprehensiveCommitteesReport(committees: CommitteeItem[], 
     </div>
   </div>
 
-  <!-- فاصل بداية السجل التفصيلي -->
-  <div class="section-divider">
-    <span>📋 جدول الموقف التفصيلي ومتابعة القضايا المرتبطة بكل لجنة</span>
-    <span style="font-size: 11px; font-weight: normal; color: #475569;">يتضمن كل حقل تفاصيله القانونية ومصادقاته وأسباب التأخير</span>
-  </div>
-
-  <!-- الجدول التفصيلي المخصص للطباعة -->
-  <table class="print-audit-table">
-    <thead>
-      <tr>
-        <th style="width: 3.5%;">ت</th>
-        <th style="width: 18%;">أمر التشكيل والنوع والجهة</th>
-        <th style="width: 22%;">رئيس وأعضاء اللجنة</th>
-        <th style="width: 41.5%;">موضوع اللجنة والمهام المكلفة بها (القضية)</th>
-        <th style="width: 15%;">حالة الإنجاز والموقف</th>
-      </tr>
-    </thead>
-    ${rowsHtml}
-  </table>
-
-  <!-- تذييل التقرير وتوقيع الإدارة -->
   <div class="footer-stamp">
     <div>إعداد وتدقيق: <strong>شعبة المتابعة اللوجستية</strong></div>
     <div>المصادقة: <strong>علي صباح حسن / مدير قسم التنسيق والمتابعة المركزي</strong></div>
+    <div>التاريخ: <strong>&nbsp;&nbsp;&nbsp;&nbsp; / ${String(currentMonth).padStart(2, '0')} / ${currentYear}</strong></div>
     <div>Doc. No. IMS/04/F2 &nbsp;&nbsp;|&nbsp;&nbsp; Revision No.: 01 &nbsp;&nbsp;|&nbsp;&nbsp; Revision Date: 2026</div>
   </div>
 
@@ -1079,7 +1140,7 @@ export function printComprehensiveCommitteesReport(committees: CommitteeItem[], 
 </body>
 </html>`;
 
-  const w = window.open('', '_blank', 'noopener,noreferrer,width=1400,height=900');
+  const w = window.open('', '_blank', 'noopener,noreferrer,width=1320,height=900');
   if (!w) return window.print();
   w.document.open();
   w.document.write(html);
