@@ -865,13 +865,13 @@ export default function CommitteesTab({
     };
   }, [allCommittees]);
 
-  const completedPct = stats.total ? Math.round((stats.completed / stats.total) * 100) : 0;
-  const uncompletedPct = stats.total ? Math.round((stats.uncompleted / stats.total) * 100) : 0;
-  const delayedPct = stats.total ? Math.round((stats.delayed / stats.total) * 100) : 0;
-  const pendingPct = stats.total ? Math.round((stats.pendingApproval / stats.total) * 100) : 0;
-  const cancelledPct = stats.total ? Math.round((stats.cancelled / stats.total) * 100) : 0;
+  const completedPct = useMemo(() => (stats.total ? Math.round((stats.completed / stats.total) * 100) : 0), [stats.total, stats.completed]);
+  const uncompletedPct = useMemo(() => (stats.total ? Math.round((stats.uncompleted / stats.total) * 100) : 0), [stats.total, stats.uncompleted]);
+  const delayedPct = useMemo(() => (stats.total ? Math.round((stats.delayed / stats.total) * 100) : 0), [stats.total, stats.delayed]);
+  const pendingPct = useMemo(() => (stats.total ? Math.round((stats.pendingApproval / stats.total) * 100) : 0), [stats.total, stats.pendingApproval]);
+  const cancelledPct = useMemo(() => (stats.total ? Math.round((stats.cancelled / stats.total) * 100) : 0), [stats.total, stats.cancelled]);
 
-  // بيانات المخطط الدائري
+  // بيانات المخطط الدائري (ممحفظة لتفادي إعادة الحساب مع التغييرات غير المرتبطة)
   const statusPieData = useMemo(() => {
     return [
       { name: 'منجز (مكتمل)', value: stats.completed, color: '#10b981' },
@@ -880,7 +880,7 @@ export default function CommitteesTab({
       { name: 'قيد المصادقة', value: stats.pendingApproval, color: '#6366f1' },
       { name: 'ملغاة', value: stats.cancelled, color: '#64748b' },
     ].filter((x) => x.value > 0);
-  }, [stats]);
+  }, [stats.completed, stats.inProgress, stats.delayed, stats.pendingApproval, stats.cancelled]);
 
   // بيانات الهيئات والأفرع الأكثر نشاطاً
   const topEntitiesList = useMemo(() => {
@@ -1110,7 +1110,7 @@ export default function CommitteesTab({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto justify-start sm:justify-end">
           {/* تقرير الرقابة المالية الرسمي (8 حقول) */}
           <button
             onClick={() => setShowAuditModal(true)}
@@ -1238,8 +1238,8 @@ export default function CommitteesTab({
           </div>
         </div>
 
-        {/* كروت المؤشرات التفاعلية الذكية (الـ 8 أقسام الرئيسية) */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3 mb-8">
+        {/* كروت المؤشرات التفاعلية الذكية (الـ 8 أقسام الرئيسية: 8 أعمدة للشاشات الكبيرة، 4 للتابلت واللابتوب، 2 للموبايل) */}
+        <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2.5 md:gap-3 mb-8">
           {/* 1. لجان كلية */}
           <div
             onClick={() => {
@@ -1403,8 +1403,8 @@ export default function CommitteesTab({
 
         {/* المخططات البيانية الاحترافية المطورة */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 pt-4 border-t border-slate-200/60 dark:border-slate-800/60">
-          {/* 1. التوزيع الإحصائي لموقف اللجان (مطور واحترافي) */}
-          <div className="lg:col-span-5 bg-slate-50/70 dark:bg-slate-900/50 p-5 rounded-3xl border border-slate-200/60 dark:border-slate-800/60 flex flex-col justify-between">
+          {/* 1. التوزيع الإحصائي لموقف اللجان (مطور ومرن وبدون أي قص سفلي) */}
+          <div className="lg:col-span-5 bg-slate-50/70 dark:bg-slate-900/50 p-5 sm:p-6 rounded-3xl border border-slate-200/60 dark:border-slate-800/60 flex flex-col justify-between h-auto min-h-[320px]">
             <div>
               <div className="flex items-center justify-between mb-3">
                 <h4 className="font-black text-slate-800 dark:text-white text-sm flex items-center gap-2">
@@ -1456,21 +1456,21 @@ export default function CommitteesTab({
               </div>
             </div>
 
-            {/* تفاصيل الحالات بأشرطة ملونة وأزرار فلترة سريعة */}
+            {/* تفاصيل الحالات بأشرطة ملونة وأزرار فلترة سريعة مع مسافات مريحة وتفادي القص */}
             <div className="space-y-2 mt-4 pt-3 border-t border-slate-200/60 dark:border-slate-800/60">
               <div
                 onClick={() => setStatusFilter(statusFilter === 'منجز' ? 'all' : 'منجز')}
-                className="flex items-center justify-between text-xs p-1.5 rounded-xl hover:bg-slate-200/50 dark:hover:bg-slate-800/50 cursor-pointer transition-all"
+                className="flex items-center justify-between text-xs p-2 rounded-xl hover:bg-slate-200/50 dark:hover:bg-slate-800/50 cursor-pointer transition-all"
               >
                 <div className="flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span>
                   <span className="font-bold text-slate-700 dark:text-slate-300">منجز (مكتمل)</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <div className="w-24 h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+                  <div className="w-20 sm:w-24 h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
                     <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${completedPct}%` }}></div>
                   </div>
-                  <span className="font-black text-emerald-600 dark:text-emerald-400 font-mono w-12 text-left">
+                  <span className="font-black text-emerald-600 dark:text-emerald-400 font-mono text-left w-16">
                     {stats.completed} ({completedPct}%)
                   </span>
                 </div>
@@ -1478,17 +1478,17 @@ export default function CommitteesTab({
 
               <div
                 onClick={() => setStatusFilter(statusFilter === 'مستمر' ? 'all' : 'مستمر')}
-                className="flex items-center justify-between text-xs p-1.5 rounded-xl hover:bg-slate-200/50 dark:hover:bg-slate-800/50 cursor-pointer transition-all"
+                className="flex items-center justify-between text-xs p-2 rounded-xl hover:bg-slate-200/50 dark:hover:bg-slate-800/50 cursor-pointer transition-all"
               >
                 <div className="flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0"></span>
                   <span className="font-bold text-slate-700 dark:text-slate-300">مستمر (قيد الإجراء)</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <div className="w-24 h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+                  <div className="w-20 sm:w-24 h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
                     <div className="h-full bg-amber-500 rounded-full" style={{ width: `${uncompletedPct}%` }}></div>
                   </div>
-                  <span className="font-black text-amber-600 dark:text-amber-400 font-mono w-12 text-left">
+                  <span className="font-black text-amber-600 dark:text-amber-400 font-mono text-left w-16">
                     {stats.inProgress} ({uncompletedPct}%)
                   </span>
                 </div>
@@ -1499,17 +1499,17 @@ export default function CommitteesTab({
                   setOnlyDelayed(!onlyDelayed);
                   setStatusFilter('all');
                 }}
-                className="flex items-center justify-between text-xs p-1.5 rounded-xl hover:bg-rose-100/50 dark:hover:bg-rose-950/30 cursor-pointer transition-all"
+                className="flex items-center justify-between text-xs p-2 rounded-xl hover:bg-rose-100/50 dark:hover:bg-rose-950/30 cursor-pointer transition-all"
               >
                 <div className="flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0 animate-ping"></span>
                   <span className="font-bold text-rose-700 dark:text-rose-300">متأخر (تجاوز المدة)</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <div className="w-24 h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+                  <div className="w-20 sm:w-24 h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
                     <div className="h-full bg-rose-500 rounded-full" style={{ width: `${delayedPct}%` }}></div>
                   </div>
-                  <span className="font-black text-rose-600 dark:text-rose-400 font-mono w-12 text-left">
+                  <span className="font-black text-rose-600 dark:text-rose-400 font-mono text-left w-16">
                     {stats.delayed} ({delayedPct}%)
                   </span>
                 </div>
@@ -1517,8 +1517,8 @@ export default function CommitteesTab({
             </div>
           </div>
 
-          {/* 2. توزيع اللجان حسب الهيئات والأفرع الأكثر نشاطاً (مطور واحترافي) */}
-          <div className="lg:col-span-7 bg-slate-50/70 dark:bg-slate-900/50 p-5 rounded-3xl border border-slate-200/60 dark:border-slate-800/60 flex flex-col justify-between">
+          {/* 2. توزيع اللجان حسب الهيئات والأفرع الأكثر نشاطاً (مع تصحيح تداخل النصوص وتمرير الشاشات الصغيرة) */}
+          <div className="lg:col-span-7 bg-slate-50/70 dark:bg-slate-900/50 p-5 sm:p-6 rounded-3xl border border-slate-200/60 dark:border-slate-800/60 flex flex-col justify-between h-auto min-h-[320px]">
             <div>
               <div className="flex items-center justify-between mb-3">
                 <h4 className="font-black text-slate-800 dark:text-white text-sm flex items-center gap-2">
@@ -1528,29 +1528,39 @@ export default function CommitteesTab({
                 <span className="text-[11px] text-cyan-500 font-bold">أعلى تشكيلات الشركة مسجلة</span>
               </div>
 
-              {/* المخطط الشريطي */}
-              <div className="h-44 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={topEntitiesBarData} margin={{ top: 10, right: 10, left: -20, bottom: 20 }}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#cbd5e1" opacity={0.25} />
-                    <XAxis dataKey="name" tick={{ fontSize: 9.5, fontWeight: 'bold' }} angle={-15} textAnchor="end" interval={0} />
-                    <YAxis tick={{ fontSize: 10, fontWeight: 'bold' }} allowDecimals={false} />
-                    <Tooltip
-                      cursor={{ fill: 'rgba(56, 189, 248, 0.08)' }}
-                      contentStyle={{
-                        backgroundColor: '#0f172a',
-                        borderRadius: '12px',
-                        border: '1px solid #334155',
-                        color: '#fff',
-                        fontWeight: 'bold',
-                        fontSize: '11px',
-                      }}
-                    />
-                    <Legend verticalAlign="top" height={26} wrapperStyle={{ fontSize: '10.5px', fontWeight: 'bold' }} />
-                    <Bar dataKey="قيد الإجراء" fill="#f59e0b" radius={[4, 4, 0, 0]} barSize={14} />
-                    <Bar dataKey="منجز" fill="#10b981" radius={[4, 4, 0, 0]} barSize={14} />
-                  </BarChart>
-                </ResponsiveContainer>
+              {/* المخطط الشريطي مع دعم التمرير الأفقي وتدوير النصوص لمنع التداخل */}
+              <div className="w-full overflow-x-auto custom-scrollbar pb-1">
+                <div className="h-60 sm:h-64 min-w-[500px] w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={topEntitiesBarData} margin={{ top: 10, right: 15, left: -15, bottom: 45 }}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#cbd5e1" opacity={0.25} />
+                      <XAxis
+                        dataKey="name"
+                        tick={{ fontSize: 11, fontWeight: 'bold', fill: 'currentColor' }}
+                        angle={-32}
+                        textAnchor="end"
+                        interval={0}
+                        height={55}
+                        tickMargin={12}
+                      />
+                      <YAxis tick={{ fontSize: 11, fontWeight: 'bold' }} allowDecimals={false} />
+                      <Tooltip
+                        cursor={{ fill: 'rgba(56, 189, 248, 0.08)' }}
+                        contentStyle={{
+                          backgroundColor: '#0f172a',
+                          borderRadius: '12px',
+                          border: '1px solid #334155',
+                          color: '#fff',
+                          fontWeight: 'bold',
+                          fontSize: '11px',
+                        }}
+                      />
+                      <Legend verticalAlign="top" height={28} wrapperStyle={{ fontSize: '11px', fontWeight: 'bold' }} />
+                      <Bar dataKey="قيد الإجراء" fill="#f59e0b" radius={[4, 4, 0, 0]} barSize={16} />
+                      <Bar dataKey="منجز" fill="#10b981" radius={[4, 4, 0, 0]} barSize={16} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
               </div>
             </div>
 
