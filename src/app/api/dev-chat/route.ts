@@ -271,27 +271,78 @@ export async function POST(req: NextRequest) {
     if (action === 'mark_read') {
       const { readerRole, newStatus } = body;
       const existingThread = store.threads.get(threadId) || {};
+      const nowIso = new Date().toISOString();
+
       if (readerRole === 'programmer') {
         existingThread.unreadByProgrammer = 0;
+        existingThread.programmerLastReadAt = nowIso;
         if (newStatus) existingThread.status = newStatus;
       } else {
         existingThread.unreadByEmployee = 0;
+        existingThread.employeeLastReadAt = nowIso;
       }
       store.threads.set(threadId, existingThread);
+
+      // تحديث حالة القراءة للرسائل المرسلة من الطرف المقابل
+      const curMsgs = store.messages.get(threadId) || [];
+      const targetSenderRole = readerRole === 'programmer' ? 'employee' : 'programmer';
+      let hasMsgUpdates = false;
+      const updatedMsgs = curMsgs.map(m => {
+        if ((m.senderRole === targetSenderRole || !m.senderRole) && !m.read) {
+          hasMsgUpdates = true;
+          return { ...m, read: true, readAt: nowIso };
+        }
+        return m;
+      });
+      if (hasMsgUpdates) {
+        store.messages.set(threadId, updatedMsgs);
+        persistThreadToStorage(threadId, updatedMsgs, existingThread).catch(() => {});
+      }
+
       persistAllThreadsToStorage(Array.from(store.threads.values())).catch(() => {});
 
       if (adminDb) {
         try {
           const updateData: Record<string, any> = readerRole === 'programmer'
-            ? { unreadByProgrammer: 0 }
-            : { unreadByEmployee: 0 };
+            ? { 
+                unreadByProgrammer: 0, 
+                programmerLastReadAt: FieldValue.serverTimestamp() 
+              }
+            : { 
+                unreadByEmployee: 0, 
+                employeeLastReadAt: FieldValue.serverTimestamp() 
+              };
           if (readerRole === 'programmer' && newStatus) {
             updateData.status = newStatus;
           }
           await adminDb.collection('developer_chats').doc(threadId).set(updateData, { merge: true });
-        } catch {}
+
+          // تحديث حالة read: true للرسائل في المجموعة الفرعية Firestore
+          const msgsSnap = await adminDb.collection('developer_chats').doc(threadId)
+            .collection('messages')
+            .where('read', '==', false)
+            .limit(40)
+            .get()
+            .catch(() => null);
+
+          if (msgsSnap && !msgsSnap.empty) {
+            const batch = adminDb.batch();
+            msgsSnap.docs.forEach((docSnap: any) => {
+              const data = docSnap.data();
+              if (data.senderRole === targetSenderRole || !data.senderRole) {
+                batch.update(docSnap.ref, { 
+                  read: true, 
+                  readAt: FieldValue.serverTimestamp() 
+                });
+              }
+            });
+            await batch.commit().catch(() => {});
+          }
+        } catch (dbErr) {
+          console.warn('Firestore mark_read notice:', dbErr);
+        }
       }
-      return NextResponse.json({ success: true });
+      return NextResponse.json({ success: true, readAt: nowIso });
     }
 
     if (action === 'edit_message') {

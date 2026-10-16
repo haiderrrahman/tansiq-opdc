@@ -333,6 +333,180 @@ export default function CommitteesTab({
     };
   };
 
+  // بطاقة تفصيلية شاملة لكل قضية (مشتقة أو مرتبطة) تحاكي تفاصيل اللجنة تماماً
+  const renderDetailedCaseCard = (
+    caseItem: any,
+    idx: number,
+    isDirect: boolean,
+    parentCommittee: CommitteeItem
+  ) => {
+    const isRelated = !isDirect;
+    const title = isRelated 
+      ? (caseItem.subject || caseItem.name || 'قضية بالأمر الإداري')
+      : (caseItem.subject || 'قضية مشتقة');
+    
+    const caseRefNumber = isRelated
+      ? (caseItem.adminOrderNumberAndDate || (caseItem.adminOrderNumber ? `أمر رقم: ${caseItem.adminOrderNumber}` : ''))
+      : (caseItem.caseNumber ? `كتاب/مذكرة: ${caseItem.caseNumber}${caseItem.caseDate ? ` في ${caseItem.caseDate}` : ''}` : '');
+
+    const workplace = isRelated 
+      ? (caseItem.workplace || '-') 
+      : (caseItem.entity || parentCommittee.workplace || '-');
+
+    const headAndMembers = isRelated
+      ? (caseItem.headAndMembers || caseItem.headName || '-')
+      : (caseItem.headAndMembers || parentCommittee.headAndMembers || parentCommittee.headName || '-');
+
+    const status = caseItem.status || 'مستمرة';
+
+    const followup = isRelated
+      ? (caseItem.followupInquiries || '')
+      : (caseItem.followup || '');
+
+    const response = isRelated
+      ? (caseItem.headResponse || '')
+      : (caseItem.response || '');
+
+    const legalRec = caseItem.legalRecommendations || '';
+    const dgAppr = caseItem.dgApproval || '';
+    const compReportDate = isRelated 
+      ? (caseItem.completionReportDate || '')
+      : (caseItem.completionDate || '');
+
+    const delayReasons = isRelated
+      ? (caseItem.delayReasons || '')
+      : (caseItem.delayReasons || caseItem.notes || '');
+
+    const statusBadgeClass = status.includes('منجز')
+      ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800'
+      : status.includes('متأخر')
+      ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-800'
+      : 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800';
+
+    return (
+      <div
+        key={caseItem.id || `case-${idx}`}
+        className="bg-white dark:bg-slate-900/90 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4 hover:border-cyan-500/50 transition-all text-xs"
+      >
+        {/* الترويسة الرئيسية للقضية: التسلسل، النوع، المرجع، الحالة، والأزرار */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="w-6 h-6 rounded-lg bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 font-black flex items-center justify-center shrink-0 text-xs">
+              {idx + 1}
+            </span>
+            <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black border ${
+              isRelated 
+                ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800' 
+                : 'bg-cyan-50 dark:bg-cyan-950/50 text-cyan-700 dark:text-cyan-300 border-cyan-200 dark:border-cyan-800'
+            }`}>
+              {isRelated ? 'قضية مشتركة بالأمر الإداري' : 'قضية مشتقة خاصة'}
+            </span>
+            {caseRefNumber && (
+              <span className="px-2 py-0.5 rounded-lg text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono">
+                {caseRefNumber}
+              </span>
+            )}
+            <span className="text-[11px] text-slate-500 font-bold">
+              الهيأة/الجهة: <span className="text-slate-700 dark:text-slate-200 font-black">{workplace}</span>
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 self-end sm:self-auto">
+            <span className={`px-3 py-1 rounded-xl text-xs font-black border ${statusBadgeClass}`}>
+              {status}
+            </span>
+            {isRelated ? (
+              <button
+                type="button"
+                onClick={() => setSelectedDetail(caseItem)}
+                className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-bold flex items-center gap-1 shadow-sm transition-all"
+                title="عرض بطاقة المتابعة الكاملة لهذه القضية"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                <span>عرض البطاقة</span>
+              </button>
+            ) : (
+              canEditComms && (
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSubCaseModalCommittee(parentCommittee);
+                      setEditingSubCase(caseItem);
+                    }}
+                    className="p-1.5 text-slate-400 hover:text-blue-500 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                    title="تعديل القضية المشتقة"
+                  >
+                    <Edit className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteSubCase(parentCommittee, caseItem.id)}
+                    className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                    title="حذف القضية المشتقة"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )
+            )}
+          </div>
+        </div>
+
+        {/* موضوع القضية والمهام المكلفة بها */}
+        <div>
+          <span className="text-[11px] text-slate-400 font-bold block mb-1">
+            موضوع القضية والمهام المكلفة بها:
+          </span>
+          <p className="text-sm font-black text-slate-800 dark:text-slate-100 leading-relaxed whitespace-pre-wrap">
+            {title}
+          </p>
+        </div>
+
+        {/* شبكة البيانات التفصيلية (مثل جدول وبطاقة اللجنة) */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 pt-1">
+          <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-100 dark:border-slate-800/80">
+            <span className="text-[10px] text-slate-400 font-bold block mb-1">👥 رئيس اللجنة والأعضاء:</span>
+            <div className="text-xs font-bold text-slate-700 dark:text-slate-200 whitespace-pre-wrap">{headAndMembers}</div>
+          </div>
+
+          <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-100 dark:border-slate-800/80">
+            <span className="text-[10px] text-slate-400 font-bold block mb-1">⚖️ رفع التوصيات إلى القانونية:</span>
+            <div className="text-xs font-bold text-slate-700 dark:text-slate-200">{legalRec || '-'}</div>
+          </div>
+
+          <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-100 dark:border-slate-800/80">
+            <span className="text-[10px] text-slate-400 font-bold block mb-1">✍️ المصادقة من قبل المدير العام:</span>
+            <div className="text-xs font-bold text-slate-700 dark:text-slate-200">{dgAppr || '-'}</div>
+          </div>
+
+          <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-100 dark:border-slate-800/80">
+            <span className="text-[10px] text-slate-400 font-bold block mb-1">📅 تاريخ تقرير الإنجاز:</span>
+            <div className="text-xs font-bold text-slate-700 dark:text-slate-200">{compReportDate || '-'}</div>
+          </div>
+
+          <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-100 dark:border-slate-800/80 md:col-span-2 lg:col-span-2">
+            <span className="text-[10px] text-slate-400 font-bold block mb-1">💬 الاستفسارات وإجراءات المتابعة:</span>
+            <div className="text-xs font-bold text-slate-700 dark:text-slate-200 whitespace-pre-wrap">{followup || '-'}</div>
+          </div>
+
+          <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-100 dark:border-slate-800/80 md:col-span-2 lg:col-span-3">
+            <span className="text-[10px] text-slate-400 font-bold block mb-1">📩 إجابة رئيس اللجنة:</span>
+            <div className="text-xs font-bold text-slate-700 dark:text-slate-200 whitespace-pre-wrap">{response || '-'}</div>
+          </div>
+        </div>
+
+        {/* أسباب التأخير المسجلة إن وجدت */}
+        {delayReasons && (
+          <div className="p-3 bg-rose-50 dark:bg-rose-950/30 rounded-xl border border-rose-200/80 dark:border-rose-900/60">
+            <span className="text-[10px] text-rose-600 dark:text-rose-400 font-black block mb-1">⚠️ أسباب التأخير والملاحظات:</span>
+            <div className="text-xs font-bold text-rose-800 dark:text-rose-200 whitespace-pre-wrap">{delayReasons}</div>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   // معالجة التمرير الأفقي عبر السلايد
   const handleTableScroll = () => {
     if (!tableContainerRef.current) return;
@@ -450,10 +624,14 @@ export default function CommitteesTab({
       caseDate: (form.elements.namedItem('caseDate') as HTMLInputElement)?.value?.trim() || '',
       subject: caseSubject,
       entity: (form.elements.namedItem('caseEntity') as HTMLInputElement)?.value?.trim() || subCaseModalCommittee.workplace || '',
+      headAndMembers: (form.elements.namedItem('caseHeadAndMembers') as HTMLInputElement)?.value?.trim() || subCaseModalCommittee.headAndMembers || '',
       status: (form.elements.namedItem('caseStatus') as HTMLSelectElement)?.value || 'مستمرة',
       followup: (form.elements.namedItem('caseFollowup') as HTMLTextAreaElement)?.value?.trim() || '',
       response: (form.elements.namedItem('caseResponse') as HTMLTextAreaElement)?.value?.trim() || '',
+      legalRecommendations: (form.elements.namedItem('caseLegalRecommendations') as HTMLInputElement)?.value?.trim() || '',
+      dgApproval: (form.elements.namedItem('caseDgApproval') as HTMLInputElement)?.value?.trim() || '',
       completionDate: (form.elements.namedItem('caseCompletionDate') as HTMLInputElement)?.value?.trim() || '',
+      delayReasons: (form.elements.namedItem('caseDelayReasons') as HTMLTextAreaElement)?.value?.trim() || '',
       notes: (form.elements.namedItem('caseNotes') as HTMLTextAreaElement)?.value?.trim() || '',
       createdAt: editingSubCase?.createdAt || new Date().toISOString(),
     };
@@ -1774,22 +1952,6 @@ export default function CommitteesTab({
           </div>
         )}
 
-        {/* زر إغلاق عائم إضافي في أعلى الشاشة كأمان إضافي للخروج الفوري */}
-        {isFullscreenTable && (
-          <button
-            type="button"
-            onClick={() => {
-              setIsFullscreenTable(false);
-              showToast('تم الخروج من وضع ملء الشاشة', 'success');
-            }}
-            className="fixed top-5 left-5 z-[350] bg-rose-600 hover:bg-rose-500 text-white p-2.5 sm:px-3 sm:py-2 rounded-2xl shadow-2xl border-2 border-white/30 flex items-center gap-1.5 transition-transform hover:scale-105 active:scale-95"
-            title="خروج من ملء الشاشة (Esc)"
-          >
-            <X className="w-4 h-4 sm:w-5 sm:h-5" />
-            <span className="text-xs font-black hidden sm:inline">خروج (Esc)</span>
-          </button>
-        )}
-
         <div
           ref={tableContainerRef}
           onScroll={handleTableScroll}
@@ -2086,7 +2248,7 @@ export default function CommitteesTab({
                                   </div>
                                 </div>
 
-                                {/* قائمة القضايا المشتقة المضافة */}
+                                {/* قائمة القضايا المشتقة والمرتبطة بالأمر بتفاصيل كاملة مثل اللجنة */}
                                 {totalCount === 0 ? (
                                   <div className="p-8 text-center bg-slate-50 dark:bg-slate-900/40 rounded-2xl border border-dashed border-slate-300 dark:border-slate-800 text-slate-400">
                                     <FolderPlus className="w-8 h-8 mx-auto mb-2 opacity-50 text-cyan-500" />
@@ -2104,114 +2266,12 @@ export default function CommitteesTab({
                                     </button>
                                   </div>
                                 ) : (
-                                  <div className="space-y-3">
-                                    {/* 1. القضايا المشتقة المباشرة المضافة للجنة */}
-                                    {directSubCases.map((sc, scIdx) => (
-                                      <div
-                                        key={sc.id || scIdx}
-                                        className="bg-slate-50 dark:bg-slate-900/70 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2 hover:border-cyan-500/50 transition-all"
-                                      >
-                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200/60 dark:border-slate-800/60 pb-2">
-                                          <div className="flex items-center gap-2">
-                                            <span className="w-6 h-6 rounded-lg bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 text-xs font-black flex items-center justify-center shrink-0">
-                                              {scIdx + 1}
-                                            </span>
-                                            <span className="font-black text-sm text-slate-800 dark:text-white">
-                                              {sc.subject}
-                                            </span>
-                                            {sc.caseNumber && (
-                                              <span className="px-2 py-0.5 rounded-lg text-[11px] font-bold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono">
-                                                كتاب/مذكرة: {sc.caseNumber} {sc.caseDate ? `في ${sc.caseDate}` : ''}
-                                              </span>
-                                            )}
-                                          </div>
-                                          <div className="flex items-center gap-2">
-                                            <span className={`px-2.5 py-0.5 rounded-xl text-xs font-black ${
-                                              sc.status?.includes('منجز')
-                                                ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
-                                                : sc.status?.includes('متأخر')
-                                                ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300'
-                                                : 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300'
-                                            }`}>
-                                              {sc.status || 'مستمرة'}
-                                            </span>
-                                            {canEditComms && (
-                                              <>
-                                                <button
-                                                  type="button"
-                                                  onClick={() => {
-                                                    setSubCaseModalCommittee(c);
-                                                    setEditingSubCase(sc);
-                                                  }}
-                                                  className="p-1 text-slate-400 hover:text-blue-500 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800"
-                                                  title="تعديل القضية المشتقة"
-                                                >
-                                                  <Edit className="w-3.5 h-3.5" />
-                                                </button>
-                                                <button
-                                                  type="button"
-                                                  onClick={() => handleDeleteSubCase(c, sc.id)}
-                                                  className="p-1 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800"
-                                                  title="حذف القضية المشتقة"
-                                                >
-                                                  <Trash2 className="w-3.5 h-3.5" />
-                                                </button>
-                                              </>
-                                            )}
-                                          </div>
-                                        </div>
-
-                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs pt-1">
-                                          {sc.followup && (
-                                            <div>
-                                              <span className="text-slate-400 font-bold block mb-0.5">💬 إجراءات المتابعة والاستفسارات:</span>
-                                              <div className="text-slate-700 dark:text-slate-300 whitespace-pre-wrap">{sc.followup}</div>
-                                            </div>
-                                          )}
-                                          {sc.response && (
-                                            <div>
-                                              <span className="text-slate-400 font-bold block mb-0.5">📩 إجابة رئيس اللجنة:</span>
-                                              <div className="text-slate-700 dark:text-slate-300 whitespace-pre-wrap">{sc.response}</div>
-                                            </div>
-                                          )}
-                                          {sc.notes && (
-                                            <div className="md:col-span-2">
-                                              <span className="text-slate-400 font-bold block mb-0.5">📝 ملاحظات:</span>
-                                              <div className="text-slate-600 dark:text-slate-400 whitespace-pre-wrap">{sc.notes}</div>
-                                            </div>
-                                          )}
-                                        </div>
-                                      </div>
-                                    ))}
+                                  <div className="space-y-4">
+                                    {/* 1. القضايا المشتقة المباشرة */}
+                                    {directSubCases.map((sc, scIdx) => renderDetailedCaseCard(sc, scIdx, true, c))}
 
                                     {/* 2. القضايا المرتبطة عبر نفس الأمر الإداري إن وجدت */}
-                                    {relatedFromOther.map((rc, rcIdx) => (
-                                      <div
-                                        key={`rel-${rc.id || rcIdx}`}
-                                        className="bg-indigo-50/50 dark:bg-indigo-950/20 p-3.5 rounded-2xl border border-indigo-200/60 dark:border-indigo-900/40 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-                                      >
-                                        <div>
-                                          <span className="text-[10px] font-black px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900 text-indigo-700 dark:text-indigo-300 ml-2">
-                                            قضية بالأمر {rc.adminOrderNumber}
-                                          </span>
-                                          <span className="font-bold text-slate-800 dark:text-slate-200">
-                                            {rc.subject || rc.name}
-                                          </span>
-                                        </div>
-                                        <div className="flex items-center gap-2 shrink-0">
-                                          <span className="font-black text-slate-600 dark:text-slate-300">
-                                            {rc.status}
-                                          </span>
-                                          <button
-                                            type="button"
-                                            onClick={() => setSelectedDetail(rc)}
-                                            className="px-2 py-1 bg-indigo-600 text-white rounded-lg text-[11px] font-bold"
-                                          >
-                                            عرض
-                                          </button>
-                                        </div>
-                                      </div>
-                                    ))}
+                                    {relatedFromOther.map((rc, rcIdx) => renderDetailedCaseCard(rc, directSubCases.length + rcIdx, false, c))}
                                   </div>
                                 )}
                               </div>
@@ -2550,7 +2610,40 @@ export default function CommitteesTab({
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <label className="text-xs text-slate-400 font-bold block mb-1">تاريخ إنجاز القضية (إن وجد)</label>
+                    <label className="text-xs text-slate-400 font-bold block mb-1">أسماء رئيس اللجنة والأعضاء</label>
+                    <input
+                      type="text"
+                      name="caseHeadAndMembers"
+                      defaultValue={editingSubCase?.headAndMembers || subCaseModalCommittee.headAndMembers || ''}
+                      placeholder="رئيس اللجنة والأعضاء المكلفين بهذه القضية..."
+                      className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-400 font-bold block mb-1">رفع التوصيات للقانونية</label>
+                    <input
+                      type="text"
+                      name="caseLegalRecommendations"
+                      defaultValue={editingSubCase?.legalRecommendations || ''}
+                      placeholder="مثال: تم الرفع برقم 102 في 30/7/2026..."
+                      className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-xs text-slate-400 font-bold block mb-1">مصادقة المدير العام</label>
+                    <input
+                      type="text"
+                      name="caseDgApproval"
+                      defaultValue={editingSubCase?.dgApproval || ''}
+                      placeholder="مثال: تمت المصادقة بتاريخ..."
+                      className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-400 font-bold block mb-1">تاريخ تقرير إنجاز القضية</label>
                     <input
                       type="text"
                       name="caseCompletionDate"
@@ -2559,16 +2652,17 @@ export default function CommitteesTab({
                       className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
                     />
                   </div>
-                  <div>
-                    <label className="text-xs text-slate-400 font-bold block mb-1">ملاحظات إضافية</label>
-                    <input
-                      type="text"
-                      name="caseNotes"
-                      defaultValue={editingSubCase?.notes || ''}
-                      placeholder="أية ملاحظات أخرى..."
-                      className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
-                    />
-                  </div>
+                </div>
+
+                <div>
+                  <label className="text-xs text-slate-400 font-bold block mb-1">أسباب التأخير / ملاحظات إضافية</label>
+                  <textarea
+                    name="caseDelayReasons"
+                    rows={2}
+                    defaultValue={editingSubCase?.delayReasons || editingSubCase?.notes || ''}
+                    placeholder="بيان أسباب التأخير أو أية ملاحظات تفصيلية أخرى..."
+                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
+                  />
                 </div>
 
                 <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
@@ -3069,7 +3163,7 @@ export default function CommitteesTab({
         {slideDrawerItem && (
           <div className="fixed inset-0 z-[260] flex justify-end bg-black/60 backdrop-blur-sm animate-in fade-in">
             <div onClick={() => setSlideDrawerItem(null)} className="flex-1" />
-            <div className="w-full max-w-2xl bg-white dark:bg-[#070b14] h-full shadow-2xl flex flex-col border-r border-slate-200 dark:border-slate-800 animate-in slide-in-from-right duration-300 overflow-hidden">
+            <div className="w-full max-w-3xl sm:max-w-4xl lg:max-w-5xl bg-white dark:bg-[#070b14] h-full shadow-2xl flex flex-col border-r border-slate-200 dark:border-slate-800 animate-in slide-in-from-right duration-300 overflow-hidden">
               <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-900/90">
                 <div className="flex items-center gap-3">
                   <span className="p-2.5 bg-cyan-600 text-white rounded-2xl shadow-md shadow-cyan-600/30">
@@ -3106,52 +3200,43 @@ export default function CommitteesTab({
                   </div>
                 </div>
 
-                {/* القضايا المشتقة التابعة للأمر الإداري */}
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h4 className="text-sm font-black text-slate-800 dark:text-white flex items-center gap-2">
-                      <FolderPlus className="w-4 h-4 text-cyan-500" />
-                      <span>القضايا واللجان الضمنية التابعة للأمر ({getSubCasesForCommittee(slideDrawerItem).totalCount})</span>
-                    </h4>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSubCaseModalCommittee(slideDrawerItem);
-                        setEditingSubCase(null);
-                      }}
-                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center gap-1 shadow-sm"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      إضافة قضية مشتقة
-                    </button>
-                  </div>
-
-                  <div className="space-y-2">
-                    {getSubCasesForCommittee(slideDrawerItem).directSubCases.map((sc, scIdx) => (
-                      <div
-                        key={sc.id || scIdx}
-                        className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-1.5 text-xs shadow-sm"
-                      >
-                        <div className="flex justify-between items-center">
-                          <span className="font-black text-slate-800 dark:text-white">{sc.subject}</span>
-                          <span className="px-2 py-0.5 rounded-lg text-[10px] font-black bg-cyan-100 dark:bg-cyan-950 text-cyan-700 dark:text-cyan-300">
-                            {sc.status || 'مستمرة'}
-                          </span>
-                        </div>
-                        {sc.caseNumber && (
-                          <div className="text-slate-500 font-bold text-[11px]">
-                            كتاب/مذكرة: {sc.caseNumber} {sc.caseDate ? `في ${sc.caseDate}` : ''}
-                          </div>
-                        )}
-                        {sc.followup && (
-                          <div className="text-slate-600 dark:text-slate-400 whitespace-pre-wrap">
-                            المتابعة: {sc.followup}
-                          </div>
-                        )}
+                {/* القضايا المشتقة والمرتبطة التابعة للأمر الإداري بتفاصيل كاملة */}
+                {(() => {
+                  const { directSubCases, relatedFromOther, totalCount } = getSubCasesForCommittee(slideDrawerItem);
+                  return (
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between">
+                        <h4 className="text-sm font-black text-slate-800 dark:text-white flex items-center gap-2">
+                          <FolderPlus className="w-4 h-4 text-cyan-500" />
+                          <span>القضايا واللجان الضمنية التابعة للأمر ({totalCount})</span>
+                        </h4>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSubCaseModalCommittee(slideDrawerItem);
+                            setEditingSubCase(null);
+                          }}
+                          className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center gap-1 shadow-sm"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          إضافة قضية مشتقة
+                        </button>
                       </div>
-                    ))}
-                  </div>
-                </div>
+
+                      {totalCount === 0 ? (
+                        <div className="p-6 text-center bg-slate-50 dark:bg-slate-900/40 rounded-2xl border border-dashed border-slate-300 dark:border-slate-800 text-slate-400">
+                          <FolderPlus className="w-6 h-6 mx-auto mb-1 opacity-50 text-cyan-500" />
+                          <p className="text-xs font-bold">لا توجد قضايا مشتقة مسجلة لهذا الأمر الإداري حتى الآن.</p>
+                        </div>
+                      ) : (
+                        <div className="space-y-4">
+                          {directSubCases.map((sc, scIdx) => renderDetailedCaseCard(sc, scIdx, true, slideDrawerItem))}
+                          {relatedFromOther.map((rc, rcIdx) => renderDetailedCaseCard(rc, directSubCases.length + rcIdx, false, slideDrawerItem))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
 
               <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/90 flex justify-end">

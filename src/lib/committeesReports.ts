@@ -13,6 +13,10 @@ export interface CommitteeSubCase {
   response?: string;
   completionDate?: string;
   notes?: string;
+  headAndMembers?: string;
+  legalRecommendations?: string;
+  dgApproval?: string;
+  delayReasons?: string;
   createdAt?: any;
 }
 

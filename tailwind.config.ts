@@ -12,6 +12,9 @@ const config: Config = {
     extend: {
       fontFamily: {
         sans: [
+          "var(--font-ibm-plex-arabic)",
+          "'IBM Plex Sans Arabic'",
+          "'Cairo'",
           "'Noto Kufi Arabic'",
           "system-ui",
           "-apple-system",
@@ -19,7 +22,6 @@ const config: Config = {
           "'Segoe UI'",
           "Roboto",
           "'Geeza Pro'",
-          "'Cairo'",
           "'Almarai'",
           "Tahoma",
           "Arial",
