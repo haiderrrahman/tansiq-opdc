@@ -1753,7 +1753,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
       {/* محادثة المبرمج والدعم الفني - يتم تحميلها ديناميكياً فقط عند النقر لتوفير الموارد وتسريع التطبيق */}
       {!isChatOpen && pathname !== '/dev-chat' && !isExternalUser && (
-        <div className="fixed bottom-20 sm:bottom-24 lg:bottom-6 left-3 sm:left-4 lg:left-6 z-40 no-print">
+        <div className="fixed bottom-20 sm:bottom-24 lg:bottom-6 left-3 sm:left-4 lg:left-6 z-40 no-print print:hidden">
           <button
             onClick={() => setIsChatOpen(true)}
             className="group relative flex items-center justify-center p-2.5 sm:px-3.5 sm:py-2.5 rounded-full bg-gradient-to-r from-emerald-600 via-[#00a884] to-teal-700 text-white shadow-md hover:shadow-lg hover:scale-105 active:scale-95 transition-transform duration-200 border border-emerald-400/40"

@@ -2136,7 +2136,7 @@ export default function DeveloperSupportChat({
 
       {/* زر المحادثة العائم في أسفل الشاشة */}
       {!isOpen && !embedded && (
-        <div className="fixed bottom-20 sm:bottom-24 lg:bottom-6 left-3 sm:left-4 lg:left-6 z-[80] no-print">
+        <div className="fixed bottom-20 sm:bottom-24 lg:bottom-6 left-3 sm:left-4 lg:left-6 z-[80] no-print print:hidden">
           <button
             onClick={() => {
               setIsOpen(true);
@@ -2172,7 +2172,7 @@ export default function DeveloperSupportChat({
           className={
             embedded 
               ? 'w-full h-full min-h-[640px] bg-[#0b141a] rounded-3xl border border-slate-800 shadow-2xl flex flex-col overflow-hidden text-slate-100'
-              : `fixed z-[90] transition-all duration-300 no-print text-slate-100 ${
+              : `fixed z-[90] transition-all duration-300 no-print print:hidden text-slate-100 ${
                   isMinimized 
                     ? 'bottom-20 lg:bottom-5 left-3 sm:left-5 w-[calc(100vw-1.5rem)] sm:w-80 h-14 bg-[#111b21] border border-emerald-500/40 rounded-2xl shadow-2xl overflow-hidden' 
                     : 'inset-0 sm:inset-auto sm:bottom-6 sm:left-6 w-full sm:w-[600px] md:w-[780px] lg:w-[940px] h-full sm:h-[700px] max-h-[100dvh] sm:max-h-[90vh] bg-[#0b141a] sm:rounded-3xl border border-slate-800 sm:shadow-[0_25px_60px_rgba(0,0,0,0.8)] flex flex-col overflow-hidden'

@@ -474,14 +474,89 @@ export async function exportOfficialAuditDocx(committees: CommitteeItem[]) {
 }
 
 /**
+ * أداة موحدة لطباعة التقارير الرسمية عبر iframe خفي معزول
+ * تمنع فتح أي نافذة بيضاء فارغة، وتمنع طباعة الشاشة الفوضوية أو أزرار التطبيق
+ */
+export function printHtmlViaIframe(html: string) {
+  if (typeof window === 'undefined') return;
+
+  const frameId = 'app-report-print-frame';
+  const existingFrame = document.getElementById(frameId);
+  if (existingFrame) {
+    try {
+      existingFrame.remove();
+    } catch {}
+  }
+
+  const iframe = document.createElement('iframe');
+  iframe.id = frameId;
+  iframe.setAttribute('style', 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;z-index:-9999;');
+  document.body.appendChild(iframe);
+
+  const doc = iframe.contentWindow?.document;
+  if (!doc) {
+    console.error('تعذر الوصول إلى نافذة الطباعة');
+    return;
+  }
+
+  doc.open();
+  doc.write(html);
+  doc.close();
+
+  const handlePrint = () => {
+    try {
+      iframe.contentWindow?.focus();
+      iframe.contentWindow?.print();
+    } catch (err) {
+      console.error('خطأ أثناء تشغيل أمر الطباعة:', err);
+    }
+  };
+
+  // التأكد من اكتمال تحميل عناصر ورسوميات التقرير قبل استدعاء نافذة الطباعة
+  if (iframe.contentWindow?.document.readyState === 'complete') {
+    setTimeout(handlePrint, 350);
+  } else {
+    iframe.onload = () => {
+      setTimeout(handlePrint, 350);
+    };
+    setTimeout(handlePrint, 800);
+  }
+}
+
+/**
  * 4. طباعة تقرير الرقابة المالية - مطابق 100% للصورة المرفقة ومذكرة الرقابة (8 أعمدة)
- * مع تحديث شهر التوقيع ديناميكياً بوقت السحب
+ * مع تحديث شهر التوقيع ديناميكياً بوقت السحب وبدون أي نوافذ بيضاء أو قص
  */
 export function printFinancialAuditReport(committees: CommitteeItem[], options?: { date?: string; docNumber?: string }) {
   const currentDate = options?.date || new Date().toLocaleDateString('ar-IQ');
   const docNumber = options?.docNumber || '';
   const currentMonth = new Date().getMonth() + 1;
   const currentYear = new Date().getFullYear();
+
+  const total = committees.length;
+  let completed = 0;
+  let inProgress = 0;
+  let delayed = 0;
+  let permanent = 0;
+  let investigative = 0;
+
+  committees.forEach((c) => {
+    const s = safeText(c.status || c.statusRaw).toLowerCase();
+    const typeStr = ((c.type || '') + ' ' + (c.name || '') + ' ' + (c.subject || '')).toLowerCase();
+    if (typeStr.includes('دائمية') || typeStr.includes('دائميه')) permanent++;
+    if (typeStr.includes('تحقيقية') || typeStr.includes('تحقيقيه')) investigative++;
+
+    if (s.includes('منجز') || s.includes('مكتمل')) {
+      completed++;
+    } else if (s.includes('متأخر') || s.includes('متاخر')) {
+      delayed++;
+      inProgress++;
+    } else {
+      inProgress++;
+    }
+  });
+
+  const completedPct = total ? Math.round((completed / total) * 100) : 0;
 
   const rowsHtml = committees
     .map((c, i) => {
@@ -513,61 +588,85 @@ export function printFinancialAuditReport(committees: CommitteeItem[], options?:
   <meta charset="utf-8"/>
   <title>مذكرة إعداد موقف - اللجان التحقيقية</title>
   <style>
-    @page { size: landscape; margin: 10mm 8mm; }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Simplified Arabic', 'Traditional Arabic', 'Arial', sans-serif; }
-    html, body { width: 100%; direction: rtl; background: #fff; color: #000; font-size: 13px; line-height: 1.4; }
+    @page { size: A4 landscape; margin: 8mm 6mm; }
+    * { 
+      box-sizing: border-box; 
+      margin: 0; 
+      padding: 0; 
+      font-family: 'IBM Plex Sans Arabic', 'Cairo', 'Traditional Arabic', 'Arial', sans-serif;
+      -webkit-print-color-adjust: exact !important; 
+      print-color-adjust: exact !important; 
+    }
+    html, body { width: 100%; direction: rtl; background: #fff; color: #000; font-size: 11.5px; line-height: 1.35; }
     
-    .official-header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 14px; }
-    .header-right { text-align: right; width: 32%; font-weight: bold; line-height: 1.5; font-size: 13.5px; }
+    .official-header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 10px; }
+    .header-right { text-align: right; width: 32%; font-weight: bold; line-height: 1.5; font-size: 12.5px; }
     .header-center { text-align: center; width: 36%; }
-    .header-center .logo-emblem { width: 55px; height: auto; margin: 0 auto 3px auto; display: block; object-fit: contain; }
-    .header-left { text-align: left; width: 32%; font-weight: bold; font-size: 13.5px; line-height: 1.6; }
+    .header-center .logo-emblem { width: 52px; height: auto; margin: 0 auto 3px auto; display: block; object-fit: contain; }
+    .header-left { text-align: left; width: 32%; font-weight: bold; font-size: 12.5px; line-height: 1.5; }
     
-    .memo-badge { display: inline-block; padding: 2px 20px; border: 1.5px solid #000; border-radius: 4px; font-weight: 900; font-size: 13px; margin-top: 4px; }
+    .memo-badge { display: inline-block; padding: 2px 20px; border: 1.5px solid #000; border-radius: 4px; font-weight: 900; font-size: 13px; margin-top: 3px; }
     
-    .recipient-block { margin: 12px 0 8px 0; font-size: 14.5px; font-weight: 900; line-height: 1.7; }
-    .subject-block { text-align: center; margin: 8px 0 12px 0; font-size: 15.5px; font-weight: 900; }
+    .recipient-block { margin: 8px 0 6px 0; font-size: 13.5px; font-weight: 900; line-height: 1.6; }
+    .subject-block { text-align: center; margin: 6px 0 8px 0; font-size: 14.5px; font-weight: 900; }
     .subject-block span { border-bottom: 2px solid #000; padding-bottom: 2px; }
     
-    .intro-paragraph { margin-bottom: 12px; font-size: 13.5px; font-weight: bold; line-height: 1.8; text-align: justify; }
+    .intro-paragraph { margin-bottom: 8px; font-size: 12.5px; font-weight: bold; line-height: 1.7; text-align: justify; }
+
+    .kpi-summary-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      padding: 6px 12px;
+      border-radius: 6px;
+      margin-bottom: 10px;
+      font-size: 11px;
+    }
+    .kpi-badge strong { color: #0f172a; }
     
-    table.audit-table { width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 11.5px; }
-    table.audit-table th, table.audit-table td { border: 1.2px solid #000 !important; padding: 5px 4px; vertical-align: middle; }
-    table.audit-table th { background-color: #f3f4f6 !important; font-weight: 900; text-align: center; font-size: 11.5px; }
+    table.audit-table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 10.5px; }
+    table.audit-table th, table.audit-table td { border: 1.2px solid #000 !important; padding: 4.5px 4px; vertical-align: middle; }
+    table.audit-table th { background-color: #f1f5f9 !important; font-weight: 900; text-align: center; font-size: 11px; }
+    table.audit-table thead { display: table-header-group; }
+    table.audit-table tfoot { display: table-footer-group; }
+    table.audit-table tr { page-break-inside: avoid; }
     
     .text-center { text-align: center; }
     .text-right { text-align: right; }
     .font-bold { font-weight: bold; }
     .whitespace-pre-wrap { white-space: pre-wrap; word-break: break-word; }
     
-    .status-done { color: #047857; }
+    .status-done { color: #047857; font-weight: 900; }
     .status-delayed { color: #b91c1c; font-weight: 900; }
     
-    .closing-block { margin-top: 14px; font-size: 13.5px; font-weight: 900; }
+    .closing-block { margin-top: 10px; font-size: 12.5px; font-weight: 900; }
     
-    .signature-section { display: flex; justify-content: flex-end; margin-top: 20px; padding-left: 30px; }
+    .signature-section { display: flex; justify-content: flex-end; margin-top: 16px; padding-left: 30px; page-break-inside: avoid; }
     .signature-box { text-align: center; width: 280px; }
-    .signature-box .sig-name { font-size: 16px; font-weight: 900; margin-bottom: 3px; }
-    .signature-box .sig-role { font-size: 13px; font-weight: bold; margin-bottom: 3px; }
-    .signature-box .sig-date { font-size: 13px; font-weight: bold; letter-spacing: 1px; }
+    .signature-box .sig-name { font-size: 15px; font-weight: 900; margin-bottom: 2px; }
+    .signature-box .sig-role { font-size: 12px; font-weight: bold; margin-bottom: 2px; }
+    .signature-box .sig-date { font-size: 12px; font-weight: bold; letter-spacing: 1px; }
     
-    .distribution-section { margin-top: 25px; font-size: 11px; font-weight: bold; line-height: 1.8; }
-    .distribution-section .dist-title { font-weight: 900; margin-bottom: 3px; font-size: 11.5px; }
+    .distribution-section { margin-top: 16px; font-size: 10.5px; font-weight: bold; line-height: 1.7; page-break-inside: avoid; }
+    .distribution-section .dist-title { font-weight: 900; margin-bottom: 2px; font-size: 11px; }
     
-    .iso-footer { margin-top: 25px; border-top: 1.5px solid #000; padding-top: 5px; display: flex; justify-content: space-between; font-size: 10px; font-weight: bold; }
+    .iso-footer { margin-top: 16px; border-top: 1.5px solid #000; padding-top: 4px; display: flex; justify-content: space-between; font-size: 9.5px; font-weight: bold; page-break-inside: avoid; }
   </style>
 </head>
 <body>
   <div class="official-header">
     <div class="header-right">
       <div>جمهوريـــة العـراق | وزارة النفط</div>
-      <div style="font-size: 11px; direction: ltr; text-align: right; color: #555;">Republic of Iraq | Ministry of oil</div>
+      <div style="font-size: 10px; direction: ltr; text-align: right; color: #555;">Republic of Iraq | Ministry of oil</div>
     </div>
     
     <div class="header-center">
       <img class="logo-emblem" src="/docx-assets/opdc_logo.jpeg" alt="Logo" onerror="this.style.display='none'"/>
-      <div style="font-size: 13.5px; font-weight: 900;">شركة توزيع المنتجات النفطية</div>
-      <div style="font-size: 12.5px; font-weight: bold;">قسم التنسيق والمتابعة المركزي</div>
+      <div style="font-size: 13px; font-weight: 900;">شركة توزيع المنتجات النفطية</div>
+      <div style="font-size: 12px; font-weight: bold;">قسم التنسيق والمتابعة المركزي</div>
       <div class="memo-badge">مـذكـرة</div>
     </div>
     
@@ -586,8 +685,17 @@ export function printFinancialAuditReport(committees: CommitteeItem[], options?:
   </div>
 
   <div class="intro-paragraph">
-    <span style="display: block; margin-bottom: 4px;">تحية طيبة ،،</span>
-    لنرفق طياً جدول تفاصيل موقف إنجاز أعمال اللجان التحقيقية والدائميةفي شركتنا والمبينة تفاصيلها في الجدول ادناه :-
+    <span style="display: block; margin-bottom: 2px;">تحية طيبة ،،</span>
+    لنرفق طياً جدول تفاصيل موقف إنجاز أعمال اللجان التحقيقية والدائمية في شركتنا والمبينة تفاصيلها في الجدول أدناه :-
+  </div>
+
+  <div class="kpi-summary-strip">
+    <div class="kpi-badge"><strong>إجمالي اللجان:</strong> ${total}</div>
+    <div class="kpi-badge"><strong>المنجزة:</strong> <span class="status-done">${completed} (${completedPct}%)</span></div>
+    <div class="kpi-badge"><strong>قيد الإجراء:</strong> ${inProgress}</div>
+    <div class="kpi-badge"><strong>متأخرة:</strong> <span class="status-delayed">${delayed}</span></div>
+    <div class="kpi-badge"><strong>تحقيقية:</strong> ${investigative}</div>
+    <div class="kpi-badge"><strong>دائمية:</strong> ${permanent}</div>
   </div>
 
   <table class="audit-table">
@@ -621,7 +729,7 @@ export function printFinancialAuditReport(committees: CommitteeItem[], options?:
   </div>
 
   <div class="distribution-section">
-    <div class="dist-title">نسخة من الى:</div>
+    <div class="dist-title">نسخة منه إلى:</div>
     <div>مكتب السيد المدير العام / للتفضل بالاطلاع ................................... مع وافر الاحترام.</div>
     <div>مكتب السيد المعاون محمود بدر عبد/ للتفضل بالاطلاع ...................... مع وافر الاحترام.</div>
     <div>مكتب السيد المعاون الأستاذ فلاح حسن الزاملي/ للتفضل بالاطلاع .......... مع وافر الاحترام.</div>
@@ -633,32 +741,52 @@ export function printFinancialAuditReport(committees: CommitteeItem[], options?:
     <div>Doc. No. IMS/04/F2 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Revision No.: 01 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Revision Date : 2026</div>
     <div>شعبة المتابعة اللوجستية / قسم التنسيق والمتابعة المركزي</div>
   </div>
-
-  <script>
-    (function(){
-      var printed = false;
-      function runPrint() { if(printed) return; printed = true; window.print(); }
-      if(document.readyState === 'complete') runPrint(); else window.onload = runPrint;
-      window.onafterprint = function(){ window.close(); };
-    })();
-  </script>
 </body>
 </html>`;
 
-  const w = window.open('', '_blank', 'noopener,noreferrer,width=1320,height=900');
-  if (!w) return window.print();
-  w.document.open();
-  w.document.write(html);
-  w.document.close();
+  printHtmlViaIframe(html);
 }
 
 /**
  * 5. طباعة تقرير اللجان الشامل - موجه للسيد المدير العام المحترم (مطالعة) مع الشعار وكافة الأعمدة الـ 14
+ * يطبع كافة السجلات المفلترة دون اقتصار على ترقيم الصفحات وبدون أي نوافذ بيضاء
  */
 export function printComprehensiveCommitteesReport(committees: CommitteeItem[], filterText: string = '') {
   const currentDate = new Date().toLocaleDateString('ar-IQ');
   const currentMonth = new Date().getMonth() + 1;
   const currentYear = new Date().getFullYear();
+
+  const total = committees.length;
+  let completed = 0;
+  let inProgress = 0;
+  let delayed = 0;
+  let permanent = 0;
+  let investigative = 0;
+  let integrity = 0;
+  let pendingApproval = 0;
+
+  committees.forEach((c) => {
+    const s = safeText(c.status || c.statusRaw).toLowerCase();
+    const typeStr = ((c.type || '') + ' ' + (c.name || '') + ' ' + (c.subject || '') + ' ' + (c.issues || '')).toLowerCase();
+    if (typeStr.includes('دائمية') || typeStr.includes('دائميه')) permanent++;
+    if (typeStr.includes('تحقيقية') || typeStr.includes('تحقيقيه')) investigative++;
+    if (typeStr.includes('نزاهة') || typeStr.includes('نزاهه') || (c.followupInquiries || '').includes('نزاهة')) integrity++;
+
+    if (s.includes('منجز') || s.includes('مكتمل')) {
+      completed++;
+    } else if (s.includes('متأخر') || s.includes('متاخر')) {
+      delayed++;
+      inProgress++;
+    } else {
+      inProgress++;
+    }
+
+    if (s.includes('مصادقة') || (c.legalRecommendations?.includes('رفع التوصيات') && !c.dgApproval)) {
+      pendingApproval++;
+    }
+  });
+
+  const completedPct = total ? Math.round((completed / total) * 100) : 0;
 
   const rowsHtml = committees
     .map((c, i) => {
@@ -703,27 +831,51 @@ export function printComprehensiveCommitteesReport(committees: CommitteeItem[], 
   <meta charset="utf-8"/>
   <title>مطالعة - الموقف التفصيلي الشامل لأعمال اللجان التحقيقية والإدارية</title>
   <style>
-    @page { size: landscape; margin: 8mm 6mm; }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Simplified Arabic', 'Traditional Arabic', 'Arial', sans-serif; }
-    html, body { width: 100%; direction: rtl; background: #fff; color: #000; font-size: 11px; line-height: 1.35; }
+    @page { size: A4 landscape; margin: 7mm 5mm; }
+    * { 
+      box-sizing: border-box; 
+      margin: 0; 
+      padding: 0; 
+      font-family: 'IBM Plex Sans Arabic', 'Cairo', 'Traditional Arabic', 'Arial', sans-serif;
+      -webkit-print-color-adjust: exact !important; 
+      print-color-adjust: exact !important; 
+    }
+    html, body { width: 100%; direction: rtl; background: #fff; color: #000; font-size: 9.5px; line-height: 1.3; }
 
-    .official-header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 12px; }
-    .header-right { text-align: right; width: 32%; font-weight: bold; line-height: 1.5; font-size: 12px; }
+    .official-header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 10px; }
+    .header-right { text-align: right; width: 32%; font-weight: bold; line-height: 1.5; font-size: 11.5px; }
     .header-center { text-align: center; width: 36%; }
-    .header-center .logo-emblem { width: 60px; height: auto; margin: 0 auto 3px auto; display: block; object-fit: contain; }
-    .header-left { text-align: left; width: 32%; font-weight: bold; font-size: 12px; line-height: 1.6; }
+    .header-center .logo-emblem { width: 55px; height: auto; margin: 0 auto 3px auto; display: block; object-fit: contain; }
+    .header-left { text-align: left; width: 32%; font-weight: bold; font-size: 11.5px; line-height: 1.5; }
 
-    .study-badge { display: inline-block; padding: 2px 24px; border: 2px solid #000; border-radius: 4px; font-weight: 900; font-size: 14px; margin-top: 4px; }
+    .study-badge { display: inline-block; padding: 2px 24px; border: 2px solid #000; border-radius: 4px; font-weight: 900; font-size: 13px; margin-top: 3px; }
 
-    .recipient-block { margin: 10px 0 6px 0; font-size: 15px; font-weight: 900; line-height: 1.7; }
-    .subject-block { text-align: center; margin: 6px 0 10px 0; font-size: 15px; font-weight: 900; }
+    .recipient-block { margin: 8px 0 5px 0; font-size: 14px; font-weight: 900; line-height: 1.6; }
+    .subject-block { text-align: center; margin: 5px 0 8px 0; font-size: 14px; font-weight: 900; }
     .subject-block span { border-bottom: 2px solid #000; padding-bottom: 2px; }
 
-    .intro-paragraph { margin-bottom: 10px; font-size: 12.5px; font-weight: bold; line-height: 1.7; text-align: justify; }
+    .intro-paragraph { margin-bottom: 8px; font-size: 12px; font-weight: bold; line-height: 1.6; text-align: justify; }
 
-    table.comprehensive-table { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 9.5px; }
-    table.comprehensive-table th, table.comprehensive-table td { border: 1.1px solid #000 !important; padding: 4px 3px; vertical-align: middle; }
-    table.comprehensive-table th { background-color: #f1f5f9 !important; font-weight: 900; text-align: center; font-size: 10px; }
+    .kpi-summary-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      padding: 5px 10px;
+      border-radius: 6px;
+      margin-bottom: 10px;
+      font-size: 10.5px;
+    }
+    .kpi-badge strong { color: #0f172a; }
+
+    table.comprehensive-table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 9px; }
+    table.comprehensive-table th, table.comprehensive-table td { border: 1px solid #000 !important; padding: 3px 2.5px; vertical-align: middle; }
+    table.comprehensive-table th { background-color: #f1f5f9 !important; font-weight: 900; text-align: center; font-size: 9.5px; }
+    table.comprehensive-table thead { display: table-header-group; }
+    table.comprehensive-table tfoot { display: table-footer-group; }
+    table.comprehensive-table tr { page-break-inside: avoid; }
 
     .text-center { text-align: center; }
     .text-right { text-align: right; }
@@ -733,18 +885,18 @@ export function printComprehensiveCommitteesReport(committees: CommitteeItem[], 
     .status-done { color: #047857; font-weight: 900; }
     .status-delayed { color: #b91c1c; font-weight: 900; }
 
-    .closing-block { margin-top: 10px; font-size: 12.5px; font-weight: 900; }
+    .closing-block { margin-top: 10px; font-size: 12px; font-weight: 900; }
 
-    .signature-section { display: flex; justify-content: flex-end; margin-top: 15px; padding-left: 20px; }
+    .signature-section { display: flex; justify-content: flex-end; margin-top: 14px; padding-left: 20px; page-break-inside: avoid; }
     .signature-box { text-align: center; width: 280px; }
-    .signature-box .sig-name { font-size: 15px; font-weight: 900; margin-bottom: 2px; }
-    .signature-box .sig-role { font-size: 12px; font-weight: bold; margin-bottom: 2px; }
-    .signature-box .sig-date { font-size: 12px; font-weight: bold; letter-spacing: 1px; }
+    .signature-box .sig-name { font-size: 14.5px; font-weight: 900; margin-bottom: 2px; }
+    .signature-box .sig-role { font-size: 11.5px; font-weight: bold; margin-bottom: 2px; }
+    .signature-box .sig-date { font-size: 11.5px; font-weight: bold; letter-spacing: 1px; }
 
-    .distribution-section { margin-top: 15px; font-size: 10px; font-weight: bold; line-height: 1.7; }
-    .distribution-section .dist-title { font-weight: 900; margin-bottom: 2px; font-size: 10.5px; }
+    .distribution-section { margin-top: 14px; font-size: 9.5px; font-weight: bold; line-height: 1.6; page-break-inside: avoid; }
+    .distribution-section .dist-title { font-weight: 900; margin-bottom: 2px; font-size: 10px; }
 
-    .iso-footer { margin-top: 20px; border-top: 1.5px solid #000; padding-top: 4px; display: flex; justify-content: space-between; font-size: 9.5px; font-weight: bold; }
+    .iso-footer { margin-top: 16px; border-top: 1.5px solid #000; padding-top: 4px; display: flex; justify-content: space-between; font-size: 9px; font-weight: bold; page-break-inside: avoid; }
   </style>
 </head>
 <body>
@@ -757,14 +909,14 @@ export function printComprehensiveCommitteesReport(committees: CommitteeItem[], 
     
     <div class="header-center">
       <img class="logo-emblem" src="/docx-assets/opdc_logo.jpeg" alt="Logo" onerror="this.style.display='none'"/>
-      <div style="font-size: 13.5px; font-weight: 900;">شركة توزيع المنتجات النفطية</div>
+      <div style="font-size: 13px; font-weight: 900;">شركة توزيع المنتجات النفطية</div>
       <div class="study-badge">مـطـالـعـة</div>
     </div>
     
     <div class="header-left">
       <div>التاريخ : ${printEscape(currentDate)}</div>
       <div>الموقف : لعام 2026 ${filterText ? `(${printEscape(filterText)})` : ''}</div>
-      <div>إجمالي اللجان : (${committees.length}) لجنة</div>
+      <div>إجمالي السجلات : (${committees.length}) لجنة</div>
     </div>
   </div>
 
@@ -779,6 +931,17 @@ export function printComprehensiveCommitteesReport(committees: CommitteeItem[], 
   <div class="intro-paragraph">
     <span style="display: block; margin-bottom: 2px;">تحية طيبة ،،</span>
     نرفع لسيادتكم طياً الموقف التفصيلي الشامل لأعمال اللجان التحقيقية والدائمية ولجان النزاهة في شركتنا وقضاياها الإدارية وموقف إنجازها والمبينة تفاصيلها في الجدول أدناه :-
+  </div>
+
+  <div class="kpi-summary-strip">
+    <div class="kpi-badge"><strong>إجمالي اللجان والقضايا:</strong> ${total}</div>
+    <div class="kpi-badge"><strong>المنجزة:</strong> <span class="status-done">${completed} (${completedPct}%)</span></div>
+    <div class="kpi-badge"><strong>قيد الإجراء:</strong> ${inProgress}</div>
+    <div class="kpi-badge"><strong>متأخرة:</strong> <span class="status-delayed">${delayed}</span></div>
+    <div class="kpi-badge"><strong>تحقيقية:</strong> ${investigative}</div>
+    <div class="kpi-badge"><strong>دائمية:</strong> ${permanent}</div>
+    <div class="kpi-badge"><strong>قضايا نزاهة:</strong> ${integrity}</div>
+    <div class="kpi-badge"><strong>قيد المصادقة:</strong> ${pendingApproval}</div>
   </div>
 
   <table class="comprehensive-table">
@@ -818,7 +981,7 @@ export function printComprehensiveCommitteesReport(committees: CommitteeItem[], 
   </div>
 
   <div class="distribution-section">
-    <div class="dist-title">نسخة من الى:</div>
+    <div class="dist-title">نسخة منه إلى:</div>
     <div>مكتب السيد المعاون محمود بدر عبد/ للتفضل بالاطلاع ................................... مع وافر الاحترام.</div>
     <div>مكتب السيد المعاون الأستاذ فلاح حسن الزاملي/ للتفضل بالاطلاع .......... مع وافر الاحترام.</div>
     <div>شعبة الإدارة والحاسبة / للحفظ والارشفة ...................................................... لطفا</div>
@@ -829,27 +992,15 @@ export function printComprehensiveCommitteesReport(committees: CommitteeItem[], 
     <div>Doc. No. IMS/04/F2 &nbsp;&nbsp;|&nbsp;&nbsp; Revision No.: 01 &nbsp;&nbsp;|&nbsp;&nbsp; Revision Date: 2026</div>
     <div>شعبة المتابعة اللوجستية / قسم التنسيق والمتابعة المركزي</div>
   </div>
-
-  <script>
-    (function(){
-      var printed = false;
-      function runPrint() { if(printed) return; printed = true; window.print(); }
-      if(document.readyState === 'complete') runPrint(); else window.onload = runPrint;
-      window.onafterprint = function(){ window.close(); };
-    })();
-  </script>
 </body>
 </html>`;
 
-  const w = window.open('', '_blank', 'noopener,noreferrer,width=1400,height=900');
-  if (!w) return window.print();
-  w.document.open();
-  w.document.write(html);
-  w.document.close();
+  printHtmlViaIframe(html);
 }
 
 /**
  * 6. طباعة اللوحة الذكية مع التوزيع الإحصائي - تقرير تحليلي تنفيذي احترافي
+ * مهيأ للطباعة بدقة على صفحة A4 أفقية (Landscape) واحدة مع كروت الـ KPI والمخططات الإحصائية
  */
 export function printSmartDashboardReport(committees: CommitteeItem[]) {
   const currentDate = new Date().toLocaleDateString('ar-IQ');
@@ -911,74 +1062,81 @@ export function printSmartDashboardReport(committees: CommitteeItem[]) {
 
   const topEntities = Object.entries(entityMap)
     .sort((a, b) => b[1].total - a[1].total)
-    .slice(0, 10);
+    .slice(0, 8);
 
   const html = `<!doctype html>
 <html dir="rtl" lang="ar">
 <head>
   <meta charset="utf-8"/>
-  <title>تقرير تحليلي: لوحة متابعة اللجان التحقيقية والتوزيع الإحصائي</title>
+  <title>لوحة متابعة اللجان التحقيقية والقضايا الإدارية الذكية 2026</title>
   <style>
-    @page { size: landscape; margin: 10mm 8mm; }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Simplified Arabic', 'Traditional Arabic', 'Arial', sans-serif; }
-    html, body { width: 100%; direction: rtl; background: #fff; color: #0f172a; font-size: 12px; line-height: 1.4; }
+    @page { size: A4 landscape; margin: 8mm 10mm; }
+    * { 
+      box-sizing: border-box; 
+      margin: 0; 
+      padding: 0; 
+      font-family: 'IBM Plex Sans Arabic', 'Cairo', 'Traditional Arabic', 'Arial', sans-serif;
+      -webkit-print-color-adjust: exact !important; 
+      print-color-adjust: exact !important; 
+    }
+    html, body { width: 100%; direction: rtl; background: #fff; color: #0f172a; font-size: 11px; line-height: 1.35; }
 
-    .report-header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2.5px solid #0f172a; padding-bottom: 12px; margin-bottom: 16px; }
+    .report-header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0f172a; padding-bottom: 8px; margin-bottom: 12px; }
     .header-col-right { text-align: right; width: 30%; }
     .header-col-center { text-align: center; width: 40%; }
-    .header-col-left { text-align: left; width: 30%; font-size: 12px; font-weight: bold; }
-    .logo-emblem { width: 65px; height: auto; margin: 0 auto 4px auto; display: block; object-fit: contain; }
+    .header-col-left { text-align: left; width: 30%; font-size: 11px; font-weight: bold; }
+    .logo-emblem { width: 52px; height: auto; margin: 0 auto 3px auto; display: block; object-fit: contain; }
 
-    .panel-box { background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 14px; padding: 14px; margin-bottom: 16px; }
-    .panel-title { font-size: 14px; font-weight: 900; margin-bottom: 12px; border-bottom: 1.5px solid #e2e8f0; padding-bottom: 6px; display: flex; justify-content: space-between; }
+    .panel-box { background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 12px; padding: 12px; margin-bottom: 12px; page-break-inside: avoid; }
+    .panel-title { font-size: 13px; font-weight: 900; margin-bottom: 10px; border-bottom: 1.5px solid #e2e8f0; padding-bottom: 5px; display: flex; justify-content: space-between; }
 
-    .kpi-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; margin-bottom: 16px; }
-    .kpi-card { border-radius: 10px; padding: 10px 8px; color: #fff; text-align: center; }
-    .kpi-card.c-all { background: linear-gradient(135deg, #1e40af, #1d4ed8); }
-    .kpi-card.c-perm { background: linear-gradient(135deg, #0f766e, #047857); }
-    .kpi-card.c-inv { background: linear-gradient(135deg, #0284c7, #0369a1); }
-    .kpi-card.c-integ { background: linear-gradient(135deg, #6d28d9, #5b21b6); }
-    .kpi-card.c-comp { background: linear-gradient(135deg, #059669, #15803d); }
-    .kpi-card.c-uncomp { background: linear-gradient(135deg, #d97706, #b45309); }
-    .kpi-card.c-pend { background: linear-gradient(135deg, #4f46e5, #4338ca); }
-    .kpi-card.c-canc { background: linear-gradient(135deg, #475569, #334155); }
-    .kpi-label { font-size: 11px; font-weight: 900; display: block; opacity: 0.95; }
-    .kpi-val { font-size: 22px; font-weight: 900; margin: 2px 0; }
-    .kpi-sub { font-size: 9.5px; opacity: 0.85; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 7px; margin-bottom: 12px; }
+    .kpi-card { border-radius: 8px; padding: 8px 6px; color: #fff; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    .kpi-card.c-all { background: linear-gradient(135deg, #2563eb, #1d4ed8) !important; }
+    .kpi-card.c-perm { background: linear-gradient(135deg, #0d9488, #047857) !important; }
+    .kpi-card.c-inv { background: linear-gradient(135deg, #0284c7, #0369a1) !important; }
+    .kpi-card.c-integ { background: linear-gradient(135deg, #7c3aed, #5b21b6) !important; }
+    .kpi-card.c-comp { background: linear-gradient(135deg, #059669, #15803d) !important; }
+    .kpi-card.c-uncomp { background: linear-gradient(135deg, #d97706, #b45309) !important; }
+    .kpi-card.c-pend { background: linear-gradient(135deg, #4f46e5, #4338ca) !important; }
+    .kpi-card.c-canc { background: linear-gradient(135deg, #475569, #334155) !important; }
+    .kpi-label { font-size: 10.5px; font-weight: 900; display: block; opacity: 0.95; }
+    .kpi-val { font-size: 20px; font-weight: 900; margin: 1px 0; }
+    .kpi-sub { font-size: 9px; opacity: 0.85; }
 
-    .charts-row { display: grid; grid-template-columns: 5fr 7fr; gap: 14px; }
-    .chart-box { background: #ffffff; border: 1.5px solid #e2e8f0; border-radius: 12px; padding: 12px 14px; }
-    .chart-box-title { font-size: 13px; font-weight: 900; margin-bottom: 10px; display: flex; justify-content: space-between; border-bottom: 1px solid #f1f5f9; padding-bottom: 4px; }
+    .charts-row { display: grid; grid-template-columns: 5fr 7fr; gap: 12px; page-break-inside: avoid; }
+    .chart-box { background: #ffffff; border: 1.5px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; }
+    .chart-box-title { font-size: 12px; font-weight: 900; margin-bottom: 8px; display: flex; justify-content: space-between; border-bottom: 1px solid #f1f5f9; padding-bottom: 3px; }
 
-    .status-bars-list { display: flex; flex-direction: column; gap: 8px; font-size: 11px; }
+    .status-bars-list { display: flex; flex-direction: column; gap: 7px; font-size: 10.5px; }
     .status-bar-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .status-bar-meta { width: 130px; font-weight: bold; }
-    .status-bar-track { flex: 1; height: 12px; background: #f1f5f9; border-radius: 6px; overflow: hidden; border: 1px solid #e2e8f0; }
+    .status-bar-meta { width: 125px; font-weight: bold; }
+    .status-bar-track { flex: 1; height: 11px; background: #f1f5f9; border-radius: 6px; overflow: hidden; border: 1px solid #e2e8f0; }
     .status-bar-fill { height: 100%; border-radius: 6px; }
-    .status-bar-count { width: 85px; text-align: left; font-weight: 900; font-family: monospace; }
+    .status-bar-count { width: 80px; text-align: left; font-weight: 900; font-family: monospace; }
 
-    .entities-table { width: 100%; border-collapse: collapse; font-size: 11px; }
-    .entities-table th { background: #f8fafc; padding: 5px 8px; font-weight: 900; text-align: center; border: 1px solid #cbd5e1; }
-    .entities-table td { padding: 5px 8px; border: 1px solid #cbd5e1; vertical-align: middle; }
-    .entity-bar-mini { height: 8px; border-radius: 4px; display: flex; overflow: hidden; background: #e2e8f0; }
+    .entities-table { width: 100%; border-collapse: collapse; font-size: 10px; }
+    .entities-table th { background: #f8fafc; padding: 4px 6px; font-weight: 900; text-align: center; border: 1px solid #cbd5e1; }
+    .entities-table td { padding: 4px 6px; border: 1px solid #cbd5e1; vertical-align: middle; }
+    .entity-bar-mini { height: 7px; border-radius: 4px; display: flex; overflow: hidden; background: #e2e8f0; }
     .entity-bar-prog { background: #f59e0b; height: 100%; }
     .entity-bar-comp { background: #10b981; height: 100%; }
 
-    .footer-stamp { margin-top: 30px; display: flex; justify-content: space-between; font-size: 12px; font-weight: bold; border-top: 2px solid #0f172a; padding-top: 10px; }
+    .footer-stamp { margin-top: 14px; display: flex; justify-content: space-between; font-size: 10.5px; font-weight: bold; border-top: 1.5px solid #0f172a; padding-top: 8px; page-break-inside: avoid; }
   </style>
 </head>
 <body>
   <div class="report-header">
     <div class="header-col-right">
-      <div style="font-size: 14px; font-weight: 900;">جمهورية العراق - وزارة النفط</div>
-      <div style="font-size: 12.5px; font-weight: bold; color: #334155;">شركة توزيع المنتجات النفطية</div>
-      <div style="font-size: 12px; font-weight: bold;">قسم التنسيق والمتابعة المركزي</div>
+      <div style="font-size: 13px; font-weight: 900;">جمهورية العراق - وزارة النفط</div>
+      <div style="font-size: 11.5px; font-weight: bold; color: #334155;">شركة توزيع المنتجات النفطية</div>
+      <div style="font-size: 11px; font-weight: bold;">قسم التنسيق والمتابعة المركزي</div>
     </div>
     
     <div class="header-col-center">
       <img class="logo-emblem" src="/docx-assets/opdc_logo.jpeg" alt="Logo" onerror="this.style.display='none'"/>
-      <div style="font-size: 16px; font-weight: 900;">لوحة متابعة اللجان التحقيقية والقضايا الإدارية الذكية</div>
-      <div style="font-size: 12px; font-weight: bold; color: #0284c7;">التقرير الإحصائي والتحليلي المعتمد لعام 2026</div>
+      <div style="font-size: 14.5px; font-weight: 900;">لوحة متابعة اللجان التحقيقية والقضايا الإدارية الذكية</div>
+      <div style="font-size: 11px; font-weight: bold; color: #0284c7;">التقرير الإحصائي والتحليلي المعتمد لعام 2026</div>
     </div>
     
     <div class="header-col-left">
@@ -990,8 +1148,8 @@ export function printSmartDashboardReport(committees: CommitteeItem[]) {
 
   <div class="panel-box">
     <div class="panel-title">
-      <span>📊 كروت المؤشرات الإحصائية الرئيسية لموقف اللجان وقضاياها الإدارية</span>
-      <span style="color: #64748b; font-size: 11px;">متابعة فورية ودقيقة لكافة الأوامر الصادرة</span>
+      <span>📊 كروت المؤشرات الإحصائية لموقف اللجان وقضاياها الإدارية</span>
+      <span style="color: #64748b; font-size: 10.5px;">متابعة دقيقة وفورية لكافة الأوامر المعتمدة</span>
     </div>
 
     <div class="kpi-grid">
@@ -1091,7 +1249,7 @@ export function printSmartDashboardReport(committees: CommitteeItem[]) {
       <div class="chart-box">
         <div class="chart-box-title">
           <span>توزيع اللجان حسب الهيئات والأفرع الأكثر نشاطاً</span>
-          <span style="color: #0284c7;">أعلى 10 تشكيلات مسجلة</span>
+          <span style="color: #0284c7;">أعلى تشكيلات مسجلة</span>
         </div>
         <table class="entities-table">
           <thead>
@@ -1132,21 +1290,8 @@ export function printSmartDashboardReport(committees: CommitteeItem[]) {
     <div>التاريخ: <strong>&nbsp;&nbsp;&nbsp;&nbsp; / ${String(currentMonth).padStart(2, '0')} / ${currentYear}</strong></div>
     <div>Doc. No. IMS/04/F2 &nbsp;&nbsp;|&nbsp;&nbsp; Revision No.: 01 &nbsp;&nbsp;|&nbsp;&nbsp; Revision Date: 2026</div>
   </div>
-
-  <script>
-    (function(){
-      var printed = false;
-      function runPrint() { if(printed) return; printed = true; window.print(); }
-      if(document.readyState === 'complete') runPrint(); else window.onload = runPrint;
-      window.onafterprint = function(){ window.close(); };
-    })();
-  </script>
 </body>
 </html>`;
 
-  const w = window.open('', '_blank', 'noopener,noreferrer,width=1320,height=900');
-  if (!w) return window.print();
-  w.document.open();
-  w.document.write(html);
-  w.document.close();
+  printHtmlViaIframe(html);
 }
