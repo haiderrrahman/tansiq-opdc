@@ -410,6 +410,16 @@ function UsersContent() {
   const [selectedCommission, setSelectedCommission] = useState<string>(EXTERNAL_HEADQUARTERS_COMMISSIONS[0]);
   const [customEntityText, setCustomEntityText] = useState<string>('');
   
+  // حفظ بيانات المستخدم الأساسية لمنع فقدانها عند التنقل بين التبويبات
+  const [formName, setFormName] = useState<string>('');
+  const [formUsername, setFormUsername] = useState<string>('');
+  const [formPassword, setFormPassword] = useState<string>('');
+  const [formRole, setFormRole] = useState<string>('employee');
+  const [formUnit, setFormUnit] = useState<string>('');
+  const [formJobTitle, setFormJobTitle] = useState<string>('');
+  const [formEducation, setFormEducation] = useState<string>('');
+  const [formIsActive, setFormIsActive] = useState<boolean>(true);
+
   // Tab 2 & 3: Permissions & Notifications
   const [userPermissions, setUserPermissions] = useState<Record<string, 'none' | 'view' | 'edit'>>({});
   const [userNotifications, setUserNotifications] = useState<Record<string, boolean>>({});
@@ -421,7 +431,6 @@ function UsersContent() {
   const [modalError, setModalError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
   const [mounted, setMounted] = useState(false);
-  const [showCleanupConfirm, setShowCleanupConfirm] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -450,6 +459,15 @@ function UsersContent() {
     setModalTab('basic');
     if (editingUser) {
       try {
+        setFormName(editingUser.name || '');
+        setFormUsername(editingUser.username || '');
+        setFormPassword('');
+        setFormRole(editingUser.role || 'employee');
+        setFormUnit(editingUser.unit || '');
+        setFormJobTitle(editingUser.jobTitle || '');
+        setFormEducation(editingUser.education || '');
+        setFormIsActive(editingUser.isActive !== false);
+
         const isInternal = editingUser.accountType === 'internal' || 
           (!editingUser.accountType && isCoordinationDepartment(editingUser.department || editingUser.workplace));
         
@@ -506,6 +524,15 @@ function UsersContent() {
       }
     } else {
       // مستخدم جديد
+      setFormName('');
+      setFormUsername('');
+      setFormPassword('');
+      setFormRole('employee');
+      setFormUnit('');
+      setFormJobTitle('');
+      setFormEducation('');
+      setFormIsActive(true);
+
       setAccountType('internal');
       setSelectedDivision(OFFICIAL_COORDINATION_DIVISIONS[0]);
       setSelectedExternalType('branch');
@@ -646,97 +673,7 @@ function UsersContent() {
     setTimeout(() => setToast(null), 3500);
   };
 
-  // وظيفة تنظيف وتصحيح بيانات الحسابات الحالية
-  const handleRunDataCleanup = async () => {
-    if (!isAdmin) return;
-    setSaving(true);
-    setShowCleanupConfirm(false);
 
-    try {
-      let correctedCount = 0;
-
-      for (const u of users) {
-        let needsUpdate = false;
-        const updates: Record<string, any> = {};
-
-        const deptStr = [u.department, u.workplace].filter(Boolean).map(String).join(' ');
-        
-        // فحص انتماء الموظف الحقيقي لقسم التنسيق والمتابعة
-        const isInternalStaff = 
-          u.accountType === 'internal' ||
-          OFFICIAL_COORDINATION_DIVISIONS.some(d => deptStr.includes(d) || d.includes(deptStr)) ||
-          deptStr.includes('شعبة') ||
-          STAFF_DATA.some(s => s.name === u.name || s.id === u.username);
-
-        if (isInternalStaff) {
-          // 1. تصحيح كادر القسم الداخلي: إزالة أي ربط خارجي أو "متابعة الاستعلامات"
-          if (u.accountType !== 'internal') {
-            updates.accountType = 'internal';
-            needsUpdate = true;
-          }
-          if (u.assignedBranch) {
-            updates.assignedBranch = '';
-            needsUpdate = true;
-          }
-          if (u.externalEntity) {
-            updates.externalEntity = '';
-            needsUpdate = true;
-          }
-          if (Array.isArray(u.externalEntities) && u.externalEntities.length > 0) {
-            updates.externalEntities = [];
-            needsUpdate = true;
-          }
-          if (u.isExternalEntity) {
-            updates.isExternalEntity = false;
-            needsUpdate = true;
-          }
-          if (u.assignedReportKey === 'inquiries') {
-            updates.assignedReportKey = 'none';
-            needsUpdate = true;
-          }
-
-          // تنظيف أي صلاحية وهمية تسمى admin_inquiries
-          if (u.permissions && (u.permissions.admin_inquiries || u.permissions.central_inquiries)) {
-            const cleanPerms = { ...u.permissions };
-            delete cleanPerms.admin_inquiries;
-            delete cleanPerms.central_inquiries;
-            updates.permissions = cleanPerms;
-            needsUpdate = true;
-          }
-        } else {
-          // 2. تصحيح الجهات الخارجية: تصنيفها كجهة خارجية وحجب صلاحية إدارة القسم المركزية
-          if (u.accountType !== 'external') {
-            updates.accountType = 'external';
-            needsUpdate = true;
-          }
-          if (!u.isExternalEntity) {
-            updates.isExternalEntity = true;
-            needsUpdate = true;
-          }
-          if (u.permissions?.central_follow_up) {
-            const cleanPerms = { ...u.permissions };
-            delete cleanPerms.central_follow_up;
-            updates.permissions = cleanPerms;
-            needsUpdate = true;
-          }
-        }
-
-        if (needsUpdate) {
-          updates.updatedAt = serverTimestamp();
-          updates.updatedBy = user?.uid || 'admin_cleanup';
-          await updateDoc(doc(db, 'users_login', u.id), updates);
-          correctedCount++;
-        }
-      }
-
-      showToast(`تم تنظيف وتصحيح ${correctedCount} حساباً بنجاح وعزل موظفي القسم عن الفروع`, 'success');
-    } catch (err: any) {
-      console.error('Data cleanup error:', err);
-      showToast('حدث خطأ أثناء تنظيف البيانات: ' + err.message, 'error');
-    } finally {
-      setSaving(false);
-    }
-  };
 
   // حفظ وإرسال النموذج
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -748,19 +685,20 @@ function UsersContent() {
     try {
       const form = e.currentTarget;
       const fd = new FormData(form);
-      const name = ((fd.get('name') as string) || '').trim();
-      const rawUsername = fd.get('username') as string | null;
-      const username = (rawUsername ? rawUsername.toLowerCase().trim().replace(/[^a-z0-9_.]/g, '') : (editingUser?.username || '')).trim();
-      const password = (fd.get('password') as string) || '';
-      const role = fd.get('role') as string;
-      const unit = ((fd.get('unit') as string) || '').trim();
-      const jobTitle = ((fd.get('jobTitle') as string) || '').trim();
-      const education = ((fd.get('education') as string) || '').trim();
-      const isActive = fd.get('isActive') === 'true';
-      const workTraining = (fd.get('workTraining') as string) || '';
+      const name = (formName || (fd.get('name') as string) || editingUser?.name || '').trim();
+      const rawUsername = formUsername || (fd.get('username') as string) || editingUser?.username || '';
+      const username = (rawUsername ? rawUsername.toLowerCase().trim().replace(/[^a-z0-9_.]/g, '') : '').trim();
+      const password = formPassword || (fd.get('password') as string) || '';
+      const role = formRole || (fd.get('role') as string) || editingUser?.role || 'employee';
+      const unit = (formUnit !== undefined ? formUnit : ((fd.get('unit') as string) || editingUser?.unit || '')).trim();
+      const jobTitle = (formJobTitle !== undefined ? formJobTitle : ((fd.get('jobTitle') as string) || editingUser?.jobTitle || '')).trim();
+      const education = (formEducation !== undefined ? formEducation : ((fd.get('education') as string) || editingUser?.education || '')).trim();
+      const isActive = formIsActive !== undefined ? formIsActive : (fd.get('isActive') !== 'false');
+      const workTraining = (fd.get('workTraining') as string) || editingUser?.workTraining || '';
 
       if (!name) {
         const err = 'يرجى إدخال الاسم الكامل للمستخدم';
+        setModalTab('basic');
         setModalError(err);
         showToast(err, 'error');
         setSaving(false);
@@ -769,6 +707,16 @@ function UsersContent() {
 
       if (!username) {
         const err = 'اسم المستخدم مطلوب (أحرف إنجليزية صغيرة وأرقام)';
+        setModalTab('basic');
+        setModalError(err);
+        showToast(err, 'error');
+        setSaving(false);
+        return;
+      }
+
+      if (!editingUser && (!password || password.length < 6)) {
+        const err = 'كلمة المرور مطلوبة وتتكون من 6 خانات على الأقل للحساب الجديد';
+        setModalTab('basic');
         setModalError(err);
         showToast(err, 'error');
         setSaving(false);
@@ -1044,24 +992,12 @@ function UsersContent() {
           </div>
           
           {isAdmin && (
-            <div className="flex items-center gap-3 flex-wrap">
-              <button 
-                type="button"
-                onClick={() => setShowCleanupConfirm(true)}
-                className="px-4 py-2.5 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-700 dark:text-amber-300 rounded-xl font-black text-xs flex items-center gap-2 transition-all shadow-sm"
-                title="تصحيح الحسابات وإزالة أي ربط خاطئ بالفروع أو مسمى الاستعلامات لموظفي القسم"
-              >
-                <Sparkles className="w-4 h-4 text-amber-500" />
-                <span>🧹 تنظيف وتصحيح بيانات الحسابات</span>
-              </button>
-
-              <button 
-                onClick={() => { setEditingUser(null); setShowModal(true); }} 
-                className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-indigo-500/30 transition-all"
-              >
-                <Plus className="w-4 h-4" /> إضافة مستخدم جديد
-              </button>
-            </div>
+            <button 
+              onClick={() => { setEditingUser(null); setShowModal(true); }} 
+              className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-indigo-500/30 transition-all"
+            >
+              <Plus className="w-4 h-4" /> إضافة مستخدم جديد
+            </button>
           )}
         </div>
 
@@ -1108,38 +1044,6 @@ function UsersContent() {
             </span>
           </div>
         </div>
-
-        {/* نافذة تأكيد تنظيف البيانات */}
-        {showCleanupConfirm && (
-          <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-slate-800 dark:text-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4 animate-in fade-in">
-            <div className="flex items-center gap-3">
-              <AlertTriangle className="w-6 h-6 text-amber-500 shrink-0" />
-              <div>
-                <h4 className="text-sm font-black text-amber-700 dark:text-amber-300">تأكيد تنظيف وتصحيح بيانات الحسابات</h4>
-                <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-                  سيتم فحص كافة الحسابات، وإزالة أي ربط خاطئ بالفروع الخارجية عن موظفي القسم، وحذف مسمى «متابعة الاستعلامات» الخاطئ، وتثبيت انتماء كل موظف بدقة.
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setShowCleanupConfirm(false)}
-                className="px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-black hover:bg-slate-300 transition-colors"
-              >
-                إلغاء
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={handleRunDataCleanup}
-                className="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-black transition-colors shadow-md shadow-amber-600/30"
-              >
-                {saving ? 'جاري التنظيف...' : 'بدء التنظيف الفوري'}
-              </button>
-            </div>
-          </div>
-        )}
 
         {/* جدول المستخدمين */}
         {!isAdmin ? (
@@ -1368,12 +1272,11 @@ function UsersContent() {
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
+            <form onSubmit={handleSubmit} noValidate className="flex flex-col flex-1 overflow-hidden">
               <div className="p-5 sm:p-6 overflow-y-auto flex-1 space-y-6 custom-scrollbar">
 
                 {/* ===== التبويب الأول: البيانات الأساسية ونوع الحساب ===== */}
-                {modalTab === 'basic' && (
-                  <div className="space-y-6 animate-in fade-in duration-200">
+                <div className={modalTab === 'basic' ? 'space-y-6 animate-in fade-in duration-200' : 'hidden'}>
                     
                     {/* الخيار الأساسي الحاسم: نوع الحساب (داخلي بالقسم / جهة خارجية) */}
                     <div className="p-4 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border-2 border-indigo-200 dark:border-indigo-800/80">
@@ -1460,7 +1363,8 @@ function UsersContent() {
                             </label>
                             <input
                               name="unit"
-                              defaultValue={editingUser?.unit || ''}
+                              value={formUnit}
+                              onChange={(e) => setFormUnit(e.target.value)}
                               placeholder="مثال: وحدة المتابعة الفنية، وحدة البصمة..."
                               className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
                             />
@@ -1569,8 +1473,8 @@ function UsersContent() {
                         <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">الاسم الكامل للموظف</label>
                         <input 
                           name="name" 
-                          required 
-                          defaultValue={editingUser?.name || ''} 
+                          value={formName} 
+                          onChange={(e) => setFormName(e.target.value)}
                           placeholder="الاسم الثلاثي أو الرباعي"
                           className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" 
                         />
@@ -1580,12 +1484,9 @@ function UsersContent() {
                         <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">اسم المستخدم (لاتيني للدخول)</label>
                         <input 
                           name="username" 
-                          required 
-                          defaultValue={editingUser?.username || ''} 
+                          value={formUsername} 
+                          onChange={(e) => setFormUsername(e.target.value.toLowerCase().trim())}
                           placeholder="مثال: ahmed_ali"
-                          onChange={(e) => {
-                            e.target.value = e.target.value.toLowerCase().trim();
-                          }}
                           className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 font-mono" 
                           dir="ltr" 
                         />
@@ -1599,8 +1500,9 @@ function UsersContent() {
                           <input 
                             name="password" 
                             type={showPassword ? 'text' : 'password'} 
-                            required={!editingUser} 
                             minLength={6} 
+                            value={formPassword}
+                            onChange={(e) => setFormPassword(e.target.value)}
                             placeholder={editingUser ? '•••••••• (اترك الحقل فارغاً إذا لم ترغب بالتغيير)' : 'أدخل كلمة المرور'} 
                             className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 font-mono" 
                             dir="ltr" 
@@ -1619,8 +1521,8 @@ function UsersContent() {
                         <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">المنصب / الصلاحية الإدارية</label>
                         <select 
                           name="role" 
-                          required 
-                          defaultValue={editingUser?.role || 'employee'} 
+                          value={formRole}
+                          onChange={(e) => setFormRole(e.target.value)}
                           className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
                         >
                           {ROLES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
@@ -1631,7 +1533,8 @@ function UsersContent() {
                         <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">حالة الحساب</label>
                         <select 
                           name="isActive" 
-                          defaultValue={editingUser?.isActive !== false ? 'true' : 'false'} 
+                          value={formIsActive ? 'true' : 'false'}
+                          onChange={(e) => setFormIsActive(e.target.value === 'true')}
                           className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
                         >
                           <option value="true">نشط</option>
@@ -1643,7 +1546,8 @@ function UsersContent() {
                         <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">العنوان الوظيفي</label>
                         <input 
                           name="jobTitle" 
-                          defaultValue={editingUser?.jobTitle || ''} 
+                          value={formJobTitle}
+                          onChange={(e) => setFormJobTitle(e.target.value)}
                           placeholder="مثال: رئيس مهندسين اقدم، مبرمج، معاون مدير..."
                           className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" 
                         />
@@ -1653,19 +1557,18 @@ function UsersContent() {
                         <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">التحصيل الدراسي</label>
                         <input 
                           name="education" 
-                          defaultValue={editingUser?.education || ''} 
+                          value={formEducation}
+                          onChange={(e) => setFormEducation(e.target.value)}
                           placeholder="مثال: بكالوريوس هندسة، دبلوم، ماجستير..."
                           className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" 
                         />
                       </div>
                     </div>
                   </div>
-                )}
 
                 {/* ===== التبويب الثاني: الصلاحيات التفصيلية لشعب ووحدات القسم ===== */}
-                {modalTab === 'internal_perms' && (
-                  <div className="space-y-6 animate-in fade-in duration-200">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60">
+                <div className={modalTab === 'internal_perms' ? 'space-y-6 animate-in fade-in duration-200' : 'hidden'}>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60">
                       <div>
                         <h4 className="text-sm font-black text-slate-800 dark:text-white flex items-center gap-2">
                           <ShieldCheck className="w-4 h-4 text-indigo-500" />
@@ -1823,12 +1726,10 @@ function UsersContent() {
                         );
                       })}
                     </div>
-                  </div>
-                )}
+                </div>
 
                 {/* ===== التبويب الثالث: صلاحيات المواقف الشهرية والتقارير المخصصة ===== */}
-                {modalTab === 'reports_perms' && (
-                  <div className="space-y-6 animate-in fade-in duration-200">
+                <div className={modalTab === 'reports_perms' ? 'space-y-6 animate-in fade-in duration-200' : 'hidden'}>
                     <div className="p-4 rounded-2xl bg-purple-50/60 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800/60">
                       <div className="flex items-center gap-2">
                         <FileSpreadsheet className="w-4 h-4 text-purple-600 dark:text-purple-400" />
@@ -1976,8 +1877,7 @@ function UsersContent() {
                         );
                       })}
                     </div>
-                  </div>
-                )}
+                </div>
 
               </div>
 
