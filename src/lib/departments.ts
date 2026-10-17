@@ -441,6 +441,61 @@ export const ALL_COORDINATION_DIVISIONS = [
 ];
 
 /**
+ * قائمة شعب قسم التنسيق والمتابعة المركزي الرسمية فقط (Internal Official Divisions)
+ */
+export const OFFICIAL_COORDINATION_DIVISIONS = [
+    'شعبة المتابعة اللوجستية',
+    'شعبة الإدارة والحاسبة',
+    'شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد',
+    'شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى',
+    'شعبة متابعة المنطقة الجنوبية وفرع واسط',
+    'شعبة متابعة فروع الفرات الأوسط',
+    'شعبة متابعة الحوضيات',
+    'شعبة متابعة النقل الأهلي',
+    'وحدة الجودة وتقييم الأداء المؤسسي',
+    'مكتب مدير القسم'
+] as const;
+
+/**
+ * الهيآت الخارجية بمقر الشركة
+ */
+export const EXTERNAL_HEADQUARTERS_COMMISSIONS = [
+    'هيأة التفتيش',
+    'الهيأة القانونية',
+    'هيأة العمليات',
+    'هيأة توزيع بغداد',
+    'هيأة التجهيز',
+    'هيأة المواد',
+    'هيأة الشؤون المالية',
+    'هيأة التدقيق والرقابة الداخلية',
+    'هيأة الدراسات والبحوث',
+    'هيأة الصحة والسلامة والبيئة',
+    'هيأة المشاريع والهندسة',
+    'قسم التصاريح الأمنية'
+];
+
+/**
+ * الفروع التوزيعية للشركة (فروع المحافظات)
+ */
+export const EXTERNAL_PROVINCIAL_BRANCHES = [
+    'فرع البصرة',
+    'فرع ميسان',
+    'فرع ذي قار',
+    'فرع واسط',
+    'فرع بابل',
+    'فرع النجف الأشرف',
+    'فرع كربلاء المقدسة',
+    'فرع الديوانية',
+    'فرع المثنى',
+    'فرع الأنبار',
+    'فرع نينوى',
+    'فرع كركوك',
+    'فرع صلاح الدين',
+    'فرع ديالى',
+    'فرع بغداد'
+];
+
+/**
  * الأدوار والوظائف القيادية والإشرافية المعتمدة في قسم التنسيق والمتابعة
  */
 export const COORDINATION_ROLES = [
@@ -487,17 +542,31 @@ export function normalizeEntityString(str?: string): string {
 /**
  * فحص ما إذا كان النص أو التشكيل يتبع قسم التنسيق والمتابعة المركزي
  */
+/**
+ * فحص ما إذا كان النص أو التشكيل يتبع قسم التنسيق والمتابعة المركزي
+ */
 export function isCoordinationDepartment(deptOrWorkplace?: any): boolean {
     if (!deptOrWorkplace) return false;
     const str = Array.isArray(deptOrWorkplace) ? deptOrWorkplace.join(' ') : String(deptOrWorkplace);
     if (!str.trim()) return false;
-    const norm = normalizeEntityString(str);
+    const clean = str.trim();
+    const norm = normalizeEntityString(clean);
 
-    // إذا كان يحتوي على جهات خارجية صريحة للشركة، نتأكد أولاً أنه ليس شعبة تابعة للتنسيق
-    const hasExternal = EXTERNAL_COMPANY_ENTITIES.some(ext => {
-        const normName = normalizeEntityString(ext.name);
-        return norm.includes(normName) || ext.aliases.some(a => norm.includes(normalizeEntityString(a)));
-    });
+    // 1. فحص مباشر لقائمة شعب القسم الرسمية
+    for (const d of OFFICIAL_COORDINATION_DIVISIONS) {
+        const normD = normalizeEntityString(d);
+        if (norm === normD || norm.includes(normD) || normD.includes(norm)) {
+            return true;
+        }
+    }
+
+    // 2. فحص قائمة التشكيلات الموسعة لقسم التنسيق
+    for (const d of ALL_COORDINATION_DIVISIONS) {
+        const normD = normalizeEntityString(d);
+        if (norm === normD || norm.includes(normD) || normD.includes(norm)) {
+            return true;
+        }
+    }
 
     const coordKeywords = [
         'تنسيق',
@@ -513,21 +582,7 @@ export function isCoordinationDepartment(deptOrWorkplace?: any): boolean {
         'مكتب مدير القسم',
         'مكتب مدير قسم التنسيق'
     ];
-    const hasCoordDivision = coordKeywords.some(kw => norm.includes(kw));
-
-    if (hasExternal && !hasCoordDivision) {
-        return false;
-    }
-
-    // التحقق المباشر من قائمة شعب وتشكيلات قسم التنسيق
-    for (const d of ALL_COORDINATION_DIVISIONS) {
-        const normD = normalizeEntityString(d);
-        if (norm.includes(normD) || normD.includes(norm)) {
-            return true;
-        }
-    }
-
-    if (hasCoordDivision) {
+    if (coordKeywords.some(kw => norm.includes(kw))) {
         return true;
     }
 
@@ -559,75 +614,68 @@ export function getMatchedExternalEntity(str?: string): { matched: boolean; enti
 }
 
 /**
- * فحص ما إذا كان المستخدم يتبع جهة خارجية تابعة للشركة (موظف استعلامات جهة خارجية)
- * قاعدة ذهبية: لا يمكن لأي مسؤول شعبة أو وحدة أو كادر في قسم التنسيق أن يُصنف خارجياً
+ * فحص ما إذا كان المستخدم يتبع جهة خارجية تابعة للشركة (هيأة خارجية أو فرع توزيعي)
+ * قاعدة ذهبية: موظفو قسم التنسيق والمتابعة المركزي داخليون حصراً ولا يجوز نسبهم لفروع خارجية
  */
-export function isExternalInquiryUser(user: any): boolean {
+export function isExternalEntityUser(user: any): boolean {
     if (!user) return false;
 
-    // 1. استبعاد كلي وفوري لأي دور قيادي أو إشرافي أو مسؤول شعبة/وحدة
+    // 1. إذا كان نوع الحساب محدداً بصراحة كداخلي أو خارجي
+    if (user.accountType === 'internal') return false;
+    if (user.accountType === 'external') return true;
+
+    // 2. استبعاد كلي وفوري لأي دور قيادي أو إشرافي في قسم التنسيق
     const role = (user.role || '').toLowerCase().trim();
     if (COORDINATION_ROLES.some(r => role === r.toLowerCase() || role.includes(r.toLowerCase()))) {
         return false;
-    }
-
-    // 2. فحص مصفوفة الجهات الخارجية المخصصة - إذا كانت محددة فهو جهة خارجية فوراً
-    if (Array.isArray(user.externalEntities) && user.externalEntities.length > 0) {
-        return true;
     }
 
     // 3. فحص الملاك الوظيفي الرسمي لقسم التنسيق والمتابعة
     const userName = (user.name || '').trim();
     const username = (user.username || '').toLowerCase().trim();
     const isStaff = STAFF_DATA.some(s => s.name === userName || s.id === username);
+    if (isStaff && !user.isExternalEntity) {
+        return false;
+    }
 
     const deptStr = [
         user.department,
         Array.isArray(user.workplace) ? user.workplace.join(' ') : user.workplace
     ].filter(Boolean).map(s => String(s).trim()).join(' ');
 
-    // إذا كان الموظف مسجلاً في ملاك قسم التنسيق ولم يتم تعيين جهة خارجية صريحة له
-    if (isStaff && !user.externalEntity && (!user.externalEntities || user.externalEntities.length === 0)) {
-        if (isCoordinationDepartment(deptStr) || !deptStr) {
-            return false;
-        }
-    }
-
-    // إذا كان يتبع تشكيلات قسم التنسيق والمتابعة حصراً فهو كادر داخلي
-    if (deptStr && isCoordinationDepartment(deptStr)) {
+    // إذا كان يتبع تشكيلات قسم التنسيق والمتابعة فهو كادر داخلي
+    if (isCoordinationDepartment(deptStr)) {
         return false;
     }
 
-    // 4. فحص حقل الجهة الخارجية المفردة
+    // 4. فحص مصفوفة الجهات الخارجية المخصصة أو جهة خارجية صريحة
+    if (Array.isArray(user.externalEntities) && user.externalEntities.length > 0) {
+        return true;
+    }
     if (user.externalEntity && typeof user.externalEntity === 'string' && user.externalEntity.trim()) {
-        const match = getMatchedExternalEntity(user.externalEntity);
-        if (match.matched) return true;
         if (!isCoordinationDepartment(user.externalEntity)) return true;
     }
 
-    // 5. فحص مكان العمل إذا كان يطابق جهة خارجية معتمدة (سواء مفردة أو متعددة)
-    if (deptStr) {
-        const parts = deptStr.split(/[,،\n-]/).map((s: string) => s.trim()).filter(Boolean);
-        for (const part of parts) {
-            const match = getMatchedExternalEntity(part);
-            if (match.matched) return true;
-        }
+    if (user.isExternalEntity === true || user.isExternal === true) {
+        return true;
     }
 
-    // 6. علامة الصراحة (isExternalEntity) أو فرع مخصص بشرط ألا يكون من تشكيلات القسم
-    if ((user.isExternalEntity === true || user.isExternal === true || Boolean(user.assignedBranch)) && !isCoordinationDepartment(deptStr)) {
+    // 5. إذا كان مكان العمل فرعاً توزيعياً صريحاً (وليس شعبة)
+    if (user.assignedBranch && !isCoordinationDepartment(user.department)) {
         return true;
     }
 
     return false;
 }
 
+export const isExternalInquiryUser = isExternalEntityUser;
+
 /**
- * استخراج قائمة كافة الجهات الخارجية المخصصة لموظف الاستعلامات
- * (يدعم متابعة موظف الاستعلامات لأكثر من جهة خارجية)
+ * استخراج قائمة كافة الجهات الخارجية المخصصة للمستخدم الخارجي
  */
 export function getUserExternalEntities(user: any): string[] {
     if (!user) return [];
+    if (user.accountType === 'internal') return [];
 
     const entities: string[] = [];
 
@@ -642,7 +690,7 @@ export function getUserExternalEntities(user: any): string[] {
         }
     }
 
-    // 2. فحص الحقل المفرد (قد يحتوي على عدة جهات مفصولة بفواصل)
+    // 2. فحص الحقل المفرد
     if (user.externalEntity && typeof user.externalEntity === 'string') {
         const parts = user.externalEntity.split(/[,،\n-]/).map((s: string) => s.trim()).filter(Boolean);
         for (const part of parts) {
@@ -654,9 +702,9 @@ export function getUserExternalEntities(user: any): string[] {
         }
     }
 
-    // 3. فحص مكان العمل إذا لم تكن هناك جهات محددة بعد (يدعم استخراج كافة الجهات المفصولة بفواصل)
+    // 3. فحص مكان العمل إذا لم تكن هناك جهات محددة بعد
     const deptStr = user.department || (Array.isArray(user.workplace) ? user.workplace.join(' ') : user.workplace);
-    if (deptStr && typeof deptStr === 'string' && entities.length === 0) {
+    if (deptStr && typeof deptStr === 'string' && entities.length === 0 && !isCoordinationDepartment(deptStr)) {
         const parts = deptStr.split(/[,،\n-]/).map((s: string) => s.trim()).filter(Boolean);
         for (const part of parts) {
             const match = getMatchedExternalEntity(part);
@@ -672,31 +720,43 @@ export function getUserExternalEntities(user: any): string[] {
 export function extractBranchFromWorkplace(workplace?: string): string {
     if (!workplace) return '';
     const clean = String(workplace).trim();
+    // إذا كان المسمى يتبع شعب قسم التنسيق والمتابعة، فهو ليس فرعاً خارجياً إطلاقاً!
+    if (isCoordinationDepartment(clean) || clean.includes('شعبة') || clean.includes('قسم التنسيق') || clean.includes('وحدة الجودة')) {
+        return '';
+    }
     for (const b of PROVINCIAL_BRANCHES) {
-        if (clean.includes(b)) return b;
+        if (clean === `فرع ${b}` || clean === b || clean.startsWith(`فرع ${b}`)) {
+            return b;
+        }
     }
     return '';
 }
 
 /**
- * استخراج اسم الجهة الخارجية (أو الجهات مجمعة) التي يتبع لها موظف الاستعلامات أو الجهة الخارجية
+ * استخراج اسم الجهة الخارجية التي يتبع لها المستخدم
  */
 export function getUserExternalEntity(user: any): string {
-    if (user?.assignedBranch) return user.assignedBranch;
+    if (!user) return '';
+    // إذا كان الموظف داخلياً في قسم التنسيق، فليس له جهة خارجية
+    if (user.accountType === 'internal' || (!user.accountType && isCoordinationDepartment(user.department || user.workplace))) {
+        return '';
+    }
+
+    if (user?.assignedBranch) return `فرع ${user.assignedBranch.replace(/^فرع\s+/, '')}`;
     const branch = extractBranchFromWorkplace(user?.workplace || user?.department);
     if (branch) return `فرع ${branch}`;
-    if (user?.workplace && !isCoordinationDepartment(user.workplace)) {
-        let wp = String(user.workplace).trim();
-        if (wp.includes('،')) wp = wp.split('،')[0].trim();
-        else if (wp.includes(',')) wp = wp.split(',')[0].trim();
-        else if (wp.includes(' - ') && !wp.startsWith('فرع')) wp = wp.split(' - ')[0].trim();
-        return wp;
+    if (user?.externalEntity && typeof user.externalEntity === 'string' && user.externalEntity.trim()) {
+        return user.externalEntity.trim();
     }
     const list = getUserExternalEntities(user);
     if (list.length > 0) return list[0];
-    const dept = String(user?.department || '').trim();
-    if (dept.includes('،')) return dept.split('،')[0].trim();
-    return dept;
+    if (user?.workplace && !isCoordinationDepartment(user.workplace)) {
+        return String(user.workplace).trim();
+    }
+    if (user?.department && !isCoordinationDepartment(user.department)) {
+        return String(user.department).trim();
+    }
+    return '';
 }
 
 /**
@@ -704,11 +764,13 @@ export function getUserExternalEntity(user: any): string {
  */
 export function isCoordinationStaff(user: any): boolean {
     if (!user) return false;
+    if (user.accountType === 'internal') return true;
+    if (user.accountType === 'external') return false;
     const role = (user.role || '').toLowerCase().trim();
     if (COORDINATION_ROLES.some(r => role === r.toLowerCase() || role.includes(r.toLowerCase()))) {
         return true;
     }
-    return !isExternalInquiryUser(user);
+    return !isExternalEntityUser(user);
 }
 
 /**
@@ -744,7 +806,7 @@ export interface ExternalPortalCard {
     category: string;
     desc: string;
     href: string;
-    iconType: 'search' | 'southern' | 'middle' | 'western' | 'central' | 'transport' | 'tankers' | 'fuel' | 'committees';
+    iconType: 'search' | 'southern' | 'middle' | 'western' | 'central' | 'transport' | 'tankers' | 'fuel' | 'committees' | 'generators';
     gradient: string;
     borderGlow: string;
     iconBg: string;
@@ -752,8 +814,6 @@ export interface ExternalPortalCard {
     btnLabel: string;
     btnClass: string;
 }
-
-export const isExternalEntityUser = isExternalInquiryUser;
 
 export const PROVINCIAL_BRANCHES = [
     'البصرة', 'ميسان', 'ذي قار', 'واسط', 'بغداد', 'بابل', 
@@ -940,12 +1000,16 @@ export function getExternalUserCards(user: any): ExternalPortalCard[] {
         }];
     }
 
-    // فحص ما إذا كان المستخدم جهة خارجية (موظف استعلامات جهة خارجية أو موظف إدخال لجان)
+    // فحص صلاحيات المستخدم الخارجي
     const hasInquiries = perms.admin_inquiries === 'view' || perms.admin_inquiries === 'edit' || 
                          perms.central_inquiries === 'view' || perms.central_inquiries === 'edit' ||
-                         (Array.isArray(user.externalEntities) && user.externalEntities.length > 0);
+                         reportKey === 'inquiries' ||
+                         user.department === 'مكتب الاستعلامات المركزي';
 
     const hasCommittees = perms.committees === 'view' || perms.committees === 'edit' || reportKey === 'committees';
+    const hasMinister = perms.minister === 'view' || perms.minister === 'edit' || reportKey === 'minister';
+    const hasDeputy = perms.deputy === 'view' || perms.deputy === 'edit' || reportKey === 'deputy';
+    const hasGenerators = perms.generators === 'view' || perms.generators === 'edit' || reportKey === 'generators';
 
     const isExternalUser = isExternalInquiryUser(user);
 
@@ -967,6 +1031,57 @@ export function getExternalUserCards(user: any): ExternalPortalCard[] {
                 badgeStyle: 'bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 border-cyan-500/30',
                 btnLabel: `دخول لموقف لجان (${entityName})`,
                 btnClass: 'bg-cyan-600 hover:bg-cyan-500 shadow-cyan-600/30'
+            });
+        }
+
+        if (hasMinister) {
+            extCards.push({
+                id: 'minister_reports',
+                title: `تقارير السيد الوزير (${entityName})`,
+                category: 'شعبة المتابعة اللوجستية',
+                desc: `إدخال ومتابعة وتدقيق تقارير السيد الوزير الخاصة بـ (${entityName}).`,
+                href: '/departments/logistics?tab=minister',
+                iconType: 'committees',
+                gradient: 'from-blue-500/10 via-indigo-500/10 to-purple-500/10 hover:from-blue-500/20 hover:via-indigo-500/20 hover:to-purple-500/20',
+                borderGlow: 'border-blue-400/40 hover:border-blue-500 shadow-xl hover:shadow-blue-500/20',
+                iconBg: 'bg-blue-600 text-white shadow-blue-600/30',
+                badgeStyle: 'bg-blue-500/20 text-blue-700 dark:text-blue-300 border-blue-500/30',
+                btnLabel: `دخول لتقارير الوزير (${entityName})`,
+                btnClass: 'bg-blue-600 hover:bg-blue-500 shadow-blue-600/30'
+            });
+        }
+
+        if (hasDeputy) {
+            extCards.push({
+                id: 'deputy_reports',
+                title: `تقارير السيد وكيل الوزارة (${entityName})`,
+                category: 'شعبة المتابعة اللوجستية',
+                desc: `إدخال ومتابعة وتدقيق تقارير السيد الوكيل الخاصة بـ (${entityName}).`,
+                href: '/departments/logistics?tab=deputy',
+                iconType: 'committees',
+                gradient: 'from-fuchsia-500/10 via-pink-500/10 to-purple-500/10 hover:from-fuchsia-500/20 hover:via-pink-500/20 hover:to-purple-500/20',
+                borderGlow: 'border-fuchsia-400/40 hover:border-fuchsia-500 shadow-xl hover:shadow-fuchsia-500/20',
+                iconBg: 'bg-fuchsia-600 text-white shadow-fuchsia-600/30',
+                badgeStyle: 'bg-fuchsia-500/20 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-500/30',
+                btnLabel: `دخول لتقارير الوكيل (${entityName})`,
+                btnClass: 'bg-fuchsia-600 hover:bg-fuchsia-500 shadow-fuchsia-600/30'
+            });
+        }
+
+        if (hasGenerators) {
+            extCards.push({
+                id: 'generators_reports',
+                title: `موقف المولدات السكنية (${entityName})`,
+                category: 'شعبة المتابعة اللوجستية',
+                desc: `إدخال ومتابعة بيانات وحصص المولدات السكنية لـ (${entityName}).`,
+                href: '/departments/logistics?tab=generators',
+                iconType: 'generators',
+                gradient: 'from-amber-500/10 via-yellow-500/10 to-orange-500/10 hover:from-amber-500/20 hover:via-yellow-500/20 hover:to-orange-500/20',
+                borderGlow: 'border-amber-400/40 hover:border-amber-500 shadow-xl hover:shadow-amber-500/20',
+                iconBg: 'bg-amber-600 text-white shadow-amber-600/30',
+                badgeStyle: 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/30',
+                btnLabel: `دخول للمولدات السكنية (${entityName})`,
+                btnClass: 'bg-amber-600 hover:bg-amber-500 shadow-amber-600/30'
             });
         }
 
@@ -1206,22 +1321,25 @@ export function getExternalUserCards(user: any): ExternalPortalCard[] {
         });
     }
 
-    // افتراضي: إذا لم تتطابق أي صلاحية، نمنح بطاقة الاستعلامات
+    // إذا كانت جهة خارجية ولم تكن هناك بطاقة محددة، نمنح بطاقة بوابتهم الرسمية
     if (cards.length === 0) {
-        cards.push({
-            id: 'inquiries',
-            title: 'متابعة الاستعلامات',
-            category: 'الاستعلامات والتنسيق',
-            desc: 'تسجيل المراجعين، تدقيق الهويات، متابعة الإجراءات، وسجلات الدخول الخاصة بالجهة.',
-            href: '/departments/central?tab=inquiries',
-            iconType: 'search',
-            gradient: 'from-indigo-500/10 via-purple-500/10 to-blue-500/10 hover:from-indigo-500/20 hover:via-purple-500/20 hover:to-blue-500/20',
-            borderGlow: 'border-indigo-400/40 hover:border-indigo-500 shadow-xl hover:shadow-indigo-500/20',
-            iconBg: 'bg-indigo-600 text-white shadow-indigo-600/30',
-            badgeStyle: 'bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border-indigo-500/30',
-            btnLabel: 'دخول لمتابعة الاستعلامات',
-            btnClass: 'bg-indigo-600 hover:bg-indigo-500 shadow-indigo-600/30'
-        });
+        const entityName = getUserExternalEntity(user);
+        if (entityName) {
+            cards.push({
+                id: 'external_portal',
+                title: `بوابة (${entityName})`,
+                category: 'بوابة الجهات الخارجية',
+                desc: `متابعة واستعراض المراسلات والمواقف الرسمية الخاصة بـ (${entityName}).`,
+                href: '/departments/logistics?tab=committees',
+                iconType: 'committees',
+                gradient: 'from-blue-500/10 via-indigo-500/10 to-cyan-500/10 hover:from-blue-500/20 hover:via-indigo-500/20 hover:to-cyan-500/20',
+                borderGlow: 'border-blue-400/40 hover:border-blue-500 shadow-xl hover:shadow-blue-500/20',
+                iconBg: 'bg-blue-600 text-white shadow-blue-600/30',
+                badgeStyle: 'bg-blue-500/20 text-blue-700 dark:text-blue-300 border-blue-500/30',
+                btnLabel: `دخول لمواقف (${entityName})`,
+                btnClass: 'bg-blue-600 hover:bg-blue-500 shadow-blue-600/30'
+            });
+        }
     }
 
     return cards;

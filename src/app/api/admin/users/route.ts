@@ -52,7 +52,10 @@ export async function POST(req: NextRequest) {
           disabled: false,
         });
 
-        const isExternalUser = (Array.isArray(body.externalEntities) && body.externalEntities.length > 0) || (body.isExternalEntity === true) || Boolean(body.assignedBranch) || (!isCoordinationDepartment(body.department || body.workplace) && body.isExternalEntity === true);
+        const isInternalExplicit = body.accountType === 'internal';
+        const isExternalExplicit = body.accountType === 'external';
+        const isExternalUser = isExternalExplicit ? true : (isInternalExplicit ? false : ((Array.isArray(body.externalEntities) && body.externalEntities.length > 0) || (body.isExternalEntity === true) || Boolean(body.assignedBranch)));
+        
         let createPermissions: Record<string, string> = {};
         if (body.permissions && typeof body.permissions === 'object') {
           for (const [k, v] of Object.entries(body.permissions)) {
@@ -61,29 +64,36 @@ export async function POST(req: NextRequest) {
           if (isExternalUser) delete createPermissions['central_follow_up'];
         }
 
+        let createNotifications: Record<string, boolean> = {};
+        if (body.notifications && typeof body.notifications === 'object') {
+          for (const [k, v] of Object.entries(body.notifications)) {
+            if (createPermissions[k] && createPermissions[k] !== 'none') {
+              createNotifications[k] = Boolean(v);
+            }
+          }
+        }
+
         const payload = {
           name: body.name || username,
           username,
           role: body.role || 'custom',
+          accountType: isExternalUser ? 'external' : 'internal',
           department: body.department || '',
           unit: body.unit || '',
           jobTitle: body.jobTitle || '',
           education: body.education || '',
           workTraining: body.workTraining || '',
           permissions: createPermissions,
+          notifications: createNotifications,
           workplace: body.workplace || body.department || (Array.isArray(body.workplace) ? body.workplace[0] : '') || '',
           allowedScope: body.role === 'admin' ? ['all'] : (Array.isArray(body.allowedScope) && body.allowedScope.length ? body.allowedScope : []),
-          assignedBranch: body.assignedBranch || '',
+          assignedBranch: isExternalUser ? (body.assignedBranch || '') : '',
           assignedReportKey: body.assignedReportKey || 'none',
           assignedReports: Array.isArray(body.assignedReports) ? body.assignedReports : (body.assignedReportKey && body.assignedReportKey !== 'none' ? [body.assignedReportKey] : []),
           reportAccessLevel: body.reportAccessLevel || 'edit',
           isExternalEntity: isExternalUser,
-          externalEntity: (Array.isArray(body.externalEntities) && body.externalEntities.length > 0) 
-            ? (body.externalEntity || body.externalEntities.join('، ')) 
-            : (!isCoordinationDepartment(body.department || body.workplace) ? (body.externalEntity || '') : ''),
-          externalEntities: Array.isArray(body.externalEntities) && body.externalEntities.length > 0 
-            ? body.externalEntities 
-            : (!isCoordinationDepartment(body.department || body.workplace) && Array.isArray(body.externalEntities) ? body.externalEntities : []),
+          externalEntity: isExternalUser ? (body.externalEntity || (Array.isArray(body.externalEntities) ? body.externalEntities.join('، ') : '')) : '',
+          externalEntities: isExternalUser ? (Array.isArray(body.externalEntities) ? body.externalEntities : []) : [],
           isActive: true,
           email,
           createdAt: new Date().toISOString(),
@@ -125,7 +135,9 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      const hasExplicitExt = (Array.isArray(body.externalEntities) && body.externalEntities.length > 0) || (body.isExternalEntity === true) || Boolean(body.assignedBranch);
+      const isInternalExplicit = body.accountType === 'internal';
+      const isExternalExplicit = body.accountType === 'external';
+      const hasExplicitExt = isExternalExplicit ? true : (isInternalExplicit ? false : ((Array.isArray(body.externalEntities) && body.externalEntities.length > 0) || (body.isExternalEntity === true) || Boolean(body.assignedBranch)));
       const isCoord = !hasExplicitExt && isCoordinationDepartment(body.department || body.workplace);
 
       // Clean permissions thoroughly: remove null/undefined/'none'/false
@@ -142,25 +154,38 @@ export async function POST(req: NextRequest) {
         }
       }
 
+      let cleanNotifications: Record<string, boolean> = {};
+      if (body.notifications && typeof body.notifications === 'object') {
+        for (const [key, val] of Object.entries(body.notifications)) {
+          if (cleanPermissions[key] && cleanPermissions[key] !== 'none') {
+            cleanNotifications[key] = Boolean(val);
+          }
+        }
+      }
+
       const updateData: Record<string, any> = {
         name: body.name,
         username,
         role: body.role || 'custom',
+        accountType: hasExplicitExt ? 'external' : 'internal',
         department: body.department || '',
         unit: body.unit || '',
         jobTitle: body.jobTitle || '',
         education: body.education || '',
         workTraining: body.workTraining || '',
         permissions: cleanPermissions,
+        notifications: cleanNotifications,
         workplace: body.workplace || body.department || (Array.isArray(body.workplace) ? body.workplace[0] : '') || '',
         allowedScope: body.role === 'admin' ? ['all'] : (Array.isArray(body.allowedScope) && body.allowedScope.length ? body.allowedScope : []),
-        ...(body.assignedBranch !== undefined ? { assignedBranch: body.assignedBranch } : {}),
+        ...(isInternalExplicit ? { assignedBranch: '', externalEntity: '', externalEntities: [] } : {
+          ...(body.assignedBranch !== undefined ? { assignedBranch: body.assignedBranch } : {}),
+          ...(body.externalEntity !== undefined ? { externalEntity: hasExplicitExt ? (body.externalEntity || (Array.isArray(body.externalEntities) ? body.externalEntities.join('، ') : '')) : '' } : {}),
+          ...(body.externalEntities !== undefined ? { externalEntities: hasExplicitExt ? (Array.isArray(body.externalEntities) ? body.externalEntities : []) : [] } : {}),
+        }),
         ...(body.assignedReportKey !== undefined ? { assignedReportKey: body.assignedReportKey } : {}),
         ...(body.assignedReports !== undefined ? { assignedReports: body.assignedReports } : {}),
         ...(body.reportAccessLevel !== undefined ? { reportAccessLevel: body.reportAccessLevel } : {}),
-        ...(body.isExternalEntity !== undefined ? { isExternalEntity: hasExplicitExt ? true : (isCoord ? false : (body.isExternalEntity === true)) } : {}),
-        ...(body.externalEntity !== undefined ? { externalEntity: hasExplicitExt ? (body.externalEntity || (Array.isArray(body.externalEntities) ? body.externalEntities.join('، ') : '')) : (isCoord ? '' : (body.externalEntity || '')) } : {}),
-        ...(body.externalEntities !== undefined ? { externalEntities: hasExplicitExt ? (Array.isArray(body.externalEntities) ? body.externalEntities : []) : (isCoord ? [] : (Array.isArray(body.externalEntities) ? body.externalEntities : [])) } : {}),
+        isExternalEntity: hasExplicitExt,
         isActive: body.isActive !== false,
         ...(email ? { email } : {}),
         updatedAt: new Date().toISOString(),
