@@ -4,7 +4,7 @@
 import React, { useState, Suspense, useRef, useEffect } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { Briefcase, Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, MessageSquareCode, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, ArrowLeft, Sparkles, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Banknote, PieChart, BarChart2, Calendar, Play, Check, CheckCheck, UserPlus, DownloadCloud, CheckCircle, Plane, Table2, GraduationCap, Lightbulb, Award, Network, FolderLock, HelpCircle, Map, Target, Bus } from 'lucide-react';
+import { Briefcase, Users, ShieldCheck, ShieldAlert, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, MessageSquareCode, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, ArrowLeft, Sparkles, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Banknote, PieChart, BarChart2, Calendar, Play, Check, CheckCheck, UserPlus, DownloadCloud, CheckCircle, Plane, Table2, GraduationCap, Lightbulb, Award, Network, FolderLock, HelpCircle, Map, Target, Bus } from 'lucide-react';
 import { auth, db } from '@/lib/firebase';
 import { signOut, updatePassword, updateProfile } from 'firebase/auth';
 import { doc, onSnapshot, updateDoc, collection, query, orderBy, where, limit } from 'firebase/firestore';
@@ -13,6 +13,8 @@ import { AnimatePresence, motion } from 'motion/react';
 import { logActivity } from '@/lib/activityLog';
 import { BRANCH_REPORTS, CATEGORY_TITLES } from '@/lib/branchReports';
 import TheatricalMailAlert from '@/components/TheatricalMailAlert';
+import TheatricalCommitteesAlert from '@/components/TheatricalCommitteesAlert';
+import seedCommitteesRaw from '@/data/committees_2026_seed.json';
 import { compressAvatarFile } from '@/lib/imageCompression';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 import { isSupervisoryRole, isExecutiveMarginRole, isProgrammerRole, getEntityNoun, isSameDepartment, isExternalInquiryUser, getUserExternalEntity, isCoordinationStaff, getExternalUserCards, canExternalUserAccessPath, type ExternalPortalCard } from '@/lib/departments';
@@ -233,6 +235,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const [broadcastNotifs, setBroadcastNotifs] = useState<any[]>([]);
   const [inquiryNotifs, setInquiryNotifs] = useState<any[]>([]);
   const [banLiftNotifs, setBanLiftNotifs] = useState<any[]>([]);
+  const [committeesNotifs, setCommitteesNotifs] = useState<any[]>([]);
 
   const getNotifTime = (n: any) => {
       if (!n) return 0;
@@ -270,8 +273,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   };
 
   const notifications = React.useMemo(() => {
-      return [...mailAndScheduleNotifs, ...broadcastNotifs, ...inquiryNotifs, ...banLiftNotifs].sort((a, b) => getNotifTime(b) - getNotifTime(a));
-  }, [mailAndScheduleNotifs, broadcastNotifs, inquiryNotifs, banLiftNotifs]);
+      return [...mailAndScheduleNotifs, ...broadcastNotifs, ...inquiryNotifs, ...banLiftNotifs, ...committeesNotifs].sort((a, b) => getNotifTime(b) - getNotifTime(a));
+  }, [mailAndScheduleNotifs, broadcastNotifs, inquiryNotifs, banLiftNotifs, committeesNotifs]);
   const [showInbox, setShowInbox] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [viewMailDetails, setViewMailDetails] = useState<any>(null);
@@ -643,6 +646,71 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         };
     } catch (e) {}
   }, [user]);
+
+  // استماع ومتابعة دورة الـ 10 أيام للجان قيد الإنجاز (حصراً لموظفي وحدة اللجان واللوجستية والإدارة)
+  useEffect(() => {
+    if (!user) return;
+    const perms = dbUserData?.permissions || profile?.permissions || {};
+    const userDept = (dbUserData?.department || profile?.department || user?.department || '').trim();
+    const isLeadership = isExecutiveMarginRole(currentRole);
+    const hasCommitteesPerm = currentRole === 'admin' || isLeadership || perms['committees'] === 'view' || perms['committees'] === 'edit' || perms['committees'] === true || isSameDepartment(userDept, 'شعبة المتابعة اللوجستية') || isSameDepartment(userDept, 'اللوجستية');
+
+    if (!hasCommitteesPerm) {
+      setCommitteesNotifs([]);
+      return;
+    }
+
+    try {
+      const q = query(collection(db, 'committees'));
+      const unsub = onSnapshot(q, (snap) => {
+        let items: any[] = [];
+        if (!snap.empty) {
+          items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        } else {
+          items = seedCommitteesRaw as any[];
+        }
+
+        const incomplete = items.filter(c => {
+          const s = String(c.status || c.statusRaw || '').trim();
+          return !s.includes('منجز') && !s.includes('مكتمل') && !s.includes('ملغ');
+        });
+
+        if (incomplete.length > 0) {
+          const today = new Date();
+          const day = today.getDate();
+          const cycleNumber = Math.floor((day - 1) / 10) + 1;
+          const cycleId = `comm_10day_${today.getFullYear()}_${today.getMonth() + 1}_cycle_${cycleNumber}`;
+
+          setCommitteesNotifs([{
+            id: cycleId,
+            type: 'committee_reminder',
+            title: '⚠️ تنبيه دوري (كل 10 أيام): مخاطبة رؤساء اللجان غير المكتملة',
+            message: `يوجد (${incomplete.length}) لجنة قيد الإنجاز بعهدة وحدة اللجان بشعبة اللوجستية. يتوجب توجيه كتب مخاطبة لرؤساء اللجان لاستبيان موقف الحسم والإنجاز.`,
+            timestamp: Date.now(),
+            count: incomplete.length
+          }]);
+        } else {
+          setCommitteesNotifs([]);
+        }
+      }, () => {
+        const incomplete = (seedCommitteesRaw as any[]).filter(c => {
+          const s = String(c.status || '').trim();
+          return !s.includes('منجز') && !s.includes('ملغ');
+        });
+        if (incomplete.length > 0) {
+          setCommitteesNotifs([{
+            id: `comm_10day_seed_${new Date().getMonth() + 1}`,
+            type: 'committee_reminder',
+            title: '⚠️ تنبيه دوري (كل 10 أيام): مخاطبة رؤساء اللجان غير المكتملة',
+            message: `يوجد (${incomplete.length}) لجنة قيد الإنجاز بعهدة وحدة اللجان بشعبة اللوجستية. يتوجب توجيه كتب مخاطبة لرؤساء اللجان لبيان موقف الإنجاز.`,
+            timestamp: Date.now(),
+            count: incomplete.length
+          }]);
+        }
+      });
+      return () => unsub();
+    } catch (e) {}
+  }, [user, dbUserData, profile, currentRole]);
 
   // ===== INBOX LOGIC =====
 
@@ -1546,6 +1614,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         )}
       </div>
       <TheatricalMailAlert />
+      <TheatricalCommitteesAlert />
 
       <AnimatePresence>
          {toastNotif && (
@@ -1623,6 +1692,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                                  markAsRead(n.id);
                                  if (n.type === 'dept_margin') router.push('/departments/department-followup?tab=manager_mail');
                                  if (n.type === 'emp_assigned') router.push('/employee-profile?tab=employee_forwarded_mail');
+                                 else if (n.type === 'committee_reminder') router.push('/departments/logistics?tab=committees&smartCategory=uncompleted');
                                  else if (n.type === 'mail') setShowInbox(true); 
                                  else if (n.type === 'inquiry') router.push('/departments/central?tab=inquiries');
                                  else if (n.type === 'weekly' || n.type === 'monthly') router.push(`${getDeptRoute(n.dept)}?tab=positions`);
@@ -1639,14 +1709,14 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                                      else if (dbUserData?.permissions?.['performance_spss']) dest = '/departments/performance';
                                      router.push(`${dest}?tab=${n.tab}`);
                                  }
-                             }} className={`p-4 rounded-2xl border shadow-sm flex items-start gap-4 transition-all cursor-pointer relative overflow-hidden group ${isRead ? 'opacity-60 bg-slate-50 border-slate-200 dark:bg-slate-800 dark:border-slate-700' : n.type === 'dept_margin' ? 'bg-amber-500/10 border-amber-500/40 hover:bg-amber-500/20 dark:bg-amber-950/30 dark:border-amber-700/60' : n.type === 'mail' ? 'bg-white border-rose-200/50 hover:bg-rose-50/50 dark:bg-slate-900 dark:border-rose-900/30 dark:hover:bg-slate-800' : n.type === 'weekly' ? 'bg-white border-indigo-200/50 hover:bg-indigo-50/50 dark:bg-slate-900 dark:border-indigo-900/30 dark:hover:bg-slate-800' : n.type === 'monthly' ? 'bg-white border-purple-200/50 hover:bg-purple-50/50 dark:bg-slate-900 dark:border-purple-900/30 dark:hover:bg-slate-800' : n.type === 'broadcast' ? 'bg-white border-amber-200/50 hover:bg-amber-50/50 dark:bg-slate-900 dark:border-amber-900/30 dark:hover:bg-slate-800' : 'bg-white border-emerald-200/50 hover:bg-emerald-50/50 dark:bg-slate-900 dark:border-emerald-900/30 dark:hover:bg-slate-800'}`}>
-                                 {!isRead && <div className={`absolute top-0 right-0 w-1.5 h-full ${n.type === 'dept_margin' ? 'bg-amber-500' : n.type === 'mail' ? 'bg-rose-500' : n.type === 'weekly' ? 'bg-indigo-500' : n.type === 'monthly' ? 'bg-purple-500' : n.type === 'broadcast' ? 'bg-amber-500' : 'bg-emerald-500'}`}></div>}
-                                 <div className={`p-3 rounded-2xl flex-shrink-0 z-10 ${n.type === 'dept_margin' ? 'bg-amber-500/20 text-amber-500 dark:bg-amber-500/30 dark:text-amber-400 shadow-md shadow-amber-500/20' : n.type === 'mail' ? 'bg-rose-100/50 text-rose-500 dark:bg-rose-500/20 dark:text-rose-400' : n.type === 'weekly' ? 'bg-indigo-100/50 text-indigo-500 dark:bg-indigo-500/20 dark:text-indigo-400' : n.type === 'monthly' ? 'bg-purple-100/50 text-purple-500 dark:bg-purple-500/20 dark:text-purple-400' : n.type === 'broadcast' ? 'bg-amber-100/50 text-amber-500 dark:bg-amber-500/20 dark:text-amber-400' : 'bg-emerald-100/50 text-emerald-500 dark:bg-emerald-500/20 dark:text-emerald-400'}`}>
-                                     {n.type === 'dept_margin' ? <Zap className="w-6 h-6 animate-pulse"/> : n.type === 'mail' ? <Mail className="w-6 h-6"/> : n.type === 'weekly' || n.type === 'monthly' ? <FileText className="w-6 h-6"/> : n.type === 'broadcast' ? <Megaphone className="w-6 h-6"/> : <BarChart3 className="w-6 h-6"/>}
+                             }} className={`p-4 rounded-2xl border shadow-sm flex items-start gap-4 transition-all cursor-pointer relative overflow-hidden group ${isRead ? 'opacity-60 bg-slate-50 border-slate-200 dark:bg-slate-800 dark:border-slate-700' : (n.type === 'dept_margin' || n.type === 'committee_reminder') ? 'bg-amber-500/10 border-amber-500/40 hover:bg-amber-500/20 dark:bg-amber-950/30 dark:border-amber-700/60' : n.type === 'mail' ? 'bg-white border-rose-200/50 hover:bg-rose-50/50 dark:bg-slate-900 dark:border-rose-900/30 dark:hover:bg-slate-800' : n.type === 'weekly' ? 'bg-white border-indigo-200/50 hover:bg-indigo-50/50 dark:bg-slate-900 dark:border-indigo-900/30 dark:hover:bg-slate-800' : n.type === 'monthly' ? 'bg-white border-purple-200/50 hover:bg-purple-50/50 dark:bg-slate-900 dark:border-purple-900/30 dark:hover:bg-slate-800' : n.type === 'broadcast' ? 'bg-white border-amber-200/50 hover:bg-amber-50/50 dark:bg-slate-900 dark:border-amber-900/30 dark:hover:bg-slate-800' : 'bg-white border-emerald-200/50 hover:bg-emerald-50/50 dark:bg-slate-900 dark:border-emerald-900/30 dark:hover:bg-slate-800'}`}>
+                                 {!isRead && <div className={`absolute top-0 right-0 w-1.5 h-full ${n.type === 'dept_margin' || n.type === 'committee_reminder' ? 'bg-amber-500' : n.type === 'mail' ? 'bg-rose-500' : n.type === 'weekly' ? 'bg-indigo-500' : n.type === 'monthly' ? 'bg-purple-500' : n.type === 'broadcast' ? 'bg-amber-500' : 'bg-emerald-500'}`}></div>}
+                                 <div className={`p-3 rounded-2xl flex-shrink-0 z-10 ${n.type === 'dept_margin' || n.type === 'committee_reminder' ? 'bg-amber-500/20 text-amber-500 dark:bg-amber-500/30 dark:text-amber-400 shadow-md shadow-amber-500/20' : n.type === 'mail' ? 'bg-rose-100/50 text-rose-500 dark:bg-rose-500/20 dark:text-rose-400' : n.type === 'weekly' ? 'bg-indigo-100/50 text-indigo-500 dark:bg-indigo-500/20 dark:text-indigo-400' : n.type === 'monthly' ? 'bg-purple-100/50 text-purple-500 dark:bg-purple-500/20 dark:text-purple-400' : n.type === 'broadcast' ? 'bg-amber-100/50 text-amber-500 dark:bg-amber-500/20 dark:text-amber-400' : 'bg-emerald-100/50 text-emerald-500 dark:bg-emerald-500/20 dark:text-emerald-400'}`}>
+                                     {n.type === 'dept_margin' ? <Zap className="w-6 h-6 animate-pulse"/> : n.type === 'committee_reminder' ? <ShieldAlert className="w-6 h-6 animate-pulse text-amber-500"/> : n.type === 'mail' ? <Mail className="w-6 h-6"/> : n.type === 'weekly' || n.type === 'monthly' ? <FileText className="w-6 h-6"/> : n.type === 'broadcast' ? <Megaphone className="w-6 h-6"/> : <BarChart3 className="w-6 h-6"/>}
                                  </div>
                                  <div className="z-10 flex-1">
                                      <div className="flex items-center justify-between mb-1 gap-2">
-                                         <h4 className={`font-black text-sm ${n.type === 'dept_margin' ? 'text-amber-600 dark:text-amber-400' : n.type === 'mail' ? 'text-rose-700 dark:text-rose-300' : n.type === 'weekly' ? 'text-indigo-700 dark:text-indigo-300' : n.type === 'monthly' ? 'text-purple-700 dark:text-purple-300' : n.type === 'broadcast' ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-300'}`}>{n.title}</h4>
+                                         <h4 className={`font-black text-sm ${n.type === 'dept_margin' || n.type === 'committee_reminder' ? 'text-amber-600 dark:text-amber-400' : n.type === 'mail' ? 'text-rose-700 dark:text-rose-300' : n.type === 'weekly' ? 'text-indigo-700 dark:text-indigo-300' : n.type === 'monthly' ? 'text-purple-700 dark:text-purple-300' : n.type === 'broadcast' ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-300'}`}>{n.title}</h4>
                                          {n.timestamp && (
                                              <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 flex items-center gap-1 whitespace-nowrap">
                                                  <Clock className="w-3 h-3 opacity-60" />
@@ -1657,7 +1727,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                                      <p className="text-xs font-bold text-slate-600 dark:text-slate-400 leading-relaxed">{n.message}</p>
                                  </div>
                                  <div className="absolute left-4 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                     <ArrowRight className={`w-4 h-4 ${n.type === 'mail' ? 'text-rose-400' : n.type === 'weekly' ? 'text-indigo-400' : n.type === 'monthly' ? 'text-purple-400' : n.type === 'broadcast' ? 'text-amber-400' : 'text-emerald-400'}`} />
+                                     <ArrowRight className={`w-4 h-4 ${n.type === 'committee_reminder' ? 'text-amber-400' : n.type === 'mail' ? 'text-rose-400' : n.type === 'weekly' ? 'text-indigo-400' : n.type === 'monthly' ? 'text-purple-400' : n.type === 'broadcast' ? 'text-amber-400' : 'text-emerald-400'}`} />
                                  </div>
                              </div>
                              );

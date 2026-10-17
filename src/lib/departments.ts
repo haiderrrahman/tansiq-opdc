@@ -353,13 +353,16 @@ export function getEntityNoun(departmentName?: string): {
  * قائمة الجهات والهيآت والأقسام الخارجية التابعة للشركة (خارج قسم التنسيق والمتابعة المركزي)
  */
 export const EXTERNAL_COMPANY_ENTITIES: { name: string; aliases: string[] }[] = [
+    { name: 'هيأة التفتيش', aliases: ['هيأة التفتيش', 'هيئة التفتيش', 'الهيأة التفتيشية', 'قسم التفتيش', 'التفتيش'] },
     { name: 'هيأة الدراسات', aliases: ['هيأة الدراسات', 'هيئة الدراسات', 'الدراسات والتخطيط', 'هيأة دراسات'] },
     { name: 'هيأة المواد', aliases: ['هيأة المواد', 'هيئة المواد', 'إدارة المواد', 'هيأة مواد'] },
     { name: 'قسم الاعلام المركزي', aliases: ['قسم الاعلام المركزي', 'قسم الإعلام المركزي', 'قسم الاعلام', 'قسم الإعلام', 'الاعلام المركزي', 'الإعلام المركزي'] },
     { name: 'هيأة التجهيز', aliases: ['هيأة التجهيز', 'هيئة التجهيز', 'هيأة تجهيز'] },
-    { name: 'هيأة الشؤون القانونية', aliases: ['هيأة الشؤون القانونية', 'هيئة الشؤون القانونية', 'الشؤون القانونية', 'الهيأة القانونية'] },
-    { name: 'هيأة الشؤون المالية', aliases: ['هيأة الشؤون المالية', 'هيئة الشؤون المالية', 'الشؤون المالية', 'الهيأة المالية'] },
+    { name: 'هيأة الشؤون القانونية', aliases: ['هيأة الشؤون القانونية', 'هيئة الشؤون القانونية', 'الشؤون القانونية', 'الهيأة القانونية', 'القانونية'] },
+    { name: 'هيأة الشؤون المالية', aliases: ['هيأة الشؤون المالية', 'هيئة الشؤون المالية', 'الشؤون المالية', 'الهيأة المالية', 'المالية'] },
     { name: 'هيأة ادارة وتنمية الموارد البشرية', aliases: ['هيأة ادارة وتنمية الموارد البشرية', 'هيئة ادارة وتنمية الموارد البشرية', 'تنمية الموارد البشرية', 'الموارد البشرية', 'ادارة وتنمية الموارد البشرية', 'تنمية البشرية'] },
+    { name: 'هيأة العمليات', aliases: ['هيأة العمليات', 'هيئة العمليات', 'إدارة العمليات', 'العمليات'] },
+    { name: 'هيأة توزيع بغداد', aliases: ['هيأة توزيع بغداد', 'هيئة توزيع بغداد', 'توزيع بغداد', 'فرع بغداد'] },
     { name: 'قسم البحوث المركزي', aliases: ['قسم البحوث المركزي', 'قسم البحوث', 'البحوث المركزية'] },
     { name: 'قسم البيئة المركزي', aliases: ['قسم البيئة المركزي', 'قسم البيئة', 'البيئة المركزية'] },
     { name: 'قسم الخدمات المركزية', aliases: ['قسم الخدمات المركزية', 'قسم الخدمات', 'الخدمات المركزية'] },
@@ -367,6 +370,20 @@ export const EXTERNAL_COMPANY_ENTITIES: { name: string; aliases: string[] }[] = 
     { name: 'مكتب المدير العام', aliases: ['مكتب المدير العام', 'إدارة المدير العام'] },
     { name: 'مكتب المعاون الاول', aliases: ['مكتب المعاون الاول', 'مكتب المعاون الأول', 'المعاون الأول للشركة', 'المعاون الاول للشركة'] },
     { name: 'مكتب المعاون الثاني', aliases: ['مكتب المعاون الثاني', 'المعاون الثاني للشركة'] },
+    { name: 'فرع البصرة', aliases: ['فرع البصرة', 'البصرة', 'توزيع البصرة'] },
+    { name: 'فرع نينوى', aliases: ['فرع نينوى', 'نينوى', 'توزيع نينوى'] },
+    { name: 'فرع كركوك', aliases: ['فرع كركوك', 'كركوك', 'توزيع كركوك'] },
+    { name: 'فرع ميسان', aliases: ['فرع ميسان', 'ميسان', 'توزيع ميسان'] },
+    { name: 'فرع ذي قار', aliases: ['فرع ذي قار', 'ذي قار', 'توزيع ذي قار'] },
+    { name: 'فرع واسط', aliases: ['فرع واسط', 'واسط', 'توزيع واسط'] },
+    { name: 'فرع كربلاء المقدسة', aliases: ['فرع كربلاء المقدسة', 'فرع كربلاء', 'كربلاء المقدسة', 'كربلاء'] },
+    { name: 'فرع النجف الأشرف', aliases: ['فرع النجف الأشرف', 'فرع النجف', 'النجف الأشرف', 'النجف'] },
+    { name: 'فرع بابل', aliases: ['فرع بابل', 'بابل', 'توزيع بابل'] },
+    { name: 'فرع الديوانية', aliases: ['فرع الديوانية', 'الديوانية', 'توزيع الديوانية'] },
+    { name: 'فرع الأنبار', aliases: ['فرع الأنبار', 'الأنبار', 'توزيع الأنبار'] },
+    { name: 'فرع صلاح الدين', aliases: ['فرع صلاح الدين', 'صلاح الدين', 'توزيع صلاح الدين'] },
+    { name: 'فرع ديالى', aliases: ['فرع ديالى', 'ديالى', 'توزيع ديالى'] },
+    { name: 'فرع المثنى', aliases: ['فرع المثنى', 'المثنى', 'توزيع المثنى'] },
 ];
 
 /**
@@ -832,6 +849,24 @@ export function getExternalUserCards(user: any): ExternalPortalCard[] {
             }];
         }
 
+        if (reportKey === 'committees') {
+            const entityName = getUserExternalEntity(user) || cleanBranch || 'الجهة التابعة للشركة';
+            return [{
+                id: 'logistics_committees',
+                title: `موقف اللجان التحقيقية والدائمية (${entityName})`,
+                category: 'شعبة المتابعة اللوجستية',
+                desc: `إدخال ومتابعة وتحديث بيانات اللجان التحقيقية والدائمية والإدخالات الفرعية الخاصة بـ (${entityName}) وسحب تقارير Excel وPDF الشاملة.`,
+                href: '/departments/logistics?tab=committees',
+                iconType: 'committees',
+                gradient: 'from-cyan-500/10 via-teal-500/10 to-blue-500/10 hover:from-cyan-500/20 hover:via-teal-500/20 hover:to-blue-500/20',
+                borderGlow: 'border-cyan-400/40 hover:border-cyan-500 shadow-xl hover:shadow-cyan-500/20',
+                iconBg: 'bg-cyan-600 text-white shadow-cyan-600/30',
+                badgeStyle: 'bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 border-cyan-500/30',
+                btnLabel: `دخول لموقف لجان (${entityName})`,
+                btnClass: 'bg-cyan-600 hover:bg-cyan-500 shadow-cyan-600/30'
+            }];
+        }
+
         if (reportKey === 'generators') {
             return [{
                 id: 'generators_reports',
@@ -905,28 +940,56 @@ export function getExternalUserCards(user: any): ExternalPortalCard[] {
         }];
     }
 
-    // فحص ما إذا كان المستخدم جهة خارجية (موظف استعلامات جهة خارجية)
+    // فحص ما إذا كان المستخدم جهة خارجية (موظف استعلامات جهة خارجية أو موظف إدخال لجان)
     const hasInquiries = perms.admin_inquiries === 'view' || perms.admin_inquiries === 'edit' || 
                          perms.central_inquiries === 'view' || perms.central_inquiries === 'edit' ||
                          (Array.isArray(user.externalEntities) && user.externalEntities.length > 0);
 
+    const hasCommittees = perms.committees === 'view' || perms.committees === 'edit' || reportKey === 'committees';
+
     const isExternalUser = isExternalInquiryUser(user);
 
-    if (isExternalUser && hasInquiries) {
-        return [{
-            id: 'inquiries',
-            title: 'متابعة الاستعلامات',
-            category: 'الاستعلامات والتنسيق',
-            desc: 'تسجيل المراجعين، تدقيق الهويات، متابعة الإجراءات، وسجلات الدخول الخاصة بالجهة.',
-            href: '/departments/central?tab=inquiries',
-            iconType: 'search',
-            gradient: 'from-indigo-500/10 via-purple-500/10 to-blue-500/10 hover:from-indigo-500/20 hover:via-purple-500/20 hover:to-blue-500/20',
-            borderGlow: 'border-indigo-400/40 hover:border-indigo-500 shadow-xl hover:shadow-indigo-500/20',
-            iconBg: 'bg-indigo-600 text-white shadow-indigo-600/30',
-            badgeStyle: 'bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border-indigo-500/30',
-            btnLabel: 'دخول لمتابعة الاستعلامات',
-            btnClass: 'bg-indigo-600 hover:bg-indigo-500 shadow-indigo-600/30'
-        }];
+    if (isExternalUser) {
+        const extCards: ExternalPortalCard[] = [];
+        const entityName = getUserExternalEntity(user) || cleanBranch || 'الجهة التابعة للشركة';
+
+        if (hasCommittees) {
+            extCards.push({
+                id: 'logistics_committees',
+                title: `موقف اللجان التحقيقية والدائمية (${entityName})`,
+                category: 'شعبة المتابعة اللوجستية',
+                desc: `إدخال ومتابعة وتحديث بيانات اللجان التحقيقية والدائمية والإدخالات الفرعية الخاصة بـ (${entityName}) وسحب تقارير Excel وPDF الشاملة.`,
+                href: '/departments/logistics?tab=committees',
+                iconType: 'committees',
+                gradient: 'from-cyan-500/10 via-teal-500/10 to-blue-500/10 hover:from-cyan-500/20 hover:via-teal-500/20 hover:to-blue-500/20',
+                borderGlow: 'border-cyan-400/40 hover:border-cyan-500 shadow-xl hover:shadow-cyan-500/20',
+                iconBg: 'bg-cyan-600 text-white shadow-cyan-600/30',
+                badgeStyle: 'bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 border-cyan-500/30',
+                btnLabel: `دخول لموقف لجان (${entityName})`,
+                btnClass: 'bg-cyan-600 hover:bg-cyan-500 shadow-cyan-600/30'
+            });
+        }
+
+        if (hasInquiries) {
+            extCards.push({
+                id: 'inquiries',
+                title: 'متابعة الاستعلامات',
+                category: 'الاستعلامات والتنسيق',
+                desc: 'تسجيل المراجعين، تدقيق الهويات، متابعة الإجراءات، وسجلات الدخول الخاصة بالجهة.',
+                href: '/departments/central?tab=inquiries',
+                iconType: 'search',
+                gradient: 'from-indigo-500/10 via-purple-500/10 to-blue-500/10 hover:from-indigo-500/20 hover:via-purple-500/20 hover:to-blue-500/20',
+                borderGlow: 'border-indigo-400/40 hover:border-indigo-500 shadow-xl hover:shadow-indigo-500/20',
+                iconBg: 'bg-indigo-600 text-white shadow-indigo-600/30',
+                badgeStyle: 'bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border-indigo-500/30',
+                btnLabel: 'دخول لمتابعة الاستعلامات',
+                btnClass: 'bg-indigo-600 hover:bg-indigo-500 shadow-indigo-600/30'
+            });
+        }
+
+        if (extCards.length > 0) {
+            return extCards;
+        }
     }
 
     // 3. كادر قسم التنسيق والمتابعة الداخلي فقط (الشعب والأقسام المركزية):

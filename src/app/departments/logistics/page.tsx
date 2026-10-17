@@ -57,7 +57,15 @@ function LogisticsContent() {
 
   const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(dbUser?.role);
   const isSupervisory = isSupervisoryRole(dbUser?.role);
-  const canView = (module: string) => isLeadership || dbUser?.role === 'admin' || dbUser?.permissions?.[module] === 'view' || dbUser?.permissions?.[module] === 'edit';
+  const canView = (module: string) => 
+    isLeadership || 
+    dbUser?.role === 'admin' || 
+    dbUser?.permissions?.[module] === 'view' || 
+    dbUser?.permissions?.[module] === 'edit' ||
+    (module === 'committees' && dbUser?.assignedReportKey === 'committees') ||
+    (module === 'generators' && dbUser?.assignedReportKey === 'generators') ||
+    (module === 'minister' && dbUser?.assignedReportKey === 'minister') ||
+    (module === 'deputy' && dbUser?.assignedReportKey === 'deputy');
   const canViewTab = canView;
 
   const visibleCards = [

@@ -202,11 +202,52 @@ export async function exportComprehensiveCommitteesXlsx(committees: CommitteeIte
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bgArgb } };
       }
     }
+
+    // تصدير القضايا والإدخالات الفرعية المشتقة التابعة لهذه اللجنة إن وجدت
+    const subCases = Array.isArray(c.subCases) ? c.subCases : [];
+    if (subCases.length > 0) {
+      subCases.forEach((sc, scIdx) => {
+        const subRow = worksheet.addRow({});
+        subRow.height = 24;
+        subRow.getCell(1).value = `${c.seq || index + 1}.${scIdx + 1}`;
+        subRow.getCell(2).value = `  ↳ قضية فرعية: ${safeText(sc.subject || sc.caseNumber || 'قضية فرعية')}`;
+        subRow.getCell(3).value = safeText(sc.caseNumber ? `${sc.caseNumber} ${sc.caseDate || ''}`.trim() : orderText);
+        subRow.getCell(4).value = safeText(sc.headAndMembers || membersText);
+        subRow.getCell(5).value = 'قضية مشتقة';
+        subRow.getCell(6).value = safeText(sc.subject || '');
+        subRow.getCell(7).value = safeText(sc.status || 'مستمر');
+        subRow.getCell(8).value = safeText(sc.legalRecommendations || '');
+        subRow.getCell(9).value = safeText(sc.dgApproval || '');
+        subRow.getCell(10).value = safeText(sc.completionDate || '');
+        subRow.getCell(11).value = safeText(sc.notes || '');
+        subRow.getCell(12).value = safeText(sc.followup || '');
+        subRow.getCell(13).value = safeText(sc.response || '');
+        subRow.getCell(14).value = safeText(sc.entity || c.workplace || '');
+
+        for (let i = 1; i <= 14; i++) {
+          const scCell = subRow.getCell(i);
+          scCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+          scCell.font = { name: 'Arial', size: 9, italic: true };
+          scCell.alignment = {
+            vertical: 'middle',
+            horizontal: i === 1 || i === 3 || i === 5 || i === 7 || i === 9 || i === 10 || i === 14 ? 'center' : 'right',
+            wrapText: true,
+          };
+          scCell.border = {
+            top: { style: 'hair', color: { argb: 'FFCBD5E1' } },
+            left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+            bottom: { style: 'hair', color: { argb: 'FFCBD5E1' } },
+            right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+          };
+        }
+      });
+    }
   });
 
   const buffer = await workbook.xlsx.writeBuffer();
   const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-  const filename = `النظام_الجديد_لمتابعة_اللجان_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  const cleanSuffix = titleSuffix ? `_${titleSuffix.replace(/\s+/g, '_')}` : '';
+  const filename = `موقف_اللجان_التحقيقية${cleanSuffix}_${new Date().toISOString().slice(0, 10)}.xlsx`;
   saveAs(blob, filename);
 }
 
@@ -1314,10 +1355,22 @@ export function printComprehensiveCommitteesReport(committees: CommitteeItem[], 
       const workplace = printEscape(c.workplace || '-');
       const commType = printEscape(c.type || 'تحقيقية');
 
+      const subCasesList = Array.isArray(c.subCases) ? c.subCases : [];
+      const subCasesHtml = subCasesList.length > 0 ? `
+        <div style="margin-top: 4px; padding: 4px 6px; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 4px; font-size: 8.5px; text-align: right;">
+          <div style="font-weight: bold; color: #0284c7; margin-bottom: 2px;">القضايا والإدخالات الفرعية (${subCasesList.length}):</div>
+          ${subCasesList.map((sc) => `
+            <div style="margin-top: 2px; color: #334155; line-height: 1.4;">
+              • <strong>${printEscape(sc.subject || 'قضية مشتقة')}</strong>: <span style="font-weight:bold; color:${(sc.status || '').includes('منجز') ? '#059669' : '#b45309'};">${printEscape(sc.status || 'مستمر')}</span> ${sc.caseNumber ? `(رقم: ${printEscape(sc.caseNumber)})` : ''}
+            </div>
+          `).join('')}
+        </div>
+      ` : '';
+
       return `
         <tr>
           <td class="text-center font-bold">${c.seq || i + 1}</td>
-          <td class="text-right whitespace-pre-wrap font-bold">${commName}</td>
+          <td class="text-right whitespace-pre-wrap font-bold">${commName}${subCasesHtml}</td>
           <td class="text-center font-mono font-bold">${order}</td>
           <td class="text-right whitespace-pre-wrap">${members}</td>
           <td class="text-center">${commType}</td>
@@ -1544,13 +1597,13 @@ export function printComprehensiveCommitteesReport(committees: CommitteeItem[], 
   <div class="addressee-title">السيد المدير العام المحترم</div>
 
   <div class="subject-title">
-    <span>م/ موقف اللجان التحقيقية والقضايا الإدارية (2026)</span>
+    <span>م/ موقف اللجان التحقيقية والقضايا الإدارية ${filterText ? `- ${printEscape(filterText)} ` : ''}(2026)</span>
   </div>
 
   <div class="salutation-line">تحية طيبة..</div>
 
   <div class="body-paragraph">
-    نرفق لسيادتكم خلاصة مؤشرات موقف اللجان التحقيقية والدائمية ولجان النزاهة والقضايا الإدارية في شركتنا لعام 2026 وموقف إنجازها، والمبينة تفاصيلها في الجدول أدناه:
+    نرفق لسيادتكم خلاصة مؤشرات موقف اللجان التحقيقية والدائمية ولجان النزاهة والقضايا الإدارية ${filterText ? `الخاصة بـ (${printEscape(filterText)}) ` : 'في شركتنا '}لعام 2026 وموقف إنجازها، والمبينة تفاصيلها في الجدول أدناه:
   </div>
 
   <div class="kpi-summary-strip">

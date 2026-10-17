@@ -345,6 +345,7 @@ const ASSIGNED_REPORT_OPTIONS = [
   { value: 'heavy_trans_monthly', label: 'موقف نشاط النقل والتكييل الثقيل', category: 'حركة المنتجات' },
 
   // الاستعلامات والتقارير الرئاسية
+  { value: 'committees', label: 'موقف اللجان التحقيقية والدائمية (إدخال وتحديث وسحب تقارير خاصة بالجهة)', category: 'الاستعلامات والتقارير' },
   { value: 'inquiries', label: 'متابعة الاستعلامات فقط (تسجيل المراجعين للجهات)', category: 'الاستعلامات والتقارير' },
   { value: 'minister', label: 'تقارير السيد الوزير (إدخال ومتابعة جهته التابعة للشركة)', category: 'الاستعلامات والتقارير' },
   { value: 'deputy', label: 'تقارير السيد وكيل الوزارة (إدخال ومتابعة جهته التابعة للشركة)', category: 'الاستعلامات والتقارير' },
@@ -591,7 +592,9 @@ function UsersContent() {
         else if (realWorkplace.includes('المركزية')) prefix = 'central';
       }
 
-      if (assignedReportKey === 'inquiries') {
+      if (assignedReportKey === 'committees') {
+        permissions.committees = repLevel;
+      } else if (assignedReportKey === 'inquiries') {
         permissions.admin_inquiries = repLevel;
         permissions.central_inquiries = repLevel;
       } else if (assignedReportKey === 'minister') {
