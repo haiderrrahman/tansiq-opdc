@@ -24,7 +24,8 @@ import {
   OFFICIAL_COORDINATION_DIVISIONS, EXTERNAL_HEADQUARTERS_COMMISSIONS, EXTERNAL_PROVINCIAL_BRANCHES,
   isExternalInquiryUser, isExternalEntityUser, isCoordinationStaff, getUserExternalEntity, 
   getUserExternalEntities, isCoordinationDepartment, getMatchedExternalEntity, 
-  PROVINCIAL_BRANCHES, getDivisionForBranch, extractBranchFromWorkplace 
+  PROVINCIAL_BRANCHES, getDivisionForBranch, extractBranchFromWorkplace,
+  getExactCoordinationDivision 
 } from '@/lib/departments';
 import { STAFF_DATA } from '@/lib/staffData';
 import { logActivity } from '@/lib/activityLog';
@@ -247,6 +248,13 @@ const ROLES = [
 
 // قائمة المواقف الشهرية والتقارير المخصصة للجهات الخارجية والفروع
 const DETAILED_REPORTS_LIST = [
+  { 
+    key: 'inquiries', 
+    title: 'موقف وسجل متابعة الاستعلامات وشؤون المواطنين', 
+    category: 'الاستعلامات والتنسيق',
+    desc: 'تسجيل ومتابعة المراجعين، تدقيق الهويات، متابعة الإجراءات، وسجلات الدخول والاستفسارات الخاصة بالجهة.',
+    icon: <Search className="w-5 h-5 text-indigo-500" /> 
+  },
   { 
     key: 'committees', 
     title: 'موقف اللجان التحقيقية والدائمية', 
@@ -476,8 +484,13 @@ function UsersContent() {
         const rawWp = String(editingUser.workplace || editingUser.department || '').trim();
         
         if (isInternal) {
-          const matchedDiv = OFFICIAL_COORDINATION_DIVISIONS.find(d => rawWp.includes(d) || d.includes(rawWp));
-          setSelectedDivision(matchedDiv || rawWp || OFFICIAL_COORDINATION_DIVISIONS[0]);
+          const exactDiv = getExactCoordinationDivision(
+            editingUser.department,
+            editingUser.workplace,
+            editingUser.name,
+            editingUser.username
+          );
+          setSelectedDivision(exactDiv);
         } else {
           // جهة خارجية
           if (editingUser.assignedBranch || EXTERNAL_PROVINCIAL_BRANCHES.some(b => rawWp.includes(b))) {
@@ -485,9 +498,9 @@ function UsersContent() {
             const cleanB = (editingUser.assignedBranch || rawWp).replace(/^فرع\s+/, '').trim();
             const matchedB = EXTERNAL_PROVINCIAL_BRANCHES.find(b => b.includes(cleanB) || cleanB.includes(b.replace(/^فرع\s+/, '')));
             setSelectedBranch(matchedB || `فرع ${cleanB}`);
-          } else if (EXTERNAL_HEADQUARTERS_COMMISSIONS.some(c => rawWp.includes(c))) {
+          } else if (EXTERNAL_HEADQUARTERS_COMMISSIONS.some(c => rawWp.includes(c) || (c.includes('استعلامات') && rawWp.includes('استعلامات')))) {
             setSelectedExternalType('commission');
-            const matchedC = EXTERNAL_HEADQUARTERS_COMMISSIONS.find(c => rawWp.includes(c));
+            const matchedC = EXTERNAL_HEADQUARTERS_COMMISSIONS.find(c => rawWp.includes(c) || (c.includes('استعلامات') && rawWp.includes('استعلامات')));
             setSelectedCommission(matchedC || EXTERNAL_HEADQUARTERS_COMMISSIONS[0]);
           } else {
             setSelectedExternalType('custom');
@@ -516,7 +529,12 @@ function UsersContent() {
         setUserPermissions(perms);
         setUserNotifications(notifs);
 
-        const rk = editingUser.assignedReportKey || 'none';
+        let rk = editingUser.assignedReportKey || 'none';
+        if (rk === 'none' && !isInternal) {
+          if (editingUser.permissions?.inquiries || editingUser.permissions?.admin_inquiries || editingUser.permissions?.central_inquiries) {
+            rk = 'inquiries';
+          }
+        }
         setAssignedReportKey(rk);
         setReportAccessLevel(editingUser.reportAccessLevel || 'edit');
       } catch (err) {
@@ -782,6 +800,9 @@ function UsersContent() {
           cleanPermissions[`${pfx}_stations`] = repLevel;
         } else {
           cleanPermissions[assignedReportKey] = repLevel;
+          if (assignedReportKey === 'inquiries') {
+            cleanPermissions['central_inquiries'] = repLevel;
+          }
         }
       }
 

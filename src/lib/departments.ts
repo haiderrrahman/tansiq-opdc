@@ -471,7 +471,8 @@ export const EXTERNAL_HEADQUARTERS_COMMISSIONS = [
     'هيأة الدراسات والبحوث',
     'هيأة الصحة والسلامة والبيئة',
     'هيأة المشاريع والهندسة',
-    'قسم التصاريح الأمنية'
+    'قسم التصاريح الأمنية',
+    'شؤون المواطنين والاستعلامات'
 ];
 
 /**
@@ -587,6 +588,172 @@ export function isCoordinationDepartment(deptOrWorkplace?: any): boolean {
     }
 
     return false;
+}
+
+/**
+ * الحصول على الشعبة الرسمية الدقيقة لموظف قسم التنسيق والمتابعة المركزي
+ * يضمن إرجاع إحدى القيم العشر الرسمية المحددة في OFFICIAL_COORDINATION_DIVISIONS
+ * ويمنع أي خلط أو اختيار افتراضي خاطئ مثل شعبة المتابعة اللوجستية
+ */
+export function getExactCoordinationDivision(dept?: any, workplace?: any, name?: string, username?: string): string {
+    // 1. فحص مباشر مع سجل الملاك الرسمي STAFF_DATA بالاسم واسم المستخدم
+    if (name || username) {
+        const cleanName = normalizeEntityString(name);
+        const cleanUser = String(username || '').toLowerCase().trim();
+        const staff = STAFF_DATA.find(s => 
+            (cleanName && normalizeEntityString(s.name) === cleanName) ||
+            (cleanUser && s.id.toLowerCase() === cleanUser)
+        );
+        if (staff && staff.department) {
+            const matchedStaffDept = matchSingleCoordinationDivision(staff.department);
+            if (matchedStaffDept) return matchedStaffDept;
+        }
+    }
+
+    // 2. فحص حقل department أولاً (لأنه الأكثر تحديداً)، ثم workplace
+    const deptStr = Array.isArray(dept) ? dept.join(' ') : String(dept || '');
+    const wpStr = Array.isArray(workplace) ? workplace.join(' ') : String(workplace || '');
+
+    const fromDept = matchSingleCoordinationDivision(deptStr);
+    if (fromDept) return fromDept;
+
+    const fromWp = matchSingleCoordinationDivision(wpStr);
+    if (fromWp) return fromWp;
+
+    // 3. فحص النص المدمج
+    const combined = `${deptStr} ${wpStr}`.trim();
+    if (combined) {
+        const fromCombined = matchSingleCoordinationDivision(combined);
+        if (fromCombined) return fromCombined;
+    }
+
+    // القيمة الافتراضية إذا تعذر التحديد
+    return OFFICIAL_COORDINATION_DIVISIONS[0];
+}
+
+/**
+ * مطابقة نص الشعبة مع إحدى الشعب العشر الرسمية بدقة متناهية تشمل كافة المرادفات والمحافظات التابعة
+ */
+export function matchSingleCoordinationDivision(raw?: string): string | null {
+    if (!raw) return null;
+    const n = normalizeEntityString(raw);
+    if (!n) return null;
+
+    // 1. شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى
+    if (
+        n.includes('غربيه') || 
+        n.includes('كركوك') || 
+        n.includes('ديالي') || 
+        n.includes('انبار') || 
+        n.includes('نينوي') || 
+        n.includes('صلاح الدين')
+    ) {
+        return 'شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى';
+    }
+
+    // 2. شعبة متابعة المنطقة الجنوبية وفرع واسط
+    if (
+        n.includes('جنوبيه') || 
+        n.includes('واسط') || 
+        n.includes('بصره') || 
+        n.includes('ميسان') || 
+        n.includes('ذي قار')
+    ) {
+        return 'شعبة متابعة المنطقة الجنوبية وفرع واسط';
+    }
+
+    // 3. شعبة متابعة فروع الفرات الأوسط
+    if (
+        n.includes('فرات') || 
+        n.includes('اوسط') || 
+        n.includes('بابل') || 
+        n.includes('كربلاء') || 
+        n.includes('نجف') || 
+        n.includes('ديوانيه')
+    ) {
+        return 'شعبة متابعة فروع الفرات الأوسط';
+    }
+
+    // 4. شعبة متابعة الحوضيات
+    if (
+        n.includes('حوضيات') || 
+        n.includes('حوضيه') || 
+        n.includes('صهاريج') ||
+        n.includes('وضع ورفع القيد')
+    ) {
+        return 'شعبة متابعة الحوضيات';
+    }
+
+    // 5. شعبة متابعة النقل الأهلي
+    if (
+        n.includes('نقل اهلي') || 
+        n.includes('اهلي') || 
+        n.includes('اهليه') ||
+        n.includes('مواقع التحميل')
+    ) {
+        return 'شعبة متابعة النقل الأهلي';
+    }
+
+    // 6. وحدة الجودة وتقييم الأداء المؤسسي
+    if (
+        n.includes('جوده') || 
+        n.includes('تقييم') || 
+        n.includes('اداء مؤسسي')
+    ) {
+        return 'وحدة الجودة وتقييم الأداء المؤسسي';
+    }
+
+    // 7. مكتب مدير القسم
+    if (
+        n.includes('مكتب مدير') || 
+        n.includes('مدير القسم') || 
+        n.includes('اداره عليا')
+    ) {
+        return 'مكتب مدير القسم';
+    }
+
+    // 8. شعبة الإدارة والحاسبة
+    if (
+        n.includes('اداره وحاسبه') || 
+        n.includes('حاسبه') || 
+        n.includes('اوراق') || 
+        n.includes('بصمه') || 
+        n.includes('ارشيف') || 
+        n.includes('ارشفه') || 
+        n.includes('وارد') || 
+        (n.includes('اداره') && !n.includes('نقل') && !n.includes('منع'))
+    ) {
+        return 'شعبة الإدارة والحاسبة';
+    }
+
+    // 9. شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد
+    if (
+        n.includes('مركزيه') || 
+        n.includes('مقر الشركه') || 
+        n.includes('توزيع بغداد') ||
+        n.includes('النقل الثقيل')
+    ) {
+        return 'شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد';
+    }
+
+    // 10. شعبة المتابعة اللوجستية
+    if (
+        n.includes('لوجستي') || 
+        n.includes('لوجستيه') ||
+        n.includes('لجان تحقيقيه')
+    ) {
+        return 'شعبة المتابعة اللوجستية';
+    }
+
+    // مطابقة مباشرة بالاسم الكامل
+    for (const d of OFFICIAL_COORDINATION_DIVISIONS) {
+        const normD = normalizeEntityString(d);
+        if (n === normD || n.includes(normD) || normD.includes(n)) {
+            return d;
+        }
+    }
+
+    return null;
 }
 
 /**
@@ -1003,8 +1170,10 @@ export function getExternalUserCards(user: any): ExternalPortalCard[] {
     // فحص صلاحيات المستخدم الخارجي
     const hasInquiries = perms.admin_inquiries === 'view' || perms.admin_inquiries === 'edit' || 
                          perms.central_inquiries === 'view' || perms.central_inquiries === 'edit' ||
+                         perms.inquiries === 'view' || perms.inquiries === 'edit' ||
                          reportKey === 'inquiries' ||
-                         user.department === 'مكتب الاستعلامات المركزي';
+                         user.department === 'مكتب الاستعلامات المركزي' ||
+                         (user.workplace && String(user.workplace).includes('استعلامات'));
 
     const hasCommittees = perms.committees === 'view' || perms.committees === 'edit' || reportKey === 'committees';
     const hasMinister = perms.minister === 'view' || perms.minister === 'edit' || reportKey === 'minister';
