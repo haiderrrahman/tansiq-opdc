@@ -959,22 +959,34 @@ function UsersContent() {
     }
   };
 
+  const safeStr = (val: any): string => {
+    if (!val) return '';
+    if (Array.isArray(val)) return val.map(x => String(x || '').trim()).filter(Boolean).join(' ');
+    if (typeof val === 'object') return String(val.name || val.title || val.label || '').trim();
+    return String(val).trim();
+  };
+
   const availableDepartments = useMemo(() => {
     const depts = new Set<string>();
-    OFFICIAL_COORDINATION_DIVISIONS.forEach(d => depts.add(d));
-    EXTERNAL_PROVINCIAL_BRANCHES.forEach(b => depts.add(b));
-    EXTERNAL_HEADQUARTERS_COMMISSIONS.forEach(c => depts.add(c));
+    OFFICIAL_COORDINATION_DIVISIONS.forEach(d => depts.add(String(d)));
+    EXTERNAL_PROVINCIAL_BRANCHES.forEach(b => depts.add(String(b)));
+    EXTERNAL_HEADQUARTERS_COMMISSIONS.forEach(c => depts.add(String(c)));
     users.forEach(u => {
-      if (u.department) depts.add(u.department);
-      if (u.workplace) depts.add(u.workplace);
+      const d = safeStr(u.department);
+      const w = safeStr(u.workplace);
+      if (d) depts.add(d);
+      if (w) depts.add(w);
     });
-    return Array.from(depts).filter(Boolean).sort((a, b) => a.localeCompare(b, 'ar'));
+    return Array.from(depts)
+      .map(s => safeStr(s))
+      .filter(Boolean)
+      .sort((a, b) => String(a).localeCompare(String(b), 'ar'));
   }, [users]);
 
   const deptCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     users.forEach(u => {
-      const d = u.department || u.workplace || 'بدون شعبة';
+      const d = safeStr(u.department) || safeStr(u.workplace) || 'بدون شعبة';
       counts[d] = (counts[d] || 0) + 1;
     });
     return counts;
@@ -983,22 +995,28 @@ function UsersContent() {
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return users.filter(u => {
+      const uName = safeStr(u.name);
+      const uEmail = safeStr(u.email);
+      const uUsername = safeStr(u.username);
+      const uJobTitle = safeStr(u.jobTitle);
+
       const matchesSearch = !q || 
-        u.name?.toLowerCase().includes(q) || 
-        u.email?.toLowerCase().includes(q) || 
-        u.username?.toLowerCase().includes(q) ||
-        u.jobTitle?.toLowerCase().includes(q);
+        uName.toLowerCase().includes(q) || 
+        uEmail.toLowerCase().includes(q) || 
+        uUsername.toLowerCase().includes(q) ||
+        uJobTitle.toLowerCase().includes(q);
       
       if (!matchesSearch) return false;
 
       if (selectedDept === 'ALL') return true;
+      
+      const uDept = safeStr(u.department) || safeStr(u.workplace);
       if (selectedDept === 'NONE') {
-        return !u.department && !u.workplace;
+        return !uDept;
       }
 
-      const uDept = u.department || u.workplace || '';
       return uDept === selectedDept || uDept.includes(selectedDept);
-    }).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
+    }).sort((a, b) => safeStr(a.name).localeCompare(safeStr(b.name), 'ar'));
   }, [users, searchQuery, selectedDept]);
 
   if (loading || !user || dbLoading) return (
@@ -1148,8 +1166,9 @@ function UsersContent() {
                   {filtered.length === 0 ? (
                     <tr><td colSpan={7} className="p-10 text-center text-slate-500">لا يوجد مستخدمون مطابقون لمعايير البحث والتصنيف.</td></tr>
                   ) : filtered.map(u => {
+                    const uDeptText = safeStr(u.department) || safeStr(u.workplace);
                     const isInternal = u.accountType === 'internal' || 
-                      (!u.accountType && isCoordinationDepartment(u.department || u.workplace));
+                      (!u.accountType && isCoordinationDepartment(uDeptText));
                     
                     const activePermsCount = Object.keys(u.permissions || {}).length;
                     const activeNotifsCount = Object.values(u.notifications || {}).filter(Boolean).length;
@@ -1157,7 +1176,7 @@ function UsersContent() {
                     return (
                       <tr key={u.id} className="hover:bg-slate-700/30 transition-colors">
                         <td className="p-4">
-                          <div className="text-slate-800 dark:text-white font-bold">{u.name || '-'}</div>
+                          <div className="text-slate-800 dark:text-white font-bold">{safeStr(u.name) || '-'}</div>
                           <div className="flex items-center gap-1.5 flex-wrap mt-1">
                             {/* بادج تصنيف نوع الحساب: داخلي أم خارجي */}
                             {isInternal ? (
@@ -1171,7 +1190,7 @@ function UsersContent() {
                             )}
 
                             <span className="text-[10px] font-bold text-sky-500">
-                              {u.department || u.workplace || 'بدون تحديد'}{u.unit ? ` - ${u.unit}` : ''}
+                              {uDeptText || 'بدون تحديد'}{u.unit ? ` - ${u.unit}` : ''}
                             </span>
 
                             {/* الفرع التوزيعي للجهات الخارجية حصراً */}
