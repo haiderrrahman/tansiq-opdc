@@ -17,7 +17,7 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isActiveUser() && myProfile().data.role == 'admin';
+      return isActiveUser() && (myProfile().data.role == 'admin' || myProfile().data.isProgrammer == true);
     }
 
     function isDepartmentManager() {
@@ -219,7 +219,9 @@ service cloud.firestore {
     }
     match /system_settings/{docId} {
       allow read:  if isActiveUser();
-      allow write: if isAdmin() || isDepartmentManager() || hasPerm('performance_org_chart') || hasPerm('performance_spss');
+      allow write: if isAdmin() || isDepartmentManager() || isBranchManager() || isManager() ||
+        canEditPerm('performance_org_chart') || canEditPerm('performance_spss') || canEditPerm('performance_quality') || canEditPerm('performance_staff_directory') ||
+        hasPerm('performance_org_chart') || hasPerm('performance_spss') || hasPerm('performance_quality');
     }
     match /division_heads_evaluations/{docId} {
       allow read:  if isActiveUser();

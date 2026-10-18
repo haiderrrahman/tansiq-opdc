@@ -12,6 +12,7 @@ import { db } from '@/lib/firebase';
 import { doc, getDoc, setDoc, onSnapshot, serverTimestamp } from 'firebase/firestore';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
+import { isSupervisoryRole } from '@/lib/departments';
 
 export interface UnitItem {
   id: string;
@@ -199,8 +200,9 @@ export const OFFICIAL_CHART_DATA: OrgChartData = {
   ]
 };
 
-export default function OrgChart({ canEdit = true }: { canEdit?: boolean }) {
+export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
   const { user, profile } = useAuth() as any;
+  const dbUser = profile || user || {};
   const chartRef = useRef<HTMLDivElement>(null);
   const [zoomLevel, setZoomLevel] = useState(1);
   const [searchTerm, setSearchTerm] = useState('');
@@ -216,9 +218,40 @@ export default function OrgChart({ canEdit = true }: { canEdit?: boolean }) {
   const [newBranchName, setNewBranchName] = useState('');
   const [savingChanges, setSavingChanges] = useState(false);
 
-  const isAdminOrManager = profile?.role === 'admin' || 
-    ['department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(profile?.role) ||
-    profile?.permissions?.performance_org_chart === 'edit';
+  // Custom Rename Modal State (in place of window.prompt)
+  const [renameModal, setRenameModal] = useState<{
+    isOpen: boolean;
+    type: 'branch' | 'unit' | 'verticalUnit';
+    branchId: string;
+    unitId?: string;
+    currentName: string;
+    value: string;
+  } | null>(null);
+
+  // فحص الصلاحيات الشامل: الإدارة العليا، مسؤولو الشعب والوحدات، المبرمج، أو أي موظف لديه صلاحية "إضافة وتعديل" على الهيكلية أو تقييم الأداء
+  const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(dbUser?.role);
+  const isSupervisory = isSupervisoryRole(dbUser?.role);
+  const isUnitManager = [
+    'unit_manager', 'deputy_unit_manager', 
+    'مسؤول وحدة', 'وكيل مسؤول وحدة', 'وكيل وحدة'
+  ].includes(dbUser?.role);
+  const isProgrammer = dbUser?.isProgrammer === true || dbUser?.role === 'admin';
+  const hasEditPermission = 
+    dbUser?.permissions?.performance_org_chart === 'edit' ||
+    dbUser?.permissions?.performance_spss === 'edit' ||
+    dbUser?.permissions?.performance_quality === 'edit' ||
+    dbUser?.permissions?.performance_staff_directory === 'edit' ||
+    dbUser?.permissions?.performance_follow_up === 'edit' ||
+    dbUser?.permissions?.org_chart === 'edit';
+
+  const canUserEdit = Boolean(
+    canEdit || 
+    isLeadership || 
+    isProgrammer || 
+    isSupervisory || 
+    isUnitManager ||
+    hasEditPermission
+  );
 
   // Listen to Firestore for custom org chart changes
   useEffect(() => {
@@ -345,6 +378,10 @@ export default function OrgChart({ canEdit = true }: { canEdit?: boolean }) {
 
   // Save changes to Firestore
   const handleSaveToFirestore = async (updatedData: OrgChartData) => {
+    if (!canUserEdit) {
+      globalShowAlert("عذراً، ليست لديك صلاحية لتعديل أو حفظ الهيكلية التنظيمية", "warning");
+      return;
+    }
     setSavingChanges(true);
     try {
       await setDoc(doc(db, 'system_settings', 'org_chart'), {
@@ -446,36 +483,82 @@ export default function OrgChart({ canEdit = true }: { canEdit?: boolean }) {
   };
 
   // Rename a branch
-  const handleRenameBranch = (branchId: string, currentName: string) => {
-    const newName = window.prompt("تعديل اسم الشعبة:", currentName);
-    if (!newName || !newName.trim() || newName.trim() === currentName) return;
-
-    const updatedBranches = chartData.branches.map(b => {
-      if (b.id === branchId) {
-        return { ...b, name: newName.trim() };
-      }
-      return b;
+  const handleStartRenameBranch = (branchId: string, currentName: string) => {
+    setRenameModal({
+      isOpen: true,
+      type: 'branch',
+      branchId,
+      currentName,
+      value: currentName
     });
-
-    handleSaveToFirestore({ ...chartData, branches: updatedBranches });
   };
 
   // Rename a unit
-  const handleRenameUnit = (branchId: string, unitId: string, currentName: string) => {
-    const newName = window.prompt("تعديل اسم الوحدة:", currentName);
-    if (!newName || !newName.trim() || newName.trim() === currentName) return;
-
-    const updatedBranches = chartData.branches.map(b => {
-      if (b.id === branchId) {
-        return {
-          ...b,
-          units: b.units.map(u => u.id === unitId ? { ...u, name: newName.trim() } : u)
-        };
-      }
-      return b;
+  const handleStartRenameUnit = (branchId: string, unitId: string, currentName: string) => {
+    setRenameModal({
+      isOpen: true,
+      type: 'unit',
+      branchId,
+      unitId,
+      currentName,
+      value: currentName
     });
+  };
 
-    handleSaveToFirestore({ ...chartData, branches: updatedBranches });
+  // Rename the vertical unit
+  const handleStartRenameVerticalUnit = (currentName: string) => {
+    setRenameModal({
+      isOpen: true,
+      type: 'verticalUnit',
+      branchId: '',
+      currentName,
+      value: currentName
+    });
+  };
+
+  // Confirm rename
+  const handleConfirmRename = () => {
+    if (!renameModal) return;
+    const trimmed = renameModal.value.trim();
+    if (!trimmed) {
+      globalShowAlert("يرجى إدخال اسم صحيح", "warning");
+      return;
+    }
+    if (trimmed === renameModal.currentName) {
+      setRenameModal(null);
+      return;
+    }
+
+    if (renameModal.type === 'branch') {
+      const updatedBranches = chartData.branches.map(b => {
+        if (b.id === renameModal.branchId) {
+          return { ...b, name: trimmed };
+        }
+        return b;
+      });
+      handleSaveToFirestore({ ...chartData, branches: updatedBranches });
+    } else if (renameModal.type === 'unit') {
+      const updatedBranches = chartData.branches.map(b => {
+        if (b.id === renameModal.branchId) {
+          return {
+            ...b,
+            units: b.units.map(u => u.id === renameModal.unitId ? { ...u, name: trimmed } : u)
+          };
+        }
+        return b;
+      });
+      handleSaveToFirestore({ ...chartData, branches: updatedBranches });
+    } else if (renameModal.type === 'verticalUnit') {
+      handleSaveToFirestore({
+        ...chartData,
+        verticalUnit: {
+          ...chartData.verticalUnit,
+          name: trimmed
+        }
+      });
+    }
+
+    setRenameModal(null);
   };
 
   // Reset to Official structure
@@ -505,7 +588,7 @@ export default function OrgChart({ canEdit = true }: { canEdit?: boolean }) {
         {/* Zoom & Action Controls */}
         <div className="flex flex-wrap items-center gap-2">
           {/* Edit / Add Button for Authorized Roles */}
-          {isAdminOrManager && (
+          {canUserEdit && (
             <button
               onClick={() => setIsEditModalOpen(true)}
               className="px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 transition flex items-center gap-1.5 shadow-sm"
@@ -802,6 +885,25 @@ export default function OrgChart({ canEdit = true }: { canEdit?: boolean }) {
                   الشعب والوحدات الحالية (اضغط لتعديل الاسم أو حذف وحدة):
                 </h4>
                 <div className="space-y-3 max-h-64 overflow-y-auto custom-scrollbar p-1">
+                  {/* التشكيل الرأسي المرتبط بالقسم مباشرة */}
+                  <div className="p-3 bg-violet-50/70 dark:bg-violet-950/30 rounded-xl border border-violet-200 dark:border-violet-800/60 flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-700 dark:text-violet-300 border border-violet-500/30">
+                        تشكيل رأسي
+                      </span>
+                      <span className="text-xs font-black text-slate-800 dark:text-white">
+                        {chartData.verticalUnit?.name || "وحدة الجودة وتقييم الأداء المؤسسي"}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleStartRenameVerticalUnit(chartData.verticalUnit?.name || "وحدة الجودة وتقييم الأداء المؤسسي")}
+                      className="p-1 px-2.5 hover:bg-white dark:hover:bg-slate-700 rounded-lg text-slate-600 dark:text-slate-300 hover:text-violet-600 dark:hover:text-violet-400 transition text-[11px] font-bold flex items-center gap-1.5 border border-slate-200 dark:border-slate-700 bg-white/70 dark:bg-slate-800/70 shadow-sm"
+                    >
+                      <Edit3 className="w-3 h-3 text-violet-500" /> تعديل اسم التشكيل
+                    </button>
+                  </div>
+
                   {chartData.branches.map((branch, bIdx) => (
                     <div key={branch.id} className="p-3 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
                       <div className="flex items-center justify-between">
@@ -811,7 +913,7 @@ export default function OrgChart({ canEdit = true }: { canEdit?: boolean }) {
                         </div>
                         <button
                           type="button"
-                          onClick={() => handleRenameBranch(branch.id, branch.name)}
+                          onClick={() => handleStartRenameBranch(branch.id, branch.name)}
                           className="p-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded text-slate-500 hover:text-indigo-500 transition text-[11px] font-bold flex items-center gap-1"
                         >
                           <Edit3 className="w-3 h-3" /> تعديل اسم الشعبة
@@ -828,7 +930,7 @@ export default function OrgChart({ canEdit = true }: { canEdit?: boolean }) {
                             <span>{unit.name}</span>
                             <button
                               type="button"
-                              onClick={() => handleRenameUnit(branch.id, unit.id, unit.name)}
+                              onClick={() => handleStartRenameUnit(branch.id, unit.id, unit.name)}
                               className="text-slate-400 hover:text-indigo-500 p-0.5"
                               title="تعديل الاسم"
                             >
@@ -869,6 +971,92 @@ export default function OrgChart({ canEdit = true }: { canEdit?: boolean }) {
                 إغلاق
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* نافذة تعديل الاسم المنبثقة المخصصة الفاخرة (بديل alert/prompt المتصفح) */}
+      {renameModal?.isOpen && (
+        <div 
+          className="fixed inset-0 z-[500] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-in fade-in duration-200"
+          dir="rtl"
+          onClick={() => setRenameModal(null)}
+        >
+          <div 
+            className="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden transform animate-in zoom-in-95 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/40">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-amber-500/10 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center border border-amber-500/20 shadow-sm">
+                  <Edit3 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-black text-sm text-slate-800 dark:text-white">
+                    {renameModal.type === 'branch' 
+                      ? 'تعديل اسم الشعبة' 
+                      : renameModal.type === 'verticalUnit'
+                      ? 'تعديل اسم التشكيل الرأسي'
+                      : 'تعديل اسم الوحدة'}
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    الاسم الحالي: <span className="font-bold text-slate-700 dark:text-slate-300">{renameModal.currentName}</span>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRenameModal(null)}
+                className="w-8 h-8 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleConfirmRename();
+              }}
+              className="p-5 space-y-4"
+            >
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                  الاسم الجديد:
+                </label>
+                <input
+                  type="text"
+                  autoFocus
+                  value={renameModal.value}
+                  onChange={(e) => setRenameModal({ ...renameModal, value: e.target.value })}
+                  placeholder="أدخل الاسم الجديد..."
+                  className="w-full px-4 py-3 rounded-2xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 transition shadow-inner"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.preventDefault();
+                      setRenameModal(null);
+                    }
+                  }}
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setRenameModal(null)}
+                  className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="submit"
+                  disabled={!renameModal.value.trim() || renameModal.value.trim() === renameModal.currentName}
+                  className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-700 hover:to-amber-600 shadow-md shadow-amber-500/20 disabled:opacity-50 disabled:cursor-not-allowed transition flex items-center gap-1.5"
+                >
+                  <Check className="w-3.5 h-3.5" /> حفظ التعديل
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

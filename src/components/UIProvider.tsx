@@ -13,6 +13,13 @@ interface ConfirmOptions {
   variant?: 'danger' | 'warning' | 'info' | 'primary';
 }
 
+interface PromptOptions {
+  title?: string;
+  placeholder?: string;
+  confirmText?: string;
+  cancelText?: string;
+}
+
 interface UIContextType {
   showAlert: (message: string, type?: AlertType, title?: string) => void;
   showConfirm: (
@@ -21,11 +28,19 @@ interface UIContextType {
     onCancel?: () => void,
     options?: ConfirmOptions
   ) => void;
+  showPrompt: (
+    message: string,
+    defaultValue: string,
+    onConfirm: (value: string) => void,
+    onCancel?: () => void,
+    options?: PromptOptions
+  ) => void;
 }
 
 const UIContext = createContext<UIContextType>({
   showAlert: () => {},
-  showConfirm: () => {}
+  showConfirm: () => {},
+  showPrompt: () => {}
 });
 
 export const useUI = () => useContext(UIContext);
@@ -38,6 +53,13 @@ export let globalShowConfirm: (
   onCancel?: () => void,
   options?: ConfirmOptions
 ) => void = (_m, onC) => { onC(); };
+export let globalShowPrompt: (
+  message: string,
+  defaultValue: string,
+  onConfirm: (value: string) => void,
+  onCancel?: () => void,
+  options?: PromptOptions
+) => void = () => {};
 
 export function UIProvider({ children }: { children: ReactNode }) {
   const [alertState, setAlertState] = useState<{
@@ -53,6 +75,15 @@ export function UIProvider({ children }: { children: ReactNode }) {
     onConfirm: () => void;
     onCancel?: () => void;
     options?: ConfirmOptions;
+  } | null>(null);
+
+  const [promptState, setPromptState] = useState<{
+    isOpen: boolean;
+    message: string;
+    value: string;
+    onConfirm: (val: string) => void;
+    onCancel?: () => void;
+    options?: PromptOptions;
   } | null>(null);
 
   const showAlert = (message: string, type: AlertType = 'info', title?: string) => {
@@ -73,9 +104,27 @@ export function UIProvider({ children }: { children: ReactNode }) {
     setConfirmState({ isOpen: true, message, onConfirm, onCancel, options });
   };
 
+  const showPrompt = (
+    message: string,
+    defaultValue: string,
+    onConfirm: (value: string) => void,
+    onCancel?: () => void,
+    options?: PromptOptions
+  ) => {
+    setPromptState({
+      isOpen: true,
+      message,
+      value: defaultValue,
+      onConfirm,
+      onCancel,
+      options
+    });
+  };
+
   React.useEffect(() => {
     globalShowAlert = showAlert;
     globalShowConfirm = showConfirm;
+    globalShowPrompt = showPrompt;
   }, []);
 
   const handleConfirm = () => {
@@ -88,8 +137,18 @@ export function UIProvider({ children }: { children: ReactNode }) {
     setConfirmState(null);
   };
 
+  const handleConfirmPrompt = () => {
+    if (promptState?.onConfirm) promptState.onConfirm(promptState.value);
+    setPromptState(null);
+  };
+
+  const handleCancelPrompt = () => {
+    if (promptState?.onCancel) promptState.onCancel();
+    setPromptState(null);
+  };
+
   return (
-    <UIContext.Provider value={{ showAlert, showConfirm }}>
+    <UIContext.Provider value={{ showAlert, showConfirm, showPrompt }}>
       {children}
 
       <AnimatePresence>
@@ -198,6 +257,68 @@ export function UIProvider({ children }: { children: ReactNode }) {
                   className="flex-1 py-3.5 bg-gradient-to-r from-amber-500 via-rose-500 to-red-600 hover:from-amber-600 hover:to-red-700 text-white rounded-2xl font-black text-sm shadow-lg shadow-rose-500/30 transition-all transform hover:scale-[1.02] active:scale-[0.98]"
                 >
                   {confirmState.options?.confirmText || 'تأكيد'}
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+
+        {/* ================= Modern Global Prompt Modal ================= */}
+        {promptState?.isOpen && (
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-in fade-in duration-200" dir="rtl">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9, y: 15 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.9, y: 15 }}
+              transition={{ type: "spring", stiffness: 400, damping: 30 }}
+              className="relative w-full max-w-md bg-gradient-to-b from-white via-white to-slate-50 dark:from-[#0d1424] dark:via-[#090e1a] dark:to-[#050811] rounded-3xl shadow-[0_25px_70px_rgba(0,0,0,0.6)] p-6 sm:p-8 border border-slate-200 dark:border-slate-800 overflow-hidden text-right"
+            >
+              <div className="absolute top-0 right-1/2 translate-x-1/2 -mt-20 w-48 h-48 bg-indigo-500/15 rounded-full blur-3xl pointer-events-none" />
+
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center text-indigo-500 shadow-lg shadow-indigo-500/20">
+                  <Sparkles className="w-6 h-6 text-indigo-500" />
+                </div>
+                <div>
+                  <h3 className="text-xl font-black text-slate-900 dark:text-white">
+                    {promptState.options?.title || 'تعديل البيانات'}
+                  </h3>
+                  <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                    {promptState.message}
+                  </p>
+                </div>
+              </div>
+
+              <div className="my-5">
+                <input
+                  type="text"
+                  value={promptState.value}
+                  onChange={(e) => setPromptState(prev => prev ? { ...prev, value: e.target.value } : null)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleConfirmPrompt();
+                    if (e.key === 'Escape') handleCancelPrompt();
+                  }}
+                  autoFocus
+                  placeholder={promptState.options?.placeholder || 'اكتب هنا...'}
+                  className="w-full h-12 px-4 rounded-2xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/80 text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition"
+                />
+              </div>
+
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={handleCancelPrompt}
+                  className="flex-1 py-3 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-2xl font-black text-sm transition-all border border-slate-200 dark:border-slate-700/60"
+                >
+                  {promptState.options?.cancelText || 'إلغاء'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmPrompt}
+                  disabled={!promptState.value.trim()}
+                  className="flex-1 py-3 bg-gradient-to-r from-indigo-500 to-indigo-600 hover:from-indigo-600 hover:to-indigo-700 text-white rounded-2xl font-black text-sm shadow-lg shadow-indigo-500/30 transition-all transform hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50"
+                >
+                  {promptState.options?.confirmText || 'حفظ التعديل'}
                 </button>
               </div>
             </motion.div>

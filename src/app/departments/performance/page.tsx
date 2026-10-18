@@ -75,6 +75,10 @@ function PerformanceContent() {
 
   const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(profile?.role);
   const isSupervisory = isSupervisoryRole(profile?.role);
+  const isUnitManager = [
+    'unit_manager', 'deputy_unit_manager', 
+    'مسؤول وحدة', 'وكيل مسؤول وحدة', 'وكيل وحدة'
+  ].includes(profile?.role);
   const isAdmin = profile?.role === 'admin';
   const canEdit = isLeadership || profile?.permissions?.performance_spss === 'edit';
   const canViewTab = (key: string) => {
@@ -82,6 +86,19 @@ function PerformanceContent() {
     const p = profile?.permissions?.[key];
     return p === 'view' || p === 'edit';
   };
+  const canEditTab = (key: string) => {
+    if (isLeadership || profile?.isProgrammer) return true;
+    const p = profile?.permissions?.[key];
+    return p === 'edit';
+  };
+  const canEditOrgChart = isLeadership || 
+    isSupervisory ||
+    isUnitManager ||
+    profile?.isProgrammer === true ||
+    canEditTab('performance_org_chart') || 
+    canEditTab('performance_spss') || 
+    canEditTab('performance_quality') ||
+    canEditTab('performance_staff_directory');
 
   const tabPermMap: Record<string, string> = {
     org_chart: 'performance_org_chart',
@@ -319,7 +336,7 @@ function PerformanceContent() {
                 <h2 className="text-xl font-black text-slate-800 dark:text-white">مخطط هيكلية قسم التنسيق والمتابعة المركزي</h2>
               </div>
             </div>
-            <OrgChart canEdit={canEdit} />
+            <OrgChart canEdit={canEditOrgChart} />
           </div>
         )}
 
