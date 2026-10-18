@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, addDoc, updateDoc, serverTimestamp, deleteDoc, doc } from 'firebase/firestore';
-import { Zap, Plus, Trash2, Edit, Printer, X, Download, Upload, FileDown } from 'lucide-react';
+import { Zap, Plus, Trash2, Edit, Printer, X, Download, Upload, FileDown, ArrowRight, Building2, Fuel, Gauge, CheckCircle2 } from 'lucide-react';
+import Link from 'next/link';
 import { AnimatePresence } from 'motion/react';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { exportReportXlsx, exportBlankExcelTemplate, parseExcelFileForFields, type XlsxField } from '@/lib/xlsxReports';
@@ -210,14 +211,14 @@ export default function GeneratorsTab({ dbUser }: any) {
     }
   };
 
+  const sumRegistered = useMemo(() => currentMonthGens.reduce((acc, g) => acc + (Number(g.registeredCount) || 0), 0), [currentMonthGens]);
+  const sumSupplied = useMemo(() => currentMonthGens.reduce((acc, g) => acc + (Number(g.suppliedCount) || 0), 0), [currentMonthGens]);
+  const sumCapacity = useMemo(() => currentMonthGens.reduce((acc, g) => acc + (Number(g.totalCapacityKV) || 0), 0), [currentMonthGens]);
+  const sumActualSupplied = useMemo(() => currentMonthGens.reduce((acc, g) => acc + (Number(g.totalSuppliedActualLiters) || 0), 0), [currentMonthGens]);
+  const sumRegisteredGasOil = useMemo(() => currentMonthGens.reduce((acc, g) => acc + (Number(g.registeredGasOilActual) || 0), 0), [currentMonthGens]);
+
   const handleExportExcel = async () => {
     try {
-      const sumRegistered = currentMonthGens.reduce((acc, g) => acc + (Number(g.registeredCount) || 0), 0);
-      const sumSupplied = currentMonthGens.reduce((acc, g) => acc + (Number(g.suppliedCount) || 0), 0);
-      const sumCapacity = currentMonthGens.reduce((acc, g) => acc + (Number(g.totalCapacityKV) || 0), 0);
-      const sumActualSupplied = currentMonthGens.reduce((acc, g) => acc + (Number(g.totalSuppliedActualLiters) || 0), 0);
-      const sumRegisteredGasOil = currentMonthGens.reduce((acc, g) => acc + (Number(g.registeredGasOilActual) || 0), 0);
-
       await exportReportXlsx({
         fileName: `الموقف_الشهري_للمولدات_السكنية_${genMonthFilter}`,
         title: `شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي / الموقف الشهري للمولدات السكنية - شهر ${genMonthFilter}`,
@@ -239,10 +240,38 @@ export default function GeneratorsTab({ dbUser }: any) {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4 no-print bg-white/60 dark:bg-[#0a0f1c]/60 p-3 sm:p-4 rounded-2xl sm:rounded-3xl border border-slate-200/50 dark:border-slate-700/50">
-         <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><Zap className="w-5 h-5 text-emerald-400"/> المولدات السكنية</h3>
-         <div className="flex flex-wrap items-center gap-2">
-            <input type="month" value={genMonthFilter} onChange={(e)=>setGenMonthFilter(e.target.value)} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-3 py-2 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500" />
+      {/* ترويسة الصفحة مع زر العودة والعدادات */}
+      <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-amber-500/30 bg-gradient-to-r from-amber-600/10 via-slate-800/20 to-emerald-600/10 shadow-lg backdrop-blur-xl">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+          <div className="flex items-center gap-3">
+            <Link 
+              href="/departments/logistics?tab=technical" 
+              className="p-2.5 rounded-xl bg-white/70 dark:bg-slate-800/80 hover:bg-white dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 transition-all shadow-sm flex items-center justify-center"
+              title="العودة لوحدة المتابعة التقنية"
+            >
+              <ArrowRight className="w-5 h-5"/>
+            </Link>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-black border bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30">
+                  وحدة المتابعة التقنية
+                </span>
+                <span className="text-xs text-slate-500 dark:text-slate-400 font-bold">
+                  {genMonthFilter}
+                </span>
+              </div>
+              <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2 mt-1">
+                <Zap className="w-6 h-6 text-amber-500 animate-pulse"/> 
+                مواقف وتجهيز المولدات السكنية
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 font-medium mt-0.5">
+                متابعة الحصص الوقودية الشهرية للمولدات الأهلية وسعاتها في محافظات العراق
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <input type="month" value={genMonthFilter} onChange={(e)=>setGenMonthFilter(e.target.value)} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-3 py-2 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-amber-500" />
             <input
               ref={generatorsFileRef}
               type="file"
@@ -258,18 +287,18 @@ export default function GeneratorsTab({ dbUser }: any) {
               type="button"
               onClick={handleDownloadBlankTemplate}
               className="px-3.5 py-2 bg-blue-600/20 text-blue-600 dark:text-blue-400 border border-blue-500/30 hover:bg-blue-600/30 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
-              title="تنزيل نموذج إكسل فارغ لإدخال إحصائيات المولدات"
+              title="تنزيل نموذج إكسل فارغ"
             >
-              <FileDown className="w-4 h-4"/> تنزيل نموذج إكسل فارغ
+              <FileDown className="w-4 h-4"/> نموذج فارغ
             </button>
             {canEditGens && (
               <button
                 type="button"
                 onClick={() => generatorsFileRef.current?.click()}
                 className="px-3.5 py-2 bg-emerald-600/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 hover:bg-emerald-600/30 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
-                title="استيراد إحصائيات من ملف إكسل مملوء بالمعلومات"
+                title="استيراد إحصائيات من إكسل"
               >
-                <Upload className="w-4 h-4"/> استيراد إكسل مملوء بالمعلومات
+                <Upload className="w-4 h-4"/> استيراد
               </button>
             )}
             <button
@@ -278,11 +307,43 @@ export default function GeneratorsTab({ dbUser }: any) {
               className="px-3.5 py-2 bg-purple-600/20 text-purple-600 dark:text-purple-400 border border-purple-500/30 hover:bg-purple-600/30 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
               title="تصدير الموقف الحالي إلى ملف إكسل"
             >
-              <Download className="w-4 h-4"/> تصدير الموقف إكسل
+              <Download className="w-4 h-4"/> تصدير إكسل
             </button>
-            <button onClick={handlePrint} className="px-4 py-2 bg-slate-700 text-slate-800 dark:text-white rounded-xl font-black text-xs flex items-center gap-1.5 hover:bg-slate-600"><Printer className="w-4 h-4"/> طباعة</button>
-            {canEditGens && <button onClick={() => { setEditingItem(null); setShowGenForm(true); }} className="px-4 py-2 bg-emerald-600 text-white rounded-xl font-black text-xs flex items-center gap-1.5 shadow-lg hover:bg-emerald-500"><Plus className="w-4 h-4"/> إدخال إحصائية</button>}
-         </div>
+            <button onClick={handlePrint} className="px-3.5 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"><Printer className="w-4 h-4"/> طباعة</button>
+            {canEditGens && <button onClick={() => { setEditingItem(null); setShowGenForm(true); }} className="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-xl font-black text-xs flex items-center gap-1.5 shadow-lg shadow-amber-500/20"><Plus className="w-4 h-4"/> إدخال إحصائية</button>}
+          </div>
+        </div>
+
+        {/* عدادات إحصائية رقمية للمولدات السكنية */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 pt-4 border-t border-slate-200/50 dark:border-slate-700/50">
+          <div className="bg-white/60 dark:bg-slate-900/60 p-3 rounded-xl border border-slate-200/60 dark:border-slate-700/60 text-center">
+            <span className="text-xs text-slate-500 dark:text-slate-400 font-bold flex items-center justify-center gap-1 mb-1">
+              <Building2 className="w-3.5 h-3.5 text-blue-500"/> المحافظات المسجلة
+            </span>
+            <span className="text-lg sm:text-2xl font-black text-slate-800 dark:text-white">{currentMonthGens.length}</span>
+          </div>
+
+          <div className="bg-emerald-500/10 dark:bg-emerald-950/20 p-3 rounded-xl border border-emerald-500/20 text-center">
+            <span className="text-xs text-emerald-600 dark:text-emerald-400 font-bold flex items-center justify-center gap-1 mb-1">
+              <CheckCircle2 className="w-3.5 h-3.5"/> المولدات المجهزة
+            </span>
+            <span className="text-lg sm:text-2xl font-black text-emerald-600 dark:text-emerald-400">{sumSupplied.toLocaleString()}</span>
+          </div>
+
+          <div className="bg-amber-500/10 dark:bg-amber-950/20 p-3 rounded-xl border border-amber-500/20 text-center">
+            <span className="text-xs text-amber-600 dark:text-amber-400 font-bold flex items-center justify-center gap-1 mb-1">
+              <Gauge className="w-3.5 h-3.5"/> القدرة الكلية (KV)
+            </span>
+            <span className="text-lg sm:text-2xl font-black text-amber-600 dark:text-amber-400">{sumCapacity.toLocaleString()}</span>
+          </div>
+
+          <div className="bg-cyan-500/10 dark:bg-cyan-950/20 p-3 rounded-xl border border-cyan-500/20 text-center">
+            <span className="text-xs text-cyan-600 dark:text-cyan-400 font-bold flex items-center justify-center gap-1 mb-1">
+              <Fuel className="w-3.5 h-3.5"/> زيت الغاز الفعلي (لتر)
+            </span>
+            <span className="text-lg sm:text-2xl font-black text-cyan-600 dark:text-cyan-400">{sumActualSupplied.toLocaleString()}</span>
+          </div>
+        </div>
       </div>
 
       <div className="overflow-x-auto custom-scrollbar bg-white/80 dark:bg-[#0a0f1c]/80 rounded-[2rem] border border-slate-300/60 dark:border-slate-600/60 shadow-2xl">

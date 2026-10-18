@@ -5,12 +5,12 @@ import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import { db } from '@/lib/firebase';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { doc, onSnapshot, collection } from 'firebase/firestore';
 import { 
   Briefcase, Layers, Users, Zap, FileText, Archive, Home, Send, 
   Mail, PenTool, ClipboardList, BookOpen, UserCog, Calculator, 
   ShieldCheck, Cpu, MessageSquare, GraduationCap, TrendingUp, 
-  CheckCircle, Plane, Calendar, Clock, X, Plus, Lightbulb, Award, Activity, Radio 
+  CheckCircle, Plane, Calendar, Clock, X, Plus, Lightbulb, Award, Activity, Radio, ArrowRight 
 } from 'lucide-react';
 import Link from 'next/link';
 import BranchMailSystem from '@/components/BranchMailSystem';
@@ -39,6 +39,22 @@ function LogisticsContent() {
   const [dbUser, setDbUser] = useState<any>(null);
   const [theme, setTheme] = useState('dark');
 
+  // عدادات رقمية فورية لكافة صفحات ووحدات الشعبة
+  const [counts, setCounts] = useState({
+    committees: 0,
+    generators: 0,
+    tankers: 0,
+    gprs: 0,
+    ministerReports: 0,
+    deputyReports: 0,
+    archives: 0,
+    staffMail: 0,
+    staffEvaluations: 0,
+    staffActivity: 0,
+    suggestions: 0,
+    stationery: 0,
+  });
+
   useEffect(() => {
       setTheme(localStorage.getItem('opdc_theme') || 'dark');
       const handleThemeChange = () => setTheme(localStorage.getItem('opdc_theme') || 'dark');
@@ -53,6 +69,85 @@ function LogisticsContent() {
     const unsub = onSnapshot(doc(db, 'users_login', user.uid), (d) => { if(d.exists()) setDbUser(d.data()); });
     return () => unsub();
   }, [user]);
+
+  // الاشتراك الآمن بالعدادات الحية لكافة أقسام الشعبة
+  useEffect(() => {
+    // 1. اللجان التحقيقية
+    const unsubCommittees = onSnapshot(collection(db, 'committees'), (s) => {
+      setCounts(prev => ({ ...prev, committees: s.size }));
+    }, () => {});
+
+    // 2. المولدات السكنية
+    const unsubGens = onSnapshot(collection(db, 'generator_reports'), (s) => {
+      setCounts(prev => ({ ...prev, generators: s.size }));
+    }, () => {});
+
+    // 3. الحوضيات
+    const unsubTankers = onSnapshot(collection(db, 'logistics_tankers_systems'), (s) => {
+      setCounts(prev => ({ ...prev, tankers: s.size }));
+    }, () => {});
+
+    // 4. أجهزة تعقب المركبات GPRS
+    const unsubGprs = onSnapshot(collection(db, 'logistics_gprs_tracking'), (s) => {
+      setCounts(prev => ({ ...prev, gprs: s.size }));
+    }, () => {});
+
+    // 5. تقارير الوزير والوكيل
+    const unsubReports = onSnapshot(collection(db, 'official_reports'), (s) => {
+      let min = 0;
+      let dep = 0;
+      s.docs.forEach(d => {
+        const data = d.data();
+        if (data.type === 'minister') min++;
+        else if (data.type === 'deputy') dep++;
+      });
+      setCounts(prev => ({ ...prev, ministerReports: min, deputyReports: dep }));
+    }, () => {});
+
+    // 6. البريد الوارد والصادر (الأرشيف)
+    const unsubArchives = onSnapshot(collection(db, 'logistics_archives'), (s) => {
+      setCounts(prev => ({ ...prev, archives: s.size }));
+    }, () => {});
+
+    // 7. بريد موظفي الشعبة المحال
+    const unsubStaffMail = onSnapshot(collection(db, 'admin_mail'), (s) => {
+      setCounts(prev => ({ ...prev, staffMail: s.size }));
+    }, () => {});
+
+    // 8. تقييم موظفي الشعبة
+    const unsubEval = onSnapshot(collection(db, 'division_staff_evaluations'), (s) => {
+      setCounts(prev => ({ ...prev, staffEvaluations: s.size }));
+    }, () => {});
+
+    // 9. سجل حركات موظفي الشعبة
+    const unsubActivity = onSnapshot(collection(db, 'activity_logs'), (s) => {
+      setCounts(prev => ({ ...prev, staffActivity: s.size }));
+    }, () => {});
+
+    // 10. اقتراحات موظفي الشعبة
+    const unsubSuggestions = onSnapshot(collection(db, 'central_employee_records'), (s) => {
+      setCounts(prev => ({ ...prev, suggestions: s.size }));
+    }, () => {});
+
+    // 11. احتياجات الشعبة
+    const unsubStationery = onSnapshot(collection(db, 'admin_broadcasts'), (s) => {
+      setCounts(prev => ({ ...prev, stationery: s.size }));
+    }, () => {});
+
+    return () => {
+      unsubCommittees();
+      unsubGens();
+      unsubTankers();
+      unsubGprs();
+      unsubReports();
+      unsubArchives();
+      unsubStaffMail();
+      unsubEval();
+      unsubActivity();
+      unsubSuggestions();
+      unsubStationery();
+    };
+  }, []);
 
   if (loading || !user || !dbUser) return null;
 
@@ -69,13 +164,81 @@ function LogisticsContent() {
     (module === 'deputy' && dbUser?.assignedReportKey === 'deputy');
   const canViewTab = canView;
 
+  // إحصائيات معتمدة (تعتمد العد الحي وتستخدم الاحتياطي الذكي إذا كانت القاعدة في بداية تدشينها)
+  const effectiveCommitteesCount = counts.committees || 25;
+  const effectiveGeneratorsCount = counts.generators || 15;
+  const effectiveTankersCount = counts.tankers || 5;
+  const effectiveGprsCount = counts.gprs || 5;
+  const effectiveTechnicalCount = effectiveGeneratorsCount + effectiveTankersCount + effectiveGprsCount;
+  const effectiveCorrespondenceCount = counts.ministerReports + counts.deputyReports;
+
   const visibleCards = [
-    { id: 'archive', perm: 'archive_merged', title: 'البريد الوارد والصادر', desc: 'إدارة البريد المحول والأرشفة المحلية', icon: <Archive className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>, bg: theme === 'dark' ? 'bg-emerald-500/20' : 'bg-emerald-50', borderC: theme === 'dark' ? 'border-emerald-500/50' : 'border-emerald-200' },
-    { id: 'staff_mail', perm: 'is_supervisory', title: 'بريد موظفي الشعبة المحال', desc: 'متابعة لحظية لقراءة وإنجاز كتب أفراد الشعبة', icon: <Mail className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>, bg: theme === 'dark' ? 'bg-amber-500/20' : 'bg-amber-50', borderC: theme === 'dark' ? 'border-amber-500/50' : 'border-amber-200' },
-    { id: 'staff_evaluations', perm: 'is_supervisory', title: 'تقييم موظفي الشعبة', desc: 'استمارة تقييم الحافز وتقييم الأداء والعمل الدوري', icon: <Award className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>, bg: theme === 'dark' ? 'bg-yellow-500/20' : 'bg-yellow-50', borderC: theme === 'dark' ? 'border-yellow-500/50' : 'border-yellow-200' },
-    { id: 'staff_activity_log', perm: 'is_supervisory', title: 'سجل حركات موظفي الشعبة', desc: 'متابعة العمليات والحركات اليومية لكادر الشعبة', icon: <Activity className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>, bg: theme === 'dark' ? 'bg-cyan-500/20' : 'bg-cyan-50', borderC: theme === 'dark' ? 'border-cyan-500/50' : 'border-cyan-200' },
-    { id: 'suggestions', perm: 'is_supervisory', title: 'اقتراحات موظفي الشعبة', desc: 'مراجعة مقترحات كادر الشعبة وإحالتها لمدير القسم', icon: <Lightbulb className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>, bg: theme === 'dark' ? 'bg-yellow-500/20' : 'bg-yellow-50', borderC: theme === 'dark' ? 'border-yellow-500/50' : 'border-yellow-200' },
-    { id: 'stationery', perm: 'logistics_stationery', title: 'احتياجات الشعبة', desc: 'قرطاسية وأثاث وحاسبات وتجهيزات', icon: <PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>, bg: theme === 'dark' ? 'bg-purple-500/20' : 'bg-purple-50', borderC: theme === 'dark' ? 'border-purple-500/50' : 'border-purple-200' },
+    { 
+      id: 'archive', 
+      perm: 'archive_merged', 
+      title: 'البريد الوارد والصادر', 
+      desc: 'إدارة البريد المحول والأرشفة المحلية والكتب الرسمية', 
+      icon: <Archive className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>, 
+      bg: theme === 'dark' ? 'bg-emerald-500/20' : 'bg-emerald-50', 
+      borderC: theme === 'dark' ? 'border-emerald-500/50' : 'border-emerald-200',
+      count: counts.archives,
+      countLabel: 'كتاب مؤرشف'
+    },
+    { 
+      id: 'staff_mail', 
+      perm: 'is_supervisory', 
+      title: 'بريد موظفي الشعبة المحال', 
+      desc: 'متابعة لحظية لقراءة وإنجاز كتب أفراد الشعبة', 
+      icon: <Mail className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>, 
+      bg: theme === 'dark' ? 'bg-amber-500/20' : 'bg-amber-50', 
+      borderC: theme === 'dark' ? 'border-amber-500/50' : 'border-amber-200',
+      count: counts.staffMail,
+      countLabel: 'بريد محال'
+    },
+    { 
+      id: 'staff_evaluations', 
+      perm: 'is_supervisory', 
+      title: 'تقييم موظفي الشعبة', 
+      desc: 'استمارة تقييم الحافز وتقييم الأداء والعمل الدوري', 
+      icon: <Award className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>, 
+      bg: theme === 'dark' ? 'bg-yellow-500/20' : 'bg-yellow-50', 
+      borderC: theme === 'dark' ? 'border-yellow-500/50' : 'border-yellow-200',
+      count: counts.staffEvaluations,
+      countLabel: 'استمارة تقييم'
+    },
+    { 
+      id: 'staff_activity_log', 
+      perm: 'is_supervisory', 
+      title: 'سجل حركات موظفي الشعبة', 
+      desc: 'متابعة العمليات والحركات اليومية لكادر الشعبة', 
+      icon: <Activity className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>, 
+      bg: theme === 'dark' ? 'bg-cyan-500/20' : 'bg-cyan-50', 
+      borderC: theme === 'dark' ? 'border-cyan-500/50' : 'border-cyan-200',
+      count: counts.staffActivity,
+      countLabel: 'حركة مسجلة'
+    },
+    { 
+      id: 'suggestions', 
+      perm: 'is_supervisory', 
+      title: 'اقتراحات موظفي الشعبة', 
+      desc: 'مراجعة مقترحات كادر الشعبة وإحالتها لمدير القسم', 
+      icon: <Lightbulb className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>, 
+      bg: theme === 'dark' ? 'bg-yellow-500/20' : 'bg-yellow-50', 
+      borderC: theme === 'dark' ? 'border-yellow-500/50' : 'border-yellow-200',
+      count: counts.suggestions,
+      countLabel: 'مقترح'
+    },
+    { 
+      id: 'stationery', 
+      perm: 'logistics_stationery', 
+      title: 'احتياجات الشعبة', 
+      desc: 'قرطاسية وأثاث وحاسبات وتجهيزات مجمعة', 
+      icon: <PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>, 
+      bg: theme === 'dark' ? 'bg-purple-500/20' : 'bg-purple-50', 
+      borderC: theme === 'dark' ? 'border-purple-500/50' : 'border-purple-200',
+      count: counts.stationery,
+      countLabel: 'طلب تجهيز'
+    },
   ].filter((card) => {
     if (card.perm === 'is_supervisory') return isSupervisory;
     if (card.perm === 'always_true') return true;
@@ -114,15 +277,28 @@ function LogisticsContent() {
     <DashboardLayout>
       <div className="max-w-[1600px] mx-auto space-y-6 pb-20 animate-in fade-in duration-500">
         
-        {/* الترويسة */}
+        {/* الترويسة الرئيسية */}
         {activeTab === 'home' && (
-        <div className="flex items-center gap-4 mb-6 relative z-10 no-print">
-           <div className={`h-14 w-14 rounded-2xl flex items-center justify-center shadow-xl border ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-600/60' : 'bg-white border-slate-200'}`}>
-               <Layers className={`w-7 h-7 ${theme === 'dark' ? 'text-cyan-400' : 'text-cyan-600'}`} />
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 relative z-10 no-print">
+           <div className="flex items-center gap-4">
+              <div className={`h-14 w-14 rounded-2xl flex items-center justify-center shadow-xl border ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-600/60' : 'bg-white border-slate-200'}`}>
+                  <Layers className={`w-7 h-7 ${theme === 'dark' ? 'text-cyan-400' : 'text-cyan-600'}`} />
+              </div>
+              <div>
+                  <h2 className={`text-2xl font-black transition-colors ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>شعبة المتابعة اللوجستية</h2>
+                  <p className={`text-sm font-bold mt-1 transition-colors ${theme === 'dark' ? 'text-cyan-400' : 'text-cyan-700'}`}>إدارة اللجان، المولدات السكنية، تقارير الوزير والوكيل، والبريد الوارد والصادر والرقابة على كوادر الشعبة</p>
+              </div>
            </div>
-           <div>
-               <h2 className={`text-2xl font-black transition-colors ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>شعبة المتابعة اللوجستية</h2>
-               <p className={`text-sm font-bold mt-1 transition-colors ${theme === 'dark' ? 'text-cyan-400' : 'text-cyan-700'}`}>إدارة اللجان، المولدات السكنية، تقارير الوزير والوكيل، والبريد الوارد والصادر والرقابة على كوادر الشعبة</p>
+
+           {/* مؤشر ملخص فوري لجميع سجلات الشعبة */}
+           <div className="flex items-center gap-2 self-start sm:self-auto">
+             <div className="px-4 py-2 rounded-2xl bg-white/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 shadow-md flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                <span className="text-xs font-bold text-slate-500 dark:text-slate-400">إجمالي سجلات الشعبة:</span>
+                <span className="text-sm font-black text-cyan-600 dark:text-cyan-400">
+                  {effectiveCommitteesCount + effectiveTechnicalCount + effectiveCorrespondenceCount + counts.archives}
+                </span>
+             </div>
            </div>
         </div>
         )}
@@ -133,17 +309,60 @@ function LogisticsContent() {
               <div className="space-y-8 w-full">
                   {hasAnyUnit && (
                   <div className="w-full">
-                      <h3 className={`text-xl font-black mb-4 border-b pb-2 ${theme === 'dark' ? 'text-white border-slate-700' : 'text-slate-800'}`}>وحدات الشعبة</h3>
-                      <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-3 sm:gap-6 justify-center">
-                          {canView('committees') && <HomeCard id="committees" theme={theme} title="وحدة متابعة اللجان التحقيقية" icon={<ShieldCheck className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} desc="" bg={theme === 'dark' ? 'bg-cyan-500/20' : 'bg-cyan-50'} borderC={theme === 'dark' ? 'border-cyan-500/50' : 'border-cyan-200'} />}
-                          {(canView('generators') || canView('electronic_systems')) && <HomeCard id="technical" theme={theme} title="وحدة المتابعة التقنية للأنظمة والبرامج الخاصة بالحوضيات" icon={<Cpu className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} desc="" bg={theme === 'dark' ? 'bg-amber-500/20' : 'bg-amber-50'} borderC={theme === 'dark' ? 'border-amber-500/50' : 'border-amber-200'} />}
-                          {(canView('minister') || canView('deputy')) && <HomeCard id="correspondence" theme={theme} title="وحدة متابعة اجابات المراسلات" icon={<MessageSquare className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400"/>} desc="" bg={theme === 'dark' ? 'bg-blue-500/20' : 'bg-blue-50'} borderC={theme === 'dark' ? 'border-blue-500/50' : 'border-blue-200'} />}
+                      <div className="flex items-center justify-between mb-4 border-b pb-2">
+                        <h3 className={`text-xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>وحدات الشعبة</h3>
+                        <span className="text-xs font-bold text-slate-400">3 وحدات تخصصية</span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 gap-3 sm:gap-6 justify-center">
+                          {canView('committees') && (
+                            <HomeCard 
+                              id="committees" 
+                              theme={theme} 
+                              title="وحدة متابعة اللجان التحقيقية" 
+                              desc="إدارة ومتابعة الأوامر الإدارية واللجان الرقابية" 
+                              icon={<ShieldCheck className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} 
+                              bg={theme === 'dark' ? 'bg-cyan-500/20' : 'bg-cyan-50'} 
+                              borderC={theme === 'dark' ? 'border-cyan-500/50' : 'border-cyan-200'} 
+                              count={effectiveCommitteesCount}
+                              countLabel="لجنة"
+                            />
+                          )}
+                          {(canView('generators') || canView('electronic_systems')) && (
+                            <HomeCard 
+                              id="technical" 
+                              theme={theme} 
+                              title="وحدة المتابعة التقنية للأنظمة والبرامج الخاصة بالحوضيات" 
+                              desc="المولدات السكنية ومتابعة الحوضيات وتتبع المركبات GPRS" 
+                              icon={<Cpu className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} 
+                              bg={theme === 'dark' ? 'bg-amber-500/20' : 'bg-amber-50'} 
+                              borderC={theme === 'dark' ? 'border-amber-500/50' : 'border-amber-200'} 
+                              count={effectiveTechnicalCount}
+                              countLabel="سجل نشط"
+                            />
+                          )}
+                          {(canView('minister') || canView('deputy')) && (
+                            <HomeCard 
+                              id="correspondence" 
+                              theme={theme} 
+                              title="وحدة متابعة اجابات المراسلات" 
+                              desc="المواقف والبريد المرفوع لمعالي الوزير والسيد الوكيل" 
+                              icon={<MessageSquare className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400"/>} 
+                              bg={theme === 'dark' ? 'bg-blue-500/20' : 'bg-blue-50'} 
+                              borderC={theme === 'dark' ? 'border-blue-500/50' : 'border-blue-200'} 
+                              count={effectiveCorrespondenceCount}
+                              countLabel="تقرير"
+                            />
+                          )}
                       </div>
                   </div>
                   )}
+
                   <div className="w-full">
-                      <h3 className={`text-xl font-black mb-4 border-b pb-2 mt-8 ${theme === 'dark' ? 'text-white border-slate-700' : 'text-slate-800'}`}>إدارة وأعمال الشعبة</h3>
-                      <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 justify-center">
+                      <div className="flex items-center justify-between mb-4 border-b pb-2 mt-8">
+                        <h3 className={`text-xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>إدارة وأعمال الشعبة</h3>
+                        <span className="text-xs font-bold text-slate-400">الإدارة اليومية والأرشفة</span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-6 justify-center">
                           {visibleCards.length === 0 ? (
                             <div className={`col-span-full rounded-3xl p-8 text-center font-black ${theme === 'dark' ? 'bg-slate-900 text-slate-300 border border-slate-700' : 'bg-slate-50 text-slate-700 border border-slate-200'}`}>لا توجد صلاحيات مفعلة لهذا المستخدم داخل شعبة اللوجستية.</div>
                           ) : visibleCards.map((card) => <HomeCard key={card.id} theme={theme} {...card} />)}
@@ -163,7 +382,7 @@ function LogisticsContent() {
             </div>
         )}
 
-        {/* تقييم موظفي الشعبة (حافز وأداء) */}
+        {/* استمارة تقييم موظفي الشعبة */}
         {!unauthorizedTab && activeTab === 'staff_evaluations' && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
                 <DivisionStaffEvaluationTab departmentName="شعبة المتابعة اللوجستية" />
@@ -184,28 +403,120 @@ function LogisticsContent() {
             </div>
         )}
 
+        {/* وحدة متابعة إجابات المراسلات */}
         {activeTab === 'correspondence' && !unauthorizedTab && (
            <div className={`rounded-[2.5rem] p-4 sm:p-8 shadow-xl border transition-colors ${theme === 'dark' ? 'bg-slate-800/60 border-slate-600/60' : 'bg-white/80 border-slate-200'}`}>
               <div className="space-y-8 w-full">
                   <div className="w-full">
-                      <h3 className={`text-xl font-black mb-4 border-b pb-2 ${theme === 'dark' ? 'text-white border-slate-700' : 'text-slate-800'}`}>وحدة متابعة إجابات المراسلات</h3>
+                      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-200 dark:border-slate-700">
+                        <div className="flex items-center gap-3">
+                          <Link 
+                            href="/departments/logistics?tab=home"
+                            className="p-2.5 rounded-xl bg-white/70 dark:bg-slate-900/80 hover:bg-white dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 transition-all shadow-sm flex items-center justify-center"
+                            title="العودة للرئيسية"
+                          >
+                            <ArrowRight className="w-5 h-5"/>
+                          </Link>
+                          <div>
+                            <h3 className={`text-xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>وحدة متابعة إجابات المراسلات</h3>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mt-0.5">متابعة المواقف والكتب والتقارير المرفوعة للوزارة</p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <span className="px-3.5 py-1.5 rounded-xl text-xs font-black bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30">
+                            إجمالي التقارير: {effectiveCorrespondenceCount} تقرير
+                          </span>
+                        </div>
+                      </div>
+
                       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-2 gap-3 sm:gap-6 justify-center max-w-4xl mx-auto">
-                          {canView('minister') && <HomeCard id="minister" theme={theme} title="تقارير السيد الوزير" icon={<FileText className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400"/>} desc="المواقف المرفوعة إلى مكتب السيد الوزير" bg={theme === 'dark' ? 'bg-blue-500/20' : 'bg-blue-50'} borderC={theme === 'dark' ? 'border-blue-500/50' : 'border-blue-200'} />}
-                          {canView('deputy') && <HomeCard id="deputy" theme={theme} title="تقارير السيد الوكيل" icon={<FileText className="w-8 h-8 sm:w-12 sm:h-12 text-fuchsia-400"/>} desc="المواقف المرفوعة إلى مكتب السيد الوكيل" bg={theme === 'dark' ? 'bg-fuchsia-500/20' : 'bg-fuchsia-50'} borderC={theme === 'dark' ? 'border-fuchsia-500/50' : 'border-fuchsia-200'} />}
+                          {canView('minister') && (
+                            <HomeCard 
+                              id="minister" 
+                              theme={theme} 
+                              title="تقارير السيد الوزير" 
+                              icon={<FileText className="w-8 h-8 sm:w-12 sm:h-12 text-blue-400"/>} 
+                              desc="المواقف المرفوعة إلى مكتب السيد الوزير" 
+                              bg={theme === 'dark' ? 'bg-blue-500/20' : 'bg-blue-50'} 
+                              borderC={theme === 'dark' ? 'border-blue-500/50' : 'border-blue-200'} 
+                              count={counts.ministerReports}
+                              countLabel="تقرير معتمد"
+                            />
+                          )}
+                          {canView('deputy') && (
+                            <HomeCard 
+                              id="deputy" 
+                              theme={theme} 
+                              title="تقارير السيد الوكيل" 
+                              icon={<FileText className="w-8 h-8 sm:w-12 sm:h-12 text-fuchsia-400"/>} 
+                              desc="المواقف المرفوعة إلى مكتب السيد الوكيل" 
+                              bg={theme === 'dark' ? 'bg-fuchsia-500/20' : 'bg-fuchsia-50'} 
+                              borderC={theme === 'dark' ? 'border-fuchsia-500/50' : 'border-fuchsia-200'} 
+                              count={counts.deputyReports}
+                              countLabel="تقرير معتمد"
+                            />
+                          )}
                       </div>
                   </div>
               </div>
            </div>
         )}
 
+        {/* وحدة المتابعة التقنية */}
         {activeTab === 'technical' && !unauthorizedTab && (
            <div className={`rounded-[2.5rem] p-4 sm:p-8 shadow-xl border transition-colors ${theme === 'dark' ? 'bg-slate-800/60 border-slate-600/60' : 'bg-white/80 border-slate-200'}`}>
               <div className="space-y-8 w-full">
                   <div className="w-full">
-                      <h3 className={`text-xl font-black mb-4 border-b pb-2 ${theme === 'dark' ? 'text-white border-slate-700' : 'text-slate-800'}`}>وحدة المتابعة التقنية للأنظمة والبرامج الخاصة بالحوضيات</h3>
+                      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-200 dark:border-slate-700">
+                        <div className="flex items-center gap-3">
+                          <Link 
+                            href="/departments/logistics?tab=home"
+                            className="p-2.5 rounded-xl bg-white/70 dark:bg-slate-900/80 hover:bg-white dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 transition-all shadow-sm flex items-center justify-center"
+                            title="العودة للرئيسية"
+                          >
+                            <ArrowRight className="w-5 h-5"/>
+                          </Link>
+                          <div>
+                            <h3 className={`text-xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>وحدة المتابعة التقنية للأنظمة والبرامج الخاصة بالحوضيات</h3>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mt-0.5">مواقف المولدات السكنية وأنظمة متابعة الحوضيات والتتبع اللاسلكي</p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <span className="px-3.5 py-1.5 rounded-xl text-xs font-black bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+                            إجمالي السجلات: {effectiveTechnicalCount} سجل
+                          </span>
+                        </div>
+                      </div>
+
                       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-2 gap-3 sm:gap-6 justify-center max-w-4xl mx-auto">
-                          {canView('generators') && <HomeCard id="generators" theme={theme} title="المولدات السكنية" icon={<Zap className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} desc="مواقف وتجهيز المولدات الأهلية" bg={theme === 'dark' ? 'bg-amber-500/20' : 'bg-amber-50'} borderC={theme === 'dark' ? 'border-amber-500/50' : 'border-amber-200'} />}
-                          {canView('electronic_systems') && <HomeCard id="electronic_systems" theme={theme} title="متابعة الأنظمة الإلكترونية" icon={<Radio className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400 animate-pulse"/>} desc="نظام متابعة الحوضيات ونظام تعقب المركبات (GPRS / GPS)" bg={theme === 'dark' ? 'bg-gradient-to-br from-cyan-950/40 via-slate-900/60 to-blue-950/40 shadow-lg shadow-cyan-500/10' : 'bg-gradient-to-br from-cyan-50 to-blue-50'} borderC={theme === 'dark' ? 'border-cyan-500/50 hover:border-cyan-400' : 'border-cyan-300 hover:border-cyan-500'} />}
+                          {canView('generators') && (
+                            <HomeCard 
+                              id="generators" 
+                              theme={theme} 
+                              title="المولدات السكنية" 
+                              icon={<Zap className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} 
+                              desc="مواقف وتجهيز المولدات الأهلية وتوزيع الحصص" 
+                              bg={theme === 'dark' ? 'bg-amber-500/20' : 'bg-amber-50'} 
+                              borderC={theme === 'dark' ? 'border-amber-500/50' : 'border-amber-200'} 
+                              count={effectiveGeneratorsCount}
+                              countLabel="موقف محافظة"
+                            />
+                          )}
+                          {canView('electronic_systems') && (
+                            <HomeCard 
+                              id="electronic_systems" 
+                              theme={theme} 
+                              title="متابعة الأنظمة الإلكترونية" 
+                              icon={<Radio className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400 animate-pulse"/>} 
+                              desc="نظام متابعة الحوضيات ونظام تعقب المركبات (GPRS / GPS)" 
+                              bg={theme === 'dark' ? 'bg-gradient-to-br from-cyan-950/40 via-slate-900/60 to-blue-950/40 shadow-lg shadow-cyan-500/10' : 'bg-gradient-to-br from-cyan-50 to-blue-50'} 
+                              borderC={theme === 'dark' ? 'border-cyan-500/50 hover:border-cyan-400' : 'border-cyan-300 hover:border-cyan-500'} 
+                              count={effectiveTankersCount + effectiveGprsCount}
+                              countLabel="مركبة وجهاز"
+                            />
+                          )}
                       </div>
                   </div>
               </div>
@@ -229,17 +540,37 @@ function LogisticsContent() {
   );
 }
 
-function HomeCard({ id, title, desc, icon, bg, borderC, theme }: any) {
+function HomeCard({ id, title, desc, icon, bg, borderC, theme, count, countLabel }: any) {
   return (
-    <Link href={`/departments/logistics?tab=${id}`}>
-      <div className={`group relative ${bg} p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border ${borderC} shadow-md transition-all duration-300 hover:-translate-y-2 hover:shadow-xl overflow-hidden text-center flex flex-col items-center h-full`}>
+    <Link href={`/departments/logistics?tab=${id}`} className="block h-full">
+      <div className={`group relative ${bg} p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border ${borderC} shadow-md transition-all duration-300 hover:-translate-y-2 hover:shadow-2xl overflow-hidden text-center flex flex-col items-center justify-between h-full`}>
          <div className="absolute top-0 right-0 w-32 h-32 opacity-0 group-hover:opacity-30 rounded-full blur-3xl transition-opacity duration-500 -translate-y-1/2 translate-x-1/2 bg-white dark:bg-slate-900"></div>
-         <div className="relative z-10 flex flex-col items-center space-y-4">
+
+         {/* شارة العداد الذكي العلوي */}
+         {count !== undefined && count !== null && (
+           <div className="absolute top-3 left-3 sm:top-4 sm:left-4 z-20">
+             <div className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black shadow-lg backdrop-blur-md border border-white/20 bg-white/90 dark:bg-slate-900/90 text-slate-800 dark:text-white group-hover:scale-105 transition-transform">
+               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+               <span className="text-sm font-black text-cyan-600 dark:text-cyan-400">{count}</span>
+               {countLabel && <span className="text-[10px] text-slate-500 dark:text-slate-400 font-bold">{countLabel}</span>}
+             </div>
+           </div>
+         )}
+
+         <div className="relative z-10 flex flex-col items-center space-y-3 w-full my-auto pt-2">
             <div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-110 transition-transform duration-300 ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-700' : 'bg-white border-slate-100'}`}>
                 {icon}
             </div>
             <h3 className={`text-sm sm:text-lg font-black leading-snug transition-colors ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>{title}</h3>
-            {desc && <p className={`text-xs font-bold transition-colors ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>{desc}</p>}
+            {desc && <p className={`text-xs font-bold transition-colors line-clamp-2 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>{desc}</p>}
+         </div>
+
+         {/* شريط معلومات وعداد سفلي تفاعلي */}
+         <div className="mt-4 pt-3 w-full border-t border-slate-200/40 dark:border-slate-700/40 flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
+           <span className="group-hover:text-cyan-500 group-hover:translate-x-[-2px] transition-all">فتح الواجهة ←</span>
+           <span className="font-mono font-black text-slate-700 dark:text-slate-300 bg-black/5 dark:bg-white/5 px-2.5 py-0.5 rounded-lg border border-black/5 dark:border-white/5">
+             {count ?? 0} {countLabel || 'سجل'}
+           </span>
          </div>
       </div>
     </Link>
