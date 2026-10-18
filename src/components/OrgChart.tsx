@@ -34,11 +34,45 @@ export interface BranchColumn {
   units: UnitItem[];
 }
 
+export interface VerticalUnitItem {
+  id: string;
+  name: string;
+  type?: string;
+}
+
 export interface OrgChartData {
   title: string;
-  verticalUnit: { id: string; name: string; type: string };
+  verticalUnit?: { id: string; name: string; type?: string };
+  verticalUnits?: VerticalUnitItem[];
   branches: BranchColumn[];
 }
+
+export const getVerticalUnits = (data?: Partial<OrgChartData> | null): VerticalUnitItem[] => {
+  if (data?.verticalUnits && Array.isArray(data.verticalUnits) && data.verticalUnits.length > 0) {
+    return data.verticalUnits;
+  }
+  if (data?.verticalUnit && data.verticalUnit.name) {
+    return [
+      {
+        id: data.verticalUnit.id || 'indep_quality',
+        name: data.verticalUnit.name,
+        type: data.verticalUnit.type || 'وحدة رأسية مرتبطة بالقسم مباشرة'
+      }
+    ];
+  }
+  return [
+    {
+      id: "indep_quality",
+      name: "وحدة الجودة وتقييم الأداء المؤسسي",
+      type: "وحدة رأسية مرتبطة بالقسم مباشرة"
+    },
+    {
+      id: "indep_office",
+      name: "وحدة المكتب",
+      type: "وحدة رأسية مرتبطة بالقسم مباشرة"
+    }
+  ];
+};
 
 // ─── OFFICIAL STRUCTURE MATCHING THE OFFICIAL DOCUMENT EXACTLY ───────────────
 export const OFFICIAL_CHART_DATA: OrgChartData = {
@@ -48,6 +82,18 @@ export const OFFICIAL_CHART_DATA: OrgChartData = {
     name: "وحدة الجودة وتقييم الأداء المؤسسي",
     type: "وحدة رأسية مرتبطة بالقسم مباشرة"
   },
+  verticalUnits: [
+    {
+      id: "indep_quality",
+      name: "وحدة الجودة وتقييم الأداء المؤسسي",
+      type: "وحدة رأسية مرتبطة بالقسم مباشرة"
+    },
+    {
+      id: "indep_office",
+      name: "وحدة المكتب",
+      type: "وحدة رأسية مرتبطة بالقسم مباشرة"
+    }
+  ],
   branches: [
     // العمود 1 (اليمين)
     {
@@ -215,6 +261,7 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
   const [selectedBranchId, setSelectedBranchId] = useState<string>('');
   const [newUnitName, setNewUnitName] = useState('');
   const [newBranchName, setNewBranchName] = useState('');
+  const [newVerticalUnitName, setNewVerticalUnitName] = useState('');
   const [savingChanges, setSavingChanges] = useState(false);
 
   // Custom Rename Modal State (in place of window.prompt)
@@ -311,7 +358,7 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
 
   // Dynamic Statistics
   const branchesCount = chartData.branches.length;
-  const verticalUnitsCount = 1;
+  const verticalUnitsCount = getVerticalUnits(chartData).length;
   const connectedUnitsCount = chartData.branches.reduce((acc, b) => acc + (b.units?.length || 0), 0);
 
   // Export PDF with high-fidelity Arabic support (zero letter-spacing, unclipped height)
@@ -562,12 +609,57 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
     });
   };
 
+  // Add a vertical unit
+  const handleAddVerticalUnit = () => {
+    if (!newVerticalUnitName.trim()) {
+      globalShowAlert("يرجى كتابة اسم الوحدة الرأسية", "warning");
+      return;
+    }
+
+    const newVUnit: VerticalUnitItem = {
+      id: `v_unit_${Date.now()}`,
+      name: newVerticalUnitName.trim(),
+      type: "وحدة رأسية مرتبطة بالقسم مباشرة"
+    };
+
+    const currentVUnits = getVerticalUnits(chartData);
+    const updatedVUnits = [...currentVUnits, newVUnit];
+
+    const updatedData: OrgChartData = {
+      ...chartData,
+      verticalUnit: updatedVUnits[0],
+      verticalUnits: updatedVUnits
+    };
+
+    handleSaveToFirestore(updatedData);
+    setNewVerticalUnitName('');
+  };
+
+  // Delete a vertical unit
+  const handleDeleteVerticalUnit = (unitId: string, unitName: string) => {
+    const currentVUnits = getVerticalUnits(chartData);
+    if (currentVUnits.length <= 1) {
+      globalShowAlert("يجب أن يحتوي المخطط على تشكيل رأسي واحد على الأقل", "warning");
+      return;
+    }
+    globalShowConfirm(`هل أنت متأكد من حذف (${unitName}) من التشكيلات الرأسية؟`, () => {
+      const updatedVUnits = currentVUnits.filter(u => u.id !== unitId && u.name !== unitName);
+      const updatedData: OrgChartData = {
+        ...chartData,
+        verticalUnit: updatedVUnits[0] || currentVUnits[0],
+        verticalUnits: updatedVUnits
+      };
+      handleSaveToFirestore(updatedData);
+    });
+  };
+
   // Rename the vertical unit
-  const handleStartRenameVerticalUnit = (currentName: string) => {
+  const handleStartRenameVerticalUnit = (unitId: string, currentName: string) => {
     setRenameModal({
       isOpen: true,
       type: 'verticalUnit',
       branchId: '',
+      unitId,
       currentName,
       value: currentName
     });
@@ -606,12 +698,17 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
       });
       handleSaveToFirestore({ ...chartData, branches: updatedBranches });
     } else if (renameModal.type === 'verticalUnit') {
+      const currentVUnits = getVerticalUnits(chartData);
+      const updatedVUnits = currentVUnits.map(u => {
+        if ((renameModal.unitId && u.id === renameModal.unitId) || (!renameModal.unitId && u.name === renameModal.currentName)) {
+          return { ...u, name: trimmed };
+        }
+        return u;
+      });
       handleSaveToFirestore({
         ...chartData,
-        verticalUnit: {
-          ...chartData.verticalUnit,
-          name: trimmed
-        }
+        verticalUnit: updatedVUnits[0],
+        verticalUnits: updatedVUnits
       });
     }
 
@@ -718,44 +815,80 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
           }}
           className="min-w-[1450px] mx-auto p-8 rounded-3xl bg-white dark:bg-[#0b1222] border border-slate-300 dark:border-slate-800 shadow-2xl transition-transform duration-200 text-slate-900 dark:text-white"
         >
-          {/* ── 1. TOP HEADER & DIRECTLY CONNECTED VERTICAL UNIT ── */}
-          <div className="relative flex justify-center items-center mb-10 w-full">
-            {/* The flex row links the Vertical Unit to the Department Box */}
-            <div className="flex items-center justify-center relative">
-              {/* Child 1 in RTL: وحدة الجودة (placed on the RIGHT of the Department Box) */}
-              <div 
-                className={`px-5 py-3.5 bg-amber-50 dark:bg-amber-950/40 rounded-xl border-2 border-amber-600 dark:border-amber-400 shadow-lg text-center flex-shrink-0 z-10 ${
-                  isMatch(chartData.verticalUnit.name) ? 'ring-4 ring-amber-400 animate-pulse' : ''
-                }`}
-              >
-                <p className="text-xs sm:text-sm font-black text-amber-900 dark:text-amber-200 leading-tight" style={{ letterSpacing: '0px' }}>
-                  {chartData.verticalUnit.name}
-                </p>
-                <span className="text-[10px] font-bold px-2 py-0.5 bg-amber-200/60 dark:bg-amber-800/60 text-amber-950 dark:text-amber-100 rounded-md mt-1 inline-block" style={{ letterSpacing: '0px' }}>
-                  {chartData.verticalUnit.type}
-                </span>
+          {/* ── 1. TOP HEADER & DIRECTLY CONNECTED VERTICAL UNITS ── */}
+          {(() => {
+            const vUnits = getVerticalUnits(chartData);
+            const rightVUnits = vUnits.filter((_, idx) => idx % 2 === 0);
+            const leftVUnits = vUnits.filter((_, idx) => idx % 2 !== 0);
+
+            return (
+              <div className="relative flex justify-center items-center mb-10 w-full">
+                {/* The flex row links the Vertical Unit(s) to the Department Box */}
+                <div className="flex items-center justify-center relative">
+                  {/* Right Vertical Units */}
+                  <div className="flex flex-col gap-3 items-end flex-shrink-0 z-10">
+                    {rightVUnits.map((u) => (
+                      <div 
+                        key={u.id}
+                        className={`px-5 py-3.5 bg-amber-50 dark:bg-amber-950/40 rounded-xl border-2 border-amber-600 dark:border-amber-400 shadow-lg text-center flex-shrink-0 z-10 min-w-[210px] transition-all hover:scale-[1.02] ${
+                          isMatch(u.name) ? 'ring-4 ring-amber-400 animate-pulse' : ''
+                        }`}
+                      >
+                        <p className="text-xs sm:text-sm font-black text-amber-900 dark:text-amber-200 leading-tight" style={{ letterSpacing: '0px' }}>
+                          {u.name}
+                        </p>
+                        <span className="text-[10px] font-bold px-2 py-0.5 bg-amber-200/60 dark:bg-amber-800/60 text-amber-950 dark:text-amber-100 rounded-md mt-1 inline-block" style={{ letterSpacing: '0px' }}>
+                          {u.type || "وحدة رأسية مرتبطة بالقسم مباشرة"}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Horizontal connector line directly joining Right Vertical Unit into Department Box */}
+                  <div className="w-10 sm:w-14 h-0.5 bg-slate-700 dark:bg-slate-400 flex-shrink-0" />
+
+                  {/* Top Central Department Box */}
+                  <div className="relative z-10 px-8 sm:px-10 py-5 bg-white dark:bg-[#0f172a] rounded-2xl border-4 border-slate-800 dark:border-slate-400 shadow-2xl text-center max-w-md w-full flex-shrink-0">
+                    <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white leading-tight" style={{ letterSpacing: '0px' }}>
+                      {chartData.title}
+                    </h1>
+                    <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-1" style={{ letterSpacing: '0px' }}>
+                      شركة توزيع المنتجات النفطية • قسم التنسيق والمتابعة المركزي
+                    </p>
+
+                    {/* Vertical Stem Line Dropping from Department Box to horizontal line */}
+                    <div className="absolute top-full left-1/2 -translate-x-1/2 w-0.5 h-10 bg-slate-700 dark:bg-slate-400" />
+                  </div>
+
+                  {/* Left Side: If there are Left Units, render connector and units; otherwise render balancing spacer */}
+                  {leftVUnits.length > 0 ? (
+                    <>
+                      <div className="w-10 sm:w-14 h-0.5 bg-slate-700 dark:bg-slate-400 flex-shrink-0" />
+                      <div className="flex flex-col gap-3 items-start flex-shrink-0 z-10">
+                        {leftVUnits.map((u) => (
+                          <div 
+                            key={u.id}
+                            className={`px-5 py-3.5 bg-amber-50 dark:bg-amber-950/40 rounded-xl border-2 border-amber-600 dark:border-amber-400 shadow-lg text-center flex-shrink-0 z-10 min-w-[210px] transition-all hover:scale-[1.02] ${
+                              isMatch(u.name) ? 'ring-4 ring-amber-400 animate-pulse' : ''
+                            }`}
+                          >
+                            <p className="text-xs sm:text-sm font-black text-amber-900 dark:text-amber-200 leading-tight" style={{ letterSpacing: '0px' }}>
+                              {u.name}
+                            </p>
+                            <span className="text-[10px] font-bold px-2 py-0.5 bg-amber-200/60 dark:bg-amber-800/60 text-amber-950 dark:text-amber-100 rounded-md mt-1 inline-block" style={{ letterSpacing: '0px' }}>
+                              {u.type || "وحدة رأسية مرتبطة بالقسم مباشرة"}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="w-[280px] hidden xl:block invisible pointer-events-none flex-shrink-0" />
+                  )}
+                </div>
               </div>
-
-              {/* Child 2 in RTL: Horizontal connector line directly joining Vertical Unit into Department Box */}
-              <div className="w-12 sm:w-16 h-0.5 bg-slate-700 dark:bg-slate-400 flex-shrink-0" />
-
-              {/* Child 3 in RTL: Top Central Department Box */}
-              <div className="relative z-10 px-8 sm:px-10 py-5 bg-white dark:bg-[#0f172a] rounded-2xl border-4 border-slate-800 dark:border-slate-400 shadow-2xl text-center max-w-md w-full flex-shrink-0">
-                <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white leading-tight" style={{ letterSpacing: '0px' }}>
-                  {chartData.title}
-                </h1>
-                <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-1" style={{ letterSpacing: '0px' }}>
-                  شركة توزيع المنتجات النفطية • قسم التنسيق والمتابعة المركزي
-                </p>
-
-                {/* Vertical Stem Line Dropping from Department Box to horizontal line */}
-                <div className="absolute top-full left-1/2 -translate-x-1/2 w-0.5 h-10 bg-slate-700 dark:bg-slate-400" />
-              </div>
-
-              {/* Child 4 in RTL: Left balancing invisible spacer (same width as unit + line) for perfect 50% alignment */}
-              <div className="w-[280px] hidden xl:block invisible pointer-events-none flex-shrink-0" />
-            </div>
-          </div>
+            );
+          })()}
 
           {/* ── 2. MAIN HORIZONTAL TRUNK LINE ── */}
           <div className="relative mb-8">
@@ -936,30 +1069,69 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
                 </div>
               </div>
 
-              {/* 3. Existing Branches & Units List with Inline Edit/Delete */}
+              {/* 3. Add Vertical Unit Section (Linked directly to Department Manager) */}
+              <div className="p-5 bg-white dark:bg-slate-800/70 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-3">
+                <h4 className="text-sm font-black text-slate-800 dark:text-white flex items-center gap-2">
+                  <Award className="w-4 h-4 text-amber-500" />
+                  <span>إضافة تشكيل / وحدة رأسية جديدة (مرتبطة بمدير القسم مباشرة)</span>
+                </h4>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newVerticalUnitName}
+                    onChange={e => setNewVerticalUnitName(e.target.value)}
+                    placeholder="مثال: وحدة المكتب..."
+                    className="flex-1 h-10 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-amber-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddVerticalUnit}
+                    disabled={savingChanges}
+                    className="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-xl font-bold text-xs flex items-center gap-1 shadow-md shadow-amber-600/30 whitespace-nowrap"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> إضافة الوحدة الرأسية
+                  </button>
+                </div>
+              </div>
+
+              {/* 4. Existing Branches & Units List with Inline Edit/Delete */}
               <div className="space-y-3">
                 <h4 className="text-sm font-black text-slate-800 dark:text-white">
                   الشعب والوحدات الحالية (اضغط لتعديل الاسم أو حذف وحدة):
                 </h4>
                 <div className="space-y-3 max-h-64 overflow-y-auto custom-scrollbar p-1">
-                  {/* التشكيل الرأسي المرتبط بالقسم مباشرة */}
-                  <div className="p-3 bg-violet-50/70 dark:bg-violet-950/30 rounded-xl border border-violet-200 dark:border-violet-800/60 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-700 dark:text-violet-300 border border-violet-500/30">
-                        تشكيل رأسي
-                      </span>
-                      <span className="text-xs font-black text-slate-800 dark:text-white">
-                        {chartData.verticalUnit?.name || "وحدة الجودة وتقييم الأداء المؤسسي"}
-                      </span>
+                  {/* التشكيلات الرأسية المرتبطة بالقسم مباشرة */}
+                  {getVerticalUnits(chartData).map((vUnit) => (
+                    <div key={vUnit.id} className="p-3 bg-amber-50/70 dark:bg-amber-950/30 rounded-xl border border-amber-200 dark:border-amber-800/60 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                          تشكيل رأسي
+                        </span>
+                        <span className="text-xs font-black text-slate-800 dark:text-white">
+                          {vUnit.name}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleStartRenameVerticalUnit(vUnit.id, vUnit.name)}
+                          className="p-1 px-2.5 hover:bg-white dark:hover:bg-slate-700 rounded-lg text-slate-600 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400 transition text-[11px] font-bold flex items-center gap-1.5 border border-slate-200 dark:border-slate-700 bg-white/70 dark:bg-slate-800/70 shadow-sm"
+                        >
+                          <Edit3 className="w-3 h-3 text-amber-500" /> تعديل اسم التشكيل
+                        </button>
+                        {getVerticalUnits(chartData).length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteVerticalUnit(vUnit.id, vUnit.name)}
+                            className="p-1 px-2 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg text-rose-500 transition text-[11px] font-bold flex items-center gap-1 border border-rose-200 dark:border-rose-900/60"
+                            title="حذف هذا التشكيل الرأسي"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleStartRenameVerticalUnit(chartData.verticalUnit?.name || "وحدة الجودة وتقييم الأداء المؤسسي")}
-                      className="p-1 px-2.5 hover:bg-white dark:hover:bg-slate-700 rounded-lg text-slate-600 dark:text-slate-300 hover:text-violet-600 dark:hover:text-violet-400 transition text-[11px] font-bold flex items-center gap-1.5 border border-slate-200 dark:border-slate-700 bg-white/70 dark:bg-slate-800/70 shadow-sm"
-                    >
-                      <Edit3 className="w-3 h-3 text-violet-500" /> تعديل اسم التشكيل
-                    </button>
-                  </div>
+                  ))}
 
                   {chartData.branches.map((branch, bIdx) => (
                     <div key={branch.id} className="p-3 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
