@@ -1,0 +1,65 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { getAdminAuth, getAdminDb } from '@/lib/firebaseAdmin';
+
+export const runtime = 'nodejs';
+
+export async function GET() {
+  try {
+    const adminDb = getAdminDb();
+    const snap = await adminDb.collection('system_settings').doc('main_portal_divisions').get();
+    if (snap.exists) {
+      return NextResponse.json({ success: true, data: snap.data() });
+    }
+    return NextResponse.json({ success: true, data: null });
+  } catch (error: any) {
+    console.warn('GET /api/main-portal-divisions warning:', error?.message);
+    return NextResponse.json({ success: false, error: error?.message }, { status: 500 });
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const authHeader = req.headers.get('authorization') || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
+    if (!token) {
+      return NextResponse.json({ success: false, error: 'غير مصرح: يرجى تسجيل الدخول' }, { status: 401 });
+    }
+
+    const adminAuth = getAdminAuth();
+    const adminDb = getAdminDb();
+
+    const decoded = await adminAuth.verifyIdToken(token);
+    const snap = await adminDb.collection('users_login').doc(decoded.uid).get();
+    const profile = snap.data() || {};
+
+    const role = profile.role || '';
+    const isProgrammer = profile.isProgrammer === true;
+    const isLeader = [
+      'admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2',
+      'director', 'branch_manager'
+    ].includes(role);
+
+    if (!isProgrammer && !isLeader && role !== 'admin') {
+      return NextResponse.json({ success: false, error: 'عذراً، لا تمتلك صلاحية لتعديل بيانات بطاقات الواجهة' }, { status: 403 });
+    }
+
+    const body = await req.json();
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ success: false, error: 'البيانات غير صالحة' }, { status: 400 });
+    }
+
+    const cleanData = JSON.parse(JSON.stringify(body));
+    const nowIso = new Date().toISOString();
+    const updaterName = profile.name || decoded.name || decoded.email || 'مدير النظام';
+
+    cleanData.updatedAt = nowIso;
+    cleanData.updatedBy = updaterName;
+
+    await adminDb.collection('system_settings').doc('main_portal_divisions').set(cleanData, { merge: true });
+
+    return NextResponse.json({ success: true, data: cleanData });
+  } catch (error: any) {
+    console.error('POST /api/main-portal-divisions error:', error);
+    return NextResponse.json({ success: false, error: error?.message || 'فشل الحفظ' }, { status: 500 });
+  }
+}

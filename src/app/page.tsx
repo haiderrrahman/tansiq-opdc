@@ -25,10 +25,16 @@ import {
   Search, 
   FileSpreadsheet, 
   Droplet, 
-  ClipboardCheck 
+  ClipboardCheck,
+  Edit3,
+  Check,
+  RotateCcw
 } from 'lucide-react';
 import Link from 'next/link';
 import { isExternalInquiryUser, getUserExternalEntity, getExternalUserCards, type ExternalPortalCard } from '@/lib/departments';
+import { db, auth } from '@/lib/firebase';
+import { doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { globalShowAlert } from '@/components/UIProvider';
 
 interface DivisionItem {
   id: string;
@@ -45,19 +51,46 @@ interface DivisionItem {
   show?: boolean;
 }
 
-// بطاقة اللوحة الرئيسية المحسنة والخفيفة مع تفادي إعادة التصيير غير الضرورية
+interface DivisionOverride {
+  name?: string;
+  subtitle?: string;
+  badge?: string;
+  count?: string;
+}
+
+// بطاقة اللوحة الرئيسية المحسنة والخفيفة مع إمكانية التعديل للمخولين
 const DashboardCard = React.memo(function DashboardCard({
   item,
   onOpenAbout,
+  canEditCard,
+  onEditCard,
 }: {
   item: DivisionItem;
   onOpenAbout: () => void;
+  canEditCard?: boolean;
+  onEditCard?: (item: DivisionItem) => void;
 }) {
   const isAbout = item.id === 'about';
   const isAvailable = item.link !== '#';
 
   const cardInner = (
-    <div className="flex flex-col justify-between h-full p-4 sm:p-5 w-full">
+    <div className="flex flex-col justify-between h-full p-4 sm:p-5 w-full relative">
+      {/* زر تعديل مسمى الشعبة والمسؤول بالواجهة للمخولين */}
+      {canEditCard && !isAbout && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onEditCard?.(item);
+          }}
+          className="absolute top-3 left-3 p-1.5 rounded-xl bg-slate-100/90 dark:bg-slate-800/90 hover:bg-amber-100 dark:hover:bg-amber-950/60 text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 border border-slate-200/80 dark:border-slate-700/80 shadow-sm transition-all z-20"
+          title="تعديل مسمى الشعبة والمسؤول الظاهر بالواجهة"
+        >
+          <Edit3 className="w-3.5 h-3.5" />
+        </button>
+      )}
+
       {/* القسم العلوي: الأيقونة والعناوين */}
       <div className="flex flex-col items-center text-center w-full">
         {/* حاوية الأيقونة مع منع الانكماش */}
@@ -145,10 +178,21 @@ const DashboardCard = React.memo(function DashboardCard({
   );
 });
 
-export default function MainPortal() {
+export default function Home() {
   const { user, profile, loading } = useAuth() as any;
   const router = useRouter();
   const [showAbout, setShowAbout] = useState(false);
+
+  // Dynamic overrides from Firestore / API
+  const [divisionOverrides, setDivisionOverrides] = useState<Record<string, DivisionOverride>>({});
+  const [editingCard, setEditingCard] = useState<{
+    id: string;
+    name: string;
+    subtitle: string;
+    badge: string;
+    count: string;
+  } | null>(null);
+  const [isSavingCard, setIsSavingCard] = useState(false);
 
   const displayName = profile?.name || user?.displayName || (typeof window !== 'undefined' ? localStorage.getItem('opdc_cached_name') : '') || '';
   const displayPhoto = profile?.photoURL || user?.photoURL || (typeof window !== 'undefined' ? localStorage.getItem('opdc_cached_photo') : '') || '';
@@ -165,8 +209,47 @@ export default function MainPortal() {
     });
   }, [router]);
 
+  // Load custom portal division titles / heads from Firestore & API
+  useEffect(() => {
+    let isSubscribed = true;
+
+    fetch('/api/main-portal-divisions')
+      .then(res => res.json())
+      .then(resData => {
+        if (!isSubscribed) return;
+        if (resData.success && resData.data && typeof resData.data === 'object') {
+          setDivisionOverrides(resData.data);
+        }
+      })
+      .catch(err => console.warn("API main_portal_divisions read warning:", err?.message));
+
+    const unsub = onSnapshot(doc(db, 'system_settings', 'main_portal_divisions'), (snap) => {
+      if (!isSubscribed) return;
+      if (snap.exists()) {
+        const data = snap.data() as Record<string, DivisionOverride>;
+        if (data && typeof data === 'object') {
+          setDivisionOverrides(data);
+        }
+      }
+    }, (err) => {
+      console.warn("Firestore main_portal_divisions read warning:", err.message);
+    });
+
+    return () => {
+      isSubscribed = false;
+      unsub();
+    };
+  }, []);
+
   const isAdmin = profile?.role === 'admin';
   const isTopDirectorOrAdmin = ['admin', 'department_manager', 'director'].includes(profile?.role);
+  const canEditPortalCards = Boolean(
+    isAdmin || 
+    isTopDirectorOrAdmin || 
+    profile?.isProgrammer === true ||
+    ['admin', 'department_manager', 'director', 'deputy_manager_1', 'deputy_manager_2'].includes(profile?.role)
+  );
+
   const perms = useMemo(() => profile?.permissions || {}, [profile?.permissions]);
   const userDept = profile?.department || '';
 
@@ -228,7 +311,7 @@ export default function MainPortal() {
     [isTopDirectorOrAdmin, userDept, perms]
   );
 
-  const divisions: DivisionItem[] = useMemo(() => [
+  const baseDivisions: DivisionItem[] = useMemo(() => [
     { id: 'department-followup', name: 'مدير القسم', subtitle: 'السيد علي صباح حسن', badge: 'الإشراف المركزي', count: 'متابعة الأقسام والشعب', btnLabel: 'دخول لمدير القسم', icon: <LayoutDashboard className="w-8 h-8 sm:w-10 sm:h-10 shrink-0" />, iconColor: 'text-blue-600 dark:text-blue-400', iconBg: 'bg-blue-500/20', link: '/departments/department-followup', show: canAccessDepartmentFollowup },
     { id: 'admin', name: 'شعبة الإدارة والحاسبة', subtitle: 'مسؤول الشعبة: السيد منار يحيى كاظم', badge: 'الإدارة والتقنية', count: '4 وحدات تخصصية', btnLabel: 'دخول للشعبة', icon: <Cpu className="w-8 h-8 sm:w-10 sm:h-10 shrink-0" />, iconColor: 'text-slate-600 dark:text-slate-300', iconBg: 'bg-slate-500/20', link: '/departments/admin', show: canAccessAdmin },
     { id: 'logistics', name: 'شعبة المتابعة اللوجستية', subtitle: 'مسؤول الشعبة: السيد حيدر رحمن خليف', badge: 'المتابعة واللوجستيات', count: '7 أقسام عمل ومتابعة', btnLabel: 'دخول للشعبة', icon: <Layers className="w-8 h-8 sm:w-10 sm:h-10 shrink-0" />, iconColor: 'text-cyan-600 dark:text-cyan-400', iconBg: 'bg-cyan-500/20', link: '/departments/logistics', show: canAccessLogistics },
@@ -243,10 +326,107 @@ export default function MainPortal() {
     { id: 'about', name: 'عن النظام', btnLabel: '', icon: <Info className="w-8 h-8 sm:w-10 sm:h-10 shrink-0" />, iconColor: 'text-slate-600 dark:text-slate-400', iconBg: 'bg-slate-500/20', link: '#', isModal: true, show: true },
   ], [canAccessDepartmentFollowup, canAccessAdmin, canAccessLogistics, canAccessTankers, canAccessSouthern, canAccessCentral, canAccessWestern, canAccessMiddle, canAccessPrivateTrans, canAccessPerformance, isAdmin]);
 
+  // دمج التعديلات المخصصة لأسماء الشعب ومسؤوليها
+  const divisions = useMemo(() => {
+    return baseDivisions.map(div => {
+      const override = divisionOverrides[div.id];
+      if (!override) return div;
+      return {
+        ...div,
+        name: override.name && override.name.trim() !== '' ? override.name : div.name,
+        subtitle: override.subtitle !== undefined ? override.subtitle : div.subtitle,
+        badge: override.badge !== undefined && override.badge.trim() !== '' ? override.badge : div.badge,
+        count: override.count !== undefined && override.count.trim() !== '' ? override.count : div.count,
+      };
+    });
+  }, [baseDivisions, divisionOverrides]);
+
   const visibleDivisions = useMemo(() => divisions.filter(d => d.show), [divisions]);
 
   const handleOpenAbout = useCallback(() => setShowAbout(true), []);
   const handleCloseAbout = useCallback(() => setShowAbout(false), []);
+
+  // فتح نافذة تعديل بيانات البطاقة
+  const handleOpenEditCard = useCallback((item: DivisionItem) => {
+    setEditingCard({
+      id: item.id,
+      name: item.name,
+      subtitle: item.subtitle || '',
+      badge: item.badge || '',
+      count: item.count || ''
+    });
+  }, []);
+
+  // حفظ تعديلات البطاقة بقاعدة البيانات
+  const handleSaveCardEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingCard) return;
+    setIsSavingCard(true);
+
+    const updatedOverrides = {
+      ...divisionOverrides,
+      [editingCard.id]: {
+        name: editingCard.name.trim(),
+        subtitle: editingCard.subtitle.trim(),
+        badge: editingCard.badge.trim(),
+        count: editingCard.count.trim(),
+      }
+    };
+
+    try {
+      await setDoc(doc(db, 'system_settings', 'main_portal_divisions'), updatedOverrides, { merge: true });
+      setDivisionOverrides(updatedOverrides);
+      globalShowAlert("تم تحديث مسمى الشعبة والمسؤول بالواجهة الرئيسية بنجاح", "success");
+      setEditingCard(null);
+    } catch (err: any) {
+      console.warn("Client Firestore write failed, using server API fallback:", err?.message);
+      try {
+        const token = await user?.getIdToken?.() || await auth.currentUser?.getIdToken();
+        const res = await fetch('/api/main-portal-divisions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+          },
+          body: JSON.stringify(updatedOverrides)
+        });
+        const resData = await res.json();
+        if (resData.success) {
+          setDivisionOverrides(updatedOverrides);
+          globalShowAlert("تم تحديث مسمى الشعبة والمسؤول بنجاح", "success");
+          setEditingCard(null);
+        } else {
+          throw new Error(resData.error || "فشل الحفظ عبر الخادم");
+        }
+      } catch (serverErr: any) {
+        console.error(serverErr);
+        globalShowAlert("فشل في حفظ التعديل: " + (serverErr?.message || ""), "error");
+      }
+    } finally {
+      setIsSavingCard(false);
+    }
+  };
+
+  // استعادة الاسم والمسؤول الافتراضي للبطاقة
+  const handleResetCardDefault = async () => {
+    if (!editingCard) return;
+    setIsSavingCard(true);
+
+    const updatedOverrides = { ...divisionOverrides };
+    delete updatedOverrides[editingCard.id];
+
+    try {
+      await setDoc(doc(db, 'system_settings', 'main_portal_divisions'), updatedOverrides);
+      setDivisionOverrides(updatedOverrides);
+      globalShowAlert("تمت استعادة المسمى والمسؤول الافتراضي لهذه البطاقة", "success");
+      setEditingCard(null);
+    } catch (err: any) {
+      console.error(err);
+      globalShowAlert("حدث خطأ أثناء استعادة الافتراضي", "error");
+    } finally {
+      setIsSavingCard(false);
+    }
+  };
 
   const isExternal = isExternalInquiryUser(profile || user);
   const userEntity = getUserExternalEntity(profile || user);
@@ -388,10 +568,16 @@ export default function MainPortal() {
             <h3 className="text-base sm:text-xl md:text-2xl font-black text-cyan-700 dark:text-cyan-300">
                قسم التنسيق والمتابعة المركزي
             </h3>
-            <div className="inline-block mt-1 px-5 sm:px-7 py-1.5 sm:py-2 border rounded-full shadow-sm bg-white/90 border-cyan-300 dark:bg-slate-800/90 dark:border-cyan-500/30">
+            <div className="inline-flex items-center gap-2 mt-1 px-5 sm:px-7 py-1.5 sm:py-2 border rounded-full shadow-sm bg-white/90 border-cyan-300 dark:bg-slate-800/90 dark:border-cyan-500/30">
                <p className="text-xs sm:text-sm font-extrabold text-cyan-700 dark:text-cyan-400">
                   اللوحة المركزية لإدارة الشعب والوحدات
                </p>
+               {canEditPortalCards && (
+                 <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 flex items-center gap-1">
+                   <Edit3 className="w-3 h-3" />
+                   <span>تعديل مسميات ومسؤولي الشعب متاح</span>
+                 </span>
+               )}
             </div>
          </div>
 
@@ -448,9 +634,134 @@ export default function MainPortal() {
                   key={`card-${item.id}`}
                   item={item}
                   onOpenAbout={handleOpenAbout}
+                  canEditCard={canEditPortalCards}
+                  onEditCard={handleOpenEditCard}
                />
             ))}
          </div>
+
+         {/* نافذة تعديل بيانات بطاقة الشعبة / التشكيل بالواجهة الرئيسية */}
+         {editingCard && (
+           <div 
+             className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in"
+             dir="rtl"
+             onClick={() => setEditingCard(null)}
+           >
+             <div 
+               className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-[2rem] shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden animate-in zoom-in-95"
+               onClick={e => e.stopPropagation()}
+             >
+               <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-800/40">
+                 <div className="flex items-center gap-3">
+                   <div className="w-10 h-10 rounded-2xl bg-amber-500/10 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center border border-amber-500/20">
+                     <Edit3 className="w-5 h-5" />
+                   </div>
+                   <div>
+                     <h3 className="font-black text-sm text-slate-800 dark:text-white">
+                       تعديل بيانات الشعبة والمسؤول بالواجهة
+                     </h3>
+                     <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                       تنعكس هذه التعديلات فوراً على البطاقة في الصفحة الرئيسية
+                     </p>
+                   </div>
+                 </div>
+                 <button 
+                   onClick={() => setEditingCard(null)}
+                   className="w-8 h-8 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition flex items-center justify-center"
+                 >
+                   <X className="w-4 h-4" />
+                 </button>
+               </div>
+
+               <form onSubmit={handleSaveCardEdit} className="p-5 space-y-3.5">
+                 <div>
+                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                     مسمى الشعبة / البطاقة:
+                   </label>
+                   <input
+                     type="text"
+                     value={editingCard.name}
+                     onChange={e => setEditingCard({ ...editingCard, name: e.target.value })}
+                     placeholder="مثال: شعبة المتابعة اللوجستية..."
+                     required
+                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 transition"
+                   />
+                 </div>
+
+                 <div>
+                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                     المسؤول عن الشعبة (الاسم والمنصب الظاهر بالبطاقة):
+                   </label>
+                   <input
+                     type="text"
+                     value={editingCard.subtitle}
+                     onChange={e => setEditingCard({ ...editingCard, subtitle: e.target.value })}
+                     placeholder="مثال: مسؤول الشعبة: السيد حيدر رحمن خليف..."
+                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 transition"
+                   />
+                 </div>
+
+                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                   <div>
+                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                       البادج التعريفي:
+                     </label>
+                     <input
+                       type="text"
+                       value={editingCard.badge}
+                       onChange={e => setEditingCard({ ...editingCard, badge: e.target.value })}
+                       placeholder="مثال: المتابعة واللوجستيات..."
+                       className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-xs font-medium text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 transition"
+                     />
+                   </div>
+                   <div>
+                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                       الوصف الإحصائي / المهام:
+                     </label>
+                     <input
+                       type="text"
+                       value={editingCard.count}
+                       onChange={e => setEditingCard({ ...editingCard, count: e.target.value })}
+                       placeholder="مثال: 7 أقسام عمل ومتابعة..."
+                       className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-xs font-medium text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 transition"
+                     />
+                   </div>
+                 </div>
+
+                 <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800">
+                   <button
+                     type="button"
+                     onClick={handleResetCardDefault}
+                     disabled={isSavingCard}
+                     className="px-3 py-2 rounded-xl text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 transition flex items-center gap-1"
+                     title="إلغاء التخصيص والعودة للاسم والمسؤول الافتراضي"
+                   >
+                     <RotateCcw className="w-3.5 h-3.5" />
+                     <span>استعادة الافتراضي</span>
+                   </button>
+
+                   <div className="flex items-center gap-2">
+                     <button
+                       type="button"
+                       onClick={() => setEditingCard(null)}
+                       className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                     >
+                       إلغاء
+                     </button>
+                     <button
+                       type="submit"
+                       disabled={isSavingCard || !editingCard.name.trim()}
+                       className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-700 hover:to-amber-600 shadow-md shadow-amber-500/20 disabled:opacity-50 transition flex items-center gap-1.5"
+                     >
+                       <Check className="w-3.5 h-3.5" />
+                       <span>{isSavingCard ? 'جاري الحفظ...' : 'حفظ التعديل'}</span>
+                     </button>
+                   </div>
+                 </div>
+               </form>
+             </div>
+           </div>
+         )}
 
          {/* نافذة "عن النظام" الخفيفة وسريعة الاستجابة */}
          {showAbout && (
