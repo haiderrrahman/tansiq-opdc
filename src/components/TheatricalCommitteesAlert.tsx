@@ -76,17 +76,47 @@ export default function TheatricalCommitteesAlert() {
 
   const currentRole = profile?.role || user?.role || '';
   const currentDept = normalizeDepartmentName(profile?.department || user?.department || '');
-  // التحقق الدقيق من الصلاحيات التفصيلية:
-  // يظهر فقط لموظفي شعبة اللوجستية أو من يملك صلاحية committees أو الإدارة العليا والمبرمج
+  // التحقق الصارم من الصلاحيات:
+  // تنبيه دوري خاص حصراً بموظفي شعبة المتابعة اللوجستية، ولا يظهر لمدير القسم أو الإدارة العليا نهائياً،
+  // ويشترط أن يتم تفعيل الإشعار صراحة له من إدارة الصلاحيات والمستخدمين
   const isAuthorized = useMemo(() => {
     if (!user) return false;
+
+    // استثناء مدير القسم، الإدارة العليا، وكلاء القسم من ظهور تنبيه متابعة اللجان نهائياً
+    if (
+      ['department_manager', 'director', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || 
+      isExecutiveMarginRole(currentRole)
+    ) {
+      return false;
+    }
+
     const perms = profile?.permissions || user?.permissions || {};
-    if (['admin', 'programmer'].includes(currentRole)) return true;
-    if (isExecutiveMarginRole(currentRole)) return true;
-    if (perms['committees'] === 'view' || perms['committees'] === 'edit' || perms['committees'] === true) return true;
-    if (isSameDepartment(currentDept, 'شعبة المتابعة اللوجستية') || isSameDepartment(currentDept, 'اللوجستية')) return true;
-    return false;
-  }, [user, currentRole, currentDept, profile?.permissions, user?.permissions]);
+    const notifs = profile?.notifications || user?.notifications || {};
+
+    // التحقق من تفعيل خيار الإشعار في الصلاحيات (إشعار اللجان مفعل صراحة)
+    const isNotificationEnabled = Boolean(
+      notifs['committees'] || 
+      notifs['committees_alert'] || 
+      perms['committees_alert'] === true || 
+      perms['committees_alert'] === 'view' || 
+      perms['committees_alert'] === 'edit'
+    );
+
+    // إذا لم يكن الإشعار مفعلاً صراحة في الصلاحيات للمستخدم فلا يظهر التنبيه
+    if (!isNotificationEnabled) {
+      return false;
+    }
+
+    // خاص حصراً بموظفي شعبة المتابعة اللوجستية
+    const isLogisticsStaff = isSameDepartment(currentDept, 'شعبة المتابعة اللوجستية') || isSameDepartment(currentDept, 'اللوجستية');
+    const hasCommitteesAccess = perms['committees'] === 'view' || perms['committees'] === 'edit' || perms['committees'] === true;
+
+    if (profile?.isProgrammer === true) {
+      return true;
+    }
+
+    return isLogisticsStaff && hasCommitteesAccess;
+  }, [user, currentRole, currentDept, profile?.permissions, user?.permissions, profile?.notifications, user?.notifications, profile?.isProgrammer]);
 
   // استماع لبيانات اللجان من Firestore مع fallback إلى seedCommitteesRaw
   useEffect(() => {
@@ -138,15 +168,16 @@ export default function TheatricalCommitteesAlert() {
     }
   }, [isAuthorized, incompleteCommittees.length]);
 
-  // السماح بفتح الإشعار يدوياً عبر CustomEvent من أي مكان في النظام
+  // السماح بفتح الإشعار يدوياً عبر CustomEvent من أي مكان في النظام للمخولين فقط
   useEffect(() => {
+    if (!isAuthorized) return;
     const handleOpenManual = () => {
       setIsOpen(true);
       soundEffects.playTheatricalChime();
     };
     window.addEventListener('openTheatricalCommitteesAlert', handleOpenManual);
     return () => window.removeEventListener('openTheatricalCommitteesAlert', handleOpenManual);
-  }, []);
+  }, [isAuthorized]);
 
   const handleDismiss = () => {
     setIsOpen(false);

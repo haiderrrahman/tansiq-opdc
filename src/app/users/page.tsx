@@ -85,6 +85,7 @@ const PERMISSION_GROUPS = [
       { key: 'logistics_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر', indent: 1, icon: <Send className="w-4 h-4" /> },
       { key: 'archive', label: 'وحدة إدارة الأرشفة', shortLabel: 'إدارة الأرشفة', indent: 1, icon: <Archive className="w-4 h-4" /> },
       { key: 'committees', label: 'وحدة متابعة اللجان التحقيقية', shortLabel: 'اللجان التحقيقية والدائمية', indent: 1, icon: <ShieldCheck className="w-4 h-4" /> },
+      { key: 'committees_alert', label: 'تنبيه وإشعار اللجان الدوري (المسرحي)', shortLabel: 'تنبيه اللجان الدوري', indent: 2, icon: <Bell className="w-4 h-4 text-amber-400" /> },
       { key: 'electronic_systems', label: 'وحدة المتابعة التقنية للأنظمة', shortLabel: 'المتابعة التقنية للأنظمة', indent: 1, icon: <Cpu className="w-4 h-4" /> },
       { key: 'correspondence', label: 'وحدة متابعة اجابات المراسلات', shortLabel: 'اجابات المراسلات', indent: 1, icon: <MessageSquare className="w-4 h-4" /> },
       { key: 'logistics_stationery', label: 'احتياجات الشعبة', shortLabel: 'احتياجات الشعبة', indent: 1, icon: <PenTool className="w-4 h-4" /> },
