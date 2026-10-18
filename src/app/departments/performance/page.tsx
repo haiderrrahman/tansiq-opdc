@@ -177,9 +177,20 @@ function PerformanceContent() {
     const p = profile?.permissions?.[key];
     return p === 'edit';
   };
+  const isQualityStaff = Boolean(
+    profile?.department?.includes('جودة') ||
+    profile?.department?.includes('تقييم الأداء') ||
+    profile?.department?.includes('تقييم الاداء') ||
+    profile?.department?.includes('تقييم') ||
+    user?.department?.includes('جودة') ||
+    user?.department?.includes('تقييم الأداء') ||
+    user?.department?.includes('تقييم الاداء') ||
+    user?.department?.includes('تقييم')
+  );
   const canEditOrgChart = isLeadership || 
     isSupervisory ||
     isUnitManager ||
+    isQualityStaff ||
     profile?.isProgrammer === true ||
     canEditTab('performance_org_chart') || 
     canEditTab('performance_spss') || 

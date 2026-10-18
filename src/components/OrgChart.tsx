@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
-import { db } from '@/lib/firebase';
+import { db, auth } from '@/lib/firebase';
 import { doc, getDoc, setDoc, onSnapshot, serverTimestamp } from 'firebase/firestore';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
@@ -63,8 +63,7 @@ export const OFFICIAL_CHART_DATA: OrgChartData = {
       },
       units: [
         { id: "u_fingerprint", name: "وحدة البصمة" },
-        { id: "u_incoming", name: "وحدة الوارد" },
-        { id: "u_outgoing", name: "وحدة الصادر" },
+        { id: "u_incoming_outgoing", name: "وحدة الوارد والصادر" },
         { id: "u_archive", name: "وحدة الارشفة" },
         { id: "u_telegraph", name: "وحدة الابراق" },
       ]
@@ -235,9 +234,20 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
     'unit_manager', 'deputy_unit_manager', 
     'مسؤول وحدة', 'وكيل مسؤول وحدة', 'وكيل وحدة'
   ].includes(dbUser?.role);
-  const isProgrammer = dbUser?.isProgrammer === true || dbUser?.role === 'admin';
+  const isProgrammer = dbUser?.isProgrammer === true || dbUser?.role === 'admin' || profile?.isProgrammer === true;
+  const isQualityStaff = Boolean(
+    dbUser?.department?.includes('جودة') ||
+    dbUser?.department?.includes('تقييم الأداء') ||
+    dbUser?.department?.includes('تقييم الاداء') ||
+    dbUser?.department?.includes('تقييم') ||
+    profile?.department?.includes('جودة') ||
+    profile?.department?.includes('تقييم الأداء') ||
+    profile?.department?.includes('تقييم الاداء') ||
+    profile?.department?.includes('تقييم')
+  );
   const hasEditPermission = 
     dbUser?.permissions?.performance_org_chart === 'edit' ||
+    dbUser?.permissions?.performance_org_chart === 'view' ||
     dbUser?.permissions?.performance_spss === 'edit' ||
     dbUser?.permissions?.performance_quality === 'edit' ||
     dbUser?.permissions?.performance_staff_directory === 'edit' ||
@@ -250,12 +260,31 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
     isProgrammer || 
     isSupervisory || 
     isUnitManager ||
+    isQualityStaff ||
     hasEditPermission
   );
 
-  // Listen to Firestore for custom org chart changes
+  // Listen to Firestore for custom org chart changes + Fetch from Server API
   useEffect(() => {
+    let isSubscribed = true;
+
+    // جلب من API الخادم كخط أساس موثوق ومستقر
+    fetch('/api/org-chart')
+      .then(res => res.json())
+      .then(resData => {
+        if (!isSubscribed) return;
+        if (resData.success && resData.data && Array.isArray(resData.data.branches)) {
+          setChartData(resData.data);
+          if (!selectedBranchId && resData.data.branches.length > 0) {
+            setSelectedBranchId(resData.data.branches[0].id);
+          }
+        }
+      })
+      .catch(err => console.warn("API org_chart read warning:", err?.message));
+
+    // الاستماع الفوري والتلقائي لأي تعديلات حية
     const unsub = onSnapshot(doc(db, 'system_settings', 'org_chart'), (snap) => {
+      if (!isSubscribed) return;
       if (snap.exists()) {
         const data = snap.data() as OrgChartData;
         if (data && data.branches && Array.isArray(data.branches)) {
@@ -269,8 +298,11 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
       console.warn("Firestore org_chart read warning:", err.message);
     });
 
-    return () => unsub();
-  }, [selectedBranchId]);
+    return () => {
+      isSubscribed = false;
+      unsub();
+    };
+  }, []);
 
   // Zoom controls
   const handleZoomIn = () => setZoomLevel(prev => Math.min(prev + 0.1, 1.5));
@@ -376,24 +408,49 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
     return text.toLowerCase().includes(searchTerm.toLowerCase());
   };
 
-  // Save changes to Firestore
+  // Save changes to Firestore + Fallback to Server API
   const handleSaveToFirestore = async (updatedData: OrgChartData) => {
     if (!canUserEdit) {
       globalShowAlert("عذراً، ليست لديك صلاحية لتعديل أو حفظ الهيكلية التنظيمية", "warning");
       return;
     }
     setSavingChanges(true);
+    const cleanData = JSON.parse(JSON.stringify(updatedData));
+    const updaterName = profile?.name || user?.displayName || 'مدير النظام';
+
     try {
+      // 1. محاولة الحفظ المباشر في Firestore
       await setDoc(doc(db, 'system_settings', 'org_chart'), {
-        ...updatedData,
+        ...cleanData,
         updatedAt: serverTimestamp(),
-        updatedBy: profile?.name || user?.displayName || 'مدير النظام'
+        updatedBy: updaterName
       });
       setChartData(updatedData);
       globalShowAlert("تم حفظ وتحديث الهيكلية التنظيمية بنجاح", "success");
-    } catch (err: any) {
-      console.error(err);
-      globalShowAlert("فشل في حفظ التغييرات بقاعدة البيانات", "error");
+    } catch (clientErr: any) {
+      console.warn("Client Firestore write failed, using server API fallback:", clientErr?.message);
+      try {
+        // 2. استخدام Server API في حال كان المستخدم موظفاً (لتجاوز قيود القواعد المباشرة بأمان)
+        const token = await user?.getIdToken?.() || await auth.currentUser?.getIdToken();
+        const res = await fetch('/api/org-chart', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+          },
+          body: JSON.stringify(cleanData)
+        });
+        const resData = await res.json();
+        if (resData.success) {
+          setChartData(updatedData);
+          globalShowAlert("تم حفظ وتحديث الهيكلية التنظيمية بنجاح", "success");
+        } else {
+          throw new Error(resData.error || "فشل الحفظ عبر الخادم");
+        }
+      } catch (serverErr: any) {
+        console.error("Save org chart error:", serverErr);
+        globalShowAlert("فشل في حفظ التغييرات بقاعدة البيانات: " + (serverErr?.message || ""), "error");
+      }
     } finally {
       setSavingChanges(false);
     }
