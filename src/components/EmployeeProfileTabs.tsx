@@ -393,18 +393,31 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
     useEffect(() => {
         if (activeTab === 'home' || activeTab === 'password_change' || activeTab === 'profile_photo' || activeTab === 'activity_log') return;
         
-        // الدورات والتعليمات المركزية تُرسل من وحدة تقييم الأداء والإدارة للجميع
-        if (activeTab === 'courses' || activeTab === 'instructions_circulars') {
+        // الدورات والتعليمات المركزية واستمارات ملء المعلومات تُرسل من الإدارة ووحدة تقييم الأداء لكادر القسم
+        if (activeTab === 'courses' || activeTab === 'instructions_circulars' || activeTab === 'forms') {
             const qCentralAll = query(
                 collection(db, 'central_employee_records'),
                 where('type', '==', activeTab)
             );
             const unsub = onSnapshot(qCentralAll, (snap) => {
+                const myName = (profile?.name || user?.displayName || user?.name || '').trim();
+                const myUsername = (profile?.username || user?.username || '').trim();
                 const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
                 const filtered = list.filter((item: any) => {
                     if (activeTab === 'courses') return true; // الدورات مرسلة لكافة موظفي القسم
                     if (!item.targetEmployees || item.targetEmployees.length === 0) return true;
-                    return item.targetEmployees.includes(employeeId);
+                    
+                    const targets: string[] = item.targetEmployees || [];
+                    const targetNames: string[] = item.targetEmployeeNames || [];
+                    
+                    const matchesId = targets.includes(employeeId) || (user?.uid && targets.includes(user.uid));
+                    const matchesUsername = myUsername && targets.includes(myUsername);
+                    const matchesName = myName && (
+                        targets.includes(myName) ||
+                        targetNames.some(tn => tn === myName || myName.includes(tn) || tn.includes(myName)) ||
+                        targets.some(t => t === myName || myName.includes(t) || t.includes(myName))
+                    );
+                    return matchesId || matchesUsername || matchesName;
                 });
                 filtered.sort((a: any, b: any) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0));
                 setRecords(filtered);

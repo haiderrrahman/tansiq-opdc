@@ -9,11 +9,12 @@ import {
     BookOpen, ClipboardList, Users, Send, GraduationCap, TrendingUp, Plane, Calendar, Clock, 
     Plus, Trash2, ArrowRight, CheckSquare, ChevronRight, CheckCircle, Briefcase, X, Lightbulb, 
     Paperclip, FileText, Eye, Download, Award, CheckCircle2, Filter, Building2, ChevronDown, Check,
-    AlertCircle
+    AlertCircle, Printer, Search
 } from 'lucide-react';
 import BasicModal from './BasicModal';
 import { normalizeDepartmentName, OFFICIAL_DEPARTMENTS } from '@/lib/departments';
 import { compressDocumentScan } from '@/lib/imageCompression';
+import { STAFF_DATA } from '@/lib/staffData';
 
 const tabsConfig: any = {
     'instructions_circulars': { title: 'التعليمات والتعاميم المركزية', icon: <BookOpen className="w-6 h-6 text-blue-400"/>, bg: 'blue' },
@@ -103,6 +104,42 @@ export default function CentralEmployeeRecordManager({
         }
     };
 
+    const [employeeFilterText, setEmployeeFilterText] = useState('');
+
+    const handleCentralScanner = async () => {
+        globalShowAlert('جاري فحص اتصال السكنر بالحاسوب...', 'info');
+        try {
+            const pingCheck = await fetch('http://127.0.0.1:8000/ping', { signal: AbortSignal.timeout(2000) });
+            if (!pingCheck.ok) throw new Error('Bridge offline');
+        } catch {
+            globalShowAlert('تعذر الاتصال بخدمة السكنر على الحاسوب (127.0.0.1:8000). يرجى التأكد من تشغيل ملف (تشغيل_السكنر_فوري.bat) في جهازك.', 'warning');
+            return;
+        }
+
+        try {
+            globalShowAlert('تم الاتصال بالسكنر! يرجى وضع الكتاب وتأكيد السحب من نافذة السكنر...', 'info');
+            setCentralUploading(true);
+            const response = await fetch('http://127.0.0.1:8000/scan', { signal: AbortSignal.timeout(120000) });
+            if (!response.ok) {
+                const errJson = await response.json().catch(() => null);
+                throw new Error(errJson?.error || 'فشل سحب المستند من الماسح الضوئي');
+            }
+            const data = await response.json();
+            if (data && data.image) {
+                const compressed = await compressDocumentScan(data.image);
+                setCentralAttachment(compressed);
+                setCentralAttachmentType('image');
+                setCentralAttachmentName(`سحب_سكنر_${Date.now()}.jpg`);
+                globalShowAlert('تم سحب الكتاب الرسمي من السكنر وضغطه بنجاح!', 'success');
+            }
+        } catch (err: any) {
+            console.error(err);
+            globalShowAlert(err?.message || 'فشل سحب المستند من السكنر', 'error');
+        } finally {
+            setCentralUploading(false);
+        }
+    };
+
     useEffect(() => {
         if (!viewingFormRecord) {
             setFormResponses([]);
@@ -171,9 +208,28 @@ export default function CentralEmployeeRecordManager({
     const isAdminBranchUser = userDept.includes('الإدارة') || isLeadership;
 
     useEffect(() => {
-        // Fetch Employees
+        // Fetch Employees & Merge with official Staff Roster
         const unsubEmps = onSnapshot(query(collection(db, 'users_login')), (snap) => {
-            setEmployees(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+            const dbUsers: any[] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            const merged: any[] = [...dbUsers];
+            const existingNames = new Set(dbUsers.map(u => (u.name || '').trim()));
+            const existingIds = new Set(dbUsers.map(u => u.id));
+            
+            STAFF_DATA.forEach(staff => {
+                if (!existingIds.has(staff.id) && !existingNames.has(staff.name.trim())) {
+                    merged.push({
+                        id: staff.id,
+                        name: staff.name,
+                        jobTitle: staff.jobTitle,
+                        department: staff.department,
+                        unit: staff.unit,
+                        education: staff.education,
+                        role: staff.role
+                    });
+                }
+            });
+            merged.sort((a, b) => (a.department || '').localeCompare(b.department || '') || (a.name || '').localeCompare(b.name || ''));
+            setEmployees(merged);
         });
 
         const isEmployeeSubmittableTab = ['suggestions', 'leaves', 'work_duties', 'sick_leaves'].includes(activeTab);
@@ -262,6 +318,11 @@ export default function CentralEmployeeRecordManager({
             return;
         }
 
+        const selectedNames = employees
+            .filter(emp => selectedEmployees.includes(emp.id))
+            .map(emp => (emp.name || emp.displayName || '').trim())
+            .filter(Boolean);
+
         try {
             await addDoc(collection(db, 'central_employee_records'), {
                 type: activeTab,
@@ -271,6 +332,7 @@ export default function CentralEmployeeRecordManager({
                 attachmentName: centralAttachmentName || '',
                 attachmentType: centralAttachmentType,
                 targetEmployees: selectedEmployees,
+                targetEmployeeNames: selectedNames,
                 addedBy: profile?.name || user?.email || 'الإدارة',
                 timestamp: serverTimestamp()
             });
@@ -1281,23 +1343,39 @@ export default function CentralEmployeeRecordManager({
                         />
 
                         {!centralAttachment ? (
-                            <button
-                                type="button"
-                                onClick={() => centralFileInputRef.current?.click()}
-                                disabled={centralUploading}
-                                className="w-full border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-indigo-500 rounded-2xl p-4 bg-slate-50 dark:bg-slate-800/50 flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer"
-                            >
-                                <div className="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-                                    {centralUploading ? (
-                                        <div className="w-5 h-5 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
-                                    ) : (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <button
+                                    type="button"
+                                    onClick={handleCentralScanner}
+                                    disabled={centralUploading}
+                                    className="border-2 border-dashed border-sky-300 dark:border-sky-800/80 hover:border-sky-500 rounded-2xl p-4 bg-sky-50/60 dark:bg-sky-950/20 flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer group"
+                                >
+                                    <div className="w-10 h-10 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center group-hover:scale-110 transition-transform">
+                                        {centralUploading ? (
+                                            <div className="w-5 h-5 border-2 border-sky-500 border-t-transparent rounded-full animate-spin" />
+                                        ) : (
+                                            <Printer className="w-5 h-5" />
+                                        )}
+                                    </div>
+                                    <span className="text-xs font-bold text-sky-800 dark:text-sky-300 text-center">
+                                        سحب مباشر من السكنر (الحاسوب)
+                                    </span>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => centralFileInputRef.current?.click()}
+                                    disabled={centralUploading}
+                                    className="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-indigo-500 rounded-2xl p-4 bg-slate-50 dark:bg-slate-800/50 flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer group"
+                                >
+                                    <div className="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center group-hover:scale-110 transition-transform">
                                         <Paperclip className="w-5 h-5" />
-                                    )}
-                                </div>
-                                <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                                    {centralUploading ? 'جاري تجهيز وضغط المرفق...' : 'اضغط لإرفاق الكتاب الرسمي أو المستند المرفق (PDF أو صورة)'}
-                                </span>
-                            </button>
+                                    </div>
+                                    <span className="text-xs font-bold text-slate-700 dark:text-slate-300 text-center">
+                                        إرفاق ملف يدوياً (PDF أو صورة)
+                                    </span>
+                                </button>
+                            </div>
                         ) : (
                             <div className="p-3 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 flex items-center justify-between">
                                 <div className="flex items-center gap-2.5 min-w-0">
@@ -1318,25 +1396,54 @@ export default function CentralEmployeeRecordManager({
                     </div>
                     
                     <div className="border border-slate-200 dark:border-slate-700 rounded-xl p-3 bg-slate-50 dark:bg-slate-800/50">
-                        <div className="flex justify-between items-center mb-3 pb-2 border-b border-slate-200 dark:border-slate-700">
-                            <span className="text-xs font-bold text-slate-500">تحديد الموظفين المستهدفين ({selectedEmployees.length})</span>
+                        <div className="flex justify-between items-center mb-2 pb-2 border-b border-slate-200 dark:border-slate-700">
+                            <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                                تحديد الموظفين المستهدفين ({selectedEmployees.length} من أصل {employees.length})
+                            </span>
                             <button type="button" onClick={toggleSelectAll} className="text-xs font-black text-indigo-500 hover:text-indigo-600">
-                                {selectAll ? 'إلغاء التحديد' : 'تحديد الكل'}
+                                {selectAll ? 'إلغاء التحديد' : 'تحديد جميع موظفي القسم'}
                             </button>
                         </div>
-                        <div className="max-h-48 overflow-y-auto custom-scrollbar grid grid-cols-2 gap-2">
-                            {employees.map(emp => (
-                                <label key={emp.id} className="flex items-center gap-2 cursor-pointer p-2 hover:bg-slate-100 dark:hover:bg-slate-700/50 rounded-lg">
+
+                        {/* شريط بحث سريع بالاسم أو الشعبة */}
+                        <div className="relative mb-2.5">
+                            <Search className="w-3.5 h-3.5 absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                            <input
+                                type="text"
+                                value={employeeFilterText}
+                                onChange={(e) => setEmployeeFilterText(e.target.value)}
+                                placeholder="بحث باسم الموظف أو الشعبة..."
+                                className="w-full h-8 pr-8 pl-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
+                            />
+                        </div>
+
+                        <div className="max-h-56 overflow-y-auto custom-scrollbar grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {employees
+                                .filter(emp => {
+                                    if (!employeeFilterText.trim()) return true;
+                                    const q = employeeFilterText.trim().toLowerCase();
+                                    return (emp.name || '').toLowerCase().includes(q) ||
+                                           (emp.department || '').toLowerCase().includes(q) ||
+                                           (emp.jobTitle || '').toLowerCase().includes(q);
+                                })
+                                .map(emp => (
+                                <label key={emp.id} className="flex items-center gap-2 cursor-pointer p-2 hover:bg-slate-100 dark:hover:bg-slate-700/50 rounded-lg border border-slate-200/50 dark:border-slate-700/50">
                                     <input 
                                         type="checkbox" 
-                                        className="w-4 h-4 rounded text-indigo-600"
+                                        className="w-4 h-4 rounded text-indigo-600 shrink-0"
                                         checked={selectedEmployees.includes(emp.id)}
                                         onChange={(e) => {
                                             if (e.target.checked) setSelectedEmployees([...selectedEmployees, emp.id]);
                                             else setSelectedEmployees(selectedEmployees.filter(id => id !== emp.id));
                                         }}
                                     />
-                                    <span className="text-sm font-bold truncate text-slate-700 dark:text-slate-300">{emp.name || emp.email}</span>
+                                    <div className="min-w-0 flex-1">
+                                        <div className="text-xs font-bold truncate text-slate-800 dark:text-slate-200">{emp.name || emp.email}</div>
+                                        <div className="text-[10px] text-slate-500 truncate flex items-center gap-1">
+                                            {emp.department && <span className="text-indigo-600 dark:text-indigo-400 font-semibold">{emp.department}</span>}
+                                            {emp.jobTitle && <span>• {emp.jobTitle}</span>}
+                                        </div>
+                                    </div>
                                 </label>
                             ))}
                         </div>
