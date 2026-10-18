@@ -13,7 +13,7 @@ import {
 import { 
   OFFICIAL_DEPARTMENTS, isSameDepartment, getStaffForDepartment,
   isCoordinationDepartment, isCoordinationStaff, COORDINATION_ROLES,
-  EXTERNAL_HEADQUARTERS_COMMISSIONS
+  EXTERNAL_HEADQUARTERS_COMMISSIONS, getEntityNoun
 } from '@/lib/departments';
 import { STAFF_DATA } from '@/lib/staffData';
 import * as XLSX from 'xlsx';
@@ -73,6 +73,7 @@ export default function DepartmentActivityLogsTab({
 
   // Is this view currently acting as the central Director View?
   const isCentralDirector = isDirectorView || departmentName === 'مكتب مدير القسم';
+  const entityNoun = getEntityNoun(departmentName);
 
   // 1. Fetch Realtime Users to verify internal vs external account types
   useEffect(() => {
@@ -486,13 +487,13 @@ export default function DepartmentActivityLogsTab({
                   : 'bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-500/30'
               }`}>
                 <ShieldCheck className="w-3 h-3" />
-                {isCentralDirector ? 'موظفي وكوادر القسم فقط' : 'مسؤول الشعبة'}
+                {isCentralDirector ? 'موظفي وكوادر القسم فقط' : entityNoun.headTitle}
               </span>
             </div>
             <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-1">
               {isCentralDirector 
                 ? 'متابعة لحظية وتوثيق رقمي لكافة حركات وتسجيلات وإجراءات موظفي ومسؤولي شعب ووحدات القسم الرسمية (حصر السجل بكوادر القسم فقط)' 
-                : 'متابعة وتوثيق كافة العمليات والإجراءات المنفذة من قبل منتسبي الشعبة'}
+                : `متابعة وتوثيق كافة العمليات والإجراءات المنفذة من قبل منتسبي ${entityNoun.the}`}
             </p>
           </div>
         </div>
@@ -807,7 +808,7 @@ export default function DepartmentActivityLogsTab({
                 <th className="p-4 font-black w-14 text-center">#</th>
                 <th className="p-4 font-black">الوقت والتاريخ</th>
                 <th className="p-4 font-black">الموظف / المسؤول</th>
-                {isCentralDirector && <th className="p-4 font-black">الشعبة</th>}
+                {isCentralDirector && <th className="p-4 font-black">الشعبة / الوحدة</th>}
                 <th className="p-4 font-black">نوع الحركة</th>
                 <th className="p-4 font-black">تفاصيل العملية</th>
                 <th className="p-4 font-black text-center w-20">تفاصيل</th>

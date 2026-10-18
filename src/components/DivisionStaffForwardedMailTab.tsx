@@ -4,7 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { db } from '@/lib/firebase';
 import { collection, query, orderBy, onSnapshot, doc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { useAuth } from '@/modules/auth/AuthContext';
-import { isSameDepartment, getStaffForDepartment, isSupervisoryRole, isProgrammerRole } from '@/lib/departments';
+import { isSameDepartment, getStaffForDepartment, isSupervisoryRole, isProgrammerRole, getEntityNoun } from '@/lib/departments';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { soundEffects } from '@/lib/soundEffects';
 import { logActivity } from '@/lib/activityLog';
@@ -20,6 +20,7 @@ interface DivisionStaffForwardedMailTabProps {
 }
 
 export default function DivisionStaffForwardedMailTab({ departmentName }: DivisionStaffForwardedMailTabProps) {
+    const entityNoun = getEntityNoun(departmentName);
     const { user, profile } = useAuth() as any;
     const [mailList, setMailList] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
@@ -153,8 +154,8 @@ export default function DivisionStaffForwardedMailTab({ departmentName }: Divisi
 
         setUpdatingNote(true);
         try {
-            const supervisorName = profile?.name || user?.displayName || 'مسؤول الشعبة';
-            const supervisorMargin = `${divisionHeadNote} (توجيه مسؤول الشعبة: ${supervisorName})`;
+            const supervisorName = profile?.name || user?.displayName || entityNoun.headTitle;
+            const supervisorMargin = `${divisionHeadNote} (توجيه ${entityNoun.headTitle}: ${supervisorName})`;
 
             await updateDoc(doc(db, 'admin_mail', selectedMail.id), {
                 branchHeadMargin: supervisorMargin,
@@ -162,14 +163,14 @@ export default function DivisionStaffForwardedMailTab({ departmentName }: Divisi
             });
 
             soundEffects.playSuccessChime();
-            globalShowAlert('تم تثبيت توجيه ومتابعة مسؤول الشعبة بنجاح', 'success');
+            globalShowAlert(`تم تثبيت توجيه ومتابعة ${entityNoun.headTitle} بنجاح`, 'success');
             setSelectedMail({ ...selectedMail, branchHeadMargin: supervisorMargin });
             setDivisionHeadNote('');
             try {
                 await logActivity(
                     profile || user,
                     'تحويل / إحالة كتاب',
-                    `تم تثبيت توجيه ومتابعة مسؤول الشعبة على الكتاب رقم (${selectedMail.number || '-'}) بعنوان: "${selectedMail.subject || '-'}"`,
+                    `تم تثبيت توجيه ومتابعة ${entityNoun.headTitle} على الكتاب رقم (${selectedMail.number || '-'}) بعنوان: "${selectedMail.subject || '-'}"`,
                     { mailId: selectedMail.id, mailNumber: selectedMail.number, department: departmentName }
                 );
             } catch {}
@@ -231,7 +232,7 @@ export default function DivisionStaffForwardedMailTab({ departmentName }: Divisi
                 </div>
                 <h3 className="text-2xl font-black text-white mb-3">خاص بالقيادة والإشراف الإداري</h3>
                 <p className="text-slate-300 font-medium leading-relaxed mb-6">
-                    عذراً، سجل بريد موظفي الشعبة المحال مخصص لمسؤول الشعبة والوكيل ومدير القسم والوكلاء حصراً لمتابعة الإنجاز الرقابي. يمكنك استعراض بريدك الخاص المحال إليك مباشرة عبر ملفك الشخصي.
+                    عذراً، سجل بريد {entityNoun.staffTitle} المحال مخصص لـ{entityNoun.headTitle} والوكيل ومدير القسم والوكلاء حصراً لمتابعة الإنجاز الرقابي. يمكنك استعراض بريدك الخاص المحال إليك مباشرة عبر ملفك الشخصي.
                 </p>
                 <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold text-slate-400">
                     <span>دورك الحالي:</span>
@@ -251,9 +252,9 @@ export default function DivisionStaffForwardedMailTab({ departmentName }: Divisi
                     </div>
                     <div>
                         <h2 className="text-2xl font-black text-slate-800 dark:text-white flex items-center gap-2">
-                            بريد موظفي الشعبة المحال
+                            بريد {entityNoun.staffTitle} المحال
                             <span className="text-xs font-bold px-3 py-1 rounded-full bg-purple-500 text-white font-mono">
-                                قاعدة إشراف مسؤول الشعبة
+                                قاعدة إشراف {entityNoun.headTitle}
                             </span>
                         </h2>
                         <p className="text-sm font-bold text-slate-500 dark:text-slate-400 mt-1">
@@ -320,7 +321,7 @@ export default function DivisionStaffForwardedMailTab({ departmentName }: Divisi
                         onChange={(e) => setSelectedStaffFilter(e.target.value)}
                         className="w-full h-10 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-black text-slate-800 dark:text-white focus:outline-none focus:border-purple-500"
                     >
-                        <option value="all">كل موظفي الشعبة ({divisionStaff.length})</option>
+                        <option value="all">كل {entityNoun.staffTitle} ({divisionStaff.length})</option>
                         {divisionStaff.map(s => (
                             <option key={s.id} value={s.name}>👤 {s.name} {s.unit ? `(${s.unit})` : ''}</option>
                         ))}
@@ -371,7 +372,7 @@ export default function DivisionStaffForwardedMailTab({ departmentName }: Divisi
                 ) : filteredMail.length === 0 ? (
                     <div className="py-16 text-center text-slate-400 font-bold space-y-2">
                         <Mail className="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto" />
-                        <p>لا يوجد بريد محال لكوادر الشعبة وفق خيارات التصفية الحالية.</p>
+                        <p>لا يوجد بريد محال لـ{entityNoun.teamTitle} وفق خيارات التصفية الحالية.</p>
                     </div>
                 ) : (
                     <div className="overflow-x-auto custom-scrollbar">
@@ -383,7 +384,7 @@ export default function DivisionStaffForwardedMailTab({ departmentName }: Divisi
                                     <th className="p-4 font-black">الجهة والموضوع</th>
                                     <th className="p-4 font-black text-center">حالة القراءة</th>
                                     <th className="p-4 font-black text-center">موقف الإنجاز</th>
-                                    <th className="p-4 font-black">هامش المدير والشعبة</th>
+                                    <th className="p-4 font-black">هامش المدير و{entityNoun.headTitle}</th>
                                     <th className="p-4 font-black text-center no-print">إجراءات</th>
                                 </tr>
                             </thead>
@@ -402,7 +403,7 @@ export default function DivisionStaffForwardedMailTab({ departmentName }: Divisi
                                                     </div>
                                                     <div>
                                                         <p className="font-black text-slate-900 dark:text-white">
-                                                            {m.targetEmployeeName || 'موظف في الشعبة'}
+                                                            {m.targetEmployeeName || `موظف في ${entityNoun.the}`}
                                                         </p>
                                                         <p className="text-[11px] text-slate-400">
                                                             {m.targetEmployeeDepartment || departmentName}
@@ -553,7 +554,7 @@ export default function DivisionStaffForwardedMailTab({ departmentName }: Divisi
                             <div className="grid grid-cols-2 gap-4 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/60 text-xs">
                                 <div>
                                     <span className="text-slate-400 block font-bold mb-1">الموظف المكلف:</span>
-                                    <span className="font-black text-slate-900 dark:text-white text-sm">{selectedMail.targetEmployeeName || 'موظف في الشعبة'}</span>
+                                    <span className="font-black text-slate-900 dark:text-white text-sm">{selectedMail.targetEmployeeName || `موظف في ${entityNoun.the}`}</span>
                                 </div>
                                 <div>
                                     <span className="text-slate-400 block font-bold mb-1">الجهة الوارد منها:</span>
@@ -581,7 +582,7 @@ export default function DivisionStaffForwardedMailTab({ departmentName }: Divisi
                             {selectedMail.branchHeadMargin && (
                                 <div className="p-4 rounded-2xl bg-purple-500/10 border border-purple-500/30 space-y-1">
                                     <span className="font-black text-xs text-purple-600 dark:text-purple-400 flex items-center gap-1.5">
-                                        <MessageSquare className="w-4 h-4" /> هامش مسؤول الشعبة المباشر
+                                        <MessageSquare className="w-4 h-4" /> هامش {entityNoun.headTitle} المباشر
                                     </span>
                                     <p className="text-sm font-bold text-slate-800 dark:text-slate-200 leading-relaxed">
                                         {selectedMail.branchHeadMargin}
@@ -655,7 +656,7 @@ export default function DivisionStaffForwardedMailTab({ departmentName }: Divisi
                             {/* Supervisor Directive Form */}
                             <form onSubmit={handleAddDivisionHeadNote} className="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-800">
                                 <label className="block text-xs font-black text-purple-600 dark:text-purple-400">
-                                    إضافة توجيه / استعجال من مسؤول الشعبة للموظف:
+                                    إضافة توجيه / استعجال من {entityNoun.headTitle} للموظف:
                                 </label>
                                 <div className="flex gap-2">
                                     <input 

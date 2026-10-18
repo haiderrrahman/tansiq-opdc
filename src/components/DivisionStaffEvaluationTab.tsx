@@ -52,9 +52,9 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
         return h || { 
             id: 'dept_head',
             department: departmentName,
-            head: 'مسؤول الشعبة', 
-            deputy: 'وكيل مسؤول الشعبة', 
-            headTitle: `مسؤول ${entityNoun.the}` 
+            head: entityNoun.headTitle, 
+            deputy: `وكيل ${entityNoun.headTitle}`, 
+            headTitle: entityNoun.headTitle 
         };
     }, [departmentName, entityNoun]);
 
@@ -290,7 +290,7 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
         );
 
         if (isSelf) {
-            globalShowAlert('عذراً، لا يمكن لمسؤول الشعبة تقييم نفسه إطلاقاً؛ استمارة التقييم مخصصة لموظفي الشعبة فقط.', 'error');
+            globalShowAlert(`عذراً، لا يمكن لـ${entityNoun.headTitle} تقييم نفسه إطلاقاً؛ استمارة التقييم مخصصة لـ${entityNoun.staffTitle} فقط.`, 'error');
             return;
         }
 
@@ -365,7 +365,7 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
         );
 
         if (isSelf) {
-            globalShowAlert('عذراً، لا يمكن لمسؤول الشعبة تقييم نفسه إطلاقاً؛ استمارة التقييم مخصصة لموظفي الشعبة فقط.', 'error');
+            globalShowAlert(`عذراً، لا يمكن لـ${entityNoun.headTitle} تقييم نفسه إطلاقاً؛ استمارة التقييم مخصصة لـ${entityNoun.staffTitle} فقط.`, 'error');
             return;
         }
 
@@ -486,7 +486,7 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
                 </div>
                 <h3 className="text-2xl font-black text-white mb-3">خاص بالقيادة والإشراف حصراً</h3>
                 <p className="text-slate-300 font-medium leading-relaxed mb-6">
-                    عذراً، تقييم موظفي الشعبة واستمارات الحافز مخصصة لمسؤول الشعبة المباشر ({currentHeadInfo.head}) لتقييم كادر شعبته فقط، لضمان استقلالية وسرية وعدالة التقييمات الإدارية.
+                    عذراً، تقييم {entityNoun.staffTitle} واستمارات الحافز مخصصة لـ{entityNoun.headTitle} المباشر ({currentHeadInfo.head}) لتقييم {entityNoun.teamTitle} فقط، لضمان استقلالية وسرية وعدالة التقييمات الإدارية.
                 </p>
                 <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold text-slate-400">
                     <span>دورك الحالي:</span>
@@ -587,8 +587,8 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
                                 <Sparkles className="w-5 h-5" />
                             </div>
                             <div>
-                                <h3 className="text-xl font-black text-white">استمارة تقييم الحافز الشهري لكادر الشعبة</h3>
-                                <p className="text-xs text-slate-400 font-bold">تحديد درجة الاستحقاق من 100 مع توصية مسؤول الشعبة</p>
+                                <h3 className="text-xl font-black text-white">استمارة تقييم الحافز الشهري لـ{entityNoun.teamTitle}</h3>
+                                <p className="text-xs text-slate-400 font-bold">تحديد درجة الاستحقاق من 100 مع توصية {entityNoun.headTitle}</p>
                             </div>
                         </div>
                         <button onClick={() => setActiveSubTab('list')} className="text-slate-400 hover:text-white p-2">
@@ -622,7 +622,7 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
                                     }}
                                     className="w-full bg-slate-800 border border-slate-700 text-white rounded-xl px-4 py-3 font-bold focus:border-emerald-500 outline-none"
                                 >
-                                    <option value="">-- اختر موظف من كادر الشعبة ({staffList.length}) --</option>
+                                    <option value="">-- اختر موظف من {entityNoun.teamTitle} ({staffList.length}) --</option>
                                     {staffList.map((st) => (
                                         <option key={st.id} value={st.name}>
                                             {st.name} - ({st.jobTitle || st.position || 'موظف'})
@@ -632,11 +632,11 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
                                 {staffList.length === 0 ? (
                                     <p className="text-xs text-amber-400 mt-2 font-bold flex items-center gap-1.5">
                                         <AlertTriangle className="w-4 h-4 shrink-0" />
-                                        لا يوجد موظفون إضافيون، أو أن الحساب هو مسؤول الشعبة (مسؤول الشعبة يُقيّم من قبل مدير القسم حصراً ولا يقيّم نفسه).
+                                        لا يوجد موظفون إضافيون، أو أن الحساب هو {entityNoun.headTitle} ({entityNoun.headTitle} يُقيّم من قبل مدير القسم حصراً ولا يقيّم نفسه).
                                     </p>
                                 ) : (
                                     <p className="text-xs text-slate-400 mt-1 font-semibold">
-                                        موظفو الشعبة المتاحون للتقييم ({staffList.length}) باستثناء مسؤول الشعبة.
+                                        {entityNoun.staffTitle} المتاحون للتقييم ({staffList.length}) باستثناء {entityNoun.headTitle}.
                                     </p>
                                 )}
                             </div>
@@ -656,11 +656,11 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
 
                             {/* Evaluator name */}
                             <div>
-                                <label className="block text-sm font-black text-slate-300 mb-2">المقيّم المعتمد (مسؤول الشعبة المباشر)</label>
+                                <label className="block text-sm font-black text-slate-300 mb-2">المقيّم المعتمد ({entityNoun.headTitle} المباشر)</label>
                                 <div className="w-full bg-slate-800 border border-slate-700 text-white rounded-xl px-4 py-3 font-bold flex items-center justify-between">
                                     <span className="text-emerald-400 font-black">{profile?.name || currentHeadInfo.head}</span>
                                     <span className="text-xs bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded font-mono">
-                                        {currentHeadInfo.headTitle || 'مسؤول الشعبة'}
+                                        {currentHeadInfo.headTitle || entityNoun.headTitle}
                                     </span>
                                 </div>
                             </div>
@@ -716,7 +716,7 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
                                         onChange={(e) => setIncentiveForm(prev => ({ ...prev, cooperationScore: Number(e.target.value) }))}
                                         className="w-full accent-emerald-500 cursor-pointer"
                                     />
-                                    <p className="text-xs text-slate-400 font-bold">التنسيق مع باقي أفراد الشعبة وتغطية العمل عند الحاجة</p>
+                                    <p className="text-xs text-slate-400 font-bold">التنسيق مع باقي أفراد {entityNoun.the} وتغطية العمل عند الحاجة</p>
                                 </div>
 
                                 {/* Criterion 4 */}
@@ -731,7 +731,7 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
                                         onChange={(e) => setIncentiveForm(prev => ({ ...prev, disciplineScore: Number(e.target.value) }))}
                                         className="w-full accent-emerald-500 cursor-pointer"
                                     />
-                                    <p className="text-xs text-slate-400 font-bold">السرية الإدارية وتطبيق توجيهات القسم ومسؤول الشعبة بدقة</p>
+                                    <p className="text-xs text-slate-400 font-bold">السرية الإدارية وتطبيق توجيهات القسم و{entityNoun.headTitle} بدقة</p>
                                 </div>
                             </div>
 
@@ -756,7 +756,7 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
 
                         {/* Notes & Justifications */}
                         <div>
-                            <label className="block text-sm font-black text-slate-300 mb-2">ملاحظات ومبررات مسؤول الشعبة (اختياري)</label>
+                            <label className="block text-sm font-black text-slate-300 mb-2">ملاحظات ومبررات {entityNoun.headTitle} (اختياري)</label>
                             <textarea
                                 rows={2}
                                 value={incentiveForm.notes}
@@ -831,7 +831,7 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
                                     }}
                                     className="w-full bg-slate-800 border border-slate-700 text-white rounded-xl px-4 py-3 font-bold focus:border-cyan-500 outline-none"
                                 >
-                                    <option value="">-- اختر موظف من كادر الشعبة ({staffList.length}) --</option>
+                                    <option value="">-- اختر موظف من {entityNoun.teamTitle} ({staffList.length}) --</option>
                                     {staffList.map((st) => (
                                         <option key={st.id} value={st.name}>
                                             {st.name} - ({st.jobTitle || st.position || 'موظف'})
@@ -841,11 +841,11 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
                                 {staffList.length === 0 ? (
                                     <p className="text-xs text-amber-400 mt-2 font-bold flex items-center gap-1.5">
                                         <AlertTriangle className="w-4 h-4 shrink-0" />
-                                        لا يوجد موظفون إضافيون، أو أن الحساب هو مسؤول الشعبة (مسؤول الشعبة يُقيّم من قبل مدير القسم حصراً ولا يقيّم نفسه).
+                                        لا يوجد موظفون إضافيون، أو أن الحساب هو {entityNoun.headTitle} ({entityNoun.headTitle} يُقيّم من قبل مدير القسم حصراً ولا يقيّم نفسه).
                                     </p>
                                 ) : (
                                     <p className="text-xs text-slate-400 mt-1 font-semibold">
-                                        موظفو الشعبة المتاحون للتقييم ({staffList.length}) باستثناء مسؤول الشعبة.
+                                        {entityNoun.staffTitle} المتاحون للتقييم ({staffList.length}) باستثناء {entityNoun.headTitle}.
                                     </p>
                                 )}
                             </div>
@@ -865,11 +865,11 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
 
                             {/* Evaluator name */}
                             <div>
-                                <label className="block text-sm font-black text-slate-300 mb-2">المقيّم المعتمد (مسؤول الشعبة المباشر)</label>
+                                <label className="block text-sm font-black text-slate-300 mb-2">المقيّم المعتمد ({entityNoun.headTitle} المباشر)</label>
                                 <div className="w-full bg-slate-800 border border-slate-700 text-white rounded-xl px-4 py-3 font-bold flex items-center justify-between">
                                     <span className="text-cyan-400 font-black">{profile?.name || currentHeadInfo.head}</span>
                                     <span className="text-xs bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 px-2 py-0.5 rounded font-mono">
-                                        {currentHeadInfo.headTitle || 'مسؤول الشعبة'}
+                                        {currentHeadInfo.headTitle || entityNoun.headTitle}
                                     </span>
                                 </div>
                             </div>
@@ -895,7 +895,7 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
                                         onChange={(e) => setWorkForm(prev => ({ ...prev, technicalQualityScore: Number(e.target.value) }))}
                                         className="w-full accent-cyan-500 cursor-pointer"
                                     />
-                                    <p className="text-xs text-slate-400 font-bold">جودة الصياغة، خلو التقارير من الأخطاء، والتمكن من اختصاص الشعبة</p>
+                                    <p className="text-xs text-slate-400 font-bold">جودة الصياغة، خلو التقارير من الأخطاء، والتمكن من اختصاص {entityNoun.the}</p>
                                 </div>
 
                                 {/* Criterion 2 */}
@@ -925,7 +925,7 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
                                         onChange={(e) => setWorkForm(prev => ({ ...prev, initiativeScore: Number(e.target.value) }))}
                                         className="w-full accent-cyan-500 cursor-pointer"
                                     />
-                                    <p className="text-xs text-slate-400 font-bold">اقتراح حلول عملية لمعوقات العمل وتطوير آليات الإنجاز بالشعبة</p>
+                                    <p className="text-xs text-slate-400 font-bold">اقتراح حلول عملية لمعوقات العمل وتطوير آليات الإنجاز بـ{entityNoun.the}</p>
                                 </div>
 
                                 {/* Criterion 4 */}
@@ -1124,7 +1124,7 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
                                     ? `لم يتم إدراج تقييم معتمد لك حتى الآن من قبل مسؤول ${entityNoun.the} المباشر (${currentHeadInfo.head}).`
                                     : canEvaluateStaff
                                         ? `يمكنك البدء بإضافة تقييم حافز شهري أو تقييم عمل لأي موظف في ${departmentName} عبر الأزرار في الأعلى.`
-                                        : `استمارات تقييم موظفي ${departmentName} تصدر حصراً بتوقيع واعتماد مسؤول الشعبة المباشر (${currentHeadInfo.head}).`}
+                                        : `استمارات تقييم موظفي ${departmentName} تصدر حصراً بتوقيع واعتماد ${entityNoun.headTitle} المباشر (${currentHeadInfo.head}).`}
                             </p>
                         </div>
                     ) : (
@@ -1212,7 +1212,7 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
 
                                             <div className="text-xs text-slate-400 font-bold flex items-center justify-between border-t border-slate-800/80 pt-2">
                                                 <span>المقيّم: {ev.evaluatorName || currentHeadInfo.head}</span>
-                                                <span className="text-slate-500">({ev.evaluatorRole || currentHeadInfo.headTitle || 'مسؤول الشعبة'})</span>
+                                                <span className="text-slate-500">({ev.evaluatorRole || currentHeadInfo.headTitle || entityNoun.headTitle})</span>
                                             </div>
                                         </div>
 
@@ -1278,7 +1278,7 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
                             <div>اسم الموظف: <span className="font-black text-slate-900">{selectedEval.staffName}</span></div>
                             <div>{getEntityNoun(selectedEval.departmentName || departmentName).the} التابع لها: <span className="font-black text-slate-900">{selectedEval.departmentName || departmentName}</span></div>
                             <div>المقيّم: <span className="font-black text-slate-900">{selectedEval.evaluatorName || currentHeadInfo.head}</span></div>
-                            <div>الصفة: <span className="font-black text-slate-900">{selectedEval.evaluatorRole || 'مسؤول الشعبة'}</span></div>
+                            <div>الصفة: <span className="font-black text-slate-900">{selectedEval.evaluatorRole || entityNoun.headTitle}</span></div>
                         </div>
 
                         {/* Detailed Scores */}
@@ -1381,7 +1381,7 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
                                 <p className="mt-8 text-slate-600 font-bold">{selectedEval.staffName}</p>
                             </div>
                             <div>
-                                <p>مسؤول الشعبة</p>
+                                <p>{entityNoun.headTitle}</p>
                                 <p className="mt-8 text-slate-900 font-black">{selectedEval.evaluatorName || currentHeadInfo.head}</p>
                             </div>
                             <div>

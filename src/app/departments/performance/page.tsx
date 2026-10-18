@@ -377,7 +377,7 @@ function PerformanceContent() {
               <div className="space-y-8 w-full">
                   {hasAnyUnit && (
                   <div className="w-full">
-                      <h3 className={`text-xl font-black mb-4 border-b pb-2 ${theme === 'dark' ? 'text-white border-slate-700' : 'text-slate-800'}`}>وحدات الشعبة</h3>
+                      <h3 className={`text-xl font-black mb-4 border-b pb-2 ${theme === 'dark' ? 'text-white border-slate-700' : 'text-slate-800'}`}>الأنشطة والمهام المركزية للوحدة</h3>
                       <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-3 sm:gap-6 justify-center">
                           {canViewTab('performance_org_chart') && <HomeCard id="org_chart" theme={theme} title="مخطط هيكلية القسم" count={1} countLabel="مخطط معتمد" icon={<Network className="w-8 h-8 sm:w-12 sm:h-12 text-violet-400"/>} desc="هيكلية قسم التنسيق والمتابعة المركزي والشعب والوحدات" bg={theme === 'dark' ? 'bg-violet-500/20' : 'bg-violet-50'} borderC={theme === 'dark' ? 'border-violet-500/50' : 'border-violet-200'} />}
                           {canViewTab('performance_staff_directory') && <HomeCard id="staff_directory" theme={theme} title="جدول ملاك ومنتسبي القسم" count={counts.staff} countLabel="موظف ومنتسب" icon={<Table2 className="w-8 h-8 sm:w-12 sm:h-12 text-orange-400"/>} desc="أسماء وعناوين ومواقع عمل كافة كوادر ومنتسبي القسم" bg={theme === 'dark' ? 'bg-orange-500/20' : 'bg-orange-50'} borderC={theme === 'dark' ? 'border-orange-500/50' : 'border-orange-200'} />}
@@ -402,17 +402,17 @@ function PerformanceContent() {
                   )}
 
                   <div className="w-full">
-                      <h3 className={`text-xl font-black mb-4 border-b pb-2 mt-8 ${theme === 'dark' ? 'text-white border-slate-700' : 'text-slate-800'}`}>إدارة وأعمال الشعبة</h3>
+                      <h3 className={`text-xl font-black mb-4 border-b pb-2 mt-8 ${theme === 'dark' ? 'text-white border-slate-700' : 'text-slate-800'}`}>إدارة وأعمال الوحدة</h3>
                       <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 justify-center">
                           {(canViewTab('performance_archive') || canViewTab('performance_incoming_mail') || canViewTab('performance_outgoing_mail')) && <HomeCard id="archive" theme={theme} title="البريد الوارد والصادر" count={counts.archive} countLabel="كتاب مؤرشف" desc="إدارة البريد المحول والأرشفة المحلية" icon={<Archive className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>} bg={theme === 'dark' ? 'bg-emerald-500/20' : 'bg-emerald-50'} borderC={theme === 'dark' ? 'border-emerald-500/50' : 'border-emerald-200'} />}
                           {isSupervisory && (
                             <>
-                              <HomeCard id="staff_mail" theme={theme} title="بريد موظفي الشعبة المحال" count={counts.staffMail} countLabel="بريد محال" desc="متابعة لحظية لقراءة وإنجاز كتب أفراد الشعبة" icon={<Mail className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} bg={theme === 'dark' ? 'bg-amber-500/20' : 'bg-amber-50'} borderC={theme === 'dark' ? 'border-amber-500/50' : 'border-amber-200'} />
-                              <HomeCard id="staff_evaluations" theme={theme} title="تقييم موظفي الشعبة" count={counts.staffEvaluations} countLabel="استمارة تقييم" desc="استمارة تقييم الحافز وتقييم الأداء والعمل الدوري" icon={<Award className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>} bg={theme === 'dark' ? 'bg-yellow-500/20' : 'bg-yellow-50'} borderC={theme === 'dark' ? 'border-yellow-500/50' : 'border-yellow-200'} />
-                              <HomeCard id="staff_activity_log" theme={theme} title="سجل حركات موظفي الشعبة" count={counts.staffActivity} countLabel="حركة مسجلة" desc="متابعة العمليات والحركات اليومية لكادر الشعبة" icon={<Activity className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} bg={theme === 'dark' ? 'bg-cyan-500/20' : 'bg-cyan-50'} borderC={theme === 'dark' ? 'border-cyan-500/50' : 'border-cyan-200'} />
+                              <HomeCard id="staff_mail" theme={theme} title="بريد موظفي الوحدة المحال" count={counts.staffMail} countLabel="بريد محال" desc="متابعة لحظية لقراءة وإنجاز كتب أفراد الوحدة" icon={<Mail className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} bg={theme === 'dark' ? 'bg-amber-500/20' : 'bg-amber-50'} borderC={theme === 'dark' ? 'border-amber-500/50' : 'border-amber-200'} />
+                              <HomeCard id="staff_evaluations" theme={theme} title="تقييم موظفي الوحدة" count={counts.staffEvaluations} countLabel="استمارة تقييم" desc="استمارة تقييم الحافز وتقييم الأداء والعمل الدوري لكادر الوحدة" icon={<Award className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>} bg={theme === 'dark' ? 'bg-yellow-500/20' : 'bg-yellow-50'} borderC={theme === 'dark' ? 'border-yellow-500/50' : 'border-yellow-200'} />
+                              <HomeCard id="staff_activity_log" theme={theme} title="سجل حركات موظفي الوحدة" count={counts.staffActivity} countLabel="حركة مسجلة" desc="متابعة العمليات والحركات اليومية لكادر الوحدة" icon={<Activity className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} bg={theme === 'dark' ? 'bg-cyan-500/20' : 'bg-cyan-50'} borderC={theme === 'dark' ? 'border-cyan-500/50' : 'border-cyan-200'} />
                             </>
                           )}
-                          {canViewTab('performance_stationery') && <HomeCard id="stationery" theme={theme} title="احتياجات الشعبة" count={counts.stationery} countLabel="طلب تجهيز" desc="قرطاسية وأثاث وحاسبات وتجهيزات" icon={<PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>} bg={theme === 'dark' ? 'bg-purple-500/20' : 'bg-purple-50'} borderC={theme === 'dark' ? 'border-purple-500/50' : 'border-purple-200'} />}
+                          {canViewTab('performance_stationery') && <HomeCard id="stationery" theme={theme} title="احتياجات الوحدة" count={counts.stationery} countLabel="طلب تجهيز" desc="قرطاسية وأثاث وحاسبات وتجهيزات الوحدة" icon={<PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>} bg={theme === 'dark' ? 'bg-purple-500/20' : 'bg-purple-50'} borderC={theme === 'dark' ? 'border-purple-500/50' : 'border-purple-200'} />}
                       </div>
                   </div>
               </div>

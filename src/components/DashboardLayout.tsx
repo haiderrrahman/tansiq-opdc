@@ -4,7 +4,7 @@
 import React, { useState, Suspense, useRef, useEffect } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { Briefcase, Users, ShieldCheck, ShieldAlert, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, MessageSquareCode, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, ArrowLeft, Sparkles, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Package, Banknote, PieChart, BarChart2, Calendar, Play, Check, CheckCheck, UserPlus, DownloadCloud, CheckCircle, Plane, Table2, GraduationCap, Lightbulb, Award, Network, FolderLock, HelpCircle, Map, Target, Bus } from 'lucide-react';
+import { Briefcase, Users, ShieldCheck, ShieldAlert, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, MessageSquareCode, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, ArrowLeft, Sparkles, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Package, Banknote, PieChart, BarChart2, Calendar, Play, Check, CheckCheck, UserPlus, DownloadCloud, CheckCircle, Plane, Table2, GraduationCap, Lightbulb, Award, Network, FolderLock, HelpCircle, Map, Target, Bus, Info } from 'lucide-react';
 import { auth, db } from '@/lib/firebase';
 import { signOut, updatePassword, updateProfile } from 'firebase/auth';
 import { doc, onSnapshot, updateDoc, collection, query, orderBy, where, limit } from 'firebase/firestore';
@@ -1079,8 +1079,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-blue-700 border-slate-200 dark:text-blue-400 dark:border-slate-800`}>
                         <LayoutDashboard className="w-5 h-5" />
                         <div>
-                           <h3 className="font-black text-sm whitespace-nowrap">مدير القسم</h3>
-                           <p className="text-[10px] font-bold text-slate-400">السيد علي صباح حسن</p>
+                           <h3 className="font-black text-sm whitespace-nowrap">وحدة المكتب</h3>
+                           <p className="text-[10px] font-bold text-slate-400">السيد علي صباح حسن (مدير القسم)</p>
                         </div>
                     </div>
                     <NavItem theme={theme} href="/departments/department-followup?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home' && !isFuelReports} />
@@ -1108,6 +1108,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
                     {/* اقتراحات الموظفين */}
                     <NavItem theme={theme} href="/departments/department-followup?tab=suggestions" icon={<Lightbulb className="w-5 h-5 text-yellow-400"/>} label="اقتراحات الموظفين" active={currentTab === 'suggestions'} />
+                    
+                    {/* عن النظام */}
+                    <NavItem theme={theme} href="/departments/department-followup?tab=about" icon={<Info className="w-5 h-5 text-blue-400"/>} label="عن النظام" active={currentTab === 'about'} />
                     
 
                     {/* الموقف الكلي للشعب */}
@@ -1169,8 +1172,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                        <span className="text-[10px] font-black text-slate-400 px-2 block mb-1">إدارة وأعمال الوحدة</span>
                        {isSupervisory && (
                           <>
-                             <NavItem theme={theme} href="/departments/performance?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد كوادر الوحدة المحال" active={currentTab === 'staff_mail'} />
-                             <NavItem theme={theme} href="/departments/performance?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم كوادر الوحدة" active={currentTab === 'staff_evaluations'} />
+                             <NavItem theme={theme} href="/departments/performance?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الوحدة المحال" active={currentTab === 'staff_mail'} />
+                             <NavItem theme={theme} href="/departments/performance?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الوحدة" active={currentTab === 'staff_evaluations'} />
+                             <NavItem theme={theme} href="/departments/performance?tab=staff_activity_log" icon={<Activity className="w-5 h-5 text-cyan-400"/>} label="سجل حركات موظفي الوحدة" active={currentTab === 'staff_activity_log'} />
                           </>
                        )}
                        {(canView('performance_archive') || canView('performance_incoming_mail') || canView('performance_outgoing_mail')) && <NavItem theme={theme} href="/departments/performance?tab=archive" icon={<Archive className="w-5 h-5 text-emerald-400"/>} label="البريد الوارد والصادر" active={currentTab === 'archive'} />}

@@ -315,6 +315,8 @@ export function getEntityNoun(departmentName?: string): {
     your: string;       // شعبتكم / وحدتكم / مكتبكم / إدارتكم
     toYour: string;     // إلى شعبتكم / إلى وحدتكم / إلى مكتبكم / إلى إدارة القسم
     headTitle: string;  // مسؤول الشعبة / مسؤول الوحدة / مدير المكتب / مدير القسم
+    staffTitle: string; // موظفي الشعبة / موظفي الوحدة / موظفي المكتب / موظفي القسم
+    teamTitle: string;  // كادر الشعبة / كادر الوحدة / كادر المكتب / كادر القسم
 } {
     const kind = getEntityKind(departmentName);
     switch (kind) {
@@ -323,28 +325,36 @@ export function getEntityNoun(departmentName?: string): {
                 the: 'الوحدة',
                 your: 'وحدتكم',
                 toYour: 'إلى وحدتكم',
-                headTitle: 'مسؤول الوحدة'
+                headTitle: 'مسؤول الوحدة',
+                staffTitle: 'موظفي الوحدة',
+                teamTitle: 'كادر الوحدة'
             };
         case 'office':
             return {
                 the: 'المكتب',
                 your: 'مكتبكم',
                 toYour: 'إلى مكتبكم',
-                headTitle: 'مدير المكتب'
+                headTitle: 'مدير المكتب',
+                staffTitle: 'موظفي المكتب',
+                teamTitle: 'كادر المكتب'
             };
         case 'department':
             return {
                 the: 'القسم',
                 your: 'إدارتكم',
                 toYour: 'إلى إدارة القسم',
-                headTitle: 'مدير القسم'
+                headTitle: 'مدير القسم',
+                staffTitle: 'موظفي القسم',
+                teamTitle: 'كادر القسم'
             };
         default:
             return {
                 the: 'الشعبة',
                 your: 'شعبتكم',
                 toYour: 'إلى شعبتكم',
-                headTitle: 'مسؤول الشعبة'
+                headTitle: 'مسؤول الشعبة',
+                staffTitle: 'موظفي الشعبة',
+                teamTitle: 'كادر الشعبة'
             };
     }
 }
