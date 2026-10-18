@@ -2473,7 +2473,7 @@ export default function BranchMailSystem({
                                 )}
 
                                 {/* عرض كتاب الرد / الإجراء المتخذ المرفق إن وجد */}
-                                {(viewMail.lastCompletionAttachment || viewMail.completionAttachment) && (
+                                {(viewMail.lastCompletionAttachment || viewMail.completionAttachment || (Array.isArray(viewMail.forwardedTo) && viewMail.forwardedTo.some((f: any) => f?.completionAttachment))) && (
                                     <div className="space-y-2 mt-4 pt-4 border-t border-slate-200 dark:border-slate-700">
                                         <div className="flex items-center justify-between">
                                             <h4 className="text-sm font-black text-emerald-600 dark:text-emerald-400 flex items-center gap-2">
@@ -2486,7 +2486,7 @@ export default function BranchMailSystem({
                                             </span>
                                         </div>
                                         <DocumentZoomViewer 
-                                            src={viewMail.lastCompletionAttachment || viewMail.completionAttachment} 
+                                            src={viewMail.lastCompletionAttachment || viewMail.completionAttachment || (Array.isArray(viewMail.forwardedTo) ? viewMail.forwardedTo.find((f: any) => f?.completionAttachment)?.completionAttachment : '')} 
                                             alt={`كتاب الرد - ${viewMail.number || ''}`}
                                             filename={`كتاب_رد_${viewMail.number || 'منجز'}`}
                                         />

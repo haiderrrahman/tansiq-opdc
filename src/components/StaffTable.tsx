@@ -434,6 +434,7 @@ export default function StaffTable({ canEdit = true, canDelete = true }: { canEd
         await addDoc(collection(db, 'department_staff_committees'), {
           employeeName: dispatchStaff.name,
           employeeId: dispatchStaff.firestoreDocId || dispatchStaff.id,
+          employeeUsername: dispatchStaff.id || dispatchStaff.username || '',
           department: dispatchStaff.department,
           jobTitle: dispatchStaff.jobTitle || '',
           committeeName: dispatchTitle.trim(),
@@ -453,12 +454,19 @@ export default function StaffTable({ canEdit = true, canDelete = true }: { canEd
         globalShowAlert(`تم تكليف المنتسب "${dispatchStaff.name}" باللجنة وإرسالها لملفه الشخصي بنجاح!`, 'success');
       } else {
         // Add to central_employee_records (courses or bonuses_title)
+        const allTargets = Array.from(new Set([
+          dispatchStaff.firestoreDocId,
+          dispatchStaff.id,
+          dispatchStaff.username,
+          dispatchStaff.name
+        ].filter(Boolean) as string[]));
+
         await addDoc(collection(db, 'central_employee_records'), {
           type: dispatchType,
           title: dispatchTitle.trim(),
           details: dispatchDetails.trim(),
           orderNumber: dispatchOrderNumber.trim(),
-          targetEmployees: [dispatchStaff.firestoreDocId || dispatchStaff.id],
+          targetEmployees: allTargets,
           targetEmployeeNames: [dispatchStaff.name],
           addedBy: 'وحدة الجودة وتقييم الأداء المؤسسي',
           attachment: dispatchAttachment || null,

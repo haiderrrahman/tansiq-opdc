@@ -19,6 +19,7 @@ import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMa
 import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
 import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
 import DepartmentStaffCommitteesTab from '@/components/DepartmentStaffCommitteesTab';
+import { STAFF_DATA } from '@/lib/staffData';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { exportReportXlsx, exportBlankExcelTemplate, parseExcelFileForFields, type XlsxField } from '@/lib/xlsxReports';
 import { isSupervisoryRole } from '@/lib/departments';
@@ -65,7 +66,7 @@ function PerformanceContent() {
   const [perfArchiveTab, setPerfArchiveTab] = useState<'incoming' | 'outgoing'>('incoming');
 
   const [counts, setCounts] = useState({
-    staff: 52,
+    staff: STAFF_DATA.length || 73,
     committees: 0,
     courses: 0,
     bonuses: 0,
@@ -85,13 +86,13 @@ function PerformanceContent() {
     const u1 = onSnapshot(query(collection(db, 'performance_spss_files'), orderBy('timestamp', 'desc')), s => setSpssRows(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => setSpssRows([]));
     const u2 = onSnapshot(query(collection(db, 'performance_quality_evaluations'), orderBy('timestamp', 'desc')), s => setQualityRows(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => setQualityRows([]));
     
-    // 1. الموظفين
-    const uStaff = onSnapshot(collection(db, 'central_staff_members'), (s) => {
-      setCounts(prev => ({ ...prev, staff: s.size || 52 }));
+    // 1. الموظفين (العدد الرسمي 73)
+    const uStaff = onSnapshot(collection(db, 'users_login'), (s) => {
+      setCounts(prev => ({ ...prev, staff: Math.max(s.size, STAFF_DATA.length) }));
     }, () => {});
 
-    // 2. لجان القسم
-    const uCommittees = onSnapshot(collection(db, 'committees_2026'), (s) => {
+    // 2. لجان موظفي القسم
+    const uCommittees = onSnapshot(collection(db, 'department_staff_committees'), (s) => {
       setCounts(prev => ({ ...prev, committees: s.size }));
     }, () => {});
 
@@ -101,8 +102,8 @@ function PerformanceContent() {
       let cBonuses = 0;
       s.docs.forEach(d => {
         const data = d.data();
-        if (data.type === 'course') cCourses++;
-        else if (data.type === 'bonus' || data.type === 'title_change') cBonuses++;
+        if (data.type === 'course' || data.type === 'courses') cCourses++;
+        else if (data.type === 'bonus' || data.type === 'title_change' || data.type === 'bonuses_title') cBonuses++;
       });
       setCounts(prev => ({ ...prev, courses: cCourses, bonuses: cBonuses }));
     }, () => {});

@@ -15,6 +15,7 @@ import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverT
 
 import Link from 'next/link';
 import BranchMailSystem from '@/components/BranchMailSystem';
+import BranchAdminArchiveHub from '@/components/BranchAdminArchiveHub';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
 import EmployeeProfileTabs from '@/components/EmployeeProfileTabs';
@@ -1288,10 +1289,10 @@ function PrivateTransportContent() {
             </div>
         )}
 
-        {!unauthorizedTab && activeTab === 'incoming_mail' && canViewTab('private_transport_incoming_mail') && (
+        {!unauthorizedTab && ['incoming_mail', 'outgoing_mail', 'archive'].includes(activeTab) && (canViewTab('private_transport_incoming_mail') || canViewTab('private_transport_outgoing_mail') || canViewTab('private_transport_archive')) && (
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-700">
-                <span className="font-bold text-sm text-slate-600 dark:text-slate-300">البريد الوارد - وحدة الإدارة</span>
+                <span className="font-bold text-sm text-slate-600 dark:text-slate-300">وحدة إدارة الأرشفة والمراسلات - النقل الأهلي</span>
                 <div className="flex items-center gap-2">
                   <Link href="/departments/private-transport?tab=unit_admin" className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-blue-600 dark:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs transition">
                     ← العودة لوحدة الإدارة
@@ -1301,45 +1302,12 @@ function PrivateTransportContent() {
                   </Link>
                 </div>
               </div>
-              <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-                <BranchMailSystem departmentName="شعبة متابعة النقل الأهلي" mode="incoming" theme={theme} />
-              </div>
-            </div>
-        )}
-        {!unauthorizedTab && activeTab === 'outgoing_mail' && canViewTab('private_transport_outgoing_mail') && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-700">
-                <span className="font-bold text-sm text-slate-600 dark:text-slate-300">البريد الصادر - وحدة الإدارة</span>
-                <div className="flex items-center gap-2">
-                  <Link href="/departments/private-transport?tab=unit_admin" className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-blue-600 dark:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs transition">
-                    ← العودة لوحدة الإدارة
-                  </Link>
-                  <Link href="/departments/private-transport?tab=home" className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs transition">
-                    الرئيسية للشعبة
-                  </Link>
-                </div>
-              </div>
-              <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-                <BranchMailSystem departmentName="شعبة متابعة النقل الأهلي" mode="outgoing" theme={theme} />
-              </div>
-            </div>
-        )}
-        {!unauthorizedTab && activeTab === 'archive' && canViewTab('private_transport_archive') && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-700">
-                <span className="font-bold text-sm text-slate-600 dark:text-slate-300">أرشيف ومراسلات الشعبة - وحدة الإدارة</span>
-                <div className="flex items-center gap-2">
-                  <Link href="/departments/private-transport?tab=unit_admin" className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-blue-600 dark:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs transition">
-                    ← العودة لوحدة الإدارة
-                  </Link>
-                  <Link href="/departments/private-transport?tab=home" className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs transition">
-                    الرئيسية للشعبة
-                  </Link>
-                </div>
-              </div>
-              <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-                <BranchMailSystem departmentName="شعبة متابعة النقل الأهلي" mode="incoming" theme={theme} />
-              </div>
+              <BranchAdminArchiveHub
+                departmentName="شعبة متابعة النقل الأهلي"
+                theme={theme}
+                title="وحدة إدارة الأرشفة والمراسلات الرسمية"
+                initialSubTab={activeTab === 'outgoing_mail' ? 'outgoing' : activeTab === 'archive' ? 'archive' : 'incoming'}
+              />
             </div>
         )}
         {!unauthorizedTab && ['suggestions'].includes(activeTab) && (

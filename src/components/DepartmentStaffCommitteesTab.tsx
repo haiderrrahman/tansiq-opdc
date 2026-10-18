@@ -10,10 +10,13 @@ import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { STAFF_DATA } from '@/lib/staffData';
 import * as XLSX from 'xlsx';
 import { exportReportXlsx, exportBlankExcelTemplate, type XlsxField } from '@/lib/xlsxReports';
+import { compressDocumentScan } from '@/lib/imageCompression';
+import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 import { 
   Users, UserCheck, Plus, Trash2, Edit, Search, FileDown, Upload, Download, 
   Award, Briefcase, Calendar, FileText, CheckCircle2, AlertCircle, Building2,
-  Layers, ChevronDown, ChevronUp, Filter, Sparkles, X, ShieldAlert
+  Layers, ChevronDown, ChevronUp, Filter, Sparkles, X, ShieldAlert,
+  Printer, Eye, Paperclip, RefreshCw
 } from 'lucide-react';
 
 export interface CommitteeRecord {
@@ -31,6 +34,9 @@ export interface CommitteeRecord {
   notes?: string;
   nominatedBy?: string;
   nominationStatus?: string;
+  attachment?: string | null;
+  attachmentName?: string;
+  attachmentType?: 'image' | 'pdf';
   createdAt?: any;
 }
 
@@ -75,6 +81,15 @@ export default function DepartmentStaffCommitteesTab({ dbUser, user }: { dbUser?
   });
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const orderFileInputRef = useRef<HTMLInputElement>(null);
+
+  // Attachment & Scanner States
+  const [attachment, setAttachment] = useState<string | null>(null);
+  const [attachmentName, setAttachmentName] = useState<string>('');
+  const [attachmentType, setAttachmentType] = useState<'image' | 'pdf'>('image');
+  const [scannerLoading, setScannerLoading] = useState(false);
+  const [uploadingAttachment, setUploadingAttachment] = useState(false);
+  const [previewAttachmentUrl, setPreviewAttachmentUrl] = useState<{ url: string; name: string } | null>(null);
 
   // Firestore Live Listener
   useEffect(() => {
@@ -158,9 +173,69 @@ export default function DepartmentStaffCommitteesTab({ dbUser, user }: { dbUser?
     return Array.from(set);
   }, [records]);
 
+  // Scanner Integration
+  const handleScanDocument = async () => {
+    try {
+      const pingCheck = await fetch('http://127.0.0.1:8000/ping', { signal: AbortSignal.timeout(2000) });
+      if (!pingCheck.ok) throw new Error('Bridge offline');
+    } catch {
+      globalShowAlert('تعذر الاتصال بخدمة السكنر على الحاسوب (127.0.0.1:8000). يرجى التأكد من تشغيل ملف (تشغيل_السكنر_فوري.bat) في جهازك.', 'warning');
+      return;
+    }
+
+    try {
+      globalShowAlert('تم الاتصال بالسكنر! يرجى وضع الأمر الإداري في السكنر والانتظار...', 'info');
+      setScannerLoading(true);
+      const response = await fetch('http://127.0.0.1:8000/scan', { signal: AbortSignal.timeout(120000) });
+      if (!response.ok) {
+        const errJson = await response.json().catch(() => null);
+        throw new Error(errJson?.error || 'فشل سحب المستند من الماسح الضوئي');
+      }
+      const data = await response.json();
+      if (data && data.image) {
+        const compressed = await compressDocumentScan(data.image);
+        setAttachment(compressed);
+        setAttachmentType('image');
+        setAttachmentName(`أمر_إداري_لجنة_${Date.now()}.jpg`);
+        globalShowAlert('تم سحب الأمر الإداري للجنة من السكنر وضغطه بنجاح!', 'success');
+      }
+    } catch (err: any) {
+      console.error(err);
+      globalShowAlert(err?.message || 'فشل سحب المستند من السكنر', 'error');
+    } finally {
+      setScannerLoading(false);
+    }
+  };
+
+  const handleOrderFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      globalShowAlert('حجم الملف كبير جداً، يرجى اختيار ملف أقل من 10 ميغابايت', 'warning');
+      return;
+    }
+    setUploadingAttachment(true);
+    try {
+      const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+      setAttachmentType(isPdf ? 'pdf' : 'image');
+      setAttachmentName(file.name);
+      const compressed = await compressDocumentScan(file);
+      setAttachment(compressed);
+      globalShowAlert('تم إرفاق وثيقة الأمر الإداري بنجاح', 'success');
+    } catch (err: any) {
+      console.error(err);
+      globalShowAlert('فشل معالجة الملف المرفق: ' + (err?.message || ''), 'error');
+    } finally {
+      setUploadingAttachment(false);
+    }
+  };
+
   // Open modal for add
   const handleOpenAdd = (defaultEmployee?: { name: string; department: string; jobTitle: string; id?: string }) => {
     setEditingRecord(null);
+    setAttachment(null);
+    setAttachmentName('');
+    setAttachmentType('image');
     setFormData({
       employeeName: defaultEmployee?.name || '',
       department: defaultEmployee?.department || 'شعبة الادارة والحاسبة',
@@ -182,6 +257,9 @@ export default function DepartmentStaffCommitteesTab({ dbUser, user }: { dbUser?
   // Open modal for edit
   const handleOpenEdit = (rec: CommitteeRecord) => {
     setEditingRecord(rec);
+    setAttachment(rec.attachment || null);
+    setAttachmentName(rec.attachmentName || '');
+    setAttachmentType(rec.attachmentType || 'image');
     setFormData({ ...rec });
     setShowModal(true);
   };
@@ -211,21 +289,30 @@ export default function DepartmentStaffCommitteesTab({ dbUser, user }: { dbUser?
     }
 
     try {
+      const dataToSave = {
+        ...formData,
+        attachment: attachment || null,
+        attachmentName: attachmentName || '',
+        attachmentType: attachmentType || 'image'
+      };
+
       if (editingRecord && editingRecord.id) {
         await updateDoc(doc(db, 'department_staff_committees', editingRecord.id), {
-          ...formData,
+          ...dataToSave,
           updatedAt: serverTimestamp()
         });
         globalShowAlert("تم تعديل بيانات اللجنة بنجاح", "success");
       } else {
         await addDoc(collection(db, 'department_staff_committees'), {
-          ...formData,
+          ...dataToSave,
           createdAt: serverTimestamp(),
           createdBy: dbUser?.displayName || user?.displayName || 'مسؤول التقييم'
         });
         globalShowAlert("تمت إضافة تكليف اللجنة للموظف بنجاح", "success");
       }
       setShowModal(false);
+      setAttachment(null);
+      setAttachmentName('');
     } catch (err: any) {
       console.error(err);
       globalShowAlert("حدث خطأ أثناء الحفظ في قاعدة البيانات", "error");
@@ -662,6 +749,17 @@ export default function DepartmentStaffCommitteesTab({ dbUser, user }: { dbUser?
                             أمر: {com.orderNumber} ({com.orderDate})
                           </span>
                         )}
+
+                        {com.attachment && (
+                          <button
+                            type="button"
+                            onClick={() => setPreviewAttachmentUrl({ url: com.attachment!, name: `أمر إداري: ${com.committeeName}` })}
+                            className="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 text-[10px] font-black inline-flex items-center gap-1 hover:bg-emerald-500/20 transition cursor-pointer"
+                          >
+                            <Eye className="w-3 h-3 text-emerald-500" />
+                            <span>عرض الأمر الإداري (سكنر)</span>
+                          </button>
+                        )}
                       </div>
 
                       {com.notes && (
@@ -734,6 +832,16 @@ export default function DepartmentStaffCommitteesTab({ dbUser, user }: { dbUser?
                   <td className="p-4 text-xs">
                     <div>{r.orderNumber || '-'}</div>
                     <div className="text-[11px] text-slate-400 mt-0.5">{r.orderDate}</div>
+                    {r.attachment && (
+                      <button
+                        type="button"
+                        onClick={() => setPreviewAttachmentUrl({ url: r.attachment!, name: `أمر إداري: ${r.committeeName}` })}
+                        className="mt-1 px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 text-[10px] font-black inline-flex items-center gap-1 hover:bg-emerald-500/20 transition cursor-pointer"
+                      >
+                        <Eye className="w-3 h-3 text-emerald-500" />
+                        <span>عرض الأمر (سكنر)</span>
+                      </button>
+                    )}
                   </td>
                   <td className="p-4 text-xs max-w-xs truncate" title={r.notes}>
                     {r.notes || '-'}
@@ -976,6 +1084,92 @@ export default function DepartmentStaffCommitteesTab({ dbUser, user }: { dbUser?
                 </div>
               </div>
 
+              {/* Attachment / Desktop Scanner */}
+              <div className="p-4 rounded-2xl bg-slate-100/80 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                    <Paperclip className="w-4 h-4 text-teal-500" />
+                    وثيقة الأمر الإداري المرفقة (سكنر مباشر أو ملف)
+                  </label>
+                  {attachment && (
+                    <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      مرفق جاهز
+                    </span>
+                  )}
+                </div>
+
+                <input
+                  type="file"
+                  ref={orderFileInputRef}
+                  accept="image/*,application/pdf"
+                  className="hidden"
+                  onChange={handleOrderFileUpload}
+                />
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={handleScanDocument}
+                    disabled={scannerLoading}
+                    className="flex-1 py-2.5 px-3 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md shadow-teal-600/20 transition disabled:opacity-50 cursor-pointer"
+                  >
+                    {scannerLoading ? (
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Printer className="w-4 h-4" />
+                    )}
+                    <span>{scannerLoading ? 'جاري السحب من السكنر...' : 'سحب الأمر من السكنر المباشر'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => orderFileInputRef.current?.click()}
+                    disabled={uploadingAttachment}
+                    className="flex-1 py-2.5 px-3 rounded-xl bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-800 dark:text-white font-bold text-xs flex items-center justify-center gap-2 transition disabled:opacity-50 cursor-pointer"
+                  >
+                    {uploadingAttachment ? (
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Upload className="w-4 h-4" />
+                    )}
+                    <span>{uploadingAttachment ? 'جاري المعالجة...' : 'إرفاق ملف من الحاسوب'}</span>
+                  </button>
+                </div>
+
+                {attachment && (
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+                    <div className="flex items-center gap-2 overflow-hidden text-xs">
+                      <FileText className="w-4 h-4 text-teal-500 shrink-0" />
+                      <span className="truncate font-bold text-slate-700 dark:text-slate-300">
+                        {attachmentName || 'وثيقة الأمر الإداري'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewAttachmentUrl({ url: attachment, name: attachmentName || 'وثيقة الأمر الإداري' })}
+                        className="px-2 py-1 rounded-lg bg-teal-500/10 text-teal-600 dark:text-teal-400 hover:bg-teal-500/20 text-xs font-bold transition flex items-center gap-1 cursor-pointer"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>معاينة</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAttachment(null);
+                          setAttachmentName('');
+                        }}
+                        className="p-1 rounded-lg text-rose-500 hover:bg-rose-500/10 transition cursor-pointer"
+                        title="إزالة المرفق"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {/* Notes */}
               <div>
                 <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5">
@@ -1008,6 +1202,30 @@ export default function DepartmentStaffCommitteesTab({ dbUser, user }: { dbUser?
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Document Zoom Viewer Modal */}
+      {previewAttachmentUrl && (
+        <div className="fixed inset-0 z-[400] flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in" dir="rtl">
+          <div className="relative w-full max-w-4xl h-[90vh] bg-slate-900 rounded-3xl overflow-hidden border border-slate-700 flex flex-col shadow-2xl">
+            <div className="flex items-center justify-between px-6 py-4 bg-slate-800/90 border-b border-slate-700">
+              <span className="font-black text-sm text-white flex items-center gap-2">
+                <FileText className="w-4 h-4 text-teal-400" />
+                {previewAttachmentUrl.name}
+              </span>
+              <button
+                type="button"
+                onClick={() => setPreviewAttachmentUrl(null)}
+                className="p-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white transition cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-hidden p-2">
+              <DocumentZoomViewer src={previewAttachmentUrl.url} filename={previewAttachmentUrl.name} />
+            </div>
           </div>
         </div>
       )}
