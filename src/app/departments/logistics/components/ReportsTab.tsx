@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, addDoc, updateDoc, serverTimestamp, deleteDoc, doc, query, orderBy } from 'firebase/firestore';
-import { FileText, Plus, Trash2, Edit, X, Printer, Paperclip, Download, Upload, FileDown } from 'lucide-react';
+import { FileText, Plus, Trash2, Edit, X, Printer, Paperclip, Download, Upload, FileDown, ArrowRight, CheckCircle2, Clock, AlertTriangle, Search, Filter } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
+import Link from 'next/link';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { exportReportXlsx, exportBlankExcelTemplate, parseExcelFileForFields, type XlsxField } from '@/lib/xlsxReports';
 import { isCoordinationDepartment, getUserExternalEntity } from '@/lib/departments';
@@ -31,13 +32,25 @@ const REPORTS_FIELDS: XlsxField[] = [
 ];
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
-const safeStringIncludes = (source: any, query: any) => { if (source == null) return false; if (query == null || query === '') return true; return String(source).toLowerCase().includes(String(query).toLowerCase()); };
-const getThisMonthSafe = () => { try { return new Date().toISOString().slice(0, 7); } catch(e) { return '2026-01'; } };
+const safeStringIncludes = (source: any, query: any) => { 
+  if (source == null) return false; 
+  if (query == null || query === '') return true; 
+  return String(source).toLowerCase().includes(String(query).toLowerCase()); 
+};
+
+const getThisMonthSafe = () => { 
+  try { 
+    return new Date().toISOString().slice(0, 7); 
+  } catch(e) { 
+    return '2026-01'; 
+  } 
+};
 
 export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
   const [officialReports, setOfficialReports] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [reportMonthFilter, setReportMonthFilter] = useState(getThisMonthSafe());
+  const [statusFilter, setStatusFilter] = useState('all');
   const [showReportForm, setShowReportForm] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
   const [previewFile, setPreviewFile] = useState<string | null>(null);
@@ -45,27 +58,74 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
   const [repSourceInput, setRepSourceInput] = useState('');
   const [repSubjInput, setRepSubjInput] = useState('');
 
+  const isMinister = type === 'minister';
+  const titleText = isMinister ? 'السيد الوزير' : 'السيد الوكيل';
+  const subtitleText = isMinister 
+    ? 'المواقف والبريد المرفوع إلى مكتب معالي السيد وزير النفط' 
+    : 'المواقف والبريد المرفوع إلى مكتب السيد وكيل الوزارة لشؤون التوزيع';
+
+  const themeConfig = useMemo(() => isMinister ? {
+    accentColor: 'blue',
+    iconColor: 'text-blue-500',
+    titleColor: 'text-blue-600 dark:text-blue-400',
+    badgeClass: 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30',
+    btnPrimary: 'bg-blue-600 hover:bg-blue-500 text-white shadow-blue-500/20',
+    cardBorder: 'border-blue-500/30',
+    headerBg: 'from-blue-600/10 via-slate-800/20 to-indigo-600/10',
+  } : {
+    accentColor: 'fuchsia',
+    iconColor: 'text-fuchsia-500',
+    titleColor: 'text-fuchsia-600 dark:text-fuchsia-400',
+    badgeClass: 'bg-fuchsia-500/15 text-fuchsia-600 dark:text-fuchsia-400 border-fuchsia-500/30',
+    btnPrimary: 'bg-fuchsia-600 hover:bg-fuchsia-500 text-white shadow-fuchsia-500/20',
+    cardBorder: 'border-fuchsia-500/30',
+    headerBg: 'from-fuchsia-600/10 via-slate-800/20 to-purple-600/10',
+  }, [isMinister]);
+
   const isAdmin = dbUser?.role === 'admin';
   const canEdit = isAdmin || dbUser?.permissions?.[type] === 'edit' || dbUser?.reportAccessLevel === 'edit' || (dbUser?.permissions?.logistics_follow_up === 'edit');
   const isAllScopes = isAdmin || safeArray(dbUser?.allowedScope).includes('all');
-  const userScopes = safeArray(dbUser?.allowedScope);
 
-  const userWorkplace = (dbUser?.workplace || dbUser?.department || '').trim();
+  // استخراج مكان العمل والقسم بأمان تام دون افتراض نوع البيانات (سلسلة نصية أو مصفوفة)
+  const rawWorkplace = Array.isArray(dbUser?.workplace)
+    ? (dbUser.workplace[0] || '')
+    : (typeof dbUser?.workplace === 'string'
+        ? dbUser.workplace
+        : (Array.isArray(dbUser?.department) ? (dbUser.department[0] || '') : (typeof dbUser?.department === 'string' ? dbUser.department : '')));
+  const userWorkplace = String(rawWorkplace || '').trim();
+
   const isExternal = Boolean(dbUser?.isExternalEntity) || (dbUser?.assignedReportKey && dbUser?.assignedReportKey !== 'none') || (!isCoordinationDepartment(userWorkplace) && userWorkplace !== '');
   const scopedEntity = isExternal ? (getUserExternalEntity(dbUser) || userWorkplace) : '';
   const combinedDepts = useMemo(() => Array.from(new Set([...(DEPARTMENTS || []), ...ALL_COMPANY_ENTITIES])), [DEPARTMENTS]);
 
   useEffect(() => {
-    const unsub = onSnapshot(query(collection(db, 'official_reports'), orderBy('timestamp', 'desc')), (s) => setOfficialReports(s.docs.map(d => ({ id: d.id, ...d.data() }))));
+    const unsub = onSnapshot(
+      query(collection(db, 'official_reports'), orderBy('timestamp', 'desc')), 
+      (s) => setOfficialReports(s.docs.map(d => ({ id: d.id, ...d.data() }))),
+      (err) => {
+        console.warn("Falling back onSnapshot query for official_reports:", err);
+        onSnapshot(collection(db, 'official_reports'), (s) => setOfficialReports(s.docs.map(d => ({ id: d.id, ...d.data() }))));
+      }
+    );
     return () => unsub();
   }, []);
 
-  const handleDelete = async (id: string) => { globalShowConfirm('هل أنت متأكد من الحذف؟', async () => { await deleteDoc(doc(db, 'official_reports', id)); }) };
+  const handleDelete = async (id: string) => { 
+    globalShowConfirm('هل أنت متأكد من حذف هذا التقرير نهائياً؟', async () => { 
+      try {
+        await deleteDoc(doc(db, 'official_reports', id));
+        globalShowAlert('تم حذف التقرير بنجاح', 'success');
+      } catch(e) {
+        console.error(e);
+        globalShowAlert('تعذر حذف التقرير', 'error');
+      }
+    });
+  };
   
   const printEscape = (value: any) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
   const handlePrint = () => {
-    const reportTitle = `تقرير ${type === 'minister' ? 'الوزير' : 'الوكيل'} - شهر ${reportMonthFilter}`;
+    const reportTitle = `تقرير ${titleText} - شهر ${reportMonthFilter}`;
     const htmlRows = filteredReports.map((r, i) => `
       <tr>
          <td>${i+1}</td>
@@ -99,6 +159,7 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
 </head>
 <body>
   <div class="header">
+    <h2>وزارة النفط - شركة توزيع المنتجات النفطية</h2>
     <h2>قسم التنسيق والمتابعة المركزي - شعبة المتابعة اللوجستية</h2>
     <h3>${reportTitle}</h3>
   </div>
@@ -106,17 +167,17 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
     <thead>
       <tr>
         <th style="width:3%">ت</th>
-        <th style="width:12%">الجهة / القسم</th>
+        <th style="width:14%">الجهة / القسم</th>
         <th style="width:12%">رقم وتاريخ الكتاب</th>
         <th style="width:25%">الموضوع</th>
         <th style="width:12%">الجهة الوارد منها</th>
         <th style="width:12%">المعنية بالإجراء</th>
         <th style="width:8%">الحالة</th>
-        <th style="width:16%">توضيح (غير المنجز)</th>
+        <th style="width:14%">توضيح (غير المنجز)</th>
       </tr>
     </thead>
     <tbody>
-      ${htmlRows.length ? htmlRows : '<tr><td colspan="8">لا توجد تقارير</td></tr>'}
+      ${htmlRows.length ? htmlRows : '<tr><td colspan="8">لا توجد تقارير مسجلة لهذا الشهر</td></tr>'}
     </tbody>
   </table>
   <script>
@@ -139,7 +200,11 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
 
   const filteredReports = useMemo(() => {
     return safeArray(officialReports).filter(r => {
-      if (r.type !== type || r.month !== reportMonthFilter) return false;
+      if (!r) return false;
+      if (r.type !== type) return false;
+      if (reportMonthFilter && r.month !== reportMonthFilter) return false;
+      if (statusFilter !== 'all' && r.executionStatus !== statusFilter) return false;
+      
       if (isExternal && scopedEntity && !isAdmin && !isAllScopes) {
         const rDept = String(r.department || '').trim();
         const sDept = String(scopedEntity).trim();
@@ -148,15 +213,31 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
         const match = rDept === sDept || cleanR === cleanS || rDept.includes(cleanS) || sDept.includes(cleanR);
         if (!match) return false;
       }
-      return safeStringIncludes(r.subject, searchQuery) || safeStringIncludes(r.bookNumberDate, searchQuery) || safeStringIncludes(r.department, searchQuery);
+
+      return safeStringIncludes(r.subject, searchQuery) || 
+             safeStringIncludes(r.bookNumberDate, searchQuery) || 
+             safeStringIncludes(r.department, searchQuery) ||
+             safeStringIncludes(r.source, searchQuery) ||
+             safeStringIncludes(r.concernedParty, searchQuery);
     });
-  }, [officialReports, searchQuery, type, reportMonthFilter, isExternal, scopedEntity, isAdmin, isAllScopes]);
+  }, [officialReports, searchQuery, type, reportMonthFilter, statusFilter, isExternal, scopedEntity, isAdmin, isAllScopes]);
 
-  const uniqueSubjects = Array.from(new Set(safeArray(officialReports).map(r => r.subject))).filter(Boolean);
-  const uniqueSources = Array.from(new Set(safeArray(officialReports).map(r => r.source))).filter(Boolean);
+  // إحصائيات الشهر
+  const stats = useMemo(() => {
+    const total = filteredReports.length;
+    const completed = filteredReports.filter(r => r.executionStatus === 'منجز').length;
+    const inProgress = filteredReports.filter(r => r.executionStatus === 'قيد الإنجاز').length;
+    const pending = filteredReports.filter(r => r.executionStatus === 'غير منجز').length;
+    return { total, completed, inProgress, pending };
+  }, [filteredReports]);
 
-  const titleText = type === 'minister' ? 'السيد الوزير' : 'السيد الوكيل';
-  const colorTheme = type === 'minister' ? 'purple' : 'pink';
+  const uniqueSubjects = useMemo(() => 
+    Array.from(new Set(safeArray(officialReports).map(r => r?.subject))).filter(Boolean)
+  , [officialReports]);
+
+  const uniqueSources = useMemo(() => 
+    Array.from(new Set(safeArray(officialReports).map(r => r?.source))).filter(Boolean)
+  , [officialReports]);
 
   const reportsFileRef = useRef<HTMLInputElement>(null);
 
@@ -164,7 +245,7 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
     try {
       const templateDepts = (isExternal && scopedEntity) ? [{ department: scopedEntity }] : combinedDepts.slice(0, 5).map((d: any) => ({ department: d }));
       await exportBlankExcelTemplate({
-        fileName: `نموذج_إكسل_فارغ_تقارير_${type === 'minister' ? 'الوزير' : 'الوكيل'}_${reportMonthFilter}`,
+        fileName: `نموذج_إكسل_فارغ_تقارير_${isMinister ? 'الوزير' : 'الوكيل'}_${reportMonthFilter}`,
         title: `شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي / تقارير ${titleText} - شهر ${reportMonthFilter}`,
         fields: REPORTS_FIELDS,
         defaultRows: templateDepts,
@@ -205,7 +286,7 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
   const handleExportExcel = async () => {
     try {
       await exportReportXlsx({
-        fileName: `تقارير_${type === 'minister' ? 'الوزير' : 'الوكيل'}_${reportMonthFilter}`,
+        fileName: `تقارير_${isMinister ? 'الوزير' : 'الوكيل'}_${reportMonthFilter}`,
         title: `شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي / تقارير ${titleText} - شهر ${reportMonthFilter}`,
         fields: REPORTS_FIELDS,
         rows: filteredReports,
@@ -218,14 +299,82 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
-      <datalist id={`subj-${type}`}>{uniqueSubjects.map((n: any, i: number) => <option key={i} value={n} />)}</datalist>
-      <datalist id={`src-${type}`}>{uniqueSources.map((n: any, i: number) => <option key={i} value={n} />)}</datalist>
+      <datalist id={`subj-${type}`}>{uniqueSubjects.map((n: any, i: number) => <option key={i} value={String(n)} />)}</datalist>
+      <datalist id={`src-${type}`}>{uniqueSources.map((n: any, i: number) => <option key={i} value={String(n)} />)}</datalist>
 
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4 no-print bg-white/60 dark:bg-[#0a0f1c]/60 p-3 sm:p-4 rounded-2xl sm:rounded-3xl border border-slate-200/50 dark:border-slate-700/50">
-         <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><FileText className={`w-5 h-5 text-${colorTheme}-400`}/> تقارير {titleText}</h3>
-         <div className="flex flex-wrap items-center gap-2">
-            <input type="text" placeholder="بحث..." value={searchQuery} onChange={(e)=>setSearchQuery(e.target.value)} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-3 py-2 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500 w-32 sm:w-auto" />
-            <input type="month" value={reportMonthFilter} onChange={(e)=>setReportMonthFilter(e.target.value)} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-3 py-2 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500" />
+      {/* شريط العنوان والعودة */}
+      <div className={`relative overflow-hidden rounded-2xl sm:rounded-3xl p-4 sm:p-6 border ${themeConfig.cardBorder} bg-gradient-to-r ${themeConfig.headerBg} shadow-lg backdrop-blur-xl`}>
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+          <div className="flex items-center gap-3">
+            <Link 
+              href="/departments/logistics?tab=correspondence" 
+              className="p-2.5 rounded-xl bg-white/70 dark:bg-slate-800/80 hover:bg-white dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 transition-all shadow-sm flex items-center justify-center"
+              title="العودة لوحدة متابعة إجابات المراسلات"
+            >
+              <ArrowRight className="w-5 h-5"/>
+            </Link>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className={`px-2.5 py-0.5 rounded-full text-xs font-black border ${themeConfig.badgeClass}`}>
+                  وحدة متابعة إجابات المراسلات
+                </span>
+                <span className="text-xs text-slate-500 dark:text-slate-400 font-bold">
+                  {reportMonthFilter}
+                </span>
+              </div>
+              <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2 mt-1">
+                <FileText className={`w-6 h-6 ${themeConfig.iconColor}`}/> 
+                تقارير {titleText}
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 font-medium mt-0.5">
+                {subtitleText}
+              </p>
+            </div>
+          </div>
+
+          {/* أزرار الإجراءات الرئيسية */}
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <button
+              onClick={handlePrint}
+              className="px-3.5 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+              title="طباعة التقرير"
+            >
+              <Printer className="w-4 h-4"/> طباعة
+            </button>
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+              title="تصدير الموقف الحالي إلى إكسل"
+            >
+              <Download className="w-4 h-4"/> تصدير إكسل
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadBlankTemplate}
+              className="px-3 py-2 bg-blue-600/20 text-blue-600 dark:text-blue-400 border border-blue-500/30 hover:bg-blue-600/30 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors"
+              title="تنزيل نموذج إكسل فارغ"
+            >
+              <FileDown className="w-4 h-4"/> نموذج فارغ
+            </button>
+            {canEdit && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => reportsFileRef.current?.click()}
+                  className="px-3 py-2 bg-teal-600/20 text-teal-600 dark:text-teal-400 border border-teal-500/30 hover:bg-teal-600/30 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors"
+                  title="استيراد من إكسل"
+                >
+                  <Upload className="w-4 h-4"/> استيراد
+                </button>
+                <button
+                  onClick={() => { setEditingItem(null); setRepSourceInput(''); setRepSubjInput(''); setShowReportForm(true); }}
+                  className={`px-4 py-2 ${themeConfig.btnPrimary} rounded-xl font-black text-xs flex items-center gap-1.5 shadow-lg transition-all`}
+                >
+                  <Plus className="w-4 h-4"/> إضافة تقرير جديد
+                </button>
+              </>
+            )}
             <input
               ref={reportsFileRef}
               type="file"
@@ -237,62 +386,154 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
                 e.target.value = '';
               }}
             />
-            <button
-              type="button"
-              onClick={handleDownloadBlankTemplate}
-              className="px-3.5 py-2 bg-blue-600/20 text-blue-600 dark:text-blue-400 border border-blue-500/30 hover:bg-blue-600/30 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
-              title="تنزيل نموذج إكسل فارغ لإدخال تقارير المراسلات"
-            >
-              <FileDown className="w-4 h-4"/> تنزيل نموذج إكسل فارغ
-            </button>
-            {canEdit && (
-              <button
-                type="button"
-                onClick={() => reportsFileRef.current?.click()}
-                className="px-3.5 py-2 bg-emerald-600/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 hover:bg-emerald-600/30 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
-                title="استيراد تقارير من ملف إكسل مملوء بالمعلومات"
-              >
-                <Upload className="w-4 h-4"/> استيراد إكسل مملوء بالمعلومات
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={handleExportExcel}
-              className="px-3.5 py-2 bg-purple-600/20 text-purple-600 dark:text-purple-400 border border-purple-500/30 hover:bg-purple-600/30 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
-              title="تصدير الموقف الحالي إلى ملف إكسل"
-            >
-              <Download className="w-4 h-4"/> تصدير الموقف إكسل
-            </button>
-            <button onClick={handlePrint} className="px-4 py-2 bg-slate-700 text-slate-800 dark:text-white rounded-xl font-black text-xs flex items-center gap-1.5 hover:bg-slate-600"><Printer className="w-4 h-4"/> طباعة</button>
-            {canEdit && <button onClick={() => { setEditingItem(null); setRepSourceInput(''); setRepSubjInput(''); setShowReportForm(true); }} className={`px-4 py-2 bg-${colorTheme}-600 text-white rounded-xl font-black text-xs flex items-center gap-1.5 shadow-lg hover:bg-${colorTheme}-500`}><Plus className="w-4 h-4"/> إضافة تقرير</button>}
-         </div>
+          </div>
+        </div>
+
+        {/* بطاقات المؤشرات الإحصائية السريعة */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 pt-4 border-t border-slate-200/50 dark:border-slate-700/50">
+          <div className="bg-white/60 dark:bg-slate-900/60 p-3 rounded-xl border border-slate-200/60 dark:border-slate-700/60 text-center">
+            <span className="text-xs text-slate-500 dark:text-slate-400 font-bold block mb-1">إجمالي التقارير</span>
+            <span className="text-lg sm:text-2xl font-black text-slate-800 dark:text-white">{stats.total}</span>
+          </div>
+          <div className="bg-emerald-500/10 dark:bg-emerald-950/20 p-3 rounded-xl border border-emerald-500/20 text-center">
+            <span className="text-xs text-emerald-600 dark:text-emerald-400 font-bold flex items-center justify-center gap-1 mb-1">
+              <CheckCircle2 className="w-3.5 h-3.5"/> منجز
+            </span>
+            <span className="text-lg sm:text-2xl font-black text-emerald-600 dark:text-emerald-400">{stats.completed}</span>
+          </div>
+          <div className="bg-amber-500/10 dark:bg-amber-950/20 p-3 rounded-xl border border-amber-500/20 text-center">
+            <span className="text-xs text-amber-600 dark:text-amber-400 font-bold flex items-center justify-center gap-1 mb-1">
+              <Clock className="w-3.5 h-3.5"/> قيد الإنجاز
+            </span>
+            <span className="text-lg sm:text-2xl font-black text-amber-600 dark:text-amber-400">{stats.inProgress}</span>
+          </div>
+          <div className="bg-rose-500/10 dark:bg-rose-950/20 p-3 rounded-xl border border-rose-500/20 text-center">
+            <span className="text-xs text-rose-600 dark:text-rose-400 font-bold flex items-center justify-center gap-1 mb-1">
+              <AlertTriangle className="w-3.5 h-3.5"/> غير منجز
+            </span>
+            <span className="text-lg sm:text-2xl font-black text-rose-600 dark:text-rose-400">{stats.pending}</span>
+          </div>
+        </div>
       </div>
-      <div className="overflow-x-auto custom-scrollbar bg-white/80 dark:bg-[#0a0f1c]/80 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-2xl">
+
+      {/* شريط الفلاتر والبحث */}
+      <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 bg-white/70 dark:bg-[#0a0f1c]/70 p-3 sm:p-4 rounded-2xl border border-slate-200/60 dark:border-slate-700/60 shadow-md">
+        <div className="relative flex-1">
+          <Search className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"/>
+          <input
+            type="text"
+            placeholder="بحث بالقسم، رقم الكتاب، الموضوع، أو الجهة..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl pr-9 pl-3 py-2 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-3 py-1.5">
+            <Filter className="w-3.5 h-3.5 text-slate-400"/>
+            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">الحالة:</span>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="bg-transparent text-xs font-bold text-slate-800 dark:text-white outline-none cursor-pointer"
+            >
+              <option value="all">الكل</option>
+              <option value="منجز">منجز</option>
+              <option value="قيد الإنجاز">قيد الإنجاز</option>
+              <option value="غير منجز">غير منجز</option>
+            </select>
+          </div>
+
+          <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-3 py-1.5">
+            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">الشهر:</span>
+            <input
+              type="month"
+              value={reportMonthFilter}
+              onChange={(e) => setReportMonthFilter(e.target.value)}
+              className="bg-transparent text-xs font-bold text-slate-800 dark:text-white outline-none cursor-pointer"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* جدول التقارير */}
+      <div className="overflow-x-auto custom-scrollbar bg-white/90 dark:bg-[#0a0f1c]/90 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-xl">
          <table className="w-full text-right text-sm min-w-[1200px]">
-            <thead><tr className={`bg-white dark:bg-slate-900 text-${colorTheme}-700 dark:text-${colorTheme}-400`}>
-               <th className="p-3 border border-slate-200 dark:border-slate-700">الجهة / القسم</th>
-               <th className="p-3 border border-slate-200 dark:border-slate-700">رقم وتاريخ الكتاب</th>
-               <th className="p-3 border border-slate-200 dark:border-slate-700 w-1/4">الموضوع</th>
-               <th className="p-3 border border-slate-200 dark:border-slate-700">الجهة الوارد منها</th>
-               <th className="p-3 border border-slate-200 dark:border-slate-700">المعنية بالإجراء</th>
-               <th className="p-3 border border-slate-200 dark:border-slate-700">الحالة</th>
-               <th className="p-3 border border-slate-200 dark:border-slate-700 w-1/4">توضيح (غير المنجز)</th>
-               <th className="p-3 border border-slate-200 dark:border-slate-700">إدارة</th>
-            </tr></thead>
-            <tbody className="font-bold text-slate-300 divide-y divide-slate-700/50">
-               {filteredReports.length === 0 ? <tr><td colSpan={8} className="p-10 text-center text-slate-500">لا توجد تقارير مطابقة.</td></tr> : filteredReports.map((r: any, i: number) => (
-                  <tr key={r.id} className="hover:bg-white/50 dark:bg-slate-900/50">
-                     <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 text-slate-800 dark:text-white">{r.department}</td>
-                     <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 text-cyan-300">{r.bookNumberDate}</td>
-                     <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 leading-relaxed whitespace-pre-wrap text-xs text-slate-800 dark:text-white">{r.subject}</td>
-                     <td className="p-3 border border-slate-200/50 dark:border-slate-700/50">{r.source}</td>
-                     <td className="p-3 border border-slate-200/50 dark:border-slate-700/50">{r.concernedParty}</td>
-                     <td className="p-3 border border-slate-200/50 dark:border-slate-700/50"><span className={`px-2 py-1 rounded text-xs ${r.executionStatus === 'منجز' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}`}>{r.executionStatus}</span></td>
-                     <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 text-rose-300 text-xs whitespace-pre-wrap">{r.nonExecutionReason || '-'}</td>
-                     <td className="p-3 border border-slate-200/50 dark:border-slate-700/50 flex flex-col gap-2">
-                         {r.attachmentUrl && <button onClick={() => setPreviewFile(r.attachmentUrl)} className="p-1.5 bg-slate-700 text-slate-800 dark:text-white rounded text-xs hover:bg-slate-600"><Paperclip className="w-3 h-3 mx-auto"/></button>}
-                         {canEdit && <button onClick={() => { setEditingItem(r); setRepSourceInput(r.source||''); setRepSubjInput(r.subject||''); setShowReportForm(true); }} className="p-1.5 bg-sky-500/20 text-sky-400 rounded hover:bg-sky-500 hover:text-slate-800 dark:text-white"><Edit className="w-4 h-4 mx-auto"/></button>}
-                         {canEdit && <button onClick={() => handleDelete(r.id)} className="p-1.5 bg-rose-500/20 text-rose-400 rounded hover:bg-rose-500 hover:text-white"><Trash2 className="w-4 h-4 mx-auto"/></button>}
+            <thead>
+              <tr className="bg-slate-100 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">
+                <th className="p-3 border border-slate-200/70 dark:border-slate-700/70 text-center w-12 font-black">#</th>
+                <th className="p-3 border border-slate-200/70 dark:border-slate-700/70 font-black">الجهة / القسم</th>
+                <th className="p-3 border border-slate-200/70 dark:border-slate-700/70 font-black">رقم وتاريخ الكتاب</th>
+                <th className="p-3 border border-slate-200/70 dark:border-slate-700/70 w-1/4 font-black">الموضوع</th>
+                <th className="p-3 border border-slate-200/70 dark:border-slate-700/70 font-black">الجهة الوارد منها</th>
+                <th className="p-3 border border-slate-200/70 dark:border-slate-700/70 font-black">المعنية بالإجراء</th>
+                <th className="p-3 border border-slate-200/70 dark:border-slate-700/70 text-center font-black">الحالة</th>
+                <th className="p-3 border border-slate-200/70 dark:border-slate-700/70 w-1/4 font-black">توضيح (غير المنجز)</th>
+                <th className="p-3 border border-slate-200/70 dark:border-slate-700/70 text-center font-black">إدارة</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200/60 dark:divide-slate-800 text-slate-800 dark:text-slate-200">
+               {filteredReports.length === 0 ? (
+                 <tr>
+                   <td colSpan={9} className="p-12 text-center text-slate-500 dark:text-slate-400">
+                     <FileText className="w-12 h-12 mx-auto mb-3 opacity-30"/>
+                     <p className="font-bold text-base">لا توجد تقارير مطابقة للشهر أو الفلتر المختار.</p>
+                     <p className="text-xs text-slate-400 mt-1">يمكنك إضافة تقرير جديد أو تغيير الشهر أو استيراد ملف إكسل.</p>
+                   </td>
+                 </tr>
+               ) : filteredReports.map((r: any, i: number) => (
+                  <tr key={r.id || i} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+                     <td className="p-3 border border-slate-200/60 dark:border-slate-800 text-center font-bold text-xs text-slate-500">{i + 1}</td>
+                     <td className="p-3 border border-slate-200/60 dark:border-slate-800 font-black text-slate-900 dark:text-white">{r.department}</td>
+                     <td className="p-3 border border-slate-200/60 dark:border-slate-800 text-blue-600 dark:text-cyan-400 font-mono font-bold text-xs" style={{ direction: 'ltr' }}>{r.bookNumberDate}</td>
+                     <td className="p-3 border border-slate-200/60 dark:border-slate-800 leading-relaxed whitespace-pre-wrap text-xs font-medium text-slate-800 dark:text-slate-100">{r.subject}</td>
+                     <td className="p-3 border border-slate-200/60 dark:border-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300">{r.source}</td>
+                     <td className="p-3 border border-slate-200/60 dark:border-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300">{r.concernedParty}</td>
+                     <td className="p-3 border border-slate-200/60 dark:border-slate-800 text-center">
+                        <span className={`inline-block px-2.5 py-1 rounded-full text-xs font-black border ${
+                          r.executionStatus === 'منجز'
+                            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+                            : r.executionStatus === 'غير منجز'
+                            ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30'
+                            : 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30'
+                        }`}>
+                          {r.executionStatus}
+                        </span>
+                     </td>
+                     <td className="p-3 border border-slate-200/60 dark:border-slate-800 text-rose-600 dark:text-rose-300 text-xs whitespace-pre-wrap font-medium">
+                       {r.nonExecutionReason || '-'}
+                     </td>
+                     <td className="p-3 border border-slate-200/60 dark:border-slate-800 text-center">
+                        <div className="flex items-center justify-center gap-1.5">
+                          {r.attachmentUrl && (
+                            <button 
+                              onClick={() => setPreviewFile(r.attachmentUrl)} 
+                              className="p-1.5 bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-white rounded-lg hover:bg-slate-300 dark:hover:bg-slate-600 transition-colors"
+                              title="عرض المرفق"
+                            >
+                              <Paperclip className="w-3.5 h-3.5"/>
+                            </button>
+                          )}
+                          {canEdit && (
+                            <button 
+                              onClick={() => { setEditingItem(r); setRepSourceInput(r.source||''); setRepSubjInput(r.subject||''); setShowReportForm(true); }} 
+                              className="p-1.5 bg-sky-500/15 text-sky-600 dark:text-sky-400 rounded-lg hover:bg-sky-500 hover:text-white transition-colors"
+                              title="تعديل"
+                            >
+                              <Edit className="w-3.5 h-3.5"/>
+                            </button>
+                          )}
+                          {canEdit && (
+                            <button 
+                              onClick={() => handleDelete(r.id)} 
+                              className="p-1.5 bg-rose-500/15 text-rose-600 dark:text-rose-400 rounded-lg hover:bg-rose-500 hover:text-white transition-colors"
+                              title="حذف"
+                            >
+                              <Trash2 className="w-3.5 h-3.5"/>
+                            </button>
+                          )}
+                        </div>
                      </td>
                   </tr>
                ))}
@@ -300,65 +541,193 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
          </table>
       </div>
 
+      {/* نافذة إضافة / تعديل تقرير */}
       <AnimatePresence>
          {showReportForm && (
-            <BasicModal title={`إضافة تقرير - ${titleText}`} icon={<FileText/>} color={colorTheme} onClose={() => setShowReportForm(false)} onSubmit={async (e:any) => {
-               e.preventDefault(); const form = e.target;
-               const payload = { type, month: reportMonthFilter, department: form.department.value, bookNumberDate: form.bookNumberDate.value, subject: form.subject.value, source: form.source.value, concernedParty: form.concernedParty.value, executionStatus: form.executionStatus.value, nonExecutionReason: form.nonExecutionReason.value, timestamp: serverTimestamp() };
-               if(editingItem) await updateDoc(doc(db, 'official_reports', editingItem.id), payload); else await addDoc(collection(db, 'official_reports'), payload);
-               setShowReportForm(false);
-            }}>
-               <div className="grid grid-cols-2 md:grid-cols-2 gap-4">
-                  <div className="md:col-span-2">
-                    <label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">القسم / الجهة</label>
+            <BasicModal 
+              title={editingItem ? `تعديل تقرير - ${titleText}` : `إضافة تقرير جديد - ${titleText}`} 
+              icon={<FileText className={`w-5 h-5 ${themeConfig.iconColor}`}/>} 
+              isMinister={isMinister}
+              onClose={() => setShowReportForm(false)} 
+              onSubmit={async (e: any) => {
+                e.preventDefault(); 
+                const form = e.target;
+                const payload = { 
+                  type, 
+                  month: reportMonthFilter, 
+                  department: form.department?.value || '', 
+                  bookNumberDate: form.bookNumberDate?.value || '', 
+                  subject: form.subject?.value || '', 
+                  source: form.source?.value || '', 
+                  concernedParty: form.concernedParty?.value || '', 
+                  executionStatus: form.executionStatus?.value || 'قيد الإنجاز', 
+                  nonExecutionReason: form.nonExecutionReason?.value || '', 
+                  updatedAt: serverTimestamp(),
+                  ...(editingItem ? {} : { timestamp: serverTimestamp() })
+                };
+
+                try {
+                  if (editingItem) {
+                    await updateDoc(doc(db, 'official_reports', editingItem.id), payload);
+                    globalShowAlert('تم تحديث التقرير بنجاح', 'success');
+                  } else {
+                    await addDoc(collection(db, 'official_reports'), payload);
+                    globalShowAlert('تمت إضافة التقرير بنجاح', 'success');
+                  }
+                  setShowReportForm(false);
+                } catch(err) {
+                  console.error(err);
+                  globalShowAlert('حدث خطأ أثناء حفظ التقرير', 'error');
+                }
+              }}
+            >
+               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="sm:col-span-2">
+                    <label className="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 block">القسم / الجهة</label>
                     {isExternal && scopedEntity && !isAdmin ? (
                       <input 
                         type="text" 
                         name="department" 
                         readOnly 
                         value={editingItem?.department || scopedEntity} 
-                        className="w-full h-12 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-black outline-none cursor-not-allowed opacity-90 shadow-inner" 
+                        className="w-full h-11 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-black outline-none cursor-not-allowed opacity-90 shadow-inner text-sm" 
                       />
                     ) : (
-                      <select name="department" required defaultValue={editingItem?.department||""} className={`w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-${colorTheme}-500`}>
+                      <select 
+                        name="department" 
+                        required 
+                        defaultValue={editingItem?.department || ""} 
+                        className="w-full h-11 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500 text-sm"
+                      >
                         <option value="" disabled>-- اختر القسم أو الجهة --</option>
                         {combinedDepts.map((d: string, i: number) => <option key={i} value={d}>{d}</option>)}
                       </select>
                     )}
                   </div>
-                  <div><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">رقم وتاريخ الكتاب</label><input type="text" name="bookNumberDate" required defaultValue={editingItem?.bookNumberDate||''} className={`w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-${colorTheme}-500`} /></div>
-                  <div><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">الموضوع</label><input type="text" name="subject" list={repSubjInput.length > 0 ? `subj-${type}` : undefined} autoComplete="off" value={repSubjInput} onChange={(e)=>setRepSubjInput(e.target.value)} required className={`w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-${colorTheme}-500`} /></div>
-                  <div><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">الجهة الوارد منها</label><input type="text" name="source" list={repSourceInput.length > 0 ? `src-${type}` : undefined} autoComplete="off" value={repSourceInput} onChange={(e)=>setRepSourceInput(e.target.value)} required className={`w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-${colorTheme}-500`} /></div>
-                  <div><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">الجهة المعنية بالإجراء</label><input type="text" name="concernedParty" required defaultValue={editingItem?.concernedParty||''} className={`w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-${colorTheme}-500`} /></div>
-                  <div className="md:col-span-2"><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">حالة التنفيذ</label><select name="executionStatus" required defaultValue={editingItem?.executionStatus||""} className={`w-full h-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-${colorTheme}-500`}><option value="" disabled>-- اختر --</option><option value="منجز">منجز</option><option value="قيد الإنجاز">قيد الإنجاز</option><option value="غير منجز">غير منجز</option></select></div>
-                  <div className="md:col-span-2"><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">سبب عدم الانجاز / توضيح</label><textarea name="nonExecutionReason" defaultValue={editingItem?.nonExecutionReason||''} rows={2} className={`w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-4 text-slate-800 dark:text-white font-bold outline-none focus:border-${colorTheme}-500`}></textarea></div>
+
+                  <div>
+                    <label className="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 block">رقم وتاريخ الكتاب</label>
+                    <input 
+                      type="text" 
+                      name="bookNumberDate" 
+                      required 
+                      defaultValue={editingItem?.bookNumberDate || ''} 
+                      placeholder="مثال: 1234 في 2026/10/15"
+                      className="w-full h-11 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500 text-sm" 
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 block">الموضوع</label>
+                    <input 
+                      type="text" 
+                      name="subject" 
+                      list={repSubjInput.length > 0 ? `subj-${type}` : undefined} 
+                      autoComplete="off" 
+                      value={repSubjInput} 
+                      onChange={(e) => setRepSubjInput(e.target.value)} 
+                      required 
+                      placeholder="موضوع الكتاب أو المعاملة"
+                      className="w-full h-11 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500 text-sm" 
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 block">الجهة الوارد منها</label>
+                    <input 
+                      type="text" 
+                      name="source" 
+                      list={repSourceInput.length > 0 ? `src-${type}` : undefined} 
+                      autoComplete="off" 
+                      value={repSourceInput} 
+                      onChange={(e) => setRepSourceInput(e.target.value)} 
+                      required 
+                      placeholder="مثال: مكتب السيد الوزير / فرع بغداد"
+                      className="w-full h-11 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500 text-sm" 
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 block">الجهة المعنية بالإجراء</label>
+                    <input 
+                      type="text" 
+                      name="concernedParty" 
+                      required 
+                      defaultValue={editingItem?.concernedParty || ''} 
+                      placeholder="مثال: هيأة المواد / فرع البصرة"
+                      className="w-full h-11 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500 text-sm" 
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label className="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 block">حالة التنفيذ</label>
+                    <select 
+                      name="executionStatus" 
+                      required 
+                      defaultValue={editingItem?.executionStatus || "قيد الإنجاز"} 
+                      className="w-full h-11 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-4 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500 text-sm"
+                    >
+                      <option value="منجز">منجز</option>
+                      <option value="قيد الإنجاز">قيد الإنجاز</option>
+                      <option value="غير منجز">غير منجز</option>
+                    </select>
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label className="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 block">سبب عدم الإنجاز / توضيح الموقف</label>
+                    <textarea 
+                      name="nonExecutionReason" 
+                      defaultValue={editingItem?.nonExecutionReason || ''} 
+                      rows={3} 
+                      placeholder="توضيح الإجراءات المتخذة أو معوقات الإنجاز..."
+                      className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-slate-800 dark:text-white font-bold outline-none focus:border-cyan-500 text-sm"
+                    ></textarea>
+                  </div>
                </div>
             </BasicModal>
          )}
 
          {previewFile && (
-             <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/90 p-4 no-print">
-                 <div className="w-full max-w-4xl bg-slate-50 dark:bg-slate-800 rounded-2xl p-4 flex flex-col items-end">
-                    <button onClick={() => setPreviewFile(null)} className="mb-2 p-2 bg-rose-500 text-white rounded hover:bg-rose-600"><X className="w-5 h-5"/></button>
-                    <iframe src={previewFile} className="w-full h-[80vh] rounded bg-white dark:bg-slate-900"></iframe>
-                 </div>
-             </div>
+            <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/90 p-4 no-print">
+               <div className="w-full max-w-4xl bg-slate-50 dark:bg-slate-800 rounded-2xl p-4 flex flex-col items-end">
+                  <button onClick={() => setPreviewFile(null)} className="mb-2 p-2 bg-rose-500 text-white rounded-lg hover:bg-rose-600"><X className="w-5 h-5"/></button>
+                  <iframe src={previewFile} className="w-full h-[80vh] rounded bg-white dark:bg-slate-900"></iframe>
+               </div>
+            </div>
          )}
       </AnimatePresence>
     </div>
   );
 }
 
-function BasicModal({ title, icon, color='cyan', onClose, onSubmit, children }: any) {
+function BasicModal({ title, icon, isMinister, onClose, onSubmit, children }: any) {
    return (
       <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95 no-print">
-         <div className="bg-slate-50/90 dark:bg-slate-800/90 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-4xl overflow-hidden border border-slate-300/60 dark:border-slate-600/60 flex flex-col max-h-[90vh]">
-            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 bg-white/40 dark:bg-[#0a0f1c]/40 flex justify-between items-center flex-shrink-0"><h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">{icon} {title}</h3><button type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-rose-400 p-2 hover:bg-slate-700 rounded-xl transition-all"><X className="w-5 h-5" /></button></div>
+         <div className="bg-slate-50 dark:bg-slate-900 rounded-[2rem] shadow-[0_20px_50px_rgba(0,0,0,0.6)] w-full max-w-2xl overflow-hidden border border-slate-300 dark:border-slate-700 flex flex-col max-h-[90vh]">
+            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/60 flex justify-between items-center flex-shrink-0">
+               <h3 className="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
+                 {icon} 
+                 {title}
+               </h3>
+               <button type="button" onClick={onClose} className="text-slate-400 hover:text-rose-500 p-1.5 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-xl transition-all">
+                 <X className="w-5 h-5" />
+               </button>
+            </div>
             <form onSubmit={onSubmit} className="p-6 overflow-y-auto custom-scrollbar flex-1">
                {children}
-               <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-slate-200/50 dark:border-slate-700/50"><button type="button" onClick={onClose} className="px-6 py-3 text-slate-300 font-bold border border-slate-300 dark:border-slate-600 rounded-xl hover:bg-slate-700 transition-all">إلغاء</button><button type="submit" className={`px-8 py-3 bg-${color}-600 text-slate-800 dark:text-white font-black rounded-xl shadow-lg hover:bg-${color}-500 transition-all`}>حفظ البيانات</button></div>
+               <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-slate-200 dark:border-slate-800">
+                 <button type="button" onClick={onClose} className="px-5 py-2.5 text-slate-600 dark:text-slate-300 font-bold border border-slate-300 dark:border-slate-700 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-800 transition-all text-sm">
+                   إلغاء
+                 </button>
+                 <button 
+                   type="submit" 
+                   className={`px-6 py-2.5 ${isMinister ? 'bg-blue-600 hover:bg-blue-500' : 'bg-fuchsia-600 hover:bg-fuchsia-500'} text-white font-black rounded-xl shadow-lg transition-all text-sm`}
+                 >
+                   حفظ البيانات
+                 </button>
+               </div>
             </form>
          </div>
       </div>
-   )
+   );
 }
