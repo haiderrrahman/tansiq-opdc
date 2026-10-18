@@ -34,6 +34,8 @@ import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
 import { isSupervisoryRole } from '@/lib/departments';
 import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
 import BranchPositionsTab from '@/components/BranchPositionsTab';
+import { db } from '@/lib/firebase';
+import { collection, query, where, onSnapshot } from 'firebase/firestore';
 
 function SouthernContent() {
   const { user, profile, loading } = useAuth() as any;
@@ -42,6 +44,61 @@ function SouthernContent() {
   const searchParams = useSearchParams();
   const activeTab = searchParams.get('tab') || 'home';
   const [theme, setTheme] = useState('dark');
+
+  const [counts, setCounts] = useState({
+    staffMail: 0,
+    staffEvaluations: 0,
+    staffActivity: 0,
+    archive: 0,
+    stationery: 0,
+  });
+
+  useEffect(() => {
+    const qStaffMail = query(
+      collection(db, 'admin_mail'),
+      where('recipientDept', 'in', ['شعبة متابعة الجنوبية وواسط', 'شعبة متابعة المنطقة الجنوبية وفرع واسط'])
+    );
+    const unsubStaffMail = onSnapshot(qStaffMail, (snap) => {
+      setCounts((prev) => ({ ...prev, staffMail: snap.size }));
+    }, (err) => console.log('Southern staffMail listener error:', err));
+
+    const qStaffEval = query(
+      collection(db, 'division_staff_evaluations'),
+      where('department', 'in', ['شعبة متابعة الجنوبية وواسط', 'شعبة متابعة المنطقة الجنوبية وفرع واسط'])
+    );
+    const unsubStaffEval = onSnapshot(qStaffEval, (snap) => {
+      setCounts((prev) => ({ ...prev, staffEvaluations: snap.size }));
+    }, (err) => console.log('Southern staffEval listener error:', err));
+
+    const qActivity = query(
+      collection(db, 'activity_logs'),
+      where('department', 'in', ['شعبة متابعة الجنوبية وواسط', 'شعبة متابعة المنطقة الجنوبية وفرع واسط'])
+    );
+    const unsubActivity = onSnapshot(qActivity, (snap) => {
+      setCounts((prev) => ({ ...prev, staffActivity: snap.size }));
+    }, (err) => console.log('Southern activity listener error:', err));
+
+    const qArchive = collection(db, 'south_incoming_mail');
+    const unsubArchive = onSnapshot(qArchive, (snap) => {
+      setCounts((prev) => ({ ...prev, archive: snap.size }));
+    }, (err) => console.log('Southern archive listener error:', err));
+
+    const qStationery = query(
+      collection(db, 'admin_broadcasts'),
+      where('department', 'in', ['شعبة متابعة الجنوبية وواسط', 'شعبة متابعة المنطقة الجنوبية وفرع واسط'])
+    );
+    const unsubStationery = onSnapshot(qStationery, (snap) => {
+      setCounts((prev) => ({ ...prev, stationery: snap.size }));
+    }, (err) => console.log('Southern stationery listener error:', err));
+
+    return () => {
+      unsubStaffMail();
+      unsubStaffEval();
+      unsubActivity();
+      unsubArchive();
+      unsubStationery();
+    };
+  }, []);
 
   useEffect(() => {
     const currentTheme = localStorage.getItem('opdc_theme') || 'dark';
@@ -125,8 +182,8 @@ function SouthernContent() {
                   </span>
                 </div>
                 <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-6 justify-center items-stretch">
-                    {canViewTab('u_depots_south') && <HomeCard href="/departments/southern?tab=u_depots_south" theme={theme} badge="المستودعات والناقلة" count="مستودعات الجنوب وواسط" title="وحدة المستودعات والشركات الناقلة الأهلية" icon={<Warehouse className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="مستودعات وشركات النقل في الجنوب وواسط" />}
-                    {canViewTab('u_tech_south') && <HomeCard href="/departments/southern?tab=u_tech_south" theme={theme} badge="المتابعة الفنية" count="المتابعة الفنية للمحافظات" title="وحدة المتابعة الفنية لهيأة توزيع المنطقة الجنوبية وفرع واسط" icon={<Wrench className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="المتابعة الفنية للمحافظات الجنوبية" />}
+                    {canViewTab('u_depots_south') && <HomeCard href="/departments/southern?tab=u_depots_south" theme={theme} badge="المستودعات والناقلة" count={4} countLabel="فروع ومستودعات" title="وحدة المستودعات والشركات الناقلة الأهلية" icon={<Warehouse className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="مستودعات وشركات النقل في الجنوب وواسط" />}
+                    {canViewTab('u_tech_south') && <HomeCard href="/departments/southern?tab=u_tech_south" theme={theme} badge="المتابعة الفنية" count={4} countLabel="فروع متابعة" title="وحدة المتابعة الفنية لهيأة توزيع المنطقة الجنوبية وفرع واسط" icon={<Wrench className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="المتابعة الفنية للمحافظات الجنوبية" />}
                 </div>
             </div>
             )}
@@ -140,18 +197,18 @@ function SouthernContent() {
                 <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 justify-center items-stretch">
                   {isSupervisory && (
                     <>
-                      <HomeCard href="/departments/southern?tab=staff_mail" theme={theme} badge="المراسلات" count="متابعة الكتب والإحالات" title="بريد موظفي الشعبة المحال" desc="متابعة لحظية لقراءة وإنجاز كتب أفراد الشعبة" icon={<Mail className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} />
-                      <HomeCard href="/departments/southern?tab=staff_evaluations" theme={theme} badge="تقييم الأداء" count="الحافز والعمل الدوري" title="تقييم موظفي الشعبة" desc="استمارة تقييم الحافز وتقييم الأداء والعمل الدوري" icon={<Award className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>} />
-                      <HomeCard href="/departments/southern?tab=staff_activity_log" theme={theme} badge="سجل النشاط" count="سجل الحركات اليومية" title="سجل حركات موظفي الشعبة" desc="متابعة العمليات والحركات اليومية لكادر الشعبة" icon={<Activity className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} />
+                      <HomeCard href="/departments/southern?tab=staff_mail" theme={theme} badge="المراسلات" count={counts.staffMail} countLabel="كتاب محال" title="بريد موظفي الشعبة المحال" desc="متابعة لحظية لقراءة وإنجاز كتب أفراد الشعبة" icon={<Mail className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} />
+                      <HomeCard href="/departments/southern?tab=staff_evaluations" theme={theme} badge="تقييم الأداء" count={counts.staffEvaluations} countLabel="تقييم أداء" title="تقييم موظفي الشعبة" desc="استمارة تقييم الحافز وتقييم الأداء والعمل الدوري" icon={<Award className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>} />
+                      <HomeCard href="/departments/southern?tab=staff_activity_log" theme={theme} badge="سجل النشاط" count={counts.staffActivity} countLabel="حركة يومية" title="سجل حركات موظفي الشعبة" desc="متابعة العمليات والحركات اليومية لكادر الشعبة" icon={<Activity className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} />
                     </>
                   )}
                   {(canViewTab('southern_admin') || canViewTab('southern_products') || canViewTab('southern_factories') || canViewTab('southern_stations')) && (
-                      <HomeCard href="/departments/southern?tab=positions" theme={theme} badge="24 موقف رسمي" badgeColor="bg-teal-500/20 text-teal-700 dark:text-teal-300 border-teal-500/40" count="عداد: 4 أقسام مواقف رئيسية" title="المواقف" desc="الإدارة والأمن، حركة المنتجات، المعامل، المحطات" icon={<FileSpreadsheet className="w-8 h-8 sm:w-12 sm:h-12 text-teal-400"/>} />
+                      <HomeCard href="/departments/southern?tab=positions" theme={theme} badge="24 موقف رسمي" badgeColor="bg-teal-500/20 text-teal-700 dark:text-teal-300 border-teal-500/40" count={24} countLabel="موقف رسمي" title="المواقف" desc="الإدارة والأمن، حركة المنتجات، المعامل، المحطات" icon={<FileSpreadsheet className="w-8 h-8 sm:w-12 sm:h-12 text-teal-400"/>} />
                   )}
                   {(canViewTab('southern_incoming_mail') || canViewTab('southern_outgoing_mail') || canViewTab('southern_archive') || canViewTab('southern_admin')) && (
-                      <HomeCard href="/departments/southern?tab=admin_archive" theme={theme} badge="الأرشيف المركزي" count="الوارد، الصادر والمراسلات" title="الإدارة والأرشفة" desc="البريد الوارد، البريد الصادر، الأرشفة والمراسلات" icon={<FolderArchive className="w-8 h-8 sm:w-12 sm:h-12 text-indigo-400"/>} />
+                      <HomeCard href="/departments/southern?tab=admin_archive" theme={theme} badge="الأرشيف المركزي" count={counts.archive} countLabel="كتاب وأرشيف" title="الإدارة والأرشفة" desc="البريد الوارد، البريد الصادر، الأرشفة والمراسلات" icon={<FolderArchive className="w-8 h-8 sm:w-12 sm:h-12 text-indigo-400"/>} />
                   )}
-                  {canViewTab('southern_stationery') && <HomeCard href="/departments/southern?tab=stationery" theme={theme} badge="الطلبات" count="قرطاسية وتجهيزات" title="احتياجات الشعبة" desc="قرطاسية وأثاث وحاسبات وتجهيزات" icon={<PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>} />}
+                  {canViewTab('southern_stationery') && <HomeCard href="/departments/southern?tab=stationery" theme={theme} badge="الطلبات" count={counts.stationery} countLabel="طلب واحتياج" title="احتياجات الشعبة" desc="قرطاسية وأثاث وحاسبات وتجهيزات" icon={<PenTool className="w-8 h-8 sm:w-12 sm:h-12 text-purple-400"/>} />}
                 </div>
             </div>
           </div> : <div className="text-center text-slate-400 font-black p-10">لا توجد صلاحية لعرض هذه الشعبة</div>}
@@ -273,34 +330,55 @@ function SouthernContent() {
 }
 
 function Panel({ children, theme }: any) { return <div className={`rounded-3xl p-6 shadow-xl border transition-colors bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:backdrop-blur-xl dark:border-slate-700/50`}>{children}</div>; }
-function HomeCard({ href, title, desc, icon, theme, badge, badgeColor, count }: any) {
+function HomeCard({ href, title, desc, icon, theme, badge, badgeColor, count, countLabel }: any) {
   return (
     <Link 
       href={href} 
       prefetch={true} 
-      className="group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-300 hover:-translate-y-1 hover:shadow-xl overflow-hidden text-center flex flex-col justify-between items-center h-full bg-white border-slate-200 hover:border-emerald-300 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-emerald-500/50"
+      className="group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-300 hover:-translate-y-2 hover:shadow-2xl overflow-hidden text-center flex flex-col justify-between items-center h-full bg-white border-slate-200 hover:border-emerald-400 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-emerald-500/50"
     >
+      <div className="absolute top-0 right-0 w-32 h-32 opacity-0 group-hover:opacity-30 rounded-full blur-3xl transition-opacity duration-500 -translate-y-1/2 translate-x-1/2 bg-white dark:bg-slate-900 pointer-events-none"></div>
+
+      {/* شارة العداد الذكي العلوي */}
+      {count !== undefined && count !== null && (
+        <div className="absolute top-3 left-3 sm:top-4 sm:left-4 z-20">
+          <div className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black shadow-lg backdrop-blur-md border border-white/20 bg-white/95 dark:bg-slate-900/95 text-slate-800 dark:text-white group-hover:scale-105 transition-transform">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span className="text-sm font-black text-emerald-600 dark:text-emerald-400 font-mono">{count}</span>
+            {countLabel && <span className="text-[10px] text-slate-500 dark:text-slate-400 font-bold">{countLabel}</span>}
+          </div>
+        </div>
+      )}
+
       {badge && (
-        <div className="absolute top-3 left-3 z-10">
+        <div className="absolute top-3 right-3 sm:top-4 sm:right-4 z-10">
           <span className={`text-[10px] sm:text-[11px] font-black px-2.5 py-0.5 rounded-full border shadow-sm ${badgeColor || 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'}`}>
             {badge}
           </span>
         </div>
       )}
-      <div className="p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-105 transition-transform duration-200 bg-slate-50 border-slate-100 text-emerald-600 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-emerald-400 mt-1">
-        {icon}
-      </div>
-      <div className="flex-1 flex flex-col justify-center my-2">
+
+      <div className="relative z-10 flex flex-col items-center space-y-3 w-full my-auto pt-3">
+        <div className="p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-110 transition-transform duration-300 bg-slate-50 border-slate-100 text-emerald-600 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-emerald-400 mt-1">
+          {icon}
+        </div>
         <h3 className="text-sm sm:text-lg font-black leading-snug text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
           {title}
         </h3>
         {desc && <p className="text-xs font-bold mt-1.5 text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed">{desc}</p>}
       </div>
-      {count && (
-        <div className="w-full pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] font-black text-emerald-600 dark:text-emerald-400 flex items-center justify-center gap-1">
-          <span>{count}</span>
-        </div>
-      )}
+
+      {/* شريط معلومات وعداد سفلي تفاعلي */}
+      <div className="mt-4 pt-3 w-full border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
+        <span className="group-hover:text-emerald-500 group-hover:translate-x-[-2px] transition-all">فتح الواجهة ←</span>
+        {count !== undefined && count !== null ? (
+          <span className="font-mono font-black text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-lg border border-emerald-500/20">
+            {count} {countLabel || 'سجل'}
+          </span>
+        ) : (
+          <span>سجلات نشطة</span>
+        )}
+      </div>
     </Link>
   );
 }
