@@ -1097,14 +1097,14 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     {/* تقييم مسؤولي الشعب والوكلاء */}
                     {canView('evaluations') && <NavItem theme={theme} href="/departments/department-followup?tab=evaluations" icon={<Award className="w-5 h-5 text-amber-400"/>} label="تقييم مسؤولي الشعب" active={currentTab === 'evaluations'} />}
 
-                    {/* بريد موظفي مدير القسم المحال */}
-                    {isSupervisory && <NavItem theme={theme} href="/departments/department-followup?tab=staff_mail" icon={<Send className="w-5 h-5 text-teal-400"/>} label="بريد الموظفين المحال" active={currentTab === 'staff_mail'} />}
+                    {/* بريد موظفي وحدة المكتب المحال */}
+                    {isSupervisory && <NavItem theme={theme} href="/departments/department-followup?tab=staff_mail" icon={<Send className="w-5 h-5 text-teal-400"/>} label="بريد موظفي الوحدة المحال" active={currentTab === 'staff_mail'} />}
 
-                    {/* تقييم موظفي مدير القسم */}
-                    {isSupervisory && <NavItem theme={theme} href="/departments/department-followup?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-emerald-400"/>} label="تقييم الموظفين" active={currentTab === 'staff_evaluations'} />}
+                    {/* تقييم موظفي وحدة المكتب */}
+                    {isSupervisory && <NavItem theme={theme} href="/departments/department-followup?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-emerald-400"/>} label="تقييم موظفي الوحدة" active={currentTab === 'staff_evaluations'} />}
 
-                    {/* احتياجات وتجهيزات مدير القسم */}
-                    {canView('stationery') && <NavItem theme={theme} href="/departments/department-followup?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="الاحتياجات والتجهيزات" active={currentTab === 'stationery'} />}
+                    {/* احتياجات وتجهيزات وحدة المكتب */}
+                    {canView('stationery') && <NavItem theme={theme} href="/departments/department-followup?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الوحدة" active={currentTab === 'stationery'} />}
 
                     {/* اقتراحات الموظفين */}
                     <NavItem theme={theme} href="/departments/department-followup?tab=suggestions" icon={<Lightbulb className="w-5 h-5 text-yellow-400"/>} label="اقتراحات الموظفين" active={currentTab === 'suggestions'} />

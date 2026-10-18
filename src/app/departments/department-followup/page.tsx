@@ -90,7 +90,7 @@ function DepartmentFollowupContent() {
       <div className="max-w-[1600px] mx-auto space-y-6 pb-20 animate-in fade-in duration-200">
         
         {/* الترويسة القيادية لمكتب مدير القسم */}
-        {activeTab === 'home' && (
+        {(activeTab === 'home' || activeTab === 'about') && (
           <>
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 relative z-10 no-print mt-6">
               <div className="flex items-center gap-4">
@@ -337,7 +337,7 @@ function DepartmentFollowupContent() {
             <div className="space-y-6 animate-in fade-in duration-300 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
-                     <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
+                     <ArrowRight className="w-4 h-4" /> العودة لوحدة المكتب
                    </button>
                    <div>
                      <h2 className="text-xl font-black text-slate-800 dark:text-white">بريد وتهميش مدير القسم</h2>
@@ -355,7 +355,7 @@ function DepartmentFollowupContent() {
             <div className="space-y-6 animate-in fade-in duration-300 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
-                     <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
+                     <ArrowRight className="w-4 h-4" /> العودة لوحدة المكتب
                    </button>
                    <div>
                      <h2 className="text-xl font-black text-slate-800 dark:text-white">البريد الصادر وتوقيع مدير القسم</h2>
@@ -373,7 +373,7 @@ function DepartmentFollowupContent() {
             <div className="space-y-6 animate-in fade-in duration-300 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
-                     <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
+                     <ArrowRight className="w-4 h-4" /> العودة لوحدة المكتب
                    </button>
                    <div>
                      <h2 className="text-xl font-black text-slate-800 dark:text-white">سجل العمليات والحركات المركزي</h2>
@@ -391,7 +391,7 @@ function DepartmentFollowupContent() {
             <div className="space-y-6 animate-in fade-in duration-300 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
-                     <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
+                     <ArrowRight className="w-4 h-4" /> العودة لوحدة المكتب
                    </button>
                    <div>
                      <h2 className="text-xl font-black text-slate-800 dark:text-white">متابعة إنجاز البريد</h2>
@@ -409,7 +409,7 @@ function DepartmentFollowupContent() {
             <div className="space-y-6 animate-in fade-in duration-300 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
-                     <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
+                     <ArrowRight className="w-4 h-4" /> العودة لوحدة المكتب
                    </button>
                    <div>
                      <h2 className="text-xl font-black text-slate-800 dark:text-white">تقييم مسؤولي الشعب والوكلاء</h2>
@@ -422,16 +422,16 @@ function DepartmentFollowupContent() {
             </div>
         )}
 
-        {/* 4. بريد موظفي مدير القسم المحال */}
+        {/* 4. بريد موظفي وحدة المكتب المحال */}
         {!isTabUnauthorized && isSupervisory && activeTab === 'staff_mail' && (
             <div className="space-y-6 animate-in fade-in duration-300 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
-                     <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
+                     <ArrowRight className="w-4 h-4" /> العودة لوحدة المكتب
                    </button>
                    <div>
-                     <h2 className="text-xl font-black text-slate-800 dark:text-white">بريد موظفي مدير القسم المحال</h2>
-                     <p className="text-xs font-bold text-slate-500">متابعة لحظية لقراءة وإنجاز كتب كوادر مدير القسم</p>
+                     <h2 className="text-xl font-black text-slate-800 dark:text-white">بريد موظفي وحدة المكتب المحال</h2>
+                     <p className="text-xs font-bold text-slate-500">متابعة لحظية لقراءة وإنجاز كتب كادر وحدة المكتب</p>
                    </div>
                 </div>
                 <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60">
@@ -440,16 +440,16 @@ function DepartmentFollowupContent() {
             </div>
         )}
 
-        {/* 5. تقييم موظفي مدير القسم */}
+        {/* 5. تقييم موظفي وحدة المكتب */}
         {!isTabUnauthorized && isSupervisory && activeTab === 'staff_evaluations' && (
             <div className="space-y-6 animate-in fade-in duration-300 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
-                     <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
+                     <ArrowRight className="w-4 h-4" /> العودة لوحدة المكتب
                    </button>
                    <div>
-                     <h2 className="text-xl font-black text-slate-800 dark:text-white">تقييم موظفي مدير القسم</h2>
-                     <p className="text-xs font-bold text-slate-500">استمارة تقييم الحافز وتقييم الأداء والعمل الدوري لكادر مدير قسم التنسيق والمتابعة المركزي</p>
+                     <h2 className="text-xl font-black text-slate-800 dark:text-white">تقييم موظفي وحدة المكتب</h2>
+                     <p className="text-xs font-bold text-slate-500">استمارة تقييم الحافز وتقييم الأداء والعمل الدوري لكادر وحدة المكتب</p>
                    </div>
                 </div>
                 <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60">
@@ -458,16 +458,16 @@ function DepartmentFollowupContent() {
             </div>
         )}
 
-        {/* 6. احتياجات مدير القسم */}
+        {/* 6. احتياجات وحدة المكتب */}
         {activeTab === 'stationery' && canView('stationery') && (
             <div className="space-y-6 animate-in fade-in duration-300 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
-                     <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
+                     <ArrowRight className="w-4 h-4" /> العودة لوحدة المكتب
                    </button>
                    <div>
-                     <h2 className="text-xl font-black text-slate-800 dark:text-white">احتياجات مدير القسم</h2>
-                     <p className="text-xs font-bold text-slate-500">طلبات القرطاسية والأثاث والحاسبات والتجهيزات لمدير القسم</p>
+                     <h2 className="text-xl font-black text-slate-800 dark:text-white">احتياجات وحدة المكتب</h2>
+                     <p className="text-xs font-bold text-slate-500">طلبات القرطاسية والأثاث والحاسبات والتجهيزات لوحدة المكتب</p>
                    </div>
                 </div>
                 <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60">
@@ -481,7 +481,7 @@ function DepartmentFollowupContent() {
             <div className="space-y-6 animate-in fade-in duration-300 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
-                     <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
+                     <ArrowRight className="w-4 h-4" /> العودة لوحدة المكتب
                    </button>
                    <div>
                      <h2 className="text-xl font-black text-slate-800 dark:text-white">اقتراحات الموظفين</h2>
