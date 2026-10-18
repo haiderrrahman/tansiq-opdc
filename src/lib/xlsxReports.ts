@@ -7,8 +7,27 @@ import { logActivity } from '@/lib/activityLog';
 
 export type XlsxField = { name: string; label: string; type?: string; total?: boolean; aliases?: string[] };
 
+export const cleanArabicHeader = (s: any) => String(s || '')
+  .replace(/\s+/g, ' ')
+  .replace(/[إأآا]/g, 'ا')
+  .replace(/ة/g, 'ه')
+  .replace(/ى/g, 'ي')
+  .replace(/[\u200B-\u200D\uFEFF]/g, '')
+  .trim()
+  .toLowerCase();
+
 const safeText = (value: any) => String(value ?? '');
-const toNumber = (value: any) => Number(safeText(value).replace(/,/g, '').trim()) || 0;
+
+export const toNumber = (value: any) => {
+  if (value == null || value === '') return 0;
+  const s = safeText(value).replace(/\s+/g, '').replace(/,/g, '');
+  const cleaned = cleanArabicHeader(s);
+  if (['لايوجد', 'لا_يوجد', 'لاتوجد', 'ــــــــ', '-', 'لايوجد.', 'لايوجد '].includes(cleaned)) return 0;
+  // convert eastern arabic numerals to western
+  const normalizedDigits = s.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d).toString()).replace(/%/g, '').replace(/٪/g, '');
+  const n = parseFloat(normalizedDigits);
+  return isNaN(n) ? 0 : n;
+};
 
 export const sanitizeXlsxFileName = (name: string) =>
   safeText(name || 'report').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim();
@@ -302,14 +321,92 @@ const readText = async (file: File) => {
   return text.replace(/^\ufeff/, '');
 };
 
-export async function readReportWorkbook(file: File, fields: XlsxField[]) {
-  const lower = file.name.toLowerCase();
-  const normalize = (s: any) => String(s || '').replace(/\s+/g, ' ').trim();
-  const labels = fields.map((f) => normalize(f.label));
+export async function readReportWorkbook(file: File | any, fields: XlsxField[]): Promise<{ header: string[]; rows: any[][]; detectedMonth?: string | null; isTransposed?: boolean }> {
+  const lower = String(file?.name || '').toLowerCase();
+  const labels = fields.map((f) => cleanArabicHeader(f.label));
+
+  const getBuffer = async () => {
+    if (typeof file?.arrayBuffer === 'function') return await file.arrayBuffer();
+    if (Buffer.isBuffer(file)) return file;
+    if (file instanceof Uint8Array) return file.buffer;
+    return Buffer.from(file || '');
+  };
+
+  const KNOWN_BRANCHES = [
+    'بابل', 'الديوانية', 'كربلاء المقدسة', 'كربلاء', 'النجف الاشرف', 'النجف', 'المثنى',
+    'البصرة', 'ميسان', 'ذي قار', 'واسط', 'بغداد', 'الانبار', 'صلاح الدين', 'نينوى', 'ديالى', 'كركوك'
+  ];
+
+  const detectMonth = (allRows: any[][]): string | null => {
+    for (let r = 0; r < Math.min(5, allRows.length); r++) {
+      const text = (allRows[r] || []).map(safeText).join(' ');
+      const m = text.match(/(?:شهر\s*)?(\d{4})[-/](0?[1-9]|1[0-2])/);
+      if (m) {
+        return `${m[1]}-${m[2].padStart(2, '0')}`;
+      }
+    }
+    return null;
+  };
+
+  const tryHandleTransposed = (rawRows: any[][], detectedMonth: string | null) => {
+    // Check if any of the top 5 rows has >= 3 branch names as column headers
+    for (let r = 0; r < Math.min(5, rawRows.length); r++) {
+      const row = rawRows[r] || [];
+      const rowCleaned = row.map(cleanArabicHeader);
+      const branchIndices: { col: number; branch: string }[] = [];
+      
+      rowCleaned.forEach((cell, colIdx) => {
+        const found = KNOWN_BRANCHES.find(b => cell === cleanArabicHeader(b) || (cell.length > 2 && cell.includes(cleanArabicHeader(b))));
+        if (found) {
+          // Standardize branch label
+          const stdBranch = found.includes('كربلاء') ? 'كربلاء المقدسة' : found.includes('النجف') ? 'النجف الاشرف' : found;
+          branchIndices.push({ col: colIdx, branch: stdBranch });
+        }
+      });
+
+      if (branchIndices.length >= 3) {
+        // Transposed table detected! Pivot columns to rows
+        const header = ['الفرع', 'عدد الموظفين المعتقلين', 'اسم الموظف والتفاصيل', 'تاريخ التوقيف أو الاعتقال', 'الملاحظات'];
+        const rows: any[][] = [];
+
+        branchIndices.forEach(({ col, branch }) => {
+          let count = 0;
+          let details = '';
+          let date = '';
+          let notes = '';
+
+          for (let dataRowIdx = r + 1; dataRowIdx < rawRows.length; dataRowIdx++) {
+            const rawVal = safeText(rawRows[dataRowIdx]?.[col] || '').trim();
+            if (!rawVal) continue;
+            
+            const cleaned = cleanArabicHeader(rawVal);
+            if (['لايوجد', 'لا_يوجد', 'لاتوجد', 'ــــــــ', '-'].includes(cleaned)) {
+              notes = 'لايوجد';
+              count = 0;
+            } else {
+              count = 1;
+              details = rawVal;
+              // Extract date if present e.g. 2025/12/5 or 2025-12-05
+              const dateMatch = rawVal.match(/(\d{4}[-/]\d{1,2}[-/]\d{1,2})/);
+              if (dateMatch) {
+                date = dateMatch[1];
+                details = rawVal.replace(dateMatch[0], '').replace(/تاريخ\s*(?:التوقيف|الاعتقال)?\s*:?/g, '').trim();
+              }
+            }
+          }
+
+          rows.push([branch, count, details, date, notes]);
+        });
+
+        return { header, rows, detectedMonth, isTransposed: true };
+      }
+    }
+    return null;
+  };
 
   // 1. First try with SheetJS XLSX (handles .xlsx, .xls, .csv seamlessly)
   try {
-    const arrayBuffer = await file.arrayBuffer();
+    const arrayBuffer = await getBuffer();
     const wb = XLSX.read(arrayBuffer, { type: 'array', cellDates: true });
     if (wb && wb.SheetNames && wb.SheetNames.length > 0) {
       const sheetName = wb.SheetNames[0];
@@ -333,17 +430,22 @@ export async function readReportWorkbook(file: File, fields: XlsxField[]) {
       }
       const rawRows: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
       if (rawRows && rawRows.length > 0) {
-        // Find header row matching field labels or aliases
+        const detectedMonth = detectMonth(rawRows);
+        const transposed = tryHandleTransposed(rawRows, detectedMonth);
+        if (transposed) return transposed;
+
+        // Find header row matching field labels or aliases using cleanArabicHeader
         let headerIndex = rawRows.findIndex((row) => {
-          const rowStrings = (row || []).map(normalize);
-          const matchCount = labels.filter(label => rowStrings.includes(label)).length;
-          const aliasMatchCount = fields.filter(f => f.aliases && f.aliases.some(a => rowStrings.includes(normalize(a)))).length;
+          const rowCleaned = (row || []).map(cleanArabicHeader);
+          const matchCount = labels.filter(label => rowCleaned.includes(label)).length;
+          const aliasMatchCount = fields.filter(f => f.aliases && f.aliases.some(a => rowCleaned.includes(cleanArabicHeader(a)))).length;
           return (matchCount + aliasMatchCount) >= Math.max(1, Math.min(2, labels.length));
         });
+
         if (headerIndex >= 0) {
-          const header = (rawRows[headerIndex] || []).map(normalize);
+          const header = (rawRows[headerIndex] || []).map(cleanArabicHeader);
           const rows = rawRows.slice(headerIndex + 1).filter(r => r && r.some((c: any) => c !== '' && c !== null && c !== undefined && c !== 'لا توجد بيانات'));
-          return { header, rows };
+          return { header, rows, detectedMonth, isTransposed: false };
         }
       }
     }
@@ -352,9 +454,9 @@ export async function readReportWorkbook(file: File, fields: XlsxField[]) {
   }
 
   // 2. Fallback to ExcelJS for .xlsx
-  if (lower.endsWith('.xlsx')) {
+  if (!lower || lower.endsWith('.xlsx')) {
     try {
-      const arrayBuffer = await file.arrayBuffer();
+      const arrayBuffer = await getBuffer();
       const workbook = new ExcelJS.Workbook();
       await workbook.xlsx.load(arrayBuffer);
       const worksheet = workbook.worksheets[0];
@@ -375,11 +477,20 @@ export async function readReportWorkbook(file: File, fields: XlsxField[]) {
           tableRows.push(rowData);
         });
 
-        let headerIndex = tableRows.findIndex((row) => labels.filter((label) => row.includes(label)).length >= 1);
+        const detectedMonth = detectMonth(tableRows);
+        const transposed = tryHandleTransposed(tableRows, detectedMonth);
+        if (transposed) return transposed;
+
+        let headerIndex = tableRows.findIndex((row) => {
+          const rowCleaned = (row || []).map(cleanArabicHeader);
+          const matchCount = labels.filter(label => rowCleaned.includes(label)).length;
+          const aliasMatchCount = fields.filter(f => f.aliases && f.aliases.some(a => rowCleaned.includes(cleanArabicHeader(a)))).length;
+          return (matchCount + aliasMatchCount) >= Math.max(1, Math.min(2, labels.length));
+        });
         if (headerIndex < 0) headerIndex = 0;
-        const header = (tableRows[headerIndex] || []).map(normalize);
+        const header = (tableRows[headerIndex] || []).map(cleanArabicHeader);
         const rows = tableRows.slice(headerIndex + 1).filter((row) => row.some((cell) => cell && cell !== 'لا توجد بيانات'));
-        return { header, rows };
+        return { header, rows, detectedMonth, isTransposed: false };
       }
     } catch (err) {
       console.warn('ExcelJS read fallback:', err);
@@ -392,20 +503,28 @@ export async function readReportWorkbook(file: File, fields: XlsxField[]) {
     const parser = new DOMParser();
     const doc = parser.parseFromString(text, 'text/html');
     const tableRows = Array.from(doc.querySelectorAll('tr')).map((tr) =>
-      Array.from(tr.querySelectorAll('th,td')).map((td) => normalize(td.textContent || ''))
+      Array.from(tr.querySelectorAll('th,td')).map((td) => cleanArabicHeader(td.textContent || ''))
     ).filter((row) => row.some(Boolean));
+    const detectedMonth = detectMonth(tableRows);
+    const transposed = tryHandleTransposed(tableRows, detectedMonth);
+    if (transposed) return transposed;
+
     let headerIndex = tableRows.findIndex((row) => labels.filter((label) => row.includes(label)).length >= 1);
     if (headerIndex < 0) headerIndex = 0;
     const header = tableRows[headerIndex] || [];
     const rows = tableRows.slice(headerIndex + 1).filter((row) => row.some((cell) => cell && cell !== 'لا توجد بيانات'));
-    return { header, rows };
+    return { header, rows, detectedMonth, isTransposed: false };
   }
 
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const table = lines.map(parseCsvLine).filter((row) => row.some(Boolean));
+  const detectedMonth = detectMonth(table);
+  const transposed = tryHandleTransposed(table, detectedMonth);
+  if (transposed) return transposed;
+
   let headerIndex = table.findIndex((row) => labels.filter((label) => row.includes(label)).length >= 1);
   if (headerIndex < 0) headerIndex = 0;
-  return { header: table[headerIndex] || [], rows: table.slice(headerIndex + 1) };
+  return { header: table[headerIndex] || [], rows: table.slice(headerIndex + 1), detectedMonth, isTransposed: false };
 }
 
 export function cellToFieldValue(value: any, type?: string) {
@@ -418,8 +537,7 @@ export function cellToFieldValue(value: any, type?: string) {
  */
 export async function parseExcelFileForFields(file: File, fields: XlsxField[]): Promise<any[]> {
   const { header, rows } = await readReportWorkbook(file, fields);
-  const normalize = (s: any) => String(s || '').replace(/\s+/g, ' ').trim();
-  const normalizedHeaders = (header || []).map(normalize);
+  const normalizedHeaders = (header || []).map(cleanArabicHeader);
 
   const parsedItems: any[] = [];
 
@@ -428,9 +546,9 @@ export async function parseExcelFileForFields(file: File, fields: XlsxField[]): 
     let hasData = false;
 
     fields.forEach((field) => {
-      let idx = normalizedHeaders.indexOf(normalize(field.label));
+      let idx = normalizedHeaders.indexOf(cleanArabicHeader(field.label));
       if (idx === -1 && field.aliases) {
-        idx = normalizedHeaders.findIndex(h => field.aliases!.some(a => normalize(a) === h));
+        idx = normalizedHeaders.findIndex(h => field.aliases!.some(a => cleanArabicHeader(a) === h));
       }
       let val = idx >= 0 ? row[idx] : '';
       if (val && typeof val === 'object' && 'richText' in val) {

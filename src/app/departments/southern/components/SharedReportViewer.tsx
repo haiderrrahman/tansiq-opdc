@@ -6,7 +6,7 @@ import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverT
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { AlertCircle, ArrowRight, CheckCircle2, Download, FileDown, FileText, Plus, Printer, Save, Trash2, Upload, X, Paperclip, Eye, FileSpreadsheet, Loader2, Sparkles, Building, BarChart3, Clock, TrendingUp, TrendingDown, ChevronDown, ChevronUp, PieChart, Activity, Fuel, Droplets, Gauge, MessageSquareCode } from 'lucide-react';
 import { DIVISION_LABELS, type BranchReportConfig, type ReportField } from '@/lib/branchReports';
-import { cellToFieldValue, exportReportXlsx, readReportWorkbook, sanitizeXlsxFileName, parseExcelFileForFields } from '@/lib/xlsxReports';
+import { cellToFieldValue, exportReportXlsx, readReportWorkbook, sanitizeXlsxFileName, parseExcelFileForFields, cleanArabicHeader } from '@/lib/xlsxReports';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { logActivity } from '@/lib/activityLog';
 import { isSupervisoryRole, isExternalInquiryUser } from '@/lib/departments';
@@ -775,12 +775,16 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     if (!canEdit) return;
     try {
       const parsed = await readReportWorkbook(file, fields);
-      const normalizeHeader = (s: any) => String(s || '').replace(/\s+/g, ' ').trim();
-      const header: string[] = Array.isArray(parsed.header) ? parsed.header.map(normalizeHeader) : [];
+      const header: string[] = Array.isArray(parsed.header) ? parsed.header.map(cleanArabicHeader) : [];
 
-      // 1. الاعتماد الصارم والمباشر على الشهر والأسبوع المحددين في الواجهة من قبل المستخدم
-      const targetMonth = selectedMonth;
+      // 1. تحديد الشهر المستهدف تلقائياً من الملف إن وجد أو من الواجهة
+      const targetMonth = parsed.detectedMonth || selectedMonth;
       const targetWeek = selectedWeek;
+
+      // مزامنة الشهر في الواجهة مع شهر الملف المرفوع إذا اختلفا
+      if (parsed.detectedMonth && parsed.detectedMonth !== selectedMonth) {
+        handleMonthChange(parsed.detectedMonth);
+      }
 
       const allPayloads: any[] = [];
       const isWeeklyQuantities = report.key === 'weekly_quantities';
@@ -910,9 +914,9 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           }
 
           fields.forEach((field) => {
-            let idx = header.indexOf(normalizeHeader(field.label));
+            let idx = header.indexOf(cleanArabicHeader(field.label));
             if (idx === -1 && field.aliases) {
-              idx = header.findIndex(h => field.aliases!.some(a => normalizeHeader(a) === h));
+              idx = header.findIndex(h => field.aliases!.some(a => cleanArabicHeader(a) === h));
             }
             let raw = idx >= 0 ? recordRow[idx] : '';
             if (raw && typeof raw === 'object' && 'richText' in raw) {
@@ -982,7 +986,10 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           const isValidProduct = !isWeekly || (p && p !== 'undefined' && p !== 'null' && !p.includes('[object') && !p.includes('مجموع'));
           const isValidBranch = b && !b.includes('المجموع') && b !== 'الفرع' && !b.includes('الفروع');
 
-          const hasRealData = fields.some((field) => String(payload[field.name] ?? '').trim());
+          const hasRealData = isValidBranch && fields.some((field) => {
+            const val = payload[field.name];
+            return val !== '' && val !== null && val !== undefined;
+          });
           if (hasRealData && isValidProduct && isValidBranch) {
             allPayloads.push(payload);
           }
