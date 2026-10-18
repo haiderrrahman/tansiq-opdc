@@ -425,7 +425,7 @@ export default function CommitteesTab({
   const relatedCasesMap = useMemo(() => {
     const map: Record<string, CommitteeItem[]> = {};
     scopedCommittees.forEach((c) => {
-      const ordNo = (c.adminOrderNumber || '').trim();
+      const ordNo = String(c.adminOrderNumber || '').trim();
       if (ordNo && ordNo !== '-') {
         if (!map[ordNo]) map[ordNo] = [];
         map[ordNo].push(c);
@@ -437,7 +437,7 @@ export default function CommitteesTab({
   // إيجاد القضايا المشتقة التابعة للجنة (سواء مخزنة بـ subCases أو مشتقة عبر الأمر)
   const getSubCasesForCommittee = (item: CommitteeItem) => {
     const directSubCases: CommitteeSubCase[] = Array.isArray(item.subCases) ? item.subCases : [];
-    const ordNo = (item.adminOrderNumber || '').trim();
+    const ordNo = String(item.adminOrderNumber || '').trim();
     const relatedFromOther =
       ordNo && ordNo !== '-' && relatedCasesMap[ordNo] && relatedCasesMap[ordNo].length > 1
         ? relatedCasesMap[ordNo].filter((x) => x.id !== item.id)
@@ -907,12 +907,12 @@ export default function CommitteesTab({
       }
 
       // 4. فلتر الجهة / الفرع
-      if (entityFilter !== 'all' && (c.workplace || '').trim() !== entityFilter) {
+      if (entityFilter !== 'all' && String(c.workplace || '').trim() !== entityFilter) {
         return false;
       }
 
       // 5. فلتر النوع
-      if (typeFilter !== 'all' && (c.type || '').trim() !== typeFilter) {
+      if (typeFilter !== 'all' && String(c.type || '').trim() !== typeFilter) {
         return false;
       }
 
@@ -1003,7 +1003,7 @@ export default function CommitteesTab({
     const map: Record<string, { total: number; inProgress: number; completed: number; delayed: number }> = {};
 
     scopedCommittees.forEach((c) => {
-      const entity = (c.workplace || 'مقر الشركة').trim();
+      const entity = String(c.workplace || 'مقر الشركة').trim();
       const cleanEntity = entity.replace('قسم التنسيق والمتابعة المركزي - ', '').replace('هيأة توزيع ', '');
       if (!map[cleanEntity]) {
         map[cleanEntity] = { total: 0, inProgress: 0, completed: 0, delayed: 0 };

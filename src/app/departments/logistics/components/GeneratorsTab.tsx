@@ -33,14 +33,23 @@ export default function GeneratorsTab({ dbUser }: any) {
   const isAllScopes = isAdmin || safeArray(dbUser?.allowedScope).includes('all');
   const userScopes = safeArray(dbUser?.allowedScope);
 
-  const userWorkplace = (dbUser?.workplace || dbUser?.department || '').trim();
+  const rawWorkplace = Array.isArray(dbUser?.workplace)
+    ? (dbUser.workplace[0] || '')
+    : (typeof dbUser?.workplace === 'string'
+        ? dbUser.workplace
+        : (Array.isArray(dbUser?.department) ? (dbUser.department[0] || '') : (typeof dbUser?.department === 'string' ? dbUser.department : '')));
+  const userWorkplace = String(rawWorkplace || '').trim();
   const userBranch = extractBranchFromWorkplace(userWorkplace);
   const isExternal = Boolean(dbUser?.isExternalEntity) || (dbUser?.assignedReportKey && dbUser?.assignedReportKey !== 'none') || (!isCoordinationDepartment(userWorkplace) && userWorkplace !== '');
 
   const canEditGens = isAdmin || dbUser?.permissions?.generators === 'edit' || dbUser?.reportAccessLevel === 'edit' || (dbUser?.permissions?.logistics_follow_up === 'edit');
 
   useEffect(() => {
-    const unsub = onSnapshot(collection(db, 'generator_reports'), (s) => setGeneratorReports(s.docs.map(d => ({ id: d.id, ...d.data() }))));
+    const unsub = onSnapshot(collection(db, 'generator_reports'), (s) => {
+      setGeneratorReports(s.docs.map(d => ({ id: d.id, ...d.data() })));
+    }, (err) => {
+      console.error('Error fetching generator reports:', err);
+    });
     return () => unsub();
   }, []);
 
