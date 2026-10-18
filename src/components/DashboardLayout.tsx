@@ -558,13 +558,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
             const userDept = (dbUserData?.department || profile?.department || user?.department || '').trim();
             const perms = dbUserData?.permissions || profile?.permissions || {};
-            const isAdminStaff = currentRole === 'admin' 
+            const isExecutiveLeadership = ['department_manager', 'director', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || isExecutiveMarginRole(currentRole);
+
+            // إشعارات الاحتياجات والتجهيزات تظهر حصراً لكوادر شعبة الإدارة والحاسبة المسؤولة عن التجهيز (وليس لمدير القسم)
+            const isAdminStationeryStaff = !isExecutiveLeadership && (
+                currentRole === 'admin' 
                 || currentRole === 'programmer' 
-                || currentRole === 'manager' 
-                || currentRole === 'department_manager' 
-                || currentRole === 'deputy_manager_1' 
-                || currentRole === 'deputy_manager_2' 
-                || currentRole === 'director' 
                 || userDept.includes('الإدارة') 
                 || userDept.includes('الحاسبة') 
                 || !!perms['admin_and_it'] 
@@ -573,7 +572,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 || !!perms['u_incoming'] 
                 || !!perms['u_outgoing'] 
                 || !!perms['u_archive'] 
-                || !!perms['u_papers'];
+                || !!perms['u_papers']
+            );
 
             const userDepts: string[] = [];
             if (perms['archive']) userDepts.push('شعبة المتابعة اللوجستية');
@@ -595,8 +595,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 if (diff >= 7 * 24 * 60 * 60 * 1000) return; // Older than 7 days
 
                 if (b.type === 'stationery') {
-                    // إذا كان المستخدم من موظفي شعبة الإدارة والحاسبة أو الإدارة العليا
-                    if (isAdminStaff) {
+                    // إذا كان المستخدم من كوادر شعبة الإدارة والحاسبة المسؤولة عن التجهيز
+                    if (isAdminStationeryStaff) {
                         bNotifs.push({
                             id: `broadcast_stationery_${b.id}`,
                             type: 'broadcast',
@@ -609,7 +609,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                             isUrgent: b.urgency === 'urgent' || b.urgency === 'critical',
                             dept: b.department || 'الإدارة'
                         });
-                    } else if (userDepts.some(d => d && (d === b.department || b.department?.includes(d) || d.includes(b.department)))) {
+                    } else if (!isExecutiveLeadership && userDepts.some(d => d && (d === b.department || b.department?.includes(d) || d.includes(b.department)))) {
                         // إشعار لموظفي الشعبة صاحبة الطلب عند التحديث
                         const statusText = b.status === 'completed' ? 'تم تجهيز وتسليم الطلب ✅' : b.status === 'in_progress' ? 'الطلب قيد التدقيق والتجهيز ⏳' : 'طلب احتياجات مسجل';
                         bNotifs.push({
@@ -701,15 +701,30 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     } catch (e) {}
   }, [user]);
 
-  // استماع ومتابعة دورة الـ 10 أيام للجان قيد الإنجاز (حصراً لموظفي وحدة اللجان واللوجستية والإدارة)
+  // استماع ومتابعة دورة الـ 10 أيام للجان قيد الإنجاز (حصراً لموظفي وحدة اللجان بشعبة اللوجستية عند تفعيل الإشعار لهم)
   useEffect(() => {
     if (!user) return;
     const perms = dbUserData?.permissions || profile?.permissions || {};
+    const notifs = dbUserData?.notifications || profile?.notifications || {};
     const userDept = (dbUserData?.department || profile?.department || user?.department || '').trim();
-    const isLeadership = isExecutiveMarginRole(currentRole);
-    const hasCommitteesPerm = currentRole === 'admin' || isLeadership || perms['committees'] === 'view' || perms['committees'] === 'edit' || perms['committees'] === true || isSameDepartment(userDept, 'شعبة المتابعة اللوجستية') || isSameDepartment(userDept, 'اللوجستية');
+    
+    // استثناء مدير القسم والإدارة العليا نهائياً من إشعار اللجان الدوري
+    if (['department_manager', 'director', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || isExecutiveMarginRole(currentRole)) {
+      setCommitteesNotifs([]);
+      return;
+    }
 
-    if (!hasCommitteesPerm) {
+    const isLogisticsStaff = isSameDepartment(userDept, 'شعبة المتابعة اللوجستية') || isSameDepartment(userDept, 'اللوجستية');
+    const isNotificationEnabled = Boolean(
+      notifs['committees'] || 
+      notifs['committees_alert'] || 
+      perms['committees_alert'] === true || 
+      perms['committees_alert'] === 'view' || 
+      perms['committees_alert'] === 'edit'
+    );
+    const hasCommitteesPerm = perms['committees'] === 'view' || perms['committees'] === 'edit' || perms['committees'] === true;
+
+    if (!isNotificationEnabled || (!isLogisticsStaff && currentRole !== 'programmer') || (!hasCommitteesPerm && currentRole !== 'programmer')) {
       setCommitteesNotifs([]);
       return;
     }
