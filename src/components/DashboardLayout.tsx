@@ -4,7 +4,7 @@
 import React, { useState, Suspense, useRef, useEffect } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { Briefcase, Users, ShieldCheck, ShieldAlert, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, MessageSquareCode, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, ArrowLeft, Sparkles, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Banknote, PieChart, BarChart2, Calendar, Play, Check, CheckCheck, UserPlus, DownloadCloud, CheckCircle, Plane, Table2, GraduationCap, Lightbulb, Award, Network, FolderLock, HelpCircle, Map, Target, Bus } from 'lucide-react';
+import { Briefcase, Users, ShieldCheck, ShieldAlert, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, MessageSquareCode, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, ArrowLeft, Sparkles, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Package, Banknote, PieChart, BarChart2, Calendar, Play, Check, CheckCheck, UserPlus, DownloadCloud, CheckCircle, Plane, Table2, GraduationCap, Lightbulb, Award, Network, FolderLock, HelpCircle, Map, Target, Bus } from 'lucide-react';
 import { auth, db } from '@/lib/firebase';
 import { signOut, updatePassword, updateProfile } from 'firebase/auth';
 import { doc, onSnapshot, updateDoc, collection, query, orderBy, where, limit } from 'firebase/firestore';
@@ -554,42 +554,94 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         const qBroadcast = query(collection(db, 'admin_broadcasts'), orderBy('timestamp', 'desc'));
         const unsubBroadcast = onSnapshot(qBroadcast, (snap) => {
             const allBroadcasts = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-            const recent = allBroadcasts.filter((b: any) => {
-                if (!b.timestamp) return false;
+
+            const userDept = (dbUserData?.department || profile?.department || user?.department || '').trim();
+            const perms = dbUserData?.permissions || profile?.permissions || {};
+            const isAdminStaff = currentRole === 'admin' 
+                || currentRole === 'programmer' 
+                || currentRole === 'manager' 
+                || currentRole === 'department_manager' 
+                || currentRole === 'deputy_manager_1' 
+                || currentRole === 'deputy_manager_2' 
+                || currentRole === 'director' 
+                || userDept.includes('الإدارة') 
+                || userDept.includes('الحاسبة') 
+                || !!perms['admin_and_it'] 
+                || !!perms['admin_stationery'] 
+                || !!perms['u_fingerprint'] 
+                || !!perms['u_incoming'] 
+                || !!perms['u_outgoing'] 
+                || !!perms['u_archive'] 
+                || !!perms['u_papers'];
+
+            const userDepts: string[] = [];
+            if (perms['archive']) userDepts.push('شعبة المتابعة اللوجستية');
+            if (perms['central_follow_up']) userDepts.push('المتابعة المركزية');
+            if (perms['western_follow_up']) userDepts.push('متابعة الغربية وكركوك');
+            if (perms['middle_euphrates_follow_up']) userDepts.push('شعبة متابعة الفرات الاوسط');
+            if (perms['southern_follow_up']) userDepts.push('شعبة متابعة الجنوبية وواسط');
+            if (perms['private_transport']) userDepts.push('شعبة متابعة النقل الأهلي');
+            if (perms['tankers_follow_up']) userDepts.push('شعبة متابعة الحوضيات');
+            if (perms['performance_spss']) userDepts.push('وحدة تقييم الأداء');
+            if (userDept) userDepts.push(userDept);
+
+            const bNotifs: any[] = [];
+
+            allBroadcasts.forEach((b: any) => {
+                if (!b.timestamp) return;
                 const bDate = new Date(b.timestamp.seconds * 1000);
                 const diff = new Date().getTime() - bDate.getTime();
-                if (diff >= 7 * 24 * 60 * 60 * 1000) return false; // Older than 7 days
+                if (diff >= 7 * 24 * 60 * 60 * 1000) return; // Older than 7 days
 
-                // Filter by department
-                if (currentRole === 'admin') return true;
-                if (!b.department || b.department === 'الكل') return true;
-                
-                const userDepts: string[] = [];
-                const perms = dbUserData?.permissions || profile?.permissions || {};
-                if (perms['archive']) userDepts.push('شعبة المتابعة اللوجستية');
-                if (perms['central_follow_up']) userDepts.push('المتابعة المركزية');
-                if (perms['western_follow_up']) userDepts.push('متابعة الغربية وكركوك');
-                if (perms['middle_euphrates_follow_up']) userDepts.push('شعبة متابعة الفرات الاوسط');
-                if (perms['southern_follow_up']) userDepts.push('شعبة متابعة الجنوبية وواسط');
-                if (perms['private_transport']) userDepts.push('شعبة متابعة النقل الأهلي');
-                if (perms['tankers_follow_up']) userDepts.push('شعبة متابعة الحوضيات');
-                if (perms['performance_spss']) userDepts.push('وحدة تقييم الأداء');
-                
-                return userDepts.includes(b.department);
+                if (b.type === 'stationery') {
+                    // إذا كان المستخدم من موظفي شعبة الإدارة والحاسبة أو الإدارة العليا
+                    if (isAdminStaff) {
+                        bNotifs.push({
+                            id: `broadcast_stationery_${b.id}`,
+                            type: 'broadcast',
+                            broadcastType: 'stationery',
+                            tab: 'stationery',
+                            targetUrl: '/departments/admin?tab=stationery',
+                            title: `طلب احتياجات وتجهيزات (${b.department || 'إحدى الشعب'})`,
+                            message: `وصل طلب احتياجات جديد: "${b.title}"`,
+                            timestamp: b.timestamp.seconds * 1000,
+                            isUrgent: b.urgency === 'urgent' || b.urgency === 'critical',
+                            dept: b.department || 'الإدارة'
+                        });
+                    } else if (userDepts.some(d => d && (d === b.department || b.department?.includes(d) || d.includes(b.department)))) {
+                        // إشعار لموظفي الشعبة صاحبة الطلب عند التحديث
+                        const statusText = b.status === 'completed' ? 'تم تجهيز وتسليم الطلب ✅' : b.status === 'in_progress' ? 'الطلب قيد التدقيق والتجهيز ⏳' : 'طلب احتياجات مسجل';
+                        bNotifs.push({
+                            id: `broadcast_stationery_dept_${b.id}_${b.status || 'new'}`,
+                            type: 'broadcast',
+                            broadcastType: 'stationery',
+                            tab: 'stationery',
+                            targetUrl: '',
+                            title: statusText,
+                            message: `طلبكم: "${b.title}" ${b.adminNotes ? `- ملاحظات: ${b.adminNotes}` : ''}`,
+                            timestamp: (b.adminUpdatedAt?.seconds || b.timestamp.seconds) * 1000,
+                            dept: b.department
+                        });
+                    }
+                    return;
+                }
+
+                // بقية الأنواع: forms و circulars
+                if (currentRole === 'admin' || !b.department || b.department === 'الكل' || userDepts.includes(b.department)) {
+                    const typeName = b.type === 'form' ? 'طلب ملء معلومات' : 'تعميم إداري';
+                    const tabName = b.type === 'form' ? 'forms' : 'instructions_circulars';
+                    bNotifs.push({
+                        id: `broadcast_${b.id}`,
+                        type: 'broadcast',
+                        broadcastType: b.type,
+                        tab: tabName,
+                        title: `إعلان جديد: ${typeName}`,
+                        message: `${b.title}`,
+                        timestamp: b.timestamp.seconds * 1000
+                    });
+                }
             });
-            
-            const bNotifs = recent.map((b: any) => {
-                const typeName = b.type === 'stationery' ? 'طلب احتياجات (قرطاسية)' : b.type === 'form' ? 'طلب ملء معلومات' : 'تعميم إداري';
-                const tabName = b.type === 'stationery' ? 'stationery' : b.type === 'form' ? 'forms' : 'instructions_circulars';
-                return {
-                    id: `broadcast_${b.id}`,
-                    type: 'broadcast',
-                    tab: tabName,
-                    title: `إعلان جديد: ${typeName}`,
-                    message: `${b.title}`,
-                    timestamp: b.timestamp?.seconds ? b.timestamp.seconds * 1000 : Date.now()
-                };
-            });
+
             setBroadcastNotifs(bNotifs);
         });
 
@@ -1630,12 +1682,16 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                   onClick={() => {
                      setToastNotif(null);
                      markAsRead(toastNotif.id);
-                     setShowNotifications(true);
+                     if (toastNotif.targetUrl) {
+                         router.push(toastNotif.targetUrl);
+                     } else {
+                         setShowNotifications(true);
+                     }
                   }}
                   className="bg-white/95 backdrop-blur-xl dark:bg-slate-900/95 shadow-2xl rounded-3xl p-4 border border-slate-200 dark:border-slate-700 flex items-start gap-4 cursor-pointer hover:scale-[1.02] transition-transform"
                >
-                  <div className={`p-2.5 rounded-full flex-shrink-0 ${toastNotif.type === 'mail' ? 'bg-rose-100 text-rose-500 dark:bg-rose-500/20 dark:text-rose-400' : toastNotif.type === 'weekly' ? 'bg-indigo-100 text-indigo-500 dark:bg-indigo-500/20 dark:text-indigo-400' : toastNotif.type === 'monthly' ? 'bg-purple-100 text-purple-500 dark:bg-purple-500/20 dark:text-purple-400' : toastNotif.type === 'broadcast' ? 'bg-amber-100 text-amber-500 dark:bg-amber-500/20 dark:text-amber-400' : 'bg-emerald-100 text-emerald-500 dark:bg-emerald-500/20 dark:text-emerald-400'}`}>
-                      {toastNotif.type === 'mail' ? <Mail className="w-5 h-5"/> : toastNotif.type === 'weekly' || toastNotif.type === 'monthly' ? <FileText className="w-5 h-5"/> : toastNotif.type === 'broadcast' ? <Megaphone className="w-5 h-5"/> : <Bell className="w-5 h-5"/>}
+                  <div className={`p-2.5 rounded-full flex-shrink-0 ${toastNotif.type === 'mail' ? 'bg-rose-100 text-rose-500 dark:bg-rose-500/20 dark:text-rose-400' : toastNotif.type === 'weekly' ? 'bg-indigo-100 text-indigo-500 dark:bg-indigo-500/20 dark:text-indigo-400' : toastNotif.type === 'monthly' ? 'bg-purple-100 text-purple-500 dark:bg-purple-500/20 dark:text-purple-400' : toastNotif.broadcastType === 'stationery' ? 'bg-purple-100 text-purple-600 dark:bg-purple-500/20 dark:text-purple-300' : toastNotif.type === 'broadcast' ? 'bg-amber-100 text-amber-500 dark:bg-amber-500/20 dark:text-amber-400' : 'bg-emerald-100 text-emerald-500 dark:bg-emerald-500/20 dark:text-emerald-400'}`}>
+                      {toastNotif.type === 'mail' ? <Mail className="w-5 h-5"/> : toastNotif.type === 'weekly' || toastNotif.type === 'monthly' ? <FileText className="w-5 h-5"/> : toastNotif.broadcastType === 'stationery' ? <Package className="w-5 h-5"/> : toastNotif.type === 'broadcast' ? <Megaphone className="w-5 h-5"/> : <Bell className="w-5 h-5"/>}
                   </div>
                   <div className="flex-1">
                      <h4 className="font-black text-sm text-slate-800 dark:text-white mb-1">{toastNotif.title}</h4>
@@ -1692,7 +1748,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                              <div key={n.id || idx} onClick={() => { 
                                  setShowNotifications(false); 
                                  markAsRead(n.id);
-                                 if (n.type === 'dept_margin') router.push('/departments/department-followup?tab=manager_mail');
+                                 if (n.targetUrl) router.push(n.targetUrl);
+                                 else if (n.type === 'dept_margin') router.push('/departments/department-followup?tab=manager_mail');
                                  if (n.type === 'emp_assigned') router.push('/employee-profile?tab=employee_forwarded_mail');
                                  else if (n.type === 'committee_reminder') router.push('/departments/logistics?tab=committees&smartCategory=uncompleted');
                                  else if (n.type === 'mail') setShowInbox(true); 
@@ -1711,10 +1768,10 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                                      else if (dbUserData?.permissions?.['performance_spss']) dest = '/departments/performance';
                                      router.push(`${dest}?tab=${n.tab}`);
                                  }
-                             }} className={`p-4 rounded-2xl border shadow-sm flex items-start gap-4 transition-all cursor-pointer relative overflow-hidden group ${isRead ? 'opacity-60 bg-slate-50 border-slate-200 dark:bg-slate-800 dark:border-slate-700' : (n.type === 'dept_margin' || n.type === 'committee_reminder') ? 'bg-amber-500/10 border-amber-500/40 hover:bg-amber-500/20 dark:bg-amber-950/30 dark:border-amber-700/60' : n.type === 'mail' ? 'bg-white border-rose-200/50 hover:bg-rose-50/50 dark:bg-slate-900 dark:border-rose-900/30 dark:hover:bg-slate-800' : n.type === 'weekly' ? 'bg-white border-indigo-200/50 hover:bg-indigo-50/50 dark:bg-slate-900 dark:border-indigo-900/30 dark:hover:bg-slate-800' : n.type === 'monthly' ? 'bg-white border-purple-200/50 hover:bg-purple-50/50 dark:bg-slate-900 dark:border-purple-900/30 dark:hover:bg-slate-800' : n.type === 'broadcast' ? 'bg-white border-amber-200/50 hover:bg-amber-50/50 dark:bg-slate-900 dark:border-amber-900/30 dark:hover:bg-slate-800' : 'bg-white border-emerald-200/50 hover:bg-emerald-50/50 dark:bg-slate-900 dark:border-emerald-900/30 dark:hover:bg-slate-800'}`}>
-                                 {!isRead && <div className={`absolute top-0 right-0 w-1.5 h-full ${n.type === 'dept_margin' || n.type === 'committee_reminder' ? 'bg-amber-500' : n.type === 'mail' ? 'bg-rose-500' : n.type === 'weekly' ? 'bg-indigo-500' : n.type === 'monthly' ? 'bg-purple-500' : n.type === 'broadcast' ? 'bg-amber-500' : 'bg-emerald-500'}`}></div>}
-                                 <div className={`p-3 rounded-2xl flex-shrink-0 z-10 ${n.type === 'dept_margin' || n.type === 'committee_reminder' ? 'bg-amber-500/20 text-amber-500 dark:bg-amber-500/30 dark:text-amber-400 shadow-md shadow-amber-500/20' : n.type === 'mail' ? 'bg-rose-100/50 text-rose-500 dark:bg-rose-500/20 dark:text-rose-400' : n.type === 'weekly' ? 'bg-indigo-100/50 text-indigo-500 dark:bg-indigo-500/20 dark:text-indigo-400' : n.type === 'monthly' ? 'bg-purple-100/50 text-purple-500 dark:bg-purple-500/20 dark:text-purple-400' : n.type === 'broadcast' ? 'bg-amber-100/50 text-amber-500 dark:bg-amber-500/20 dark:text-amber-400' : 'bg-emerald-100/50 text-emerald-500 dark:bg-emerald-500/20 dark:text-emerald-400'}`}>
-                                     {n.type === 'dept_margin' ? <Zap className="w-6 h-6 animate-pulse"/> : n.type === 'committee_reminder' ? <ShieldAlert className="w-6 h-6 animate-pulse text-amber-500"/> : n.type === 'mail' ? <Mail className="w-6 h-6"/> : n.type === 'weekly' || n.type === 'monthly' ? <FileText className="w-6 h-6"/> : n.type === 'broadcast' ? <Megaphone className="w-6 h-6"/> : <BarChart3 className="w-6 h-6"/>}
+                             }} className={`p-4 rounded-2xl border shadow-sm flex items-start gap-4 transition-all cursor-pointer relative overflow-hidden group ${isRead ? 'opacity-60 bg-slate-50 border-slate-200 dark:bg-slate-800 dark:border-slate-700' : (n.type === 'dept_margin' || n.type === 'committee_reminder') ? 'bg-amber-500/10 border-amber-500/40 hover:bg-amber-500/20 dark:bg-amber-950/30 dark:border-amber-700/60' : n.type === 'mail' ? 'bg-white border-rose-200/50 hover:bg-rose-50/50 dark:bg-slate-900 dark:border-rose-900/30 dark:hover:bg-slate-800' : n.type === 'weekly' ? 'bg-white border-indigo-200/50 hover:bg-indigo-50/50 dark:bg-slate-900 dark:border-indigo-900/30 dark:hover:bg-slate-800' : n.type === 'monthly' ? 'bg-white border-purple-200/50 hover:bg-purple-50/50 dark:bg-slate-900 dark:border-purple-900/30 dark:hover:bg-slate-800' : n.broadcastType === 'stationery' ? 'bg-white border-purple-300 hover:bg-purple-50/50 dark:bg-slate-900 dark:border-purple-800/40 dark:hover:bg-slate-800' : n.type === 'broadcast' ? 'bg-white border-amber-200/50 hover:bg-amber-50/50 dark:bg-slate-900 dark:border-amber-900/30 dark:hover:bg-slate-800' : 'bg-white border-emerald-200/50 hover:bg-emerald-50/50 dark:bg-slate-900 dark:border-emerald-900/30 dark:hover:bg-slate-800'}`}>
+                                 {!isRead && <div className={`absolute top-0 right-0 w-1.5 h-full ${n.type === 'dept_margin' || n.type === 'committee_reminder' ? 'bg-amber-500' : n.type === 'mail' ? 'bg-rose-500' : n.type === 'weekly' ? 'bg-indigo-500' : n.type === 'monthly' ? 'bg-purple-500' : n.broadcastType === 'stationery' ? 'bg-purple-500' : n.type === 'broadcast' ? 'bg-amber-500' : 'bg-emerald-500'}`}></div>}
+                                 <div className={`p-3 rounded-2xl flex-shrink-0 z-10 ${n.type === 'dept_margin' || n.type === 'committee_reminder' ? 'bg-amber-500/20 text-amber-500 dark:bg-amber-500/30 dark:text-amber-400 shadow-md shadow-amber-500/20' : n.type === 'mail' ? 'bg-rose-100/50 text-rose-500 dark:bg-rose-500/20 dark:text-rose-400' : n.type === 'weekly' ? 'bg-indigo-100/50 text-indigo-500 dark:bg-indigo-500/20 dark:text-indigo-400' : n.type === 'monthly' ? 'bg-purple-100/50 text-purple-500 dark:bg-purple-500/20 dark:text-purple-400' : n.broadcastType === 'stationery' ? 'bg-purple-100/70 text-purple-600 dark:bg-purple-500/20 dark:text-purple-300 shadow-md shadow-purple-500/20' : n.type === 'broadcast' ? 'bg-amber-100/50 text-amber-500 dark:bg-amber-500/20 dark:text-amber-400' : 'bg-emerald-100/50 text-emerald-500 dark:bg-emerald-500/20 dark:text-emerald-400'}`}>
+                                     {n.type === 'dept_margin' ? <Zap className="w-6 h-6 animate-pulse"/> : n.type === 'committee_reminder' ? <ShieldAlert className="w-6 h-6 animate-pulse text-amber-500"/> : n.type === 'mail' ? <Mail className="w-6 h-6"/> : n.type === 'weekly' || n.type === 'monthly' ? <FileText className="w-6 h-6"/> : n.broadcastType === 'stationery' ? <Package className="w-6 h-6"/> : n.type === 'broadcast' ? <Megaphone className="w-6 h-6"/> : <BarChart3 className="w-6 h-6"/>}
                                  </div>
                                  <div className="z-10 flex-1">
                                      <div className="flex items-center justify-between mb-1 gap-2">
