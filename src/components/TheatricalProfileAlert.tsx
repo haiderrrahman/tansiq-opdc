@@ -1,0 +1,421 @@
+"use client";
+
+import React, { useEffect, useState, useMemo } from 'react';
+import { db } from '@/lib/firebase';
+import { collection, query, orderBy, onSnapshot, limit } from 'firebase/firestore';
+import { useAuth } from '@/modules/auth/AuthContext';
+import { soundEffects } from '@/lib/soundEffects';
+import { 
+  Sparkles, X, ArrowLeft, Eye, Clock, Building, User, FileText, 
+  CheckCircle2, Award, GraduationCap, TrendingUp, Plane, Calendar, 
+  Briefcase, Users, BookOpen, ClipboardList, ShieldCheck, ExternalLink, Lightbulb
+} from 'lucide-react';
+import { useRouter } from 'next/navigation';
+
+interface ProfileAlertItem {
+  id: string;
+  sourceCollection: 'employee_records' | 'central_employee_records' | 'department_staff_committees';
+  type: string;
+  title: string;
+  details?: string;
+  addedBy?: string;
+  timestamp?: any;
+  createdAt?: any;
+  targetEmployees?: string[];
+  employeeId?: string;
+  employeeName?: string;
+}
+
+const CATEGORY_MAP: Record<string, { label: string; icon: any; color: string; badge: string }> = {
+  'instructions_circulars': {
+    label: 'التعليمات والتعاميم المركزية',
+    icon: BookOpen,
+    color: 'from-blue-600/20 to-indigo-600/20 border-blue-500/40 text-blue-400',
+    badge: 'bg-blue-500/20 text-blue-300 border-blue-500/40'
+  },
+  'forms': {
+    label: 'استمارة معلومات رسمية ومستمسكات',
+    icon: ClipboardList,
+    color: 'from-emerald-600/20 to-teal-600/20 border-emerald-500/40 text-emerald-400',
+    badge: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+  },
+  'committees': {
+    label: 'أمر تكليف بعضوية أو رئاسة لجنة',
+    icon: Users,
+    color: 'from-amber-600/20 to-yellow-600/20 border-amber-500/40 text-amber-400',
+    badge: 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+  },
+  'courses': {
+    label: 'دورة تدريبية وترشيح تطويري',
+    icon: GraduationCap,
+    color: 'from-indigo-600/20 to-purple-600/20 border-indigo-500/40 text-indigo-400',
+    badge: 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40'
+  },
+  'bonuses_title': {
+    label: 'علاوة وترقية / تغيير عنوان وظيفي',
+    icon: TrendingUp,
+    color: 'from-pink-600/20 to-rose-600/20 border-pink-500/40 text-pink-400',
+    badge: 'bg-pink-500/20 text-pink-300 border-pink-500/40'
+  },
+  'missions': {
+    label: 'أمر إيفاد رسمي ومهمة خارجية',
+    icon: Plane,
+    color: 'from-cyan-600/20 to-blue-600/20 border-cyan-500/40 text-cyan-400',
+    badge: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
+  },
+  'leaves': {
+    label: 'إشعار إجازة اعتيادية / رسمية',
+    icon: Calendar,
+    color: 'from-rose-600/20 to-pink-600/20 border-rose-500/40 text-rose-400',
+    badge: 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+  },
+  'time_offs': {
+    label: 'إشعار زمنية ومغادرة مؤقتة',
+    icon: Clock,
+    color: 'from-lime-600/20 to-emerald-600/20 border-lime-500/40 text-lime-400',
+    badge: 'bg-lime-500/20 text-lime-300 border-lime-500/40'
+  },
+  'attendance': {
+    label: 'موقف الحضور والبصمة اليومية',
+    icon: CheckCircle2,
+    color: 'from-emerald-600/20 to-teal-600/20 border-emerald-500/40 text-emerald-400',
+    badge: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+  },
+  'overtime': {
+    label: 'ساعات عمل إضافية ومكافآت',
+    icon: Clock,
+    color: 'from-orange-600/20 to-amber-600/20 border-orange-500/40 text-orange-400',
+    badge: 'bg-orange-500/20 text-orange-300 border-orange-500/40'
+  },
+  'work_duties': {
+    label: 'تكليف بواجب عمل ومسؤولية ميدانية',
+    icon: Briefcase,
+    color: 'from-blue-600/20 to-cyan-600/20 border-blue-500/40 text-blue-400',
+    badge: 'bg-blue-500/20 text-blue-300 border-blue-500/40'
+  },
+  'absences': {
+    label: 'إشعار إداري / متابعة دوام',
+    icon: FileText,
+    color: 'from-red-600/20 to-rose-600/20 border-red-500/40 text-red-400',
+    badge: 'bg-red-500/20 text-red-300 border-red-500/40'
+  },
+  'sick_leaves': {
+    label: 'إجازة مرضية وتقرير طبي معتمد',
+    icon: FileText,
+    color: 'from-pink-600/20 to-rose-600/20 border-pink-500/40 text-pink-400',
+    badge: 'bg-pink-500/20 text-pink-300 border-pink-500/40'
+  },
+  'suggestions': {
+    label: 'متابعة مقترح وتوجيه الإدارة العليا',
+    icon: Lightbulb,
+    color: 'from-yellow-600/20 to-amber-600/20 border-yellow-500/40 text-yellow-400',
+    badge: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/40'
+  }
+};
+
+export default function TheatricalProfileAlert() {
+  const { user, profile } = useAuth() as any;
+  const router = useRouter();
+  const [activeAlert, setActiveAlert] = useState<ProfileAlertItem | null>(null);
+  const [dismissedIds, setDismissedIds] = useState<string[]>([]);
+  const [seenKeys, setSeenKeys] = useState<Set<string>>(new Set());
+
+  const currentUid = user?.uid || '';
+  const currentName = (profile?.name || user?.displayName || user?.name || '').trim();
+  const currentEmail = (user?.email || '').toLowerCase().trim();
+
+  // Load dismissed alert IDs from sessionStorage to prevent spamming within the same session
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const stored = sessionStorage.getItem('opdc_theatrical_profile_dismissed');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed)) {
+            setDismissedIds(parsed);
+          }
+        }
+      } catch (e) {
+        console.warn('Error loading dismissed profile alerts:', e);
+      }
+    }
+  }, []);
+
+  const triggerAlert = React.useCallback((item: ProfileAlertItem) => {
+    if (dismissedIds.includes(item.id) || seenKeys.has(item.id)) return;
+    
+    setActiveAlert(item);
+    setSeenKeys(prev => new Set(prev).add(item.id));
+    try {
+      soundEffects.playTheatricalChime();
+    } catch (e) {
+      console.warn("Sound chime warning:", e);
+    }
+  }, [dismissedIds, seenKeys]);
+
+  const handleDismiss = () => {
+    if (!activeAlert) return;
+    const newDismissed = [...dismissedIds, activeAlert.id];
+    setDismissedIds(newDismissed);
+    if (typeof window !== 'undefined') {
+      try {
+        sessionStorage.setItem('opdc_theatrical_profile_dismissed', JSON.stringify(newDismissed));
+      } catch {}
+    }
+    setActiveAlert(null);
+  };
+
+  const handleGoToProfile = () => {
+    if (!activeAlert) return;
+    const targetTab = activeAlert.type || 'home';
+    handleDismiss();
+    router.push(`/employee-profile?tab=${targetTab}`);
+  };
+
+  // 1. Listen to individual employee records targeting this user
+  useEffect(() => {
+    if (!user || !currentUid) return;
+
+    const q = query(
+      collection(db, 'employee_records'),
+      orderBy('timestamp', 'desc'),
+      limit(25)
+    );
+
+    const unsub = onSnapshot(q, (snapshot) => {
+      for (const doc of snapshot.docs) {
+        const data = doc.data() as any;
+        const matchesUser = 
+          data.employeeId === currentUid ||
+          (data.employeeName && currentName && data.employeeName.trim() === currentName) ||
+          (data.userEmail && currentEmail && data.userEmail.toLowerCase() === currentEmail);
+
+        if (!matchesUser) continue;
+
+        // Skip records added by the employee themselves (e.g. self-submitted requests)
+        const isSelfCreated = 
+          (data.addedBy && currentName && data.addedBy.trim() === currentName) ||
+          (data.addedBy && currentEmail && data.addedBy.toLowerCase() === currentEmail);
+
+        if (isSelfCreated) continue;
+
+        // Check if dismissed
+        if (dismissedIds.includes(doc.id)) continue;
+
+        triggerAlert({
+          id: doc.id,
+          sourceCollection: 'employee_records',
+          type: data.type || 'home',
+          title: data.title || 'تحديث جديد في سجلك الإداري',
+          details: data.details || '',
+          addedBy: data.addedBy || 'إدارة القسم',
+          timestamp: data.timestamp || data.createdAt
+        });
+        return; // Show highest priority alert
+      }
+    }, (err) => console.warn('Employee records alert watcher:', err));
+
+    return () => unsub();
+  }, [user, currentUid, currentName, currentEmail, dismissedIds, triggerAlert]);
+
+  // 2. Listen to central employee records (announcements, circulars, courses, bonuses)
+  useEffect(() => {
+    if (!user || !currentUid) return;
+
+    const q = query(
+      collection(db, 'central_employee_records'),
+      orderBy('timestamp', 'desc'),
+      limit(25)
+    );
+
+    const unsub = onSnapshot(q, (snapshot) => {
+      for (const doc of snapshot.docs) {
+        const data = doc.data() as any;
+        const targetList = Array.isArray(data.targetEmployees) ? data.targetEmployees : [];
+        const isForAll = targetList.length === 0 || data.type === 'courses' || data.type === 'instructions_circulars';
+        const isTargeted = targetList.includes(currentUid) || (currentName && targetList.includes(currentName));
+
+        if (!isForAll && !isTargeted) continue;
+
+        // Skip self created
+        const isSelfCreated = 
+          (data.addedBy && currentName && data.addedBy.trim() === currentName) ||
+          (data.addedBy && currentEmail && data.addedBy.toLowerCase() === currentEmail);
+
+        if (isSelfCreated) continue;
+
+        if (dismissedIds.includes(doc.id)) continue;
+
+        triggerAlert({
+          id: doc.id,
+          sourceCollection: 'central_employee_records',
+          type: data.type || 'instructions_circulars',
+          title: data.title || 'إشعار مركزي جديد لملفك الشخصي',
+          details: data.details || '',
+          addedBy: data.addedBy || 'إدارة القسم / وحدة تقييم الأداء',
+          timestamp: data.timestamp
+        });
+        return;
+      }
+    }, (err) => console.warn('Central employee records alert watcher:', err));
+
+    return () => unsub();
+  }, [user, currentUid, currentName, currentEmail, dismissedIds, triggerAlert]);
+
+  // 3. Listen to department staff committees assignments
+  useEffect(() => {
+    if (!user || !currentUid) return;
+
+    const q = query(
+      collection(db, 'department_staff_committees'),
+      orderBy('createdAt', 'desc'),
+      limit(15)
+    );
+
+    const unsub = onSnapshot(q, (snapshot) => {
+      for (const doc of snapshot.docs) {
+        const data = doc.data() as any;
+        const matchesUser = 
+          data.employeeId === currentUid ||
+          (data.employeeName && currentName && (
+            data.employeeName.trim() === currentName ||
+            data.employeeName.includes(currentName) ||
+            currentName.includes(data.employeeName)
+          ));
+
+        if (!matchesUser) continue;
+        if (dismissedIds.includes(doc.id)) continue;
+
+        triggerAlert({
+          id: doc.id,
+          sourceCollection: 'department_staff_committees',
+          type: 'committees',
+          title: data.name || data.subject || 'أمر تشكيل / تكليف بلجنة رسمية',
+          details: `تم تكليفك بصفتك: (${data.role || 'عضو اللجنة'}) - رقم الأمر: ${data.adminOrderNumber || data.adminOrderNumberAndDate || '-'}`,
+          addedBy: data.addedBy || 'إدارة القسم / المتابعة اللوجستية',
+          timestamp: data.createdAt
+        });
+        return;
+      }
+    }, (err) => console.warn('Staff committees alert watcher:', err));
+
+    return () => unsub();
+  }, [user, currentUid, currentName, dismissedIds, triggerAlert]);
+
+  if (!activeAlert) return null;
+
+  const categoryMeta = CATEGORY_MAP[activeAlert.type] || {
+    label: 'تحديث جديد بالملف الوظيفي والشخصي',
+    icon: Award,
+    color: 'from-amber-600/20 to-orange-600/20 border-amber-500/40 text-amber-400',
+    badge: 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+  };
+
+  const IconComp = categoryMeta.icon;
+
+  const dateStr = activeAlert.timestamp?.seconds 
+    ? new Date(activeAlert.timestamp.seconds * 1000).toLocaleString('ar-IQ', { dateStyle: 'full', timeStyle: 'short' })
+    : new Date().toLocaleString('ar-IQ', { dateStyle: 'full', timeStyle: 'short' });
+
+  return (
+    <div 
+      className="fixed inset-0 z-[99999] flex items-center justify-center p-3 sm:p-6 bg-slate-950/85 backdrop-blur-xl animate-in fade-in zoom-in-95 duration-300"
+      dir="rtl"
+    >
+      <div className="relative w-full max-w-2xl bg-gradient-to-b from-slate-900 via-slate-900/95 to-slate-950 border-2 border-amber-500/50 rounded-[2.5rem] p-6 sm:p-8 shadow-[0_0_80px_rgba(245,158,11,0.25)] overflow-hidden space-y-6">
+        
+        {/* Animated Background Highlights */}
+        <div className="absolute -top-32 -right-32 w-72 h-72 bg-amber-500/15 rounded-full blur-3xl pointer-events-none animate-pulse" />
+        <div className="absolute -bottom-32 -left-32 w-72 h-72 bg-indigo-500/15 rounded-full blur-3xl pointer-events-none" />
+
+        {/* Top Header with Close */}
+        <div className="flex items-start justify-between gap-4 border-b border-slate-800 pb-5 relative z-10">
+          <div className="flex items-center gap-3.5">
+            <div className={`w-14 h-14 rounded-2xl flex items-center justify-center border shadow-xl bg-gradient-to-br ${categoryMeta.color}`}>
+              <IconComp className="w-7 h-7 animate-bounce" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] px-3 py-1 rounded-full font-black border uppercase tracking-wider flex items-center gap-1.5 bg-gradient-to-r from-amber-500/20 to-orange-500/20 text-amber-300 border-amber-500/40 shadow-sm">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-400 animate-spin" />
+                  إشعار مسرحي فاخر • الملف الوظيفي والشخصي
+                </span>
+              </div>
+              <h3 className="text-xl sm:text-2xl font-black text-white mt-1.5 leading-snug">
+                {categoryMeta.label}
+              </h3>
+            </div>
+          </div>
+
+          <button 
+            type="button"
+            onClick={handleDismiss}
+            className="p-2 rounded-2xl bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white transition-all active:scale-95 border border-slate-700/60"
+            title="إغلاق التنبيه"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Card Body Details */}
+        <div className="bg-slate-800/50 rounded-2xl p-5 sm:p-6 border border-slate-700/70 space-y-4 relative z-10">
+          
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className={`px-3 py-1 rounded-xl font-black border text-xs flex items-center gap-1.5 ${categoryMeta.badge}`}>
+              <ShieldCheck className="w-3.5 h-3.5" />
+              تم التوثيق والاعتماد في ملفك
+            </span>
+            <div className="flex items-center gap-1.5 text-slate-400 font-mono text-xs">
+              <Clock className="w-3.5 h-3.5 text-amber-400" />
+              <span>{dateStr}</span>
+            </div>
+          </div>
+
+          <div>
+            <h4 className="text-base sm:text-lg font-black text-white leading-relaxed">
+              {activeAlert.title}
+            </h4>
+            {activeAlert.details && (
+              <p className="text-xs sm:text-sm text-slate-300 mt-2 font-bold leading-relaxed whitespace-pre-wrap line-clamp-4 bg-slate-900/60 p-3.5 rounded-xl border border-slate-800">
+                {activeAlert.details}
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-700/60 text-xs text-slate-400 font-bold">
+            <div className="flex items-center gap-1.5">
+              <Building className="w-3.5 h-3.5 text-indigo-400" />
+              <span>الجهة المعتمدة: <strong className="text-white">{activeAlert.addedBy || 'إدارة القسم'}</strong></span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <User className="w-3.5 h-3.5 text-emerald-400" />
+              <span>المستفيد: <strong className="text-white">{currentName || 'الموظف'}</strong></span>
+            </div>
+          </div>
+
+        </div>
+
+        {/* Action Buttons */}
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 relative z-10">
+          <button
+            type="button"
+            onClick={handleDismiss}
+            className="w-full sm:w-auto px-5 py-3 rounded-2xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white font-bold text-xs sm:text-sm transition-all active:scale-95 border border-slate-700/50"
+          >
+            تم الاطلاع والاعتزاز
+          </button>
+
+          <button
+            type="button"
+            onClick={handleGoToProfile}
+            className="w-full sm:w-auto px-7 py-3 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 font-black text-xs sm:text-sm shadow-xl shadow-amber-500/25 flex items-center justify-center gap-2 transition-all active:scale-95 group"
+          >
+            <span>فتح السجل في ملفي الشخصي</span>
+            <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
+          </button>
+        </div>
+
+      </div>
+    </div>
+  );
+}

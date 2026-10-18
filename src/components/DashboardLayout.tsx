@@ -14,6 +14,7 @@ import { logActivity } from '@/lib/activityLog';
 import { BRANCH_REPORTS, CATEGORY_TITLES } from '@/lib/branchReports';
 import TheatricalMailAlert from '@/components/TheatricalMailAlert';
 import TheatricalCommitteesAlert from '@/components/TheatricalCommitteesAlert';
+import TheatricalProfileAlert from '@/components/TheatricalProfileAlert';
 import seedCommitteesRaw from '@/data/committees_2026_seed.json';
 import { compressAvatarFile } from '@/lib/imageCompression';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
@@ -1615,6 +1616,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       </div>
       <TheatricalMailAlert />
       <TheatricalCommitteesAlert />
+      <TheatricalProfileAlert />
 
       <AnimatePresence>
          {toastNotif && (

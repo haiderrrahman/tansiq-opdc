@@ -10,7 +10,11 @@ import {
   LogIn, LogOut, PenTool, Send, Trash2, Edit3, Eye, X, ChevronDown, ListFilter,
   Sparkles, Layers, ArrowUpDown, Key, Lightbulb, FileSpreadsheet, UserCircle, PlusCircle
 } from 'lucide-react';
-import { OFFICIAL_DEPARTMENTS, isSameDepartment, getStaffForDepartment } from '@/lib/departments';
+import { 
+  OFFICIAL_DEPARTMENTS, isSameDepartment, getStaffForDepartment,
+  isCoordinationDepartment, isCoordinationStaff, COORDINATION_ROLES,
+  EXTERNAL_HEADQUARTERS_COMMISSIONS
+} from '@/lib/departments';
 import { STAFF_DATA } from '@/lib/staffData';
 import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
@@ -33,6 +37,8 @@ interface ActivityLogItem {
   timestamp?: any;
   createdAt?: string;
   type?: string;
+  accountType?: string;
+  isExternalEntity?: boolean;
   [key: string]: any;
 }
 
@@ -46,6 +52,7 @@ export default function DepartmentActivityLogsTab({
   isDirectorView = false 
 }: DepartmentActivityLogsTabProps) {
   const [logs, setLogs] = useState<ActivityLogItem[]>([]);
+  const [systemUsers, setSystemUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedUser, setSelectedUser] = useState<string>('all');
   const [selectedDept, setSelectedDept] = useState<string>('all');
@@ -67,7 +74,95 @@ export default function DepartmentActivityLogsTab({
   // Is this view currently acting as the central Director View?
   const isCentralDirector = isDirectorView || departmentName === 'مكتب مدير القسم';
 
-  // 1. Fetch Realtime Activity Logs
+  // 1. Fetch Realtime Users to verify internal vs external account types
+  useEffect(() => {
+    const unsubUsers = onSnapshot(collection(db, 'users_login'), (snapshot) => {
+      const uList = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      setSystemUsers(uList);
+    }, (error) => {
+      console.warn("Error fetching users_login for activity log tab:", error);
+    });
+    return () => unsubUsers();
+  }, []);
+
+  // Quick lookup maps for registered users
+  const userMaps = useMemo(() => {
+    const byId = new Map<string, any>();
+    const byName = new Map<string, any>();
+    const byEmail = new Map<string, any>();
+    const byUsername = new Map<string, any>();
+
+    systemUsers.forEach(u => {
+      if (u.id) byId.set(u.id, u);
+      if (u.uid) byId.set(u.uid, u);
+      if (u.name) byName.set(u.name.trim(), u);
+      if (u.displayName) byName.set(u.displayName.trim(), u);
+      if (u.email) byEmail.set(String(u.email).toLowerCase().trim(), u);
+      if (u.username) byUsername.set(String(u.username).toLowerCase().trim(), u);
+    });
+
+    return { byId, byName, byEmail, byUsername };
+  }, [systemUsers]);
+
+  const findUserDoc = (log: ActivityLogItem) => {
+    if (log.uid && userMaps.byId.has(log.uid)) return userMaps.byId.get(log.uid);
+    if (log.userId && userMaps.byId.has(log.userId)) return userMaps.byId.get(log.userId);
+    if (log.username && userMaps.byUsername.has(log.username.toLowerCase())) return userMaps.byUsername.get(log.username.toLowerCase());
+    if (log.email && userMaps.byEmail.has(log.email.toLowerCase())) return userMaps.byEmail.get(log.email.toLowerCase());
+    if (log.userName && userMaps.byName.has(log.userName.trim())) return userMaps.byName.get(log.userName.trim());
+    return null;
+  };
+
+  /**
+   * فحص صارم ومحكم: هل هذا السجل يخص أحد موظفي قسم التنسيق والمتابعة المركزي حصراً؟
+   * يستبعد فوراً أي حساب خارجي أو فرع توزيعي أو هيأة بمقر الشركة
+   */
+  const isLogFromDepartmentStaff = (log: ActivityLogItem, userDoc?: any): boolean => {
+    // 1. فحص نوع الحساب الصريح
+    if (userDoc?.accountType === 'external' || log.accountType === 'external') return false;
+    if (userDoc?.isExternalEntity === true || log.isExternalEntity === true) return false;
+    if (userDoc?.accountType === 'internal' || log.accountType === 'internal') return true;
+
+    // 2. فحص سجل الملاك الرسمي للقسم (STAFF_DATA) بالاسم أو المعرف
+    const uName = (log.userName || log.name || userDoc?.name || '').trim();
+    const uId = log.uid || log.userId || userDoc?.id || '';
+    const inStaffData = STAFF_DATA.some(s => 
+      s.name === uName || 
+      s.id === uId || 
+      (log.username && s.id === log.username)
+    );
+    if (inStaffData) return true;
+
+    // 3. فحص الأدوار القيادية والإشرافية المعتمدة بالقسم
+    const role = (log.role || userDoc?.role || '').toLowerCase().trim();
+    if (COORDINATION_ROLES.some(r => role === r.toLowerCase() || role.includes(r.toLowerCase()))) {
+      return true;
+    }
+
+    // 4. فحص الشعبة ومكان العمل
+    const dept = log.department || userDoc?.department || '';
+    const wp = log.workplace || userDoc?.workplace || '';
+    if (isCoordinationDepartment(dept) || isCoordinationDepartment(wp)) {
+      return true;
+    }
+
+    // 5. استبعاد صريح إذا كان يتبع فرعاً توزيعياً أو هيأة خارجية
+    if (dept.includes('فرع ') || wp.includes('فرع ') || userDoc?.assignedBranch) {
+      return false;
+    }
+    if (EXTERNAL_HEADQUARTERS_COMMISSIONS.some(h => dept.includes(h) || wp.includes(h))) {
+      return false;
+    }
+
+    // 6. التحقق عبر دالة الكادر المعتمدة
+    if (userDoc) {
+      return isCoordinationStaff(userDoc);
+    }
+
+    return false;
+  };
+
+  // 2. Fetch Realtime Activity Logs
   useEffect(() => {
     setLoading(true);
     // Fetch last 500 logs for high responsiveness
@@ -115,13 +210,26 @@ export default function DepartmentActivityLogsTab({
     return () => unsub();
   }, []);
 
-  // 2. Available staff for filters
+  // 3. Available staff for filters (Internal Department Staff only)
   const availableStaff = useMemo(() => {
     if (isCentralDirector) {
-      return STAFF_DATA;
+      const list: { id: string; name: string; position?: string; jobTitle?: string; department?: string; role?: string }[] = [...STAFF_DATA];
+      systemUsers.forEach(u => {
+        if (isCoordinationStaff(u) && !list.some(s => s.name === u.name || s.id === u.id)) {
+          list.push({
+            id: u.id,
+            name: u.name,
+            position: u.jobTitle || u.position || '',
+            jobTitle: u.jobTitle || '',
+            department: u.department || 'قسم التنسيق والمتابعة المركزي',
+            role: u.role || 'employee'
+          });
+        }
+      });
+      return list;
     }
     return getStaffForDepartment(departmentName);
-  }, [isCentralDirector, departmentName]);
+  }, [isCentralDirector, departmentName, systemUsers]);
 
   // 3. Filtered Logs Computation
   const filteredLogs = useMemo(() => {
@@ -132,8 +240,16 @@ export default function DepartmentActivityLogsTab({
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
 
     return logs.filter(log => {
-      // Branch boundary check (If not director, strictly restrict to branch staff)
-      if (!isCentralDirector) {
+      const uDoc = findUserDoc(log);
+
+      // Branch / Central boundary check
+      // إذا كان العرض لمدير القسم المركزي: يُحصر السجل بموظفي قسم التنسيق والمتابعة الداخليين فقط ويُمنع أي مستخدم خارجي
+      if (isCentralDirector) {
+        if (!isLogFromDepartmentStaff(log, uDoc)) {
+          return false;
+        }
+      } else {
+        // إذا كان العرض لمسؤول شعبة معينة: يُحصر السجل بكادر ومنتسبي تلك الشعبة فقط
         const isSameDept = isSameDepartment(log.department || '', departmentName);
         const isBranchStaff = availableStaff.some(s => s.name === log.userName || s.id === (log.uid || log.userId));
         if (!isSameDept && !isBranchStaff) {
@@ -299,7 +415,7 @@ export default function DepartmentActivityLogsTab({
     XLSX.utils.book_append_sheet(workbook, worksheet, 'سجل الحركات والعمليات');
 
     const fileName = isCentralDirector 
-      ? `سجل_العمليات_المركزي_${new Date().toISOString().split('T')[0]}.xlsx`
+      ? `سجل_العمليات_المركزي_لموظفي_القسم_${new Date().toISOString().split('T')[0]}.xlsx`
       : `سجل_حركات_${departmentName.replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.xlsx`;
 
     const wbout = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
@@ -361,7 +477,7 @@ export default function DepartmentActivityLogsTab({
             <div className="flex items-center gap-2">
               <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
                 {isCentralDirector 
-                  ? 'سجل العمليات والحركات المركزي (كافة الموظفين والمسؤولين)' 
+                  ? 'سجل العمليات المركزي لموظفي قسم التنسيق والمتابعة' 
                   : `سجل حركات وعمليات موظفي (${departmentName})`}
               </h2>
               <span className={`text-[10px] px-2.5 py-0.5 rounded-full font-black border flex items-center gap-1 ${
@@ -370,12 +486,12 @@ export default function DepartmentActivityLogsTab({
                   : 'bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-500/30'
               }`}>
                 <ShieldCheck className="w-3 h-3" />
-                {isCentralDirector ? 'مكتب السيد المدير العام' : 'مسؤول الشعبة'}
+                {isCentralDirector ? 'موظفي وكوادر القسم فقط' : 'مسؤول الشعبة'}
               </span>
             </div>
             <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-1">
               {isCentralDirector 
-                ? 'متابعة لحظية وتوثيق رقمي لكافة حركات وتسجيلات وإجراءات ومراسلات موظفي ومسؤولي القسم' 
+                ? 'متابعة لحظية وتوثيق رقمي لكافة حركات وتسجيلات وإجراءات موظفي ومسؤولي شعب ووحدات القسم الرسمية (حصر السجل بكوادر القسم فقط)' 
                 : 'متابعة وتوثيق كافة العمليات والإجراءات المنفذة من قبل منتسبي الشعبة'}
             </p>
           </div>
