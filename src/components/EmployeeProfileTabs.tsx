@@ -393,18 +393,21 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
     useEffect(() => {
         if (activeTab === 'home' || activeTab === 'password_change' || activeTab === 'profile_photo' || activeTab === 'activity_log') return;
         
-        // الدورات والتعليمات المركزية واستمارات ملء المعلومات تُرسل من الإدارة ووحدة تقييم الأداء لكادر القسم
-        if (activeTab === 'courses' || activeTab === 'instructions_circulars' || activeTab === 'forms') {
+        // الدورات والتعليمات المركزية واستمارات ملء المعلومات والعلاوات وتغيير العنوان تُرسل من الإدارة ووحدة تقييم الأداء لكادر القسم
+        if (activeTab === 'courses' || activeTab === 'instructions_circulars' || activeTab === 'forms' || activeTab === 'bonuses_title') {
             const qCentralAll = query(
                 collection(db, 'central_employee_records'),
                 where('type', '==', activeTab)
             );
             const unsub = onSnapshot(qCentralAll, (snap) => {
-                const myName = (profile?.name || user?.displayName || user?.name || '').trim();
+                const myName = (profile?.name || user?.displayName || user?.name || employeeUserData?.name || '').trim();
                 const myUsername = (profile?.username || user?.username || '').trim();
+                const normMyName = myName.replace(/[\u064B-\u065F\u0640]/g, '').trim();
+                const myFirstTwo = normMyName.split(/\s+/).slice(0, 2).join(' ');
+
                 const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
                 const filtered = list.filter((item: any) => {
-                    if (activeTab === 'courses') return true; // الدورات مرسلة لكافة موظفي القسم
+                    if (activeTab === 'courses') return true; // الدورات عامة لكافة كادر القسم ويمكن للجميع الاطلاع والتقديم
                     if (!item.targetEmployees || item.targetEmployees.length === 0) return true;
                     
                     const targets: string[] = item.targetEmployees || [];
@@ -414,8 +417,16 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                     const matchesUsername = myUsername && targets.includes(myUsername);
                     const matchesName = myName && (
                         targets.includes(myName) ||
-                        targetNames.some(tn => tn === myName || myName.includes(tn) || tn.includes(myName)) ||
-                        targets.some(t => t === myName || myName.includes(t) || t.includes(myName))
+                        targetNames.some(tn => {
+                            const normTn = (tn || '').replace(/[\u064B-\u065F\u0640]/g, '').trim();
+                            const tnFirstTwo = normTn.split(/\s+/).slice(0, 2).join(' ');
+                            return normTn === normMyName || normMyName.includes(normTn) || normTn.includes(normMyName) || (myFirstTwo && tnFirstTwo === myFirstTwo);
+                        }) ||
+                        targets.some(t => {
+                            const normT = (t || '').replace(/[\u064B-\u065F\u0640]/g, '').trim();
+                            const tFirstTwo = normT.split(/\s+/).slice(0, 2).join(' ');
+                            return normT === normMyName || normMyName.includes(normT) || normT.includes(normMyName) || (myFirstTwo && tFirstTwo === myFirstTwo);
+                        })
                     );
                     return matchesId || matchesUsername || matchesName;
                 });
@@ -458,22 +469,29 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         });
         
         return () => { unsub1(); unsub2(); };
-    }, [activeTab, employeeId]);
+    }, [activeTab, employeeId, profile?.name, user?.displayName, user?.name, user?.username, user?.uid, profile?.username, employeeUserData?.name]);
 
     useEffect(() => {
         if (activeTab !== 'committees') return;
         
         const qComm = query(collection(db, 'department_staff_committees'), orderBy('createdAt', 'desc'));
         const unsubComm = onSnapshot(qComm, (snap) => {
-            const currentName = (profile?.name || user?.displayName || user?.name || '').trim();
+            const currentName = (profile?.name || user?.displayName || user?.name || employeeUserData?.name || '').trim();
+            const normCurrentName = currentName.replace(/[\u064B-\u065F\u0640]/g, '').trim();
+            const currentFirstTwo = normCurrentName.split(/\s+/).slice(0, 2).join(' ');
+
             const allComms = snap.docs.map(d => ({ id: d.id, ...d.data() }));
             const myComms = allComms.filter((c: any) => {
                 const cName = (c.employeeName || '').trim();
+                const normCName = cName.replace(/[\u064B-\u065F\u0640]/g, '').trim();
+                const cFirstTwo = normCName.split(/\s+/).slice(0, 2).join(' ');
+
                 const matchesId = c.employeeId && (c.employeeId === employeeId || c.employeeId === user?.uid);
                 const matchesName = currentName && (
-                    cName.toLowerCase() === currentName.toLowerCase() ||
-                    cName.includes(currentName) ||
-                    currentName.includes(cName)
+                    normCName.toLowerCase() === normCurrentName.toLowerCase() ||
+                    normCName.includes(normCurrentName) ||
+                    normCurrentName.includes(normCName) ||
+                    (currentFirstTwo && cFirstTwo === currentFirstTwo)
                 );
                 return matchesId || matchesName;
             });
@@ -483,7 +501,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         });
 
         return () => unsubComm();
-    }, [activeTab, employeeId, profile?.name, user?.displayName, user?.name, user?.uid]);
+    }, [activeTab, employeeId, profile?.name, user?.displayName, user?.name, user?.uid, employeeUserData?.name]);
 
     const handleSuggestionFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];

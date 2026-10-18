@@ -6,7 +6,7 @@ import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import { db, auth } from '@/lib/firebase';
-import { collection, onSnapshot, doc, updateDoc, setDoc, deleteDoc, serverTimestamp, query, orderBy, limit } from 'firebase/firestore';
+import { collection, onSnapshot, doc, updateDoc, setDoc, deleteDoc, serverTimestamp, query, orderBy, limit, addDoc } from 'firebase/firestore';
 import { createUserWithEmailAndPassword, getAuth as getClientAuth } from 'firebase/auth';
 import { initializeApp as initClientApp, getApps as getClientApps } from 'firebase/app';
 import { 
@@ -1026,7 +1026,84 @@ function UsersContent() {
     setTimeout(() => setToast(null), 3500);
   };
 
+  const [syncingStaff, setSyncingStaff] = useState(false);
 
+  const handleSyncStaffAccounts = async () => {
+    setSyncingStaff(true);
+    try {
+      const token = await user?.getIdToken?.();
+      let resOk = false;
+      if (token) {
+        try {
+          const res = await fetch('/api/admin/seed-staff', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'authorization': `Bearer ${token}`
+            }
+          });
+          const json = await res.json();
+          if (json.ok) {
+            resOk = true;
+            showToast(`تمت مزامنة الملاك بنجاح! تم إنشاء ${json.createdCount} وتحديث ${json.updatedCount} حساب`, 'success');
+          }
+        } catch (apiErr) {
+          console.warn('API seed fallback to client Firestore:', apiErr);
+        }
+      }
+
+      if (!resOk) {
+        let cCount = 0;
+        let uCount = 0;
+        for (const s of STAFF_DATA) {
+          const normName = (s.name || '').replace(/[\u064B-\u065F\u0640]/g, '').trim();
+          const firstTwo = normName.split(/\s+/).slice(0, 2).join(' ');
+          const existing = users.find((u: any) => {
+            if (u.username === s.id) return true;
+            const uNorm = (u.name || '').replace(/[\u064B-\u065F\u0640]/g, '').trim();
+            return uNorm === normName || (firstTwo && uNorm.split(/\s+/).slice(0, 2).join(' ') === firstTwo);
+          });
+
+          const defaultPerms = PERMISSION_GROUPS.find(g => g.title.includes(s.department) || s.department.includes(g.title))?.permissions.map(p => p.key) || ['admin_instructions'];
+
+          if (existing) {
+            await setDoc(doc(db, 'users_login', existing.id), {
+              name: s.name,
+              department: existing.department || s.department,
+              unit: existing.unit || s.unit || '',
+              jobTitle: existing.jobTitle || s.jobTitle,
+              education: existing.education || s.education,
+              role: existing.role || s.role,
+              isActive: existing.isActive !== false,
+              updatedAt: serverTimestamp()
+            }, { merge: true });
+            uCount++;
+          } else {
+            await addDoc(collection(db, 'users_login'), {
+              name: s.name,
+              username: s.id,
+              jobTitle: s.jobTitle,
+              position: s.position || '',
+              education: s.education,
+              department: s.department,
+              unit: s.unit || '',
+              role: s.role || 'employee',
+              permissions: defaultPerms,
+              isActive: true,
+              createdAt: serverTimestamp()
+            });
+            cCount++;
+          }
+        }
+        showToast(`تمت مزامنة الملاك بنجاح! تم إنشاء ${cCount} حساب وتحديث ${uCount} حساب رسمي`, 'success');
+      }
+    } catch (err: any) {
+      console.error(err);
+      showToast('حدث خطأ أثناء مزامنة الملاك: ' + (err?.message || ''), 'error');
+    } finally {
+      setSyncingStaff(false);
+    }
+  };
 
   // حفظ وإرسال النموذج
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -1360,12 +1437,24 @@ function UsersContent() {
           </div>
           
           {isAdmin && (
-            <button 
-              onClick={() => { setEditingUser(null); setShowModal(true); }} 
-              className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-indigo-500/30 transition-all"
-            >
-              <Plus className="w-4 h-4" /> إضافة مستخدم جديد
-            </button>
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <button 
+                type="button"
+                onClick={handleSyncStaffAccounts}
+                disabled={syncingStaff}
+                className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-black text-xs sm:text-sm flex items-center gap-2 shadow-lg shadow-emerald-500/20 transition-all disabled:opacity-50"
+                title="مزامنة وإنشاء وربط كافة حسابات ملاك ومنتسبي القسم الـ 73 بالصلاحيات الرسمية"
+              >
+                <Sparkles className="w-4 h-4 text-emerald-200" />
+                <span>{syncingStaff ? 'جاري المزامنة...' : 'مزامنة ملاك القسم الرسمي (73 حساب)'}</span>
+              </button>
+              <button 
+                onClick={() => { setEditingUser(null); setShowModal(true); }} 
+                className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-indigo-500/30 transition-all"
+              >
+                <Plus className="w-4 h-4" /> إضافة مستخدم جديد
+              </button>
+            </div>
           )}
         </div>
 
