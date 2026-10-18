@@ -497,7 +497,7 @@ function PerformanceContent() {
                 </button>
               </div>
             </div>
-            <BranchMailSystem departmentName="وحدة تقييم الأداء" mode={perfArchiveTab} allowAddIncoming={false} />
+            <BranchMailSystem departmentName="وحدة تقييم الأداء" mode={perfArchiveTab} allowAddIncoming={true} />
           </div>
         )}
 

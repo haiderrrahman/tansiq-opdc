@@ -10,10 +10,12 @@ import { STAFF_DATA, StaffMember } from '@/lib/staffData';
 import { 
   Search, GraduationCap, Briefcase, ChevronDown, Plus, Edit, Trash2, 
   UserX, UserCheck, Key, Send, Award, FileSpreadsheet, Sparkles, 
-  RefreshCw, ExternalLink, ShieldCheck, CheckCircle2, X, Download, User
+  RefreshCw, ExternalLink, ShieldCheck, CheckCircle2, X, Download, User,
+  Printer, FileText, Paperclip, CheckCircle
 } from 'lucide-react';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { exportReportXlsx, type XlsxField } from '@/lib/xlsxReports';
+import { compressDocumentScan } from '@/lib/imageCompression';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
@@ -72,6 +74,64 @@ export default function StaffTable({ canEdit = true, canDelete = true }: { canEd
   const [dispatchRoleInCommittee, setDispatchRoleInCommittee] = useState('عضو');
   const [dispatchCommitteeType, setDispatchCommitteeType] = useState('دائمة');
   const [sendingDispatch, setSendingDispatch] = useState(false);
+  const [dispatchAttachment, setDispatchAttachment] = useState<string | null>(null);
+  const [dispatchAttachmentName, setDispatchAttachmentName] = useState<string>('');
+  const [dispatchAttachmentType, setDispatchAttachmentType] = useState<'image' | 'pdf'>('image');
+  const [dispatchUploading, setDispatchUploading] = useState(false);
+  const dispatchFileInputRef = React.useRef<HTMLInputElement>(null);
+
+  const handleDispatchScanner = async () => {
+    globalShowAlert('جاري فحص اتصال السكنر بالحاسوب...', 'info');
+    try {
+      const pingCheck = await fetch('http://127.0.0.1:8000/ping', { signal: AbortSignal.timeout(2000) });
+      if (!pingCheck.ok) throw new Error('Bridge offline');
+    } catch {
+      globalShowAlert('تعذر الاتصال بخدمة السكنر على الحاسوب (127.0.0.1:8000). يرجى التأكد من تشغيل السكنر على جهازك.', 'warning');
+      return;
+    }
+
+    try {
+      globalShowAlert('تم الاتصال بالسكنر! يرجى وضع الأمر الإداري وتأكيد السحب...', 'info');
+      setDispatchUploading(true);
+      const response = await fetch('http://127.0.0.1:8000/scan', { signal: AbortSignal.timeout(120000) });
+      if (!response.ok) {
+        const errJson = await response.json().catch(() => null);
+        throw new Error(errJson?.error || 'فشل سحب المستند من الماسح الضوئي');
+      }
+      const data = await response.json();
+      if (data && data.image) {
+        const compressed = await compressDocumentScan(data.image);
+        setDispatchAttachment(compressed);
+        setDispatchAttachmentType('image');
+        setDispatchAttachmentName(`أمر_إداري_${Date.now()}.jpg`);
+        globalShowAlert('تم سحب الأمر الإداري من السكنر بنجاح!', 'success');
+      }
+    } catch (err: any) {
+      console.error(err);
+      globalShowAlert(err?.message || 'فشل سحب الأمر من السكنر', 'error');
+    } finally {
+      setDispatchUploading(false);
+    }
+  };
+
+  const handleDispatchFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setDispatchUploading(true);
+    try {
+      const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+      setDispatchAttachmentType(isPdf ? 'pdf' : 'image');
+      setDispatchAttachmentName(file.name);
+      const compressed = await compressDocumentScan(file);
+      setDispatchAttachment(compressed);
+      globalShowAlert('تم إرفاق الأمر الإداري بنجاح', 'success');
+    } catch (err: any) {
+      console.error(err);
+      globalShowAlert('فشل إرفاق الملف: ' + (err?.message || ''), 'error');
+    } finally {
+      setDispatchUploading(false);
+    }
+  };
 
   // Form State for Add / Edit Staff
   const [formData, setFormData] = useState({
@@ -355,6 +415,8 @@ export default function StaffTable({ canEdit = true, canDelete = true }: { canEd
     setDispatchOrderNumber('');
     setDispatchRoleInCommittee('عضو');
     setDispatchCommitteeType('دائمة');
+    setDispatchAttachment(null);
+    setDispatchAttachmentName('');
   };
 
   const handleSubmitDispatch = async (e: React.FormEvent) => {
@@ -383,6 +445,9 @@ export default function StaffTable({ canEdit = true, canDelete = true }: { canEd
           notes: dispatchDetails.trim(),
           nominatedBy: 'وحدة تقييم الأداء',
           nominationStatus: 'مكلف ومسجل رسمياً',
+          attachment: dispatchAttachment || null,
+          attachmentName: dispatchAttachmentName || '',
+          attachmentType: dispatchAttachmentType,
           createdAt: serverTimestamp()
         });
         globalShowAlert(`تم تكليف المنتسب "${dispatchStaff.name}" باللجنة وإرسالها لملفه الشخصي بنجاح!`, 'success');
@@ -396,6 +461,9 @@ export default function StaffTable({ canEdit = true, canDelete = true }: { canEd
           targetEmployees: [dispatchStaff.firestoreDocId || dispatchStaff.id],
           targetEmployeeNames: [dispatchStaff.name],
           addedBy: 'وحدة الجودة وتقييم الأداء المؤسسي',
+          attachment: dispatchAttachment || null,
+          attachmentName: dispatchAttachmentName || '',
+          attachmentType: dispatchAttachmentType,
           timestamp: serverTimestamp()
         });
         const typeLabel = dispatchType === 'courses' ? 'الدورة التدريبية' : 'العلاوة وتغيير العنوان';
@@ -403,6 +471,8 @@ export default function StaffTable({ canEdit = true, canDelete = true }: { canEd
       }
 
       setDispatchStaff(null);
+      setDispatchAttachment(null);
+      setDispatchAttachmentName('');
     } catch (err: any) {
       console.error(err);
       globalShowAlert('فشل الإرسال: ' + (err?.message || ''), 'error');
@@ -1040,6 +1110,55 @@ export default function StaffTable({ canEdit = true, canDelete = true }: { canEd
                   placeholder="اكتب التوجيهات أو الملاحظات التي ستظهر للمنتسب في ملفه الشخصي..."
                   className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2 font-bold focus:outline-none focus:border-indigo-500 resize-none"
                 />
+              </div>
+
+              {/* Attachment & Scanner */}
+              <div>
+                <label className="block text-slate-700 dark:text-slate-300 font-bold mb-1">
+                  الأمر الإداري / الوثيقة الرسمية المرفقة (سكنر)
+                </label>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={handleDispatchScanner}
+                    disabled={dispatchUploading}
+                    className="flex-1 py-2 px-3 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/40 dark:hover:bg-indigo-900/60 dark:text-indigo-300 rounded-xl font-bold text-xs flex justify-center items-center gap-1.5 border border-indigo-200 dark:border-indigo-800 transition-colors disabled:opacity-50 cursor-pointer"
+                  >
+                    <Printer className="w-4 h-4 text-indigo-500" />
+                    <span>سحب الأمر من السكنر</span>
+                  </button>
+                  <input 
+                    type="file" 
+                    ref={dispatchFileInputRef} 
+                    onChange={handleDispatchFileUpload} 
+                    accept="image/*,.pdf" 
+                    className="hidden" 
+                  />
+                  <button
+                    type="button"
+                    onClick={() => dispatchFileInputRef.current?.click()}
+                    disabled={dispatchUploading}
+                    className="flex-1 py-2 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 rounded-xl font-bold text-xs flex justify-center items-center gap-1.5 border border-slate-200 dark:border-slate-700 transition-colors disabled:opacity-50 cursor-pointer"
+                  >
+                    <FileText className="w-4 h-4 text-slate-500" />
+                    <span>إرفاق ملف يدوياً</span>
+                  </button>
+                </div>
+                {dispatchAttachment && (
+                  <div className="mt-2 p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-700 dark:text-emerald-300 font-bold flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle className="w-4 h-4 text-emerald-500" />
+                      <span>تم إرفاق الأمر الإداري ({dispatchAttachmentName || 'وثيقة رسمية'})</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => { setDispatchAttachment(null); setDispatchAttachmentName(''); }}
+                      className="text-rose-500 hover:text-rose-600 text-xs font-bold"
+                    >
+                      إلغاء
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-xs text-indigo-800 dark:text-indigo-300 font-bold flex items-center gap-2">

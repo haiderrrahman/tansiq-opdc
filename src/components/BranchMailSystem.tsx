@@ -73,7 +73,7 @@ export default function BranchMailSystem({
     departmentName, 
     mode = 'incoming', 
     theme = 'dark',
-    allowAddIncoming = false 
+    allowAddIncoming = true 
 }: { 
     departmentName: string, 
     mode: 'incoming' | 'outgoing', 
@@ -86,6 +86,10 @@ export default function BranchMailSystem({
     const [showCompleteForm, setShowCompleteForm] = useState(false);
     const [completionNote, setCompletionNote] = useState('');
     const [replyNumber, setReplyNumber] = useState('');
+    const [completionAttachment, setCompletionAttachment] = useState<string | null>(null);
+    const [completionAttachmentName, setCompletionAttachmentName] = useState<string>('');
+    const [completionUploading, setCompletionUploading] = useState(false);
+    const completionFileInputRef = useRef<HTMLInputElement>(null);
     const [showRerouteForm, setShowRerouteForm] = useState(false);
     const { user, profile } = useAuth() as any;
     
@@ -196,13 +200,15 @@ export default function BranchMailSystem({
                     const forwards = safeArray(m.forwardedTo);
                     const myForward = forwards.find(f => isSameDepartment(typeof f === 'string' ? f : f.department, departmentName));
                     const isForStaff = m.targetEmployeeDepartment && isSameDepartment(m.targetEmployeeDepartment, departmentName);
-                    if (!myForward && !isForStaff) return false;
+                    const isFromMe = m.sourceDepartment && isSameDepartment(m.sourceDepartment, departmentName);
+                    if (!myForward && !isForStaff && !isFromMe) return false;
                     
                     const hasIncomingPermission = hasPerm(profile?.permissions, DEPT_INCOMING_PERMISSION_MAP[departmentName]);
-                    const canViewAllBranchMail = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'branch_manager', 'deputy_branch_manager', 'unit_manager'].includes(currentRole) || hasIncomingPermission;
+                    const isDeptStaff = profile?.department && isSameDepartment(profile.department, departmentName);
+                    const canViewAllBranchMail = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'branch_manager', 'deputy_branch_manager', 'unit_manager'].includes(currentRole) || hasIncomingPermission || isProgrammerRole(currentRole) || isDeptStaff;
                     
                     if (!canViewAllBranchMail) {
-                        const assignments = safeArray(myForward.assignments);
+                        const assignments = safeArray(myForward?.assignments);
                         return assignments.some(a => a.assignedToUid === uid);
                     }
                     
@@ -290,19 +296,22 @@ export default function BranchMailSystem({
         try {
             const currentRole = profile?.role || user?.role;
             const hasIncomingPermission = hasPerm(profile?.permissions, DEPT_INCOMING_PERMISSION_MAP[departmentName]);
-            const canManageBranchMail = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'branch_manager', 'deputy_branch_manager'].includes(currentRole) || hasIncomingPermission;
+            const isDeptStaff = profile?.department && isSameDepartment(profile.department, departmentName);
+            const canManageBranchMail = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'branch_manager', 'deputy_branch_manager'].includes(currentRole) || hasIncomingPermission || isProgrammerRole(currentRole) || isDeptStaff;
             const uid = profile?.uid || user?.uid;
             const userName = profile?.name || user?.email || 'موظف';
 
             const updatedForwards = safeArray(viewMail.forwardedTo).map(f => {
                 const fDept = typeof f === 'string' ? f : f.department;
-                if (fDept === departmentName) {
+                if (isSameDepartment(fDept, departmentName)) {
                     if (canManageBranchMail) {
                         return {
                             ...f,
                             status: 'منجز',
                             completionNote: completionNote,
                             replyNumber: replyNumber,
+                            completionAttachment: completionAttachment || f.completionAttachment || null,
+                            completionAttachmentName: completionAttachmentName || f.completionAttachmentName || '',
                             completionDate: new Date().toISOString()
                         };
                     } else {
@@ -312,26 +321,53 @@ export default function BranchMailSystem({
                                     ...a,
                                     status: 'منجز',
                                     actionTaken: completionNote + (replyNumber ? ` (كتاب رقم: ${replyNumber})` : ''),
+                                    completionAttachment: completionAttachment || a.completionAttachment || null,
+                                    completionAttachmentName: completionAttachmentName || a.completionAttachmentName || '',
                                     completionDate: new Date().toISOString()
                                 };
                             }
                             return a;
                         });
-                        return { ...f, assignments: updatedAssignments };
+                        return { 
+                            ...f, 
+                            assignments: updatedAssignments,
+                            status: 'منجز',
+                            completionNote: completionNote,
+                            replyNumber: replyNumber,
+                            completionAttachment: completionAttachment || f.completionAttachment || null,
+                            completionAttachmentName: completionAttachmentName || f.completionAttachmentName || ''
+                        };
                     }
                 }
                 return f;
             });
 
-            await updateDoc(doc(db, 'admin_mail', viewMail.id), {
+            const updatePayload: any = {
                 forwardedTo: updatedForwards
-            });
+            };
+            if (completionAttachment) {
+                updatePayload.lastCompletionAttachment = completionAttachment;
+                updatePayload.lastCompletionAttachmentName = completionAttachmentName;
+            }
 
-            setViewMail({ ...viewMail, forwardedTo: updatedForwards });
+            await updateDoc(doc(db, 'admin_mail', viewMail.id), updatePayload);
+
+            setViewMail({ 
+                ...viewMail, 
+                forwardedTo: updatedForwards,
+                ...(completionAttachment ? {
+                    lastCompletionAttachment: completionAttachment,
+                    lastCompletionAttachmentName: completionAttachmentName
+                } : {})
+            });
             setShowCompleteForm(false);
             setCompletionNote('');
             setReplyNumber('');
+            setCompletionAttachment(null);
+            setCompletionAttachmentName('');
+            globalShowAlert('تم تأكيد إنجاز الكتاب بنجاح وحفظ كتاب الرد والمرفقات!', 'success');
         } catch (error) {
+            console.error(error);
             globalShowAlert('حدث خطأ أثناء تحديث حالة البريد');
         }
     };
@@ -1224,7 +1260,13 @@ export default function BranchMailSystem({
                         directive: 'يرجى الاطلاع والتهميش',
                         status: 'قيد الإنجاز',
                         timestamp: new Date().toISOString()
-                    }
+                    },
+                    ...(departmentName !== 'الإدارة والحاسبة' && departmentName !== 'مكتب مدير القسم' ? [{
+                        department: departmentName,
+                        directive: 'وارد الشعبة المباشر',
+                        status: 'قيد الإنجاز',
+                        timestamp: new Date().toISOString()
+                    }] : [])
                 ],
                 sourceDepartment: departmentName,
                 isExternal: true,
@@ -1233,9 +1275,9 @@ export default function BranchMailSystem({
                     incomingNumber: incNumber,
                     incomingDate: incDate,
                     incomingTime: incTime,
-                    registeredBy: profile?.name || user?.email || 'موظف وحدة الوارد',
+                    registeredBy: profile?.name || user?.email || `موظف وارد (${departmentName})`,
                     department: 'قسم التنسيق والمتابعة المركزي',
-                    unit: 'شعبة الإدارة والحاسبة / وحدة الوارد'
+                    unit: departmentName === 'الإدارة والحاسبة' ? 'شعبة الإدارة والحاسبة / وحدة الوارد' : departmentName
                 }
             });
             setShowIncomingMailForm(false);
@@ -1357,9 +1399,14 @@ export default function BranchMailSystem({
                             {outgoingCounts.ready} كتاب بانتظار منح رقم الصادر
                         </span>
                     )}
-                    {allowAddIncoming && mode === 'incoming' && (['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(profile?.role || user?.role) || hasPerm(profile?.permissions, DEPT_INCOMING_PERMISSION_MAP[departmentName])) && (
-                        <button onClick={handleOpenIncomingForm} className="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-indigo-500/30">
-                            <Plus className="w-4 h-4"/> إضافة بريد وارد
+                    {allowAddIncoming && mode === 'incoming' && (
+                        ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager', 'unit_manager'].includes(profile?.role || user?.role) ||
+                        hasPerm(profile?.permissions, DEPT_INCOMING_PERMISSION_MAP[departmentName]) ||
+                        isProgrammerRole(profile?.role || user?.role) ||
+                        (profile?.department && isSameDepartment(profile.department, departmentName))
+                    ) && (
+                        <button onClick={handleOpenIncomingForm} className="px-5 py-2 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-indigo-500/30">
+                            <Plus className="w-4 h-4"/> تسجيل بريد وارد بالسكنر
                         </button>
                     )}
                     {mode === 'incoming' && (
@@ -1997,7 +2044,8 @@ export default function BranchMailSystem({
                                             {!isCompleted && !showCompleteForm && !showRerouteForm && !showAssignForm && (() => {
                                                 const currentRole = profile?.role || user?.role;
                                                 const hasIncomingPermission = hasPerm(profile?.permissions, DEPT_INCOMING_PERMISSION_MAP[departmentName]);
-                                                const canManageBranchMail = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'branch_manager', 'deputy_branch_manager'].includes(currentRole) || hasIncomingPermission;
+                                                const isDeptStaff = profile?.department && isSameDepartment(profile.department, departmentName);
+                                                const canManageBranchMail = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'branch_manager', 'deputy_branch_manager'].includes(currentRole) || hasIncomingPermission || isProgrammerRole(currentRole) || isDeptStaff;
                                                 const uid = profile?.uid || user?.uid;
                                                 const assignments = safeArray(myForward.assignments);
                                                 const isAssignedToMe = assignments.some(a => a.assignedToUid === uid);
@@ -2032,6 +2080,143 @@ export default function BranchMailSystem({
                                                     </div>
                                                 );
                                             })()}
+
+                                            {showCompleteForm && (
+                                                <form onSubmit={handleCompleteMail} className="mt-6 bg-white dark:bg-slate-800 p-5 rounded-2xl border border-emerald-200 dark:border-emerald-800/50 shadow-inner animate-in fade-in slide-in-from-top-4 duration-300">
+                                                    <h5 className="text-sm font-black text-emerald-600 dark:text-emerald-400 mb-4 flex items-center gap-2">
+                                                        <CheckCircle className="w-4 h-4" />
+                                                        <span>إدخال تفاصيل الإنجاز واتخاذ الإجراءات</span>
+                                                    </h5>
+                                                    <div className="space-y-4">
+                                                        <div>
+                                                            <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">رقم كتاب الرد (اختياري)</label>
+                                                            <input type="text" value={replyNumber} onChange={e => setReplyNumber(e.target.value)} className="w-full h-10 rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500" placeholder="مثال: 1234/5" />
+                                                        </div>
+                                                        <div>
+                                                            <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">الإجراء المتخذ (الملاحظة الرئيسية) *</label>
+                                                            <select required value={completionNote} onChange={e => setCompletionNote(e.target.value)} className="w-full h-10 rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500 appearance-none">
+                                                                <option value="">اختر الإجراء...</option>
+                                                                <option value="تم إعداد الكتاب">تم إعداد الكتاب</option>
+                                                                <option value="تم الحفظ لا يوجد إجراء">تم الحفظ لا يوجد إجراء</option>
+                                                                <option value="يتم جمع الأوليات">يتم جمع الأوليات</option>
+                                                                <option value="أخرى">أخرى (كتابة تفاصيل)</option>
+                                                            </select>
+                                                        </div>
+                                                        
+                                                        {completionNote === 'أخرى' && (
+                                                            <div>
+                                                                <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">تفاصيل الملاحظة الإضافية *</label>
+                                                                <textarea required value={replyNumber} onChange={e => setReplyNumber(e.target.value)} rows={3} className="w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 p-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500 resize-none" placeholder="اكتب الإجراء الذي تم اتخاذه..."></textarea>
+                                                            </div>
+                                                        )}
+
+                                                        {/* سحب أو إرفاق كتاب الرد / الإجراء المتخذ بالسكنر */}
+                                                        <div>
+                                                            <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1.5">مرفق كتاب الرد / الإجراء المتخذ (سكنر)</label>
+                                                            <div className="flex gap-2">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={async () => {
+                                                                        globalShowAlert('جاري فحص اتصال السكنر بالحاسوب...', 'info');
+                                                                        try {
+                                                                            const pingCheck = await fetch('http://127.0.0.1:8000/ping', { signal: AbortSignal.timeout(2000) });
+                                                                            if (!pingCheck.ok) throw new Error('Bridge offline');
+                                                                        } catch {
+                                                                            setShowScannerInstallDialog(true);
+                                                                            return;
+                                                                        }
+
+                                                                        try {
+                                                                            globalShowAlert('تم الاتصال بالسكنر! يرجى وضع كتاب الرد وتأكيد السحب من نافذة ويندوز...', 'info');
+                                                                            setCompletionUploading(true);
+                                                                            const response = await fetch('http://127.0.0.1:8000/scan', { signal: AbortSignal.timeout(120000) });
+                                                                            if (!response.ok) {
+                                                                                const errJson = await response.json().catch(() => null);
+                                                                                throw new Error(errJson?.error || 'فشل سحب المستند من الماسح الضوئي');
+                                                                            }
+                                                                            const data = await response.json();
+                                                                            if (data && data.image) {
+                                                                                const compressedImage = await compressDocumentScan(data.image);
+                                                                                setCompletionAttachment(compressedImage);
+                                                                                setCompletionAttachmentName(`كتاب_رد_${Date.now()}.jpg`);
+                                                                                globalShowAlert('تم سحب كتاب الرد وضغطه بنجاح!', 'success');
+                                                                            }
+                                                                        } catch (err: any) {
+                                                                            console.error(err);
+                                                                            globalShowAlert(err?.message || 'فشل سحب كتاب الرد من الماسح الضوئي', 'error');
+                                                                        } finally {
+                                                                            setCompletionUploading(false);
+                                                                        }
+                                                                    }}
+                                                                    disabled={completionUploading}
+                                                                    className="flex-1 h-10 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/30 dark:hover:bg-emerald-900/50 dark:text-emerald-300 rounded-xl font-black text-xs flex justify-center items-center gap-1.5 border border-emerald-200 dark:border-emerald-800 transition-colors disabled:opacity-50 cursor-pointer"
+                                                                >
+                                                                    <Printer className="w-3.5 h-3.5"/>
+                                                                    <span>سحب الرد من السكنر</span>
+                                                                </button>
+                                                                <input 
+                                                                    type="file" 
+                                                                    ref={completionFileInputRef} 
+                                                                    onChange={async (e) => {
+                                                                        const file = e.target.files?.[0];
+                                                                        if (!file) return;
+                                                                        setCompletionUploading(true);
+                                                                        try {
+                                                                            const compressed = await compressDocumentScan(file);
+                                                                            setCompletionAttachment(compressed);
+                                                                            setCompletionAttachmentName(file.name);
+                                                                            globalShowAlert('تم إرفاق كتاب الرد بنجاح', 'success');
+                                                                        } catch (err) {
+                                                                            console.error(err);
+                                                                            const reader = new FileReader();
+                                                                            reader.onloadend = () => {
+                                                                                setCompletionAttachment(reader.result as string);
+                                                                                setCompletionAttachmentName(file.name);
+                                                                            };
+                                                                            reader.readAsDataURL(file);
+                                                                        } finally {
+                                                                            setCompletionUploading(false);
+                                                                        }
+                                                                    }} 
+                                                                    accept="image/*,.pdf" 
+                                                                    className="hidden" 
+                                                                />
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => completionFileInputRef.current?.click()}
+                                                                    disabled={completionUploading}
+                                                                    className="flex-1 h-10 bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 rounded-xl font-black text-xs flex justify-center items-center gap-1.5 border border-slate-200 dark:border-slate-700 transition-colors disabled:opacity-50 cursor-pointer"
+                                                                >
+                                                                    <FileText className="w-3.5 h-3.5"/>
+                                                                    <span>إرفاق ملف يدوياً</span>
+                                                                </button>
+                                                            </div>
+                                                            {completionAttachment && (
+                                                                <div className="mt-2 p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-center flex items-center justify-between text-xs text-emerald-700 dark:text-emerald-300 font-bold">
+                                                                    <span className="flex items-center gap-1.5">
+                                                                        <CheckCircle className="w-4 h-4 text-emerald-500"/>
+                                                                        <span>تم إرفاق وثيقة كتاب الرد ({completionAttachmentName || 'سكنر'})</span>
+                                                                    </span>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => { setCompletionAttachment(null); setCompletionAttachmentName(''); }}
+                                                                        className="text-rose-500 hover:text-rose-600 text-[11px] font-bold"
+                                                                    >
+                                                                        إزالة
+                                                                    </button>
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                        
+                                                        <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
+                                                            <button type="button" onClick={() => setShowCompleteForm(false)} className="px-4 py-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl font-bold transition-colors">إلغاء</button>
+                                                            <button type="submit" className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-black rounded-xl shadow-lg shadow-emerald-500/30 transition-all flex items-center gap-2">
+                                                                <CheckCircle className="w-4 h-4"/> تأكيد الإنجاز
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                </form>
+                                            )}
 
                                             {showAssignForm && (
                                                 <form onSubmit={handleAssignToEmployee} className="mt-6 bg-white dark:bg-slate-800 p-5 rounded-2xl border border-purple-200 dark:border-purple-800/50 shadow-inner animate-in fade-in slide-in-from-top-4 duration-300">
@@ -2283,6 +2468,27 @@ export default function BranchMailSystem({
                                                 date: String(viewMail.date || ''),
                                                 party: viewMail.party
                                             } : undefined)}
+                                        />
+                                    </div>
+                                )}
+
+                                {/* عرض كتاب الرد / الإجراء المتخذ المرفق إن وجد */}
+                                {(viewMail.lastCompletionAttachment || viewMail.completionAttachment) && (
+                                    <div className="space-y-2 mt-4 pt-4 border-t border-slate-200 dark:border-slate-700">
+                                        <div className="flex items-center justify-between">
+                                            <h4 className="text-sm font-black text-emerald-600 dark:text-emerald-400 flex items-center gap-2">
+                                                <CheckCircle className="w-4 h-4" />
+                                                <span>كتاب الرد / أوليات الإنجاز المتخذة (سكنر):</span>
+                                            </h4>
+                                            <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded-lg flex items-center gap-1">
+                                                <Stamp className="w-3 h-3" />
+                                                <span>مرفق الإجراء المنفذ</span>
+                                            </span>
+                                        </div>
+                                        <DocumentZoomViewer 
+                                            src={viewMail.lastCompletionAttachment || viewMail.completionAttachment} 
+                                            alt={`كتاب الرد - ${viewMail.number || ''}`}
+                                            filename={`كتاب_رد_${viewMail.number || 'منجز'}`}
                                         />
                                     </div>
                                 )}

@@ -83,13 +83,13 @@ export default function BranchAdminArchiveHub({
       {/* Tab Contents */}
       {subTab === 'incoming' && (
         <div className="rounded-3xl p-4 sm:p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-          <BranchMailSystem departmentName={departmentName} mode="incoming" theme={theme} allowAddIncoming={false} />
+          <BranchMailSystem departmentName={departmentName} mode="incoming" theme={theme} allowAddIncoming={true} />
         </div>
       )}
 
       {subTab === 'outgoing' && (
         <div className="rounded-3xl p-4 sm:p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
-          <BranchMailSystem departmentName={departmentName} mode="outgoing" theme={theme} allowAddIncoming={false} />
+          <BranchMailSystem departmentName={departmentName} mode="outgoing" theme={theme} allowAddIncoming={true} />
         </div>
       )}
 
@@ -102,7 +102,7 @@ export default function BranchAdminArchiveHub({
                 <div>
                   <h4 className="text-sm font-black text-slate-800 dark:text-white">سجل المراسلات والأرشيف لشعبة ({departmentName})</h4>
                   <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-0.5">
-                    استعراض الكتب الرسمية الواردة والمنجزة ومتابعة أرقام الإجابات (البريد الوارد يدخل مركزياً عبر وحدة الوارد)
+                    استعراض الكتب الرسمية الواردة والمنجزة ومتابعة أرقام الإجابات وإمكانية إضافة وإرفاق البريد بالسكنر المباشر
                   </p>
                 </div>
               </div>
@@ -131,7 +131,7 @@ export default function BranchAdminArchiveHub({
                 </button>
               </div>
             </div>
-            <BranchMailSystem departmentName={departmentName} mode={archiveSubView} theme={theme} allowAddIncoming={false} />
+            <BranchMailSystem departmentName={departmentName} mode={archiveSubView} theme={theme} allowAddIncoming={true} />
           </div>
         </div>
       )}

@@ -1860,6 +1860,26 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                 {com.notes}
                                             </p>
                                         )}
+
+                                        {/* زر عرض الأمر الإداري المرفق للجنة */}
+                                        {com.attachment && (
+                                            <div className="pt-2 border-t border-slate-100 dark:border-slate-700/60">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setViewingAttachment({ 
+                                                        url: com.attachment, 
+                                                        title: `الأمر الإداري للجنة: ${com.committeeName}`, 
+                                                        name: com.attachmentName || 'أمر_إداري_للجنة', 
+                                                        type: com.attachmentType || 'image' 
+                                                    })}
+                                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-xs font-bold transition-all shadow-sm cursor-pointer"
+                                                >
+                                                    <Paperclip className="w-3.5 h-3.5 text-amber-500" />
+                                                    <span>عرض الأمر الإداري للجنة (سكنر)</span>
+                                                    {com.attachmentName && <span className="opacity-75 font-mono text-[10px]">({com.attachmentName})</span>}
+                                                </button>
+                                            </div>
+                                        )}
                                     </div>
                                 ))}
                             </div>
@@ -2135,7 +2155,8 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                          activeTab === 'work_duties' ? 'عرض ورقة أمر الواجب المرفقة' :
                                                          activeTab === 'sick_leaves' ? 'عرض التقرير الطبي / ورقة المرضية المرفقة' :
                                                          activeTab === 'leaves' ? 'عرض وثيقة الإجازة المرفقة' :
-                                                         activeTab === 'courses' ? 'عرض كتاب / منهاج الدورة المرفق' :
+                                                         activeTab === 'courses' ? 'عرض كتاب / منهاج الدورة المرفق (سكنر)' :
+                                                         activeTab === 'bonuses_title' ? 'عرض الأمر الإداري للعلاوة / تغيير العنوان (سكنر)' :
                                                          activeTab === 'suggestions' ? 'عرض مرفق المقترح' : 'عرض المرفق الرسمي'}
                                                     </span>
                                                     {record.attachmentName && <span className="opacity-75 font-mono text-[10px]">({record.attachmentName})</span>}
