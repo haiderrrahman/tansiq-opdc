@@ -192,7 +192,11 @@ export async function POST(req: NextRequest) {
         updatedBy: adminUser.uid,
       };
 
-      await adminDb.collection('users_login').doc(uid).set(updateData, { merge: true });
+      try {
+        await adminDb.collection('users_login').doc(uid).update(updateData);
+      } catch (updErr: any) {
+        await adminDb.collection('users_login').doc(uid).set(updateData);
+      }
 
       return NextResponse.json({ ok: true });
     }

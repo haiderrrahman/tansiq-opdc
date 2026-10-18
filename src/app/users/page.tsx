@@ -52,6 +52,8 @@ const PERMISSION_GROUPS = [
     divisionKey: 'admin_and_it',
     permissions: [
       { key: 'admin_and_it', label: 'الرئيسية (الإدارة والحاسبة)', shortLabel: 'الرئيسية للشعبة', indent: 0, icon: <Home className="w-4 h-4" /> },
+      { key: 'admin_forms', label: 'ملء المعلومات والاستمارات', shortLabel: 'الاستمارات والمعلومات', indent: 1, icon: <ClipboardList className="w-4 h-4 text-emerald-400" /> },
+      { key: 'admin_instructions', label: 'التعليمات والتعاميم المركزية', shortLabel: 'التعليمات والتعاميم', indent: 1, icon: <BookOpen className="w-4 h-4 text-blue-400" /> },
       { key: 'admin_stationery', label: 'احتياجات الشعبة (الإدارة)', shortLabel: 'احتياجات الشعبة', indent: 1, icon: <PenTool className="w-4 h-4" /> },
       { key: 'admin_archive', label: 'البريد الوارد والصادر (الإدارة)', shortLabel: 'البريد الوارد والصادر', indent: 1, icon: <Archive className="w-4 h-4" /> },
       { key: 'u_fingerprint', label: 'وحدة البصمة', shortLabel: 'وحدة البصمة', indent: 1, icon: <Fingerprint className="w-4 h-4" /> },
@@ -75,6 +77,8 @@ const PERMISSION_GROUPS = [
     divisionKey: 'logistics_follow_up',
     permissions: [
       { key: 'logistics_follow_up', label: 'الرئيسية (الشعبة اللوجستية)', shortLabel: 'الرئيسية للشعبة', indent: 0, icon: <Home className="w-4 h-4" /> },
+      { key: 'logistics_forms', label: 'استمارات ومعلومات الشعبة', shortLabel: 'الاستمارات والمعلومات', indent: 1, icon: <ClipboardList className="w-4 h-4 text-emerald-400" /> },
+      { key: 'logistics_instructions_circulars', label: 'التعليمات والتعاميم (اللوجستية)', shortLabel: 'التعليمات والتعاميم', indent: 1, icon: <BookOpen className="w-4 h-4 text-blue-400" /> },
       { key: 'logistics_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1, icon: <Mail className="w-4 h-4" /> },
       { key: 'logistics_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر', indent: 1, icon: <Send className="w-4 h-4" /> },
       { key: 'archive', label: 'وحدة إدارة الأرشفة', shortLabel: 'إدارة الأرشفة', indent: 1, icon: <Archive className="w-4 h-4" /> },
@@ -92,6 +96,8 @@ const PERMISSION_GROUPS = [
     divisionKey: 'southern_follow_up',
     permissions: [
       { key: 'southern_follow_up', label: 'الرئيسية (الجنوبية)', shortLabel: 'الرئيسية للشعبة', indent: 0, icon: <Home className="w-4 h-4" /> },
+      { key: 'southern_forms', label: 'استمارات ومعلومات الشعبة', shortLabel: 'الاستمارات والمعلومات', indent: 1, icon: <ClipboardList className="w-4 h-4 text-emerald-400" /> },
+      { key: 'southern_instructions_circulars', label: 'التعليمات والتعاميم (الجنوبية)', shortLabel: 'التعليمات والتعاميم', indent: 1, icon: <BookOpen className="w-4 h-4 text-blue-400" /> },
       { key: 'southern_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1, icon: <Mail className="w-4 h-4" /> },
       { key: 'southern_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر', indent: 1, icon: <Send className="w-4 h-4" /> },
       { key: 'southern_archive', label: 'وحدة إدارة الأرشفة', shortLabel: 'إدارة الأرشفة', indent: 1, icon: <Archive className="w-4 h-4" /> },
@@ -110,6 +116,8 @@ const PERMISSION_GROUPS = [
     divisionKey: 'middle_euphrates_follow_up',
     permissions: [
       { key: 'middle_euphrates_follow_up', label: 'الرئيسية (الفرات الأوسط)', shortLabel: 'الرئيسية للشعبة', indent: 0, icon: <Home className="w-4 h-4" /> },
+      { key: 'middle_euphrates_forms', label: 'استمارات ومعلومات الشعبة', shortLabel: 'الاستمارات والمعلومات', indent: 1, icon: <ClipboardList className="w-4 h-4 text-emerald-400" /> },
+      { key: 'middle_euphrates_instructions_circulars', label: 'التعليمات والتعاميم (الفرات الأوسط)', shortLabel: 'التعليمات والتعاميم', indent: 1, icon: <BookOpen className="w-4 h-4 text-blue-400" /> },
       { key: 'middle_euphrates_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1, icon: <Mail className="w-4 h-4" /> },
       { key: 'middle_euphrates_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر', indent: 1, icon: <Send className="w-4 h-4" /> },
       { key: 'middle_euphrates_archive', label: 'وحدة إدارة الأرشفة', shortLabel: 'إدارة الأرشفة', indent: 1, icon: <Archive className="w-4 h-4" /> },
@@ -128,6 +136,8 @@ const PERMISSION_GROUPS = [
     divisionKey: 'central_follow_up',
     permissions: [
       { key: 'central_follow_up', label: 'الرئيسية (المركزية)', shortLabel: 'الرئيسية للشعبة', indent: 0, icon: <Home className="w-4 h-4" /> },
+      { key: 'central_forms', label: 'استمارات ومعلومات الشعبة', shortLabel: 'الاستمارات والمعلومات', indent: 1, icon: <ClipboardList className="w-4 h-4 text-emerald-400" /> },
+      { key: 'central_instructions_circulars', label: 'التعليمات والتعاميم (المركزية)', shortLabel: 'التعليمات والتعاميم', indent: 1, icon: <BookOpen className="w-4 h-4 text-blue-400" /> },
       { key: 'central_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1, icon: <Mail className="w-4 h-4" /> },
       { key: 'central_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر', indent: 1, icon: <Send className="w-4 h-4" /> },
       { key: 'central_archive', label: 'وحدة إدارة الأرشفة', shortLabel: 'إدارة الأرشفة', indent: 1, icon: <Archive className="w-4 h-4" /> },
@@ -149,6 +159,8 @@ const PERMISSION_GROUPS = [
     divisionKey: 'western_follow_up',
     permissions: [
       { key: 'western_follow_up', label: 'الرئيسية (الغربية)', shortLabel: 'الرئيسية للشعبة', indent: 0, icon: <Home className="w-4 h-4" /> },
+      { key: 'western_forms', label: 'استمارات ومعلومات الشعبة', shortLabel: 'الاستمارات والمعلومات', indent: 1, icon: <ClipboardList className="w-4 h-4 text-emerald-400" /> },
+      { key: 'western_instructions_circulars', label: 'التعليمات والتعاميم (الغربية)', shortLabel: 'التعليمات والتعاميم', indent: 1, icon: <BookOpen className="w-4 h-4 text-blue-400" /> },
       { key: 'western_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1, icon: <Mail className="w-4 h-4" /> },
       { key: 'western_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر', indent: 1, icon: <Send className="w-4 h-4" /> },
       { key: 'western_archive', label: 'وحدة إدارة الأرشفة', shortLabel: 'إدارة الأرشفة', indent: 1, icon: <Archive className="w-4 h-4" /> },
@@ -167,6 +179,8 @@ const PERMISSION_GROUPS = [
     divisionKey: 'tankers_follow_up',
     permissions: [
       { key: 'tankers_follow_up', label: 'الرئيسية (الحوضيات)', shortLabel: 'الرئيسية للشعبة', indent: 0, icon: <Home className="w-4 h-4" /> },
+      { key: 'tankers_forms', label: 'استمارات ومعلومات الشعبة', shortLabel: 'الاستمارات والمعلومات', indent: 1, icon: <ClipboardList className="w-4 h-4 text-emerald-400" /> },
+      { key: 'tankers_instructions_circulars', label: 'التعليمات والتعاميم (الحوضيات)', shortLabel: 'التعليمات والتعاميم', indent: 1, icon: <BookOpen className="w-4 h-4 text-blue-400" /> },
       { key: 'tankers_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1, icon: <Mail className="w-4 h-4" /> },
       { key: 'tankers_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر', indent: 1, icon: <Send className="w-4 h-4" /> },
       { key: 'u_tankers_archive', label: 'وحدة إدارة الأرشفة', shortLabel: 'وحدة إدارة الأرشفة', indent: 1, icon: <Archive className="w-4 h-4" /> },
@@ -198,6 +212,8 @@ const PERMISSION_GROUPS = [
       { key: 'hdr_loading_sites', label: 'وحدة متابعة مواقع التحميل والتفريغ', shortLabel: 'مواقع التحميل والتفريغ', isHeader: true, indent: 1 },
       { key: 'private_transport_tanker_reports', label: 'الحوادث والمعوقات', shortLabel: 'الحوادث والمعوقات', indent: 2, icon: <AlertTriangle className="w-4 h-4 text-amber-400" /> },
       { key: 'hdr_division_admin', label: 'إدارة وأعمال الشعبة', shortLabel: 'إدارة وأعمال الشعبة', isHeader: true, indent: 1 },
+      { key: 'private_transport_forms', label: 'استمارات ومعلومات الشعبة', shortLabel: 'الاستمارات والمعلومات', indent: 2, icon: <ClipboardList className="w-4 h-4 text-emerald-400" /> },
+      { key: 'private_transport_instructions_circulars', label: 'التعليمات والتعاميم (النقل الأهلي)', shortLabel: 'التعليمات والتعاميم', indent: 2, icon: <BookOpen className="w-4 h-4 text-blue-400" /> },
       { key: 'private_transport_stationery', label: 'احتياجات الشعبة', shortLabel: 'احتياجات الشعبة', indent: 2, icon: <PenTool className="w-4 h-4 text-purple-400" /> },
     ]
   },
@@ -215,6 +231,8 @@ const PERMISSION_GROUPS = [
       { key: 'performance_courses', label: 'الدورات التدريبية', shortLabel: 'الدورات', indent: 1, icon: <GraduationCap className="w-4 h-4 text-indigo-400" /> },
       { key: 'performance_bonuses', label: 'العلاوات وتغيير عنوان', shortLabel: 'العلاوات وتغيير عنوان', indent: 1, icon: <TrendingUp className="w-4 h-4 text-pink-400" /> },
       { key: 'hdr_perf_admin', label: 'إدارة وأعمال الوحدة', shortLabel: 'إدارة وأعمال الوحدة', isHeader: true, indent: 1 },
+      { key: 'performance_forms', label: 'استمارات ومعلومات الوحدة', shortLabel: 'الاستمارات والمعلومات', indent: 2, icon: <ClipboardList className="w-4 h-4 text-emerald-400" /> },
+      { key: 'performance_instructions_circulars', label: 'التعليمات والتعاميم (الجودة)', shortLabel: 'التعليمات والتعاميم', indent: 2, icon: <BookOpen className="w-4 h-4 text-blue-400" /> },
       { key: 'performance_archive', label: 'البريد الوارد والصادر والأرشفة', shortLabel: 'البريد الوارد والصادر', indent: 2, icon: <Archive className="w-4 h-4 text-emerald-400" /> },
       { key: 'performance_stationery', label: 'احتياجات الوحدة', shortLabel: 'احتياجات الوحدة', indent: 2, icon: <PenTool className="w-4 h-4 text-purple-400" /> },
     ]
@@ -224,14 +242,61 @@ const PERMISSION_GROUPS = [
     divisionKey: 'department_followup',
     permissions: [
       { key: 'department_followup', label: 'الرئيسية (مكتب مدير القسم)', shortLabel: 'الرئيسية للمكتب', indent: 0, icon: <LayoutDashboard className="w-4 h-4" /> },
+      { key: 'director_follow_up', label: 'نظام متابعة مكتب المدير', shortLabel: 'متابعة مكتب المدير', indent: 1, icon: <Home className="w-4 h-4 text-sky-400" /> },
       { key: 'manager_mail', label: 'بريد وتهميش مدير القسم', shortLabel: 'بريد وتهميش المدير', indent: 1, icon: <Mail className="w-4 h-4 text-rose-400" /> },
+      { key: 'director_incoming_mail', label: 'البريد الوارد (مكتب المدير)', shortLabel: 'البريد الوارد للمكتب', indent: 1, icon: <Mail className="w-4 h-4 text-indigo-400" /> },
+      { key: 'director_outgoing_mail', label: 'البريد الصادر (مكتب المدير)', shortLabel: 'البريد الصادر للمكتب', indent: 1, icon: <Send className="w-4 h-4 text-sky-400" /> },
       { key: 'mail_tracking', label: 'متابعة إنجاز البريد المركزي', shortLabel: 'متابعة إنجاز البريد', indent: 1, icon: <Clock className="w-4 h-4 text-indigo-400" /> },
+      { key: 'director_instructions', label: 'التعليمات والتعاميم (مكتب المدير)', shortLabel: 'التعليمات والتعاميم', indent: 1, icon: <BookOpen className="w-4 h-4 text-blue-400" /> },
+      { key: 'director_forms', label: 'استمارات ومعلومات (مكتب المدير)', shortLabel: 'الاستمارات والمعلومات', indent: 1, icon: <ClipboardList className="w-4 h-4 text-emerald-400" /> },
       { key: 'evaluations', label: 'تقييم مسؤولي الشعب والوكلاء', shortLabel: 'تقييم مسؤولي الشعب', indent: 1, icon: <Award className="w-4 h-4 text-amber-400" /> },
       { key: 'national_center_reports', label: 'الموقف الكلي للشعب', shortLabel: 'الموقف الكلي للشعب', indent: 1, icon: <BarChart3 className="w-4 h-4 text-blue-400" /> },
       { key: 'stationery', label: 'احتياجات مدير القسم', shortLabel: 'احتياجات مدير القسم', indent: 1, icon: <PenTool className="w-4 h-4 text-purple-400" /> },
+      { key: 'director_stationery', label: 'احتياجات مكتب المدير', shortLabel: 'احتياجات مكتب المدير', indent: 1, icon: <PenTool className="w-4 h-4 text-pink-400" /> },
     ]
   }
 ];
+
+// قاموس عناوين الصلاحيات الموروثة أو السابقة لعرضها باللغة العربية بدلاً من المفاتيح البرمجية
+const LEGACY_PERM_TITLES: Record<string, string> = {
+  admin_forms: 'ملء المعلومات والاستمارات (الإدارة)',
+  admin_instructions: 'التعليمات والتعاميم المركزية (الإدارة)',
+  admin_inquiries: 'الاستعلامات وشؤون المواطنين (الإدارة)',
+  director_follow_up: 'الرئيسية (مكتب مدير القسم)',
+  director_incoming_mail: 'البريد الوارد (مكتب المدير)',
+  director_outgoing_mail: 'البريد الصادر (مكتب المدير)',
+  director_instructions: 'التعليمات والتعاميم (مكتب المدير)',
+  director_forms: 'الاستمارات والمعلومات (مكتب المدير)',
+  director_stationery: 'احتياجات المكتب (مكتب المدير)',
+  logistics_forms: 'الاستمارات والمعلومات (اللوجستية)',
+  logistics_instructions_circulars: 'التعليمات والتعاميم (اللوجستية)',
+  southern_forms: 'الاستمارات والمعلومات (الجنوبية)',
+  southern_instructions_circulars: 'التعليمات والتعاميم (الجنوبية)',
+  middle_euphrates_forms: 'الاستمارات والمعلومات (الفرات الأوسط)',
+  middle_euphrates_instructions_circulars: 'التعليمات والتعاميم (الفرات الأوسط)',
+  central_forms: 'الاستمارات والمعلومات (المركزية)',
+  central_instructions_circulars: 'التعليمات والتعاميم (المركزية)',
+  central_inquiries: 'متابعة الاستعلامات (المركزية)',
+  western_forms: 'الاستمارات والمعلومات (الغربية)',
+  western_instructions_circulars: 'التعليمات والتعاميم (الغربية)',
+  tankers_forms: 'الاستمارات والمعلومات (الحوضيات)',
+  tankers_instructions_circulars: 'التعليمات والتعاميم (الحوضيات)',
+  private_transport_forms: 'الاستمارات والمعلومات (النقل الأهلي)',
+  private_transport_instructions_circulars: 'التعليمات والتعاميم (النقل الأهلي)',
+  private_transport_admin_communications: 'مراسلات وأعمال الشعبة (النقل الأهلي)',
+  performance_forms: 'الاستمارات والمعلومات (الجودة)',
+  performance_instructions_circulars: 'التعليمات والتعاميم (الجودة)',
+  performance_incoming_mail: 'البريد الوارد (الجودة)',
+  performance_outgoing_mail: 'البريد الصادر (الجودة)',
+  u_tankers_ban: 'وحدة منع الحوضيات',
+  u_tankers_restrictions: 'وحدة تقييد الحوضيات',
+  u_returns_private: 'وحدة الإرجاعات الخاصة',
+  u_tech_western: 'وحدة المتابعة الفنية (الغربية)',
+  u_loading_sites: 'مواقع التحميل والتفريغ',
+  u_admin: 'وحدة الإدارة',
+  u_stats: 'وحدة الإحصاء',
+  u_archive_mgmt: 'وحدة إدارة الأرشفة',
+};
 
 const ALL_PERMISSIONS = PERMISSION_GROUPS.flatMap(g => g.permissions).filter(p => !(p as any).isHeader);
 
@@ -633,6 +698,100 @@ function UsersContent() {
     });
   };
 
+  // حذف صلاحية واحدة مباشرة من قاعدة البيانات
+  const handleDeleteSinglePermission = async (userObj: any, permKey: string) => {
+    if (!isAdmin) return;
+    try {
+      const updatedPerms = { ...(userObj.permissions || {}) };
+      delete updatedPerms[permKey];
+      const updatedNotifs = { ...(userObj.notifications || {}) };
+      delete updatedNotifs[permKey];
+
+      await updateDoc(doc(db, 'users_login', userObj.id), {
+        permissions: updatedPerms,
+        notifications: updatedNotifs,
+        updatedAt: serverTimestamp(),
+        updatedBy: user?.uid || 'admin'
+      });
+
+      try {
+        const token = await auth.currentUser?.getIdToken();
+        if (token) {
+          await fetch('/api/admin/users', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+            body: JSON.stringify({
+              action: 'update',
+              uid: userObj.id,
+              ...userObj,
+              permissions: updatedPerms,
+              notifications: updatedNotifs,
+            })
+          });
+        }
+      } catch (apiErr) {
+        console.warn('API sync warning:', apiErr);
+      }
+
+      setViewingPermsUser((prev: any) => prev ? {
+        ...prev,
+        permissions: updatedPerms,
+        notifications: updatedNotifs
+      } : null);
+
+      showToast(`تم حذف الصلاحية بنجاح`, 'success');
+    } catch (err: any) {
+      console.error(err);
+      showToast('خطأ أثناء حذف الصلاحية: ' + err.message, 'error');
+    }
+  };
+
+  // تصفير كافة صلاحيات المستخدم
+  const handleResetAllPermissions = async (userObj: any) => {
+    if (!isAdmin) return;
+    if (!confirm(`هل أنت متأكد من تصفير وإلغاء كافة الصلاحيات والإشعارات للمستخدم «${userObj.name}»؟`)) {
+      return;
+    }
+    try {
+      await updateDoc(doc(db, 'users_login', userObj.id), {
+        permissions: {},
+        notifications: {},
+        updatedAt: serverTimestamp(),
+        updatedBy: user?.uid || 'admin'
+      });
+
+      try {
+        const token = await auth.currentUser?.getIdToken();
+        if (token) {
+          await fetch('/api/admin/users', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+            body: JSON.stringify({
+              action: 'update',
+              uid: userObj.id,
+              ...userObj,
+              permissions: {},
+              notifications: {},
+            })
+          });
+        }
+      } catch (apiErr) {
+        console.warn('API sync warning:', apiErr);
+      }
+
+      setViewingPermsUser((prev: any) => prev ? {
+        ...prev,
+        permissions: {},
+        notifications: {}
+      } : null);
+
+      showToast(`تم تصفير وإلغاء كافة الصلاحيات بنجاح`, 'success');
+    } catch (err: any) {
+      console.error(err);
+      showToast('خطأ أثناء تصفير الصلاحيات: ' + err.message, 'error');
+    }
+  };
+
   useEffect(() => {
     if (!viewingLogsUser) {
       setUserLogs([]);
@@ -840,7 +999,19 @@ function UsersContent() {
           updatedAt: serverTimestamp(),
           updatedBy: user?.uid || 'admin'
         };
-        await setDoc(doc(db, 'users_login', editingUser.id), directPayload, { merge: true });
+
+        const cleanDirectPayload: Record<string, any> = {};
+        Object.entries(directPayload).forEach(([k, v]) => {
+          if (v !== undefined) {
+            cleanDirectPayload[k] = v;
+          }
+        });
+
+        try {
+          await updateDoc(doc(db, 'users_login', editingUser.id), cleanDirectPayload);
+        } catch (clientUpdErr) {
+          await setDoc(doc(db, 'users_login', editingUser.id), cleanDirectPayload);
+        }
 
         // مزامنة Auth في الخلفية
         try {
@@ -1746,6 +1917,106 @@ function UsersContent() {
                           </div>
                         );
                       })}
+
+                      {/* صلاحيات إضافية أو موروثة مسجلة للمستخدم */}
+                      {(() => {
+                        const extraPermKeys = Object.keys(userPermissions).filter(k => 
+                          !ALL_PERMISSIONS.some(p => p.key === k) && 
+                          !DETAILED_REPORTS_LIST.some(r => r.key === k)
+                        );
+                        if (extraPermKeys.length === 0) return null;
+
+                        return (
+                          <div className="col-span-1 lg:col-span-2 bg-rose-50/60 dark:bg-rose-950/20 border-2 border-dashed border-rose-300 dark:border-rose-800/60 rounded-2xl p-4 shadow-sm">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3 pb-2 border-b border-rose-200 dark:border-rose-900/60">
+                              <div>
+                                <h4 className="font-black text-rose-700 dark:text-rose-400 text-xs sm:text-sm flex items-center gap-2">
+                                  <ShieldAlert className="w-4 h-4 text-rose-500" />
+                                  <span>صلاحيات إضافية أو موروثة مسجلة لهذا الحساب ({extraPermKeys.length})</span>
+                                </h4>
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                  هذه الصلاحيات مسجلة سابقاً في قاعدة البيانات. يمكنك إلغاؤها أو إزالتها كلياً لتفادي بقائها مقفولة على المستخدم.
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  extraPermKeys.forEach(k => handlePermissionChange(k, 'none'));
+                                }}
+                                className="text-[11px] font-black px-3 py-1.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white shadow-sm transition-colors flex items-center gap-1.5 self-start sm:self-auto"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>إلغاء وحذف كافة الصلاحيات الإضافية ❌</span>
+                              </button>
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                              {extraPermKeys.map(k => {
+                                const curLevel = userPermissions[k] || 'none';
+                                const title = LEGACY_PERM_TITLES[k] || k;
+
+                                return (
+                                  <div key={k} className="flex items-center justify-between gap-2 p-2 rounded-xl bg-white dark:bg-slate-900/60 border border-rose-200 dark:border-rose-900/40">
+                                    <div className="min-w-0 flex-1">
+                                      <span className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate block" title={title}>
+                                        {title}
+                                      </span>
+                                      <span className="text-[10px] text-slate-400 font-mono">{k}</span>
+                                    </div>
+
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                      <div className="flex bg-slate-100 dark:bg-slate-950 p-0.5 rounded-lg border border-slate-200 dark:border-slate-800">
+                                        <button
+                                          type="button"
+                                          onClick={() => handlePermissionChange(k, 'none')}
+                                          className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${
+                                            curLevel === 'none'
+                                              ? 'bg-white dark:bg-slate-700 text-rose-600 dark:text-rose-400 shadow-sm'
+                                              : 'text-slate-400 hover:text-slate-600'
+                                          }`}
+                                        >
+                                          لا يوجد
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => handlePermissionChange(k, 'view')}
+                                          className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${
+                                            curLevel === 'view'
+                                              ? 'bg-blue-600 text-white shadow-sm'
+                                              : 'text-slate-400 hover:text-slate-600'
+                                          }`}
+                                        >
+                                          عرض
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => handlePermissionChange(k, 'edit')}
+                                          className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${
+                                            curLevel === 'edit'
+                                              ? 'bg-indigo-600 text-white shadow-sm'
+                                              : 'text-slate-400 hover:text-slate-600'
+                                          }`}
+                                        >
+                                          عرض وإضافة
+                                        </button>
+                                      </div>
+
+                                      <button
+                                        type="button"
+                                        onClick={() => handlePermissionChange(k, 'none')}
+                                        className="p-1.5 rounded-lg hover:bg-rose-500/10 text-slate-400 hover:text-rose-600 transition-colors"
+                                        title="إلغاء وحذف من هذا الحساب"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })()}
                     </div>
                 </div>
 
@@ -1983,39 +2254,86 @@ function UsersContent() {
                 }
 
                 return (
-                  <div className="space-y-2">
-                    {permsEntries.map(([key, level]) => {
-                      const permObj = ALL_PERMISSIONS.find(p => p.key === key);
-                      const repObj = DETAILED_REPORTS_LIST.find(r => r.key === key);
-                      const title = permObj?.label || repObj?.title || key;
-                      const hasNotif = Boolean(viewingPermsUser.notifications?.[key]);
+                  <div className="space-y-3">
+                    {/* شريط الإجراءات وسرعة التحكم بالصلاحيات */}
+                    <div className="flex items-center justify-between p-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60">
+                      <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                        إجمالي الصلاحيات المسجلة: <strong className="text-indigo-600 dark:text-indigo-400 font-black">{permsEntries.length}</strong>
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const u = viewingPermsUser;
+                            setViewingPermsUser(null);
+                            setEditingUser(u);
+                            setModalTab('internal_perms');
+                            setShowModal(true);
+                          }}
+                          className="px-3 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs flex items-center gap-1.5 shadow-sm transition-colors"
+                        >
+                          <Edit className="w-3 h-3" />
+                          <span>تعديل الصلاحيات</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleResetAllPermissions(viewingPermsUser)}
+                          className="px-3 py-1 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-600 dark:text-rose-400 border border-rose-500/30 font-black text-xs flex items-center gap-1.5 transition-colors"
+                          title="حذف وتصفير كافة الصلاحيات والإشعارات دفعة واحدة"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          <span>تصفير الكل</span>
+                        </button>
+                      </div>
+                    </div>
 
-                      return (
-                        <div key={key} className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/60">
-                          <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                            {title}
-                          </span>
-                          <div className="flex items-center gap-2">
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-black ${
-                              level === 'edit'
-                                ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30'
-                                : 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30'
-                            }`}>
-                              {level === 'edit' ? 'عرض وإضافة' : 'عرض فقط'}
-                            </span>
-                            {hasNotif ? (
-                              <span className="px-2 py-0.5 rounded text-[10px] font-black bg-amber-500/15 text-amber-500 border border-amber-500/30 flex items-center gap-1">
-                                <Bell className="w-3 h-3" /> مفعل
+                    <div className="space-y-2">
+                      {permsEntries.map(([key, level]) => {
+                        const permObj = ALL_PERMISSIONS.find(p => p.key === key);
+                        const repObj = DETAILED_REPORTS_LIST.find(r => r.key === key);
+                        const title = permObj?.label || repObj?.title || LEGACY_PERM_TITLES[key] || key;
+                        const hasNotif = Boolean(viewingPermsUser.notifications?.[key]);
+
+                        return (
+                          <div key={key} className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/60 hover:border-slate-300 dark:hover:border-slate-600 transition-colors">
+                            <div className="flex-1 min-w-0 pl-2">
+                              <span className="text-xs font-bold text-slate-800 dark:text-slate-200 block truncate" title={title}>
+                                {title}
                               </span>
-                            ) : (
-                              <span className="px-2 py-0.5 rounded text-[10px] font-black bg-slate-200 dark:bg-slate-700 text-slate-400 flex items-center gap-1">
-                                <BellOff className="w-3 h-3" /> معطل
+                              {!permObj && !repObj && (
+                                <span className="text-[10px] text-slate-400 font-mono block">{key}</span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-black ${
+                                level === 'edit'
+                                  ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30'
+                                  : 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30'
+                              }`}>
+                                {level === 'edit' ? 'عرض وإضافة' : 'عرض فقط'}
                               </span>
-                            )}
+                              {hasNotif ? (
+                                <span className="px-2 py-0.5 rounded text-[10px] font-black bg-amber-500/15 text-amber-500 border border-amber-500/30 flex items-center gap-1">
+                                  <Bell className="w-3 h-3" /> مفعل
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded text-[10px] font-black bg-slate-200 dark:bg-slate-700 text-slate-400 flex items-center gap-1">
+                                  <BellOff className="w-3 h-3" /> معطل
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteSinglePermission(viewingPermsUser, key)}
+                                className="p-1.5 rounded-lg hover:bg-rose-500/15 text-slate-400 hover:text-rose-600 transition-colors"
+                                title="حذف وإلغاء هذه الصلاحية فوراً"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      })}
+                    </div>
                   </div>
                 );
               })()}
