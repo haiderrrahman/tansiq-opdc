@@ -312,6 +312,7 @@ export default function CentralEmployeeRecordManager({
         const form = e.target as HTMLFormElement;
         const title = (form.elements.namedItem('title') as HTMLInputElement).value;
         const details = (form.elements.namedItem('details') as HTMLTextAreaElement).value;
+        const orderNumber = (form.elements.namedItem('orderNumber') as HTMLInputElement)?.value || '';
 
         if (selectedEmployees.length === 0) {
             globalShowAlert('الرجاء تحديد موظف واحد على الأقل', 'error');
@@ -328,6 +329,7 @@ export default function CentralEmployeeRecordManager({
                 type: activeTab,
                 title,
                 details,
+                orderNumber: orderNumber.trim(),
                 attachment: centralAttachment || null,
                 attachmentName: centralAttachmentName || '',
                 attachmentType: centralAttachmentType,
@@ -591,10 +593,32 @@ export default function CentralEmployeeRecordManager({
                                                 {record.department}
                                             </span>
                                         )}
+                                        {record.orderNumber && (
+                                            <span className="bg-slate-100 text-slate-800 dark:bg-slate-700/80 dark:text-slate-200 border border-slate-200 dark:border-slate-600 text-[10px] font-mono font-black px-2 py-0.5 rounded">
+                                                أمر: {record.orderNumber}
+                                            </span>
+                                        )}
                                     </div>
 
                                     {/* تفاصيل السجل */}
                                     <p className="text-sm text-slate-600 dark:text-slate-400 whitespace-pre-wrap leading-relaxed">{record.details}</p>
+
+                                    {/* شارة المنتسبين المستهدفين للعلاوات وتغيير العنوان */}
+                                    {record.targetEmployeeNames && record.targetEmployeeNames.length > 0 && activeTab === 'bonuses_title' && (
+                                        <div className="mt-2.5 p-2 rounded-xl bg-pink-50/70 dark:bg-pink-950/30 border border-pink-200/60 dark:border-pink-800/60 text-xs flex flex-wrap items-center gap-1.5">
+                                            <span className="font-bold text-pink-700 dark:text-pink-300 flex items-center gap-1">
+                                                <Award className="w-3.5 h-3.5" />
+                                                <span>المشمولون بالعلاوة / تغيير العنوان:</span>
+                                            </span>
+                                            <div className="flex flex-wrap gap-1">
+                                                {record.targetEmployeeNames.map((name: string, i: number) => (
+                                                    <span key={i} className="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 text-pink-800 dark:text-pink-200 border border-pink-300 dark:border-pink-700 text-[11px] font-black shadow-xs">
+                                                        {name}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
 
                                     {/* بطاقة معلومات الإجازة */}
                                     {record.leaveType && (
@@ -1314,8 +1338,9 @@ export default function CentralEmployeeRecordManager({
                     onSubmit={handleAddRecord} 
                     btnColor={config.bg}
                 >
-                    <input name="title" required placeholder="العنوان / الموضوع" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-                    <textarea name="details" required rows={4} placeholder="التفاصيل..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none mb-4"></textarea>
+                    <input name="title" required placeholder="العنوان / الموضوع" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-3" />
+                    <input name="orderNumber" placeholder="رقم وتاريخ الأمر الإداري / المرجع (اختياري)" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-3" />
+                    <textarea name="details" required rows={4} placeholder="التفاصيل والتوجيهات..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none mb-4"></textarea>
                     
                     {/* إرفاق كتاب رسمي أو أمر إداري أو وثيقة */}
                     <div className="mb-4 space-y-2">

@@ -2027,6 +2027,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                             <div className="col-span-full py-12 text-center text-slate-500 font-bold bg-slate-50 dark:bg-slate-900/50 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700">
                                 {activeTab === 'suggestions' ? 'لم تقم بتقديم أي مقترح بعد. اضغط على زر "تقديم مقترح جديد" لإرسال مقترحك إلى الإدارة.' : 
                                  activeTab === 'courses' ? 'لا توجد دورات تدريبية مطروحة حالياً من قِبل وحدة تقييم الأداء.' :
+                                 activeTab === 'bonuses_title' ? 'لا توجد علاوات سنوية أو تغيير عنوان وظيفي مسجلة لملفك حتى الآن. يتم إيداعها حصراً من قِبل وحدة تقييم الأداء وفق استحقاق الخدمة.' :
                                  activeTab === 'leaves' ? 'لم تقم بتقديم أي طلب إجازة بعد. اضغط على زر "طلب إجازة جديدة" لتقديم طلبك.' :
                                  activeTab === 'work_duties' ? 'لم تسجل أي واجب عمل بعد. اضغط على زر "تسجيل واجب عمل" لإرفاق ورقة الواجب.' :
                                  activeTab === 'sick_leaves' ? 'لا توجد إجازات مرضية مسجلة بعد. اضغط على زر "تسجيل إجازة مرضية" لإرفاق التقرير الطبي.' :
@@ -2051,6 +2052,17 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                             <h4 className="font-black text-slate-800 dark:text-white text-lg">{record.title}</h4>
                                             {record.targetEmployees !== undefined && (
                                                 <span className="bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-400 px-2 py-0.5 rounded text-[10px] font-black">مركزي</span>
+                                            )}
+                                            {record.orderNumber && (
+                                                <span className="bg-slate-100 dark:bg-slate-700/80 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-600 text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-lg">
+                                                    أمر: {record.orderNumber}
+                                                </span>
+                                            )}
+                                            {activeTab === 'bonuses_title' && (
+                                                <span className="bg-pink-100 text-pink-800 dark:bg-pink-500/20 dark:text-pink-300 border border-pink-300 dark:border-pink-500/40 text-[10px] font-black px-2.5 py-0.5 rounded-lg flex items-center gap-1">
+                                                    <Award className="w-3 h-3 text-pink-500" />
+                                                    <span>علاوة / تغيير عنوان</span>
+                                                </span>
                                             )}
                                             {(record.isSuggestion || activeTab === 'suggestions' || activeTab === 'leaves') && (
                                                 <>
