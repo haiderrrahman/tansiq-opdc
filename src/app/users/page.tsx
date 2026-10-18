@@ -17,7 +17,7 @@ import {
   RefreshCw, Truck, MessageSquare, Ban, Unlock, ArrowDownCircle, LayoutDashboard, 
   BarChart, CheckSquare, BarChart3, Building, Scale, FileSpreadsheet, ClipboardCheck, 
   CheckCircle, Check, Plane, Calendar, Clock, Table2, Network, Award, GraduationCap, 
-  TrendingUp, Globe, Filter, ChevronDown, Bell, BellOff, Sparkles, ShieldAlert 
+  TrendingUp, Globe, Filter, ChevronDown, Bell, BellOff, Sparkles, ShieldAlert, Edit3 
 } from 'lucide-react';
 import { 
   normalizeDepartmentName, OFFICIAL_DEPARTMENTS, EXTERNAL_COMPANY_ENTITIES, 
@@ -29,6 +29,8 @@ import {
 } from '@/lib/departments';
 import { STAFF_DATA } from '@/lib/staffData';
 import { logActivity } from '@/lib/activityLog';
+import * as XLSX from 'xlsx';
+import { saveAs } from 'file-saver';
 
 function getSecondaryAuth() {
   const secondaryAppName = 'SecondaryAuthAdmin';
@@ -462,7 +464,10 @@ function UsersContent() {
   const [viewingLogsUser, setViewingLogsUser] = useState<any>(null);
   const [viewingPermsUser, setViewingPermsUser] = useState<any | null>(null);
   const [userLogs, setUserLogs] = useState<any[]>([]);
+  const [allRecentLogs, setAllRecentLogs] = useState<any[]>([]);
   const [logsLoading, setLogsLoading] = useState(false);
+  const [logsSearchQuery, setLogsSearchQuery] = useState('');
+  const [logsTimeFilter, setLogsTimeFilter] = useState<'all' | 'today' | '3days' | '7days'>('today');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDept, setSelectedDept] = useState<string>('ALL');
 
@@ -792,34 +797,205 @@ function UsersContent() {
     }
   };
 
+  // Helper to match a log to a user
+  const matchLogToUser = (log: any, u: any): boolean => {
+    if (!log || !u) return false;
+    const uId = u.id || u.uid;
+    if (uId && (log.uid === uId || log.userId === uId)) return true;
+    if (u.uid && (log.uid === u.uid || log.userId === u.uid)) return true;
+    if (u.username && log.username && String(log.username).trim().toLowerCase() === String(u.username).trim().toLowerCase()) return true;
+    if (u.email && log.email && String(log.email).trim().toLowerCase() === String(u.email).trim().toLowerCase()) return true;
+    if (u.name && (log.userName === u.name || log.name === u.name)) return true;
+    return false;
+  };
+
+  // Helper to check if a log was created today
+  const isLogToday = (log: any): boolean => {
+    let logDate: Date | null = null;
+    if (log?.timestamp?.toDate) {
+      logDate = log.timestamp.toDate();
+    } else if (log?.timestamp?.seconds) {
+      logDate = new Date(log.timestamp.seconds * 1000);
+    } else if (log?.createdAt) {
+      const d = new Date(log.createdAt);
+      if (!isNaN(d.getTime())) logDate = d;
+    }
+    if (!logDate) return false;
+    const now = new Date();
+    return (
+      logDate.getFullYear() === now.getFullYear() &&
+      logDate.getMonth() === now.getMonth() &&
+      logDate.getDate() === now.getDate()
+    );
+  };
+
+  const getLogDateObj = (log: any): Date | null => {
+    if (log?.timestamp?.toDate) return log.timestamp.toDate();
+    if (log?.timestamp?.seconds) return new Date(log.timestamp.seconds * 1000);
+    if (log?.createdAt) {
+      const d = new Date(log.createdAt);
+      if (!isNaN(d.getTime())) return d;
+    }
+    return null;
+  };
+
+  const formatLogTime = (log: any): string => {
+    const d = getLogDateObj(log);
+    if (!d) return '—';
+    return d.toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  };
+
+  const formatLogDate = (log: any): string => {
+    const d = getLogDateObj(log);
+    if (!d) return '—';
+    return d.toLocaleDateString('ar-IQ');
+  };
+
+  const formatLogTimeFull = (log: any): string => {
+    const d = getLogDateObj(log);
+    if (!d) return '—';
+    return `${d.toLocaleDateString('ar-IQ')} - ${d.toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' })}`;
+  };
+
+  const getLogActionIcon = (actionText: string) => {
+    const a = (actionText || '').toLowerCase();
+    if (a.includes('دخول') || a.includes('login')) return <UserCheck className="w-4 h-4" />;
+    if (a.includes('خروج') || a.includes('logout')) return <Ban className="w-4 h-4" />;
+    if (a.includes('حذف') || a.includes('delete') || a.includes('إزالة')) return <Trash2 className="w-4 h-4" />;
+    if (a.includes('تعديل') || a.includes('تحديث') || a.includes('edit') || a.includes('update')) return <Edit3 className="w-4 h-4" />;
+    if (a.includes('إضافة') || a.includes('إنشاء') || a.includes('add') || a.includes('create')) return <Plus className="w-4 h-4" />;
+    if (a.includes('كلمة المرور') || a.includes('password') || a.includes('reset')) return <Key className="w-4 h-4" />;
+    if (a.includes('تقرير') || a.includes('كشف') || a.includes('موقف') || a.includes('report')) return <FileText className="w-4 h-4" />;
+    return <Activity className="w-4 h-4" />;
+  };
+
+  const getLogActionStyle = (actionText: string) => {
+    const a = (actionText || '').toLowerCase();
+    if (a.includes('دخول') || a.includes('login')) return 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/25';
+    if (a.includes('حذف') || a.includes('delete')) return 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/25';
+    if (a.includes('تعديل') || a.includes('edit')) return 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/25';
+    if (a.includes('إضافة') || a.includes('create')) return 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25';
+    if (a.includes('كلمة المرور') || a.includes('password')) return 'bg-purple-500/15 text-purple-600 dark:text-purple-400 border border-purple-500/25';
+    return 'bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/25';
+  };
+
+  // Realtime subscription to recent activity logs (up to 2000) for all users
+  useEffect(() => {
+    if (!user) return;
+    const q = query(
+      collection(db, 'activity_logs'),
+      orderBy('timestamp', 'desc'),
+      limit(2000)
+    );
+    const unsub = onSnapshot(q, (snap) => {
+      const logs = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+      setAllRecentLogs(logs);
+    }, (err) => {
+      console.warn("Error fetching recent activity logs:", err);
+    });
+    return () => unsub();
+  }, [user]);
+
+  // Precomputed today's count for every user
+  const todayLogsCountByUser = useMemo(() => {
+    const counts: Record<string, number> = {};
+    if (!allRecentLogs.length || !users.length) return counts;
+
+    const todayLogs = allRecentLogs.filter(isLogToday);
+
+    users.forEach(u => {
+      const uCount = todayLogs.filter(log => matchLogToUser(log, u)).length;
+      counts[u.id || u.uid] = uCount;
+    });
+
+    return counts;
+  }, [allRecentLogs, users]);
+
+  // When viewingLogsUser changes, populate userLogs and default filter
   useEffect(() => {
     if (!viewingLogsUser) {
       setUserLogs([]);
       return;
     }
     setLogsLoading(true);
-    const q = query(
-      collection(db, 'activity_logs'),
-      orderBy('timestamp', 'desc'),
-      limit(200)
-    );
-    const unsub = onSnapshot(q, (snap) => {
-      const logs = snap.docs.map(d => ({ id: d.id, ...d.data() as any }))
-        .filter(log => 
-          log.uid === viewingLogsUser.id || 
-          log.userId === viewingLogsUser.id ||
-          (viewingLogsUser.email && log.email === viewingLogsUser.email) ||
-          (viewingLogsUser.username && log.username === viewingLogsUser.username) ||
-          (viewingLogsUser.name && log.userName === viewingLogsUser.name)
-        );
-      setUserLogs(logs);
-      setLogsLoading(false);
-    }, (err) => {
-      console.error(err);
-      setLogsLoading(false);
-    });
-    return () => unsub();
-  }, [viewingLogsUser]);
+    const userMatched = allRecentLogs.filter(l => matchLogToUser(l, viewingLogsUser));
+    setUserLogs(userMatched);
+    const todayCount = userMatched.filter(isLogToday).length;
+    setLogsTimeFilter(todayCount > 0 ? 'today' : 'all');
+    setLogsSearchQuery('');
+    setLogsLoading(false);
+  }, [viewingLogsUser, allRecentLogs]);
+
+  const todayUserLogsCount = useMemo(() => {
+    if (!viewingLogsUser) return 0;
+    return userLogs.filter(isLogToday).length;
+  }, [viewingLogsUser, userLogs]);
+
+  const lastUserLog = useMemo(() => {
+    if (!userLogs || userLogs.length === 0) return null;
+    return userLogs[0];
+  }, [userLogs]);
+
+  const filteredUserLogs = useMemo(() => {
+    let list = [...userLogs];
+
+    if (logsTimeFilter === 'today') {
+      list = list.filter(isLogToday);
+    } else if (logsTimeFilter === '3days') {
+      const cutoff = new Date();
+      cutoff.setDate(cutoff.getDate() - 3);
+      cutoff.setHours(0, 0, 0, 0);
+      list = list.filter(l => {
+        const d = getLogDateObj(l);
+        return d && d >= cutoff;
+      });
+    } else if (logsTimeFilter === '7days') {
+      const cutoff = new Date();
+      cutoff.setDate(cutoff.getDate() - 7);
+      cutoff.setHours(0, 0, 0, 0);
+      list = list.filter(l => {
+        const d = getLogDateObj(l);
+        return d && d >= cutoff;
+      });
+    }
+
+    if (logsSearchQuery.trim()) {
+      const q = logsSearchQuery.toLowerCase().trim();
+      list = list.filter(l => 
+        (l.action && String(l.action).toLowerCase().includes(q)) ||
+        (l.activity && String(l.activity).toLowerCase().includes(q)) ||
+        (l.details && String(l.details).toLowerCase().includes(q)) ||
+        (l.department && String(l.department).toLowerCase().includes(q))
+      );
+    }
+
+    return list;
+  }, [userLogs, logsTimeFilter, logsSearchQuery]);
+
+  const handleExportUserLogsExcel = () => {
+    if (!viewingLogsUser || !filteredUserLogs.length) {
+      showToast('لا توجد سجلات لتصديرها', 'error');
+      return;
+    }
+    const rows = filteredUserLogs.map((log: any, idx: number) => ({
+      'ت': idx + 1,
+      'اسم المستخدم': viewingLogsUser.name || '',
+      'اسم الحساب': viewingLogsUser.username || viewingLogsUser.email || '',
+      'نوع العملية': log.action || log.activity || 'نشاط',
+      'التفاصيل': log.details || '',
+      'القسم / الشعبة': log.department || viewingLogsUser.department || '',
+      'الوقت': formatLogTime(log),
+      'التاريخ': formatLogDate(log),
+    }));
+
+    const worksheet = XLSX.utils.json_to_sheet(rows);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'سجل العمليات');
+    const wbout = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
+    const filename = `سجل_عمليات_${(viewingLogsUser.name || 'المستخدم').replace(/\\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.xlsx`;
+    saveAs(new Blob([wbout], { type: 'application/octet-stream' }), filename);
+    showToast('تم تصدير سجل العمليات إلى Excel بنجاح', 'success');
+  };
 
   useEffect(() => { if (!loading && !user) router.push('/auth/login'); }, [user, loading, router]);
 
@@ -1358,11 +1534,25 @@ function UsersContent() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => setViewingLogsUser(u)}
-                              className="p-2 rounded-xl bg-slate-100 dark:bg-slate-700/50 hover:bg-teal-600 hover:text-white text-slate-600 dark:text-slate-300 transition-colors shadow-sm"
-                              title="سجل الحركات"
+                              onClick={() => {
+                                setViewingLogsUser(u);
+                                setShowLogsModal(true);
+                              }}
+                              className={`px-2.5 py-1.5 rounded-xl transition-all shadow-sm flex items-center gap-1.5 ${
+                                (todayLogsCountByUser[u.id || u.uid] || 0) > 0
+                                  ? 'bg-teal-500/15 dark:bg-teal-500/25 text-teal-700 dark:text-teal-300 border border-teal-500/40 hover:bg-teal-600 hover:text-white'
+                                  : 'bg-slate-100 dark:bg-slate-700/50 hover:bg-teal-600 hover:text-white text-slate-600 dark:text-slate-300'
+                              }`}
+                              title={`سجل العمليات - عمليات اليوم: ${todayLogsCountByUser[u.id || u.uid] || 0}`}
                             >
                               <Activity className="w-4 h-4" />
+                              <span className={`text-[11px] font-black px-1.5 py-0.5 rounded-full min-w-[20px] text-center leading-none ${
+                                (todayLogsCountByUser[u.id || u.uid] || 0) > 0
+                                  ? 'bg-teal-600 text-white shadow-sm'
+                                  : 'bg-slate-200 dark:bg-slate-600 text-slate-600 dark:text-slate-300'
+                              }`}>
+                                {todayLogsCountByUser[u.id || u.uid] || 0}
+                              </span>
                             </button>
                             <button
                               type="button"
@@ -2338,6 +2528,261 @@ function UsersContent() {
                 );
               })()}
             </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* نافذة عرض سجل العمليات والحركات التفاعلي للمستخدم */}
+      {mounted && showLogsModal && viewingLogsUser && createPortal(
+        <div className="fixed inset-0 z-[9999] bg-black/80 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 md:p-6" dir="rtl">
+          <div className="w-full max-w-5xl max-h-[94vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-[2rem] shadow-2xl flex flex-col animate-in fade-in zoom-in-95 duration-200 overflow-hidden">
+            
+            {/* Header */}
+            <div className="flex items-center justify-between p-5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/80 backdrop-blur-md shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-teal-500/15 text-teal-600 dark:text-teal-400 flex items-center justify-center border border-teal-500/25 shadow-sm">
+                  <Activity className="w-6 h-6" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-lg font-black text-slate-900 dark:text-white">
+                      سجل العمليات والحركات: {viewingLogsUser.name}
+                    </h3>
+                    <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${
+                      viewingLogsUser.accountType === 'external'
+                        ? 'bg-amber-500/10 text-amber-600 border-amber-500/30'
+                        : 'bg-indigo-500/10 text-indigo-600 border-indigo-500/30'
+                    }`}>
+                      {viewingLogsUser.accountType === 'external' ? 'جهة خارجية' : 'كادر القسم'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mt-0.5">
+                    {viewingLogsUser.jobTitle || 'موظف'} • {viewingLogsUser.department || 'عام'} • اسم المستخدم: <span className="font-mono text-slate-700 dark:text-slate-300">{viewingLogsUser.username || viewingLogsUser.email}</span>
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleExportUserLogsExcel}
+                  className="px-3.5 py-2 rounded-xl text-xs font-black bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1.5 shadow-sm shadow-emerald-600/20"
+                  title="تصدير السجل إلى Excel"
+                >
+                  <FileSpreadsheet className="w-4 h-4" />
+                  <span className="hidden sm:inline">تصدير Excel</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowLogsModal(false);
+                    setViewingLogsUser(null);
+                  }}
+                  className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Quick Statistics Banner */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 bg-slate-100/60 dark:bg-slate-950/40 border-b border-slate-200 dark:border-slate-800 text-right shrink-0">
+              {/* Card 1: Today operations */}
+              <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+                <div className="flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">
+                  <span>عمليات اليوم</span>
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                </div>
+                <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
+                  {todayUserLogsCount}
+                </div>
+                <div className="text-[10px] text-slate-400 mt-0.5">
+                  نشاط مسجل لهذا اليوم
+                </div>
+              </div>
+
+              {/* Card 2: Total loaded operations */}
+              <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+                <div className="text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">
+                  إجمالي الحركات
+                </div>
+                <div className="text-2xl font-black text-indigo-600 dark:text-indigo-400">
+                  {userLogs.length}
+                </div>
+                <div className="text-[10px] text-slate-400 mt-0.5">
+                  في السجل المسجل
+                </div>
+              </div>
+
+              {/* Card 3: Last activity time */}
+              <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm col-span-2">
+                <div className="text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">
+                  آخر حركة مسجلة
+                </div>
+                <div className="text-sm font-black text-slate-800 dark:text-white truncate">
+                  {lastUserLog ? (lastUserLog.action || lastUserLog.activity || 'نشاط عام') : 'لا يوجد نشاط سابق'}
+                </div>
+                <div className="text-[11px] text-slate-400 mt-0.5 font-bold flex items-center gap-1">
+                  <Clock className="w-3 h-3 text-slate-400" />
+                  <span>{lastUserLog ? formatLogTimeFull(lastUserLog) : '—'}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Filter and Search Bar */}
+            <div className="p-4 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shrink-0">
+              {/* Search */}
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-slate-400 absolute right-3 top-3 pointer-events-none" />
+                <input
+                  type="text"
+                  value={logsSearchQuery}
+                  onChange={(e) => setLogsSearchQuery(e.target.value)}
+                  placeholder="بحث في تفاصيل العمليات والحركات..."
+                  className="w-full pr-9 pl-4 py-2 rounded-xl text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white focus:outline-none focus:border-teal-500 shadow-inner"
+                />
+              </div>
+
+              {/* Time filters buttons */}
+              <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setLogsTimeFilter('today')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all ${
+                    logsTimeFilter === 'today'
+                      ? 'bg-teal-600 text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-teal-500'
+                  }`}
+                >
+                  اليوم ({todayUserLogsCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLogsTimeFilter('3days')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all ${
+                    logsTimeFilter === '3days'
+                      ? 'bg-teal-600 text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-teal-500'
+                  }`}
+                >
+                  آخر 3 أيام
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLogsTimeFilter('7days')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all ${
+                    logsTimeFilter === '7days'
+                      ? 'bg-teal-600 text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-teal-500'
+                  }`}
+                >
+                  آخر أسبوع
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLogsTimeFilter('all')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all ${
+                    logsTimeFilter === 'all'
+                      ? 'bg-teal-600 text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-teal-500'
+                  }`}
+                >
+                  الكل ({userLogs.length})
+                </button>
+              </div>
+            </div>
+
+            {/* Logs Content List */}
+            <div className="flex-1 overflow-y-auto p-4 custom-scrollbar space-y-2 bg-slate-50/50 dark:bg-slate-950/40 min-h-[300px]">
+              {logsLoading ? (
+                <div className="flex flex-col items-center justify-center py-16 text-slate-400 gap-3">
+                  <RefreshCw className="w-8 h-8 animate-spin text-teal-500" />
+                  <span className="text-xs font-bold">جاري تحميل سجل العمليات...</span>
+                </div>
+              ) : filteredUserLogs.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-16 text-slate-400 gap-3 text-center">
+                  <div className="w-14 h-14 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400">
+                    <Activity className="w-7 h-7" />
+                  </div>
+                  <div>
+                    <h4 className="text-sm font-black text-slate-700 dark:text-slate-300">لا توجد عمليات مسجلة</h4>
+                    <p className="text-xs text-slate-500 mt-1">
+                      {logsTimeFilter === 'today' 
+                        ? 'لم يقم هذا المستخدم بأي عمليات مسجلة اليوم.'
+                        : 'لا تتوفر أي سجلات مطابقة للبحث أو التصفية الحالية.'}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                filteredUserLogs.map((log: any, idx: number) => {
+                  const isTodayLog = isLogToday(log);
+                  return (
+                    <div
+                      key={log.id || idx}
+                      className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm hover:border-teal-500/40 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="flex items-start gap-3 flex-1 min-w-0">
+                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${getLogActionStyle(log.action || log.activity || '')}`}>
+                          {getLogActionIcon(log.action || log.activity || '')}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h4 className="text-xs font-black text-slate-900 dark:text-white truncate">
+                              {log.action || log.activity || 'عملية غير مسماة'}
+                            </h4>
+                            {isTodayLog && (
+                              <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                                اليوم
+                              </span>
+                            )}
+                            {log.department && (
+                              <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                                {log.department}
+                              </span>
+                            )}
+                          </div>
+                          {log.details && (
+                            <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 font-medium leading-relaxed break-words">
+                              {log.details}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 text-right sm:text-left shrink-0 self-end sm:self-center">
+                        <div className="text-left font-mono">
+                          <div className="text-xs font-black text-slate-700 dark:text-slate-300">
+                            {formatLogTime(log)}
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            {formatLogDate(log)}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/80 flex items-center justify-between text-xs shrink-0">
+              <span className="text-slate-500 dark:text-slate-400 font-bold">
+                عدد العمليات المعروضة: <strong className="text-teal-600 dark:text-teal-400">{filteredUserLogs.length}</strong>
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowLogsModal(false);
+                  setViewingLogsUser(null);
+                }}
+                className="px-5 py-2 bg-slate-800 dark:bg-slate-700 hover:bg-slate-700 dark:hover:bg-slate-600 text-white rounded-xl text-xs font-black transition"
+              >
+                إغلاق
+              </button>
+            </div>
+
           </div>
         </div>,
         document.body
