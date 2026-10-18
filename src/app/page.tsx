@@ -15,7 +15,6 @@ import {
   Layers, 
   Cpu, 
   Target, 
-  Info, 
   X, 
   LayoutDashboard, 
   ArrowLeft, 
@@ -26,6 +25,7 @@ import {
   FileSpreadsheet, 
   Droplet, 
   ClipboardCheck,
+  Building2,
   Edit3,
   Check,
   RotateCcw
@@ -47,7 +47,6 @@ interface DivisionItem {
   iconColor: string;
   iconBg: string;
   link: string;
-  isModal?: boolean;
   show?: boolean;
 }
 
@@ -61,22 +60,19 @@ interface DivisionOverride {
 // بطاقة اللوحة الرئيسية المحسنة والخفيفة مع إمكانية التعديل للمخولين
 const DashboardCard = React.memo(function DashboardCard({
   item,
-  onOpenAbout,
   canEditCard,
   onEditCard,
 }: {
   item: DivisionItem;
-  onOpenAbout: () => void;
   canEditCard?: boolean;
   onEditCard?: (item: DivisionItem) => void;
 }) {
-  const isAbout = item.id === 'about';
   const isAvailable = item.link !== '#';
 
   const cardInner = (
     <div className="flex flex-col justify-between h-full p-4 sm:p-5 w-full relative">
       {/* زر تعديل مسمى الشعبة والمسؤول بالواجهة للمخولين */}
-      {canEditCard && !isAbout && (
+      {canEditCard && (
         <button
           type="button"
           onClick={(e) => {
@@ -133,12 +129,7 @@ const DashboardCard = React.memo(function DashboardCard({
 
       {/* القسم السفلي: زر الإجراء محاذى بدقة في أسفل البطاقة عبر mt-auto */}
       <div className="mt-auto pt-4 w-full flex justify-center">
-        {isAbout ? (
-          <span className="w-full sm:w-auto px-4 py-2 text-[13px] font-semibold rounded-xl border flex items-center justify-center gap-1.5 transition-colors duration-200 bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800/70 dark:text-slate-300 dark:border-slate-700">
-            <Info className="w-3.5 h-3.5 shrink-0" />
-            <span>حول النظام</span>
-          </span>
-        ) : isAvailable ? (
+        {isAvailable ? (
           <span className="w-full sm:w-auto px-4 py-2 text-[13px] font-semibold rounded-xl border flex items-center justify-center gap-1.5 transition-colors duration-200 bg-cyan-50 text-cyan-700 border-cyan-200 group-hover:bg-cyan-600 group-hover:text-white dark:bg-cyan-500/15 dark:text-cyan-300 dark:border-cyan-500/30 dark:group-hover:bg-cyan-500 dark:group-hover:text-white">
             <span>{item.btnLabel || 'دخول'}</span>
             <ArrowLeft className="w-3.5 h-3.5 shrink-0 group-hover:translate-x-[-2px] transition-transform duration-200" />
@@ -156,17 +147,6 @@ const DashboardCard = React.memo(function DashboardCard({
   const cardContainerClass =
     "group relative rounded-3xl border transition-transform duration-200 ease-out hover:-translate-y-1 overflow-hidden flex flex-col justify-between h-full min-h-[280px] sm:min-h-[300px] bg-white border-slate-200/90 shadow-sm hover:shadow-md hover:border-cyan-400/60 dark:bg-slate-900/90 dark:border-slate-800 dark:hover:border-slate-700 dark:hover:shadow-[0_8px_25px_rgba(6,182,212,0.15)]";
 
-  if (item.isModal) {
-    return (
-      <button
-        onClick={onOpenAbout}
-        className={`${cardContainerClass} text-right w-full cursor-pointer`}
-      >
-        {cardInner}
-      </button>
-    );
-  }
-
   return (
     <Link
       href={item.link}
@@ -181,7 +161,6 @@ const DashboardCard = React.memo(function DashboardCard({
 export default function Home() {
   const { user, profile, loading } = useAuth() as any;
   const router = useRouter();
-  const [showAbout, setShowAbout] = useState(false);
 
   // Dynamic overrides from Firestore / API
   const [divisionOverrides, setDivisionOverrides] = useState<Record<string, DivisionOverride>>({});
@@ -243,12 +222,7 @@ export default function Home() {
 
   const isAdmin = profile?.role === 'admin';
   const isTopDirectorOrAdmin = ['admin', 'department_manager', 'director'].includes(profile?.role);
-  const canEditPortalCards = Boolean(
-    isAdmin || 
-    isTopDirectorOrAdmin || 
-    profile?.isProgrammer === true ||
-    ['admin', 'department_manager', 'director', 'deputy_manager_1', 'deputy_manager_2'].includes(profile?.role)
-  );
+  const canEditPortalCards = Boolean(profile?.isProgrammer === true);
 
   const perms = useMemo(() => profile?.permissions || {}, [profile?.permissions]);
   const userDept = profile?.department || '';
@@ -306,6 +280,11 @@ export default function Home() {
     [isTopDirectorOrAdmin, userDept, perms, canAccessNational]
   );
 
+  const canAccessOfficeUnit = useMemo(() => 
+    isTopDirectorOrAdmin || userDept.includes('مكتب مدير') || userDept.includes('وحدة المكتب') || perms['department_followup'] === 'view' || perms['department_followup'] === 'edit' || perms['office_unit'] === 'view' || perms['office_unit'] === 'edit',
+    [isTopDirectorOrAdmin, userDept, perms]
+  );
+
   const canAccessPerformance = useMemo(() => 
     isTopDirectorOrAdmin || userDept.includes('تقييم الأداء') || perms['performance_spss'] === 'view' || perms['performance_spss'] === 'edit' || Object.keys(perms).some(k => k.startsWith('performance_')),
     [isTopDirectorOrAdmin, userDept, perms]
@@ -321,9 +300,10 @@ export default function Home() {
     { id: 'middle-euphrates', name: 'شعبة متابعة فروع الفرات الأوسط', subtitle: 'مسؤول الشعبة: السيد محمد محسن هاشم', badge: 'وحدتان • 24 موقف رسمي', count: '4 فروع توزيعية (4 أقسام مواقف)', btnLabel: 'دخول للشعبة', icon: <Droplets className="w-8 h-8 sm:w-10 sm:h-10 shrink-0" />, iconColor: 'text-teal-600 dark:text-teal-400', iconBg: 'bg-teal-500/20', link: '/departments/middle-euphrates', show: canAccessMiddle },
     { id: 'private-transport', name: 'شعبة النقل الأهلي', subtitle: 'مسؤول الشعبة: السيد ياسر مهدي صادق', badge: 'النقل الخاص', count: 'الشركات والخطوط الأهلية', btnLabel: 'دخول للشعبة', icon: <Bus className="w-8 h-8 sm:w-10 sm:h-10 shrink-0" />, iconColor: 'text-yellow-600 dark:text-yellow-400', iconBg: 'bg-yellow-500/20', link: '/departments/private-transport', show: canAccessPrivateTrans },
     { id: 'performance', name: 'وحدة الجودة وتقييم الأداء المؤسسي', subtitle: 'مسؤول الوحدة: السيد محمد خالد هلال', badge: 'وحدة رأسية • الجودة والتقييم', count: 'المؤشرات والتقارير الإحصائية', btnLabel: 'دخول للوحدة', icon: <TrendingUp className="w-8 h-8 sm:w-10 sm:h-10 shrink-0" />, iconColor: 'text-emerald-600 dark:text-emerald-400', iconBg: 'bg-emerald-500/20', link: '/departments/performance', show: canAccessPerformance },
-    { id: 'department-followup', name: 'وحدة المكتب', subtitle: 'السيد علي صباح حسن (مدير القسم)', badge: 'وحدة رأسية • الإشراف المركزي', count: 'إدارة أعمال المكتب والمتابعة المركزية', btnLabel: 'دخول لوحدة المكتب', icon: <LayoutDashboard className="w-8 h-8 sm:w-10 sm:h-10 shrink-0" />, iconColor: 'text-blue-600 dark:text-blue-400', iconBg: 'bg-blue-500/20', link: '/departments/department-followup', show: true },
+    { id: 'office-unit', name: 'وحدة المكتب', subtitle: 'السيد علي صباح حسن (مدير القسم)', badge: 'وحدة رأسية • الإشراف المكتبي', count: 'إدارة أعمال ومتابعات المكتب', btnLabel: 'دخول لوحدة المكتب', icon: <Building2 className="w-8 h-8 sm:w-10 sm:h-10 shrink-0" />, iconColor: 'text-sky-600 dark:text-sky-400', iconBg: 'bg-sky-500/20', link: '/departments/office-unit', show: canAccessOfficeUnit },
+    { id: 'department-followup', name: 'مدير القسم', subtitle: 'السيد علي صباح حسن', badge: 'الإشراف المركزي', count: 'متابعة الأقسام والشعب', btnLabel: 'دخول لمدير القسم', icon: <LayoutDashboard className="w-8 h-8 sm:w-10 sm:h-10 shrink-0" />, iconColor: 'text-blue-600 dark:text-blue-400', iconBg: 'bg-blue-500/20', link: '/departments/department-followup', show: canAccessDepartmentFollowup },
     { id: 'users', name: 'إدارة المستخدمين والصلاحيات', subtitle: 'إشراف إدارة النظام', badge: 'الأمان والتصنيف', count: 'المستخدمين وأذونات المواقف', btnLabel: 'دخول للإدارة', icon: <ShieldCheck className="w-8 h-8 sm:w-10 sm:h-10 shrink-0" />, iconColor: 'text-indigo-600 dark:text-indigo-400', iconBg: 'bg-indigo-500/20', link: '/users', show: isAdmin },
-  ], [canAccessAdmin, canAccessLogistics, canAccessTankers, canAccessSouthern, canAccessCentral, canAccessWestern, canAccessMiddle, canAccessPrivateTrans, canAccessPerformance, isAdmin]);
+  ], [canAccessAdmin, canAccessLogistics, canAccessTankers, canAccessSouthern, canAccessCentral, canAccessWestern, canAccessMiddle, canAccessPrivateTrans, canAccessPerformance, canAccessOfficeUnit, canAccessDepartmentFollowup, isAdmin]);
 
   // دمج التعديلات المخصصة لأسماء الشعب ومسؤوليها
   const divisions = useMemo(() => {
@@ -341,9 +321,6 @@ export default function Home() {
   }, [baseDivisions, divisionOverrides]);
 
   const visibleDivisions = useMemo(() => divisions.filter(d => d.show), [divisions]);
-
-  const handleOpenAbout = useCallback(() => setShowAbout(true), []);
-  const handleCloseAbout = useCallback(() => setShowAbout(false), []);
 
   // فتح نافذة تعديل بيانات البطاقة
   const handleOpenEditCard = useCallback((item: DivisionItem) => {
@@ -632,7 +609,6 @@ export default function Home() {
                <DashboardCard
                   key={`card-${item.id}`}
                   item={item}
-                  onOpenAbout={handleOpenAbout}
                   canEditCard={canEditPortalCards}
                   onEditCard={handleOpenEditCard}
                />
@@ -762,34 +738,6 @@ export default function Home() {
            </div>
          )}
 
-         {/* نافذة "عن النظام" الخفيفة وسريعة الاستجابة */}
-         {showAbout && (
-            <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/60">
-               <div className="w-full max-w-md overflow-hidden border relative p-6 sm:p-8 text-center flex flex-col items-center shadow-2xl rounded-3xl bg-white border-slate-200 dark:bg-slate-900 dark:border-slate-800">
-                  <button 
-                     onClick={handleCloseAbout} 
-                     className="absolute top-4 left-4 p-2 rounded-xl transition-colors bg-slate-100 text-slate-500 hover:text-rose-500 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:hover:text-rose-400 dark:hover:bg-slate-700"
-                     title="إغلاق"
-                  >
-                     <X className="w-5 h-5 shrink-0" />
-                  </button>
-                  <img src="/logo.svg" alt="شعار وزارة النفط" className="w-20 h-20 mb-4 drop-shadow-md" />
-                  <h3 className="text-[18px] font-bold mb-1 text-slate-800 dark:text-white">وزارة النفط</h3>
-                  <h4 className="text-[16px] font-bold mb-2 text-cyan-600 dark:text-cyan-400">شركة توزيع المنتجات النفطية</h4>
-                  <p className="text-[12px] font-medium mb-4 px-3.5 py-1 rounded-full inline-block text-slate-600 bg-slate-100 dark:text-slate-300 dark:bg-slate-800">قسم التنسيق والمتابعة المركزي</p>
-                  <div className="p-4 rounded-2xl border mb-5 w-full bg-slate-50 border-slate-200 dark:bg-slate-800/50 dark:border-slate-700/60">
-                     <p className="text-[13px] font-normal leading-relaxed text-slate-600 dark:text-slate-300">
-                        نظام خاص بقسم التنسيق والشعب وكافة الأعمال والمواقف والمخاطبات التي يقوم بها القسم.
-                     </p>
-                  </div>
-                  <div className="border-t border-slate-200 dark:border-slate-800 pt-4 w-full">
-                     <p className="text-[11px] font-normal text-slate-400 dark:text-slate-500">تصميم وتطوير</p>
-                     <p className="text-[18px] font-black tracking-wide text-slate-800 dark:text-white mt-0.5">حيدر رحمن</p>
-                     <p className="text-[11px] font-medium mt-2 text-slate-400 dark:text-slate-500">2026</p>
-                  </div>
-               </div>
-            </div>
-         )}
        </div>
     </DashboardLayout>
   );

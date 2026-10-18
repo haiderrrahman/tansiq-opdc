@@ -33,13 +33,6 @@ function DepartmentFollowupContent() {
   const activeTab = searchParams.get('tab') || 'home';
   const [theme, setTheme] = useState('dark');
   const [mail, setMail] = useState<any[]>([]);
-  const [showAboutModal, setShowAboutModal] = useState(activeTab === 'about');
-
-  useEffect(() => {
-    if (activeTab === 'about') {
-      setShowAboutModal(true);
-    }
-  }, [activeTab]);
 
   useEffect(() => {
     const currentTheme = localStorage.getItem('opdc_theme') || 'dark';
@@ -76,7 +69,7 @@ function DepartmentFollowupContent() {
 
   const isTabUnauthorized = activeTab !== 'home' && (
     (['staff_mail', 'staff_evaluations'].includes(activeTab) && !isSupervisory) ||
-    (!['staff_mail', 'staff_evaluations', 'suggestions', 'operations_log', 'manager_outgoing', 'about'].includes(activeTab) && !canView(activeTab))
+    (!['staff_mail', 'staff_evaluations', 'suggestions', 'operations_log', 'manager_outgoing'].includes(activeTab) && !canView(activeTab))
   );
 
   if (loading || !user) return (
@@ -90,7 +83,7 @@ function DepartmentFollowupContent() {
       <div className="max-w-[1600px] mx-auto space-y-6 pb-20 animate-in fade-in duration-200">
         
         {/* الترويسة القيادية لمكتب مدير القسم */}
-        {(activeTab === 'home' || activeTab === 'about') && (
+        {activeTab === 'home' && (
           <>
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 relative z-10 no-print mt-6">
               <div className="flex items-center gap-4">
@@ -99,9 +92,9 @@ function DepartmentFollowupContent() {
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">وحدة المكتب</h2>
+                    <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">مدير القسم</h2>
                     <span className="text-xs px-2.5 py-0.5 rounded-full font-bold bg-blue-500/20 text-blue-700 dark:text-blue-300 border border-blue-500/30 flex items-center gap-1">
-                      <Sparkles className="w-3 h-3 text-blue-500" /> وحدة رأسية مرتبطة بالقسم مباشرة
+                      <Sparkles className="w-3 h-3 text-blue-500" /> الإدارة العليا
                     </span>
                   </div>
                   <p className="text-sm font-extrabold mt-1 text-slate-700 dark:text-slate-300">
@@ -243,36 +236,36 @@ function DepartmentFollowupContent() {
                 </div>
               </div>
 
-              {/* ثانياً: إدارة وأعمال وحدة المكتب */}
+              {/* ثانياً: المتابعة الإدارية وشؤون مكتب مدير القسم */}
               <div>
                 <h3 className="text-lg sm:text-xl font-black mb-4 border-b pb-2 text-slate-900 dark:text-white border-slate-200 dark:border-slate-700 flex items-center gap-2">
                   <UserCheck className="w-5 h-5 text-teal-500" />
-                  <span>إدارة وأعمال وحدة المكتب</span>
+                  <span>المتابعة الإدارية وشؤون مكتب مدير القسم</span>
                 </h3>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 justify-center items-stretch">
                   
                   {isSupervisory && (
                     <>
-                      {/* 5. بريد موظفي وحدة المكتب المحال */}
+                      {/* 5. بريد موظفي مدير القسم المحال */}
                       <DirectorCard 
                         href="/departments/department-followup?tab=staff_mail"
                         icon={<Send className="w-10 h-10 sm:w-12 sm:h-12 text-teal-400" />}
-                        title="بريد موظفي وحدة المكتب المحال"
-                        desc="الرقابة اللحظية على الكتب المحالة لكادر وحدة المكتب وحالة القراءة والإنجاز"
-                        btnLabel="بريد كادر الوحدة"
+                        title="بريد موظفي مدير القسم المحال"
+                        desc="الرقابة اللحظية على الكتب المحالة لكادر مدير القسم وحالة القراءة والإنجاز"
+                        btnLabel="بريد كادر المدير"
                         bg="bg-teal-500/15"
                         borderC="border-teal-500/40 hover:border-teal-400"
                         btnColor="bg-teal-500 text-white shadow-teal-500/30"
                       />
 
-                      {/* 6. تقييم موظفي وحدة المكتب */}
+                      {/* 6. تقييم موظفي مدير القسم */}
                       <DirectorCard 
                         href="/departments/department-followup?tab=staff_evaluations"
                         icon={<Award className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400" />}
-                        title="تقييم موظفي وحدة المكتب"
-                        desc="استمارة تقييم الحافز وتقييم الأداء والعمل الدوري لكادر وحدة المكتب"
-                        btnLabel="تقييم كادر الوحدة"
+                        title="تقييم موظفي مدير القسم"
+                        desc="استمارة تقييم الحافز وتقييم الأداء والعمل الدوري لكادر مدير قسم التنسيق والمتابعة المركزي"
+                        btnLabel="تقييم كادر المدير"
                         bg="bg-emerald-500/15"
                         borderC="border-emerald-500/40 hover:border-emerald-400"
                         btnColor="bg-emerald-500 text-white shadow-emerald-500/30"
@@ -280,13 +273,13 @@ function DepartmentFollowupContent() {
                     </>
                   )}
 
-                  {/* 7. احتياجات وحدة المكتب */}
+                  {/* 7. احتياجات مدير القسم */}
                   {canView('stationery') && (
                     <DirectorCard 
                       href="/departments/department-followup?tab=stationery"
                       icon={<PenTool className="w-10 h-10 sm:w-12 sm:h-12 text-purple-400" />}
-                      title="احتياجات وحدة المكتب"
-                      desc="طلبات القرطاسية والأثاث والحاسبات والتجهيزات الفنية الخاصة بوحدة المكتب"
+                      title="احتياجات مدير القسم"
+                      desc="طلبات القرطاسية والأثاث والحاسبات والتجهيزات الخاصة بمدير القسم"
                       btnLabel="طلبات التجهيز"
                       bg="bg-purple-500/15"
                       borderC="border-purple-500/40 hover:border-purple-400"
@@ -304,18 +297,6 @@ function DepartmentFollowupContent() {
                     bg="bg-yellow-500/15"
                     borderC="border-yellow-500/40 hover:border-yellow-400"
                     btnColor="bg-yellow-500 text-slate-950 shadow-yellow-500/30"
-                  />
-
-                  {/* 9. عن النظام (المنقول من الواجهة الرئيسية إلى وحدة المكتب) */}
-                  <DirectorCard 
-                    onClick={() => setShowAboutModal(true)}
-                    icon={<Info className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400" />}
-                    title="عن النظام"
-                    desc="معلومات الإصدار وتفاصيل نظام قسم التنسيق والمتابعة المركزي، المطور والجهة المنفذة"
-                    btnLabel="حول النظام"
-                    bg="bg-slate-500/15"
-                    borderC="border-slate-500/40 hover:border-slate-400"
-                    btnColor="bg-slate-700 text-white shadow-slate-500/30"
                   />
                 </div>
               </div>
@@ -337,7 +318,7 @@ function DepartmentFollowupContent() {
             <div className="space-y-6 animate-in fade-in duration-300 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
-                     <ArrowRight className="w-4 h-4" /> العودة لوحدة المكتب
+                     <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
                    </button>
                    <div>
                      <h2 className="text-xl font-black text-slate-800 dark:text-white">بريد وتهميش مدير القسم</h2>
@@ -355,7 +336,7 @@ function DepartmentFollowupContent() {
             <div className="space-y-6 animate-in fade-in duration-300 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
-                     <ArrowRight className="w-4 h-4" /> العودة لوحدة المكتب
+                     <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
                    </button>
                    <div>
                      <h2 className="text-xl font-black text-slate-800 dark:text-white">البريد الصادر وتوقيع مدير القسم</h2>
@@ -373,7 +354,7 @@ function DepartmentFollowupContent() {
             <div className="space-y-6 animate-in fade-in duration-300 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
-                     <ArrowRight className="w-4 h-4" /> العودة لوحدة المكتب
+                     <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
                    </button>
                    <div>
                      <h2 className="text-xl font-black text-slate-800 dark:text-white">سجل العمليات والحركات المركزي</h2>
@@ -391,7 +372,7 @@ function DepartmentFollowupContent() {
             <div className="space-y-6 animate-in fade-in duration-300 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
-                     <ArrowRight className="w-4 h-4" /> العودة لوحدة المكتب
+                     <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
                    </button>
                    <div>
                      <h2 className="text-xl font-black text-slate-800 dark:text-white">متابعة إنجاز البريد</h2>
@@ -409,7 +390,7 @@ function DepartmentFollowupContent() {
             <div className="space-y-6 animate-in fade-in duration-300 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
-                     <ArrowRight className="w-4 h-4" /> العودة لوحدة المكتب
+                     <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
                    </button>
                    <div>
                      <h2 className="text-xl font-black text-slate-800 dark:text-white">تقييم مسؤولي الشعب والوكلاء</h2>
@@ -422,16 +403,16 @@ function DepartmentFollowupContent() {
             </div>
         )}
 
-        {/* 4. بريد موظفي وحدة المكتب المحال */}
+        {/* 4. بريد موظفي مدير القسم المحال */}
         {!isTabUnauthorized && isSupervisory && activeTab === 'staff_mail' && (
             <div className="space-y-6 animate-in fade-in duration-300 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
-                     <ArrowRight className="w-4 h-4" /> العودة لوحدة المكتب
+                     <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
                    </button>
                    <div>
-                     <h2 className="text-xl font-black text-slate-800 dark:text-white">بريد موظفي وحدة المكتب المحال</h2>
-                     <p className="text-xs font-bold text-slate-500">متابعة لحظية لقراءة وإنجاز كتب كادر وحدة المكتب</p>
+                     <h2 className="text-xl font-black text-slate-800 dark:text-white">بريد موظفي مدير القسم المحال</h2>
+                     <p className="text-xs font-bold text-slate-500">متابعة لحظية لقراءة وإنجاز كتب كوادر مدير القسم</p>
                    </div>
                 </div>
                 <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60">
@@ -440,16 +421,16 @@ function DepartmentFollowupContent() {
             </div>
         )}
 
-        {/* 5. تقييم موظفي وحدة المكتب */}
+        {/* 5. تقييم موظفي مدير القسم */}
         {!isTabUnauthorized && isSupervisory && activeTab === 'staff_evaluations' && (
             <div className="space-y-6 animate-in fade-in duration-300 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
-                     <ArrowRight className="w-4 h-4" /> العودة لوحدة المكتب
+                     <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
                    </button>
                    <div>
-                     <h2 className="text-xl font-black text-slate-800 dark:text-white">تقييم موظفي وحدة المكتب</h2>
-                     <p className="text-xs font-bold text-slate-500">استمارة تقييم الحافز وتقييم الأداء والعمل الدوري لكادر وحدة المكتب</p>
+                     <h2 className="text-xl font-black text-slate-800 dark:text-white">تقييم موظفي مدير القسم</h2>
+                     <p className="text-xs font-bold text-slate-500">استمارة تقييم الحافز وتقييم الأداء والعمل الدوري لكادر مدير قسم التنسيق والمتابعة المركزي</p>
                    </div>
                 </div>
                 <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60">
@@ -458,16 +439,16 @@ function DepartmentFollowupContent() {
             </div>
         )}
 
-        {/* 6. احتياجات وحدة المكتب */}
+        {/* 6. احتياجات مدير القسم */}
         {activeTab === 'stationery' && canView('stationery') && (
             <div className="space-y-6 animate-in fade-in duration-300 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
-                     <ArrowRight className="w-4 h-4" /> العودة لوحدة المكتب
+                     <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
                    </button>
                    <div>
-                     <h2 className="text-xl font-black text-slate-800 dark:text-white">احتياجات وحدة المكتب</h2>
-                     <p className="text-xs font-bold text-slate-500">طلبات القرطاسية والأثاث والحاسبات والتجهيزات لوحدة المكتب</p>
+                     <h2 className="text-xl font-black text-slate-800 dark:text-white">احتياجات مدير القسم</h2>
+                     <p className="text-xs font-bold text-slate-500">طلبات القرطاسية والأثاث والحاسبات والتجهيزات لمدير القسم</p>
                    </div>
                 </div>
                 <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60">
@@ -481,7 +462,7 @@ function DepartmentFollowupContent() {
             <div className="space-y-6 animate-in fade-in duration-300 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
-                     <ArrowRight className="w-4 h-4" /> العودة لوحدة المكتب
+                     <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
                    </button>
                    <div>
                      <h2 className="text-xl font-black text-slate-800 dark:text-white">اقتراحات الموظفين</h2>
@@ -529,51 +510,6 @@ function DepartmentFollowupContent() {
                     </div>
                 </div>
             </div>
-        )}
-
-        {/* نافذة "عن النظام" */}
-        {showAboutModal && (
-          <div 
-            className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in"
-            onClick={() => {
-              setShowAboutModal(false);
-              if (activeTab === 'about') {
-                router.push('/departments/department-followup?tab=home');
-              }
-            }}
-          >
-            <div 
-              className="w-full max-w-md overflow-hidden border relative p-6 sm:p-8 text-center flex flex-col items-center shadow-2xl rounded-3xl bg-white border-slate-200 dark:bg-slate-900 dark:border-slate-800 animate-in zoom-in-95"
-              onClick={e => e.stopPropagation()}
-            >
-              <button 
-                onClick={() => {
-                  setShowAboutModal(false);
-                  if (activeTab === 'about') {
-                    router.push('/departments/department-followup?tab=home');
-                  }
-                }} 
-                className="absolute top-4 left-4 p-2 rounded-xl transition-colors bg-slate-100 text-slate-500 hover:text-rose-500 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:hover:text-rose-400 dark:hover:bg-slate-700"
-                title="إغلاق"
-              >
-                <X className="w-5 h-5 shrink-0" />
-              </button>
-              <img src="/logo.svg" alt="شعار وزارة النفط" className="w-20 h-20 mb-4 drop-shadow-md" />
-              <h3 className="text-[18px] font-bold mb-1 text-slate-800 dark:text-white">وزارة النفط</h3>
-              <h4 className="text-[16px] font-bold mb-2 text-cyan-600 dark:text-cyan-400">شركة توزيع المنتجات النفطية</h4>
-              <p className="text-[12px] font-medium mb-4 px-3.5 py-1 rounded-full inline-block text-slate-600 bg-slate-100 dark:text-slate-300 dark:bg-slate-800">قسم التنسيق والمتابعة المركزي</p>
-              <div className="p-4 rounded-2xl border mb-5 w-full bg-slate-50 border-slate-200 dark:bg-slate-800/50 dark:border-slate-700/60">
-                <p className="text-[13px] font-normal leading-relaxed text-slate-600 dark:text-slate-300">
-                  نظام خاص بقسم التنسيق والشعب وكافة الأعمال والمواقف والمخاطبات التي يقوم بها القسم.
-                </p>
-              </div>
-              <div className="border-t border-slate-200 dark:border-slate-800 pt-4 w-full">
-                <p className="text-[11px] font-normal text-slate-400 dark:text-slate-500">تصميم وتطوير</p>
-                <p className="text-[18px] font-black tracking-wide text-slate-800 dark:text-white mt-0.5">حيدر رحمن</p>
-                <p className="text-[11px] font-medium mt-2 text-slate-400 dark:text-slate-500">2026</p>
-              </div>
-            </div>
-          </div>
         )}
 
       </div>

@@ -31,6 +31,7 @@ const getDeptRoute = (dept: string) => {
     switch(dept) {
         case 'مكتب مدير القسم':
         case 'مكتب المدير':                  return '/departments/department-followup';
+        case 'وحدة المكتب':                  return '/departments/office-unit';
         case 'شعبة المتابعة اللوجستية':      return '/departments/logistics';
         case 'المتابعة المركزية':
         case 'شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد': return '/departments/central';
@@ -805,6 +806,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const isMiddleEuphrates = pathname.includes('/departments/middle-euphrates');
   const isFuelReports = pathname.includes('/departments/fuel-reports');
   const isDepartmentFollowup = pathname.includes('/departments/department-followup') || pathname.includes('/departments/fuel-reports');
+  const isOfficeUnit = pathname.includes('/departments/office-unit');
   const isUsers = pathname.includes('/users');
   const isPerformance = pathname.includes('/departments/performance');
   const isPrivateTransport = pathname.includes('/departments/private-transport');
@@ -1073,13 +1075,13 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  </>);
               })()}
 
-              {/* القائمة الجانبية للموقف الكلي للشعب */}
+              {/* القائمة الجانبية لمدير القسم والموقف الكلي */}
               {isDepartmentFollowup && (
                  <>
                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-blue-700 border-slate-200 dark:text-blue-400 dark:border-slate-800`}>
                         <LayoutDashboard className="w-5 h-5" />
                         <div>
-                           <h3 className="font-black text-sm whitespace-nowrap">وحدة المكتب</h3>
+                           <h3 className="font-black text-sm whitespace-nowrap">مدير القسم</h3>
                            <p className="text-[10px] font-bold text-slate-400">السيد علي صباح حسن (مدير القسم)</p>
                         </div>
                     </div>
@@ -1097,20 +1099,17 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     {/* تقييم مسؤولي الشعب والوكلاء */}
                     {canView('evaluations') && <NavItem theme={theme} href="/departments/department-followup?tab=evaluations" icon={<Award className="w-5 h-5 text-amber-400"/>} label="تقييم مسؤولي الشعب" active={currentTab === 'evaluations'} />}
 
-                    {/* بريد موظفي وحدة المكتب المحال */}
-                    {isSupervisory && <NavItem theme={theme} href="/departments/department-followup?tab=staff_mail" icon={<Send className="w-5 h-5 text-teal-400"/>} label="بريد موظفي الوحدة المحال" active={currentTab === 'staff_mail'} />}
+                    {/* بريد موظفي مدير القسم المحال */}
+                    {isSupervisory && <NavItem theme={theme} href="/departments/department-followup?tab=staff_mail" icon={<Send className="w-5 h-5 text-teal-400"/>} label="بريد موظفي المدير المحال" active={currentTab === 'staff_mail'} />}
 
-                    {/* تقييم موظفي وحدة المكتب */}
-                    {isSupervisory && <NavItem theme={theme} href="/departments/department-followup?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-emerald-400"/>} label="تقييم موظفي الوحدة" active={currentTab === 'staff_evaluations'} />}
+                    {/* تقييم موظفي مدير القسم */}
+                    {isSupervisory && <NavItem theme={theme} href="/departments/department-followup?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-emerald-400"/>} label="تقييم موظفي المدير" active={currentTab === 'staff_evaluations'} />}
 
-                    {/* احتياجات وتجهيزات وحدة المكتب */}
-                    {canView('stationery') && <NavItem theme={theme} href="/departments/department-followup?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الوحدة" active={currentTab === 'stationery'} />}
+                    {/* احتياجات وتجهيزات مدير القسم */}
+                    {canView('stationery') && <NavItem theme={theme} href="/departments/department-followup?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="الاحتياجات والتجهيزات" active={currentTab === 'stationery'} />}
 
                     {/* اقتراحات الموظفين */}
                     <NavItem theme={theme} href="/departments/department-followup?tab=suggestions" icon={<Lightbulb className="w-5 h-5 text-yellow-400"/>} label="اقتراحات الموظفين" active={currentTab === 'suggestions'} />
-                    
-                    {/* عن النظام */}
-                    <NavItem theme={theme} href="/departments/department-followup?tab=about" icon={<Info className="w-5 h-5 text-blue-400"/>} label="عن النظام" active={currentTab === 'about'} />
                     
 
                     {/* الموقف الكلي للشعب */}
@@ -1180,6 +1179,31 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                        {(canView('performance_archive') || canView('performance_incoming_mail') || canView('performance_outgoing_mail')) && <NavItem theme={theme} href="/departments/performance?tab=archive" icon={<Archive className="w-5 h-5 text-emerald-400"/>} label="البريد الوارد والصادر" active={currentTab === 'archive'} />}
                        {canView('performance_stationery') && <NavItem theme={theme} href="/departments/performance?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الوحدة" active={currentTab === 'stationery'} />}
                     </div>
+                 </>
+              )}
+
+              {/* القائمة الجانبية لوحدة المكتب (وحدة رأسية) */}
+              {isOfficeUnit && (
+                 <>
+                    <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-sky-700 border-slate-200 dark:text-sky-400 dark:border-slate-800`}>
+                       <Building2 className="w-5 h-5" />
+                       <div>
+                          <h3 className="font-black text-sm whitespace-nowrap">وحدة المكتب</h3>
+                          <p className="text-[10px] font-bold text-slate-400">وحدة رأسية مرتبطة بالقسم مباشرة</p>
+                       </div>
+                    </div>
+                    <NavItem theme={theme} href="/departments/office-unit?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home'} />
+                    <NavItem theme={theme} href="/departments/office-unit?tab=office_mail" icon={<Mail className="w-5 h-5 text-rose-400"/>} label="إدارة وأعمال الوحدة" active={currentTab === 'office_mail'} />
+                    {isSupervisory && (
+                       <>
+                          <NavItem theme={theme} href="/departments/office-unit?tab=staff_mail" icon={<Send className="w-5 h-5 text-teal-400"/>} label="بريد موظفي الوحدة المحال" active={currentTab === 'staff_mail'} />
+                          <NavItem theme={theme} href="/departments/office-unit?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-emerald-400"/>} label="تقييم موظفي الوحدة" active={currentTab === 'staff_evaluations'} />
+                          <NavItem theme={theme} href="/departments/office-unit?tab=activity_logs" icon={<Activity className="w-5 h-5 text-cyan-400"/>} label="سجل حركات موظفي الوحدة" active={currentTab === 'activity_logs'} />
+                       </>
+                    )}
+                    <NavItem theme={theme} href="/departments/office-unit?tab=archive" icon={<Archive className="w-5 h-5 text-blue-400"/>} label="البريد الوارد والصادر" active={currentTab === 'archive'} />
+                    <NavItem theme={theme} href="/departments/office-unit?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الوحدة" active={currentTab === 'stationery'} />
+                    <NavItem theme={theme} href="/departments/office-unit?tab=suggestions" icon={<Lightbulb className="w-5 h-5 text-yellow-400"/>} label="اقتراحات الموظفين" active={currentTab === 'suggestions'} />
                  </>
               )}
 

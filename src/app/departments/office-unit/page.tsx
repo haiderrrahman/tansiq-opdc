@@ -1,0 +1,353 @@
+"use client";
+
+import React, { Suspense, useState, useEffect } from 'react';
+import DashboardLayout from '@/components/DashboardLayout';
+import { useAuth } from '@/modules/auth/AuthContext';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { 
+  Building2, Mail, Send, Award, PenTool, Lightbulb, 
+  ArrowRight, Sparkles, Activity, Archive
+} from 'lucide-react';
+import BranchMailbox from '@/components/BranchMailbox';
+import BranchMailSystem from '@/components/BranchMailSystem';
+import BroadcastsComponent from '@/components/BroadcastsComponent';
+import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
+import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
+import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
+import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
+import { isSupervisoryRole } from '@/lib/departments';
+
+function OfficeUnitContent() {
+  const { user, profile, loading } = useAuth() as any;
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const activeTab = searchParams.get('tab') || 'home';
+  const [theme, setTheme] = useState('dark');
+
+  useEffect(() => {
+    const currentTheme = localStorage.getItem('opdc_theme') || 'dark';
+    setTheme(currentTheme);
+    const handleThemeChange = () => setTheme(localStorage.getItem('opdc_theme') || 'dark');
+    window.addEventListener('themeChange', handleThemeChange);
+    return () => window.removeEventListener('themeChange', handleThemeChange);
+  }, []);
+
+  useEffect(() => {
+    if (!loading && !user) router.replace('/auth/login');
+  }, [user, loading, router]);
+
+  const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(profile?.role);
+  const isSupervisory = isSupervisoryRole(profile?.role);
+  const perms = profile?.permissions || {};
+  const canView = (key: string) => isLeadership || perms[key] === 'view' || perms[key] === 'edit';
+
+  const isTabUnauthorized = activeTab !== 'home' && (
+    (['staff_mail', 'staff_evaluations'].includes(activeTab) && !isSupervisory) ||
+    (!['staff_mail', 'staff_evaluations', 'suggestions', 'activity_logs', 'office_mail', 'archive', 'stationery'].includes(activeTab) && !canView(activeTab))
+  );
+
+  if (loading || !user) return (
+    <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-[#050810]">
+      <div className="w-10 h-10 rounded-full border-4 border-indigo-500 border-t-transparent animate-spin" />
+    </div>
+  );
+
+  return (
+    <DashboardLayout>
+      <div className="max-w-[1600px] mx-auto space-y-6 pb-20 animate-in fade-in duration-200">
+        
+        {/* الترويسة الرئيسية لوحدة المكتب */}
+        {activeTab === 'home' && (
+          <>
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 relative z-10 no-print mt-6">
+              <div className="flex items-center gap-4">
+                <div className="h-16 w-16 rounded-2xl flex items-center justify-center border shadow-lg bg-gradient-to-br from-sky-500/20 to-blue-500/20 border-sky-500/40">
+                  <Building2 className="w-8 h-8 text-sky-500 dark:text-sky-400" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">وحدة المكتب</h2>
+                    <span className="text-xs px-2.5 py-0.5 rounded-full font-bold bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-500/30 flex items-center gap-1">
+                      <Sparkles className="w-3 h-3 text-sky-500" /> وحدة رأسية مرتبطة بالقسم مباشرة
+                    </span>
+                  </div>
+                  <p className="text-sm font-extrabold mt-1 text-slate-700 dark:text-slate-300">
+                    السيد <span className="text-sky-600 dark:text-sky-400 font-black">علي صباح حسن</span> (مدير القسم) - الإشراف والمتابعة المكتبية
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* بطاقات وحدة المكتب */}
+            <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60 space-y-6">
+              
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 justify-center items-stretch">
+                
+                {/* 1. إدارة وأعمال الوحدة */}
+                <UnitCard 
+                  href="/departments/office-unit?tab=office_mail"
+                  icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400" />}
+                  title="إدارة وأعمال الوحدة"
+                  desc="بريد ومذكرات وحدة المكتب الداخلية والمتابعة الرسمية والتهميشات المباشرة"
+                  btnLabel="إدارة بريد الوحدة"
+                  bg="bg-rose-500/15"
+                  borderC="border-rose-500/40 hover:border-rose-400"
+                  btnColor="bg-rose-500 text-white shadow-rose-500/30"
+                />
+
+                {/* 2. بريد موظفي وحدة المكتب المحال */}
+                {isSupervisory && (
+                  <UnitCard 
+                    href="/departments/office-unit?tab=staff_mail"
+                    icon={<Send className="w-10 h-10 sm:w-12 sm:h-12 text-teal-400" />}
+                    title="بريد موظفي الوحدة المحال"
+                    desc="الرقابة اللحظية على الكتب المحالة لكادر ومنتسبي وحدة المكتب وحالة القراءة والإنجاز"
+                    btnLabel="بريد كادر الوحدة"
+                    bg="bg-teal-500/15"
+                    borderC="border-teal-500/40 hover:border-teal-400"
+                    btnColor="bg-teal-500 text-white shadow-teal-500/30"
+                  />
+                )}
+
+                {/* 3. تقييم موظفي وحدة المكتب */}
+                {isSupervisory && (
+                  <UnitCard 
+                    href="/departments/office-unit?tab=staff_evaluations"
+                    icon={<Award className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400" />}
+                    title="تقييم موظفي الوحدة"
+                    desc="استمارة تقييم الحافز وتقييم الأداء والعمل الدوري لكادر ومنتسبي وحدة المكتب"
+                    btnLabel="تقييم كادر الوحدة"
+                    bg="bg-emerald-500/15"
+                    borderC="border-emerald-500/40 hover:border-emerald-400"
+                    btnColor="bg-emerald-500 text-white shadow-emerald-500/30"
+                  />
+                )}
+
+                {/* 4. سجل حركات موظفي الوحدة */}
+                <UnitCard 
+                  href="/departments/office-unit?tab=activity_logs"
+                  icon={<Activity className="w-10 h-10 sm:w-12 sm:h-12 text-indigo-400" />}
+                  title="سجل حركات موظفي الوحدة"
+                  desc="المتابعة الرقابية اللحظية لحركات وعمليات كادر ومنتسبي وحدة المكتب"
+                  btnLabel="سجل حركات الوحدة"
+                  bg="bg-indigo-500/15"
+                  borderC="border-indigo-500/40 hover:border-indigo-400"
+                  btnColor="bg-indigo-500 text-white shadow-indigo-500/30"
+                />
+
+                {/* 5. البريد الوارد والصادر للوحدة */}
+                <UnitCard 
+                  href="/departments/office-unit?tab=archive"
+                  icon={<Archive className="w-10 h-10 sm:w-12 sm:h-12 text-blue-400" />}
+                  title="البريد الوارد والصادر"
+                  desc="أرشيف الكتب الرسمية والمذكرات الصادرة والواردة الخاصة بوحدة المكتب"
+                  btnLabel="أرشيف بريد الوحدة"
+                  bg="bg-blue-500/15"
+                  borderC="border-blue-500/40 hover:border-blue-400"
+                  btnColor="bg-blue-600 text-white shadow-blue-500/30"
+                />
+
+                {/* 6. احتياجات وحدة المكتب */}
+                <UnitCard 
+                  href="/departments/office-unit?tab=stationery"
+                  icon={<PenTool className="w-10 h-10 sm:w-12 sm:h-12 text-purple-400" />}
+                  title="احتياجات وحدة المكتب"
+                  desc="طلبات القرطاسية والأثاث والحاسبات والتجهيزات الفنية الخاصة بوحدة المكتب"
+                  btnLabel="طلبات التجهيز"
+                  bg="bg-purple-500/15"
+                  borderC="border-purple-500/40 hover:border-purple-400"
+                  btnColor="bg-purple-500 text-white shadow-purple-500/30"
+                />
+
+                {/* 7. اقتراحات الموظفين */}
+                <UnitCard 
+                  href="/departments/office-unit?tab=suggestions"
+                  icon={<Lightbulb className="w-10 h-10 sm:w-12 sm:h-12 text-yellow-400" />}
+                  title="اقتراحات الموظفين"
+                  desc="استعراض ومتابعة كافة المقترحات والأفكار التطويرية المقدمة من كوادر ومنتسبي القسم"
+                  btnLabel="استعراض المقترحات"
+                  bg="bg-yellow-500/15"
+                  borderC="border-yellow-500/40 hover:border-yellow-400"
+                  btnColor="bg-yellow-500 text-slate-950 shadow-yellow-500/30"
+                />
+
+              </div>
+            </div>
+          </>
+        )}
+
+        {isTabUnauthorized && (
+          <div className="rounded-3xl p-8 text-center font-black border bg-rose-50 border-rose-200 text-rose-700 dark:bg-rose-500/10 dark:border-rose-500/30 dark:text-rose-200 mt-6">
+            ليست لديك صلاحية للوصول إلى هذا التبويب.
+          </div>
+        )}
+
+        {/* 1. إدارة وأعمال الوحدة */}
+        {activeTab === 'office_mail' && (
+          <div className="space-y-6 animate-in fade-in duration-300 mt-6">
+            <div className="flex items-center gap-4 mb-6">
+              <button onClick={() => router.push('/departments/office-unit?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
+                <ArrowRight className="w-4 h-4" /> العودة لوحدة المكتب
+              </button>
+              <div>
+                <h2 className="text-xl font-black text-slate-800 dark:text-white">إدارة وأعمال وحدة المكتب</h2>
+                <p className="text-xs font-bold text-slate-500">بريد ومذكرات وحدة المكتب وتوجيه الإحالات</p>
+              </div>
+            </div>
+            <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60">
+              <BranchMailbox departmentName="وحدة المكتب" theme={theme} />
+            </div>
+          </div>
+        )}
+
+        {/* 2. بريد موظفي وحدة المكتب المحال */}
+        {!isTabUnauthorized && isSupervisory && activeTab === 'staff_mail' && (
+          <div className="space-y-6 animate-in fade-in duration-300 mt-6">
+            <div className="flex items-center gap-4 mb-6">
+              <button onClick={() => router.push('/departments/office-unit?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
+                <ArrowRight className="w-4 h-4" /> العودة لوحدة المكتب
+              </button>
+              <div>
+                <h2 className="text-xl font-black text-slate-800 dark:text-white">بريد موظفي وحدة المكتب المحال</h2>
+                <p className="text-xs font-bold text-slate-500">متابعة لحظية لقراءة وإنجاز كتب كادر وحدة المكتب</p>
+              </div>
+            </div>
+            <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60">
+              <DivisionStaffForwardedMailTab departmentName="وحدة المكتب" />
+            </div>
+          </div>
+        )}
+
+        {/* 3. تقييم موظفي وحدة المكتب */}
+        {!isTabUnauthorized && isSupervisory && activeTab === 'staff_evaluations' && (
+          <div className="space-y-6 animate-in fade-in duration-300 mt-6">
+            <div className="flex items-center gap-4 mb-6">
+              <button onClick={() => router.push('/departments/office-unit?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
+                <ArrowRight className="w-4 h-4" /> العودة لوحدة المكتب
+              </button>
+              <div>
+                <h2 className="text-xl font-black text-slate-800 dark:text-white">تقييم موظفي وحدة المكتب</h2>
+                <p className="text-xs font-bold text-slate-500">استمارة تقييم الحافز وتقييم الأداء والعمل الدوري لكادر وحدة المكتب</p>
+              </div>
+            </div>
+            <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60">
+              <DivisionStaffEvaluationTab departmentName="وحدة المكتب" />
+            </div>
+          </div>
+        )}
+
+        {/* 4. سجل حركات موظفي وحدة المكتب */}
+        {activeTab === 'activity_logs' && (
+          <div className="space-y-6 animate-in fade-in duration-300 mt-6">
+            <div className="flex items-center gap-4 mb-6">
+              <button onClick={() => router.push('/departments/office-unit?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
+                <ArrowRight className="w-4 h-4" /> العودة لوحدة المكتب
+              </button>
+              <div>
+                <h2 className="text-xl font-black text-slate-800 dark:text-white">سجل حركات موظفي وحدة المكتب</h2>
+                <p className="text-xs font-bold text-slate-500">سجل النشاطات والحركات اللحظية لكادر وحدة المكتب</p>
+              </div>
+            </div>
+            <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60">
+              <DepartmentActivityLogsTab departmentName="وحدة المكتب" isDirectorView={false} />
+            </div>
+          </div>
+        )}
+
+        {/* 5. البريد الوارد والصادر للوحدة */}
+        {activeTab === 'archive' && (
+          <div className="space-y-6 animate-in fade-in duration-300 mt-6">
+            <div className="flex items-center gap-4 mb-6">
+              <button onClick={() => router.push('/departments/office-unit?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
+                <ArrowRight className="w-4 h-4" /> العودة لوحدة المكتب
+              </button>
+              <div>
+                <h2 className="text-xl font-black text-slate-800 dark:text-white">البريد الوارد والصادر لوحدة المكتب</h2>
+                <p className="text-xs font-bold text-slate-500">أرشفة وإدارة البريد الوارد والصادر المباشر لوحدة المكتب</p>
+              </div>
+            </div>
+            <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60">
+              <BranchMailSystem departmentName="وحدة المكتب" mode="incoming" />
+            </div>
+          </div>
+        )}
+
+        {/* 6. احتياجات وحدة المكتب */}
+        {activeTab === 'stationery' && (
+          <div className="space-y-6 animate-in fade-in duration-300 mt-6">
+            <div className="flex items-center gap-4 mb-6">
+              <button onClick={() => router.push('/departments/office-unit?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
+                <ArrowRight className="w-4 h-4" /> العودة لوحدة المكتب
+              </button>
+              <div>
+                <h2 className="text-xl font-black text-slate-800 dark:text-white">احتياجات وحدة المكتب</h2>
+                <p className="text-xs font-bold text-slate-500">طلبات القرطاسية والأثاث والحاسبات والتجهيزات لوحدة المكتب</p>
+              </div>
+            </div>
+            <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60">
+              <BroadcastsComponent departmentName="وحدة المكتب" activeTab="stationery" isAdmin={false} />
+            </div>
+          </div>
+        )}
+
+        {/* 7. اقتراحات الموظفين */}
+        {activeTab === 'suggestions' && (
+          <div className="space-y-6 animate-in fade-in duration-300 mt-6">
+            <div className="flex items-center gap-4 mb-6">
+              <button onClick={() => router.push('/departments/office-unit?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
+                <ArrowRight className="w-4 h-4" /> العودة لوحدة المكتب
+              </button>
+              <div>
+                <h2 className="text-xl font-black text-slate-800 dark:text-white">اقتراحات الموظفين</h2>
+                <p className="text-xs font-bold text-slate-500">استعراض المقترحات والأفكار التطويرية المقدمة من كوادر ومنتسبي القسم</p>
+              </div>
+            </div>
+            <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60">
+              <CentralEmployeeRecordManager activeTab="suggestions" />
+            </div>
+          </div>
+        )}
+
+      </div>
+    </DashboardLayout>
+  );
+}
+
+function UnitCard({ href, icon, title, desc, btnLabel, bg, borderC, btnColor }: any) {
+  return (
+    <div 
+      className={`relative flex flex-col justify-between p-6 rounded-3xl border transition-all duration-300 shadow-md hover:shadow-xl hover:-translate-y-1 ${bg} ${borderC} group`}
+    >
+      <div className="flex flex-col items-center text-center">
+        <div className="mb-4 p-4 rounded-2xl transition-transform duration-300 group-hover:scale-110 bg-white/10 dark:bg-slate-800/60 shadow-lg">
+          {icon}
+        </div>
+        <h4 className="text-base sm:text-lg font-black mb-2 text-slate-900 dark:text-white group-hover:text-sky-500 dark:group-hover:text-sky-300 transition-colors">
+          {title}
+        </h4>
+        <p className="text-xs font-bold leading-relaxed mb-6 text-slate-600 dark:text-slate-400">
+          {desc}
+        </p>
+      </div>
+      <a 
+        href={href}
+        className={`w-full py-3 px-4 rounded-xl font-black text-xs sm:text-sm text-center shadow-lg transition-transform active:scale-95 flex items-center justify-center gap-2 ${btnColor}`}
+      >
+        <span>{btnLabel}</span>
+        <ArrowRight className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
+      </a>
+    </div>
+  );
+}
+
+export default function OfficeUnitPage() {
+  return (
+    <Suspense fallback={
+      <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-[#050810]">
+        <div className="w-10 h-10 rounded-full border-4 border-indigo-500 border-t-transparent animate-spin" />
+      </div>
+    }>
+      <OfficeUnitContent />
+    </Suspense>
+  );
+}
