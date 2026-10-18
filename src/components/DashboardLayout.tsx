@@ -1497,13 +1497,6 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                            }`}>{displayFullName}</p>
                        </div>
                     </Link>
-                    <button 
-                       onClick={() => setShowProfileModal(true)} 
-                       className="p-1.5 rounded-xl text-slate-400 hover:text-cyan-600 hover:bg-slate-100 dark:hover:text-cyan-400 dark:hover:bg-slate-800 transition-colors"
-                       title="إعدادات الحساب السريعة"
-                    >
-                       <Settings className="w-4 h-4" />
-                    </button>
                  </div>
               )}
            </div>
