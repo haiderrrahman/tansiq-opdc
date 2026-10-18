@@ -9,6 +9,9 @@ import {
   doc, 
   setDoc, 
   addDoc, 
+  getDoc,
+  getDocs,
+  where,
   onSnapshot, 
   query, 
   orderBy, 
@@ -77,6 +80,7 @@ import {
   SYSTEM_GUIDE_TOPICS, 
   getPredefinedGuideAnswer 
 } from '@/lib/supportAiEngine';
+import { globalShowAlert } from '@/components/UIProvider';
 
 export const SYSTEM_PAGES_LIST = [
   { id: 'middle_weekly', title: 'شعبة الفرات الأوسط - موقف تجهيز المحطات الأسبوعي', url: '/departments/middle-euphrates?report=weekly_quantities' },
@@ -837,9 +841,16 @@ export default function DeveloperSupportChat({
         const { readerRole, readAt } = event.data || {};
         const myActiveThreadId = isProgrammer ? selectedEmployeeIdRef.current : user?.uid;
         if (threadId === myActiveThreadId) {
-          const targetSenderRole = readerRole === 'programmer' ? 'employee' : 'programmer';
+          const isTargetMsg = (m: any) => {
+            if (readerRole === 'programmer') {
+              return m.senderRole === 'employee' || (!m.senderRole && m.senderId !== user?.uid);
+            } else {
+              return m.senderRole === 'programmer' || m.senderRole === 'assistant' || (!m.senderRole && m.senderId === user?.uid);
+            }
+          };
+
           setMessages(prev => prev.map(m => {
-            if ((m.senderRole === targetSenderRole || !m.senderRole) && !m.read) {
+            if (isTargetMsg(m) && !m.read) {
               return { ...m, read: true, readAt: readAt || new Date().toISOString() };
             }
             return m;
@@ -1112,40 +1123,114 @@ export default function DeveloperSupportChat({
     };
   }, [user, isProgrammer]);
 
-  // تمييز الرسائل كمقروءة للموظف وتحديث وقت القراءة فور فتح نافذة المحادثة
+  // دالة تمييز الرسائل كمقروءة للموظف وتحديث وقت القراءة فور فتح نافذة المحادثة أو النقر عليها
+  const markMessagesAsReadByEmployee = async () => {
+    if (!user || isProgrammer) return;
+    const threadId = user.uid;
+    const nowIso = new Date().toISOString();
+
+    const isTargetIncoming = (m: any) => 
+      m.senderRole === 'programmer' || m.senderRole === 'assistant' || (!m.senderRole && m.senderId !== user.uid);
+
+    // 1. تحديث الرسائل محلياً فوراً لتتحول إلى صحين
+    setMessages(prev => prev.map(m => isTargetIncoming(m) ? { ...m, read: true, readAt: nowIso } : m));
+
+    // 2. تحديث الكاش المحلي
+    if (typeof window !== 'undefined') {
+      try {
+        const cached = localStorage.getItem(`opdc_chat_cache_${threadId}`);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          const updated = parsed.map((m: any) => isTargetIncoming(m) ? { ...m, read: true, readAt: nowIso } : m);
+          localStorage.setItem(`opdc_chat_cache_${threadId}`, JSON.stringify(updated));
+        }
+      } catch {}
+    }
+
+    // 3. تحديث وثيقة المحادثة ومصفوفة الرسائل في Firestore
+    const threadRef = doc(db, 'developer_chats', threadId);
+    try {
+      const snap = await getDoc(threadRef);
+      if (snap.exists()) {
+        const d = snap.data();
+        let updatedMsgs = d.messages;
+        if (Array.isArray(updatedMsgs) && updatedMsgs.length > 0) {
+          updatedMsgs = updatedMsgs.map((m: any) => 
+            isTargetIncoming(m) 
+              ? { ...m, read: true, readAt: nowIso } 
+              : m
+          );
+        }
+        await setDoc(threadRef, { 
+          unreadByEmployee: 0,
+          employeeLastReadAt: nowIso,
+          ...(Array.isArray(updatedMsgs) ? { messages: cleanFirestoreData(updatedMsgs) } : {})
+        }, { merge: true });
+      } else {
+        await setDoc(threadRef, { 
+          unreadByEmployee: 0,
+          employeeLastReadAt: nowIso
+        }, { merge: true });
+      }
+    } catch (err) {
+      setDoc(threadRef, { unreadByEmployee: 0, employeeLastReadAt: nowIso }, { merge: true }).catch(() => {});
+    }
+
+    // 4. تحديث الرسائل في المجموعة الفرعية Firestore
+    try {
+      const msgsCol = collection(db, 'developer_chats', threadId, 'messages');
+      const unreadSnap = await getDocs(query(msgsCol, limit(50)));
+      unreadSnap.docs.forEach(docSnap => {
+        const d = docSnap.data();
+        if (isTargetIncoming(d) && !d.read) {
+          updateDoc(docSnap.ref, { read: true, readAt: serverTimestamp() }).catch(() => {});
+        }
+      });
+    } catch {}
+
+    // 5. إشعار الخادم عبر API
+    fetch('/api/dev-chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'mark_read', threadId, readerRole: 'employee' })
+    }).catch(() => {});
+
+    // 6. بث الحدث عبر BroadcastChannel لجميع المتصفحات المفتوحة
+    if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+      try {
+        const ch = new BroadcastChannel('opdc_dev_chat_sync');
+        ch.postMessage({
+          type: 'MESSAGES_READ',
+          threadId,
+          readerRole: 'employee',
+          readAt: nowIso
+        });
+        ch.close();
+      } catch {}
+    }
+  };
+
+  // تمييز الرسائل كمقروءة للموظف وتحديث وقت القراءة فور فتح نافذة المحادثة أو عودة التركيز للمتصفح
   useEffect(() => {
     if (!user || isProgrammer || !isOpen || isMinimized) return;
     const unread = Number(employeeThread?.unreadByEmployee) || 0;
-    const hasUnreadProgrammerMsgs = messages.some(m => (m.senderRole === 'programmer' || m.senderRole === 'assistant') && !m.read);
+    const hasUnreadProgrammerMsgs = messages.some(m => (m.senderRole === 'programmer' || m.senderRole === 'assistant' || (!m.senderRole && m.senderId !== user?.uid)) && !m.read);
 
     if (unread > 0 || hasUnreadProgrammerMsgs) {
-      const nowIso = new Date().toISOString();
-      setDoc(doc(db, 'developer_chats', user.uid), { 
-        unreadByEmployee: 0,
-        employeeLastReadAt: nowIso
-      }, { merge: true }).catch(() => {});
-
-      setMessages(prev => prev.map(m => (m.senderRole === 'programmer' || m.senderRole === 'assistant') ? { ...m, read: true, readAt: nowIso } : m));
-
-      fetch('/api/dev-chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'mark_read', threadId: user.uid, readerRole: 'employee' })
-      }).catch(() => {});
-
-      if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
-        try {
-          const ch = new BroadcastChannel('opdc_dev_chat_sync');
-          ch.postMessage({
-            type: 'MESSAGES_READ',
-            threadId: user.uid,
-            readerRole: 'employee',
-            readAt: nowIso
-          });
-          ch.close();
-        } catch {}
-      }
+      markMessagesAsReadByEmployee();
     }
+
+    const handleFocus = () => {
+      if (!isMinimized) {
+        markMessagesAsReadByEmployee();
+      }
+    };
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleFocus);
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleFocus);
+    };
   }, [isOpen, isMinimized, user, isProgrammer, employeeThread?.unreadByEmployee, messages.length]);
 
   // Programmer (حيدر رحمن): Subscribe to all employee threads with Theatrical Notifications
@@ -1949,11 +2034,92 @@ export default function DeveloperSupportChat({
     });
   }, [currentActiveThread]);
 
+  // تمييز رسالة محددة أو المحادثة كمقروءة من قبل الموظف (للمبرمج عند النقر على علامة الصح)
+  // تمييز رسالة محددة أو المحادثة كمقروءة من قبل الموظف (للمبرمج عند النقر على علامة الصح)
+  const handleManualMarkAsRead = async (msg: any) => {
+    if (!isProgrammer || !currentTargetThreadId) return;
+    try {
+      const nowIso = new Date().toISOString();
+
+      // 1. تحديث الرسائل محلياً فوراً
+      setMessages(prev => prev.map(m => (m.id === msg.id || m.senderRole === 'programmer') ? { ...m, read: true, readAt: nowIso } : m));
+      setAllThreads(prev => prev.map(t => t.id === currentTargetThreadId ? { ...t, unreadByEmployee: 0, employeeLastReadAt: nowIso } : t));
+
+      // 2. تحديث الكاش المحلي
+      if (typeof window !== 'undefined') {
+        try {
+          const cached = localStorage.getItem(`opdc_chat_cache_${currentTargetThreadId}`);
+          if (cached) {
+            const parsed = JSON.parse(cached);
+            const updated = parsed.map((m: any) => (m.id === msg.id || m.senderRole === 'programmer') ? { ...m, read: true, readAt: nowIso } : m);
+            localStorage.setItem(`opdc_chat_cache_${currentTargetThreadId}`, JSON.stringify(updated));
+          }
+        } catch {}
+      }
+
+      // 3. تحديث المحادثة في Firestore
+      const threadRef = doc(db, 'developer_chats', currentTargetThreadId);
+      const snap = await getDoc(threadRef);
+      if (snap.exists()) {
+        const d = snap.data();
+        let updatedMsgs = d.messages;
+        if (Array.isArray(updatedMsgs)) {
+          updatedMsgs = updatedMsgs.map((m: any) => 
+            (m.id === msg.id || m.senderRole === 'programmer') 
+              ? { ...m, read: true, readAt: nowIso } 
+              : m
+          );
+        }
+        await setDoc(threadRef, {
+          unreadByEmployee: 0,
+          employeeLastReadAt: nowIso,
+          ...(Array.isArray(updatedMsgs) ? { messages: cleanFirestoreData(updatedMsgs) } : {})
+        }, { merge: true });
+      } else {
+        await setDoc(threadRef, {
+          unreadByEmployee: 0,
+          employeeLastReadAt: nowIso
+        }, { merge: true });
+      }
+
+      // 4. تحديث المجموعة الفرعية إن وُجدت
+      try {
+        const msgDocRef = doc(db, 'developer_chats', currentTargetThreadId, 'messages', msg.id);
+        await updateDoc(msgDocRef, { read: true, readAt: serverTimestamp() }).catch(() => {});
+      } catch {}
+
+      // 5. إشعار الخادم عبر API
+      fetch('/api/dev-chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'mark_read', threadId: currentTargetThreadId, readerRole: 'employee' })
+      }).catch(() => {});
+
+      // 6. بث القناة لجميع النوافذ
+      if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+        try {
+          const ch = new BroadcastChannel('opdc_dev_chat_sync');
+          ch.postMessage({
+            type: 'MESSAGES_READ',
+            threadId: currentTargetThreadId,
+            readerRole: 'employee',
+            readAt: nowIso
+          });
+          ch.close();
+        } catch {}
+      }
+
+      globalShowAlert('تم تحويل حالة الرسالة إلى مقروءة بنجاح (صحين زرق ✓✓).');
+    } catch (err) {
+      console.error('Manual mark read error:', err);
+    }
+  };
+
   // دالة ذكية ودقيقة لتحديد هل تمت قراءة الرسالة بالفعل من قبل الطرف المستلم (الموظف أو المبرمج)
-  // تظهر علامتا الصح الزرقاوان فقط بعد مشاهدة الرسالة
+  // تظهر علامتا الصح الزرقاوان بعد مشاهدة أو قراءة الرسالة من الموظف المعني
   const isMessageReadByRecipient = (msg: any): boolean => {
-    // 1. إذا كانت الرسالة معلّمة صراحة كـ read: true
-    if (msg.read === true) return true;
+    // 1. إذا كانت الرسالة معلّمة صراحة كـ read: true أو تم تسجيل وقت قراءتها
+    if (msg.read === true || Boolean(msg.readAt)) return true;
 
     const thread = currentActiveThread;
     if (!thread) return false;
@@ -1962,20 +2128,17 @@ export default function DeveloperSupportChat({
 
     // حالة 1: المرسل موظف -> المستلم هو المبرمج
     if (msg.senderRole === 'employee' || (!isProgrammer && msg.senderId === user?.uid)) {
-      const unreadProg = Number(thread.unreadByProgrammer) || 0;
-      // إذا كان للمبرمج رسائل غير مقروءة، فالرسالة الجديدة لم تُشاهد بعد
-      if (unreadProg > 0) return false;
+      if (msg.read === true || Boolean(msg.readAt)) return true;
 
       const progLastRead = parseMsgTimestamp(thread.programmerLastReadAt);
-      if (progLastRead > 0 && msgTime > 0 && progLastRead >= msgTime) return true;
+      if (progLastRead > 0 && msgTime > 0 && (progLastRead >= msgTime - 15000)) return true;
 
-      // إذا كان غير المقروء 0 وهناك رد أحدث من المبرمج
       const hasNewerReplyFromProg = messages.some(
-        m => m.senderRole === 'programmer' && parseMsgTimestamp(m.createdAt) > msgTime
+        m => (m.senderRole === 'programmer' || m.senderRole === 'assistant') && parseMsgTimestamp(m.createdAt) > msgTime
       );
       if (hasNewerReplyFromProg) return true;
 
-      // إذا كان غير المقروء 0 والمحادثة جارية أو مغلقة وتم تعيين وقت القراءة
+      const unreadProg = Number(thread.unreadByProgrammer) || 0;
       if (unreadProg === 0 && thread.programmerLastReadAt) {
         return true;
       }
@@ -1984,20 +2147,23 @@ export default function DeveloperSupportChat({
 
     // حالة 2: المرسل مبرمج -> المستلم هو الموظف
     if (msg.senderRole === 'programmer' || (isProgrammer && msg.senderId === user?.uid)) {
-      const unreadEmp = Number(thread.unreadByEmployee) || 0;
-      // إذا كان للموظف رسائل غير مقروءة، فالرسالة الجديدة لم تُشاهد بعد
-      if (unreadEmp > 0) return false;
+      if (msg.read === true || Boolean(msg.readAt)) return true;
 
+      // فحص وقت قراءة الموظف المسجل (مع سماحية 15 ثانية لتوافق التوقيت)
       const empLastRead = parseMsgTimestamp(thread.employeeLastReadAt);
-      if (empLastRead > 0 && msgTime > 0 && empLastRead >= msgTime) return true;
+      if (empLastRead > 0 && msgTime > 0 && (empLastRead >= msgTime - 15000)) return true;
 
-      // إذا كان غير المقروء 0 وهناك رد أحدث من الموظف
+      // إذا كان للموظف رد لاحق بعد هذه الرسالة، فمن المؤكد أنه شاهدها وقرأها
       const hasNewerReplyFromEmp = messages.some(
-        m => (m.senderRole === 'employee' || !m.senderRole) && parseMsgTimestamp(m.createdAt) > msgTime
+        m => (m.senderRole === 'employee' || (!m.senderRole && m.senderId !== user?.uid)) && 
+             parseMsgTimestamp(m.createdAt) > msgTime
       );
       if (hasNewerReplyFromEmp) return true;
 
-      if (unreadEmp === 0 && thread.employeeLastReadAt) {
+      // إذا كان عداد الرسائل غير المقروءة 0 (أي لا توجد أي رسائل معلقة لدى الموظف)
+      const unreadEmp = Number(thread.unreadByEmployee) || 0;
+      const threadTime = parseMsgTimestamp(thread.updatedAt || thread.lastMessageAt);
+      if (unreadEmp === 0 && (thread.employeeLastReadAt || thread.status === 'in_progress' || thread.status === 'resolved' || (threadTime > 0 && msgTime > 0 && threadTime >= msgTime))) {
         return true;
       }
       return false;
@@ -2530,7 +2696,12 @@ export default function DeveloperSupportChat({
 
                 {/* منطقة رسائل المحادثة (خلفية الواتساب المظلمة مع الفقاعات) */}
                 <div 
-                  className="flex-1 overflow-y-auto p-4 space-y-3"
+                  className="flex-1 overflow-y-auto p-4 space-y-3 cursor-pointer sm:cursor-default"
+                  onClick={() => {
+                    if (!isProgrammer) {
+                      markMessagesAsReadByEmployee();
+                    }
+                  }}
                   style={{
                     backgroundImage: `radial-gradient(circle at 50% 50%, rgba(18, 140, 126, 0.04) 0%, transparent 60%)`
                   }}
@@ -2589,6 +2760,11 @@ export default function DeveloperSupportChat({
 
                           {/* فقاعة الرسالة بنمط الواتساب */}
                           <div
+                            onClick={() => {
+                              if (!isProgrammer) {
+                                markMessagesAsReadByEmployee();
+                              }
+                            }}
                             className={`relative max-w-[85%] sm:max-w-[70%] p-3 rounded-2xl shadow-md transition-all ${
                               isMe 
                                 ? 'bg-[#005c4b] text-white rounded-tl-sm' 
@@ -2705,15 +2881,29 @@ export default function DeveloperSupportChat({
                               <span>
                                 {msg.createdAt?.toDate 
                                   ? msg.createdAt.toDate().toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' })
-                                  : (msg.createdAt instanceof Date ? msg.createdAt.toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' }) : '')}
+                                  : (msg.createdAt instanceof Date 
+                                      ? msg.createdAt.toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' }) 
+                                      : (typeof msg.createdAt === 'string' && msg.createdAt 
+                                          ? new Date(msg.createdAt).toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' }) 
+                                          : ''))}
                               </span>
                               {isMe && (
                                 isMessageReadByRecipient(msg) ? (
-                                  <span title="تمت القراءة والمشاهدة">
-                                    <CheckCheck className="w-3.5 h-3.5 text-[#53bdeb]" />
+                                  <span 
+                                    title="تمت القراءة والمشاهدة من الموظف المعني ✓✓"
+                                    className="inline-flex items-center gap-0.5 select-none"
+                                  >
+                                    <CheckCheck className="w-3.5 h-3.5 text-[#53bdeb] drop-shadow-[0_0_4px_rgba(83,189,235,0.4)]" />
                                   </span>
                                 ) : (
-                                  <span title="تم الإرسال (في انتظار مشاهدة المستلم)">
+                                  <span 
+                                    title={isProgrammer ? "تم الإرسال - في انتظار قراءة الموظف المعني (انقر للتحويل لصحين زرقاء ✓✓)" : "تم الإرسال (في انتظار قراءة المستلم)"}
+                                    onClick={isProgrammer ? (e) => {
+                                      e.stopPropagation();
+                                      handleManualMarkAsRead(msg);
+                                    } : undefined}
+                                    className={`inline-flex items-center gap-0.5 p-0.5 -m-0.5 select-none ${isProgrammer ? 'cursor-pointer hover:scale-125 transition-transform' : ''}`}
+                                  >
                                     <Check className="w-3.5 h-3.5 text-slate-400" />
                                   </span>
                                 )
@@ -2953,6 +3143,11 @@ export default function DeveloperSupportChat({
                       type="text"
                       value={newMessage}
                       onChange={(e) => setNewMessage(e.target.value)}
+                      onFocus={() => {
+                        if (!isProgrammer) {
+                          markMessagesAsReadByEmployee();
+                        }
+                      }}
                       placeholder={isProgrammer ? 'اكتب رد الدعم...' : 'اكتب رسالتك للدعم الفني...'}
                       className="flex-1 min-w-0 h-10 sm:h-11 px-3 sm:px-4 rounded-2xl bg-[#202c33] border border-transparent text-xs sm:text-sm text-white placeholder-slate-400 outline-none focus:border-emerald-500/50 transition font-medium"
                     />

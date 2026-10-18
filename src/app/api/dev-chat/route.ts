@@ -285,10 +285,17 @@ export async function POST(req: NextRequest) {
 
       // تحديث حالة القراءة للرسائل المرسلة من الطرف المقابل
       const curMsgs = store.messages.get(threadId) || [];
-      const targetSenderRole = readerRole === 'programmer' ? 'employee' : 'programmer';
+      const shouldMarkMessage = (m: any) => {
+        if (readerRole === 'programmer') {
+          return (m.senderRole === 'employee' || !m.senderRole);
+        } else {
+          return (m.senderRole === 'programmer' || m.senderRole === 'assistant' || !m.senderRole);
+        }
+      };
+
       let hasMsgUpdates = false;
       const updatedMsgs = curMsgs.map(m => {
-        if ((m.senderRole === targetSenderRole || !m.senderRole) && !m.read) {
+        if (shouldMarkMessage(m) && !m.read) {
           hasMsgUpdates = true;
           return { ...m, read: true, readAt: nowIso };
         }
@@ -315,13 +322,29 @@ export async function POST(req: NextRequest) {
           if (readerRole === 'programmer' && newStatus) {
             updateData.status = newStatus;
           }
+
+          // تحديث مصفوفة messages في الوثيقة الرئيسية developer_chats/{threadId}
+          try {
+            const threadDocRef = adminDb.collection('developer_chats').doc(threadId);
+            const threadDocSnap = await threadDocRef.get();
+            if (threadDocSnap.exists && Array.isArray(threadDocSnap.data()?.messages)) {
+              const docMsgs = threadDocSnap.data().messages.map((m: any) => {
+                if (shouldMarkMessage(m) && !m.read) {
+                  return { ...m, read: true, readAt: nowIso };
+                }
+                return m;
+              });
+              updateData.messages = docMsgs;
+            }
+          } catch {}
+
           await adminDb.collection('developer_chats').doc(threadId).set(updateData, { merge: true });
 
           // تحديث حالة read: true للرسائل في المجموعة الفرعية Firestore
           const msgsSnap = await adminDb.collection('developer_chats').doc(threadId)
             .collection('messages')
             .where('read', '==', false)
-            .limit(40)
+            .limit(50)
             .get()
             .catch(() => null);
 
@@ -329,7 +352,7 @@ export async function POST(req: NextRequest) {
             const batch = adminDb.batch();
             msgsSnap.docs.forEach((docSnap: any) => {
               const data = docSnap.data();
-              if (data.senderRole === targetSenderRole || !data.senderRole) {
+              if (shouldMarkMessage(data)) {
                 batch.update(docSnap.ref, { 
                   read: true, 
                   readAt: FieldValue.serverTimestamp() 
