@@ -5,6 +5,7 @@ import { db } from '@/lib/firebase';
 import { collection, query, where, orderBy, onSnapshot, addDoc, doc, deleteDoc, updateDoc } from 'firebase/firestore';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { getStaffForDepartment, DIVISION_HEADS, isSupervisoryRole, normalizeDepartmentName, getEntityNoun, isSameDepartment, isProgrammerRole } from '@/lib/departments';
+import { EVALUATEES_LIST } from '@/components/DivisionHeadsEvaluationTab';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { soundEffects } from '@/lib/soundEffects';
 import { 
@@ -51,25 +52,60 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
         return h || { 
             id: 'dept_head',
             department: departmentName,
-            head: profile?.name || 'مسؤول الشعبة', 
+            head: 'مسؤول الشعبة', 
             deputy: 'وكيل مسؤول الشعبة', 
             headTitle: `مسؤول ${entityNoun.the}` 
         };
-    }, [departmentName, entityNoun, profile]);
+    }, [departmentName, entityNoun]);
 
-    // Staff list for this division (حصراً موظفي الشعبة مع استبعاد مسؤول الشعبة نفسه من قائمة التقييم)
+    // فحص قطعي: هل هذا الاسم يمثل مسؤول شعبة أو وكيل مدير قسم؟
+    const isAnyDivisionHead = (st: any) => {
+        const normName = (st?.name || '').trim();
+        if (st?.role === 'branch_manager' || st?.role === 'deputy_manager_1' || st?.role === 'deputy_manager_2') return true;
+        if (st?.position && (
+            st.position.includes('مسؤول شعبة') || 
+            st.position.includes('مسؤول الشعبة') || 
+            st.position.includes('وكيل مدير قسم') || 
+            st.position.includes('مدير قسم') ||
+            st.position.includes('مدير القسم')
+        )) return true;
+        if (DIVISION_HEADS.some(dh => dh.head && (normName.includes(dh.head) || dh.head.includes(normName)))) return true;
+        if (EVALUATEES_LIST.some(ev => ev.name && (normName.includes(ev.name) || ev.name.includes(normName)))) return true;
+        return false;
+    };
+
+    // Staff list for this division (حصراً موظفي الشعبة مع استبعاد مسؤول الشعبة نفسه نهائياً من قائمة التقييم)
+    // القاعدة: مسؤول الشعبة لا يقيم نفسه، ومدير القسم هو الوحيد الذي يقيم مسؤول الشعبة
     const staffList = useMemo(() => {
         const raw = getStaffForDepartment(departmentName);
+        const myName = (profile?.name || user?.displayName || '').trim();
+        const myUid = String(user?.uid || profile?.id || '');
+
         return raw.filter(st => {
-            if (currentHeadInfo?.head && (st.name.includes(currentHeadInfo.head) || currentHeadInfo.head.includes(st.name))) {
+            const stName = (st.name || '').trim();
+            const stId = String(st.id || '');
+
+            // 1. مسؤول الشعبة لا يقيم نفسه: استبعاد حساب المستخدم الحالي من قائمة التقييم
+            if (myName && (stName.includes(myName) || myName.includes(stName))) {
                 return false;
             }
-            if (st.role === 'branch_manager' && st.position && st.position.includes('مسؤول شعبة')) {
+            if (myUid && stId && myUid === stId) {
                 return false;
             }
+
+            // 2. استبعاد مسؤول هذه الشعبة الرسمي (مسؤول الشعبة يُقيّم حصراً من قِبل مدير القسم)
+            if (currentHeadInfo?.head && (stName.includes(currentHeadInfo.head) || currentHeadInfo.head.includes(stName))) {
+                return false;
+            }
+
+            // 3. استبعاد أي مسؤول شعبة آخر أو وكيل مدير قسم معتمد في النظام
+            if (isAnyDivisionHead(st)) {
+                return false;
+            }
+
             return true;
         });
-    }, [departmentName, currentHeadInfo]);
+    }, [departmentName, currentHeadInfo, profile, user]);
 
     // الصلاحيات الإشرافية المباشرة وحصرية التقييم لمسؤول الشعبة الخاص بموظفيه فقط
     const currentRole = (profile?.role || user?.role || '').toLowerCase().trim();
@@ -96,14 +132,17 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
         const userWp = profile?.workplace || profile?.department || user?.workplace || user?.department || '';
         const userWpStr = Array.isArray(userWp) ? userWp.join(' ') : String(userWp);
         const isDeptMatch = isSameDepartment(userWpStr, departmentName);
-        const isHeadRole = ['branch_manager', 'مسؤول شعبة', 'مسؤول الشعبة'].includes(currentRole);
+        const isHeadRole = ['branch_manager', 'مسؤول شعبة', 'مسؤول الشعبة', 'deputy_branch_manager', 'وكيل مسؤول شعبة'].includes(currentRole);
 
         return isOfficialHeadByName || isOfficialDeputyByName || (isHeadRole && isDeptMatch);
     }, [currentRole, profile, user, departmentName, currentHeadInfo]);
 
-    // حصراً: تقييم الموظفين يتقيم من قبل مسؤول الشعبة الخاص بموظفينه فقط
-    // وفي وضع وحدة تقييم الأداء (performanceHubMode) يُمنع إنشاء تقييم جديد (عرض وأرشفة نسخ التقييمات فقط)
-    const canEvaluateStaff = !performanceHubMode && (isProgrammer || isSupervisorOfThisDivision);
+    // حصراً: كل مسؤول شعبة يقيم الموظفين مالته فقط، ومدير القسم يقيم كوادر مكتبه أو بصفته القيادية
+    const canEvaluateStaff = !performanceHubMode && (
+        isProgrammer || 
+        isSupervisorOfThisDivision || 
+        (isDeptManager && isSameDepartment(departmentName, 'مكتب مدير القسم'))
+    );
 
     // فحص ما إذا كان الموظف ينتمي لنفس الشعبة (للسماح له برؤية تقييمه الشخصي فقط)
     const isEmployeeOfThisDept = useMemo(() => {
@@ -239,6 +278,27 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
             return;
         }
 
+        // فحص صارم: منع مسؤول الشعبة من تقييم نفسه ومنع تقييم أي مسؤول شعبة في استمارات الموظفين
+        const currentUserName = (profile?.name || user?.displayName || '').trim();
+        const currentUid = String(user?.uid || profile?.id || '');
+        const targetName = (incentiveForm.staffName || '').trim();
+        const targetId = String(incentiveForm.staffId || '');
+
+        const isSelf = Boolean(
+            (currentUserName && (targetName.includes(currentUserName) || currentUserName.includes(targetName))) ||
+            (currentUid && targetId && currentUid === targetId)
+        );
+
+        if (isSelf) {
+            globalShowAlert('عذراً، لا يمكن لمسؤول الشعبة تقييم نفسه إطلاقاً؛ استمارة التقييم مخصصة لموظفي الشعبة فقط.', 'error');
+            return;
+        }
+
+        if (isAnyDivisionHead({ name: targetName, id: targetId })) {
+            globalShowAlert('عذراً، تقييم مسؤولي الشعب محصور بالسيد مدير قسم التنسيق والمتابعة المركزي حصراً.', 'error');
+            return;
+        }
+
         const newEval = {
             type: 'incentive',
             departmentName,
@@ -290,6 +350,27 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
         }
         if (!workForm.staffName) {
             globalShowAlert('يرجى اختيار الموظف المراد تقييمه أولاً.');
+            return;
+        }
+
+        // فحص صارم: منع مسؤول الشعبة من تقييم نفسه ومنع تقييم أي مسؤول شعبة في استمارات الموظفين
+        const currentUserName = (profile?.name || user?.displayName || '').trim();
+        const currentUid = String(user?.uid || profile?.id || '');
+        const targetName = (workForm.staffName || '').trim();
+        const targetId = String(workForm.staffId || '');
+
+        const isSelf = Boolean(
+            (currentUserName && (targetName.includes(currentUserName) || currentUserName.includes(targetName))) ||
+            (currentUid && targetId && currentUid === targetId)
+        );
+
+        if (isSelf) {
+            globalShowAlert('عذراً، لا يمكن لمسؤول الشعبة تقييم نفسه إطلاقاً؛ استمارة التقييم مخصصة لموظفي الشعبة فقط.', 'error');
+            return;
+        }
+
+        if (isAnyDivisionHead({ name: targetName, id: targetId })) {
+            globalShowAlert('عذراً، تقييم مسؤولي الشعب محصور بالسيد مدير قسم التنسيق والمتابعة المركزي حصراً.', 'error');
             return;
         }
 
@@ -515,6 +596,14 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
                         </button>
                     </div>
 
+                    {/* Administrative Policy Banner */}
+                    <div className="flex items-center gap-3 p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold mb-6">
+                        <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0" />
+                        <span>
+                            ضوابط إدارية ملزمة: كل مسؤول شعبة يقيّم موظفي شعبته حصراً ولا يمكنه تقييم نفسه؛ استمارة تقييم السادة مسؤولي الشعب والوكلاء محصورة بالسيد مدير القسم حصراً.
+                        </span>
+                    </div>
+
                     <form onSubmit={handleSaveIncentive} className="space-y-6">
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                             {/* Select staff member */}
@@ -540,6 +629,16 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
                                         </option>
                                     ))}
                                 </select>
+                                {staffList.length === 0 ? (
+                                    <p className="text-xs text-amber-400 mt-2 font-bold flex items-center gap-1.5">
+                                        <AlertTriangle className="w-4 h-4 shrink-0" />
+                                        لا يوجد موظفون إضافيون، أو أن الحساب هو مسؤول الشعبة (مسؤول الشعبة يُقيّم من قبل مدير القسم حصراً ولا يقيّم نفسه).
+                                    </p>
+                                ) : (
+                                    <p className="text-xs text-slate-400 mt-1 font-semibold">
+                                        موظفو الشعبة المتاحون للتقييم ({staffList.length}) باستثناء مسؤول الشعبة.
+                                    </p>
+                                )}
                             </div>
 
                             {/* Evaluation Period */}
@@ -706,6 +805,14 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
                         </button>
                     </div>
 
+                    {/* Administrative Policy Banner */}
+                    <div className="flex items-center gap-3 p-4 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 text-xs font-bold mb-6">
+                        <ShieldCheck className="w-5 h-5 text-cyan-400 shrink-0" />
+                        <span>
+                            ضوابط إدارية ملزمة: كل مسؤول شعبة يقيّم موظفي شعبته حصراً ولا يمكنه تقييم نفسه؛ استمارة تقييم السادة مسؤولي الشعب والوكلاء محصورة بالسيد مدير القسم حصراً.
+                        </span>
+                    </div>
+
                     <form onSubmit={handleSaveWork} className="space-y-6">
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                             {/* Select staff member */}
@@ -731,6 +838,16 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
                                         </option>
                                     ))}
                                 </select>
+                                {staffList.length === 0 ? (
+                                    <p className="text-xs text-amber-400 mt-2 font-bold flex items-center gap-1.5">
+                                        <AlertTriangle className="w-4 h-4 shrink-0" />
+                                        لا يوجد موظفون إضافيون، أو أن الحساب هو مسؤول الشعبة (مسؤول الشعبة يُقيّم من قبل مدير القسم حصراً ولا يقيّم نفسه).
+                                    </p>
+                                ) : (
+                                    <p className="text-xs text-slate-400 mt-1 font-semibold">
+                                        موظفو الشعبة المتاحون للتقييم ({staffList.length}) باستثناء مسؤول الشعبة.
+                                    </p>
+                                )}
                             </div>
 
                             {/* Evaluation Period */}

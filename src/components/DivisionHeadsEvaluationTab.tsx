@@ -91,8 +91,33 @@ export default function DivisionHeadsEvaluationTab() {
     const [evaluations, setEvaluations] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
 
+    const currentUserName = useMemo(() => {
+        return (profile?.name || user?.displayName || '').trim();
+    }, [profile, user]);
+
+    // مسؤولو الشعب والوكلاء المؤهلون للتقييم: استبعاد المستخدم الحالي قطعياً حتى لا يقيم نفسه أبداً
+    // القاعدة: مسؤول الشعبة لا يقيم نفسه، ومدير القسم هو الوحيد الذي يقيم مسؤول الشعبة
+    const availableEvaluatees = useMemo(() => {
+        return EVALUATEES_LIST.filter(e => {
+            const eName = (e.name || '').trim();
+            if (currentUserName && (eName.includes(currentUserName) || currentUserName.includes(eName))) {
+                return false;
+            }
+            return true;
+        });
+    }, [currentUserName]);
+
     // Selected evaluatee for new evaluation
-    const [selectedEvaluateeId, setSelectedEvaluateeId] = useState<string>(EVALUATEES_LIST[0].id);
+    const [selectedEvaluateeId, setSelectedEvaluateeId] = useState<string>('');
+
+    useEffect(() => {
+        if (availableEvaluatees.length > 0) {
+            if (!selectedEvaluateeId || !availableEvaluatees.some(e => e.id === selectedEvaluateeId)) {
+                setSelectedEvaluateeId(availableEvaluatees[0].id);
+            }
+        }
+    }, [availableEvaluatees, selectedEvaluateeId]);
+
     const [evalPeriod, setEvalPeriod] = useState<string>('تقييم دوري 2026');
 
     // 4 Criteria Scores (0 to 25 each, totaling 100)
@@ -107,10 +132,18 @@ export default function DivisionHeadsEvaluationTab() {
     const [filterEvaluatee, setFilterEvaluatee] = useState<string>('all');
     const [printingDoc, setPrintingDoc] = useState<any | null>(null);
 
-    // تقييم مسؤولي الشعب والوكلاء محصور بالسيد مدير القسم حصراً (أو مبرمج/مسؤول النظام)
+    // تقييم مسؤولي الشعب والوكلاء محصور بالسيد مدير القسم حصراً (علي صباح حسن)
     const isDepartmentManagerStrict = useMemo(() => {
         const role = (profile?.role || user?.role || '').toLowerCase().trim();
-        return ['admin', 'programmer', 'developer', 'department_manager', 'director', 'مدير قسم', 'مدير القسم'].includes(role);
+        const name = (profile?.name || user?.displayName || '').trim();
+
+        // إذا كان المستخدم مسؤول شعبة أو وكيل شعبة، فلا يحق له تقييم مسؤولي الشعب نهائياً
+        if (role === 'branch_manager' || role.includes('deputy') || (profile?.position && profile.position.includes('مسؤول شعبة'))) {
+            return false;
+        }
+
+        return ['admin', 'programmer', 'developer', 'department_manager', 'director', 'مدير قسم', 'مدير القسم'].includes(role) ||
+               name.includes('علي صباح');
     }, [profile, user]);
 
     useEffect(() => {
@@ -145,6 +178,12 @@ export default function DivisionHeadsEvaluationTab() {
 
         const target = EVALUATEES_LIST.find(e => e.id === selectedEvaluateeId);
         if (!target) return;
+
+        // فحص قطعي: لا يمكن لأي مسؤول شعبة أو وكيل تقييم نفسه نهائياً
+        if (currentUserName && (target.name.includes(currentUserName) || currentUserName.includes(target.name))) {
+            globalShowAlert('عذراً، لا يمكن لمسؤول الشعبة أو الوكيل تقييم نفسه إطلاقاً؛ تقييم مسؤولي الشعب محصور بالسيد مدير القسم حصراً.', 'error');
+            return;
+        }
 
         setSaving(true);
         try {
@@ -269,6 +308,14 @@ export default function DivisionHeadsEvaluationTab() {
                         </h3>
                     </div>
 
+                    {/* Policy Banner */}
+                    <div className="flex items-center gap-3 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs font-bold mb-6">
+                        <ShieldCheck className="w-5 h-5 text-amber-400 shrink-0" />
+                        <span>
+                            الضوابط الإدارية المركزية: السيد مدير القسم هو المخوّل الوحيد حصراً بتقييم السادة مسؤولي الشعب والوكلاء؛ ولا يحق لأي مسؤول شعبة تقييم نفسه نهائياً.
+                        </span>
+                    </div>
+
                     <form onSubmit={handleSaveEvaluation} className="space-y-6">
                         {/* Target Selection & Period */}
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -283,14 +330,14 @@ export default function DivisionHeadsEvaluationTab() {
                                         className="w-full h-12 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-4 text-sm font-black text-slate-800 dark:text-white focus:outline-none focus:border-amber-500 appearance-none cursor-pointer"
                                     >
                                         <optgroup label="الوكلاء (مستوى الإدارة العليا)">
-                                            {EVALUATEES_LIST.filter(e => e.type === 'deputy').map(e => (
+                                            {availableEvaluatees.filter(e => e.type === 'deputy').map(e => (
                                                 <option key={e.id} value={e.id}>
                                                     ⭐ {e.name} - {e.position}
                                                 </option>
                                             ))}
                                         </optgroup>
                                         <optgroup label="مسؤولو الشعب والوحدات">
-                                            {EVALUATEES_LIST.filter(e => e.type !== 'deputy').map(e => (
+                                            {availableEvaluatees.filter(e => e.type !== 'deputy').map(e => (
                                                 <option key={e.id} value={e.id}>
                                                     🏢 {e.name} - {e.position}
                                                 </option>
