@@ -10,7 +10,7 @@ import {
   Briefcase, Layers, Users, Zap, FileText, Archive, Home, Send, 
   Mail, PenTool, ClipboardList, BookOpen, UserCog, Calculator, 
   ShieldCheck, Cpu, MessageSquare, GraduationCap, TrendingUp, 
-  CheckCircle, Plane, Calendar, Clock, X, Plus, Lightbulb, Award, Activity 
+  CheckCircle, Plane, Calendar, Clock, X, Plus, Lightbulb, Award, Activity, Radio 
 } from 'lucide-react';
 import Link from 'next/link';
 import BranchMailSystem from '@/components/BranchMailSystem';
@@ -26,6 +26,7 @@ import CommitteesTab from './components/CommitteesTab';
 import GeneratorsTab from './components/GeneratorsTab';
 import ReportsTab from './components/ReportsTab';
 import ArchivesTab from './components/ArchivesTab';
+import ElectronicSystemsTab from './components/ElectronicSystemsTab';
 
 const DEPARTMENTS = ['مقر الشركة', 'بغداد', 'البصرة', 'ميسان', 'ذي قار', 'واسط', 'النجف', 'كربلاء', 'بابل', 'الديوانية', 'نينوى', 'كركوك', 'صلاح الدين', 'الأنبار', 'ديالى'];
 
@@ -204,7 +205,7 @@ function LogisticsContent() {
                       <h3 className={`text-xl font-black mb-4 border-b pb-2 ${theme === 'dark' ? 'text-white border-slate-700' : 'text-slate-800'}`}>وحدة المتابعة التقنية للأنظمة والبرامج الخاصة بالحوضيات</h3>
                       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-2 gap-3 sm:gap-6 justify-center max-w-4xl mx-auto">
                           {canView('generators') && <HomeCard id="generators" theme={theme} title="المولدات السكنية" icon={<Zap className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} desc="مواقف وتجهيز المولدات الأهلية" bg={theme === 'dark' ? 'bg-amber-500/20' : 'bg-amber-50'} borderC={theme === 'dark' ? 'border-amber-500/50' : 'border-amber-200'} />}
-                          {canView('electronic_systems') && <HomeCard id="electronic_systems" theme={theme} title="متابعة الأنظمة الإلكترونية" icon={<Cpu className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="الأنظمة والبرامج الخاصة بالحوضيات" bg={theme === 'dark' ? 'bg-slate-900/30' : 'bg-slate-50/50'} borderC={theme === 'dark' ? 'border-slate-700' : 'border-slate-200'} />}
+                          {canView('electronic_systems') && <HomeCard id="electronic_systems" theme={theme} title="متابعة الأنظمة الإلكترونية" icon={<Radio className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400 animate-pulse"/>} desc="نظام متابعة الحوضيات ونظام تعقب المركبات (GPRS / GPS)" bg={theme === 'dark' ? 'bg-gradient-to-br from-cyan-950/40 via-slate-900/60 to-blue-950/40 shadow-lg shadow-cyan-500/10' : 'bg-gradient-to-br from-cyan-50 to-blue-50'} borderC={theme === 'dark' ? 'border-cyan-500/50 hover:border-cyan-400' : 'border-cyan-300 hover:border-cyan-500'} />}
                       </div>
                   </div>
               </div>
@@ -213,7 +214,7 @@ function LogisticsContent() {
 
         {!unauthorizedTab && activeTab === 'committees' && <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50"><CommitteesTab dbUser={dbUser} user={user} DEPARTMENTS={DEPARTMENTS} /></div>}
         {!unauthorizedTab && activeTab === 'generators' && <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50"><GeneratorsTab dbUser={dbUser} user={user} /></div>}
-        {!unauthorizedTab && activeTab === 'electronic_systems' && <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50"><div className="text-center p-10 font-black text-slate-500">هذه الواجهة قيد التطوير</div></div>}
+        {!unauthorizedTab && activeTab === 'electronic_systems' && <div className="rounded-3xl p-3 sm:p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50"><ElectronicSystemsTab dbUser={dbUser} user={user} theme={theme} /></div>}
         {!unauthorizedTab && activeTab === 'minister' && <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50"><ReportsTab dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} type="minister" /></div>}
         {!unauthorizedTab && activeTab === 'deputy' && <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50"><ReportsTab dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} type="deputy" /></div>}
         {!unauthorizedTab && activeTab === 'archive' && <div className="rounded-3xl p-4 sm:p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50"><ArchivesTab dbUser={dbUser} theme={theme} /></div>}

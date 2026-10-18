@@ -988,7 +988,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                           {['technical', 'generators', 'electronic_systems'].includes(currentTab) && (
                               <div className="mr-6 pr-2 border-r-2 border-slate-200 dark:border-slate-700 space-y-1 mt-1 mb-2">
                                   {canView('generators') && <NavItem theme={theme} href="/departments/logistics?tab=generators" icon={<Zap className="w-4 h-4 text-amber-400"/>} label="المولدات السكنية" active={currentTab === 'generators'} />}
-                                  {canView('electronic_systems') && <NavItem theme={theme} href="/departments/logistics?tab=electronic_systems" icon={<Cpu className="w-4 h-4 text-slate-400"/>} label="الأنظمة الإلكترونية" active={currentTab === 'electronic_systems'} />}
+                                  {canView('electronic_systems') && <NavItem theme={theme} href="/departments/logistics?tab=electronic_systems" icon={<Radio className="w-4 h-4 text-cyan-400"/>} label="الأنظمة الإلكترونية (الحوضيات و GPRS)" active={currentTab === 'electronic_systems'} />}
                               </div>
                           )}
                        </>
