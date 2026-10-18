@@ -9,7 +9,7 @@ import {
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot } from 'firebase/firestore';
 import SharedReportViewer from './SharedReportViewer';
-import { getReportsByCategory, isUserAllowedReport, type BranchReportConfig } from '@/lib/branchReports';
+import { getReportsByCategory, isUserAllowedReport, getBimonthlyPeriod, type BranchReportConfig } from '@/lib/branchReports';
 import { isExternalInquiryUser } from '@/lib/departments';
 
 // دالة مساعدة لحساب الشهر الافتراضي (إذا كنا قبل اليوم 7، يعود للشهر السابق)
@@ -193,6 +193,12 @@ export default function BranchCategoryReportsDirectory({
             if (isDailyCategory || report.period === 'daily') {
               const matchesDate = row.date === selectedDate || row.periodDate === selectedDate || row.dayDate === selectedDate || row.periodKey === selectedDate;
               if (!matchesDate) return false;
+            } else if (report.period === 'bimonthly' || report.key === 'stopped_quantities_monthly') {
+              const curBimonthly = getBimonthlyPeriod(selectedMonth).periodMonth;
+              const matchesBimonthly = row.periodMonth === curBimonthly || 
+                row.month === curBimonthly || 
+                getBimonthlyPeriod(row.month || row.periodMonth || '').periodMonth === curBimonthly;
+              if (!matchesBimonthly) return false;
             } else {
               const matchesMonth = row.month === selectedMonth || row.periodMonth === selectedMonth;
               if (!matchesMonth) return false;
@@ -598,9 +604,17 @@ export default function BranchCategoryReportsDirectory({
                       ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
                       : report.period === 'weekly' 
                         ? 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20' 
-                        : 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20'
+                        : (report.period === 'bimonthly' || report.key === 'stopped_quantities_monthly')
+                          ? 'bg-teal-500/15 text-teal-700 dark:text-teal-300 border-teal-500/30'
+                          : 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20'
                   }`}>
-                    {report.period === 'daily' ? 'يومي' : report.period === 'weekly' ? 'أسبوعي' : 'شهري'}
+                    {report.period === 'daily' 
+                      ? 'يومي' 
+                      : report.period === 'weekly' 
+                        ? 'أسبوعي' 
+                        : (report.period === 'bimonthly' || report.key === 'stopped_quantities_monthly')
+                          ? 'كل شهرين'
+                          : 'شهري'}
                   </span>
 
                   {/* شارة حالة الموقف الصغيرة */}

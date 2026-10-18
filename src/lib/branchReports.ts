@@ -13,7 +13,7 @@ export type BranchReportConfig = {
   title: string;
   subtitle?: string;
   category: 'admin' | 'products' | 'factories' | 'stations' | 'depots' | 'electricity';
-  period: 'monthly' | 'weekly' | 'quarterly' | 'daily';
+  period: 'monthly' | 'weekly' | 'quarterly' | 'daily' | 'bimonthly';
   dbCollection: string;
   fields: ReportField[];
   totalFields?: string[];
@@ -274,8 +274,9 @@ export const BRANCH_REPORTS: BranchReportConfig[] = [
   {
     key: 'stopped_quantities_monthly',
     category: 'products',
-    period: 'monthly',
-    title: 'الموقف الشهري بالكميات الموقوفة',
+    period: 'bimonthly',
+    title: 'موقف الكميات الموقوفة (كل شهرين)',
+    subtitle: 'موقف ثنائي الأشهر يُسحب كل شهرين (شهر 11، 1، 3، 5، 7، 9)',
     dbCollection: 'rep_stopped_quantities_monthly',
     fields: [
       branchField,
@@ -494,4 +495,109 @@ export const isUserAllowedReport = (user: any, reportKey: string, category?: str
   // إذا لم يكن مقيداً، فالكادر يرى المواقف المتاحة
   return true;
 };
+
+/**
+ * الدورة ثنائية الأشهر المعتمدة لموقف الكميات الموقوفة:
+ * شهر 11: يغطي شهري (10 - 11) تشرين الأول وتشرين الثاني
+ * شهر 1: يغطي شهري (12 - 1) كانون الأول وكانون الثاني
+ * شهر 3: يغطي شهري (2 - 3) شباط وآذار
+ * شهر 5: يغطي شهري (4 - 5) نيسان وأيار
+ * شهر 7: يغطي شهري (6 - 7) حزيران وتموز
+ * شهر 9: يغطي شهري (8 - 9) آب وأيلول
+ */
+export function getBimonthlyPeriod(monthStr: string) {
+  if (!monthStr || !monthStr.includes('-')) {
+    return {
+      periodMonth: monthStr || '2026-11',
+      label: 'موقف كل شهرين',
+      shortLabel: 'كل شهرين',
+      monthsCovered: [10, 11] as [number, number],
+      cycleName: 'كل شهرين',
+      cycleMonth: 11,
+      year: new Date().getFullYear()
+    };
+  }
+
+  const [y, m] = monthStr.split('-').map(Number);
+  let targetYear = y;
+  let targetMonth = 11;
+  let monthsCovered: [number, number] = [10, 11];
+  let label = '';
+  let shortLabel = '';
+  let cycleName = '';
+
+  if (m === 12 || m === 1) {
+    targetYear = m === 12 ? y + 1 : y;
+    targetMonth = 1;
+    monthsCovered = [12, 1];
+    label = `موقف شهرين (كانون الأول ${targetYear - 1} وكانون الثاني ${targetYear}) [12 - 1]`;
+    shortLabel = `شهرين (12 - 1) / ${targetYear}`;
+    cycleName = `كانون الثاني (12 - 1)`;
+  } else if (m === 2 || m === 3) {
+    targetMonth = 3;
+    monthsCovered = [2, 3];
+    label = `موقف شهرين (شباط وآذار 2 - 3) لسنة ${targetYear}`;
+    shortLabel = `شهرين (2 - 3) / ${targetYear}`;
+    cycleName = `آذار (2 - 3)`;
+  } else if (m === 4 || m === 5) {
+    targetMonth = 5;
+    monthsCovered = [4, 5];
+    label = `موقف شهرين (نيسان وأيار 4 - 5) لسنة ${targetYear}`;
+    shortLabel = `شهرين (4 - 5) / ${targetYear}`;
+    cycleName = `أيار (4 - 5)`;
+  } else if (m === 6 || m === 7) {
+    targetMonth = 7;
+    monthsCovered = [6, 7];
+    label = `موقف شهرين (حزيران وتموز 6 - 7) لسنة ${targetYear}`;
+    shortLabel = `شهرين (6 - 7) / ${targetYear}`;
+    cycleName = `تموز (6 - 7)`;
+  } else if (m === 8 || m === 9) {
+    targetMonth = 9;
+    monthsCovered = [8, 9];
+    label = `موقف شهرين (آب وأيلول 8 - 9) لسنة ${targetYear}`;
+    shortLabel = `شهرين (8 - 9) / ${targetYear}`;
+    cycleName = `أيلول (8 - 9)`;
+  } else {
+    // 10 or 11
+    targetMonth = 11;
+    monthsCovered = [10, 11];
+    label = `موقف شهرين (تشرين الأول وتشرين الثاني 10 - 11) لسنة ${targetYear}`;
+    shortLabel = `شهرين (10 - 11) / ${targetYear}`;
+    cycleName = `تشرين الثاني (10 - 11)`;
+  }
+
+  const periodMonth = `${targetYear}-${String(targetMonth).padStart(2, '0')}`;
+  return { 
+    periodMonth, 
+    label, 
+    shortLabel, 
+    monthsCovered, 
+    cycleName,
+    cycleMonth: targetMonth,
+    year: targetYear 
+  };
+}
+
+export function getPrevBimonthly(currentBimonthly: string): string {
+  const [y, m] = currentBimonthly.split('-').map(Number);
+  if (m === 1) return `${y - 1}-11`;
+  return `${y}-${String(m - 2).padStart(2, '0')}`;
+}
+
+export function getNextBimonthly(currentBimonthly: string): string {
+  const [y, m] = currentBimonthly.split('-').map(Number);
+  if (m === 11) return `${y + 1}-01`;
+  return `${y}-${String(m + 2).padStart(2, '0')}`;
+}
+
+export function getBimonthlyOptionsForYear(year: number) {
+  return [
+    { value: `${year}-11`, periodMonth: `${year}-11`, label: `دورة تشرين الثاني (10 - 11) / ${year} — تشرين الأول وتشرين الثاني` },
+    { value: `${year}-09`, periodMonth: `${year}-09`, label: `دورة أيلول (8 - 9) / ${year} — آب وأيلول` },
+    { value: `${year}-07`, periodMonth: `${year}-07`, label: `دورة تموز (6 - 7) / ${year} — حزيران وتموز` },
+    { value: `${year}-05`, periodMonth: `${year}-05`, label: `دورة أيار (4 - 5) / ${year} — نيسان وأيار` },
+    { value: `${year}-03`, periodMonth: `${year}-03`, label: `دورة آذار (2 - 3) / ${year} — شباط وآذار` },
+    { value: `${year}-01`, periodMonth: `${year}-01`, label: `دورة كانون الثاني (12 - 1) / ${year} — كانون الأول وكانون الثاني` },
+  ];
+}
 

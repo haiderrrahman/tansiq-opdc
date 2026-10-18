@@ -4,8 +4,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { db, storage } from '@/lib/firebase';
 import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc, writeBatch, getDocs, where, setDoc } from 'firebase/firestore';
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { AlertCircle, ArrowRight, CheckCircle2, Download, FileDown, FileText, Plus, Printer, Save, Trash2, Upload, X, Paperclip, Eye, FileSpreadsheet, Loader2, Sparkles, Building, BarChart3, Clock, TrendingUp, TrendingDown, ChevronDown, ChevronUp, PieChart, Activity, Fuel, Droplets, Gauge, MessageSquareCode } from 'lucide-react';
-import { DIVISION_LABELS, type BranchReportConfig, type ReportField } from '@/lib/branchReports';
+import { AlertCircle, ArrowRight, CheckCircle2, Download, FileDown, FileText, Plus, Printer, Save, Trash2, Upload, X, Paperclip, Eye, FileSpreadsheet, Loader2, Sparkles, Building, BarChart3, Clock, TrendingUp, TrendingDown, ChevronDown, ChevronUp, PieChart, Activity, Fuel, Droplets, Gauge, MessageSquareCode, ChevronRight, ChevronLeft } from 'lucide-react';
+import { DIVISION_LABELS, type BranchReportConfig, type ReportField, getBimonthlyPeriod, getPrevBimonthly, getNextBimonthly, getBimonthlyOptionsForYear } from '@/lib/branchReports';
 import { cellToFieldValue, exportReportXlsx, readReportWorkbook, sanitizeXlsxFileName, parseExcelFileForFields, cleanArabicHeader } from '@/lib/xlsxReports';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { logActivity } from '@/lib/activityLog';
@@ -155,20 +155,27 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   const report = config as BranchReportConfig;
   const isWeekly = report.period === 'weekly';
   const isDaily = report.period === 'daily';
+  const isBimonthly = report.period === 'bimonthly' || report.key === 'stopped_quantities_monthly';
   const normalizedPrefix = collectionPrefix === 'southern' ? 'south' : collectionPrefix === 'middle_euphrates' ? 'middle' : collectionPrefix;
   const collectionName = `${normalizedPrefix}_${report.dbCollection}`;
   const storageMonthKey = `shared_report_month_${collectionName}`;
 
   const [rows, setRows] = useState<any[]>([]);
   const [selectedMonth, setSelectedMonth] = useState<string>(() => {
-    if (initialMonth && /^\d{4}-\d{2}$/.test(initialMonth)) return initialMonth;
-    if (typeof window !== 'undefined') {
+    let initial = '';
+    if (initialMonth && /^\d{4}-\d{2}$/.test(initialMonth)) {
+      initial = initialMonth;
+    } else if (typeof window !== 'undefined') {
       try {
         const saved = localStorage.getItem(storageMonthKey);
-        if (saved && /^\d{4}-\d{2}$/.test(saved)) return saved;
+        if (saved && /^\d{4}-\d{2}$/.test(saved)) initial = saved;
       } catch {}
     }
-    return todayMonth();
+    if (!initial) initial = todayMonth();
+    if (isBimonthly) {
+      return getBimonthlyPeriod(initial).periodMonth;
+    }
+    return initial;
   });
   const [selectedWeek, setSelectedWeek] = useState(getCurrentWeek());
   const [selectedDate, setSelectedDate] = useState<string>(() => {
@@ -194,10 +201,11 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
 
   const handleMonthChange = (newMonth: string) => {
     if (!newMonth || !/^\d{4}-\d{2}$/.test(newMonth)) return;
-    setSelectedMonth(newMonth);
+    const finalMonth = isBimonthly ? getBimonthlyPeriod(newMonth).periodMonth : newMonth;
+    setSelectedMonth(finalMonth);
     if (typeof window !== 'undefined') {
       try {
-        localStorage.setItem(storageMonthKey, newMonth);
+        localStorage.setItem(storageMonthKey, finalMonth);
       } catch {}
     }
   };
@@ -219,10 +227,11 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     }
   };
 
+  const bimonthlyInfo = useMemo(() => isBimonthly ? getBimonthlyPeriod(selectedMonth) : null, [isBimonthly, selectedMonth]);
   const weekRange = useMemo(() => getWeekRange(selectedMonth, selectedWeek), [selectedMonth, selectedWeek]);
   const periodLabel = isDaily 
     ? `يوم ${selectedDate}` 
-    : (isWeekly ? `${weekRange.label} / ${selectedMonth}` : `شهر ${selectedMonth}`);
+    : (isWeekly ? `${weekRange.label} / ${selectedMonth}` : (isBimonthly ? (bimonthlyInfo?.label || `دورة ${selectedMonth}`) : `شهر ${selectedMonth}`));
   const divisionLabel = DIVISION_LABELS[normalizedPrefix] || DIVISION_LABELS[collectionPrefix] || `شعبة ${collectionPrefix}`;
   const officialReportTitle = `شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي / ${divisionLabel} / ${report.title} / ${periodLabel}`;
   const userAssignedBranch = dbUser?.assignedBranch || (
@@ -281,7 +290,9 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           ? (row.date === selectedDate || row.periodDate === selectedDate || row.periodKey === selectedDate)
           : (isWeekly
             ? (row.weekId === makeWeekId(selectedMonth, selectedWeek) || (row.periodMonth === selectedMonth && Number(row.weekNumber) === Number(selectedWeek)))
-            : (row.month === selectedMonth || row.periodMonth === selectedMonth));
+            : (isBimonthly
+              ? (row.periodMonth === selectedMonth || row.month === selectedMonth || getBimonthlyPeriod(row.month || row.periodMonth || '').periodMonth === selectedMonth)
+              : (row.month === selectedMonth || row.periodMonth === selectedMonth)));
 
         if (!matchesPeriod) return false;
 
@@ -303,7 +314,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       setRows([]);
     });
     return () => unsub();
-  }, [collectionName, isWeekly, selectedMonth, selectedWeek, report.key, isRestrictedBranch, cleanUserBranch]);
+  }, [collectionName, isWeekly, isBimonthly, isDaily, selectedMonth, selectedWeek, selectedDate, report.key, isRestrictedBranch, cleanUserBranch]);
 
   // دالة إرفاق مستند أو ورقة الموقف الرسمي يدوياً
   const handleUploadOfficialAttachment = async (file: File) => {
@@ -351,6 +362,9 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         month: selectedMonth,
         weekNumber: isWeekly ? Number(selectedWeek) : null,
         weekId: isWeekly ? makeWeekId(selectedMonth, selectedWeek) : null,
+        isBimonthly: isBimonthly ? true : null,
+        bimonthlyPeriod: isBimonthly ? selectedMonth : null,
+        bimonthlyLabel: isBimonthly ? bimonthlyInfo?.label : null,
         fileName: file.name,
         fileType: file.type || (isPdf ? 'application/pdf' : isExcel ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/octet-stream'),
         fileSize: file.size,
@@ -415,8 +429,20 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       }
       return payload;
     }
-    const m = customMonth || selectedMonth;
-    const payload: any = { timestamp: serverTimestamp(), updatedAt: serverTimestamp(), periodMonth: m, month: m, periodKey: isWeekly ? makeWeekId(m, selectedWeek) : m };
+    const rawM = customMonth || selectedMonth;
+    const m = isBimonthly ? getBimonthlyPeriod(rawM).periodMonth : rawM;
+    const payload: any = { 
+      timestamp: serverTimestamp(), 
+      updatedAt: serverTimestamp(), 
+      periodMonth: m, 
+      month: m, 
+      periodKey: isWeekly ? makeWeekId(m, selectedWeek) : m 
+    };
+    if (isBimonthly) {
+      payload.isBimonthly = true;
+      payload.bimonthlyPeriod = m;
+      payload.bimonthlyLabel = bimonthlyInfo?.label;
+    }
     if (isRestrictedBranch && cleanUserBranch) {
       payload.branch = cleanUserBranch;
     }
@@ -778,12 +804,16 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       const header: string[] = Array.isArray(parsed.header) ? parsed.header.map(cleanArabicHeader) : [];
 
       // 1. تحديد الشهر المستهدف تلقائياً من الملف إن وجد أو من الواجهة
-      const targetMonth = parsed.detectedMonth || selectedMonth;
+      const rawTargetMonth = parsed.detectedMonth || selectedMonth;
+      const targetMonth = isBimonthly ? getBimonthlyPeriod(rawTargetMonth).periodMonth : rawTargetMonth;
       const targetWeek = selectedWeek;
 
       // مزامنة الشهر في الواجهة مع شهر الملف المرفوع إذا اختلفا
-      if (parsed.detectedMonth && parsed.detectedMonth !== selectedMonth) {
-        handleMonthChange(parsed.detectedMonth);
+      if (parsed.detectedMonth) {
+        const detectedFinal = isBimonthly ? getBimonthlyPeriod(parsed.detectedMonth).periodMonth : parsed.detectedMonth;
+        if (detectedFinal !== selectedMonth) {
+          handleMonthChange(detectedFinal);
+        }
       }
 
       const allPayloads: any[] = [];
@@ -905,6 +935,11 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
             periodMonth: targetMonth,
             month: targetMonth
           };
+          if (isBimonthly) {
+            payload.isBimonthly = true;
+            payload.bimonthlyPeriod = targetMonth;
+            payload.bimonthlyLabel = bimonthlyInfo?.label;
+          }
           if (isWeekly) {
             payload.weekNumber = Number(targetWeek);
             payload.weekId = makeWeekId(targetMonth, targetWeek);
@@ -1135,6 +1170,47 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
               onChange={(e) => setSelectedDate(e.target.value)} 
               className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-800 dark:text-white shadow-sm" 
             />
+          ) : isBimonthly ? (
+            <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800 border border-emerald-500/40 rounded-xl p-1 shadow-sm">
+              <button
+                type="button"
+                onClick={() => handleMonthChange(getPrevBimonthly(selectedMonth))}
+                className="p-2 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors"
+                title="الدورة السابقة (قبل شهرين)"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+              <select
+                value={selectedMonth}
+                onChange={(e) => handleMonthChange(e.target.value)}
+                className="bg-transparent text-sm font-black text-emerald-700 dark:text-emerald-300 px-2 py-1.5 focus:outline-none cursor-pointer"
+              >
+                {(() => {
+                  const currentYear = parseInt(selectedMonth.split('-')[0], 10) || new Date().getFullYear();
+                  const years = [currentYear - 1, currentYear, currentYear + 1];
+                  return years.map(yr => (
+                    <optgroup key={yr} label={`سنة ${yr}`}>
+                      {getBimonthlyOptionsForYear(yr).map(opt => (
+                        <option key={opt.value} value={opt.value} className="text-slate-800 dark:text-slate-900 font-bold">
+                          {opt.label} ({opt.value})
+                        </option>
+                      ))}
+                    </optgroup>
+                  ));
+                })()}
+              </select>
+              <button
+                type="button"
+                onClick={() => handleMonthChange(getNextBimonthly(selectedMonth))}
+                className="p-2 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors"
+                title="الدورة اللاحقة (بعد شهرين)"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <span className="hidden sm:inline-block px-2.5 py-1 text-[11px] font-black rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                كل شهرين
+              </span>
+            </div>
           ) : (
             <>
               <input type="month" value={selectedMonth} onChange={(e) => handleMonthChange(e.target.value)} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-800 dark:text-white" />
@@ -1883,7 +1959,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                 {editingItem ? 'تعديل الإدخال' : 'إدخال يدوي جديد'}
               </h3>
               <span className="px-3 py-1 rounded-full text-xs font-black bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30">
-                {isWeekly ? `${weekRange.label} — شهر ${selectedMonth}` : `موقف شهر ${selectedMonth}`}
+                {isWeekly ? `${weekRange.label} — شهر ${selectedMonth}` : isBimonthly ? (bimonthlyInfo?.label || `دورة ${selectedMonth}`) : `موقف شهر ${selectedMonth}`}
               </span>
             </div>
             <div className="flex items-center gap-2">

@@ -415,9 +415,9 @@ const DETAILED_REPORTS_LIST = [
   },
   { 
     key: 'stopped_quantities_monthly', 
-    title: 'الموقف الشهري بالكميات الموقوفة', 
+    title: 'موقف الكميات الموقوفة (كل شهرين)', 
     category: 'حركة المنتجات',
-    desc: 'متابعة الكميات الموقوفة وحساباتها التفصيلية.',
+    desc: 'موقف ثنائي الأشهر لمتابعة الكميات الموقوفة وحساباتها التفصيلية (يُسحب كل شهرين).',
     icon: <AlertTriangle className="w-5 h-5 text-rose-500" /> 
   },
   { 
