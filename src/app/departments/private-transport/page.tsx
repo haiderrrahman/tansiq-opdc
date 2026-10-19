@@ -21,6 +21,7 @@ import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordMana
 import EmployeeProfileTabs from '@/components/EmployeeProfileTabs';
 import { exportReportXlsx, exportBlankExcelTemplate, parseExcelFileForFields, type XlsxField } from '@/lib/xlsxReports';
 import { isSupervisoryRole } from '@/lib/departments';
+import { logActivity } from '@/lib/activityLog';
 
 const fmt = (d: any) => { if (!d) return '-'; const x = d.toDate ? d.toDate() : new Date(d); return isNaN(x.getTime()) ? '-' : x.toLocaleDateString('ar-IQ'); };
 const num = (v: any) => { const n = Number(String(v || '').replace(/,/g, '')); return Number.isFinite(n) ? n : 0; };
@@ -351,55 +352,65 @@ function PrivateTransportContent() {
   const addDriver = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = e.currentTarget;
+    const driverName = (f.elements.namedItem('driverName') as any).value;
+    const vehiclePlate = (f.elements.namedItem('vehiclePlate') as any).value;
     await addDoc(collection(db, 'private_transport_drivers'), {
-      driverName: (f.elements.namedItem('driverName') as any).value,
+      driverName,
       nationalId: (f.elements.namedItem('nationalId') as any).value,
       phone: (f.elements.namedItem('phone') as any).value,
       licenseNo: (f.elements.namedItem('licenseNo') as any).value,
-      vehiclePlate: (f.elements.namedItem('vehiclePlate') as any).value,
+      vehiclePlate,
       companyName: (f.elements.namedItem('companyName') as any).value,
       governorate: (f.elements.namedItem('governorate') as any).value,
       notes: (f.elements.namedItem('driverNotes') as any).value,
       createdBy: user?.uid, timestamp: serverTimestamp()
     });
+    await logActivity(profile || user, 'إضافة موقف نقل أهلي', `تمت إضافة سائق جديد: ${driverName} - مركبة: ${vehiclePlate}`, { department: 'شعبة متابعة النقل بالقطاع الأهلي' });
     f.reset();
   };
 
   const addTankerSummary = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = e.currentTarget;
+    const companyName = (f.elements.namedItem('companyName') as any).value;
+    const date = (f.elements.namedItem('date') as any).value;
     await addDoc(collection(db, 'private_transport_tankers_daily'), {
-      date: (f.elements.namedItem('date') as any).value,
-      companyName: (f.elements.namedItem('companyName') as any).value,
+      date,
+      companyName,
       approvedCount: num((f.elements.namedItem('approvedCount') as any).value),
       cancelledCount: num((f.elements.namedItem('cancelledCount') as any).value),
       createdBy: user?.uid, timestamp: serverTimestamp()
     });
+    await logActivity(profile || user, 'إضافة موقف نقل أهلي', `تمت إضافة موقف حوضيات يومي لشركة: ${companyName} (${date})`, { department: 'شعبة متابعة النقل بالقطاع الأهلي' });
     f.reset();
   };
 
   const addBanLift = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = e.currentTarget;
+    const date = (f.elements.namedItem('date') as any).value;
     await addDoc(collection(db, 'private_transport_ban_lifts'), {
-      date: (f.elements.namedItem('date') as any).value,
+      date,
       banCount: num((f.elements.namedItem('banCount') as any).value),
       liftCount: num((f.elements.namedItem('liftCount') as any).value),
       createdBy: user?.uid, timestamp: serverTimestamp()
     });
+    await logActivity(profile || user, 'إضافة موقف نقل أهلي', `تمت إضافة موقف حظر ورفع حظر بتاريخ: ${date}`, { department: 'شعبة متابعة النقل بالقطاع الأهلي' });
     f.reset();
   };
 
   const addTankerReport = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = e.currentTarget;
+    const date = (f.elements.namedItem('date') as any).value;
     await addDoc(collection(db, 'private_transport_tanker_reports'), {
-      date: (f.elements.namedItem('date') as any).value,
+      date,
       accidentCount: num((f.elements.namedItem('accidentCount') as any).value),
       obstacleCount: num((f.elements.namedItem('obstacleCount') as any).value),
       notes: (f.elements.namedItem('notes') as any).value,
       createdBy: user?.uid, timestamp: serverTimestamp()
     });
+    await logActivity(profile || user, 'إضافة موقف نقل أهلي', `تمت إضافة تقرير حوادث ومعوقات حوضيات بتاريخ: ${date}`, { department: 'شعبة متابعة النقل بالقطاع الأهلي' });
     f.reset();
   };
 
@@ -903,7 +914,10 @@ function PrivateTransportContent() {
                         <td className="p-3 text-slate-400 text-xs">{fmt(d.timestamp)}</td>
                         {canEdit && (
                           <td className="p-3 text-center">
-                            <button onClick={() => { globalShowConfirm('تأكيد الحذف؟', async () => { deleteDoc(doc(db, 'private_transport_drivers', d.id)); }) }} className="p-2 rounded-lg bg-rose-500/20 text-rose-400 hover:bg-rose-600 hover:text-white"><Trash2 className="w-4 h-4" /></button>
+                            <button onClick={() => { globalShowConfirm('تأكيد الحذف؟', async () => { 
+                              await deleteDoc(doc(db, 'private_transport_drivers', d.id)); 
+                              await logActivity(profile || user, 'حذف موقف نقل أهلي', `تم حذف سائق: ${d.driverName || '-'} (مركبة: ${d.vehiclePlate || '-'})`, { department: 'شعبة متابعة النقل بالقطاع الأهلي' });
+                            }); }} className="p-2 rounded-lg bg-rose-500/20 text-rose-400 hover:bg-rose-600 hover:text-white"><Trash2 className="w-4 h-4" /></button>
                           </td>
                         )}
                       </tr>
@@ -1018,7 +1032,10 @@ function PrivateTransportContent() {
                         <td className="p-3 text-rose-400">{t.cancelledCount || 0}</td>
                         {canEdit && (
                           <td className="p-3 text-center">
-                            <button onClick={() => { globalShowConfirm('تأكيد الحذف؟', async () => { deleteDoc(doc(db, 'private_transport_tankers_daily', t.id)); }) }} className="p-2 rounded-lg bg-rose-500/20 text-rose-400 hover:bg-rose-600 hover:text-white"><Trash2 className="w-4 h-4" /></button>
+                            <button onClick={() => { globalShowConfirm('تأكيد الحذف؟', async () => { 
+                              await deleteDoc(doc(db, 'private_transport_tankers_daily', t.id)); 
+                              await logActivity(profile || user, 'حذف موقف نقل أهلي', `تم حذف موقف حوضيات يومي لشركة: ${t.companyName || '-'} بتاريخ ${t.date || '-'}`, { department: 'شعبة متابعة النقل بالقطاع الأهلي' });
+                            }); }} className="p-2 rounded-lg bg-rose-500/20 text-rose-400 hover:bg-rose-600 hover:text-white"><Trash2 className="w-4 h-4" /></button>
                           </td>
                         )}
                       </tr>
@@ -1159,7 +1176,10 @@ function PrivateTransportContent() {
                         <td className="p-3 text-emerald-400">{b.liftCount || 0}</td>
                         {canEdit && (
                           <td className="p-3 text-center">
-                            <button onClick={() => { globalShowConfirm('تأكيد الحذف؟', async () => { deleteDoc(doc(db, 'private_transport_ban_lifts', b.id)); }) }} className="p-2 rounded-lg bg-rose-500/20 text-rose-400 hover:bg-rose-600 hover:text-white"><Trash2 className="w-4 h-4" /></button>
+                            <button onClick={() => { globalShowConfirm('تأكيد الحذف؟', async () => { 
+                              await deleteDoc(doc(db, 'private_transport_ban_lifts', b.id)); 
+                              await logActivity(profile || user, 'حذف موقف نقل أهلي', `تم حذف موقف حظر ورفع حظر بتاريخ ${b.date || '-'}`, { department: 'شعبة متابعة النقل بالقطاع الأهلي' });
+                            }); }} className="p-2 rounded-lg bg-rose-500/20 text-rose-400 hover:bg-rose-600 hover:text-white"><Trash2 className="w-4 h-4" /></button>
                           </td>
                         )}
                       </tr>
@@ -1271,7 +1291,10 @@ function PrivateTransportContent() {
                         <td className="p-3 text-slate-400 truncate max-w-xs">{r.notes || '-'}</td>
                         {canEdit && (
                           <td className="p-3 text-center">
-                            <button onClick={() => { globalShowConfirm('تأكيد الحذف؟', async () => { deleteDoc(doc(db, 'private_transport_tanker_reports', r.id)); }) }} className="p-2 rounded-lg bg-rose-500/20 text-rose-400 hover:bg-rose-600 hover:text-white"><Trash2 className="w-4 h-4" /></button>
+                            <button onClick={() => { globalShowConfirm('تأكيد الحذف؟', async () => { 
+                              await deleteDoc(doc(db, 'private_transport_tanker_reports', r.id)); 
+                              await logActivity(profile || user, 'حذف موقف نقل أهلي', `تم حذف تقرير حوادث ومعوقات حوضيات بتاريخ ${r.date || '-'}`, { department: 'شعبة متابعة النقل بالقطاع الأهلي' });
+                            }); }} className="p-2 rounded-lg bg-rose-500/20 text-rose-400 hover:bg-rose-600 hover:text-white"><Trash2 className="w-4 h-4" /></button>
                           </td>
                         )}
                       </tr>

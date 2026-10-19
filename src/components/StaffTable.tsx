@@ -25,6 +25,7 @@ import {
   isCoordinationStaff, 
   isExternalEntityUser 
 } from '@/lib/departments';
+import { logActivity } from '@/lib/activityLog';
 
 const normalizeText = (n: string) => (n || '').replace(/[\u064B-\u065F\u0640]/g, '').trim();
 const getFirstTwo = (n: string) => normalizeText(n).split(/\s+/).slice(0, 2).join(' ');
@@ -401,15 +402,27 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
     try {
       if (editingStaff && editingStaff.firestoreDocId) {
         await updateDoc(doc(db, 'users_login', editingStaff.firestoreDocId), formData);
+        await logActivity(
+          profile || user,
+          'تعديل بيانات منتسب',
+          `تم تعديل بيانات المنتسب (${formData.name}) - ${formData.jobTitle || ''} في ${formData.department || ''}`,
+          { employeeId: editingStaff.firestoreDocId, employeeName: formData.name, department: formData.department }
+        );
       } else {
         const defaultPerms = DEPT_DEFAULT_PERMISSIONS[formData.department] || [];
-        await addDoc(collection(db, 'users_login'), {
+        const docRef = await addDoc(collection(db, 'users_login'), {
           ...formData,
           accountType: 'internal',
           role: 'employee',
           permissions: defaultPerms,
           createdAt: serverTimestamp()
         });
+        await logActivity(
+          profile || user,
+          'إضافة منتسب للملاك',
+          `تمت إضافة منتسب جديد للملاك (${formData.name}) - ${formData.jobTitle || ''} في ${formData.department || ''}`,
+          { employeeId: docRef.id, employeeName: formData.name, department: formData.department }
+        );
       }
       globalShowAlert('تم حفظ بيانات المنتسب بنجاح', 'success');
       setShowModal(false);
@@ -429,6 +442,12 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
     }
     globalShowConfirm(`هل أنت متأكد من حذف سجل "${member.name}" نهائياً من النظام؟\n(هذه الصلاحية خاصة بالمبرمج فقط)`, async () => {
       await deleteDoc(doc(db, 'users_login', member.firestoreDocId));
+      await logActivity(
+        profile || user,
+        'حذف منتسب من الملاك',
+        `قام المبرمج بحذف سجل المنتسب (${member.name}) نهائياً من سجل الملاك والنظام`,
+        { employeeId: member.firestoreDocId, employeeName: member.name }
+      );
       globalShowAlert('تم الحذف بنجاح', 'success');
     });
   };
@@ -478,6 +497,12 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
           attachmentType: dispatchAttachmentType,
           createdAt: serverTimestamp()
         });
+        await logActivity(
+          profile || user,
+          'تكليف بلجنة بالملف الشخصي',
+          `تم تكليف المنتسب (${dispatchStaff.name}) باللجنة (${dispatchTitle.trim()}) برقم أمر ${dispatchOrderNumber.trim() || '-'} وإرسالها لملفه الشخصي`,
+          { employeeName: dispatchStaff.name, committeeName: dispatchTitle.trim() }
+        );
         globalShowAlert(`تم تكليف المنتسب "${dispatchStaff.name}" باللجنة وإرسالها لملفه الشخصي بنجاح!`, 'success');
       } else {
         // Add to central_employee_records (courses or bonuses_title)
@@ -502,6 +527,12 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
           timestamp: serverTimestamp()
         });
         const typeLabel = dispatchType === 'courses' ? 'الدورة التدريبية' : 'العلاوة وتغيير العنوان';
+        await logActivity(
+          profile || user,
+          dispatchType === 'courses' ? 'إرسال دورة للملف الشخصي' : 'إرسال علاوة وترقية للملف الشخصي',
+          `تم إرسال ${typeLabel} (${dispatchTitle.trim()}) للمنتسب (${dispatchStaff.name}) لملفه الشخصي`,
+          { employeeName: dispatchStaff.name, title: dispatchTitle.trim(), type: dispatchType }
+        );
         globalShowAlert(`تم إرسال ${typeLabel} للمنتسب "${dispatchStaff.name}" وإيداعها في ملفه الشخصي بنجاح!`, 'success');
       }
 

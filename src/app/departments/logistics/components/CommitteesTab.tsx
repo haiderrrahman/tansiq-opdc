@@ -80,6 +80,7 @@ import {
   type CommitteeSubCase,
 } from '@/lib/committeesReports';
 import { isProgrammerRole, isExternalEntityUser, getUserExternalEntity, getUserExternalEntities, getMatchedExternalEntity, normalizeEntityString } from '@/lib/departments';
+import { logActivity } from '@/lib/activityLog';
 import { OPDC_LOGO_DATA_URL } from '@/lib/opdcLogoBase64';
 import seedCommitteesRaw from '@/data/committees_2026_seed.json';
 
@@ -305,6 +306,8 @@ export default function CommitteesTab({
     ['admin', 'branch_manager', 'department_manager', 'director', 'مدير قسم', 'مدير القسم', 'مسؤول شعبة'].includes((dbUser?.role || '').toLowerCase().trim()) ||
     (dbUser?.position && (dbUser.position.includes('مسؤول شعبة') || dbUser.position.includes('مسؤول الشعبة'))) ||
     (dbUser?.name && (dbUser.name.includes('حيدر رحمن') || dbUser.name.includes('حيدر')));
+
+  const isProgrammer = isProgrammerRole(dbUser) || isProgrammerRole(user);
 
   // كشف صلاحيات وبيانات الهيأة أو الفرع الخارجي
   const isExternalEntity = isExternalEntityUser(dbUser || user);
@@ -774,6 +777,13 @@ export default function CommitteesTab({
         });
       }
 
+      await logActivity(
+        dbUser || user,
+        editingSubCase ? 'تعديل قضية بلجنة' : 'إضافة قضية بلجنة',
+        `${editingSubCase ? 'تم تعديل' : 'تمت إضافة'} قضية مشتقة (${newSub.subject || newSub.caseNumber || '-'}) في ملف اللجنة: ${subCaseModalCommittee.name}`,
+        { committeeId: subCaseModalCommittee.id, subCaseId: newSub.id, workplace: subCaseModalCommittee.workplace }
+      );
+
       // تحديث الحالة محلياً إذا لزم
       setSubCaseModalCommittee(null);
       setEditingSubCase(null);
@@ -801,6 +811,12 @@ export default function CommitteesTab({
             createdAt: serverTimestamp(),
           });
         }
+        await logActivity(
+          dbUser || user,
+          'حذف قضية من لجنة',
+          `تم حذف قضية مشتقة من ملف اللجنة: ${committee.name}`,
+          { committeeId: committee.id, subCaseId, workplace: committee.workplace }
+        );
         showToast('تم حذف القضية المشتقة بنجاح', 'success');
       } catch (err) {
         console.error(err);
@@ -2505,6 +2521,29 @@ export default function CommitteesTab({
                                   <Edit className="w-4 h-4" />
                                 </button>
                               )}
+
+                              {/* حذف اللجنة (صلاحية المبرمج فقط) */}
+                              {isProgrammer && c.id && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    globalShowConfirm(`هل أنت متأكد من حذف اللجنة "${c.name || c.subject}" نهائياً من النظام؟\n(هذه الصلاحية خاصة بالمبرمج فقط)`, async () => {
+                                      await deleteDoc(doc(db, 'committees', c.id!));
+                                      await logActivity(
+                                        dbUser || user,
+                                        'حذف لجنة',
+                                        `قام المبرمج بحذف اللجنة (${c.name || c.subject}) برقم أمر ${c.orderNumber || '-'} لجهة ${c.workplace || '-'}`,
+                                        { committeeId: c.id, workplace: c.workplace }
+                                      );
+                                      showToast('تم حذف اللجنة بنجاح', 'success');
+                                    });
+                                  }}
+                                  className="p-1.5 bg-rose-500/10 hover:bg-rose-500 text-rose-600 hover:text-white rounded-xl border border-rose-500/20 transition-all"
+                                  title="حذف اللجنة (صلاحية المبرمج فقط)"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -3202,12 +3241,24 @@ export default function CommitteesTab({
                   try {
                     if (editingItem && editingItem.id) {
                       await updateDoc(doc(db, 'committees', editingItem.id), payload);
+                      await logActivity(
+                        dbUser || user,
+                        'تعديل لجنة',
+                        `تم تعديل بيانات اللجنة: ${payload.name || payload.subject} (رقم الأمر: ${payload.orderNumber || '-'})`,
+                        { committeeId: editingItem.id, workplace: formWorkplace }
+                      );
                       showToast('تم تحديث بيانات اللجنة بنجاح', 'success');
                     } else {
-                      await addDoc(collection(db, 'committees'), {
+                      const docRef = await addDoc(collection(db, 'committees'), {
                         ...payload,
                         createdAt: serverTimestamp(),
                       });
+                      await logActivity(
+                        dbUser || user,
+                        'إضافة لجنة',
+                        `تمت إضافة لجنة جديدة: ${payload.name || payload.subject} (رقم الأمر: ${payload.orderNumber || '-'}) لصالح ${formWorkplace || 'عام'}`,
+                        { committeeId: docRef.id, workplace: formWorkplace }
+                      );
                       showToast('تمت إضافة اللجنة بنجاح', 'success');
                     }
                     setShowCommitteeForm(false);

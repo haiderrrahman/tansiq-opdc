@@ -33,6 +33,8 @@ export async function logActivity(user: ActivityUser | null | undefined, action:
       }
     }
 
+    const accountType = extra.accountType || (user as any)?.accountType || (extra.isExternalEntity ? 'external' : 'internal');
+
     await addDoc(collection(db, 'activity_logs'), {
       uid: user.uid || '',
       userId: user.uid || '',
@@ -40,9 +42,10 @@ export async function logActivity(user: ActivityUser | null | undefined, action:
       name: userName,
       username: user.username || (user.email ? String(user.email).split('@')[0] : ''),
       email: user.email || '',
-      role: role || 'موظف',
-      department: dept || 'عام',
+      role: role || (user as any)?.role || 'موظف',
+      department: dept || 'قسم التنسيق والمتابعة المركزي',
       jobTitle: jobTitle || '',
+      accountType,
       action,
       activity: action,
       details: details || '',

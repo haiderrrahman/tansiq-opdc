@@ -637,23 +637,25 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 'success'
             );
             try {
+                const tabTitle = tabs.find(t => t.id === activeTab)?.title || activeTab;
                 const actionLabel = 
-                    isSug ? 'تقديم مقترح' : 
-                    isLeave ? 'طلب إجازة' : 
-                    isDuty ? 'تسجيل واجب عمل' : 
-                    isSick ? 'تسجيل إجازة مرضية' : 
-                    `إضافة سجل (${tabs.find(t => t.id === activeTab)?.title || activeTab})`;
+                    isSug ? 'تقديم مقترح (الملف الشخصي)' : 
+                    isLeave ? 'طلب إجازة (الملف الشخصي)' : 
+                    isDuty ? 'تسجيل واجب عمل (الملف الشخصي)' : 
+                    isSick ? 'تسجيل إجازة مرضية (الملف الشخصي)' : 
+                    `إضافة حقل/سجل بالملف الشخصي (${tabTitle})`;
 
                 await logActivity(
                     profile || user,
                     actionLabel,
-                    `${actionLabel}: ${title}${details ? ` - ${details.slice(0, 80)}` : ''}`,
+                    `إضافة بالملف الشخصي: ${title}${details ? ` - ${details.slice(0, 80)}` : ''} في تبويب (${tabTitle})`,
                     {
                         uid: employeeId,
                         userId: employeeId,
                         employeeId,
                         type: activeTab,
                         title,
+                        category: 'الملف الشخصي'
                     }
                 );
             } catch (logErr) {

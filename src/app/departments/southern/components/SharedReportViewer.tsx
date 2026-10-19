@@ -472,10 +472,10 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     try {
       if (editingItem?.id) {
         await updateDoc(doc(db, collectionName, editingItem.id), payload);
-        await logActivity(dbUser, 'تعديل بيانات', `تم تعديل إدخال في تقرير: ${report.title}`);
+        await logActivity(dbUser, 'تعديل موقف', `تم تعديل بيانات موقف في تقرير: ${report.title}${branchSuffix}`);
       } else {
         await addDoc(collection(db, collectionName), payload);
-        await logActivity(dbUser, 'إضافة بيانات', `تمت إضافة إدخال في تقرير: ${report.title}`);
+        await logActivity(dbUser, 'إضافة موقف', `تمت إضافة موقف جديد في تقرير: ${report.title}${branchSuffix}`);
       }
       setShowForm(false);
       setEditingItem(null);
@@ -491,7 +491,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     globalShowConfirm('تأكيد حذف الإدخال؟', async () => {
       try {
         await deleteDoc(doc(db, collectionName, id));
-        await logActivity(dbUser, 'حذف بيانات', `تم حذف إدخال من تقرير: ${report.title}`);
+        await logActivity(dbUser, 'حذف موقف', `تم حذف موقف من تقرير: ${report.title}${branchSuffix}`);
         globalShowAlert('تم الحذف', 'success');
       } catch (err) {
         console.error(err);

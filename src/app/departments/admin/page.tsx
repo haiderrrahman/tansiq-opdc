@@ -275,7 +275,9 @@ function AdminContent() {
       e.preventDefault(); 
       try {
          const form = e.currentTarget;
-         await addDoc(collection(db, 'admin_instructions'), { title: form.elements.namedItem('title').value, details: form.elements.namedItem('details').value, timestamp: serverTimestamp() });
+         const title = form.elements.namedItem('title').value;
+         await addDoc(collection(db, 'admin_instructions'), { title, details: form.elements.namedItem('details').value, timestamp: serverTimestamp() });
+         await logActivity(profile || user, 'إضافة تعليمات إدارية', `تمت إضافة تعليمات جديدة: ${title}`, { department: 'شعبة الادارة والحاسبة' });
          setShowInstForm(false);
       } catch(err) { globalShowAlert("حدث خطأ، تأكد من صلاحيات الفايربيس", "error"); }
   };
@@ -284,7 +286,9 @@ function AdminContent() {
       e.preventDefault(); 
       try {
          const form = e.currentTarget;
-         await addDoc(collection(db, 'admin_circulars'), { title: form.elements.namedItem('title').value, source: form.elements.namedItem('source').value, date: form.elements.namedItem('date').value, timestamp: serverTimestamp() });
+         const title = form.elements.namedItem('title').value;
+         await addDoc(collection(db, 'admin_circulars'), { title, source: form.elements.namedItem('source').value, date: form.elements.namedItem('date').value, timestamp: serverTimestamp() });
+         await logActivity(profile || user, 'إضافة تعميم إداري', `تمت إضافة تعميم جديد: ${title}`, { department: 'شعبة الادارة والحاسبة' });
          setShowCircForm(false);
       } catch(err) { globalShowAlert("حدث خطأ، تأكد من صلاحيات الفايربيس", "error"); }
   };
@@ -293,7 +297,10 @@ function AdminContent() {
       e.preventDefault(); 
       try {
          const form = e.currentTarget;
-         await addDoc(collection(db, 'admin_stationery'), { item: form.elements.namedItem('item').value, quantity: form.elements.namedItem('qty').value, requester: user?.displayName || 'موظف', userId: user?.uid, status: 'قيد التجهيز', timestamp: serverTimestamp() });
+         const item = form.elements.namedItem('item').value;
+         const qty = form.elements.namedItem('qty').value;
+         await addDoc(collection(db, 'admin_stationery'), { item, quantity: qty, requester: user?.displayName || 'موظف', userId: user?.uid, status: 'قيد التجهيز', timestamp: serverTimestamp() });
+         await logActivity(profile || user, 'طلب قرطاسية', `تم تقديم طلب تجهيز قرطاسية: ${item} (الكمية: ${qty})`, { department: 'شعبة الادارة والحاسبة' });
          setShowStatForm(false);
       } catch(err) { globalShowAlert("حدث خطأ، تأكد من صلاحيات الفايربيس", "error"); }
   };
@@ -302,7 +309,9 @@ function AdminContent() {
       e.preventDefault(); 
       try {
          const form = e.currentTarget;
-         await addDoc(collection(db, 'admin_forms'), { title: form.elements.namedItem('title').value, details: form.elements.namedItem('details').value, requester: user?.displayName || 'موظف', userId: user?.uid, timestamp: serverTimestamp() });
+         const title = form.elements.namedItem('title').value;
+         await addDoc(collection(db, 'admin_forms'), { title, details: form.elements.namedItem('details').value, requester: user?.displayName || 'موظف', userId: user?.uid, timestamp: serverTimestamp() });
+         await logActivity(profile || user, 'إضافة استمارة إدارية', `تمت إضافة استمارة: ${title}`, { department: 'شعبة الادارة والحاسبة' });
          setShowFormModal(false);
       } catch(err) { globalShowAlert("حدث خطأ، تأكد من صلاحيات الفايربيس", "error"); }
   };
@@ -317,10 +326,13 @@ function AdminContent() {
          const rawParty = mailPartyInput.trim() || ((form.elements.namedItem('party') as HTMLInputElement)?.value || '').trim();
          if (rawParty) registerKnownParty(rawParty);
 
+         const mailSubject = form.elements.namedItem('subject').value;
+         const mailNumber = form.elements.namedItem('number').value;
+
          await addDoc(collection(db, 'admin_mail'), { 
              type: showMailForm.type, 
-             subject: form.elements.namedItem('subject').value, 
-             number: form.elements.namedItem('number').value, 
+             subject: mailSubject, 
+             number: mailNumber, 
              date: form.elements.namedItem('date').value, 
              party: rawParty,
              inboundRegistryNumber: (form.elements.namedItem('inboundRegistryNumber') as HTMLInputElement)?.value || '',
@@ -337,6 +349,7 @@ function AdminContent() {
              timestamp: serverTimestamp(), 
              forwardedTo: [] 
          });
+         await logActivity(profile || user, `إضافة بريد ${showMailForm.type}`, `تم تسجيل كتاب ${showMailForm.type} برقم ${mailNumber}: ${mailSubject} من/إلى ${rawParty}`, { department: 'شعبة الادارة والحاسبة' });
          setShowMailForm({show: false, type: 'وارد'});
          setMailAttachment(null);
          setMailPartyInput('');

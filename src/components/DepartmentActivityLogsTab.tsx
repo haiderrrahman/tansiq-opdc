@@ -58,7 +58,7 @@ export default function DepartmentActivityLogsTab({
   const [selectedDept, setSelectedDept] = useState<string>('all');
   const [selectedRole, setSelectedRole] = useState<string>('all');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
-  const [dateFilter, setDateFilter] = useState<'all' | 'today' | '3days' | '7days' | 'month' | 'custom'>('today');
+  const [dateFilter, setDateFilter] = useState<'all' | 'today' | '3days' | '7days' | 'month' | 'custom'>('all');
   const [customStartDate, setCustomStartDate] = useState<string>('');
   const [customEndDate, setCustomEndDate] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -304,12 +304,16 @@ export default function DepartmentActivityLogsTab({
           if (!act.includes('مقترح') && !act.includes('اقتراح')) return false;
         } else if (selectedCategory === 'profile') {
           if ((!act.includes('شخصي') && !act.includes('صورة') && !act.includes('ملف')) || act.includes('دخول') || act.includes('خروج')) return false;
+        } else if (selectedCategory === 'committees') {
+          if (!act.includes('لجنة') && !act.includes('لجان') && !act.includes('قضية')) return false;
+        } else if (selectedCategory === 'positions') {
+          if (!act.includes('موقف') && !act.includes('حوضيات') && !act.includes('سائق') && !act.includes('حوادث') && !act.includes('حظر') && !act.includes('مواقع')) return false;
         } else if (selectedCategory === 'signatures') {
           if (!act.includes('توقيع') && !act.includes('مصادقة') && !act.includes('هامش') && !act.includes('تهميش')) return false;
         } else if (selectedCategory === 'issuance') {
           if (!act.includes('صادر') && !act.includes('تصدير') && !act.includes('رقم الصادر')) return false;
         } else if (selectedCategory === 'data_add') {
-          if (!act.includes('إضافة') && !act.includes('اضافة') && !act.includes('معاملة جديدة') && !act.includes('إدخال')) return false;
+          if (!act.includes('إضافة') && !act.includes('اضافة') && !act.includes('معاملة جديدة') && !act.includes('إدخال') && !act.includes('طلب إجازة') && !act.includes('تسجيل واجب')) return false;
         } else if (selectedCategory === 'data_edit') {
           if (!act.includes('تعديل') && !act.includes('تحديث')) return false;
         } else if (selectedCategory === 'data_delete') {
@@ -755,7 +759,9 @@ export default function DepartmentActivityLogsTab({
                 <option value="issuance">⚡ إصدار وتصدير الكتب (رقم الصادر)</option>
               </optgroup>
               <optgroup label="─── التقارير والمقترحات والبيانات ───">
-                <option value="excel">📊 تنزيل وتصدير ملفات الإكسل</option>
+                <option value="committees">⚖️ اللجان والقضايا المشتقة</option>
+                <option value="positions">🚚 المواقف اليومية وتقارير الشعب</option>
+                <option value="excel">📊 تنزيل وتصدير واستيراد الإكسل</option>
                 <option value="suggestions">💡 تقديم المقترحات والأفكار</option>
                 <option value="data_add">➕ إضافة بيانات وسجلات ومعاملات</option>
                 <option value="data_edit">✏️ تعديل وتحديث البيانات</option>
