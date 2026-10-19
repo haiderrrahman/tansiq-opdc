@@ -1408,27 +1408,14 @@ export default function CommitteesTab({
 
           {/* استيراد إكسل ومزامنة السجلات (خاص بالكادر المركزي والإدارة) */}
           {!isUserRestrictedToEntity && canEditComms && (
-            <>
-              <button
-                onClick={() => committeesFileRef.current?.click()}
-                className="px-3 py-2.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30 rounded-2xl font-bold text-xs flex items-center gap-1.5 transition-all"
-                title="استيراد وتحديث جدول اللجان من ملف إكسل 2026"
-              >
-                <Upload className="w-4 h-4" />
-                استيراد إكسل
-              </button>
-              {canEditComms && (
-                <button
-                  disabled={isSyncingSeed}
-                  onClick={handleSyncSeedToFirestore}
-                  className="px-3.5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-2xl font-black text-xs flex items-center gap-1.5 shadow-md shadow-emerald-600/20 transition-all disabled:opacity-50"
-                  title="مزامنة وتثبيت سجلات 2026 المعتمدة (198 لجنة كاملة الحقول) في قاعدة البيانات السحابية"
-                >
-                  <RefreshCw className={`w-4 h-4 ${isSyncingSeed ? 'animate-spin' : ''}`} />
-                  تثبيت ({seedCommittees.length}) لجنة معتمدة
-                </button>
-              )}
-            </>
+            <button
+              onClick={() => committeesFileRef.current?.click()}
+              className="px-3 py-2.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30 rounded-2xl font-bold text-xs flex items-center gap-1.5 transition-all"
+              title="استيراد وتحديث جدول اللجان من ملف إكسل 2026"
+            >
+              <Upload className="w-4 h-4" />
+              استيراد إكسل
+            </button>
           )}
 
           {/* زر إضافة لجنة جديدة (متاح للكادر المركزي وللهيآت والأفرع الخارجية المصرح لها) */}
