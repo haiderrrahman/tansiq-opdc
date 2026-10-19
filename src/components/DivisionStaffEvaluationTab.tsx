@@ -5,6 +5,7 @@ import { db } from '@/lib/firebase';
 import { collection, query, where, orderBy, onSnapshot, addDoc, doc, deleteDoc, updateDoc } from 'firebase/firestore';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { getStaffForDepartment, DIVISION_HEADS, isSupervisoryRole, normalizeDepartmentName, getEntityNoun, isSameDepartment, isProgrammerRole } from '@/lib/departments';
+import { STAFF_DATA } from '@/lib/staffData';
 import { EVALUATEES_LIST } from '@/components/DivisionHeadsEvaluationTab';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { soundEffects } from '@/lib/soundEffects';
@@ -58,30 +59,57 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
         };
     }, [departmentName, entityNoun]);
 
-    // فحص قطعي: هل هذا الاسم يمثل مسؤول شعبة أو وكيل مدير قسم؟
+    // فحص قطعي: هل هذا الاسم يمثل مسؤول شعبة أو وكيل مدير قسم؟ (مع استثناء وكيل مسؤول الشعبة لكي يشمله تقييم مسؤول الشعبة)
     const isAnyDivisionHead = (st: any) => {
         const normName = (st?.name || '').trim();
-        if (st?.role === 'branch_manager' || st?.role === 'deputy_manager_1' || st?.role === 'deputy_manager_2') return true;
-        if (st?.position && (
-            st.position.includes('مسؤول شعبة') || 
-            st.position.includes('مسؤول الشعبة') || 
-            st.position.includes('وكيل مدير قسم') || 
-            st.position.includes('مدير قسم') ||
-            st.position.includes('مدير القسم')
+        let role = (st?.role || '').toLowerCase().trim();
+        let position = (st?.position || '').trim();
+
+        // في حال تم تمرير كائن يحتوي فقط على name أو id، نسترجع بياناته من ملاك الموظفين
+        if ((!role || !position) && (normName || st?.id)) {
+            const foundInStaff = STAFF_DATA.find(s => 
+                (st?.id && String(s.id) === String(st.id)) ||
+                (normName && s.name && (s.name.trim() === normName || normName.includes(s.name.trim()) || s.name.trim().includes(normName)))
+            );
+            if (foundInStaff) {
+                if (!role && foundInStaff.role) role = (foundInStaff.role || '').toLowerCase().trim();
+                if (!position && foundInStaff.position) position = (foundInStaff.position || '').trim();
+            }
+        }
+
+        // استثناء صريح: وكيل مسؤول الشعبة يُقيّم من قِبل مسؤول شعبته، لذا يجب شموله في قائمة التقييم مع الموظفين
+        if (
+            role === 'deputy_branch_manager' || 
+            position.includes('وكيل مسؤول الشعبة') || 
+            position.includes('وكيل مسؤول شعبة') || 
+            position.startsWith('وكيل مسؤول')
+        ) {
+            return false;
+        }
+
+        // استبعاد مسؤولي الشعب ومدراء الأقسام ووكلائهم المعتمدين في النظام
+        if (role === 'branch_manager' || role === 'deputy_manager_1' || role === 'deputy_manager_2' || role === 'department_manager') return true;
+        if (position && (
+            position.includes('وكيل مدير قسم') || 
+            position.includes('مدير قسم') ||
+            position.includes('مدير القسم') ||
+            position.includes('مسؤول شعبة') || 
+            position.includes('مسؤول الشعبة')
         )) return true;
+
         if (DIVISION_HEADS.some(dh => dh.head && (normName.includes(dh.head) || dh.head.includes(normName)))) return true;
         if (EVALUATEES_LIST.some(ev => ev.name && (normName.includes(ev.name) || ev.name.includes(normName)))) return true;
         return false;
     };
 
-    // Staff list for this division (حصراً موظفي الشعبة مع استبعاد مسؤول الشعبة نفسه نهائياً من قائمة التقييم)
-    // القاعدة: مسؤول الشعبة لا يقيم نفسه، ومدير القسم هو الوحيد الذي يقيم مسؤول الشعبة
+    // Staff list for this division (يشمل موظفي الشعبة والوكيل، مع استبعاد مسؤول الشعبة نفسه نهائياً من قائمة التقييم)
+    // القاعدة: مسؤول الشعبة هو الذي يقيم موظفيه ووكيله، ولا يقيم نفسه، ومدير القسم هو الوحيد الذي يقيم مسؤول الشعبة
     const staffList = useMemo(() => {
         const raw = getStaffForDepartment(departmentName);
         const myName = (profile?.name || user?.displayName || '').trim();
         const myUid = String(user?.uid || profile?.id || '');
 
-        return raw.filter(st => {
+        const filtered = raw.filter(st => {
             const stName = (st.name || '').trim();
             const stId = String(st.id || '');
 
@@ -98,12 +126,21 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
                 return false;
             }
 
-            // 3. استبعاد أي مسؤول شعبة آخر أو وكيل مدير قسم معتمد في النظام
+            // 3. استبعاد أي مسؤول شعبة آخر أو وكيل مدير قسم معتمد في النظام (مع شمول وكيل مسؤول الشعبة)
             if (isAnyDivisionHead(st)) {
                 return false;
             }
 
             return true;
+        });
+
+        // ترتيب القائمة: إبراز وكيل مسؤول الشعبة في بداية القائمة يليه باقي الموظفين
+        return filtered.sort((a, b) => {
+            const aIsDeputy = a.role === 'deputy_branch_manager' || (a.position && a.position.includes('وكيل مسؤول'));
+            const bIsDeputy = b.role === 'deputy_branch_manager' || (b.position && b.position.includes('وكيل مسؤول'));
+            if (aIsDeputy && !bIsDeputy) return -1;
+            if (!aIsDeputy && bIsDeputy) return 1;
+            return (a.name || '').localeCompare(b.name || '', 'ar');
         });
     }, [departmentName, currentHeadInfo, profile, user]);
 
@@ -294,7 +331,8 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
             return;
         }
 
-        if (isAnyDivisionHead({ name: targetName, id: targetId })) {
+        const selectedStaffObj = staffList.find(s => s.id === incentiveForm.staffId || s.name === incentiveForm.staffName) || { name: targetName, id: targetId };
+        if (isAnyDivisionHead(selectedStaffObj)) {
             globalShowAlert('عذراً، تقييم مسؤولي الشعب محصور بالسيد مدير قسم التنسيق والمتابعة المركزي حصراً.', 'error');
             return;
         }
@@ -369,7 +407,8 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
             return;
         }
 
-        if (isAnyDivisionHead({ name: targetName, id: targetId })) {
+        const selectedStaffObj = staffList.find(s => s.id === workForm.staffId || s.name === workForm.staffName) || { name: targetName, id: targetId };
+        if (isAnyDivisionHead(selectedStaffObj)) {
             globalShowAlert('عذراً، تقييم مسؤولي الشعب محصور بالسيد مدير قسم التنسيق والمتابعة المركزي حصراً.', 'error');
             return;
         }
@@ -622,12 +661,15 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
                                     }}
                                     className="w-full bg-slate-800 border border-slate-700 text-white rounded-xl px-4 py-3 font-bold focus:border-emerald-500 outline-none"
                                 >
-                                    <option value="">-- اختر موظف من {entityNoun.teamTitle} ({staffList.length}) --</option>
-                                    {staffList.map((st) => (
-                                        <option key={st.id} value={st.name}>
-                                            {st.name} - ({st.jobTitle || st.position || 'موظف'})
-                                        </option>
-                                    ))}
+                                    <option value="">-- اختر من كوادر {entityNoun.the} (الموظفين والوكيل) ({staffList.length}) --</option>
+                                    {staffList.map((st) => {
+                                        const isDeputy = st.role === 'deputy_branch_manager' || (st.position && st.position.includes('وكيل مسؤول'));
+                                        return (
+                                            <option key={st.id} value={st.name}>
+                                                {st.name} {isDeputy ? '⭐️ (وكيل مسؤول الشعبة)' : `- (${st.jobTitle || st.position || 'موظف'})`}
+                                            </option>
+                                        );
+                                    })}
                                 </select>
                                 {staffList.length === 0 ? (
                                     <p className="text-xs text-amber-400 mt-2 font-bold flex items-center gap-1.5">
@@ -636,7 +678,7 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
                                     </p>
                                 ) : (
                                     <p className="text-xs text-slate-400 mt-1 font-semibold">
-                                        {entityNoun.staffTitle} المتاحون للتقييم ({staffList.length}) باستثناء {entityNoun.headTitle}.
+                                        {entityNoun.staffTitle} والوكيل المتاحون للتقييم ({staffList.length}) باستثناء {entityNoun.headTitle}.
                                     </p>
                                 )}
                             </div>
@@ -831,12 +873,15 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
                                     }}
                                     className="w-full bg-slate-800 border border-slate-700 text-white rounded-xl px-4 py-3 font-bold focus:border-cyan-500 outline-none"
                                 >
-                                    <option value="">-- اختر موظف من {entityNoun.teamTitle} ({staffList.length}) --</option>
-                                    {staffList.map((st) => (
-                                        <option key={st.id} value={st.name}>
-                                            {st.name} - ({st.jobTitle || st.position || 'موظف'})
-                                        </option>
-                                    ))}
+                                    <option value="">-- اختر من كوادر {entityNoun.the} (الموظفين والوكيل) ({staffList.length}) --</option>
+                                    {staffList.map((st) => {
+                                        const isDeputy = st.role === 'deputy_branch_manager' || (st.position && st.position.includes('وكيل مسؤول'));
+                                        return (
+                                            <option key={st.id} value={st.name}>
+                                                {st.name} {isDeputy ? '⭐️ (وكيل مسؤول الشعبة)' : `- (${st.jobTitle || st.position || 'موظف'})`}
+                                            </option>
+                                        );
+                                    })}
                                 </select>
                                 {staffList.length === 0 ? (
                                     <p className="text-xs text-amber-400 mt-2 font-bold flex items-center gap-1.5">
@@ -845,7 +890,7 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
                                     </p>
                                 ) : (
                                     <p className="text-xs text-slate-400 mt-1 font-semibold">
-                                        {entityNoun.staffTitle} المتاحون للتقييم ({staffList.length}) باستثناء {entityNoun.headTitle}.
+                                        {entityNoun.staffTitle} والوكيل المتاحون للتقييم ({staffList.length}) باستثناء {entityNoun.headTitle}.
                                     </p>
                                 )}
                             </div>
@@ -1077,10 +1122,15 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
                                 onChange={(e) => setFilterStaff(e.target.value)}
                                 className="bg-slate-800 border border-slate-700 text-white rounded-xl px-3 py-2 text-xs font-bold outline-none"
                             >
-                                <option value="all">كافة كوادر {entityNoun.the} ({staffList.length})</option>
-                                {staffList.map(st => (
-                                    <option key={st.id} value={st.name}>{st.name}</option>
-                                ))}
+                                <option value="all">كافة كوادر {entityNoun.the} (الموظفين والوكيل) ({staffList.length})</option>
+                                {staffList.map(st => {
+                                    const isDeputy = st.role === 'deputy_branch_manager' || (st.position && st.position.includes('وكيل مسؤول'));
+                                    return (
+                                        <option key={st.id} value={st.name}>
+                                            {st.name} {isDeputy ? '⭐️ (وكيل مسؤول الشعبة)' : ''}
+                                        </option>
+                                    );
+                                })}
                             </select>}
                         </div>
 
