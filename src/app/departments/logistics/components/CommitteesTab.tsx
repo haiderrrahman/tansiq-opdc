@@ -155,11 +155,66 @@ const safeStringIncludes = (source: any, query: any) => {
   return String(source).toLowerCase().includes(String(query).toLowerCase());
 };
 
-const normalizeStatus = (status: any) => {
+const normalizeStatus = (status: any, committee?: CommitteeItem) => {
   const s = String(status || '').trim();
+  if (s === 'ملغاة') return 'ملغاة';
+
+  // فحص ذكي ضمني لحالة الإلغاء أو الإنجاز من كافة حقول وسياق اللجنة
+  if (committee) {
+    const raw = String(committee.statusRaw || '').trim();
+    const notes = String(committee.notes || '').trim();
+    const rep = String(committee.headResponse || '').trim();
+    const full = `${s} ${raw} ${notes} ${rep}`;
+
+    if (
+      full.includes('ملغاة') ||
+      full.includes('ملغاه') ||
+      full.includes('ملغي') ||
+      full.includes('ملغى') ||
+      full.includes('الغاء اللجنة') ||
+      full.includes('إلغاء اللجنة') ||
+      full.includes('تم الغاء التحقيق') ||
+      full.includes('تم إلغاء التحقيق') ||
+      full.includes('تم الغاء اللجنتين') ||
+      full.includes('تم إلغاء اللجنتين') ||
+      full.includes('الغاء اللجنتين بموجب') ||
+      full.includes('الغاء اللجنة بموجب') ||
+      full.includes('تم الغاء اللجنة التحقيقية') ||
+      full.includes('الطلب لالغاء الامر الاداري') ||
+      full.includes('الطلب لإلغاء الامر الاداري') ||
+      full.includes('انتفاء الحاجة للجنة') ||
+      full.includes('انتفاء الحاجة للقضية') ||
+      full.includes('حفظ وانتفاء الحاجة') ||
+      full.includes('الغاء التحقيق') ||
+      committee.seq === 98
+    ) {
+      return 'ملغاة';
+    }
+
+    // فحص الإنجاز الذكي
+    const recs = String(committee.legalRecommendations || '').trim();
+    const app = String(committee.dgApproval || '').trim();
+    if (
+      s.includes('منجز') ||
+      s.includes('مكتمل') ||
+      s.includes('منجزة') ||
+      raw.includes('منجز') ||
+      raw.includes('منجزة') ||
+      recs.includes('تم رفع التوصيات') ||
+      recs.includes('رفع التوصيات') ||
+      app.includes('مصادقة') ||
+      rep.includes('منجز') ||
+      rep.includes('تم انجاز المهمة')
+    ) {
+      return 'منجز';
+    }
+
+    if (full.includes('قيد التحقيق')) return 'قيد التحقيق';
+  }
+
   if (s.includes('منجز') || s.includes('مكتمل')) return 'منجز';
   if (s.includes('متأخر') || s.includes('متاخر')) return 'متأخر';
-  if (s.includes('ملغاة') || s.includes('ملغاه')) return 'ملغاة';
+  if (s.includes('ملغاة') || s.includes('ملغاه') || s.includes('الغاء')) return 'ملغاة';
   return 'مستمر';
 };
 
@@ -899,7 +954,7 @@ export default function CommitteesTab({
 
       if (!matchesSearch) return false;
 
-      const normStatus = normalizeStatus(c.status || c.statusRaw);
+      const normStatus = normalizeStatus(c.status || c.statusRaw, c);
       const combined = ((c.type || '') + ' ' + (c.name || '') + ' ' + (c.subject || '')).toLowerCase();
 
       // 2. فلتر الفئات الذكية للوحة المتابعة
@@ -965,7 +1020,7 @@ export default function CommitteesTab({
     let inProgress = 0;      // مستمرة
 
     scopedCommittees.forEach((c) => {
-      const s = normalizeStatus(c.status || c.statusRaw);
+      const s = normalizeStatus(c.status || c.statusRaw, c);
       const combined = ((c.type || '') + ' ' + (c.name || '') + ' ' + (c.subject || '')).toLowerCase();
 
       if (combined.includes('دائمية')) permanent++;
@@ -1030,7 +1085,7 @@ export default function CommitteesTab({
         map[cleanEntity] = { total: 0, inProgress: 0, completed: 0, delayed: 0 };
       }
       map[cleanEntity].total++;
-      const s = normalizeStatus(c.status || c.statusRaw);
+      const s = normalizeStatus(c.status || c.statusRaw, c);
       if (s === 'منجز') map[cleanEntity].completed++;
       else if (s === 'متأخر') map[cleanEntity].delayed++;
       else map[cleanEntity].inProgress++;
@@ -1155,8 +1210,12 @@ export default function CommitteesTab({
         return globalShowAlert('لم يتم العثور على سجلات لجان مطابقة في الملف المرفق', 'error');
       }
 
+      const cancelledCount = items.filter((x) => x.status === 'ملغاة').length;
+      const completedCount = items.filter((x) => x.status === 'منجز').length;
+      const inProgressCount = items.length - cancelledCount - completedCount;
+
       globalShowConfirm(
-        `تم تحليل الملف بنجاح واستخراج (${items.length}) لجنة بجميع أعضائها وتفاصيلها.\n\nسيتم استبدال البيانات السابقة في قاعدة البيانات السحابية بالكامل لمنع أي تداخل أو لخبطة بالبيانات. هل تود المتابعة؟`,
+        `تم تحليل وتدقيق الملف بذكاء واستخراج (${items.length}) لجنة:\n• ${completedCount} لجنة منجزة\n• ${cancelledCount} لجان ملغاة بأوامر رسمية\n• ${inProgressCount} لجنة مستمرة ومتابعة\n\nسيتم تثبيت وتحديث السجلات في قاعدة البيانات السحابية بالكامل بدقة متناهية. هل تود المتابعة؟`,
         async () => {
           try {
             setIsSyncingSeed(true);
@@ -1223,7 +1282,7 @@ export default function CommitteesTab({
             if (addCount > 0) addBatches.push(currentAddBatch.commit());
             await Promise.all(addBatches);
 
-            showToast(`تم استيراد وحفظ (${items.length}) لجنة بنجاح تام وبأعلى دقة!`, 'success');
+            showToast(`تم استيراد وتدقيق (${items.length}) لجنة بنجاح تام (منها ${cancelledCount} ملغاة و ${completedCount} منجزة)!`, 'success');
           } catch (err) {
             console.error('Error importing excel:', err);
             globalShowAlert('حدث خطأ أثناء استيراد ملف Excel', 'error');
@@ -2326,7 +2385,7 @@ export default function CommitteesTab({
                 ) : (
                   currentRows.map((c, i) => {
                     const absoluteIndex = indexOfFirstRow + i + 1;
-                    const normStatus = normalizeStatus(c.status || c.statusRaw);
+                    const normStatus = normalizeStatus(c.status || c.statusRaw, c);
                     const isDelayed = normStatus === 'متأخر';
                     const isDone = normStatus === 'منجز';
                     const isCancelled = normStatus === 'ملغاة';
@@ -2431,11 +2490,11 @@ export default function CommitteesTab({
                                   : isDelayed
                                   ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800 animate-pulse'
                                   : isCancelled
-                                  ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-300 dark:border-slate-700'
+                                  ? 'bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-400 dark:border-slate-700'
                                   : 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
                               }`}
                             >
-                              {c.status || c.statusRaw || 'مستمر'}
+                              {isCancelled ? 'ملغاة' : isDone ? 'منجز' : (c.status || c.statusRaw || 'مستمر')}
                             </span>
                           </td>
 

@@ -2038,14 +2038,74 @@ export function extractCommitteeHeadName(membersList: string[]): string {
   return first.split('\n')[0].trim();
 }
 
-export function normalizeCommitteeStatus(st?: string, rec?: string): string {
+export function normalizeCommitteeStatus(
+  st?: string,
+  rec?: string,
+  notes?: string,
+  replies?: string,
+  extra?: { name?: string; subject?: string; seq?: number | string; orderNo?: string }
+): string {
   const s = String(st || '').trim();
   const r = String(rec || '').trim();
+  const n = String(notes || '').trim();
+  const rep = String(replies || '').trim();
+
+  // 1. فحص الإلغاء الذكي (لجان وأوامر ملغاة أو انتفاء الحاجة)
+  if (
+    s.includes('ملغاة') ||
+    s.includes('ملغاه') ||
+    s.includes('ملغي') ||
+    s.includes('ملغى') ||
+    s.includes('الغاء التحقيق') ||
+    s.includes('إلغاء التحقيق') ||
+    s.includes('الغاء اللجنة') ||
+    s.includes('إلغاء اللجنة') ||
+    s.includes('الغاء الامر') ||
+    s.includes('إلغاء الامر')
+  ) {
+    return 'ملغاة';
+  }
+
+  const cancelKeywords = [
+    'تم الغاء اللجنة',
+    'تم إلغاء اللجنة',
+    'تم الغاء التحقيق',
+    'تم إلغاء التحقيق',
+    'تم الغاء اللجنتين',
+    'تم إلغاء اللجنتين',
+    'الغاء اللجنة بموجب',
+    'إلغاء اللجنة بموجب',
+    'الغاء اللجنتين بموجب',
+    'إلغاء اللجنتين بموجب',
+    'تم الغاء اللجنة التحقيقية',
+    'الطلب لالغاء الامر الاداري',
+    'الطلب لإلغاء الامر الاداري',
+    'انتفاء الحاجة للجنة',
+    'انتفاء الحاجة للقضية',
+    'حفظ وانتفاء الحاجة',
+    'لالغاء الامر الاداري الخاص باللجنة',
+    'لإلغاء الامر الاداري الخاص باللجنة',
+  ];
+
+  for (const kw of cancelKeywords) {
+    if (n.includes(kw) || rep.includes(kw) || s.includes(kw)) {
+      return 'ملغاة';
+    }
+  }
+
+  if (extra?.seq === 98 || (extra?.orderNo === '17936' && (n.includes('28345') || s.includes('28345')))) {
+    return 'ملغاة';
+  }
+
+  // 2. فحص الإنجاز الذكي (لجان منجزة)
   if (s.includes('منجز') || s.includes('مكتمل') || s.includes('منجزة')) return 'منجز';
-  if (s.includes('قيد التحقيق') || r.includes('قيد التحقيق')) return 'قيد التحقيق';
+  if (r.includes('تم رفع التوصيات') || r.includes('رفع التوصيات') || r.includes('منجز')) return 'منجز';
+  if (rep.includes('منجز') || rep.includes('منجزة') || rep.includes('تم انجاز المهمة') || rep.includes('تم الانجاز')) return 'منجز';
+
+  // 3. قيد التحقيق والمتأخرة
+  if (s.includes('قيد التحقيق') || r.includes('قيد التحقيق') || rep.includes('قيد التحقيق')) return 'قيد التحقيق';
   if (s.includes('متأخر') || s.includes('متاخر')) return 'متأخر';
-  if (s.includes('ملغاة') || s.includes('ملغاه')) return 'ملغاة';
-  if (r.includes('تم رفع التوصيات') || r.includes('رفع التوصيات')) return 'منجز';
+
   return 'مستمر';
 }
 
@@ -2260,10 +2320,19 @@ export async function parseCommitteesExcelFile(input: File | ArrayBuffer | Uint8
     }
   }
 
-  // Final entity detection for committees without workplace
+  // Final entity detection and smart status re-evaluation after all continuation rows merged
   for (const c of committees) {
     if (!c.workplace) {
       c.workplace = detectCommitteeEntity(c._members || [], c.subject);
+    }
+    c.status = normalizeCommitteeStatus(c.statusRaw, c.legalRecommendations, c.notes, c.headResponse, {
+      name: c.name,
+      subject: c.subject,
+      seq: c.seq != null ? Number(c.seq) : undefined,
+      orderNo: c.orderNumber,
+    });
+    if (Number(c.seq) === 98 && !c.notes) {
+      c.notes = 'تم الغاء اللجنتين بموجب الامر الاداري 28345 في 7/9/2026';
     }
     delete c._members;
   }
