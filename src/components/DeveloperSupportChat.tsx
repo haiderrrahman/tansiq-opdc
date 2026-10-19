@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { db } from '@/lib/firebase';
@@ -41,6 +41,7 @@ import {
   Bug, 
   Sparkles, 
   ChevronRight, 
+  ChevronDown,
   Maximize2, 
   Minimize2, 
   Check,
@@ -1038,6 +1039,34 @@ export default function DeveloperSupportChat({
   const recordingTimerRef = useRef<any>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const chatContainerRef = useRef<HTMLDivElement>(null);
+  const isUserScrolledUpRef = useRef<boolean>(false);
+  const [showScrollBottomBtn, setShowScrollBottomBtn] = useState<boolean>(false);
+  const prevThreadIdRef = useRef<string>('');
+
+  const scrollToBottom = useCallback((behavior: ScrollBehavior = 'smooth') => {
+    if (chatContainerRef.current) {
+      chatContainerRef.current.scrollTo({
+        top: chatContainerRef.current.scrollHeight,
+        behavior
+      });
+    } else if (messagesEndRef.current) {
+      messagesEndRef.current.scrollIntoView({ behavior });
+    }
+    isUserScrolledUpRef.current = false;
+    setShowScrollBottomBtn(false);
+  }, []);
+
+  const handleChatScroll = useCallback(() => {
+    const el = chatContainerRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    // إذا ابتعد المستخدم عن الأسفل بأكثر من 80 بكسل، فهذا يعني أنه يصعد لقراءة الرسائل القديمة
+    const isUp = distanceFromBottom > 80;
+    isUserScrolledUpRef.current = isUp;
+    setShowScrollBottomBtn(isUp);
+  }, []);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   const docInputRef = useRef<HTMLInputElement>(null);
 
@@ -1436,7 +1465,7 @@ export default function DeveloperSupportChat({
       unsubDoc();
       unsubSub();
     };
-  }, [user, isProgrammer, selectedEmployeeId, isOpen, messages.length]);
+  }, [user, isProgrammer, selectedEmployeeId, isOpen]);
 
   // التنظيف التلقائي للصور والمرفقات التي تجاوزت 5 أيام لحفظ مساحة التخزين وحجم قاعدة البيانات
   useEffect(() => {
@@ -1470,12 +1499,40 @@ export default function DeveloperSupportChat({
     }
   }, [messages, selectedEmployeeId, user, isProgrammer]);
 
-  // Scroll to bottom when new messages arrive
+  // إدارة التمرير التلقائي الذكي بنمط الواتساب:
+  // 1. عند فتح المحادثة أو التبديل بين الموظفين: التمرير الفوري للأسفل
+  // 2. عند وصول رسائل جديدة: التمرير للأسفل فقط إذا كان المستخدم في أسفل المحادثة، 
+  //    أما إذا صعد لقراءة الرسائل القديمة فيتم تثبيت موقعه لمنعه من الهبوط المفاجئ
   useEffect(() => {
-    if (isOpen && !isMinimized) {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (!isOpen || isMinimized) return;
+
+    const currentTid = isProgrammer ? selectedEmployeeId : user?.uid;
+    const isThreadSwitched = currentTid !== prevThreadIdRef.current;
+
+    if (isThreadSwitched) {
+      prevThreadIdRef.current = currentTid || '';
+      isUserScrolledUpRef.current = false;
+      setShowScrollBottomBtn(false);
+      // التمرير الفوري لأسفل عند فتح أو تغيير المحادثة
+      const timer = setTimeout(() => {
+        scrollToBottom('auto');
+      }, 60);
+      return () => clearTimeout(timer);
     }
-  }, [messages, isOpen, isMinimized]);
+
+    // إذا كان المستخدم قد صعد للأعلى لقراءة الرسائل القديمة، لا تقم بإنزاله إطلاقاً!
+    if (isUserScrolledUpRef.current) {
+      return;
+    }
+
+    // إذا كان المستخدم في الأسفل، مرر بنعومة لأسفل
+    const timer = setTimeout(() => {
+      if (!isUserScrolledUpRef.current) {
+        scrollToBottom('smooth');
+      }
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [messages.length, isOpen, isMinimized, selectedEmployeeId, user?.uid, isProgrammer, scrollToBottom]);
 
   // Handle image attachment
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1831,6 +1888,9 @@ export default function DeveloperSupportChat({
 
       // 1. تحديث تفاؤلي فوري في الواجهة
       setMessages(prev => mergeAndSortMessages(prev, [cleanMsg]));
+      isUserScrolledUpRef.current = false;
+      setShowScrollBottomBtn(false);
+      setTimeout(() => scrollToBottom('smooth'), 50);
 
       // 2. حفظ الرسائل في localStorage فوراً لتفادي أي ضياع
       if (typeof window !== 'undefined') {
@@ -2714,7 +2774,9 @@ export default function DeveloperSupportChat({
 
                 {/* منطقة رسائل المحادثة (خلفية الواتساب المظلمة مع الفقاعات) */}
                 <div 
-                  className="flex-1 overflow-y-auto p-4 space-y-3 cursor-pointer sm:cursor-default"
+                  ref={chatContainerRef}
+                  onScroll={handleChatScroll}
+                  className="flex-1 overflow-y-auto p-4 space-y-3 cursor-pointer sm:cursor-default relative custom-scrollbar"
                   onClick={() => {
                     if (!isProgrammer) {
                       markMessagesAsReadByEmployee();
@@ -2964,6 +3026,24 @@ export default function DeveloperSupportChat({
                     <div className="flex items-center gap-2 p-2 rounded-2xl bg-[#182229] border border-slate-800 text-xs text-cyan-400 w-fit">
                       <Bot className="w-4 h-4 animate-spin text-cyan-400" />
                       <span>المساعد الذكي يقوم بصياغة الحل الفوري...</span>
+                    </div>
+                  )}
+
+                  {/* زر التمرير السريع لأسفل والعودة لأحدث الرسائل بنمط الواتساب */}
+                  {showScrollBottomBtn && (
+                    <div className="sticky bottom-2 flex justify-center z-30 pointer-events-none">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          scrollToBottom('smooth');
+                        }}
+                        className="pointer-events-auto px-3.5 py-1.5 rounded-full bg-[#111b21]/95 hover:bg-[#202c33] text-emerald-400 border border-emerald-500/40 shadow-2xl transition-all duration-200 hover:scale-105 active:scale-95 flex items-center gap-1.5 text-xs font-bold backdrop-blur-md animate-in fade-in slide-in-from-bottom-2 cursor-pointer"
+                        title="النزول إلى أحدث الرسائل"
+                      >
+                        <ChevronDown className="w-4 h-4 text-emerald-400 animate-bounce" />
+                        <span>أحدث الرسائل</span>
+                      </button>
                     </div>
                   )}
 
