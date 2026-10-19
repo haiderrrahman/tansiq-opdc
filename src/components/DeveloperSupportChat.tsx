@@ -445,6 +445,22 @@ export default function DeveloperSupportChat({
   const isActualProgrammer = useMemo(() => isProgrammerRole(profile || user), [profile, user]);
   const isProgrammer = isActualProgrammer;
 
+  // نبض زر لوحة المبرمج 3 نبضات عند الدخول إلى الصفحة أو عمل رفرش ثم تختفي النبضات تماماً
+  const [isDevBadgePulsing, setIsDevBadgePulsing] = useState<boolean>(true);
+  const [pulseKey, setPulseKey] = useState<number>(0);
+
+  useEffect(() => {
+    setIsDevBadgePulsing(true);
+    setPulseKey((prev) => prev + 1);
+
+    // 3 نبضات بمعدل 0.9 ثانية لكل نبضة = 2.7 ثانية ثم تختفي النبضات تماماً
+    const timer = setTimeout(() => {
+      setIsDevBadgePulsing(false);
+    }, 2700);
+
+    return () => clearTimeout(timer);
+  }, [pathname]);
+
   // إعدادات الصوت والتنبيهات
   const [isSoundMuted, setIsSoundMuted] = useState(false);
   useEffect(() => {
@@ -2416,10 +2432,14 @@ export default function DeveloperSupportChat({
       {/* زر المحادثة العائم في أسفل الشاشة */}
       {!isOpen && !embedded && (
         <div className="fixed bottom-20 sm:bottom-24 lg:bottom-6 left-3 sm:left-4 lg:left-6 z-[80] no-print print:hidden">
-          <div className="relative">
-            {/* حلقة الرادار المشعة المتسعة خارجياً */}
-            <span className="absolute -inset-1 sm:-inset-1.5 rounded-full bg-emerald-500/35 animate-ping pointer-events-none duration-1000" />
-            <span className="absolute -inset-2 rounded-full bg-emerald-400/20 blur-sm animate-pulse pointer-events-none" />
+          <div key={`dev-chat-badge-${pulseKey}`} className="relative">
+            {/* حلقات النبض والرادار المشعة تظهر فقط خلال النبضات الثلاث وتختفي تماماً بعدها */}
+            {isDevBadgePulsing && (
+              <>
+                <span className="absolute -inset-1 sm:-inset-1.5 rounded-full bg-emerald-500/35 animate-ping-3 pointer-events-none duration-1000" />
+                <span className="absolute -inset-2 rounded-full bg-emerald-400/20 blur-sm animate-pulse pointer-events-none" />
+              </>
+            )}
 
             <button
               onClick={() => {
@@ -2427,13 +2447,15 @@ export default function DeveloperSupportChat({
                 setShowWelcomeBanner(false);
                 playWhatsAppTone('pop');
               }}
-              className="relative group flex items-center gap-2 px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-full bg-gradient-to-r from-emerald-600 via-[#00a884] to-teal-700 text-white shadow-lg shadow-emerald-950/40 hover:shadow-emerald-500/50 hover:scale-105 active:scale-95 transition-all duration-300 border-2 border-emerald-300/60 animate-support-pulse backdrop-blur-sm cursor-pointer"
+              className={`relative group flex items-center gap-2 px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-full bg-gradient-to-r from-emerald-600 via-[#00a884] to-teal-700 text-white shadow-lg shadow-emerald-950/40 hover:shadow-emerald-500/50 hover:scale-105 active:scale-95 transition-all duration-300 border-2 border-emerald-300/60 backdrop-blur-sm cursor-pointer ${
+                isDevBadgePulsing ? 'animate-support-pulse-3' : ''
+              }`}
               title={isProgrammer ? 'لوحة المبرمج حيدر رحمن للرد على الموظفين' : 'مراسلة الدعم • حيدر رحمن'}
             >
               <div className="relative flex items-center justify-center shrink-0">
                 <div className="p-1 rounded-full bg-white/10 group-hover:bg-white/20 transition-colors">
                   {isProgrammer ? (
-                    <Wrench className="w-5 h-5 text-white animate-pulse" />
+                    <Wrench className={`w-5 h-5 text-white ${isDevBadgePulsing ? 'animate-pulse' : ''}`} />
                   ) : (
                     <MessageSquareCode className="w-5 h-5 text-white" />
                   )}
@@ -2454,8 +2476,11 @@ export default function DeveloperSupportChat({
                 </span>
               </div>
 
+              {/* نقطة الاتصال الحية: تنبض خلال النبضات الـ 3 ثم تستقر كنقطة خضراء أنيقة وثابتة */}
               <span className="relative flex h-2.5 w-2.5 shrink-0 mr-1">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-200 opacity-75"></span>
+                {isDevBadgePulsing && (
+                  <span className="animate-ping-3 absolute inline-flex h-full w-full rounded-full bg-emerald-200 opacity-75"></span>
+                )}
                 <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-300 shadow-[0_0_8px_#6ee7b7]"></span>
               </span>
             </button>
