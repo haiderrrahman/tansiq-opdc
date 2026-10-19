@@ -2369,9 +2369,11 @@ export default function CommitteesTab({
                   {/* 12. ملاحظات */}
                   <th className="p-3.5 font-black min-w-[200px] border-l border-slate-800">ملاحظات</th>
                   {/* 13. اسم الهيأة او الفرع */}
-                  <th className="p-3.5 font-black min-w-[170px] border-l border-slate-800">اسم الهيأة او الفرع</th>
+                  <th className="p-3.5 font-black min-w-[170px] max-w-[220px] border-l border-slate-800">اسم الهيأة او الفرع</th>
                   {/* 14. إجراءات */}
-                  <th className="p-3.5 font-black w-32 text-center sticky left-0 bg-slate-900 z-30 shadow-md">إجراءات</th>
+                  <th className="p-2 font-black w-20 min-w-[76px] max-w-[85px] text-center sticky left-0 bg-slate-900/95 backdrop-blur-sm z-30 shadow-[-4px_0_12px_rgba(0,0,0,0.3)] border-r border-slate-800">
+                    إجراءات
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200/50 dark:divide-slate-800/50 font-bold bg-white dark:bg-[#070b14]">
@@ -2514,74 +2516,80 @@ export default function CommitteesTab({
                           </td>
 
                           {/* 13. اسم الهيأة او الفرع */}
-                          <td className="p-3 text-slate-700 dark:text-slate-300 font-bold border-l border-slate-200/40 dark:border-slate-800/40">
-                            <div className="flex items-center gap-1.5">
-                              <Building className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <td className="p-3 text-slate-700 dark:text-slate-300 font-bold border-l border-slate-200/40 dark:border-slate-800/40 min-w-[170px] max-w-[220px]">
+                            <div className="flex items-start gap-1.5 whitespace-normal break-words leading-relaxed text-xs sm:text-sm">
+                              <Building className="w-3.5 h-3.5 text-cyan-500/70 shrink-0 mt-0.5" />
                               <span>{c.workplace || '-'}</span>
                             </div>
                           </td>
 
-                          {/* إجراءات */}
-                          <td className="p-3 text-center sticky left-0 bg-white dark:bg-[#070b14] z-10 shadow-md">
-                            <div className="flex items-center justify-center gap-1.5">
-                              {/* زر فتح كتاب مخاطبة رئيس اللجنة (دوري كل 10 أيام) */}
+                          {/* إجراءات (ترتيب عمودي طولي مريح وأنيق ومضغوط) */}
+                          <td className="p-2 text-center sticky left-0 bg-white/95 dark:bg-[#070b14]/95 backdrop-blur-sm z-10 shadow-[-4px_0_12px_rgba(0,0,0,0.12)] border-r border-slate-200/60 dark:border-slate-800/60 w-20 min-w-[76px] max-w-[85px]">
+                            <div className="inline-grid grid-cols-2 gap-1 p-1 bg-slate-100/80 dark:bg-slate-900/80 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+                              {/* 1. عرض التفاصيل الكاملة */}
+                              <button
+                                type="button"
+                                onClick={() => setSelectedDetail(c)}
+                                className="w-7 h-7 flex items-center justify-center bg-cyan-500/10 hover:bg-cyan-500 text-cyan-600 dark:text-cyan-400 hover:text-white rounded-lg border border-cyan-500/20 transition-all hover:scale-105 active:scale-95 shadow-xs"
+                                title="عرض كافة التفاصيل والـ 14 حقلاً للجنة"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                              </button>
+
+                              {/* 2. تعديل بيانات اللجنة */}
+                              {canEditComms ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingItem(c);
+                                    setShowCommitteeForm(true);
+                                  }}
+                                  className="w-7 h-7 flex items-center justify-center bg-blue-500/10 hover:bg-blue-600 text-blue-600 dark:text-blue-400 hover:text-white rounded-lg border border-blue-500/20 transition-all hover:scale-105 active:scale-95 shadow-xs"
+                                  title="تعديل بيانات اللجنة"
+                                >
+                                  <Edit className="w-3.5 h-3.5" />
+                                </button>
+                              ) : (
+                                <div className="w-7 h-7" />
+                              )}
+
+                              {/* 3. كتاب مخاطبة دوري (كل 10 أيام) */}
                               <button
                                 type="button"
                                 onClick={() => setSelectedLetterItem(c)}
-                                className="p-1.5 bg-amber-500/10 hover:bg-amber-600 text-amber-600 hover:text-white rounded-xl border border-amber-500/20 transition-all shadow-sm"
+                                className="w-7 h-7 flex items-center justify-center bg-amber-500/10 hover:bg-amber-600 text-amber-600 dark:text-amber-400 hover:text-white rounded-lg border border-amber-500/20 transition-all hover:scale-105 active:scale-95 shadow-xs"
                                 title="توليد كتاب مخاطبة رسمي لرئيس اللجنة (دوري كل 10 أيام)"
                               >
-                                <FileText className="w-4 h-4" />
+                                <FileText className="w-3.5 h-3.5" />
                               </button>
 
-                              {/* زر فتح السلايد الجانبي */}
+                              {/* 4. فتح السلايد الجانبي */}
                               <button
                                 type="button"
                                 onClick={() => setSlideDrawerItem(c)}
-                                className="p-1.5 bg-indigo-500/10 hover:bg-indigo-600 text-indigo-600 hover:text-white rounded-xl border border-indigo-500/20 transition-all shadow-sm"
+                                className="w-7 h-7 flex items-center justify-center bg-indigo-500/10 hover:bg-indigo-600 text-indigo-600 dark:text-indigo-400 hover:text-white rounded-lg border border-indigo-500/20 transition-all hover:scale-105 active:scale-95 shadow-xs"
                                 title="فتح السلايد الجانبي للجنة"
                               >
-                                <Sliders className="w-4 h-4" />
+                                <Sliders className="w-3.5 h-3.5" />
                               </button>
 
-                              {/* إضافة قضية مشتقة */}
+                              {/* 5. إضافة قضية مشتقة */}
                               <button
                                 type="button"
                                 onClick={() => {
                                   setSubCaseModalCommittee(c);
                                   setEditingSubCase(null);
                                 }}
-                                className="p-1.5 bg-emerald-500/10 hover:bg-emerald-600 text-emerald-600 hover:text-white rounded-xl border border-emerald-500/20 transition-all shadow-sm"
+                                className={`h-7 flex items-center justify-center bg-emerald-500/10 hover:bg-emerald-600 text-emerald-600 dark:text-emerald-400 hover:text-white rounded-lg border border-emerald-500/20 transition-all hover:scale-105 active:scale-95 shadow-xs ${
+                                  isProgrammer && c.id ? 'w-7' : 'col-span-2 w-full gap-1 px-1'
+                                }`}
                                 title="إضافة قضية خاصة أو مشتقة تابعة لهذه اللجنة"
                               >
-                                <PlusCircle className="w-4 h-4" />
+                                <PlusCircle className="w-3.5 h-3.5" />
+                                {(!isProgrammer || !c.id) && <span className="text-[10px] font-black">قضية</span>}
                               </button>
 
-                              {/* عرض التفاصيل الكاملة */}
-                              <button
-                                type="button"
-                                onClick={() => setSelectedDetail(c)}
-                                className="p-1.5 bg-cyan-500/10 hover:bg-cyan-500 text-cyan-600 hover:text-white rounded-xl border border-cyan-500/20 transition-all"
-                                title="عرض كافة التفاصيل والـ 14 حقلاً للجنة"
-                              >
-                                <Eye className="w-4 h-4" />
-                              </button>
-
-                              {/* تعديل */}
-                              {canEditComms && (
-                                <button
-                                  onClick={() => {
-                                    setEditingItem(c);
-                                    setShowCommitteeForm(true);
-                                  }}
-                                  className="p-1.5 bg-blue-500/10 hover:bg-blue-500 text-blue-600 hover:text-white rounded-xl border border-blue-500/20 transition-all"
-                                  title="تعديل بيانات اللجنة"
-                                >
-                                  <Edit className="w-4 h-4" />
-                                </button>
-                              )}
-
-                              {/* حذف اللجنة (صلاحية المبرمج فقط) */}
+                              {/* 6. حذف اللجنة (صلاحية المبرمج فقط) */}
                               {isProgrammer && c.id && (
                                 <button
                                   type="button"
@@ -2597,10 +2605,10 @@ export default function CommitteesTab({
                                       showToast('تم حذف اللجنة بنجاح', 'success');
                                     });
                                   }}
-                                  className="p-1.5 bg-rose-500/10 hover:bg-rose-500 text-rose-600 hover:text-white rounded-xl border border-rose-500/20 transition-all"
+                                  className="w-7 h-7 flex items-center justify-center bg-rose-500/10 hover:bg-rose-600 text-rose-600 dark:text-rose-400 hover:text-white rounded-lg border border-rose-500/20 transition-all hover:scale-105 active:scale-95 shadow-xs"
                                   title="حذف اللجنة (صلاحية المبرمج فقط)"
                                 >
-                                  <Trash2 className="w-4 h-4" />
+                                  <Trash2 className="w-3.5 h-3.5" />
                                 </button>
                               )}
                             </div>
