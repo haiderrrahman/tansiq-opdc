@@ -62,6 +62,13 @@ import {
   RotateCcw,
   Copy,
   Check,
+  Scale,
+  Stamp,
+  ShieldCheck,
+  MessageSquare,
+  Calendar,
+  Activity,
+  GitCommit,
 } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Legend } from 'recharts';
@@ -76,6 +83,7 @@ import {
   printComprehensiveCommitteesReport,
   printSmartDashboardReport,
   parseCommitteesExcelFile,
+  normalizeCommitteeStatus,
   type CommitteeItem,
   type CommitteeSubCase,
 } from '@/lib/committeesReports';
@@ -233,6 +241,123 @@ const isIntegrityCase = (c: CommitteeItem) => {
   return text.includes('نزاهة') || text.includes('نزاهه');
 };
 
+interface WorkflowStage {
+  id: number;
+  key: string;
+  title: string;
+  subtitle: string;
+  details: string;
+  status: 'completed' | 'active' | 'pending';
+  icon: any;
+}
+
+function getCommitteeWorkflow(c: CommitteeItem): {
+  stages: WorkflowStage[];
+  currentStageNumber: number;
+  currentStageTitle: string;
+  isCompleted: boolean;
+  orderNo: string;
+  orderDt: string;
+  headName: string;
+} {
+  const normStatus = normalizeCommitteeStatus(c.status || '');
+  const isFinalDone = normStatus === 'منجز' || normStatus === 'مكتمل' || Boolean(c.notes && c.notes.includes('منجز'));
+
+  const orderNo = c.orderNumber || (c.adminOrderNumberAndDate && c.adminOrderNumberAndDate.includes('في') ? c.adminOrderNumberAndDate.split('في')[0].trim() : (c.adminOrderNumber || c.adminOrderNumberAndDate || '-'));
+  const orderDt = c.orderDate || (c.adminOrderNumberAndDate && c.adminOrderNumberAndDate.includes('في') ? c.adminOrderNumberAndDate.split('في')[1].trim() : (c.adminOrderDate || '-'));
+  const headName = c.headName || (c.headAndMembers ? c.headAndMembers.split('/')[0].trim() : '-');
+
+  const hasFollowup = Boolean(c.followupInquiries && c.followupInquiries.trim() && c.followupInquiries !== '-' && c.followupInquiries !== 'لا يوجد' && !c.followupInquiries.includes('بانتظار'));
+  const hasResponse = Boolean(c.headResponse && c.headResponse.trim() && c.headResponse !== '-' && c.headResponse !== 'لا يوجد' && !c.headResponse.includes('لم يرد') && !c.headResponse.includes('قيد المتابعة'));
+  const hasLegalRec = Boolean(c.legalRecommendations && c.legalRecommendations.trim() && c.legalRecommendations !== '-' && c.legalRecommendations !== 'لا يوجد');
+  const hasApproval = Boolean((c.dgApproval && c.dgApproval.trim() && c.dgApproval !== '-' && c.dgApproval !== 'لا يوجد') || normStatus === 'مصادق عليها');
+
+  // تحديد رقم المرحلة النشطة (من 1 إلى 6)
+  let activeIndex = 2; // الافتراضي: وقت اللجنة منجز، بانتظار إجراءاتنا ومخاطبات الشعبة
+  if (isFinalDone) {
+    activeIndex = 6;
+  } else if (hasApproval) {
+    activeIndex = 6; // بانتظار الأرشفة والحسم
+  } else if (hasLegalRec) {
+    activeIndex = 5; // بانتظار المصادقة
+  } else if (hasResponse) {
+    activeIndex = 4; // بانتظار رفع التوصيات
+  } else if (hasFollowup) {
+    activeIndex = 3; // بانتظار إجابات اللجنة (نبض Pulse)
+  } else {
+    activeIndex = 2; // بانتظار إجراءاتنا
+  }
+
+  const stages: WorkflowStage[] = [
+    {
+      id: 1,
+      key: 'order',
+      title: 'وقت اللجنة',
+      subtitle: orderDt !== '-' ? orderDt : 'أمر التشكيل',
+      details: `أمر إداري رقم (${orderNo}) صادر بتاريخ ${orderDt} ${c.commDuration ? `• مدة الإنجاز: ${c.commDuration}` : ''}`,
+      status: 'completed',
+      icon: Clock,
+    },
+    {
+      id: 2,
+      key: 'followup',
+      title: 'إجراءاتنا',
+      subtitle: hasFollowup ? (c.followupInquiries!.length > 25 ? c.followupInquiries!.slice(0, 25) + '...' : c.followupInquiries!) : (activeIndex === 2 ? 'مخاطبة الجهات' : 'لم تسجل إجراءات'),
+      details: c.followupInquiries && c.followupInquiries.trim() && c.followupInquiries !== '-' ? c.followupInquiries : 'لم تسجل إجراءات ومخاطبات رسمية من الشعبة بعد',
+      status: isFinalDone || activeIndex > 2 ? 'completed' : (activeIndex === 2 ? 'active' : 'pending'),
+      icon: Send,
+    },
+    {
+      id: 3,
+      key: 'response',
+      title: 'إجابات اللجنة',
+      subtitle: hasResponse ? (c.headResponse!.length > 25 ? c.headResponse!.slice(0, 25) + '...' : c.headResponse!) : (activeIndex === 3 ? 'قيد المتابعة...' : 'بانتظار الإجابة'),
+      details: c.headResponse && c.headResponse.trim() && c.headResponse !== '-' ? c.headResponse : 'قيد المتابعة والتنسيق المستمر مع رئيس وأعضاء اللجنة',
+      status: isFinalDone || activeIndex > 3 ? 'completed' : (activeIndex === 3 ? 'active' : 'pending'),
+      icon: MessageSquare,
+    },
+    {
+      id: 4,
+      key: 'legal',
+      title: 'رفع التوصيات إلى القانونية',
+      subtitle: hasLegalRec ? (c.legalRecommendations!.length > 25 ? c.legalRecommendations!.slice(0, 25) + '...' : c.legalRecommendations!) : (activeIndex === 4 ? 'إعداد المحضر' : 'بانتظار التوصيات'),
+      details: c.legalRecommendations && c.legalRecommendations.trim() && c.legalRecommendations !== '-' ? c.legalRecommendations : 'لم يتم رفع محضر وتوصيات اللجنة إلى الهيأة القانونية بعد',
+      status: isFinalDone || activeIndex > 4 ? 'completed' : (activeIndex === 4 ? 'active' : 'pending'),
+      icon: Scale,
+    },
+    {
+      id: 5,
+      key: 'approval',
+      title: 'المصادقة',
+      subtitle: hasApproval ? (c.dgApproval ? (c.dgApproval.length > 25 ? c.dgApproval.slice(0, 25) + '...' : c.dgApproval) : 'تمت المصادقة') : (activeIndex === 5 ? 'عرض للمصادقة' : 'بانتظار المصادقة'),
+      details: c.dgApproval && c.dgApproval.trim() && c.dgApproval !== '-' ? c.dgApproval : 'بانتظار مصادقة السيد المدير العام والإدارة العليا',
+      status: isFinalDone || activeIndex > 5 ? 'completed' : (activeIndex === 5 ? 'active' : 'pending'),
+      icon: Stamp,
+    },
+    {
+      id: 6,
+      key: 'completed',
+      title: 'تم الإنجاز',
+      subtitle: isFinalDone ? 'محسومة ومكتملة' : (activeIndex === 6 ? 'جاهزة للحسم' : 'قيد الإجراء'),
+      details: isFinalDone ? (c.notes && c.notes.trim() ? `تم الإنجاز بنجاح: ${c.notes}` : 'تم إنجاز أعمال اللجنة وحسمها وأرشفتها رسمياً') : 'اللجنة ما زالت قيد المتابعة ولم يتم حسمها وإغلاقها بعد',
+      status: isFinalDone ? 'completed' : (activeIndex === 6 ? 'active' : 'pending'),
+      icon: ShieldCheck,
+    },
+  ];
+
+  const currentStageTitle = stages.find(s => s.id === activeIndex)?.title || 'قيد الإجراء';
+
+  return {
+    stages,
+    currentStageNumber: activeIndex,
+    currentStageTitle,
+    isCompleted: isFinalDone,
+    orderNo,
+    orderDt,
+    headName,
+  };
+}
+
 export default function CommitteesTab({
   user,
   dbUser,
@@ -322,6 +447,7 @@ export default function CommitteesTab({
   const [showCommitteeForm, setShowCommitteeForm] = useState(false);
   const [editingItem, setEditingItem] = useState<CommitteeItem | null>(null);
   const [selectedDetail, setSelectedDetail] = useState<CommitteeItem | null>(null);
+  const [selectedWorkflowItem, setSelectedWorkflowItem] = useState<CommitteeItem | null>(null);
   const [showAuditModal, setShowAuditModal] = useState(false);
 
   // التحكم بعرض وحجم وسحب الجدول
@@ -437,13 +563,23 @@ export default function CommitteesTab({
     return () => unsub();
   }, []);
 
-  // البيانات النشطة (من Firestore أو من بيانات 2026 المعتمدة الجاهزة)
   const allCommittees: CommitteeItem[] = useMemo(() => {
     if (!useFallbackSeed && firestoreCommittees.length > 0) {
       return firestoreCommittees;
     }
     return seedCommittees;
   }, [useFallbackSeed, firestoreCommittees]);
+
+  // اللجنة المحددة لعرض مخطط ومسار تقدم العمل (قطار المراحل الستة)
+  const currentWorkflowItem = useMemo(() => {
+    if (!selectedWorkflowItem) return null;
+    return allCommittees.find(c => (c.id && c.id === selectedWorkflowItem.id) || (c.seq && c.seq === selectedWorkflowItem.seq)) || selectedWorkflowItem;
+  }, [selectedWorkflowItem, allCommittees]);
+
+  const workflowData = useMemo(() => {
+    if (!currentWorkflowItem) return null;
+    return getCommitteeWorkflow(currentWorkflowItem);
+  }, [currentWorkflowItem]);
 
   // البيانات المحصورة وفق الصلاحيات (عزل بيانات الهيآت والأفرع الخارجية)
   const scopedCommittees: CommitteeItem[] = useMemo(() => {
@@ -2384,6 +2520,7 @@ export default function CommitteesTab({
 
                     const orderNo = c.orderNumber || (c.adminOrderNumberAndDate && c.adminOrderNumberAndDate.includes('في') ? c.adminOrderNumberAndDate.split('في')[0].trim() : (c.adminOrderNumber || c.adminOrderNumberAndDate || '-'));
                     const orderDt = c.orderDate || (c.adminOrderNumberAndDate && c.adminOrderNumberAndDate.includes('في') ? c.adminOrderNumberAndDate.split('في')[1].trim() : (c.adminOrderDate || '-'));
+                    const rowWorkflow = getCommitteeWorkflow(c);
 
                     return (
                       <React.Fragment key={c.id || i}>
@@ -2400,6 +2537,24 @@ export default function CommitteesTab({
                           {/* 2. أسم اللجنة */}
                           <td className="p-3 whitespace-pre-wrap leading-relaxed text-slate-800 dark:text-slate-100 border-l border-slate-200/40 dark:border-slate-800/40 font-black">
                             <div>{c.name || c.subject || '-'}</div>
+
+                            {/* شارة مسار الإنجاز الإجرائي (قطار المراحل الستة) */}
+                            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedWorkflowItem(c)}
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black transition-all shadow-xs border ${
+                                  rowWorkflow.isCompleted
+                                    ? 'bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800'
+                                    : 'bg-gradient-to-r from-cyan-50 to-blue-50 hover:from-cyan-100 hover:to-blue-100 dark:from-cyan-950/40 dark:to-blue-950/40 text-cyan-700 dark:text-cyan-300 border-cyan-300 dark:border-cyan-800'
+                                }`}
+                                title="انقر لعرض وتتبع مسار ومراحل إنجاز اللجنة (قطار المراحل الستة)"
+                              >
+                                <GitCommit className="w-3 h-3 text-cyan-600 dark:text-cyan-400" />
+                                <span>المرحلة {rowWorkflow.currentStageNumber}/6: {rowWorkflow.currentStageTitle}</span>
+                              </button>
+                            </div>
+
                             {c.type && c.type !== 'تحقيقية' && (
                               <div className="mt-1">
                                 <span className="inline-block px-2 py-0.5 rounded-lg text-[10px] font-black bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
@@ -2521,6 +2676,16 @@ export default function CommitteesTab({
                                 title="عرض كافة التفاصيل والـ 14 حقلاً للجنة"
                               >
                                 <Eye className="w-3.5 h-3.5" />
+                              </button>
+
+                              {/* 2. تتبع مسار الإنجاز والمراحل الستة */}
+                              <button
+                                type="button"
+                                onClick={() => setSelectedWorkflowItem(c)}
+                                className="w-7 h-7 flex items-center justify-center bg-teal-500/10 hover:bg-teal-600 text-teal-600 dark:text-teal-400 hover:text-white rounded-lg border border-teal-500/20 transition-all hover:scale-105 active:scale-95 shadow-xs"
+                                title="تتبع مسار ومراحل إنجاز اللجنة (قطار المراحل الستة)"
+                              >
+                                <GitCommit className="w-3.5 h-3.5" />
                               </button>
 
                               {/* 2. تعديل بيانات اللجنة */}
@@ -3147,6 +3312,74 @@ export default function CommitteesTab({
               </div>
 
               <div className="p-6 overflow-y-auto custom-scrollbar space-y-5 text-sm">
+                {/* مسار المراحل الإجرائية الستة للجنة */}
+                {(() => {
+                  const detailWorkflow = getCommitteeWorkflow(selectedDetail);
+                  return (
+                    <div className="bg-slate-100/90 dark:bg-slate-800/90 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-700 shadow-sm">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+                        <div className="flex items-center gap-2">
+                          <span className="p-1.5 bg-cyan-600 text-white rounded-lg">
+                            <GitCommit className="w-4 h-4" />
+                          </span>
+                          <span className="text-xs font-black text-slate-800 dark:text-white">
+                            مسار المراحل الإجرائية الستة للجنة:
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className={`text-[10px] font-black px-2.5 py-1 rounded-lg border ${
+                            detailWorkflow.isCompleted
+                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border-emerald-300'
+                              : 'bg-cyan-100 text-cyan-800 dark:bg-cyan-950 dark:text-cyan-300 border-cyan-300'
+                          }`}>
+                            المرحلة الحالية ({detailWorkflow.currentStageNumber} من 6): {detailWorkflow.currentStageTitle}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedWorkflowItem(selectedDetail);
+                              setSelectedDetail(null);
+                            }}
+                            className="text-[10px] font-black px-2 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white transition-all shadow-xs"
+                          >
+                            فتح المخطط التفاعلي الكامل
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* كتل المراحل الستة */}
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
+                        {detailWorkflow.stages.map((st) => (
+                          <div
+                            key={st.id}
+                            className={`p-2.5 rounded-xl border text-center transition-all ${
+                              st.status === 'completed'
+                                ? 'bg-emerald-50/80 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+                                : st.status === 'active'
+                                ? 'bg-cyan-50 dark:bg-cyan-950/60 border-cyan-500 text-cyan-900 dark:text-cyan-100 ring-2 ring-cyan-400/40 font-black shadow-sm'
+                                : 'bg-white/80 dark:bg-slate-900/60 border-slate-200 dark:border-slate-800 text-slate-400'
+                            }`}
+                          >
+                            <div className="text-[10px] font-black">{st.id}. {st.title}</div>
+                            <div className="text-[9px] mt-0.5 truncate">{st.subtitle}</div>
+                            <div className="mt-1">
+                              <span className={`inline-block px-1.5 py-0.2 rounded text-[8.5px] font-bold ${
+                                st.status === 'completed'
+                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                  : st.status === 'active'
+                                  ? 'text-cyan-600 dark:text-cyan-400 font-black'
+                                  : 'text-slate-400'
+                              }`}>
+                                {st.status === 'completed' ? '✓ مكتمل' : st.status === 'active' ? '● جاري' : '○ معلق'}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
                     <span className="text-xs text-slate-400 font-bold block mb-1">اسم اللجنة</span>
@@ -3234,6 +3467,240 @@ export default function CommitteesTab({
             </div>
           </div>
         )}
+      </AnimatePresence>
+
+      {/* ========================================================================= */}
+      {/* نافذة المخطط التفاعلي لمسار ومراحل إنجاز اللجنة (قطار المراحل الستة) */}
+      {/* ========================================================================= */}
+      <AnimatePresence>
+        {selectedWorkflowItem && (() => {
+          const c = selectedWorkflowItem;
+          const workflow = getCommitteeWorkflow(c);
+          const completedCount = workflow.stages.filter(s => s.status === 'completed').length;
+          const progressPercent = Math.round((completedCount / 6) * 100);
+
+          return (
+            <div className="fixed inset-0 z-[260] flex items-center justify-center bg-black/75 backdrop-blur-md p-4 animate-in fade-in print:hidden">
+              <div className="bg-white dark:bg-slate-900 rounded-[2.5rem] shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden border border-slate-200 dark:border-slate-800">
+                {/* الرأس */}
+                <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center bg-gradient-to-r from-slate-900 via-teal-950 to-slate-900 text-white">
+                  <div className="flex items-center gap-3">
+                    <span className="p-2.5 bg-teal-500 text-slate-950 rounded-2xl shadow-lg shadow-teal-500/30">
+                      <GitCommit className="w-5 h-5" />
+                    </span>
+                    <div>
+                      <h3 className="text-lg font-black text-white flex items-center gap-2">
+                        مسار إنجاز اللجنة ومراحلها الستة
+                        <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-teal-400/20 text-teal-300 border border-teal-400/30">
+                          ت ({c.seq || '-'})
+                        </span>
+                      </h3>
+                      <p className="text-xs text-teal-200/80 font-medium">
+                        {c.name || c.subject || 'لجنة إدارية'}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedWorkflowItem(null)}
+                    className="p-2 text-slate-300 hover:text-white hover:bg-white/10 rounded-xl transition-all"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                {/* شريط مؤشر الإنجاز العام */}
+                <div className="bg-slate-50 dark:bg-slate-950/70 p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs text-slate-500 dark:text-slate-400 font-bold">الهيأة / القسم:</span>
+                      <span className="text-xs font-black text-slate-800 dark:text-white px-2 py-0.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                        {c.workplace || 'غير محدد'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs text-slate-500 dark:text-slate-400 font-bold">الأمر الإداري:</span>
+                      <span className="text-xs font-black text-cyan-600 dark:text-cyan-400">
+                        {c.orderNumber ? `رقم ${c.orderNumber}` : ''} {c.orderDate ? `بتاريخ ${c.orderDate}` : (c.adminOrderNumberAndDate || '-')}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <div className="text-left">
+                      <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">نسبة الإنجاز الإجرائي</span>
+                      <span className="text-sm font-black text-teal-600 dark:text-teal-400">{progressPercent}% ({completedCount} من 6 مراحل)</span>
+                    </div>
+                    <div className="w-24 sm:w-32 bg-slate-200 dark:bg-slate-800 h-2.5 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-gradient-to-r from-teal-500 to-emerald-400 transition-all duration-500"
+                        style={{ width: `${progressPercent}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* محتوى المراحل الستة (الخط الزمني) */}
+                <div className="p-6 overflow-y-auto custom-scrollbar space-y-4">
+                  {workflow.stages.map((st) => {
+                    const isCompleted = st.status === 'completed';
+                    const isActive = st.status === 'active';
+
+                    return (
+                      <div
+                        key={st.id}
+                        className={`relative p-4 rounded-2xl border transition-all ${
+                          isCompleted
+                            ? 'bg-emerald-50/70 dark:bg-emerald-950/20 border-emerald-300 dark:border-emerald-800/60'
+                            : isActive
+                            ? 'bg-cyan-50/80 dark:bg-cyan-950/30 border-cyan-400 dark:border-cyan-600 shadow-md ring-2 ring-cyan-400/20'
+                            : 'bg-slate-50/50 dark:bg-slate-800/30 border-slate-200 dark:border-slate-800 text-slate-400'
+                        }`}
+                      >
+                        <div className="flex items-start gap-3.5">
+                          {/* أيقونة الحالة والرقم */}
+                          <div
+                            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 font-black text-sm shadow-xs ${
+                              isCompleted
+                                ? 'bg-emerald-500 text-white shadow-emerald-500/20'
+                                : isActive
+                                ? 'bg-cyan-500 text-white shadow-cyan-500/20 animate-pulse'
+                                : 'bg-slate-200 dark:bg-slate-800 text-slate-500'
+                            }`}
+                          >
+                            {isCompleted ? '✓' : st.id}
+                          </div>
+
+                          {/* التفاصيل */}
+                          <div className="flex-1 min-w-0">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-1">
+                              <div className="flex items-center gap-2">
+                                <h4 className={`text-sm font-black ${
+                                  isCompleted
+                                    ? 'text-emerald-900 dark:text-emerald-200'
+                                    : isActive
+                                    ? 'text-cyan-900 dark:text-cyan-100 font-extrabold'
+                                    : 'text-slate-600 dark:text-slate-400'
+                                }`}>
+                                  المرحلة {st.id}: {st.title}
+                                </h4>
+                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                  isCompleted
+                                    ? 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300'
+                                    : isActive
+                                    ? 'bg-cyan-100 dark:bg-cyan-900/50 text-cyan-800 dark:text-cyan-300'
+                                    : 'bg-slate-200/80 dark:bg-slate-800 text-slate-500'
+                                }`}>
+                                  {isCompleted ? 'مكتملة' : isActive ? 'المرحلة الحالية' : 'معلقة / لم تبدأ بعد'}
+                                </span>
+                              </div>
+                              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                                {st.subtitle}
+                              </span>
+                            </div>
+
+                            {/* النص التوضيحي للبيانات المحققة */}
+                            <div className="mt-2 text-xs leading-relaxed bg-white/80 dark:bg-slate-900/80 p-3 rounded-xl border border-slate-200/60 dark:border-slate-800 whitespace-pre-wrap font-medium">
+                              {st.id === 1 && (
+                                <div className="space-y-1">
+                                  <div><span className="font-bold text-slate-700 dark:text-slate-300">رقم الأمر الإداري:</span> {c.orderNumber || (c.adminOrderNumberAndDate ? c.adminOrderNumberAndDate.split('في')[0] : 'غير مدخل')}</div>
+                                  <div><span className="font-bold text-slate-700 dark:text-slate-300">تاريخ الأمر:</span> {c.orderDate || 'غير مدخل'}</div>
+                                  {c.headAndMembers && <div><span className="font-bold text-slate-700 dark:text-slate-300">رئيس وأعضاء اللجنة:</span> {c.headAndMembers}</div>}
+                                </div>
+                              )}
+                              {st.id === 2 && (
+                                <div>
+                                  <span className="font-bold text-slate-700 dark:text-slate-300">الموضوع ورقم كتاب الإحالة:</span>
+                                  <div className="mt-1">{c.subject || 'لم يتم إدخال تفاصيل الموضوع أو كتاب الإحالة'}</div>
+                                </div>
+                              )}
+                              {st.id === 3 && (
+                                <div>
+                                  <span className="font-bold text-slate-700 dark:text-slate-300">إجراءاتنا ومخاطبات المتابعة الدورية:</span>
+                                  <div className="mt-1">{c.followupInquiries || 'لم تسجل إجراءات متابعة بعد'}</div>
+                                </div>
+                              )}
+                              {st.id === 4 && (
+                                <div>
+                                  <span className="font-bold text-slate-700 dark:text-slate-300">إجابة رئيس اللجنة ومحاضر الاجتماع:</span>
+                                  <div className="mt-1">{c.headResponse || 'بانتظار إجابة رئيس اللجنة أو إرفاق المحاضر'}</div>
+                                </div>
+                              )}
+                              {st.id === 5 && (
+                                <div>
+                                  <span className="font-bold text-slate-700 dark:text-slate-300">رفع التوصيات إلى الهيأة القانونية:</span>
+                                  <div className="mt-1">{c.legalRecommendations || 'لم يتم رفع التوصيات إلى الهيأة القانونية بعد'}</div>
+                                </div>
+                              )}
+                              {st.id === 6 && (
+                                <div>
+                                  <span className="font-bold text-slate-700 dark:text-slate-300">المصادقة النهائية:</span>
+                                  <div className="mt-1 font-bold text-emerald-700 dark:text-emerald-300">
+                                    {c.dgApproval || (c.status?.includes('مكتمل') || c.status?.includes('مصادق') ? 'تمت المصادقة والإنجاز' : 'بانتظار المصادقة النهائية للمدير العام')}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* التذييل والأزرار */}
+                <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedDetail(c);
+                        setSelectedWorkflowItem(null);
+                      }}
+                      className="px-4 py-2 bg-cyan-600/10 hover:bg-cyan-600 text-cyan-600 hover:text-white rounded-xl font-bold text-xs transition-all flex items-center gap-1.5"
+                    >
+                      <Eye className="w-4 h-4" />
+                      عرض البطاقة التفصيلية (14 حقلاً)
+                    </button>
+                    {canEditComms && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingItem(c);
+                          setShowCommitteeForm(true);
+                          setSelectedWorkflowItem(null);
+                        }}
+                        className="px-4 py-2 bg-blue-600/10 hover:bg-blue-600 text-blue-600 hover:text-white rounded-xl font-bold text-xs transition-all flex items-center gap-1.5"
+                      >
+                        <Edit className="w-4 h-4" />
+                        تعديل بيانات اللجنة
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedLetterItem(c);
+                        setSelectedWorkflowItem(null);
+                      }}
+                      className="px-4 py-2 bg-amber-600/10 hover:bg-amber-600 text-amber-600 hover:text-white rounded-xl font-bold text-xs transition-all flex items-center gap-1.5"
+                    >
+                      <FileText className="w-4 h-4" />
+                      توليد كتاب مخاطبة دوري
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setSelectedWorkflowItem(null)}
+                    className="px-6 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-bold text-xs transition-all"
+                  >
+                    إغلاق
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
       </AnimatePresence>
 
       {/* ========================================================================= */}
