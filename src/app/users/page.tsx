@@ -1440,16 +1440,6 @@ function UsersContent() {
           {isAdmin && (
             <div className="flex items-center gap-2.5 flex-wrap">
               <button 
-                type="button"
-                onClick={handleSyncStaffAccounts}
-                disabled={syncingStaff}
-                className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-black text-xs sm:text-sm flex items-center gap-2 shadow-lg shadow-emerald-500/20 transition-all disabled:opacity-50"
-                title="مزامنة وإنشاء وربط كافة حسابات ملاك ومنتسبي القسم الـ 73 بالصلاحيات الرسمية"
-              >
-                <Sparkles className="w-4 h-4 text-emerald-200" />
-                <span>{syncingStaff ? 'جاري المزامنة...' : 'مزامنة ملاك القسم الرسمي (73 حساب)'}</span>
-              </button>
-              <button 
                 onClick={() => { setEditingUser(null); setShowModal(true); }} 
                 className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-indigo-500/30 transition-all"
               >

@@ -564,20 +564,34 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     const totalWhiteOilOutlets = uniqueBranchRows.reduce((sum, r) => sum + (Number(r.whiteOilOutlets) || 0), 0);
 
     // Products breakdown for weekly_quantities or products-based reports
-    const productsList = [
+    const knownProductsList = [
+      { name: 'بنزين', color: 'from-amber-600 to-yellow-600', textColor: 'text-amber-500 dark:text-amber-400' },
       { name: 'بنزين سوبر', color: 'from-amber-500 to-yellow-600', textColor: 'text-amber-500 dark:text-amber-400' },
       { name: 'بنزين محسن', color: 'from-blue-500 to-indigo-600', textColor: 'text-blue-500 dark:text-blue-400' },
       { name: 'بنزين عادي', color: 'from-emerald-500 to-teal-600', textColor: 'text-emerald-500 dark:text-emerald-400' },
+      { name: 'بنزين ممتاز', color: 'from-cyan-500 to-blue-600', textColor: 'text-cyan-500 dark:text-cyan-400' },
       { name: 'زيت الغاز', color: 'from-purple-500 to-violet-600', textColor: 'text-purple-500 dark:text-purple-400' },
       { name: 'نفط أبيض', color: 'from-cyan-500 to-sky-600', textColor: 'text-cyan-500 dark:text-cyan-400' },
       { name: ' (LPG) غاز سائل ', color: 'from-rose-500 to-red-600', textColor: 'text-rose-500 dark:text-rose-400' }
     ];
 
-    const productStats = productsList.map(item => {
+    const distinctProds = Array.from(new Set(validRows.map(r => String(r.product || '').trim()).filter(Boolean)));
+    const allProdDefs = [...knownProductsList];
+    distinctProds.forEach(dp => {
+      if (!allProdDefs.some(kp => kp.name === dp || (kp.name.includes(dp) && dp.length > 3))) {
+        allProdDefs.push({
+          name: dp,
+          color: 'from-slate-600 to-teal-700',
+          textColor: 'text-teal-400 dark:text-teal-300'
+        });
+      }
+    });
+
+    const productStats = allProdDefs.map(item => {
       const prod = item.name;
       const prodRows = validRows.filter(r => {
         const p = String(r.product || '').trim();
-        return p === prod || (prod.includes('سوبر') && p.includes('سوبر')) || (prod.includes('محسن') && p.includes('محسن')) || (prod.includes('عادي') && p.includes('عادي')) || (prod.includes('زيت') && p.includes('زيت')) || (prod.includes('نفط') && p.includes('نفط')) || (prod.includes('غاز') && (p.includes('غاز') || p.includes('LPG')));
+        return p === prod || (prod === 'بنزين' && p.startsWith('بنزين') && !p.includes('سوبر') && !p.includes('محسن') && !p.includes('عادي')) || (prod.includes('سوبر') && p.includes('سوبر')) || (prod.includes('محسن') && p.includes('محسن')) || (prod.includes('عادي') && p.includes('عادي')) || (prod.includes('زيت') && p.includes('زيت')) || (prod.includes('نفط') && p.includes('نفط')) || (prod.includes('غاز') && (p.includes('غاز') || p.includes('LPG')));
       });
       const current = prodRows.reduce((sum, r) => sum + (Number(r.weeklyQty) || 0), 0);
       const prev = prodRows.reduce((sum, r) => sum + (Number(r.previousWeekQty) || 0), 0);
@@ -751,22 +765,29 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
             notes: ''
           });
         } else if (report.key === 'government_transport_monthly') {
-          const cats = [
-            { tankerType: 'تريلة / منتوج', capacityCategory: '36000 لتر' },
-            { tankerType: 'تك / منتوج', capacityCategory: '12500 لتر' },
-            { tankerType: ' (LPG) غاز فل  ', capacityCategory: '10 ــــ 20 طن' },
-          ];
           exportRows = [];
           branchList.forEach((dept: string) => {
             const bRows = rows.filter(r => isMatchingBranch(r.branch, dept));
-            cats.forEach(c => {
-              const match = bRows.find(r => String(r.tankerType).includes(c.tankerType.slice(0, 3))) || {};
-              exportRows.push({
-                branch: dept,
-                ...c,
-                ...match
+            if (bRows.length > 0) {
+              bRows.forEach(r => {
+                exportRows.push({
+                  branch: dept,
+                  ...r
+                });
               });
-            });
+            } else {
+              const defaultCats = [
+                { tankerType: 'تريلة / منتوج', capacityCategory: '36000 لتر (36 الف)' },
+                { tankerType: 'تك / منتوج', capacityCategory: '12500 لتر (12 الف)' },
+                { tankerType: ' (LPG) غاز فل  ', capacityCategory: '10 ــــ 20 طن' },
+              ];
+              defaultCats.forEach(c => {
+                exportRows.push({
+                  branch: dept,
+                  ...c
+                });
+              });
+            }
           });
         } else {
           exportRows = rows;
@@ -990,23 +1011,51 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
             payload.branch = cleanUserBranch;
           }
 
-          // Product normalization
-          if (isWeekly && payload.product) {
-            const rawP = String(payload.product).trim();
+          // Product normalization and smart detection
+          if (isWeekly) {
+            let rawP = String(payload.product || '').trim();
+            // If product wasn't mapped by header, check recordRow for product names
+            if (!rawP || rawP === 'undefined' || rawP === 'null') {
+              for (const cell of recordRow) {
+                const s = String(cell || '').trim();
+                if (['بنزين', 'سوبر', 'محسن', 'عادي', 'ممتاز', 'زيت الغاز', 'زيت غاز', 'كاز', 'ديزل', 'نفط', 'غاز سائل', 'LPG'].some(k => s.includes(k))) {
+                  rawP = s;
+                  break;
+                }
+              }
+            }
+
             if (rawP.includes('سوبر')) payload.product = 'بنزين سوبر';
             else if (rawP.includes('محسن')) payload.product = 'بنزين محسن';
             else if (rawP.includes('عادي')) payload.product = 'بنزين عادي';
-            else if (rawP.includes('زيت الغاز')) payload.product = 'زيت الغاز';
+            else if (rawP.includes('ممتاز')) payload.product = 'بنزين ممتاز';
+            else if (rawP.includes('زيت') && (rawP.includes('غاز') || rawP.includes('الغاز'))) payload.product = 'زيت الغاز';
+            else if (rawP.includes('كاز') || rawP.includes('ديزل')) payload.product = 'زيت الغاز';
             else if (rawP.includes('نفط')) payload.product = 'نفط أبيض';
             else if (rawP.includes('غاز') || rawP.includes('LPG')) payload.product = ' (LPG) غاز سائل ';
+            else if (rawP.includes('بنزين') && !rawP.includes('مجموع')) payload.product = rawP;
+            else if (rawP) payload.product = rawP;
           }
 
-          // Tanker type normalization
-          if (report.key === 'government_transport_monthly' && payload.tankerType) {
-            const rawT = String(payload.tankerType).trim();
+          // Tanker type & capacity normalization - show all load types
+          if (report.key === 'government_transport_monthly') {
+            const rawT = String(payload.tankerType || '').trim();
+            const rawC = String(payload.capacityCategory || '').trim();
+
             if (rawT.includes('تريل')) payload.tankerType = 'تريلة / منتوج';
             else if (rawT.includes('تك')) payload.tankerType = 'تك / منتوج';
             else if (rawT.includes('غاز') || rawT.includes('LPG') || rawT.includes('فل')) payload.tankerType = ' (LPG) غاز فل  ';
+            else if (rawT) payload.tankerType = rawT;
+
+            // Preserve all capacities like 36 الف, 12 الف, etc.
+            if (!rawC && rawT) {
+              const numMatch = rawT.match(/(\d+[\d,]*)/);
+              if (numMatch) {
+                payload.capacityCategory = `${numMatch[1]} لتر`;
+              }
+            } else if (rawC) {
+              payload.capacityCategory = rawC;
+            }
           }
 
           // Bakeries totalQty calculation
@@ -1018,7 +1067,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
 
           const p = String(payload.product || '').trim();
           const b = String(payload.branch || '').trim();
-          const isValidProduct = !isWeekly || (p && p !== 'undefined' && p !== 'null' && !p.includes('[object') && !p.includes('مجموع'));
+          const isValidProduct = !isWeekly || (p && p !== 'undefined' && p !== 'null' && !p.includes('[object'));
           const isValidBranch = b && !b.includes('المجموع') && b !== 'الفرع' && !b.includes('الفروع');
 
           const hasRealData = isValidBranch && fields.some((field) => {
@@ -1797,13 +1846,14 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                 }
 
                 // For weekly_quantities, sort and group
-                const productsOrder = ['بنزين سوبر', 'بنزين محسن', 'بنزين عادي', 'بنزين ممتاز', 'المجموع', 'نفط أبيض', 'نفط ابيض', 'زيت الغاز', 'الغاز السائل', '(LPG) غاز سائل', 'غاز سائل'];
+                const productsOrder = ['بنزين', 'بنزين سوبر', 'بنزين محسن', 'بنزين عادي', 'بنزين ممتاز', 'مجموع البنزين', 'المجموع', 'زيت الغاز', 'نفط أبيض', 'نفط ابيض', 'الغاز السائل', '(LPG) غاز سائل', ' (LPG) غاز سائل ', 'غاز سائل'];
                 const getProductOrder = (p: string) => {
-                  const idx = productsOrder.findIndex(x => x === String(p).trim());
+                  const s = String(p).trim();
+                  const idx = productsOrder.findIndex(x => x === s || s.includes(x));
                   return idx === -1 ? 99 : idx;
                 };
 
-                const filteredRows = rows.filter((r: any) => !String(r.product || '').trim().includes('مجموع'));
+                const filteredRows = rows.filter((r: any) => !r.isGrandTotal && !String(r.id || '').startsWith('virtual-total'));
 
                 const sortedRows = [...filteredRows].sort((a, b) => {
                   const branchA = String(a.branch || '').trim();
@@ -1819,7 +1869,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                   branchRowsMap.get(branchKey)!.push(row);
                 });
 
-                const benzeneProducts = ['بنزين سوبر', 'سوبر', 'بنزين محسن', 'محسن', 'بنزين عادي', 'عادي', 'بنزين ممتاز', 'ممتاز'];
+                const benzeneProducts = ['بنزين', 'بنزين سوبر', 'سوبر', 'بنزين محسن', 'محسن', 'بنزين عادي', 'عادي', 'بنزين ممتاز', 'ممتاز'];
                 const groupedRows: { branch: string, rows: any[] }[] = [];
 
                 branchRowsMap.forEach((branchRows, branchKey) => {
@@ -1827,12 +1877,19 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                   const groupRows: any[] = [];
                   
                   branchRows.forEach(r => {
-                    groupRows.push(r);
                     const prod = String(r.product || '').trim();
-                    if (benzeneProducts.includes(prod)) benzeneRows.push(r);
+                    if (!prod.includes('مجموع')) {
+                      groupRows.push(r);
+                      const isBenz = benzeneProducts.some(bp => prod === bp || prod.includes(bp));
+                      if (isBenz) benzeneRows.push(r);
+                    } else {
+                      groupRows.push(r);
+                    }
                   });
                   
-                  if (benzeneRows.length > 0) {
+                  // Only add a virtual "مجموع البنزين" if there are 2 or more benzene types and no explicit total already exists
+                  const hasExplicitTotal = groupRows.some(r => String(r.product || '').trim().includes('مجموع'));
+                  if (benzeneRows.length >= 2 && !hasExplicitTotal) {
                     const anyR = benzeneRows[0];
                     const totalRow = {
                       ...anyR,

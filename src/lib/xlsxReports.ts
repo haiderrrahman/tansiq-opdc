@@ -443,8 +443,27 @@ export async function readReportWorkbook(file: File | any, fields: XlsxField[]):
         });
 
         if (headerIndex >= 0) {
-          const header = (rawRows[headerIndex] || []).map(cleanArabicHeader);
-          const rows = rawRows.slice(headerIndex + 1).filter(r => r && r.some((c: any) => c !== '' && c !== null && c !== undefined && c !== 'لا توجد بيانات'));
+          let header = (rawRows[headerIndex] || []).map(cleanArabicHeader);
+          let dataStartIndex = headerIndex + 1;
+
+          // فحص وجود صف عناوين فرعي مدمج أسفل الهيدر (مثل: معامل الطابوق -> الكمية المجهزة)
+          const nextRow = rawRows[headerIndex + 1] || [];
+          const nextRowCleaned = nextRow.map(cleanArabicHeader);
+          const nextRowHasSubHeaders = nextRowCleaned.some((c: string) => 
+            ['الكلي', 'المجهزه', 'المجهزة', 'الكميه', 'الكمية', 'المنفذ', 'العامله', 'العاملة', 'سعه', 'سعة', 'حجم', 'لتر', 'طن'].some(w => c && c.includes(w))
+          );
+
+          if (nextRowHasSubHeaders && rawRows.length > headerIndex + 2) {
+            header = header.map((h, cIdx) => {
+              const subH = nextRowCleaned[cIdx] || '';
+              if (!h) return subH;
+              if (!subH || h === subH) return h;
+              return `${h} ${subH}`.trim();
+            });
+            dataStartIndex = headerIndex + 2;
+          }
+
+          const rows = rawRows.slice(dataStartIndex).filter(r => r && r.some((c: any) => c !== '' && c !== null && c !== undefined && c !== 'لا توجد بيانات'));
           return { header, rows, detectedMonth, isTransposed: false };
         }
       }

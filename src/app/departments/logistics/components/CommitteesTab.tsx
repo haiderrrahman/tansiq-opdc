@@ -75,6 +75,7 @@ import {
   printFinancialAuditReport,
   printComprehensiveCommitteesReport,
   printSmartDashboardReport,
+  parseCommitteesExcelFile,
   type CommitteeItem,
   type CommitteeSubCase,
 } from '@/lib/committeesReports';
@@ -86,7 +87,9 @@ const seedCommittees: CommitteeItem[] = seedCommitteesRaw as CommitteeItem[];
 
 const COMMITTEES_FIELDS: XlsxField[] = [
   { name: 'seq', label: 'التسلسل', aliases: ['ت', 'التسلسل', 'تسلسل', 'الرقم'] },
-  { name: 'name', label: 'اسم اللجنة', aliases: ['اسم اللجنة', 'أسم اللجنة', 'اللجنة', 'اسم اللجنه'] },
+  { name: 'name', label: 'اسم اللجنة', aliases: ['اسم اللجنة', 'أسم اللجنة', 'اللجنة', 'اسم اللجنه', 'أسم اللجنه'] },
+  { name: 'orderNumber', label: 'رقم الأمر', aliases: ['رقم الامر', 'رقم الأمر', 'العدد', 'رقم الامر الاداري'] },
+  { name: 'orderDate', label: 'تاريخ الأمر', aliases: ['تاريخ الامر', 'تاريخ الأمر', 'التاريخ'] },
   {
     name: 'adminOrderNumberAndDate',
     label: 'رقم وتاريخ تشكيل اللجنة',
@@ -95,7 +98,7 @@ const COMMITTEES_FIELDS: XlsxField[] = [
   {
     name: 'headAndMembers',
     label: 'اسماء رئيس اللجنة والاعضاء',
-    aliases: ['اسماء رئيس اللجنة والاعضاء', 'رئيس اللجنة والاعضاء', 'رئيس اللجنة', 'الاعضاء', 'اسماء رئيس اللجنه والاعضاء'],
+    aliases: ['اسماء رئيس اللجنة والاعضاء', 'اسماء رئيس  واعضاء اللجنة', 'اسماء رئيس واعضاء اللجنه', 'رئيس اللجنة والاعضاء', 'رئيس اللجنة', 'الاعضاء', 'اسماء رئيس اللجنه والاعضاء'],
   },
   {
     name: 'type',
@@ -104,43 +107,38 @@ const COMMITTEES_FIELDS: XlsxField[] = [
   },
   {
     name: 'subject',
-    label: 'موضوع اللجنة والمهام المكلفة بها',
-    aliases: ['موضوع اللجنة والمهام المكلفة بها', 'موضوع اللجنة (المهام المكلفة بها)', 'موضوع اللجنة', 'الموضوع', 'المهام المكلفة بها'],
+    label: 'الموضوع ورقم كتاب الاحالة',
+    aliases: ['الموضوع ورقم كتاب الاحالة', 'الموضوع ورقم كتاب الإحالة', 'موضوع اللجنة والمهام المكلفة بها', 'موضوع اللجنة (المهام المكلفة بها)', 'موضوع اللجنة', 'الموضوع', 'المهام المكلفة بها'],
   },
   {
     name: 'status',
-    label: 'حالة انجاز اللجنة  مستمر / منجز / متاخر',
-    aliases: ['حالة انجاز اللجنة  مستمر / منجز / متاخر', 'حالة انجاز اللجنة', 'حالة اللجنة', 'حالة اللجنة (منجزة/مستمرة/متأخرة)', 'الحالة'],
+    label: 'حالة اللجنة',
+    aliases: ['حالة اللجنة', 'حالة اللجنه', 'حالة انجاز اللجنة  مستمر / منجز / متاخر', 'حالة انجاز اللجنة', 'حالة اللجنة (منجزة/مستمرة/متأخرة)', 'الحالة'],
   },
   {
     name: 'legalRecommendations',
-    label: 'رفع التوصيات الى القانونية',
-    aliases: ['رفع التوصيات الى القانونية', 'التوصيات', 'رفع التوصيات إلى القانونية'],
+    label: 'رفع التوصيات الى الهيأة القانونية',
+    aliases: ['رفع التوصيات الى الهيأة القانونية', 'رفع التوصيات إلى الهيأة القانونية', 'رفع التوصيات الى القانونية', 'التوصيات', 'رفع التوصيات إلى القانونية'],
   },
   {
     name: 'dgApproval',
-    label: 'المصادقة من قبل المدير العام',
-    aliases: ['المصادقة من قبل المدير العام', 'مصادقة المدير العام', 'المصادقة'],
-  },
-  {
-    name: 'completionReportDate',
-    label: 'تاريخ تقرير انجاز اللجنة',
-    aliases: ['تاريخ تقرير انجاز اللجنة', 'تاريخ تقرير انجاز عمل اللجنة', 'تاريخ تقرير إنجاز اللجنة', 'تاريخ تقرير إنجاز عمل اللجنة', 'تاريخ التقرير'],
-  },
-  {
-    name: 'delayReasons',
-    label: 'اسباب التاخير',
-    aliases: ['اسباب التاخير', 'أسباب التأخير', 'اسباب التأخير', 'أسباب التاخير'],
+    label: 'المصادقة',
+    aliases: ['المصادقة', 'المصادقة من قبل المدير العام', 'مصادقة المدير العام', 'المصادقه'],
   },
   {
     name: 'followupInquiries',
-    label: 'الاستفسارات من قبل المتابعة',
-    aliases: ['الاستفسارات من قبل المتابعة', 'استفسارات المتابعة', 'الاستفسارات'],
+    label: 'اجراءاتنا',
+    aliases: ['اجراءاتنا', 'إجراءاتنا', 'الاستفسارات من قبل المتابعة', 'استفسارات المتابعة', 'الاستفسارات', 'مذكرات المتابعة'],
   },
   {
     name: 'headResponse',
-    label: 'اجابة رئيس اللجنة',
-    aliases: ['اجابة رئيس اللجنة', 'إجابة رئيس اللجنة', 'اجابة رئيس اللجنه'],
+    label: 'اجابات رؤوساء اللجان',
+    aliases: ['اجابات رؤوساء اللجان', 'إجابات رؤساء اللجان', 'اجابات رؤساء اللجان', 'اجابة رئيس اللجنة', 'إجابة رئيس اللجنة', 'اجابة رئيس اللجنه'],
+  },
+  {
+    name: 'notes',
+    label: 'ملاحظات',
+    aliases: ['ملاحظات', 'الملاحظات', 'اسباب التاخير', 'أسباب التأخير', 'ملاحظه'],
   },
   {
     name: 'workplace',
@@ -862,19 +860,26 @@ export default function CommitteesTab({
   // تصفية البيانات الذكية
   const filteredCommittees = useMemo(() => {
     return safeArray(scopedCommittees).filter((c) => {
-      // 1. بحث نصي عبر كافة الأعمدة الـ 14
+      // 1. بحث نصي شامل
       const matchesSearch =
+        safeStringIncludes(c.seq, searchQuery) ||
+        safeStringIncludes(c.orderNumber, searchQuery) ||
+        safeStringIncludes(c.orderDate, searchQuery) ||
         safeStringIncludes(c.adminOrderNumberAndDate, searchQuery) ||
         safeStringIncludes(c.adminOrderNumber, searchQuery) ||
+        safeStringIncludes(c.adminOrderDate, searchQuery) ||
         safeStringIncludes(c.headAndMembers, searchQuery) ||
         safeStringIncludes(c.headName, searchQuery) ||
         safeStringIncludes(c.subject, searchQuery) ||
         safeStringIncludes(c.name, searchQuery) ||
         safeStringIncludes(c.workplace, searchQuery) ||
-        safeStringIncludes(c.delayReasons, searchQuery) ||
         safeStringIncludes(c.legalRecommendations, searchQuery) ||
+        safeStringIncludes(c.dgApproval, searchQuery) ||
         safeStringIncludes(c.followupInquiries, searchQuery) ||
-        safeStringIncludes(c.headResponse, searchQuery);
+        safeStringIncludes(c.headResponse, searchQuery) ||
+        safeStringIncludes(c.notes, searchQuery) ||
+        safeStringIncludes(c.delayReasons, searchQuery) ||
+        safeStringIncludes(c.monthSection, searchQuery);
 
       if (!matchesSearch) return false;
 
@@ -1046,14 +1051,14 @@ export default function CommitteesTab({
     setCurrentPage(1);
   }, [searchQuery, smartCategory, statusFilter, entityFilter, typeFilter, onlyIntegrity, onlyDelayed, rowsPerPage]);
 
-  // مزامنة سجلات 2026 إلى Firestore دفعة واحدة
+  // مزامنة سجلات 2026 المعتمدة إلى Firestore دفعة واحدة
   const handleSyncSeedToFirestore = async () => {
-    if (!isDivisionHead) {
-      return globalShowAlert('عذراً، صلاحية تثبيت ومزامنة جدول 2026 محصورة بمسؤول الشعبة والإدارة العليا.', 'error');
+    if (!canEditComms) {
+      return globalShowAlert('عذراً، صلاحية تثبيت ومزامنة جدول 2026 محصورة بمسؤولي الشعبة والمخوّلين.', 'error');
     }
 
     globalShowConfirm(
-      `سيتم تثبيت وتحديث كافة سجلات اللجان لعام 2026 (${seedCommittees.length} لجنة) في قاعدة البيانات السحابية (Firestore) لتصبح دائمة وقابلة للتعديل والمتابعة اليومية.\n\nهل تود المتابعة؟`,
+      `سيتم تثبيت وتحديث كافة سجلات اللجان الرسمية لعام 2026 (${seedCommittees.length} لجنة كاملة الحقول) في قاعدة البيانات السحابية (Firestore) لتصبح دائمة ومطابقة تماماً لملف الأوامر الإدارية.\n\nهل تود المتابعة؟`,
       async () => {
         try {
           setIsSyncingSeed(true);
@@ -1095,7 +1100,7 @@ export default function CommitteesTab({
           if (addCount > 0) addBatches.push(currentAddBatch.commit());
           await Promise.all(addBatches);
 
-          showToast(`تم تثبيت ومزامنة (${seedCommittees.length}) لجنة لعام 2026 بنجاح!`, 'success');
+          showToast(`تم تثبيت ومزامنة (${seedCommittees.length}) لجنة لعام 2026 بنجاح تام!`, 'success');
         } catch (err) {
           console.error('Error syncing seed committees:', err);
           globalShowAlert('حدث خطأ أثناء مزامنة سجلات اللجان', 'error');
@@ -1106,16 +1111,19 @@ export default function CommitteesTab({
     );
   };
 
-  // استيراد شيت إكسل جديد
+  // استيراد شيت إكسل ذكي وشامل (يدعم الأعمدة المنفصلة وتعدد الأعضاء والتكرار)
   const handleImportExcel = async (file: File) => {
     try {
-      const items = await parseExcelFileForFields(file, COMMITTEES_FIELDS);
-      if (!items.length) return globalShowAlert('لم يتم العثور على سجلات مطابقة في الملف', 'error');
+      const items = await parseCommitteesExcelFile(file);
+      if (!items || !items.length) {
+        return globalShowAlert('لم يتم العثور على سجلات لجان مطابقة في الملف المرفق', 'error');
+      }
 
       globalShowConfirm(
-        `تم العثور على (${items.length}) لجنة في ملف الإكسل.\n\nسيتم مسح كافة السجلات السابقة والاعتماد كلياً على أحدث شيت لمنع تكرار البيانات. هل تود المتابعة؟`,
+        `تم تحليل الملف بنجاح واستخراج (${items.length}) لجنة بجميع أعضائها وتفاصيلها.\n\nسيتم استبدال البيانات السابقة في قاعدة البيانات السحابية بالكامل لمنع أي تداخل أو لخبطة بالبيانات. هل تود المتابعة؟`,
         async () => {
           try {
+            setIsSyncingSeed(true);
             const oldSnap = await getDocs(collection(db, 'committees'));
             const delBatches: any[] = [];
             let currentDelBatch = writeBatch(db);
@@ -1143,19 +1151,29 @@ export default function CommitteesTab({
               currentAddBatch.set(newRef, {
                 seq: item.seq || i + 1,
                 name: item.name || item.subject || '',
-                adminOrderNumberAndDate: item.adminOrderNumberAndDate || '',
+                orderNumber: item.orderNumber || item.adminOrderNumber || '',
+                orderDate: item.orderDate || item.adminOrderDate || '',
+                adminOrderNumber: item.orderNumber || item.adminOrderNumber || '',
+                adminOrderDate: item.orderDate || item.adminOrderDate || '',
+                adminOrderNumberAndDate: item.adminOrderNumberAndDate || (item.orderNumber ? `${item.orderNumber} في ${item.orderDate || ''}` : ''),
                 headAndMembers: item.headAndMembers || '',
+                headName: item.headName || '',
                 type: item.type || 'تحقيقية',
                 subject: item.subject || item.name || '',
                 status: item.status || 'مستمر',
+                statusRaw: item.statusRaw || item.status || '',
                 legalRecommendations: item.legalRecommendations || '',
                 dgApproval: item.dgApproval || '',
                 completionReportDate: item.completionReportDate || '',
                 delayReasons: item.delayReasons || '',
                 followupInquiries: item.followupInquiries || '',
+                followupList: item.followupList || [],
                 headResponse: item.headResponse || '',
+                responseList: item.responseList || [],
+                notes: item.notes || '',
                 workplace: item.workplace || '',
-                subCases: [],
+                monthSection: item.monthSection || '',
+                subCases: item.subCases || [],
                 updatedAt: new Date().toISOString(),
                 importedAt: serverTimestamp(),
               });
@@ -1169,16 +1187,18 @@ export default function CommitteesTab({
             if (addCount > 0) addBatches.push(currentAddBatch.commit());
             await Promise.all(addBatches);
 
-            showToast(`تم استبدال البيانات بنجاح واعتماد أحدث شيت (${items.length} لجنة بدون تكرار).`, 'success');
+            showToast(`تم استيراد وحفظ (${items.length}) لجنة بنجاح تام وبأعلى دقة!`, 'success');
           } catch (err) {
             console.error('Error importing excel:', err);
             globalShowAlert('حدث خطأ أثناء استيراد ملف Excel', 'error');
+          } finally {
+            setIsSyncingSeed(false);
           }
         }
       );
-    } catch (e) {
+    } catch (e: any) {
       console.error(e);
-      globalShowAlert('تعذر قراءة أو استيراد ملف Excel', 'error');
+      globalShowAlert(`تعذر قراءة أو استيراد ملف Excel: ${e?.message || ''}`, 'error');
     }
   };
 
@@ -1302,15 +1322,15 @@ export default function CommitteesTab({
                 <Upload className="w-4 h-4" />
                 استيراد إكسل
               </button>
-              {useFallbackSeed && (
+              {canEditComms && (
                 <button
                   disabled={isSyncingSeed}
                   onClick={handleSyncSeedToFirestore}
-                  className="px-3.5 py-2.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-2xl font-black text-xs flex items-center gap-1.5 shadow-md shadow-cyan-600/20 transition-all disabled:opacity-50"
-                  title="مزامنة وتثبيت سجلات 2026 المعتمدة (206 لجنة) في قاعدة البيانات السحابية"
+                  className="px-3.5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-2xl font-black text-xs flex items-center gap-1.5 shadow-md shadow-emerald-600/20 transition-all disabled:opacity-50"
+                  title="مزامنة وتثبيت سجلات 2026 المعتمدة (198 لجنة كاملة الحقول) في قاعدة البيانات السحابية"
                 >
                   <RefreshCw className={`w-4 h-4 ${isSyncingSeed ? 'animate-spin' : ''}`} />
-                  تثبيت ({seedCommittees.length}) لجنة
+                  تثبيت ({seedCommittees.length}) لجنة معتمدة
                 </button>
               )}
             </>
@@ -2232,39 +2252,37 @@ export default function CommitteesTab({
                   {/* 1. التسلسل */}
                   <th className="p-3.5 text-center font-black w-14 border-l border-slate-800">ت</th>
                   {/* 2. اسم اللجنة */}
-                  <th className="p-3.5 font-black min-w-[260px] border-l border-slate-800">اسم اللجنة</th>
-                  {/* 3. رقم وتاريخ تشكيل اللجنة */}
-                  <th className="p-3.5 font-black min-w-[200px] border-l border-slate-800">رقم وتاريخ تشكيل اللجنة</th>
-                  {/* 4. اسماء رئيس اللجنة والاعضاء */}
-                  <th className="p-3.5 font-black min-w-[300px] border-l border-slate-800">اسماء رئيس اللجنة والاعضاء</th>
-                  {/* 5. نوع اللجنة */}
-                  <th className="p-3.5 font-black min-w-[130px] text-center border-l border-slate-800">نوع اللجنة</th>
-                  {/* 6. موضوع اللجنة والمهام المكلفة بها */}
-                  <th className="p-3.5 font-black min-w-[340px] border-l border-slate-800">موضوع اللجنة والمهام المكلفة بها</th>
-                  {/* 7. حالة انجاز اللجنة */}
-                  <th className="p-3.5 font-black min-w-[150px] text-center border-l border-slate-800">حالة انجاز اللجنة</th>
-                  {/* 8. رفع التوصيات الى القانونية */}
-                  <th className="p-3.5 font-black min-w-[190px] border-l border-slate-800">رفع التوصيات الى القانونية</th>
-                  {/* 9. المصادقة من قبل المدير العام */}
-                  <th className="p-3.5 font-black min-w-[160px] text-center border-l border-slate-800">المصادقة من قبل المدير العام</th>
-                  {/* 10. تاريخ تقرير انجاز اللجنة */}
-                  <th className="p-3.5 font-black min-w-[150px] text-center border-l border-slate-800">تاريخ تقرير انجاز اللجنة</th>
-                  {/* 11. اسباب التاخير */}
-                  <th className="p-3.5 font-black min-w-[190px] border-l border-slate-800">اسباب التاخير</th>
-                  {/* 12. الاستفسارات من قبل المتابعة */}
-                  <th className="p-3.5 font-black min-w-[200px] border-l border-slate-800">الاستفسارات من قبل المتابعة</th>
-                  {/* 13. اجابة رئيس اللجنة */}
-                  <th className="p-3.5 font-black min-w-[200px] border-l border-slate-800">اجابة رئيس اللجنة</th>
-                  {/* 14. اسم الهيأة او الفرع */}
+                  <th className="p-3.5 font-black min-w-[260px] border-l border-slate-800">أسم اللجنة</th>
+                  {/* 3. رقم الامر */}
+                  <th className="p-3.5 font-black min-w-[130px] text-center border-l border-slate-800">رقم الامر</th>
+                  {/* 4. تاريخ الامر */}
+                  <th className="p-3.5 font-black min-w-[130px] text-center border-l border-slate-800">تاريخ الامر</th>
+                  {/* 5. اسماء رئيس واعضاء اللجنة */}
+                  <th className="p-3.5 font-black min-w-[280px] border-l border-slate-800">اسماء رئيس واعضاء اللجنة</th>
+                  {/* 6. الموضوع ورقم كتاب الاحالة */}
+                  <th className="p-3.5 font-black min-w-[320px] border-l border-slate-800">الموضوع ورقم كتاب الاحالة</th>
+                  {/* 7. اجراءاتنا */}
+                  <th className="p-3.5 font-black min-w-[220px] border-l border-slate-800">اجراءاتنا</th>
+                  {/* 8. اجابات رؤوساء اللجان */}
+                  <th className="p-3.5 font-black min-w-[220px] border-l border-slate-800">اجابات رؤوساء اللجان</th>
+                  {/* 9. حالة اللجنة */}
+                  <th className="p-3.5 font-black min-w-[130px] text-center border-l border-slate-800">حالة اللجنة</th>
+                  {/* 10. رفع التوصيات الى الهيأة القانونية */}
+                  <th className="p-3.5 font-black min-w-[180px] border-l border-slate-800">رفع التوصيات الى الهيأة القانونية</th>
+                  {/* 11. المصادقة */}
+                  <th className="p-3.5 font-black min-w-[150px] text-center border-l border-slate-800">المصادقة</th>
+                  {/* 12. ملاحظات */}
+                  <th className="p-3.5 font-black min-w-[200px] border-l border-slate-800">ملاحظات</th>
+                  {/* 13. اسم الهيأة او الفرع */}
                   <th className="p-3.5 font-black min-w-[170px] border-l border-slate-800">اسم الهيأة او الفرع</th>
-                  {/* إجراءات */}
+                  {/* 14. إجراءات */}
                   <th className="p-3.5 font-black w-32 text-center sticky left-0 bg-slate-900 z-30 shadow-md">إجراءات</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200/50 dark:divide-slate-800/50 font-bold bg-white dark:bg-[#070b14]">
                 {currentRows.length === 0 ? (
                   <tr>
-                    <td colSpan={15} className="p-16 text-center text-slate-400">
+                    <td colSpan={14} className="p-16 text-center text-slate-400">
                       <AlertCircle className="w-10 h-10 mx-auto mb-3 text-slate-300 opacity-60" />
                       لا توجد لجان مطابقة لمعايير البحث والفلترة المحددة.
                     </td>
@@ -2280,6 +2298,9 @@ export default function CommitteesTab({
                     const { directSubCases, relatedFromOther, totalCount } = getSubCasesForCommittee(c);
                     const isSlideExpanded = expandedOrderId === c.id;
 
+                    const orderNo = c.orderNumber || (c.adminOrderNumberAndDate && c.adminOrderNumberAndDate.includes('في') ? c.adminOrderNumberAndDate.split('في')[0].trim() : (c.adminOrderNumber || c.adminOrderNumberAndDate || '-'));
+                    const orderDt = c.orderDate || (c.adminOrderNumberAndDate && c.adminOrderNumberAndDate.includes('في') ? c.adminOrderNumberAndDate.split('في')[1].trim() : (c.adminOrderDate || '-'));
+
                     return (
                       <React.Fragment key={c.id || i}>
                         <tr
@@ -2288,13 +2309,20 @@ export default function CommitteesTab({
                           }`}
                         >
                           {/* 1. ت */}
-                          <td className="p-3 text-center text-slate-500 font-black border-l border-slate-200/40 dark:border-slate-800/40">
+                          <td className="p-3 text-center text-slate-500 font-black border-l border-slate-200/40 dark:border-slate-800/40 font-mono">
                             {c.seq || absoluteIndex}
                           </td>
 
-                          {/* 2. اسم اللجنة */}
+                          {/* 2. أسم اللجنة */}
                           <td className="p-3 whitespace-pre-wrap leading-relaxed text-slate-800 dark:text-slate-100 border-l border-slate-200/40 dark:border-slate-800/40 font-black">
                             <div>{c.name || c.subject || '-'}</div>
+                            {c.type && c.type !== 'تحقيقية' && (
+                              <div className="mt-1">
+                                <span className="inline-block px-2 py-0.5 rounded-lg text-[10px] font-black bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+                                  {c.type}
+                                </span>
+                              </div>
+                            )}
                             {isIntegrity && (
                               <div className="mt-1">
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-300 dark:border-purple-800">
@@ -2305,53 +2333,60 @@ export default function CommitteesTab({
                             )}
                           </td>
 
-                          {/* 3. رقم وتاريخ تشكيل اللجنة + زر السلايد الداخلي */}
-                          <td className="p-3 text-slate-800 dark:text-slate-100 font-bold whitespace-pre-wrap leading-relaxed border-l border-slate-200/40 dark:border-slate-800/40">
-                            <div className="font-black text-cyan-600 dark:text-cyan-400">
-                              {c.adminOrderNumberAndDate || (c.adminOrderNumber ? `${c.adminOrderNumber} في ${c.adminOrderDate}` : '-')}
+                          {/* 3. رقم الامر + زر السلايد */}
+                          <td className="p-3 text-center text-slate-800 dark:text-slate-100 font-bold border-l border-slate-200/40 dark:border-slate-800/40">
+                            <div className="font-black text-cyan-600 dark:text-cyan-400 font-mono">
+                              {orderNo}
                             </div>
-                            {/* زر فتح/إغلاق السلايد الداخلي للقضايا المشتقة */}
-                            <div className="mt-2">
+                            <div className="mt-1.5 flex justify-center">
                               <button
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setExpandedOrderId(isSlideExpanded ? null : (c.id || `idx_${i}`));
                                 }}
-                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-black border transition-all shadow-sm ${
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black border transition-all shadow-sm ${
                                   isSlideExpanded
                                     ? 'bg-cyan-600 text-white border-cyan-500 shadow-cyan-600/30 ring-2 ring-cyan-400/50'
                                     : totalCount > 0
                                     ? 'bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-700 dark:text-cyan-300 border-cyan-500/40'
                                     : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700'
                                 }`}
-                                title="فتح السلايد الداخلي لإدراج واستعراض القضايا المشتقة التابعة لهذه اللجنة"
+                                title="فتح السلايد الداخلي للقضايا المشتقة"
                               >
-                                <Sliders className="w-3.5 h-3.5 text-cyan-500" />
-                                <span>السلايد الداخلي ({totalCount} قضايا)</span>
-                                {isSlideExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                                <Sliders className="w-3 h-3 text-cyan-500" />
+                                <span>السلايد ({totalCount})</span>
+                                {isSlideExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
                               </button>
                             </div>
                           </td>
 
-                          {/* 4. اسماء رئيس اللجنة والاعضاء */}
+                          {/* 4. تاريخ الامر */}
+                          <td className="p-3 text-center text-slate-700 dark:text-slate-300 font-bold border-l border-slate-200/40 dark:border-slate-800/40 font-mono text-xs">
+                            {orderDt}
+                          </td>
+
+                          {/* 5. اسماء رئيس واعضاء اللجنة */}
                           <td className="p-3 whitespace-pre-wrap leading-relaxed text-slate-700 dark:text-slate-200 border-l border-slate-200/40 dark:border-slate-800/40">
                             {c.headAndMembers || (c.headName ? `${c.headName} / ${c.workplace || ''}` : '-')}
                           </td>
 
-                          {/* 5. نوع اللجنة */}
-                          <td className="p-3 text-center border-l border-slate-200/40 dark:border-slate-800/40">
-                            <span className="inline-block px-2.5 py-1 rounded-xl text-[11px] font-black bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                              {c.type || 'تحقيقية'}
-                            </span>
-                          </td>
-
-                          {/* 6. موضوع اللجنة والمهام المكلفة بها */}
+                          {/* 6. الموضوع ورقم كتاب الاحالة */}
                           <td className="p-3 whitespace-pre-wrap leading-relaxed text-slate-800 dark:text-slate-100 border-l border-slate-200/40 dark:border-slate-800/40">
                             {c.subject || c.name || c.issues || '-'}
                           </td>
 
-                          {/* 7. حالة انجاز اللجنة  مستمر / منجز / متاخر */}
+                          {/* 7. اجراءاتنا */}
+                          <td className="p-3 whitespace-pre-wrap text-xs text-slate-700 dark:text-slate-200 border-l border-slate-200/40 dark:border-slate-800/40">
+                            {c.followupInquiries || '-'}
+                          </td>
+
+                          {/* 8. اجابات رؤوساء اللجان */}
+                          <td className="p-3 whitespace-pre-wrap text-xs text-slate-700 dark:text-slate-200 border-l border-slate-200/40 dark:border-slate-800/40">
+                            {c.headResponse || '-'}
+                          </td>
+
+                          {/* 9. حالة اللجنة */}
                           <td className="p-3 text-center border-l border-slate-200/40 dark:border-slate-800/40">
                             <span
                               className={`inline-block px-3 py-1 rounded-xl text-xs font-black shadow-sm ${
@@ -2368,41 +2403,22 @@ export default function CommitteesTab({
                             </span>
                           </td>
 
-                          {/* 8. رفع التوصيات الى القانونية */}
+                          {/* 10. رفع التوصيات الى الهيأة القانونية */}
                           <td className="p-3 whitespace-pre-wrap text-slate-700 dark:text-slate-200 border-l border-slate-200/40 dark:border-slate-800/40">
                             {c.legalRecommendations || '-'}
                           </td>
 
-                          {/* 9. المصادقة من قبل المدير العام */}
+                          {/* 11. المصادقة */}
                           <td className="p-3 text-center text-slate-700 dark:text-slate-200 border-l border-slate-200/40 dark:border-slate-800/40">
                             {c.dgApproval || '-'}
                           </td>
 
-                          {/* 10. تاريخ تقرير انجاز اللجنة */}
-                          <td className="p-3 text-center text-slate-600 dark:text-slate-300 text-xs border-l border-slate-200/40 dark:border-slate-800/40 font-mono">
-                            {c.completionReportDate || '-'}
-                          </td>
-
-                          {/* 11. اسباب التاخير */}
-                          <td className="p-3 whitespace-pre-wrap leading-relaxed text-xs border-l border-slate-200/40 dark:border-slate-800/40">
-                            {c.delayReasons ? (
-                              <span className="text-rose-600 dark:text-rose-400 font-bold">{c.delayReasons}</span>
-                            ) : (
-                              <span className="text-slate-400">-</span>
-                            )}
-                          </td>
-
-                          {/* 12. الاستفسارات من قبل المتابعة */}
+                          {/* 12. ملاحظات */}
                           <td className="p-3 whitespace-pre-wrap text-xs text-slate-700 dark:text-slate-200 border-l border-slate-200/40 dark:border-slate-800/40">
-                            {c.followupInquiries || '-'}
+                            {c.notes || c.delayReasons || '-'}
                           </td>
 
-                          {/* 13. اجابة رئيس اللجنة */}
-                          <td className="p-3 whitespace-pre-wrap text-xs text-slate-700 dark:text-slate-200 border-l border-slate-200/40 dark:border-slate-800/40">
-                            {c.headResponse || '-'}
-                          </td>
-
-                          {/* 14. اسم الهيأة او الفرع */}
+                          {/* 13. اسم الهيأة او الفرع */}
                           <td className="p-3 text-slate-700 dark:text-slate-300 font-bold border-l border-slate-200/40 dark:border-slate-800/40">
                             <div className="flex items-center gap-1.5">
                               <Building className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -2478,7 +2494,7 @@ export default function CommitteesTab({
                         {/* ========================================================================= */}
                         {isSlideExpanded && (
                           <tr key={`slide-row-${c.id || i}`} className="bg-slate-100/95 dark:bg-slate-900/95 border-y-2 border-cyan-500/50">
-                            <td colSpan={15} className="p-4 sm:p-6">
+                            <td colSpan={14} className="p-4 sm:p-6">
                               <div className="bg-white dark:bg-[#070b14] rounded-3xl p-5 border border-cyan-500/30 shadow-2xl space-y-4">
                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800 gap-3">
                                   <div className="flex items-center gap-3">
@@ -3083,6 +3099,15 @@ export default function CommitteesTab({
                     <div className="text-xs font-bold text-slate-700 dark:text-slate-300 whitespace-pre-wrap">{selectedDetail.headResponse || '-'}</div>
                   </div>
                 </div>
+
+                {(selectedDetail.notes || selectedDetail.delayReasons) && (
+                  <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
+                    <span className="text-xs text-slate-400 font-bold block mb-1">الملاحظات</span>
+                    <div className="text-sm font-bold text-slate-700 dark:text-slate-300 whitespace-pre-wrap">
+                      {selectedDetail.notes || selectedDetail.delayReasons}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 flex justify-end">
@@ -3128,10 +3153,16 @@ export default function CommitteesTab({
                   e.preventDefault();
                   const form = e.target;
                   const formWorkplace = form.workplace?.value || (isUserRestrictedToEntity ? userExternalEntity : '');
+                  const orderNum = form.orderNumber?.value?.trim() || '';
+                  const orderDt = form.orderDate?.value?.trim() || '';
+                  const combo = orderNum && orderDt ? `${orderNum} في ${orderDt}` : (orderNum || orderDt || '');
+
                   const payload = {
                     seq: form.seq.value ? Number(form.seq.value) : allCommittees.length + 1,
                     name: form.name.value,
-                    adminOrderNumberAndDate: form.adminOrderNumberAndDate.value,
+                    orderNumber: orderNum,
+                    orderDate: orderDt,
+                    adminOrderNumberAndDate: combo,
                     headAndMembers: form.headAndMembers.value,
                     type: form.type.value,
                     subject: form.subject.value,
@@ -3139,10 +3170,11 @@ export default function CommitteesTab({
                     status: form.status.value,
                     legalRecommendations: form.legalRecommendations.value,
                     dgApproval: form.dgApproval.value,
-                    completionReportDate: form.completionReportDate.value,
-                    delayReasons: form.delayReasons.value,
+                    completionReportDate: form.completionReportDate?.value || '',
+                    delayReasons: form.delayReasons?.value || '',
                     followupInquiries: form.followupInquiries.value,
                     headResponse: form.headResponse.value,
+                    notes: form.notes?.value || '',
                     subCases: editingItem?.subCases || [],
                     updatedAt: new Date().toISOString(),
                   };
@@ -3166,30 +3198,31 @@ export default function CommitteesTab({
                 }}
                 className="p-6 overflow-y-auto custom-scrollbar space-y-4"
               >
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div>
+                {/* الصف الأول: ت، اسم اللجنة، نوع اللجنة */}
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                  <div className="md:col-span-1">
                     <label className="text-xs text-slate-400 font-bold block mb-1">التسلسل ت</label>
                     <input
                       type="number"
                       name="seq"
                       defaultValue={editingItem?.seq || allCommittees.length + 1}
-                      className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
+                      className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500 font-mono"
                     />
                   </div>
 
-                  <div>
-                    <label className="text-xs text-slate-400 font-bold block mb-1">رقم وتاريخ تشكيل اللجنة</label>
+                  <div className="md:col-span-2">
+                    <label className="text-xs text-slate-400 font-bold block mb-1">اسم اللجنة</label>
                     <input
                       type="text"
-                      name="adminOrderNumberAndDate"
+                      name="name"
                       required
-                      defaultValue={editingItem?.adminOrderNumberAndDate || ''}
-                      placeholder="مثال: 111 في 4/1/2026"
+                      defaultValue={editingItem?.name || editingItem?.subject || ''}
+                      placeholder="اسم اللجنة..."
                       className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
                     />
                   </div>
 
-                  <div>
+                  <div className="md:col-span-1">
                     <label className="text-xs text-slate-400 font-bold block mb-1">نوع اللجنة</label>
                     <select
                       name="type"
@@ -3210,19 +3243,41 @@ export default function CommitteesTab({
                   </div>
                 </div>
 
-                <div>
-                  <label className="text-xs text-slate-400 font-bold block mb-1">اسم اللجنة</label>
-                  <input
-                    type="text"
-                    name="name"
-                    required
-                    defaultValue={editingItem?.name || editingItem?.subject || ''}
-                    placeholder="اسم اللجنة..."
-                    className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
-                  />
-                </div>
+                {/* الصف الثاني: رقم الامر، تاريخ الامر، اسم الهيأة أو الفرع، حالة اللجنة */}
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                  <div>
+                    <label className="text-xs text-slate-400 font-bold block mb-1">رقم الامر</label>
+                    <input
+                      type="text"
+                      name="orderNumber"
+                      required
+                      defaultValue={
+                        editingItem?.orderNumber ||
+                        (editingItem?.adminOrderNumberAndDate && editingItem.adminOrderNumberAndDate.includes('في')
+                          ? editingItem.adminOrderNumberAndDate.split('في')[0].trim()
+                          : editingItem?.adminOrderNumber || editingItem?.adminOrderNumberAndDate || '')
+                      }
+                      placeholder="مثال: 111"
+                      className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500 font-mono"
+                    />
+                  </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-xs text-slate-400 font-bold block mb-1">تاريخ الامر</label>
+                    <input
+                      type="text"
+                      name="orderDate"
+                      defaultValue={
+                        editingItem?.orderDate ||
+                        (editingItem?.adminOrderNumberAndDate && editingItem.adminOrderNumberAndDate.includes('في')
+                          ? editingItem.adminOrderNumberAndDate.split('في')[1].trim()
+                          : editingItem?.adminOrderDate || '')
+                      }
+                      placeholder="مثال: 4/1/2026"
+                      className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500 font-mono"
+                    />
+                  </div>
+
                   <div>
                     <label className="text-xs text-slate-400 font-bold block mb-1">اسم الهيأة او الفرع</label>
                     {isUserRestrictedToEntity ? (
@@ -3277,7 +3332,7 @@ export default function CommitteesTab({
                   </div>
 
                   <div>
-                    <label className="text-xs text-slate-400 font-bold block mb-1">حالة الإنجاز</label>
+                    <label className="text-xs text-slate-400 font-bold block mb-1">حالة اللجنة</label>
                     <select
                       name="status"
                       required
@@ -3292,8 +3347,9 @@ export default function CommitteesTab({
                   </div>
                 </div>
 
+                {/* الصف الثالث: اسماء رئيس واعضاء اللجنة */}
                 <div>
-                  <label className="text-xs text-slate-400 font-bold block mb-1">أسماء رئيس اللجنة والأعضاء</label>
+                  <label className="text-xs text-slate-400 font-bold block mb-1">اسماء رئيس واعضاء اللجنة</label>
                   <textarea
                     name="headAndMembers"
                     required
@@ -3304,21 +3360,48 @@ export default function CommitteesTab({
                   />
                 </div>
 
+                {/* الصف الرابع: الموضوع ورقم كتاب الاحالة */}
                 <div>
-                  <label className="text-xs text-slate-400 font-bold block mb-1">موضوع اللجنة والمهام المكلفة بها</label>
+                  <label className="text-xs text-slate-400 font-bold block mb-1">الموضوع ورقم كتاب الاحالة</label>
                   <textarea
                     name="subject"
                     required
                     rows={3}
                     defaultValue={editingItem?.subject || editingItem?.name || ''}
-                    placeholder="تفاصيل المهام وموضوع التحقيق أو التدقيق..."
+                    placeholder="تفاصيل المهام وموضوع التحقيق أو التدقيق ورقم كتاب الإحالة..."
                     className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
                   />
                 </div>
 
+                {/* الصف الخامس: اجراءاتنا واجابات رؤوساء اللجان */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-xs text-slate-400 font-bold block mb-1">اجراءاتنا</label>
+                    <textarea
+                      name="followupInquiries"
+                      rows={2}
+                      defaultValue={editingItem?.followupInquiries || ''}
+                      placeholder="كتب المتابعة، الاستفسارات، الإجراءات..."
+                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs text-slate-400 font-bold block mb-1">اجابات رؤوساء اللجان</label>
+                    <textarea
+                      name="headResponse"
+                      rows={2}
+                      defaultValue={editingItem?.headResponse || ''}
+                      placeholder="إجابة رئيس اللجنة، مواقف الإنجاز..."
+                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
+                    />
+                  </div>
+                </div>
+
+                {/* الصف السادس: رفع التوصيات، المصادقة، ملاحظات */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div>
-                    <label className="text-xs text-slate-400 font-bold block mb-1">رفع التوصيات إلى القانونية</label>
+                    <label className="text-xs text-slate-400 font-bold block mb-1">رفع التوصيات الى الهيأة القانونية</label>
                     <input
                       type="text"
                       name="legalRecommendations"
@@ -3329,7 +3412,7 @@ export default function CommitteesTab({
                   </div>
 
                   <div>
-                    <label className="text-xs text-slate-400 font-bold block mb-1">المصادقة من قبل المدير العام</label>
+                    <label className="text-xs text-slate-400 font-bold block mb-1">المصادقة</label>
                     <input
                       type="text"
                       name="dgApproval"
@@ -3340,45 +3423,12 @@ export default function CommitteesTab({
                   </div>
 
                   <div>
-                    <label className="text-xs text-slate-400 font-bold block mb-1">تاريخ تقرير إنجاز اللجنة</label>
+                    <label className="text-xs text-slate-400 font-bold block mb-1">ملاحظات</label>
                     <input
                       type="text"
-                      name="completionReportDate"
-                      defaultValue={editingItem?.completionReportDate || ''}
-                      placeholder="تاريخ التقرير..."
-                      className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="text-xs text-rose-500 font-bold block mb-1">أسباب التأخير (إن وجدت)</label>
-                  <textarea
-                    name="delayReasons"
-                    rows={2}
-                    defaultValue={editingItem?.delayReasons || ''}
-                    placeholder="بيان أسباب تأخر إنجاز اللجنة إن تجاوزت المدة القانونية..."
-                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="text-xs text-slate-400 font-bold block mb-1">الاستفسارات من قبل المتابعة</label>
-                    <input
-                      type="text"
-                      name="followupInquiries"
-                      defaultValue={editingItem?.followupInquiries || ''}
-                      className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-xs text-slate-400 font-bold block mb-1">إجابة رئيس اللجنة</label>
-                    <input
-                      type="text"
-                      name="headResponse"
-                      defaultValue={editingItem?.headResponse || ''}
+                      name="notes"
+                      defaultValue={editingItem?.notes || editingItem?.delayReasons || ''}
+                      placeholder="أي ملاحظات إضافية..."
                       className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
                     />
                   </div>

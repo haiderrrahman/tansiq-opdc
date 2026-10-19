@@ -99,6 +99,25 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const [supportUnreadCount, setSupportUnreadCount] = useState<number>(0);
   const [showSupportPrompt, setShowSupportPrompt] = useState<boolean>(true);
   const [dbUserData, setDbUserData] = useState<any>(null); 
+  const [isLandscape, setIsLandscape] = useState(false);
+
+  useEffect(() => {
+    const handleOrientation = () => {
+      if (typeof window !== 'undefined') {
+        const isLand = window.matchMedia('(orientation: landscape)').matches;
+        setIsLandscape(isLand);
+      }
+    };
+    handleOrientation();
+    window.addEventListener('resize', handleOrientation);
+    window.addEventListener('orientationchange', handleOrientation);
+    return () => {
+      window.removeEventListener('resize', handleOrientation);
+      window.removeEventListener('orientationchange', handleOrientation);
+    };
+  }, []);
+
+  const isDesktopView = isLandscape || (typeof window !== 'undefined' && window.innerWidth >= 1024);
   
   const currentRole = dbUserData?.role || profile?.role || user?.role;
   const isSupervisory = isSupervisoryRole(currentRole);
@@ -881,12 +900,14 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
          <div className="absolute inset-0 bg-[radial-gradient(circle_at_15%_10%,rgba(16,185,129,0.06),transparent_40%),radial-gradient(circle_at_85%_85%,rgba(234,179,8,0.06),transparent_45%),radial-gradient(circle_at_80%_25%,rgba(56,189,248,0.06),transparent_35%)] dark:bg-[radial-gradient(circle_at_15%_10%,rgba(16,185,129,0.12),transparent_45%),radial-gradient(circle_at_85%_85%,rgba(234,179,8,0.10),transparent_50%),radial-gradient(circle_at_80%_25%,rgba(56,189,248,0.12),transparent_40%)] pointer-events-none"></div>
       </div>
 
-      {isMobileMenuOpen && ( <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[45] lg:hidden print:hidden" onClick={() => setIsMobileMenuOpen(false)} /> )}
+      {isMobileMenuOpen && !isDesktopView && ( <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[45] print:hidden" onClick={() => setIsMobileMenuOpen(false)} /> )}
 
       {(!isHomePage || isMobileMenuOpen) && (
-        <aside className={`fixed lg:relative inset-y-0 right-0 flex-shrink-0 flex flex-col shadow-[10px_0_40px_rgba(0,0,0,0.05)] transition-all duration-300 z-50 lg:z-20 h-full print:hidden bg-white/80 backdrop-blur-xl border-l border-slate-200 dark:bg-slate-900/95 dark:border-slate-800
-            ${isMobileMenuOpen ? "translate-x-0 w-72 opacity-100 pointer-events-auto overflow-visible" : "translate-x-full w-0 opacity-0 pointer-events-none overflow-hidden"}
-            ${(!isHomePage && isSidebarOpen) ? "lg:translate-x-0 lg:w-72 lg:opacity-100 lg:pointer-events-auto lg:overflow-visible" : "lg:translate-x-full lg:w-0 lg:opacity-0 lg:pointer-events-none lg:overflow-hidden"}
+        <aside className={`fixed ${isDesktopView ? 'relative' : ''} inset-y-0 right-0 flex-shrink-0 flex flex-col shadow-[10px_0_40px_rgba(0,0,0,0.05)] transition-all duration-300 z-50 ${isDesktopView ? 'z-20' : ''} h-full print:hidden bg-white/80 backdrop-blur-xl border-l border-slate-200 dark:bg-slate-900/95 dark:border-slate-800
+            ${isDesktopView
+              ? (!isHomePage && isSidebarOpen ? "translate-x-0 w-72 opacity-100 pointer-events-auto overflow-visible" : "translate-x-full w-0 opacity-0 pointer-events-none overflow-hidden")
+              : (isMobileMenuOpen ? "translate-x-0 w-72 opacity-100 pointer-events-auto overflow-visible" : "translate-x-full w-0 opacity-0 pointer-events-none overflow-hidden")
+            }
         `}>
            <div className={`flex h-20 items-center justify-between border-b p-4 min-w-[18rem] relative bg-white/50 border-slate-100 dark:bg-[#0a0f1c]/40 dark:border-slate-800`}>
               {isExternalUser ? (
@@ -907,7 +928,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     <span className={`text-[11px] font-bold whitespace-nowrap text-slate-600 dark:text-slate-400`}>العودة للوحة الرئيسية</span>
                  </Link>
               )}
-              <button onClick={() => setIsMobileMenuOpen(false)} className={`lg:hidden absolute left-4 p-2 rounded-xl border shadow-sm transition-colors bg-white border-slate-200 text-rose-500 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-rose-400 dark:hover:bg-slate-700`}>
+              <button onClick={() => setIsMobileMenuOpen(false)} className={`${isDesktopView ? 'hidden' : ''} absolute left-4 p-2 rounded-xl border shadow-sm transition-colors bg-white border-slate-200 text-rose-500 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-rose-400 dark:hover:bg-slate-700`}>
                  <X className="w-5 h-5" />
               </button>
            </div>
@@ -1473,7 +1494,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               {!isHomePage && (
                  <button 
                     onClick={() => {
-                       if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
+                       if (isDesktopView) {
                           setIsSidebarOpen(!isSidebarOpen);
                        } else {
                           setIsMobileMenuOpen(!isMobileMenuOpen);
@@ -1597,7 +1618,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
            </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto min-h-0 pt-6 sm:pt-8 md:pt-10 px-3 sm:px-6 md:px-8 pb-32 md:pb-20 landscape:max-md:pb-16 w-full relative custom-scrollbar bg-transparent print:p-0 print:overflow-visible print:block scroll-smooth">
+        <main className={`flex-1 overflow-y-auto min-h-0 pt-6 sm:pt-8 md:pt-10 px-3 sm:px-6 md:px-8 ${isDesktopView ? 'pb-8 md:pb-12' : 'pb-32 md:pb-20'} w-full relative custom-scrollbar bg-transparent print:p-0 print:overflow-visible print:block scroll-smooth`}>
            {children}
         </main>
 
@@ -1605,7 +1626,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         {isExternalUser ? (
            <nav 
              aria-label="شريط التنقل السريع لموظفي الجهات الخارجية" 
-             className="lg:hidden landscape:max-md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border-t border-slate-200/80 dark:border-slate-800 shadow-[0_-5px_25px_rgba(0,0,0,0.12)] px-2 py-2 flex items-center justify-around print:hidden gap-1"
+             className={`${isDesktopView ? 'hidden' : 'flex'} fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border-t border-slate-200/80 dark:border-slate-800 shadow-[0_-5px_25px_rgba(0,0,0,0.12)] px-2 py-2 items-center justify-around print:hidden gap-1`}
            >
               {/* 1. اللوحة الرئيسية */}
               <Link 
@@ -1663,7 +1684,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         ) : (
            <nav 
              aria-label="شريط التنقل السريع للهواتف" 
-             className="lg:hidden landscape:max-md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border-t border-slate-200/80 dark:border-slate-800 shadow-[0_-5px_25px_rgba(0,0,0,0.12)] px-4 py-2 flex items-center justify-around print:hidden"
+             className={`${isDesktopView ? 'hidden' : 'flex'} fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border-t border-slate-200/80 dark:border-slate-800 shadow-[0_-5px_25px_rgba(0,0,0,0.12)] px-4 py-2 items-center justify-around print:hidden`}
            >
               {/* 1. الرئيسية */}
               <Link 
