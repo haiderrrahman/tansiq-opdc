@@ -22,7 +22,7 @@ import DepartmentStaffCommitteesTab from '@/components/DepartmentStaffCommittees
 import { STAFF_DATA } from '@/lib/staffData';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { exportReportXlsx, exportBlankExcelTemplate, parseExcelFileForFields, type XlsxField } from '@/lib/xlsxReports';
-import { isSupervisoryRole } from '@/lib/departments';
+import { isSupervisoryRole, isProgrammerRole } from '@/lib/departments';
 
 const fmt = (d: any) => { if (!d) return '-'; const x = d.toDate ? d.toDate() : new Date(d); return isNaN(x.getTime()) ? '-' : x.toLocaleString('ar-IQ'); };
 const num = (v: any) => { const n = Number(String(v || '').replace(/,/g, '')); return Number.isFinite(n) ? n : 0; };
@@ -167,6 +167,7 @@ function PerformanceContent() {
     'مسؤول وحدة', 'وكيل مسؤول وحدة', 'وكيل وحدة'
   ].includes(profile?.role);
   const isAdmin = profile?.role === 'admin';
+  const isProgrammer = isProgrammerRole(profile || user);
   const canEdit = isLeadership || profile?.permissions?.performance_spss === 'edit';
   const canViewTab = (key: string) => {
     if (isLeadership) return true;
@@ -447,7 +448,7 @@ function PerformanceContent() {
                 <h2 className="text-xl font-black text-slate-800 dark:text-white">جدول ملاك ومنتسبي وعقود القسم</h2>
               </div>
             </div>
-            <StaffTable canEdit={canEdit} canDelete={isAdmin} />
+            <StaffTable canEdit={canEdit} canDelete={isProgrammer} />
           </div>
         )}
 

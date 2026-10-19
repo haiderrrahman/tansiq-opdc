@@ -605,7 +605,7 @@ function AdminContent() {
                             جدول ملاك ومنتسبي وعقود القسم
                         </h2>
                     </div>
-                    <StaffTable canEdit={isAdminRole || isDeptManager} canDelete={isAdminRole || isDeptManager} />
+                    <StaffTable canEdit={isAdminRole || isDeptManager} canDelete={isProgrammer} />
                 </div>
             )}
 

@@ -18,6 +18,13 @@ import { exportReportXlsx, type XlsxField } from '@/lib/xlsxReports';
 import { compressDocumentScan } from '@/lib/imageCompression';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useAuth } from '@/modules/auth/AuthContext';
+import { 
+  isProgrammerRole, 
+  isCoordinationDepartment, 
+  isCoordinationStaff, 
+  isExternalEntityUser 
+} from '@/lib/departments';
 
 const normalizeText = (n: string) => (n || '').replace(/[\u064B-\u065F\u0640]/g, '').trim();
 const getFirstTwo = (n: string) => normalizeText(n).split(/\s+/).slice(0, 2).join(' ');
@@ -52,8 +59,11 @@ const STAFF_EXPORT_FIELDS: XlsxField[] = [
   { name: 'accountStatus', label: 'حالة الحساب والصلاحيات' },
 ];
 
-export default function StaffTable({ canEdit = true, canDelete = true }: { canEdit?: boolean, canDelete?: boolean }) {
+export default function StaffTable({ canEdit = true, canDelete = false }: { canEdit?: boolean, canDelete?: boolean }) {
   const router = useRouter();
+  const { user, profile } = useAuth() as any;
+  const isProgrammer = useMemo(() => isProgrammerRole(profile || user), [profile, user]);
+  const canDeleteStaff = isProgrammer;
   const [firestoreUsers, setFirestoreUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncingAll, setSyncingAll] = useState(false);
@@ -217,16 +227,28 @@ export default function StaffTable({ canEdit = true, canDelete = true }: { canEd
       }
     }
 
-    // Include any additional users in firestoreUsers not in STAFF_DATA
+    // Include any additional users in firestoreUsers who belong strictly to Coordination Department (قسم التنسيق والمتابعة المركزي)
     for (const fu of firestoreUsers) {
       if (!matchedFirestoreDocIds.has(fu.id)) {
-        list.push({
-          ...fu,
-          firestoreDocId: fu.id,
-          isOfficial: false,
-          isLinked: true,
-          isActive: fu.isActive !== false
-        });
+        // Exclude external entities, external account types, and non-coordination users
+        const isExternal = fu.isExternalEntity === true || 
+                           fu.accountType === 'external' || 
+                           isExternalEntityUser(fu);
+        const isCoord = !isExternal && (
+          fu.accountType === 'internal' || 
+          isCoordinationDepartment(fu.department || fu.workplace) || 
+          isCoordinationStaff(fu)
+        );
+
+        if (isCoord) {
+          list.push({
+            ...fu,
+            firestoreDocId: fu.id,
+            isOfficial: false,
+            isLinked: true,
+            isActive: fu.isActive !== false
+          });
+        }
       }
     }
 
@@ -383,6 +405,7 @@ export default function StaffTable({ canEdit = true, canDelete = true }: { canEd
         const defaultPerms = DEPT_DEFAULT_PERMISSIONS[formData.department] || [];
         await addDoc(collection(db, 'users_login'), {
           ...formData,
+          accountType: 'internal',
           role: 'employee',
           permissions: defaultPerms,
           createdAt: serverTimestamp()
@@ -396,11 +419,15 @@ export default function StaffTable({ canEdit = true, canDelete = true }: { canEd
   };
 
   const handleDelete = (member: any) => {
+    if (!isProgrammer) {
+      globalShowAlert('عذراً، صلاحية حذف سجلات الموظفين محصورة حصراً بالمبرمج', 'error');
+      return;
+    }
     if (!member.firestoreDocId) {
       globalShowAlert('هذا السجل هو أصل رسمي ضمن الوثيقة المعتمدة ولم يُحفظ كحساب مخصص بعد', 'warning');
       return;
     }
-    globalShowConfirm(`هل أنت متأكد من حذف سجل "${member.name}" نهائياً من النظام؟`, async () => {
+    globalShowConfirm(`هل أنت متأكد من حذف سجل "${member.name}" نهائياً من النظام؟\n(هذه الصلاحية خاصة بالمبرمج فقط)`, async () => {
       await deleteDoc(doc(db, 'users_login', member.firestoreDocId));
       globalShowAlert('تم الحذف بنجاح', 'success');
     });
@@ -609,18 +636,6 @@ export default function StaffTable({ canEdit = true, canDelete = true }: { canEd
 
         {/* أزرار الإجراءات الجماعية */}
         <div className="flex items-center gap-2 w-full lg:w-auto flex-wrap">
-          {canEdit && (
-            <button
-              type="button"
-              onClick={handleSyncAllOfficialStaff}
-              disabled={syncingAll}
-              className="flex-1 lg:flex-initial px-4 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs sm:text-sm rounded-2xl shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 transition-all disabled:opacity-50"
-              title="مزامنة وتثبيت الـ 73 منتسب الرسمي في قاعدة البيانات وربطهم بالحسابات"
-            >
-              <Sparkles className="w-4 h-4 text-emerald-200" />
-              <span>{syncingAll ? 'جاري المزامنة...' : 'مزامنة الملاك الرسمي (73 منتسب)'}</span>
-            </button>
-          )}
 
           <button
             type="button"
@@ -834,11 +849,11 @@ export default function StaffTable({ canEdit = true, canDelete = true }: { canEd
                           >
                             <Edit className="w-4 h-4" />
                           </button>
-                          {canDelete && staffMember.firestoreDocId && (
+                          {canDeleteStaff && staffMember.firestoreDocId && (
                             <button 
                               onClick={() => handleDelete(staffMember)} 
                               className="p-2 bg-slate-100 dark:bg-slate-800 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/30 rounded-lg transition-colors"
-                              title="حذف"
+                              title="حذف المنتسب (صلاحية المبرمج فقط)"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
