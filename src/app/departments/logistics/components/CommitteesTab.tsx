@@ -3679,18 +3679,28 @@ export default function CommitteesTab({
                   );
                 })()}
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                   <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
                     <span className="text-xs text-slate-400 font-bold block mb-1">اسم اللجنة</span>
                     <div className="text-sm font-black text-slate-800 dark:text-white">{selectedDetail.name || selectedDetail.subject || '-'}</div>
                   </div>
                   <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
-                    <span className="text-xs text-slate-400 font-bold block mb-1">رقم وتاريخ تشكيل اللجنة</span>
-                    <div className="text-sm font-black text-cyan-600 dark:text-cyan-400">{selectedDetail.adminOrderNumberAndDate || '-'}</div>
+                    <span className="text-xs text-slate-400 font-bold block mb-1">رقم وتاريخ الأمر</span>
+                    <div className="text-sm font-black text-cyan-600 dark:text-cyan-400 font-mono">
+                      {selectedDetail.orderNumber || (selectedDetail.adminOrderNumberAndDate && selectedDetail.adminOrderNumberAndDate.includes('في') ? selectedDetail.adminOrderNumberAndDate.split('في')[0].trim() : selectedDetail.adminOrderNumberAndDate || '-')}
+                      {(selectedDetail.orderDate || (selectedDetail.adminOrderNumberAndDate && selectedDetail.adminOrderNumberAndDate.includes('في') ? selectedDetail.adminOrderNumberAndDate.split('في')[1].trim() : '')) ? ` في ${selectedDetail.orderDate || selectedDetail.adminOrderNumberAndDate?.split('في')[1].trim()}` : ''}
+                    </div>
                   </div>
                   <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
                     <span className="text-xs text-slate-400 font-bold block mb-1">نوع اللجنة</span>
                     <div className="text-sm font-black text-slate-800 dark:text-white">{selectedDetail.type || 'تحقيقية'}</div>
+                  </div>
+                  <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
+                    <span className="text-xs text-slate-400 font-bold block mb-1">اسم الهيأة او الفرع</span>
+                    <div className="text-sm font-black text-slate-800 dark:text-white flex items-center gap-1.5">
+                      <Building className="w-4 h-4 text-cyan-500 shrink-0" />
+                      <span>{selectedDetail.workplace || '-'}</span>
+                    </div>
                   </div>
                 </div>
 
