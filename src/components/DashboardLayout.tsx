@@ -96,6 +96,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [isChatOpen, setIsChatOpen] = useState(false);
+  const [supportUnreadCount, setSupportUnreadCount] = useState<number>(0);
+  const [showSupportPrompt, setShowSupportPrompt] = useState<boolean>(true);
   const [dbUserData, setDbUserData] = useState<any>(null); 
   
   const currentRole = dbUserData?.role || profile?.role || user?.role;
@@ -220,6 +222,35 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
           return () => unsub();
       }
   }, [user]);
+
+  // استماع لرسائل الدعم الفني والمبرمج لتحديث شارة الزر العائم والنبض التفاعلي
+  useEffect(() => {
+    if (!user?.uid) return;
+    try {
+      if (isProgrammer) {
+        const q = query(collection(db, 'developer_chats'));
+        const unsub = onSnapshot(q, (snap) => {
+          const totalUnread = snap.docs.reduce((sum, d) => {
+            const data = d.data();
+            return sum + (Number(data.unreadByProgrammer) || 0);
+          }, 0);
+          setSupportUnreadCount(totalUnread);
+        }, () => {});
+        return () => unsub();
+      } else {
+        const docRef = doc(db, 'developer_chats', user.uid);
+        const unsub = onSnapshot(docRef, (docSnap) => {
+          if (docSnap.exists()) {
+            const data = docSnap.data();
+            setSupportUnreadCount(Number(data.unreadByEmployee) || 0);
+          } else {
+            setSupportUnreadCount(0);
+          }
+        }, () => {});
+        return () => unsub();
+      }
+    } catch (e) {}
+  }, [user, isProgrammer]);
 
   useEffect(() => {
     if (loading) return;
@@ -1916,26 +1947,101 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
       </AnimatePresence>
 
-      {/* محادثة المبرمج والدعم الفني - يتم تحميلها ديناميكياً فقط عند النقر لتوفير الموارد وتسريع التطبيق */}
+      {/* محادثة المبرمج والدعم الفني المطورة - تأثير النبض والرادار والأمواج المشعة لمختلف الأجهزة */}
       {!isChatOpen && pathname !== '/dev-chat' && !isExternalUser && (
-        <div className="fixed bottom-20 sm:bottom-24 lg:bottom-6 left-3 sm:left-4 lg:left-6 z-40 no-print print:hidden">
-          <button
-            onClick={() => setIsChatOpen(true)}
-            className="group relative flex items-center justify-center p-2.5 sm:px-3.5 sm:py-2.5 rounded-full bg-gradient-to-r from-emerald-600 via-[#00a884] to-teal-700 text-white shadow-md hover:shadow-lg hover:scale-105 active:scale-95 transition-transform duration-200 border border-emerald-400/40"
-            title={isProgrammer ? 'لوحة المبرمج حيدر رحمن للرد على الموظفين' : 'مراسلة الدعم الفني • حيدر رحمن'}
-          >
-            <div className="relative flex items-center justify-center shrink-0">
-              {isProgrammer ? (
-                <Wrench className="w-5 h-5 text-emerald-100" />
-              ) : (
-                <MessageSquareCode className="w-5 h-5 text-emerald-100" />
-              )}
+        <div className="fixed bottom-20 sm:bottom-24 lg:bottom-6 left-3 sm:left-4 lg:left-6 z-40 no-print print:hidden flex flex-col items-start gap-1.5 select-none">
+          
+          {/* فقاعة التوجيه واللفْت الذكية النابضة فوق الزر */}
+          {showSupportPrompt && (
+            <div 
+              onClick={() => setIsChatOpen(true)}
+              className="animate-support-bounce cursor-pointer group/prompt relative flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-slate-900/95 dark:bg-slate-900/95 backdrop-blur-md border border-emerald-500/50 text-white shadow-xl shadow-emerald-950/40 transition-all hover:scale-105 active:scale-95 max-w-[260px] sm:max-w-xs"
+            >
+              {/* سهم المؤشر إلى الأسفل نحو الزر */}
+              <div className="absolute -bottom-1.5 left-5 sm:left-8 w-3 h-3 bg-slate-900 border-b border-l border-emerald-500/50 rotate-[-45deg]" />
+              
+              <span className="relative flex h-2 w-2 shrink-0">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+              </span>
+
+              <div className="flex flex-col text-right min-w-0">
+                <span className="text-[11px] sm:text-[12px] font-black text-emerald-300 leading-tight truncate">
+                  {supportUnreadCount > 0 
+                    ? `لديك (${supportUnreadCount}) رسائل غير مقروءة 💬` 
+                    : isProgrammer 
+                    ? 'لوحة المبرمج • استفسارات الموظفين' 
+                    : 'هل تحتاج مساعدة بالنظام؟ 💬'}
+                </span>
+                <span className="text-[9.5px] sm:text-[10px] text-slate-300 font-medium leading-tight truncate">
+                  {isProgrammer ? 'انقر للرد المباشر على المحادثات' : 'المبرمج متاح للرد الفوري 🟢'}
+                </span>
+              </div>
+
+              {/* زر إغلاق صغير للفقاعة */}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setShowSupportPrompt(false);
+                }}
+                className="mr-auto -ml-1 p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/80 transition-colors"
+                title="إخفاء التنبيه"
+              >
+                <X className="w-3 h-3" />
+              </button>
             </div>
-            <span className="text-[12px] font-bold tracking-wide hidden sm:inline mr-1.5 whitespace-nowrap">
-              {isProgrammer ? '👨‍💻 لوحة المبرمج' : '💬 مراسلة الدعم'}
-            </span>
-            <span className="w-2 h-2 rounded-full bg-emerald-300 animate-pulse hidden sm:inline-block" />
-          </button>
+          )}
+
+          {/* الزر الرئيسي مع النبض المتعدد والرادار المشع */}
+          <div className="relative">
+            {/* حلقة الرادار المشعة المتسعة خارجياً (Radar Ripple Rings) */}
+            <span className="absolute -inset-1 sm:-inset-1.5 rounded-full bg-emerald-500/35 animate-ping pointer-events-none duration-1000" />
+            <span className="absolute -inset-2 rounded-full bg-emerald-400/20 blur-sm animate-pulse pointer-events-none" />
+
+            <button
+              onClick={() => {
+                setIsChatOpen(true);
+                setShowSupportPrompt(false);
+              }}
+              className="relative group flex items-center gap-2 px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-full bg-gradient-to-r from-emerald-600 via-[#00a884] to-teal-700 text-white shadow-lg shadow-emerald-950/40 hover:shadow-emerald-500/50 hover:scale-105 active:scale-95 transition-all duration-300 border-2 border-emerald-300/60 animate-support-pulse backdrop-blur-sm cursor-pointer"
+              title={isProgrammer ? 'لوحة المبرمج حيدر رحمن للرد على الموظفين' : 'مراسلة الدعم الفني • حيدر رحمن'}
+            >
+              {/* أيقونة المحادثة أو لوحة المبرمج */}
+              <div className="relative flex items-center justify-center shrink-0">
+                <div className="p-1 rounded-full bg-white/10 group-hover:bg-white/20 transition-colors">
+                  {isProgrammer ? (
+                    <Wrench className="w-5 h-5 text-white animate-pulse" />
+                  ) : (
+                    <MessageSquareCode className="w-5 h-5 text-white" />
+                  )}
+                </div>
+
+                {/* شارة عدد الرسائل غير المقروءة */}
+                {supportUnreadCount > 0 && (
+                  <span className="absolute -top-2 -right-2 min-w-[20px] h-5 px-1.5 rounded-full bg-rose-600 text-white text-[10px] font-black flex items-center justify-center border-2 border-slate-900 shadow-md animate-bounce">
+                    {supportUnreadCount}
+                  </span>
+                )}
+              </div>
+
+              {/* نص الزر: يظهر بوضوح وبحجم مناسب جداً على الموبايل والتابلت والحاسوب */}
+              <div className="flex flex-col text-right leading-none">
+                <span className="text-[12px] sm:text-[13px] font-black tracking-wide whitespace-nowrap drop-shadow-sm flex items-center gap-1.5">
+                  <span>{isProgrammer ? '👨‍💻 لوحة المبرمج' : '💬 مراسلة الدعم'}</span>
+                </span>
+                <span className="text-[9px] sm:text-[10px] text-emerald-100/90 font-medium mt-0.5 whitespace-nowrap">
+                  {isProgrammer ? 'استفسارات الموظفين' : 'المبرمج متاح 🟢'}
+                </span>
+              </div>
+
+              {/* نقطة الاتصال الحية النابضة */}
+              <span className="relative flex h-2.5 w-2.5 shrink-0 mr-1">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-200 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-300 shadow-[0_0_8px_#6ee7b7]"></span>
+              </span>
+            </button>
+          </div>
         </div>
       )}
 

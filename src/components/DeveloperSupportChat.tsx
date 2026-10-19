@@ -2303,32 +2303,50 @@ export default function DeveloperSupportChat({
       {/* زر المحادثة العائم في أسفل الشاشة */}
       {!isOpen && !embedded && (
         <div className="fixed bottom-20 sm:bottom-24 lg:bottom-6 left-3 sm:left-4 lg:left-6 z-[80] no-print print:hidden">
-          <button
-            onClick={() => {
-              setIsOpen(true);
-              setShowWelcomeBanner(false);
-              playWhatsAppTone('pop');
-            }}
-            className="group relative flex items-center justify-center p-2.5 sm:px-3.5 sm:py-2.5 rounded-full bg-gradient-to-r from-[#00a884] via-[#005c4b] to-[#128c7e] text-white shadow-md hover:shadow-lg hover:scale-105 active:scale-95 transition-transform duration-200 border border-emerald-400/40"
-            title={isProgrammer ? 'لوحة المبرمج حيدر رحمن للرد على الموظفين' : 'مراسلة الدعم • حيدر رحمن'}
-          >
-            <div className="relative flex items-center justify-center shrink-0">
-              {isProgrammer ? (
-                <Wrench className="w-5 h-5 text-emerald-200" />
-              ) : (
-                <MessageSquareCode className="w-5 h-5 text-emerald-200" />
-              )}
-              {unreadCount > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-4.5 px-1 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center animate-bounce shadow-md">
-                  {unreadCount}
+          <div className="relative">
+            {/* حلقة الرادار المشعة المتسعة خارجياً */}
+            <span className="absolute -inset-1 sm:-inset-1.5 rounded-full bg-emerald-500/35 animate-ping pointer-events-none duration-1000" />
+            <span className="absolute -inset-2 rounded-full bg-emerald-400/20 blur-sm animate-pulse pointer-events-none" />
+
+            <button
+              onClick={() => {
+                setIsOpen(true);
+                setShowWelcomeBanner(false);
+                playWhatsAppTone('pop');
+              }}
+              className="relative group flex items-center gap-2 px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-full bg-gradient-to-r from-emerald-600 via-[#00a884] to-teal-700 text-white shadow-lg shadow-emerald-950/40 hover:shadow-emerald-500/50 hover:scale-105 active:scale-95 transition-all duration-300 border-2 border-emerald-300/60 animate-support-pulse backdrop-blur-sm cursor-pointer"
+              title={isProgrammer ? 'لوحة المبرمج حيدر رحمن للرد على الموظفين' : 'مراسلة الدعم • حيدر رحمن'}
+            >
+              <div className="relative flex items-center justify-center shrink-0">
+                <div className="p-1 rounded-full bg-white/10 group-hover:bg-white/20 transition-colors">
+                  {isProgrammer ? (
+                    <Wrench className="w-5 h-5 text-white animate-pulse" />
+                  ) : (
+                    <MessageSquareCode className="w-5 h-5 text-white" />
+                  )}
+                </div>
+                {unreadCount > 0 && (
+                  <span className="absolute -top-2 -right-2 min-w-[20px] h-5 px-1.5 rounded-full bg-rose-600 text-white text-[10px] font-black flex items-center justify-center border-2 border-slate-900 shadow-md animate-bounce">
+                    {unreadCount}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-col text-right leading-none">
+                <span className="text-[12px] sm:text-[13px] font-black tracking-wide whitespace-nowrap drop-shadow-sm flex items-center gap-1.5">
+                  <span>{isProgrammer ? '👨‍💻 لوحة المبرمج' : '💬 مراسلة الدعم'}</span>
                 </span>
-              )}
-            </div>
-            <span className="text-[12px] font-bold tracking-wide hidden sm:inline mr-1.5 whitespace-nowrap">
-              {isProgrammer ? '👨‍💻 لوحة المبرمج' : '💬 مراسلة الدعم'}
-            </span>
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping hidden sm:inline-block" />
-          </button>
+                <span className="text-[9px] sm:text-[10px] text-emerald-100/90 font-medium mt-0.5 whitespace-nowrap">
+                  {isProgrammer ? 'استفسارات الموظفين' : 'المبرمج متاح 🟢'}
+                </span>
+              </div>
+
+              <span className="relative flex h-2.5 w-2.5 shrink-0 mr-1">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-200 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-300 shadow-[0_0_8px_#6ee7b7]"></span>
+              </span>
+            </button>
+          </div>
         </div>
       )}
 

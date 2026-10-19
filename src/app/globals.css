@@ -139,6 +139,41 @@ table,
 }
 
 /* ==========================================================================
+   تأثيرات النبض والرادار المشع لمراسلة الدعم الفني (Support Chat Radar & Pulse)
+   ========================================================================== */
+@keyframes support-radar-pulse {
+  0% {
+    transform: scale(0.97);
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.75), 0 0 20px rgba(16, 185, 129, 0.4);
+  }
+  65% {
+    transform: scale(1.02);
+    box-shadow: 0 0 0 16px rgba(16, 185, 129, 0), 0 0 35px rgba(16, 185, 129, 0.6);
+  }
+  100% {
+    transform: scale(0.97);
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0), 0 0 20px rgba(16, 185, 129, 0.4);
+  }
+}
+
+@keyframes support-badge-float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+.animate-support-pulse {
+  animation: support-radar-pulse 2.2s infinite cubic-bezier(0.4, 0, 0.6, 1);
+}
+
+.animate-support-bounce {
+  animation: support-badge-float 2.8s infinite ease-in-out;
+}
+
+/* ==========================================================================
    قواعد الطباعة الرسمية الشاملة وحماية المستندات من التشويه (Global Print CSS Guardrails)
    ========================================================================== */
 @media print {
