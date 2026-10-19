@@ -450,6 +450,27 @@ export default function CommitteesTab({
   const [selectedWorkflowItem, setSelectedWorkflowItem] = useState<CommitteeItem | null>(null);
   const [showAuditModal, setShowAuditModal] = useState(false);
 
+  // شريط قطار المراحل التفاعلي (نظام اسطوانات المراحل الستة المباشر)
+  const [trainCommittee, setTrainCommittee] = useState<CommitteeItem | null>(null);
+  const [activeStageDetail, setActiveStageDetail] = useState<number | null>(null);
+  const trainContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const trainWorkflow = useMemo(() => {
+    if (!trainCommittee) return null;
+    return getCommitteeWorkflow(trainCommittee);
+  }, [trainCommittee]);
+
+  const handleSelectTrainCommittee = (c: CommitteeItem) => {
+    setTrainCommittee(c);
+    const wf = getCommitteeWorkflow(c);
+    setActiveStageDetail(wf.currentStageNumber);
+    setTimeout(() => {
+      if (trainContainerRef.current) {
+        trainContainerRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 60);
+  };
+
   // التحكم بعرض وحجم وسحب الجدول
   const [tableZoom, setTableZoom] = useState(1.0);
   const [isFitToWidth, setIsFitToWidth] = useState(false);
@@ -2079,6 +2100,283 @@ export default function CommitteesTab({
         </div>
       </div>
 
+      {/* ========================================================================= */}
+      {/* شريط قطار المراحل التفاعلي (نظام اسطوانات المراحل الستة) */}
+      {/* يظهر مباشرة في هذا المكان (فوق شريط البحث) عند النقر على أي لجنة بالجدول */}
+      {/* ========================================================================= */}
+      <div ref={trainContainerRef} className="print:hidden scroll-mt-24">
+        <AnimatePresence mode="wait">
+          {trainCommittee ? (
+            <motion.div
+              key={trainCommittee.id || trainCommittee.seq}
+              initial={{ opacity: 0, y: -15, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -15, scale: 0.98 }}
+              transition={{ duration: 0.25 }}
+              className="relative bg-gradient-to-b from-[#09101f] via-[#0c1529] to-[#070b16] border border-cyan-500/35 rounded-3xl p-5 sm:p-7 shadow-[0_15px_50px_rgba(0,0,0,0.6)] backdrop-blur-2xl text-white overflow-hidden"
+            >
+              {/* شريط التوهج النيون العلوي */}
+              <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-emerald-500 via-cyan-400 to-blue-500 shadow-[0_0_15px_rgba(6,182,212,0.8)]" />
+
+              {/* ترويسة المسار مطابقة للصورة 2 */}
+              <div className="flex flex-col md:flex-row md:items-center justify-between pb-4 border-b border-slate-800/80 gap-3">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="px-2.5 py-1 rounded-xl text-[10px] font-black bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 flex items-center gap-1.5 shadow-xs">
+                      <GitCommit className="w-3.5 h-3.5 text-cyan-400" />
+                      قطار مراحل اللجنة
+                    </span>
+                    <h3 className="text-base sm:text-lg font-black text-white">
+                      مسار عمل: <span className="text-cyan-300 font-black">{trainCommittee.name || trainCommittee.subject}</span>
+                      <span className="text-slate-400 text-xs sm:text-sm font-bold mr-2">
+                        (المرحلة الحالية: {trainWorkflow?.currentStageNumber})
+                      </span>
+                    </h3>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-300 font-medium">
+                    <div>
+                      <span className="text-slate-400">رقم وتاريخ الأمر:</span>{' '}
+                      <span className="font-bold text-white font-mono">{trainWorkflow?.orderNo}</span> في{' '}
+                      <span className="font-bold text-white font-mono">{trainWorkflow?.orderDt}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400">الجهة:</span>{' '}
+                      <span className="font-bold text-cyan-300">{trainCommittee.workplace || 'عام'}</span>
+                    </div>
+                    {trainWorkflow?.headName && trainWorkflow.headName !== '-' && (
+                      <div>
+                        <span className="text-slate-400">رئيس اللجنة:</span>{' '}
+                        <span className="font-bold text-amber-300">{trainWorkflow.headName}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* الأزرار العلوية */}
+                <div className="flex items-center gap-2 shrink-0 self-end md:self-center">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDetail(trainCommittee)}
+                    className="px-3 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 text-xs font-bold transition-all flex items-center gap-1.5 border border-slate-700 shadow-xs"
+                    title="عرض البطاقة التفصيلية الشاملة للجنة"
+                  >
+                    <Eye className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>البطاقة الكاملة</span>
+                  </button>
+
+                  {canEditComms && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingItem(trainCommittee);
+                        setShowCommitteeForm(true);
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-blue-600/20 hover:bg-blue-600 text-blue-300 hover:text-white text-xs font-bold transition-all flex items-center gap-1.5 border border-blue-500/30 shadow-xs"
+                      title="تعديل بيانات هذه اللجنة"
+                    >
+                      <Edit className="w-3.5 h-3.5" />
+                      <span>تعديل</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setTrainCommittee(null)}
+                    className="p-1.5 rounded-xl bg-slate-800/80 hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 border border-slate-700/80 transition-all"
+                    title="إخفاء شريط القطار"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* شريط الاسطوانات (مثل الصورة 2 تماماً) */}
+              <div className="py-7 sm:py-9 overflow-x-auto custom-scrollbar" dir="rtl">
+                <div className="min-w-[780px] max-w-4xl mx-auto relative px-4">
+                  {/* الخط الأساسي المتقطع (للمراحل المعلقة) */}
+                  <div className="absolute top-[36px] sm:top-[44px] inset-x-12 sm:inset-x-16 border-t-2 border-dashed border-slate-700/70 z-0" />
+
+                  {/* خط الإنجاز الملون المتصل والنيون (يبدأ من اليمين للمراحل المنجزة) */}
+                  {trainWorkflow && (
+                    <div
+                      className="absolute top-[36px] sm:top-[44px] right-12 sm:right-16 h-1 bg-gradient-to-l from-emerald-400 via-emerald-400 to-cyan-400 shadow-[0_0_14px_rgba(6,182,212,0.9)] z-0 rounded-full transition-all duration-700"
+                      style={{
+                        width: `${
+                          trainWorkflow.isCompleted
+                            ? 100
+                            : Math.min(100, Math.max(0, ((trainWorkflow.currentStageNumber - 1) / 5) * 100))
+                        }%`,
+                      }}
+                    />
+                  )}
+
+                  {/* الاسطوانات الستة (Cylinders) */}
+                  <div className="flex items-start justify-between relative z-10">
+                    {trainWorkflow?.stages.map((st) => {
+                      const isCompleted = st.status === 'completed';
+                      const isActive = st.status === 'active';
+                      const isSelectedForDetail = (activeStageDetail ?? trainWorkflow.currentStageNumber) === st.id;
+                      const IconComponent = st.icon || Clock;
+
+                      return (
+                        <div
+                          key={st.id}
+                          onClick={() => setActiveStageDetail(st.id)}
+                          className="flex flex-col items-center relative group/cyl cursor-pointer select-none max-w-[125px] text-center"
+                          title={`انقر لعرض تفاصيل المرحلة ${st.id}: ${st.title}`}
+                        >
+                          {/* شارة Pulse العلوية للمرحلة النشطة مطابقة للصورة 2 */}
+                          {isActive && (
+                            <div className="absolute -top-7 flex items-center justify-center">
+                              <span className="text-[10px] font-black text-cyan-300 bg-cyan-950/90 border border-cyan-400/80 px-2.5 py-0.5 rounded-full shadow-[0_0_12px_rgba(6,182,212,0.8)] tracking-wider animate-pulse flex items-center gap-1">
+                                <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping inline-block" />
+                                Pulse
+                              </span>
+                            </div>
+                          )}
+
+                          {/* جسم الاسطوانة 3D (Cylinder Body) */}
+                          <div
+                            className={`relative w-16 h-16 sm:w-20 sm:h-20 rounded-full flex items-center justify-center transition-all duration-300 ${
+                              isCompleted
+                                ? 'bg-gradient-to-b from-emerald-500/25 via-emerald-950/80 to-[#041a12] border-2 border-emerald-400 ring-4 ring-emerald-500/20 shadow-[0_0_25px_rgba(16,185,129,0.55)] group-hover/cyl:scale-105'
+                                : isActive
+                                ? 'bg-gradient-to-b from-cyan-500/35 via-blue-950/90 to-[#051a2e] border-2 border-cyan-300 ring-4 ring-cyan-400/40 shadow-[0_0_30px_rgba(6,182,212,0.7)] animate-pulse group-hover/cyl:scale-105'
+                                : 'bg-gradient-to-b from-slate-800/90 via-slate-900/90 to-[#0b0f19] border-2 border-slate-700/80 ring-2 ring-slate-800/60 shadow-inner group-hover/cyl:border-slate-500 group-hover/cyl:scale-105'
+                            } ${isSelectedForDetail ? 'scale-105 ring-offset-2 ring-offset-slate-900 ring-cyan-400' : ''}`}
+                          >
+                            {/* لمعة زجاجية أعلى الاسطوانة (Specular Rim Reflection) */}
+                            <div className="absolute top-1.5 inset-x-3 h-2 rounded-t-full bg-gradient-to-b from-white/30 to-transparent pointer-events-none" />
+
+                            {/* أيقونة الاسطوانة */}
+                            {isCompleted ? (
+                              <Check className="w-7 h-7 sm:w-8 sm:h-8 text-emerald-300 stroke-[3.5] drop-shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
+                            ) : isActive ? (
+                              <MessageSquare className="w-6 h-6 sm:w-7 sm:h-7 text-cyan-300 stroke-[2.5] drop-shadow-[0_0_10px_rgba(6,182,212,0.9)]" />
+                            ) : (
+                              <IconComponent className="w-6 h-6 sm:w-7 sm:h-7 text-slate-500 group-hover/cyl:text-slate-400 stroke-[2]" />
+                            )}
+                          </div>
+
+                          {/* عنوان الاسطوانة أسفل الدائرة مثل الصورة 2 */}
+                          <div className="mt-3 space-y-0.5">
+                            <div
+                              className={`text-xs sm:text-sm font-black transition-colors ${
+                                isCompleted
+                                  ? 'text-white group-hover/cyl:text-emerald-300'
+                                  : isActive
+                                  ? 'text-cyan-300 drop-shadow-[0_0_8px_rgba(6,182,212,0.6)]'
+                                  : 'text-slate-400 group-hover/cyl:text-slate-200'
+                              }`}
+                            >
+                              {st.title}
+                            </div>
+
+                            <div
+                              className={`text-[10px] sm:text-[11px] font-bold truncate max-w-[115px] ${
+                                isCompleted
+                                  ? 'text-emerald-400/90'
+                                  : isActive
+                                  ? 'text-cyan-400/90'
+                                  : 'text-slate-500'
+                              }`}
+                              title={st.subtitle}
+                            >
+                              {st.subtitle}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* بطاقة تفاصيل المرحلة المحددة */}
+              {(() => {
+                const activeStageId = activeStageDetail ?? trainWorkflow?.currentStageNumber ?? 1;
+                const stageObj = trainWorkflow?.stages.find((s) => s.id === activeStageId);
+                if (!stageObj) return null;
+
+                return (
+                  <div className="mt-2 p-4 rounded-2xl bg-white/5 border border-slate-700/60 backdrop-blur-md flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 animate-in fade-in duration-200">
+                    <div className="space-y-1 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-black text-cyan-400">
+                          تفاصيل المرحلة {stageObj.id}: {stageObj.title}
+                        </span>
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                            stageObj.status === 'completed'
+                              ? 'bg-emerald-900/60 text-emerald-300 border border-emerald-700/60'
+                              : stageObj.status === 'active'
+                              ? 'bg-cyan-900/60 text-cyan-300 border border-cyan-700/60'
+                              : 'bg-slate-800 text-slate-400 border border-slate-700'
+                          }`}
+                        >
+                          {stageObj.status === 'completed'
+                            ? 'مكتملة ومحققة'
+                            : stageObj.status === 'active'
+                            ? 'المرحلة النشطة الحالية (Pulse)'
+                            : 'معلقة / بانتظار الإجراء'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-200 leading-relaxed font-medium whitespace-pre-wrap">
+                        {stageObj.details}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedLetterItem(trainCommittee)}
+                        className="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500 text-amber-300 hover:text-white text-xs font-bold transition-all flex items-center gap-1.5 border border-amber-500/30"
+                        title="توليد كتاب مخاطبة دوري لرئيس اللجنة"
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        <span>كتاب مخاطبة</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
+            </motion.div>
+          ) : (
+            /* شريط الدعوة الهادئ قبل اختيار أي لجنة */
+            <div
+              className="bg-slate-900/40 dark:bg-[#070b14]/70 backdrop-blur-xl border border-dashed border-cyan-500/30 rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-md text-slate-300"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400 shrink-0 shadow-[0_0_15px_rgba(6,182,212,0.3)] animate-pulse">
+                  <GitCommit className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="text-xs sm:text-sm font-black text-white flex items-center gap-2">
+                    <span>شريط قطار المراحل التفاعلي (نظام اسطوانات المراحل الستة)</span>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-bold">جاهز للاختيار</span>
+                  </h4>
+                  <p className="text-[11px] text-slate-400 font-medium mt-0.5">
+                    انقر على اسم أي لجنة في جدول اللجان أدناه لتشغيل شريط الاسطوانات وعرض مسار عملها خطوة بخطوة هنا.
+                  </p>
+                </div>
+              </div>
+
+              {allCommittees.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => handleSelectTrainCommittee(allCommittees[0])}
+                  className="px-4 py-2 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white rounded-xl text-xs font-black shadow-lg shadow-cyan-600/30 transition-all flex items-center gap-1.5 shrink-0 active:scale-95"
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  <span>عرض أول لجنة ({allCommittees[0].name || allCommittees[0].subject})</span>
+                </button>
+              )}
+            </div>
+          )}
+        </AnimatePresence>
+      </div>
+
       {/* شريط البحث والفلترة الذكية */}
       <div className="bg-white/80 dark:bg-[#0a0f1c]/80 backdrop-blur-xl p-4 rounded-3xl border border-slate-200/60 dark:border-slate-800/60 shadow-md space-y-3 print:hidden">
         <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3">
@@ -2535,24 +2833,25 @@ export default function CommitteesTab({
                           </td>
 
                           {/* 2. أسم اللجنة */}
-                          <td className="p-3 whitespace-pre-wrap leading-relaxed text-slate-800 dark:text-slate-100 border-l border-slate-200/40 dark:border-slate-800/40 font-black">
-                            <div>{c.name || c.subject || '-'}</div>
-
-                            {/* شارة مسار الإنجاز الإجرائي (قطار المراحل الستة) */}
-                            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => setSelectedWorkflowItem(c)}
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black transition-all shadow-xs border ${
-                                  rowWorkflow.isCompleted
-                                    ? 'bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800'
-                                    : 'bg-gradient-to-r from-cyan-50 to-blue-50 hover:from-cyan-100 hover:to-blue-100 dark:from-cyan-950/40 dark:to-blue-950/40 text-cyan-700 dark:text-cyan-300 border-cyan-300 dark:border-cyan-800'
-                                }`}
-                                title="انقر لعرض وتتبع مسار ومراحل إنجاز اللجنة (قطار المراحل الستة)"
-                              >
-                                <GitCommit className="w-3 h-3 text-cyan-600 dark:text-cyan-400" />
-                                <span>المرحلة {rowWorkflow.currentStageNumber}/6: {rowWorkflow.currentStageTitle}</span>
-                              </button>
+                          <td
+                            onClick={() => handleSelectTrainCommittee(c)}
+                            className={`p-3 whitespace-pre-wrap leading-relaxed text-slate-800 dark:text-slate-100 border-l border-slate-200/40 dark:border-slate-800/40 font-black cursor-pointer group/namecell transition-colors ${
+                              trainCommittee?.id === c.id
+                                ? 'bg-cyan-500/10 dark:bg-cyan-500/20 ring-2 ring-inset ring-cyan-500'
+                                : 'hover:bg-cyan-50/60 dark:hover:bg-cyan-950/40'
+                            }`}
+                            title="انقر لتشغيل وعرض قطار المراحل التفاعلي لهذه اللجنة أعلاه"
+                          >
+                            <div className="flex items-start justify-between gap-1">
+                              <span className="group-hover:text-cyan-600 dark:group-hover:text-cyan-300 transition-colors">
+                                {c.name || c.subject || '-'}
+                              </span>
+                              {trainCommittee?.id === c.id && (
+                                <span className="inline-flex items-center gap-0.5 text-[10px] font-black text-cyan-600 dark:text-cyan-400 bg-cyan-100 dark:bg-cyan-900/60 px-1.5 py-0.5 rounded-md shrink-0">
+                                  <Zap className="w-2.5 h-2.5" />
+                                  معروض
+                                </span>
+                              )}
                             </div>
 
                             {c.type && c.type !== 'تحقيقية' && (
@@ -2678,12 +2977,12 @@ export default function CommitteesTab({
                                 <Eye className="w-3.5 h-3.5" />
                               </button>
 
-                              {/* 2. تتبع مسار الإنجاز والمراحل الستة */}
+                              {/* 2. تتبع مسار الإنجاز والمراحل الستة (شريط قطار الاسطوانات) */}
                               <button
                                 type="button"
-                                onClick={() => setSelectedWorkflowItem(c)}
-                                className="w-7 h-7 flex items-center justify-center bg-teal-500/10 hover:bg-teal-600 text-teal-600 dark:text-teal-400 hover:text-white rounded-lg border border-teal-500/20 transition-all hover:scale-105 active:scale-95 shadow-xs"
-                                title="تتبع مسار ومراحل إنجاز اللجنة (قطار المراحل الستة)"
+                                onClick={() => handleSelectTrainCommittee(c)}
+                                className="w-7 h-7 flex items-center justify-center bg-cyan-500/10 hover:bg-cyan-500 text-cyan-600 dark:text-cyan-400 hover:text-white rounded-lg border border-cyan-500/20 transition-all hover:scale-105 active:scale-95 shadow-xs"
+                                title="عرض قطار مراحل اللجنة في الشريط التفاعلي أعلى الجدول"
                               >
                                 <GitCommit className="w-3.5 h-3.5" />
                               </button>
