@@ -28,13 +28,15 @@ import {
   Building2,
   Edit3,
   Check,
-  RotateCcw
+  RotateCcw,
+  Network
 } from 'lucide-react';
 import Link from 'next/link';
-import { isExternalInquiryUser, getUserExternalEntity, getExternalUserCards, type ExternalPortalCard } from '@/lib/departments';
+import { isProgrammerRole, isExternalInquiryUser, getUserExternalEntity, getExternalUserCards, type ExternalPortalCard } from '@/lib/departments';
 import { db, auth } from '@/lib/firebase';
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { globalShowAlert } from '@/components/UIProvider';
+import { OrgChartData, getVerticalUnits, OFFICIAL_CHART_DATA } from '@/components/OrgChart';
 
 interface DivisionItem {
   id: string;
@@ -80,10 +82,10 @@ const DashboardCard = React.memo(function DashboardCard({
             e.stopPropagation();
             onEditCard?.(item);
           }}
-          className="absolute top-3 left-3 p-1.5 rounded-xl bg-slate-100/90 dark:bg-slate-800/90 hover:bg-amber-100 dark:hover:bg-amber-950/60 text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 border border-slate-200/80 dark:border-slate-700/80 shadow-sm transition-all z-20"
-          title="تعديل مسمى الشعبة والمسؤول الظاهر بالواجهة"
+          className="absolute top-3 left-3 p-2 rounded-xl bg-amber-500/15 hover:bg-amber-500 text-amber-600 hover:text-white dark:bg-amber-500/25 dark:text-amber-300 dark:hover:bg-amber-500 dark:hover:text-white border border-amber-500/40 shadow-sm hover:shadow-md transition-all z-20 hover:scale-110 active:scale-95"
+          title="تعديل مسمى الشعبة والمسؤول ومزامنتها مع الهيكلية التنظيمية"
         >
-          <Edit3 className="w-3.5 h-3.5" />
+          <Edit3 className="w-4 h-4" />
         </button>
       )}
 
@@ -164,6 +166,7 @@ export default function Home() {
 
   // Dynamic overrides from Firestore / API
   const [divisionOverrides, setDivisionOverrides] = useState<Record<string, DivisionOverride>>({});
+  const [orgChartData, setOrgChartData] = useState<OrgChartData | null>(null);
   const [editingCard, setEditingCard] = useState<{
     id: string;
     name: string;
@@ -202,7 +205,7 @@ export default function Home() {
       })
       .catch(err => console.warn("API main_portal_divisions read warning:", err?.message));
 
-    const unsub = onSnapshot(doc(db, 'system_settings', 'main_portal_divisions'), (snap) => {
+    const unsubOverrides = onSnapshot(doc(db, 'system_settings', 'main_portal_divisions'), (snap) => {
       if (!isSubscribed) return;
       if (snap.exists()) {
         const data = snap.data() as Record<string, DivisionOverride>;
@@ -214,15 +217,39 @@ export default function Home() {
       console.warn("Firestore main_portal_divisions read warning:", err.message);
     });
 
+    // استماع ومزامنة لحظية مباشرة مع الهيكلية التنظيمية في وحدة الجودة
+    fetch('/api/org-chart')
+      .then(res => res.json())
+      .then(resData => {
+        if (!isSubscribed) return;
+        if (resData.success && resData.data) {
+          setOrgChartData(resData.data);
+        }
+      })
+      .catch(() => {});
+
+    const unsubOrgChart = onSnapshot(doc(db, 'system_settings', 'org_chart'), (snap) => {
+      if (!isSubscribed) return;
+      if (snap.exists()) {
+        const data = snap.data() as OrgChartData;
+        if (data && data.branches && Array.isArray(data.branches)) {
+          setOrgChartData(data);
+        }
+      }
+    }, (err) => {
+      console.warn("Firestore org_chart read warning:", err.message);
+    });
+
     return () => {
       isSubscribed = false;
-      unsub();
+      unsubOverrides();
+      unsubOrgChart();
     };
   }, []);
 
   const isAdmin = profile?.role === 'admin';
   const isTopDirectorOrAdmin = ['admin', 'department_manager', 'director'].includes(profile?.role);
-  const canEditPortalCards = Boolean(profile?.isProgrammer === true);
+  const canEditPortalCards = Boolean(isProgrammerRole(profile) || isProgrammerRole(user) || profile?.isProgrammer === true);
 
   const perms = useMemo(() => profile?.permissions || {}, [profile?.permissions]);
   const userDept = profile?.department || '';
@@ -305,20 +332,135 @@ export default function Home() {
     { id: 'users', name: 'إدارة المستخدمين والصلاحيات', subtitle: 'إشراف إدارة النظام', badge: 'الأمان والتصنيف', count: 'المستخدمين وأذونات المواقف', btnLabel: 'دخول للإدارة', icon: <ShieldCheck className="w-8 h-8 sm:w-10 sm:h-10 shrink-0" />, iconColor: 'text-indigo-600 dark:text-indigo-400', iconBg: 'bg-indigo-500/20', link: '/users', show: isAdmin },
   ], [canAccessAdmin, canAccessLogistics, canAccessTankers, canAccessSouthern, canAccessCentral, canAccessWestern, canAccessMiddle, canAccessPrivateTrans, canAccessPerformance, canAccessOfficeUnit, canAccessDepartmentFollowup, isAdmin]);
 
-  // دمج التعديلات المخصصة لأسماء الشعب ومسؤوليها
+  // دمج التعديلات المتزامنة لحظياً وتلقائياً مع الهيكلية التنظيمية (وحدة الجودة)
   const divisions = useMemo(() => {
+    const branches = orgChartData?.branches || OFFICIAL_CHART_DATA.branches;
+    const verticalUnits = getVerticalUnits(orgChartData || OFFICIAL_CHART_DATA);
+
+    // خريطة استخراج ومطابقة الشعب والوحدات من الهيكلية المعتمدة
+    const orgMap: Record<string, { name?: string; head?: string }> = {};
+
+    const findBranch = (branchId: string, keyword: string) => {
+      return branches.find(b => b.id === branchId || b.id.includes(keyword) || b.name.includes(keyword));
+    };
+
+    const findVerticalUnit = (unitId: string, keyword: string) => {
+      return verticalUnits.find(u => u.id === unitId || u.name.includes(keyword));
+    };
+
+    // 1. شعبة الإدارة والحاسبة
+    const bAdmin = findBranch('branch_admin', 'الادارة') || findBranch('branch_admin', 'الإدارة');
+    if (bAdmin) {
+      orgMap['admin'] = {
+        name: bAdmin.name,
+        head: bAdmin.head ? (bAdmin.head.startsWith('مسؤول') ? bAdmin.head : `مسؤول الشعبة: ${bAdmin.head}`) : undefined,
+      };
+    }
+
+    // 2. شعبة المتابعة اللوجستية
+    const bLogistics = findBranch('branch_logistics', 'اللوجستية');
+    if (bLogistics) {
+      orgMap['logistics'] = {
+        name: bLogistics.name,
+        head: bLogistics.head ? (bLogistics.head.startsWith('مسؤول') ? bLogistics.head : `مسؤول الشعبة: ${bLogistics.head}`) : undefined,
+      };
+    }
+
+    // 3. شعبة متابعة الحوضيات
+    const bTankers = findBranch('branch_tankers', 'الحوضيات');
+    if (bTankers) {
+      orgMap['tankers'] = {
+        name: bTankers.name,
+        head: bTankers.head ? (bTankers.head.startsWith('مسؤول') ? bTankers.head : `مسؤول الشعبة: ${bTankers.head}`) : undefined,
+      };
+    }
+
+    // 4. شعبة متابعة المنطقة الجنوبية وفرع واسط
+    const bSouthern = findBranch('branch_southern', 'الجنوبية');
+    if (bSouthern) {
+      orgMap['southern'] = {
+        name: bSouthern.name,
+        head: bSouthern.head ? (bSouthern.head.startsWith('مسؤول') ? bSouthern.head : `مسؤول الشعبة: ${bSouthern.head}`) : undefined,
+      };
+    }
+
+    // 5. شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد
+    const bCentral = findBranch('branch_central', 'المركزية');
+    if (bCentral) {
+      orgMap['central'] = {
+        name: bCentral.name,
+        head: bCentral.head ? (bCentral.head.startsWith('مسؤول') ? bCentral.head : `مسؤول الشعبة: ${bCentral.head}`) : undefined,
+      };
+    }
+
+    // 6. شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى
+    const bWestern = findBranch('branch_western', 'الغربية');
+    if (bWestern) {
+      orgMap['western'] = {
+        name: bWestern.name,
+        head: bWestern.head ? (bWestern.head.startsWith('مسؤول') ? bWestern.head : `مسؤول الشعبة: ${bWestern.head}`) : undefined,
+      };
+    }
+
+    // 7. شعبة متابعة فروع الفرات الأوسط
+    const bMiddle = findBranch('branch_middle_euph', 'الفرات');
+    if (bMiddle) {
+      orgMap['middle-euphrates'] = {
+        name: bMiddle.name,
+        head: bMiddle.head ? (bMiddle.head.startsWith('مسؤول') ? bMiddle.head : `مسؤول الشعبة: ${bMiddle.head}`) : undefined,
+      };
+    }
+
+    // 8. شعبة النقل الأهلي
+    const bPrivate = findBranch('branch_private_trans', 'الاهلي') || findBranch('branch_private_trans', 'الأهلي');
+    if (bPrivate) {
+      orgMap['private-transport'] = {
+        name: bPrivate.name,
+        head: bPrivate.head ? (bPrivate.head.startsWith('مسؤول') ? bPrivate.head : `مسؤول الشعبة: ${bPrivate.head}`) : undefined,
+      };
+    }
+
+    // 9. وحدة الجودة وتقييم الأداء المؤسسي
+    const uQuality = findVerticalUnit('indep_quality', 'الجودة');
+    if (uQuality) {
+      orgMap['performance'] = {
+        name: uQuality.name,
+        head: uQuality.head ? (uQuality.head.startsWith('مسؤول') ? uQuality.head : `مسؤول الوحدة: ${uQuality.head}`) : undefined,
+      };
+    }
+
+    // 10. وحدة المكتب
+    const uOffice = findVerticalUnit('indep_office', 'المكتب');
+    if (uOffice) {
+      orgMap['office-unit'] = {
+        name: uOffice.name,
+        head: uOffice.head || undefined,
+      };
+    }
+
     return baseDivisions.map(div => {
+      const orgItem = orgMap[div.id];
       const override = divisionOverrides[div.id];
-      if (!override) return div;
+
+      // أولوية متزامنة وذكية: إذا عُدلت بالهيكلية تتحدث فوراً
+      // وإذا كان هناك تعديل يدوي مباشر للبطاقة يأخذ به أيضاً
+      const effectiveName = override?.name && override.name.trim() !== '' 
+        ? override.name 
+        : (orgItem?.name || div.name);
+
+      const effectiveSubtitle = override?.subtitle !== undefined && override.subtitle !== '' 
+        ? override.subtitle 
+        : (orgItem?.head || div.subtitle);
+
       return {
         ...div,
-        name: override.name && override.name.trim() !== '' ? override.name : div.name,
-        subtitle: override.subtitle !== undefined ? override.subtitle : div.subtitle,
-        badge: override.badge !== undefined && override.badge.trim() !== '' ? override.badge : div.badge,
-        count: override.count !== undefined && override.count.trim() !== '' ? override.count : div.count,
+        name: effectiveName,
+        subtitle: effectiveSubtitle,
+        badge: override?.badge !== undefined && override.badge.trim() !== '' ? override.badge : div.badge,
+        count: override?.count !== undefined && override.count.trim() !== '' ? override.count : div.count,
       };
     });
-  }, [baseDivisions, divisionOverrides]);
+  }, [baseDivisions, orgChartData, divisionOverrides]);
 
   const visibleDivisions = useMemo(() => divisions.filter(d => d.show), [divisions]);
 
@@ -333,7 +475,7 @@ export default function Home() {
     });
   }, []);
 
-  // حفظ تعديلات البطاقة بقاعدة البيانات
+  // حفظ تعديلات البطاقة بقاعدة البيانات ومزامنتها لحظياً مع الهيكلية التنظيمية
   const handleSaveCardEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingCard) return;
@@ -350,9 +492,73 @@ export default function Home() {
     };
 
     try {
+      // 1. حفظ في إعدادات تخصيص البطاقات
       await setDoc(doc(db, 'system_settings', 'main_portal_divisions'), updatedOverrides, { merge: true });
       setDivisionOverrides(updatedOverrides);
-      globalShowAlert("تم تحديث مسمى الشعبة والمسؤول بالواجهة الرئيسية بنجاح", "success");
+
+      // 2. مزامنة فورية ومباشرة مع الهيكلية التنظيمية (وحدة الجودة)
+      try {
+        const chartKeyMap: Record<string, string> = {
+          'admin': 'branch_admin',
+          'central': 'branch_central',
+          'tankers': 'branch_tankers',
+          'private-transport': 'branch_private_trans',
+          'middle-euphrates': 'branch_middle_euph',
+          'western': 'branch_western',
+          'southern': 'branch_southern',
+          'logistics': 'branch_logistics',
+        };
+
+        const currentChart = orgChartData || OFFICIAL_CHART_DATA;
+        let chartChanged = false;
+        
+        const targetBId = chartKeyMap[editingCard.id];
+        const updatedBranches = currentChart.branches.map(b => {
+          if (b.id === targetBId || (targetBId && b.id.includes(targetBId))) {
+            chartChanged = true;
+            const cleanHead = editingCard.subtitle.replace(/^مسؤول\s+(الشعبة|الوحدة):\s*/, '').trim();
+            return {
+              ...b,
+              name: editingCard.name.trim(),
+              head: cleanHead || b.head
+            };
+          }
+          return b;
+        });
+
+        const currentVUnits = getVerticalUnits(currentChart);
+        const updatedVUnits = currentVUnits.map(u => {
+          if ((editingCard.id === 'performance' && (u.id === 'indep_quality' || u.name.includes('الجودة'))) ||
+              (editingCard.id === 'office-unit' && (u.id === 'indep_office' || u.name.includes('المكتب')))) {
+            chartChanged = true;
+            const cleanHead = editingCard.subtitle.replace(/^مسؤول\s+(الشعبة|الوحدة):\s*/, '').trim();
+            return {
+              ...u,
+              name: editingCard.name.trim(),
+              head: cleanHead || u.head
+            };
+          }
+          return u;
+        });
+
+        if (chartChanged) {
+          const fullUpdatedChart: OrgChartData = {
+            ...currentChart,
+            branches: updatedBranches,
+            verticalUnits: updatedVUnits
+          };
+          await setDoc(doc(db, 'system_settings', 'org_chart'), {
+            ...fullUpdatedChart,
+            updatedAt: new Date().toISOString(),
+            updatedBy: profile?.name || user?.displayName || 'المبرمج حيدر رحمن'
+          }, { merge: true });
+          setOrgChartData(fullUpdatedChart);
+        }
+      } catch (chartErr) {
+        console.warn("OrgChart sync notice:", chartErr);
+      }
+
+      globalShowAlert("تم تحديث البطاقة ومزامنتها مع الهيكلية التنظيمية بنجاح", "success");
       setEditingCard(null);
     } catch (err: any) {
       console.warn("Client Firestore write failed, using server API fallback:", err?.message);
@@ -549,12 +755,28 @@ export default function Home() {
                   اللوحة المركزية لإدارة الشعب والوحدات
                </p>
                {canEditPortalCards && (
-                 <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 flex items-center gap-1">
-                   <Edit3 className="w-3 h-3" />
-                   <span>تعديل مسميات ومسؤولي الشعب متاح</span>
+                 <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 flex items-center gap-1 shadow-sm">
+                   <Edit3 className="w-3 h-3 text-amber-500" />
+                   <span>وضع المبرمج مفعّل • التعديل متاح</span>
                  </span>
                )}
             </div>
+            {canEditPortalCards && (
+              <div className="flex flex-wrap items-center justify-center gap-2 mt-2.5">
+                <span className="text-[11px] sm:text-xs font-bold px-3 py-1 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-200 border border-amber-500/30 flex items-center gap-1.5 shadow-sm">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                  <span>انقر على أيقونة القلم ✏️ بأي بطاقة لتعديلها ومزامنتها لحظياً</span>
+                </span>
+                <Link
+                  href="/departments/performance?tab=org_chart"
+                  className="text-[11px] sm:text-xs font-bold px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-500/30 hover:bg-emerald-600 hover:text-white dark:hover:bg-emerald-600 transition flex items-center gap-1.5 shadow-sm"
+                  title="الانتقال إلى مخطط الهيكلية التنظيمية في وحدة الجودة"
+                >
+                  <Network className="w-3.5 h-3.5 text-emerald-500 group-hover:text-white" />
+                  <span>مخطط الهيكلية بوحدة الجودة (تزامن فوري) 🔗</span>
+                </Link>
+              </div>
+            )}
          </div>
 
          {/* بطاقة مميزة لملف الموظف الشخصي في الصفحة الرئيسية */}
