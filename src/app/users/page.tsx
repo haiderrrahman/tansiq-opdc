@@ -1864,7 +1864,7 @@ function UsersContent() {
                               onChange={() => setSelectedExternalType('commission')} 
                               className="text-amber-600 focus:ring-0" 
                             />
-                            <span>هيأة بمقر الشركة</span>
+                            <span>هيأة أو قسم مركزي بمقر الشركة</span>
                           </label>
                           <label className="flex items-center gap-1.5 text-xs font-black text-slate-700 dark:text-slate-300 cursor-pointer">
                             <input 
@@ -1898,7 +1898,7 @@ function UsersContent() {
                         {selectedExternalType === 'commission' && (
                           <div>
                             <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
-                              اختر الهيأة التابع لها بمقر الشركة:
+                              اختر الهيأة أو القسم المركزي بمقر الشركة:
                             </label>
                             <select
                               value={selectedCommission}

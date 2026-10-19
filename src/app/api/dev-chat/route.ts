@@ -455,6 +455,31 @@ export async function POST(req: NextRequest) {
       });
       store.messages.set(threadId, updated);
       persistThreadToStorage(threadId, updated).catch(() => {});
+
+      if (adminDb) {
+        try {
+          const threadRef = adminDb.collection('developer_chats').doc(threadId);
+          const snap = await threadRef.get();
+          if (snap.exists) {
+            const data = snap.data();
+            if (Array.isArray(data?.messages)) {
+              const fsUpdated = data.messages.map((m: any) => {
+                if (m.id === messageId) {
+                  const reactions = { ...(m.reactions || {}) };
+                  if (reactions[emoji]) delete reactions[emoji];
+                  else reactions[emoji] = 1;
+                  return { ...m, reactions };
+                }
+                return m;
+              });
+              await threadRef.set({ messages: fsUpdated }, { merge: true });
+            }
+          }
+        } catch (fsErr) {
+          console.warn('Firestore toggle_reaction notice:', fsErr);
+        }
+      }
+
       return NextResponse.json({ success: true });
     }
 

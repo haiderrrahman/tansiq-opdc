@@ -279,24 +279,37 @@ function parseMsgTimestamp(createdAt: any): number {
   return isNaN(parsed) ? 0 : parsed;
 }
 
-// دمج وفرز الرسائل بدقة ومنع تكرارها أو اختفائها
+// دمج وفرز الرسائل بدقة ومنع تكرارها أو اختفائها مع ضمان وجود معرّف فريد لكل رسالة
 function mergeAndSortMessages(existing: any[], incoming: any[]): any[] {
   const map = new Map<string, any>();
   const makeKey = (m: any) => {
-    if (m.id && !m.id.startsWith('init_') && !m.id.startsWith('temp_')) return m.id;
-    return `${m.senderId || ''}_${m.text || ''}_${m.attachment?.url || ''}`;
+    if (m.id && typeof m.id === 'string' && m.id.trim() !== '' && !m.id.startsWith('init_') && !m.id.startsWith('temp_')) {
+      return m.id;
+    }
+    return `${m.senderId || ''}_${m.text || ''}_${m.attachment?.url || ''}_${m.createdAt || ''}`;
   };
 
-  existing.forEach(m => {
-    map.set(makeKey(m), m);
+  const sanitizeItem = (m: any, idx: number) => {
+    if (!m || typeof m !== 'object') return m;
+    let safeId = m.id;
+    if (!safeId || typeof safeId !== 'string' || safeId.trim() === '') {
+      safeId = `msg_${parseMsgTimestamp(m.createdAt) || Date.now()}_${Math.random().toString(36).substring(2, 7)}_${idx}`;
+    }
+    return { ...m, id: safeId };
+  };
+
+  (existing || []).forEach((m, idx) => {
+    const safeItem = sanitizeItem(m, idx);
+    map.set(makeKey(safeItem), safeItem);
   });
 
-  incoming.forEach(m => {
-    const key = makeKey(m);
+  (incoming || []).forEach((m, idx) => {
+    const safeItem = sanitizeItem(m, idx);
+    const key = makeKey(safeItem);
     if (!map.has(key)) {
-      map.set(key, m);
+      map.set(key, safeItem);
     } else {
-      map.set(key, { ...map.get(key), ...m });
+      map.set(key, { ...map.get(key), ...safeItem, id: map.get(key).id || safeItem.id });
     }
   });
 
@@ -1032,6 +1045,21 @@ export default function DeveloperSupportChat({
   // Emojis & Audio recording states
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [activeReactionMsgId, setActiveReactionMsgId] = useState<string | null>(null);
+  const reactionTimerRef = useRef<any>(null);
+
+  const handleMessageMouseEnter = useCallback((msgId: string) => {
+    if (reactionTimerRef.current) clearTimeout(reactionTimerRef.current);
+    reactionTimerRef.current = setTimeout(() => {
+      setActiveReactionMsgId(msgId);
+    }, 70);
+  }, []);
+
+  const handleMessageMouseLeave = useCallback((msgId: string) => {
+    if (reactionTimerRef.current) clearTimeout(reactionTimerRef.current);
+    reactionTimerRef.current = setTimeout(() => {
+      setActiveReactionMsgId(prev => (prev === msgId ? null : prev));
+    }, 250);
+  }, []);
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -1635,12 +1663,13 @@ export default function DeveloperSupportChat({
   // Reaction to message
   const handleToggleReaction = async (messageId: string, emoji: string) => {
     const targetThreadId = isProgrammer ? selectedEmployeeId : user?.uid;
-    if (!targetThreadId) return;
+    if (!targetThreadId || !messageId) return;
 
+    if (reactionTimerRef.current) clearTimeout(reactionTimerRef.current);
     playWhatsAppTone('pop');
     setActiveReactionMsgId(null);
 
-    // تحديث تفاؤلي محلي
+    // 1. تحديث تفاؤلي محلي
     setMessages(prev => prev.map(m => {
       if (m.id === messageId) {
         const reactions = { ...(m.reactions || {}) };
@@ -1651,6 +1680,30 @@ export default function DeveloperSupportChat({
       return m;
     }));
 
+    // 2. تحديث مباشر في Firestore لضمان الحفظ الدائم
+    try {
+      const threadRef = doc(db, 'developer_chats', targetThreadId);
+      const snap = await getDoc(threadRef);
+      if (snap.exists()) {
+        const d = snap.data();
+        if (Array.isArray(d.messages)) {
+          const updatedMsgs = d.messages.map((m: any) => {
+            if (m.id === messageId) {
+              const reactions = { ...(m.reactions || {}) };
+              if (reactions[emoji]) delete reactions[emoji];
+              else reactions[emoji] = 1;
+              return { ...m, reactions };
+            }
+            return m;
+          });
+          await setDoc(threadRef, { messages: cleanFirestoreData(updatedMsgs) }, { merge: true });
+        }
+      }
+    } catch (fsErr) {
+      console.warn('Direct Firestore reaction save notice:', fsErr);
+    }
+
+    // 3. مزامنة مع السيرفر والذاكرة السريعة
     try {
       await fetch('/api/dev-chat', {
         method: 'POST',
@@ -2824,12 +2877,13 @@ export default function DeveloperSupportChat({
                         );
                       }
 
+                      const currentMsgId = msg.id || `msg_idx_${index}`;
                       return (
                         <div
-                          key={msg.id || index}
-                          className={`group relative flex flex-col ${isMe ? 'items-end' : 'items-start'} my-1`}
-                          onMouseEnter={() => setActiveReactionMsgId(msg.id)}
-                          onMouseLeave={() => setActiveReactionMsgId(null)}
+                          key={currentMsgId}
+                          className={`group relative flex flex-col ${isMe ? 'items-end' : 'items-start'} my-1.5`}
+                          onMouseEnter={() => handleMessageMouseEnter(currentMsgId)}
+                          onMouseLeave={() => handleMessageMouseLeave(currentMsgId)}
                         >
                           {/* اسم المرسل إن لم يكن المرسل أنا */}
                           {!isMe && (
@@ -2838,184 +2892,209 @@ export default function DeveloperSupportChat({
                             </span>
                           )}
 
-                          {/* فقاعة الرسالة بنمط الواتساب */}
-                          <div
-                            onClick={() => {
-                              if (!isProgrammer) {
-                                markMessagesAsReadByEmployee();
-                              }
-                            }}
-                            className={`relative max-w-[85%] sm:max-w-[70%] p-3 rounded-2xl shadow-md transition-all ${
-                              isMe 
-                                ? 'bg-[#005c4b] text-white rounded-tl-sm' 
-                                : isAi
-                                  ? 'bg-[#182229] border border-cyan-500/30 text-slate-100 rounded-tr-sm'
-                                  : 'bg-[#202c33] text-slate-100 rounded-tr-sm'
-                            }`}
-                          >
-                            {/* سياق الصفحة أو نوع البلاغ إن وجد */}
-                            {msg.pageContext && !isMe && (
-                              <div className="mb-2 p-1.5 rounded-lg bg-black/25 text-[10px] flex items-center justify-between gap-1 text-slate-300">
-                                <span className="truncate">📍 {msg.pageContext.title}</span>
-                              </div>
-                            )}
+                          {/* حاوية الفقاعة وزر التفاعل السريع */}
+                          <div className={`relative flex items-center gap-1.5 ${isMe ? 'flex-row-reverse' : 'flex-row'} max-w-[90%] sm:max-w-[75%]`}>
+                            {/* فقاعة الرسالة بنمط الواتساب */}
+                            <div
+                              onClick={() => {
+                                if (!isProgrammer) {
+                                  markMessagesAsReadByEmployee();
+                                }
+                              }}
+                              className={`relative p-3 rounded-2xl shadow-md transition-all ${
+                                isMe 
+                                  ? 'bg-[#005c4b] text-white rounded-tl-sm' 
+                                  : isAi
+                                    ? 'bg-[#182229] border border-cyan-500/30 text-slate-100 rounded-tr-sm'
+                                    : 'bg-[#202c33] text-slate-100 rounded-tr-sm'
+                              }`}
+                            >
+                              {/* سياق الصفحة أو نوع البلاغ إن وجد */}
+                              {msg.pageContext && !isMe && (
+                                <div className="mb-2 p-1.5 rounded-lg bg-black/25 text-[10px] flex items-center justify-between gap-1 text-slate-300">
+                                  <span className="truncate">📍 {msg.pageContext.title}</span>
+                                </div>
+                              )}
 
-                            {/* نص الرسالة */}
-                            {msg.text && (
-                              <p className="text-xs sm:text-sm font-medium leading-relaxed whitespace-pre-wrap select-text">
-                                {msg.text}
-                              </p>
-                            )}
+                              {/* نص الرسالة */}
+                              {msg.text && (
+                                <p className="text-xs sm:text-sm font-medium leading-relaxed whitespace-pre-wrap select-text">
+                                  {msg.text}
+                                </p>
+                              )}
 
-                            {/* مرفق صورة مع صلاحية 5 أيام وحذف تلقائي */}
-                            {msg.attachment && msg.attachment.type === 'image' && (
-                              isAttachmentExpired(msg.attachment, msg.createdAt) || !msg.attachment.url ? (
-                                <div className="mt-2 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 flex items-center gap-2 text-xs">
-                                  <Clock className="w-4 h-4 flex-shrink-0 text-amber-400" />
-                                  <span className="leading-tight">
-                                    🗑️ تم حذف الصورة المرفقة تلقائياً بعد مرور 5 أيام للحفاظ على حجم البيانات.
-                                  </span>
-                                </div>
-                              ) : (
-                                <div className="mt-2 relative rounded-xl overflow-hidden border border-black/20 group">
-                                  <img
-                                    src={msg.attachment.url}
-                                    alt="مرفق"
-                                    onClick={() => setPreviewZoomImage(msg.attachment.url)}
-                                    className="max-h-60 rounded-xl cursor-pointer hover:opacity-90 transition object-cover"
-                                  />
-                                  <div className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-black/70 backdrop-blur-md text-[10px] text-emerald-300 flex items-center gap-1 font-mono">
-                                    <Clock className="w-3 h-3 text-emerald-400" />
-                                    <span>صلاحية 5 أيام</span>
-                                  </div>
-                                </div>
-                              )
-                            )}
-
-                            {/* مرفق صوتي (تسجيل صوتي) */}
-                            {msg.attachment && msg.attachment.type === 'audio' && (
-                              isAttachmentExpired(msg.attachment, msg.createdAt) || !msg.attachment.url ? (
-                                <div className="mt-2 p-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 flex items-center gap-2 text-xs">
-                                  <Clock className="w-4 h-4 flex-shrink-0 text-amber-400" />
-                                  <span className="leading-tight">
-                                    🗑️ تم حذف التسجيل الصوتي تلقائياً بعد مرور 5 أيام للحفاظ على حجم البيانات.
-                                  </span>
-                                </div>
-                              ) : (
-                                <div className="mt-2">
-                                  <WhatsAppAudioPlayer audioUrl={msg.attachment.url} />
-                                </div>
-                              )
-                            )}
-
-                            {/* مرفق ملف أو إكسل أو وورد مع صلاحية 5 أيام */}
-                            {msg.attachment && msg.attachment.type === 'file' && (
-                              isAttachmentExpired(msg.attachment, msg.createdAt) || !msg.attachment.url ? (
-                                <div className="mt-2 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 flex items-center gap-2 text-xs">
-                                  <Clock className="w-4 h-4 flex-shrink-0 text-amber-400" />
-                                  <span className="leading-tight">
-                                    🗑️ تم حذف الملف المرفق ({msg.attachment.name || 'ملف'}) تلقائياً بعد مرور 5 أيام للحفاظ على حجم البيانات.
-                                  </span>
-                                </div>
-                              ) : (
-                                <div className="mt-2 p-2 rounded-xl bg-black/30 border border-white/10 flex items-center justify-between gap-3 text-xs">
-                                  <div className="flex items-center gap-2 truncate">
-                                    <FileSpreadsheet className="w-5 h-5 text-emerald-400 flex-shrink-0" />
-                                    <span className="truncate font-bold">{msg.attachment.name || 'ملف مرفق'}</span>
-                                    <span className="text-[10px] text-emerald-400/80 font-mono flex items-center gap-0.5">
-                                      <Clock className="w-2.5 h-2.5" />
-                                      (صلاحية 5 أيام)
+                              {/* مرفق صورة مع صلاحية 5 أيام وحذف تلقائي */}
+                              {msg.attachment && msg.attachment.type === 'image' && (
+                                isAttachmentExpired(msg.attachment, msg.createdAt) || !msg.attachment.url ? (
+                                  <div className="mt-2 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 flex items-center gap-2 text-xs">
+                                    <Clock className="w-4 h-4 flex-shrink-0 text-amber-400" />
+                                    <span className="leading-tight">
+                                      🗑️ تم حذف الصورة المرفقة تلقائياً بعد مرور 5 أيام للحفاظ على حجم البيانات.
                                     </span>
                                   </div>
-                                  <a
-                                    href={msg.attachment.url}
-                                    download={msg.attachment.name || 'file'}
-                                    className="p-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black cursor-pointer shadow-sm"
-                                    title="تحميل الملف"
-                                  >
-                                    <Download className="w-3.5 h-3.5" />
-                                  </a>
-                                </div>
-                              )
-                            )}
-
-                            {/* تفاعلات الرسالة (Reactions) بنمط الواتساب */}
-                            {msg.reactions && Object.keys(msg.reactions).length > 0 && (
-                              <div className="flex gap-1 mt-1.5 pt-1 border-t border-white/10 flex-wrap">
-                                {Object.entries(msg.reactions).map(([emoji, count]: any) => (
-                                  <span key={emoji} className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-black/40 text-[11px] border border-white/10 shadow-sm">
-                                    <span>{emoji}</span>
-                                    {count > 1 && <span className="text-[9px] font-bold text-slate-300">{count}</span>}
-                                  </span>
-                                ))}
-                              </div>
-                            )}
-
-                            {/* وقت الرسالة وصحين القراءة ✓✓ */}
-                            <div className="flex items-center justify-end gap-1 mt-1 text-[10px] text-slate-300/80 font-mono" dir="ltr">
-                              {msg.isEdited && (
-                                <span className="text-[9px] text-emerald-400 font-sans font-bold">
-                                  (معدلة)
-                                </span>
-                              )}
-                              <span>
-                                {msg.createdAt?.toDate 
-                                  ? msg.createdAt.toDate().toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' })
-                                  : (msg.createdAt instanceof Date 
-                                      ? msg.createdAt.toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' }) 
-                                      : (typeof msg.createdAt === 'string' && msg.createdAt 
-                                          ? new Date(msg.createdAt).toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' }) 
-                                          : ''))}
-                              </span>
-                              {isMe && (
-                                isMessageReadByRecipient(msg) ? (
-                                  <span 
-                                    title="تمت القراءة والمشاهدة من الموظف المعني ✓✓"
-                                    className="inline-flex items-center gap-0.5 select-none"
-                                  >
-                                    <CheckCheck className="w-3.5 h-3.5 text-[#53bdeb] drop-shadow-[0_0_4px_rgba(83,189,235,0.4)]" />
-                                  </span>
                                 ) : (
-                                  <span 
-                                    title={isProgrammer ? "تم الإرسال - في انتظار قراءة الموظف المعني (انقر للتحويل لصحين زرقاء ✓✓)" : "تم الإرسال (في انتظار قراءة المستلم)"}
-                                    onClick={isProgrammer ? (e) => {
-                                      e.stopPropagation();
-                                      handleManualMarkAsRead(msg);
-                                    } : undefined}
-                                    className={`inline-flex items-center gap-0.5 p-0.5 -m-0.5 select-none ${isProgrammer ? 'cursor-pointer hover:scale-125 transition-transform' : ''}`}
-                                  >
-                                    <Check className="w-3.5 h-3.5 text-slate-400" />
-                                  </span>
+                                  <div className="mt-2 relative rounded-xl overflow-hidden border border-black/20 group">
+                                    <img
+                                      src={msg.attachment.url}
+                                      alt="مرفق"
+                                      onClick={() => setPreviewZoomImage(msg.attachment.url)}
+                                      className="max-h-60 rounded-xl cursor-pointer hover:opacity-90 transition object-cover"
+                                    />
+                                    <div className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-black/70 backdrop-blur-md text-[10px] text-emerald-300 flex items-center gap-1 font-mono">
+                                      <Clock className="w-3 h-3 text-emerald-400" />
+                                      <span>صلاحية 5 أيام</span>
+                                    </div>
+                                  </div>
                                 )
                               )}
-                            </div>
-                          </div>
 
-                          {/* قائمة إضافة تفاعل بالرموز عند التحويم وزر التعديل للمرسل */}
-                          {activeReactionMsgId === msg.id && (
-                            <div className={`absolute -top-7 ${isMe ? 'right-0' : 'left-0'} z-20 flex items-center gap-1 p-1 bg-[#1f2c34] border border-slate-700 rounded-full shadow-lg animate-in fade-in duration-200`}>
-                              {['👍', '❤️', '👏', '😂', '💡', '🙏'].map(emoji => (
-                                <button
-                                  key={emoji}
-                                  type="button"
-                                  onClick={() => handleToggleReaction(msg.id, emoji)}
-                                  className="w-6 h-6 rounded-full hover:scale-125 transition flex items-center justify-center text-xs"
-                                >
-                                  {emoji}
-                                </button>
-                              ))}
-                              {isMe && msg.text && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleStartEdit(msg)}
-                                  className="w-6 h-6 rounded-full bg-emerald-500/20 hover:bg-emerald-500 hover:text-slate-950 text-emerald-400 transition flex items-center justify-center text-xs ml-0.5 border border-emerald-500/30"
-                                  title="تعديل الرسالة"
-                                >
-                                  <Edit3 className="w-3 h-3" />
-                                </button>
+                              {/* مرفق صوتي (تسجيل صوتي) */}
+                              {msg.attachment && msg.attachment.type === 'audio' && (
+                                isAttachmentExpired(msg.attachment, msg.createdAt) || !msg.attachment.url ? (
+                                  <div className="mt-2 p-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 flex items-center gap-2 text-xs">
+                                    <Clock className="w-4 h-4 flex-shrink-0 text-amber-400" />
+                                    <span className="leading-tight">
+                                      🗑️ تم حذف التسجيل الصوتي تلقائياً بعد مرور 5 أيام للحفاظ على حجم البيانات.
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <div className="mt-2">
+                                    <WhatsAppAudioPlayer audioUrl={msg.attachment.url} />
+                                  </div>
+                                )
                               )}
+
+                              {/* مرفق ملف أو إكسل أو وورد مع صلاحية 5 أيام */}
+                              {msg.attachment && msg.attachment.type === 'file' && (
+                                isAttachmentExpired(msg.attachment, msg.createdAt) || !msg.attachment.url ? (
+                                  <div className="mt-2 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 flex items-center gap-2 text-xs">
+                                    <Clock className="w-4 h-4 flex-shrink-0 text-amber-400" />
+                                    <span className="leading-tight">
+                                      🗑️ تم حذف الملف المرفق ({msg.attachment.name || 'ملف'}) تلقائياً بعد مرور 5 أيام للحفاظ على حجم البيانات.
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <div className="mt-2 p-2 rounded-xl bg-black/30 border border-white/10 flex items-center justify-between gap-3 text-xs">
+                                    <div className="flex items-center gap-2 truncate">
+                                      <FileSpreadsheet className="w-5 h-5 text-emerald-400 flex-shrink-0" />
+                                      <span className="truncate font-bold">{msg.attachment.name || 'ملف مرفق'}</span>
+                                      <span className="text-[10px] text-emerald-400/80 font-mono flex items-center gap-0.5">
+                                        <Clock className="w-2.5 h-2.5" />
+                                        (صلاحية 5 أيام)
+                                      </span>
+                                    </div>
+                                    <a
+                                      href={msg.attachment.url}
+                                      download={msg.attachment.name || 'file'}
+                                      className="p-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black cursor-pointer shadow-sm"
+                                      title="تحميل الملف"
+                                    >
+                                      <Download className="w-3.5 h-3.5" />
+                                    </a>
+                                  </div>
+                                )
+                              )}
+
+                              {/* تفاعلات الرسالة (Reactions) بنمط الواتساب */}
+                              {msg.reactions && Object.keys(msg.reactions).length > 0 && (
+                                <div className="flex gap-1 mt-1.5 pt-1 border-t border-white/10 flex-wrap">
+                                  {Object.entries(msg.reactions).map(([emoji, count]: any) => (
+                                    <span key={emoji} className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-black/40 text-[11px] border border-white/10 shadow-sm">
+                                      <span>{emoji}</span>
+                                      {count > 1 && <span className="text-[9px] font-bold text-slate-300">{count}</span>}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+
+                              {/* وقت الرسالة وصحين القراءة ✓✓ */}
+                              <div className="flex items-center justify-end gap-1 mt-1 text-[10px] text-slate-300/80 font-mono" dir="ltr">
+                                {msg.isEdited && (
+                                  <span className="text-[9px] text-emerald-400 font-sans font-bold">
+                                    (معدلة)
+                                  </span>
+                                )}
+                                <span>
+                                  {msg.createdAt?.toDate 
+                                    ? msg.createdAt.toDate().toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' })
+                                    : (msg.createdAt instanceof Date 
+                                        ? msg.createdAt.toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' }) 
+                                        : (typeof msg.createdAt === 'string' && msg.createdAt 
+                                            ? new Date(msg.createdAt).toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' }) 
+                                            : ''))}
+                                </span>
+                                {isMe && (
+                                  isMessageReadByRecipient(msg) ? (
+                                    <span 
+                                      title="تمت القراءة والمشاهدة من الموظف المعني ✓✓"
+                                      className="inline-flex items-center gap-0.5 select-none"
+                                    >
+                                      <CheckCheck className="w-3.5 h-3.5 text-[#53bdeb] drop-shadow-[0_0_4px_rgba(83,189,235,0.4)]" />
+                                    </span>
+                                  ) : (
+                                    <span 
+                                      title={isProgrammer ? "تم الإرسال - في انتظار قراءة الموظف المعني (انقر للتحويل لصحين زرقاء ✓✓)" : "تم الإرسال (في انتظار قراءة المستلم)"}
+                                      onClick={isProgrammer ? (e) => {
+                                        e.stopPropagation();
+                                        handleManualMarkAsRead(msg);
+                                      } : undefined}
+                                      className={`inline-flex items-center gap-0.5 p-0.5 -m-0.5 select-none ${isProgrammer ? 'cursor-pointer hover:scale-125 transition-transform' : ''}`}
+                                    >
+                                      <Check className="w-3.5 h-3.5 text-slate-400" />
+                                    </span>
+                                  )
+                                )}
+                              </div>
                             </div>
-                          )}
+
+                            {/* زر التفاعل السريع (أيقونة الابتسامة) */}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setActiveReactionMsgId(prev => (prev === currentMsgId ? null : currentMsgId));
+                              }}
+                              className="opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded-full bg-[#182229]/90 hover:bg-[#202c33] text-slate-400 hover:text-amber-400 border border-slate-700/60 shadow-md flex-shrink-0 cursor-pointer"
+                              title="تفاعل مع هذه الرسالة"
+                            >
+                              <Smile className="w-3.5 h-3.5" />
+                            </button>
+
+                            {/* شريط إضافة تفاعل بالرموز فوق هذه الرسالة بالتحديد */}
+                            {activeReactionMsgId === currentMsgId && (
+                              <div
+                                onClick={(e) => e.stopPropagation()}
+                                className={`absolute -top-9 ${isMe ? 'right-0' : 'left-0'} z-30 flex items-center gap-1 p-1 bg-[#1f2c34] border border-slate-700/80 rounded-full shadow-2xl animate-in fade-in zoom-in-95 duration-150 backdrop-blur-md`}
+                              >
+                                {['👍', '❤️', '👏', '😂', '💡', '🙏'].map(emoji => (
+                                  <button
+                                    key={emoji}
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleToggleReaction(currentMsgId, emoji);
+                                    }}
+                                    className="w-7 h-7 rounded-full hover:scale-125 hover:bg-white/10 active:scale-95 transition-all flex items-center justify-center text-sm cursor-pointer"
+                                  >
+                                    {emoji}
+                                  </button>
+                                ))}
+                                {isMe && msg.text && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleStartEdit(msg);
+                                    }}
+                                    className="w-7 h-7 rounded-full bg-emerald-500/20 hover:bg-emerald-500 hover:text-slate-950 text-emerald-400 transition flex items-center justify-center text-xs ml-0.5 border border-emerald-500/30 cursor-pointer"
+                                    title="تعديل الرسالة"
+                                  >
+                                    <Edit3 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
                         </div>
                       );
                     })
