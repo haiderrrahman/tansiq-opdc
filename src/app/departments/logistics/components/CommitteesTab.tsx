@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { db } from '@/lib/firebase';
+import { db, auth } from '@/lib/firebase';
 import {
   collection,
   onSnapshot,
@@ -1062,43 +1062,63 @@ export default function CommitteesTab({
       async () => {
         try {
           setIsSyncingSeed(true);
-          const oldSnap = await getDocs(collection(db, 'committees'));
-          const delBatches: any[] = [];
-          let currentDelBatch = writeBatch(db);
-          let delCount = 0;
-
-          for (const d of oldSnap.docs) {
-            currentDelBatch.delete(d.ref);
-            delCount++;
-            if (delCount >= 450) {
-              delBatches.push(currentDelBatch.commit());
-              currentDelBatch = writeBatch(db);
-              delCount = 0;
-            }
-          }
-          if (delCount > 0) delBatches.push(currentDelBatch.commit());
-          await Promise.all(delBatches);
-
-          const addBatches: any[] = [];
-          let currentAddBatch = writeBatch(db);
-          let addCount = 0;
-
-          for (const c of seedCommittees) {
-            const newRef = doc(collection(db, 'committees'));
-            currentAddBatch.set(newRef, {
-              ...c,
-              updatedAt: new Date().toISOString(),
-              importedAt: serverTimestamp(),
+          let apiSuccess = false;
+          try {
+            const token = await auth.currentUser?.getIdToken();
+            const res = await fetch('/api/admin/seed-committees', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+              },
             });
-            addCount++;
-            if (addCount >= 450) {
-              addBatches.push(currentAddBatch.commit());
-              currentAddBatch = writeBatch(db);
-              addCount = 0;
+            const data = await res.json();
+            if (data?.ok) {
+              apiSuccess = true;
             }
+          } catch (apiErr) {
+            console.warn('API seed fallback to client batch:', apiErr);
           }
-          if (addCount > 0) addBatches.push(currentAddBatch.commit());
-          await Promise.all(addBatches);
+
+          if (!apiSuccess) {
+            const oldSnap = await getDocs(collection(db, 'committees'));
+            const delBatches: any[] = [];
+            let currentDelBatch = writeBatch(db);
+            let delCount = 0;
+
+            for (const d of oldSnap.docs) {
+              currentDelBatch.delete(d.ref);
+              delCount++;
+              if (delCount >= 450) {
+                delBatches.push(currentDelBatch.commit());
+                currentDelBatch = writeBatch(db);
+                delCount = 0;
+              }
+            }
+            if (delCount > 0) delBatches.push(currentDelBatch.commit());
+            await Promise.all(delBatches);
+
+            const addBatches: any[] = [];
+            let currentAddBatch = writeBatch(db);
+            let addCount = 0;
+
+            for (const c of seedCommittees) {
+              const newRef = doc(collection(db, 'committees'));
+              currentAddBatch.set(newRef, {
+                ...c,
+                updatedAt: new Date().toISOString(),
+                importedAt: serverTimestamp(),
+              });
+              addCount++;
+              if (addCount >= 450) {
+                addBatches.push(currentAddBatch.commit());
+                currentAddBatch = writeBatch(db);
+                addCount = 0;
+              }
+            }
+            if (addCount > 0) addBatches.push(currentAddBatch.commit());
+            await Promise.all(addBatches);
+          }
 
           showToast(`تم تثبيت ومزامنة (${seedCommittees.length}) لجنة لعام 2026 بنجاح تام!`, 'success');
         } catch (err) {
