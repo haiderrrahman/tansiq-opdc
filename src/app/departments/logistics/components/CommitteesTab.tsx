@@ -329,13 +329,63 @@ function getCommitteeWorkflow(c: CommitteeItem): {
 
   const truncate = (val: string, len: number = 26) => (val && val.length > len ? val.slice(0, len) + '...' : (val || ''));
 
+  // رقم وتاريخ الأمر الإداري
+  const hasOrderNo = Boolean(orderNo && orderNo !== '-');
+  const hasOrderDt = Boolean(orderDt && orderDt !== '-');
+  const orderSubtitle = hasOrderNo && hasOrderDt
+    ? (orderDt.includes(orderNo) ? orderDt : `${orderNo} في ${orderDt}`)
+    : (hasOrderNo ? `أمر ${orderNo}` : (hasOrderDt ? orderDt : 'الأمر الإداري'));
+
+  // رقم وتاريخ المصادقة
+  const formatApprovalSubtitle = (): string => {
+    if (c.approvalNumber && c.approvalNumber.trim() && c.approvalNumber !== '-') {
+      const num = c.approvalNumber.trim();
+      const dt = (c.approvalDate || '').trim();
+      return dt && dt !== '-' ? `${num} في ${dt}` : `مصادقة ${num}`;
+    }
+
+    const raw = (c.dgApproval || '').trim();
+    if (raw && raw !== '-' && raw !== 'لا يوجد') {
+      const clean = raw.replace(/\s+/g, ' ');
+      if (/\d+/.test(clean)) {
+        const stripped = clean.replace(/^(تمت\s+المصادقة|مصادق\s+عليها|مصادقة\s+المدير\s+العام|المصادقة)\s*/i, '').trim();
+        if (stripped) {
+          return stripped;
+        }
+      }
+      return truncate(clean, 24);
+    }
+
+    if (hasApproval || isFinalDone) {
+      return 'تمت المصادقة';
+    }
+
+    return activeIndex === 5 ? 'عرض للمصادقة' : 'بانتظار المصادقة';
+  };
+
+  // رقم وتاريخ أمر صدور التوصيات
+  const formatOrderIssuedSubtitle = (): string => {
+    const raw = (c.orderIssued || '').trim();
+    if (raw && raw !== '-' && raw !== 'لا يوجد') {
+      const clean = raw.replace(/\s+/g, ' ');
+      if (/\d+/.test(clean)) {
+        const stripped = clean.replace(/^(صدر\s+الأمر\s+الإداري|صدر\s+الامر\s+الاداري|صدر\s+الأمر|صدر\s+الامر)\s*(بالتوصيات)?\s*/i, '').trim();
+        if (stripped) {
+          return stripped;
+        }
+      }
+      return truncate(clean, 24);
+    }
+    return activeIndex === 6 ? 'إصدار الأمر' : 'بانتظار صدور الأمر';
+  };
+
   const stages: WorkflowStage[] = [
     {
       id: 1,
       key: 'order',
-      title: 'تاريخ الأمر الإداري',
-      subtitle: orderDt !== '-' ? orderDt : (c.orderNumber ? `أمر رقم ${c.orderNumber}` : 'تاريخ الأمر'),
-      details: `تاريخ صدور الأمر الإداري: ${orderDt}${orderNo !== '-' ? ` • رقم الأمر: (${orderNo})` : ''} ${c.commDuration ? `• مدة الإنجاز: ${c.commDuration}` : ''}`,
+      title: 'الأمر الإداري',
+      subtitle: orderSubtitle,
+      details: `الأمر الإداري: ${hasOrderNo ? `رقم (${orderNo})` : 'غير محدد'} • تاريخ الصدور: ${orderDt} ${c.commDuration ? `• مدة الإنجاز: ${c.commDuration}` : ''}`,
       status: 'completed',
       icon: Clock,
     },
@@ -370,8 +420,8 @@ function getCommitteeWorkflow(c: CommitteeItem): {
       id: 5,
       key: 'approval',
       title: 'المصادقة',
-      subtitle: hasApproval ? (c.dgApproval ? truncate(c.dgApproval) : 'تمت المصادقة') : (activeIndex === 5 ? 'عرض للمصادقة' : 'بانتظار المصادقة'),
-      details: c.dgApproval && c.dgApproval.trim() && c.dgApproval !== '-' ? c.dgApproval : (isFinalDone ? 'تمت المصادقة على التوصيات أصولياً' : 'بانتظار مصادقة السيد المدير العام والإدارة العليا'),
+      subtitle: formatApprovalSubtitle(),
+      details: c.dgApproval && c.dgApproval.trim() && c.dgApproval !== '-' ? `بيانات ورقم المصادقة: ${c.dgApproval}` : (isFinalDone ? 'تمت المصادقة على التوصيات أصولياً' : 'بانتظار مصادقة السيد المدير العام والإدارة العليا'),
       status: isFinalDone || hasApproval || activeIndex > 5 ? 'completed' : (activeIndex === 5 ? 'active' : 'pending'),
       icon: Stamp,
     },
@@ -379,7 +429,7 @@ function getCommitteeWorkflow(c: CommitteeItem): {
       id: 6,
       key: 'orderIssued',
       title: 'صدر أمر إداري بالتوصيات',
-      subtitle: hasOrderIssued ? (c.orderIssued ? truncate(c.orderIssued) : 'صدر الأمر (منجز)') : (activeIndex === 6 ? 'إصدار الأمر' : 'بانتظار صدور الأمر'),
+      subtitle: hasOrderIssued ? formatOrderIssuedSubtitle() : (isFinalDone ? 'صدر الأمر (منجز)' : (activeIndex === 6 ? 'إصدار الأمر' : 'بانتظار صدور الأمر')),
       details: c.orderIssued && c.orderIssued.trim() && c.orderIssued !== '-' ? `صدور الأمر الإداري بالتوصيات: ${c.orderIssued}` : (isFinalDone ? 'تم صدور الأمر الإداري الخاص بالتوصيات وحسم ملف اللجنة وأرشفتها رسمياً' : 'بانتظار صدور وتعميم الأمر الإداري الخاص بتوصيات اللجنة'),
       status: isFinalDone || (hasOrderIssued && (activeIndex >= 6 || isFinalDone)) ? 'completed' : (activeIndex === 6 ? 'active' : 'pending'),
       icon: FileCheck,
@@ -2527,7 +2577,7 @@ export default function CommitteesTab({
                             </div>
 
                             <div
-                              className={`text-[10px] sm:text-[11px] font-bold truncate max-w-[115px] ${
+                              className={`text-[10px] sm:text-[11px] font-bold max-w-[130px] line-clamp-2 text-center leading-tight transition-colors ${
                                 isCompleted
                                   ? 'text-emerald-400/90'
                                   : isActive
@@ -2581,6 +2631,34 @@ export default function CommitteesTab({
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                      {canEditComms && stageObj.id === 5 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingItem(trainCommittee);
+                            setShowCommitteeForm(true);
+                          }}
+                          className="px-3 py-1.5 rounded-xl bg-indigo-600/20 hover:bg-indigo-600 text-indigo-300 hover:text-white text-xs font-bold transition-all flex items-center gap-1.5 border border-indigo-500/30 shadow-xs"
+                          title="تعديل أو إدخال رقم وتاريخ المصادقة"
+                        >
+                          <Edit className="w-3.5 h-3.5" />
+                          <span>تعديل رقم المصادقة</span>
+                        </button>
+                      )}
+                      {canEditComms && stageObj.id === 1 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingItem(trainCommittee);
+                            setShowCommitteeForm(true);
+                          }}
+                          className="px-3 py-1.5 rounded-xl bg-cyan-600/20 hover:bg-cyan-600 text-cyan-300 hover:text-white text-xs font-bold transition-all flex items-center gap-1.5 border border-cyan-500/30 shadow-xs"
+                          title="تعديل رقم وتاريخ الأمر الإداري"
+                        >
+                          <Edit className="w-3.5 h-3.5" />
+                          <span>تعديل رقم وتاريخ الأمر</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => setSelectedLetterItem(trainCommittee)}
@@ -4330,6 +4408,7 @@ export default function CommitteesTab({
                         { committeeId: editingItem.id, workplace: formWorkplace }
                       );
                       showToast('تم تحديث بيانات اللجنة بنجاح', 'success');
+                      setTrainCommittee(prev => (prev && prev.id === editingItem.id ? { ...prev, ...payload } : prev));
                     } else {
                       const docRef = await addDoc(collection(db, 'committees'), {
                         ...payload,
@@ -4565,23 +4644,23 @@ export default function CommitteesTab({
                   </div>
 
                   <div>
-                    <label className="text-xs text-slate-400 font-bold block mb-1">المصادقة</label>
+                    <label className="text-xs text-slate-400 font-bold block mb-1">المصادقة (رقم وتاريخ المصادقة)</label>
                     <input
                       type="text"
                       name="dgApproval"
                       defaultValue={editingItem?.dgApproval || ''}
-                      placeholder="تاريخ أو رقم المصادقة..."
+                      placeholder="مثال: 9582 في 29/3/2026 أو تمت المصادقة"
                       className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
                     />
                   </div>
 
                   <div>
-                    <label className="text-xs text-slate-400 font-bold block mb-1">صدر الامر الاداري بالتوصيات</label>
+                    <label className="text-xs text-slate-400 font-bold block mb-1">صدر الامر الاداري بالتوصيات (الرقم والتاريخ)</label>
                     <input
                       type="text"
                       name="orderIssued"
                       defaultValue={editingItem?.orderIssued || ''}
-                      placeholder="رقم وتاريخ أمر التوصيات..."
+                      placeholder="مثال: أمر 432 في 10/5/2026..."
                       className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
                     />
                   </div>

@@ -11,7 +11,8 @@ import {
   Search, GraduationCap, Briefcase, ChevronDown, Plus, Edit, Trash2, 
   UserX, UserCheck, Key, Send, Award, FileSpreadsheet, Sparkles, 
   RefreshCw, ExternalLink, ShieldCheck, CheckCircle2, X, Download, User,
-  Printer, FileText, Paperclip, CheckCircle
+  Printer, FileText, Paperclip, CheckCircle, ArrowRightLeft, Sliders,
+  UserMinus, Building2, Calendar, LogOut, ShieldAlert
 } from 'lucide-react';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { exportReportXlsx, type XlsxField } from '@/lib/xlsxReports';
@@ -29,12 +30,34 @@ import { logActivity } from '@/lib/activityLog';
 import { 
   syncStaffMemberChange, 
   runFullSystemSync, 
-  DIVISION_MAPPINGS 
+  DIVISION_MAPPINGS,
+  isPermissionDenied,
+  saveStaffViaServer
 } from '@/lib/syncEngine';
 import TableControlToolbar from '@/components/TableControlToolbar';
 
 const normalizeText = (n: string) => (n || '').replace(/[\u064B-\u065F\u0640]/g, '').trim();
 const getFirstTwo = (n: string) => normalizeText(n).split(/\s+/).slice(0, 2).join(' ');
+
+// فحص ما إذا كان المنتسب مستمراً ونشطاً ضمن الكادر الفعلي للقسم
+export const isStaffActive = (s: any) => {
+  if (!s) return false;
+  if (s.isActive === false) return false;
+  const st = s.employmentStatus;
+  if (st === 'متقاعد' || st === 'منقول' || st === 'منفصل' || st === 'مستقيل' || st === 'مفصول' || st === 'إنهاء خدمة') {
+    return false;
+  }
+  return true;
+};
+
+// تحديد تصنيف المنتسب الرسمي في الكادر
+export const getStaffCadreStatus = (s: any): 'مستمر' | 'متقاعد' | 'منقول' | 'منفصل' => {
+  const st = s?.employmentStatus;
+  if (st === 'متقاعد') return 'متقاعد';
+  if (st === 'منفصل' || st === 'مستقيل' || st === 'مفصول' || st === 'إنهاء خدمة') return 'منفصل';
+  if (st === 'منقول' || s?.isActive === false) return 'منقول';
+  return 'مستمر';
+};
 
 const DEPT_DEFAULT_PERMISSIONS: Record<string, string[]> = {
   "مكتب مدير القسم": ['director_follow_up', 'director_incoming_mail', 'director_outgoing_mail', 'director_instructions', 'director_forms', 'director_stationery'],
@@ -63,6 +86,9 @@ const STAFF_EXPORT_FIELDS: XlsxField[] = [
   { name: 'vacationDays', label: 'ايام الاجازات', type: 'number' },
   { name: 'absenceDays', label: 'ايام الغياب', type: 'number' },
   { name: 'employmentType', label: 'نوع التعيين' },
+  { name: 'statusLabel', label: 'حالة المنتسب في الكادر' },
+  { name: 'statusOrderNumber', label: 'رقم وتاريخ الأمر الإداري' },
+  { name: 'statusNotes', label: 'ملاحظات وتفاصيل الخروج' },
   { name: 'accountStatus', label: 'حالة الحساب والصلاحيات' },
 ];
 
@@ -70,7 +96,6 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
   const router = useRouter();
   const { user, profile } = useAuth() as any;
   const isProgrammer = useMemo(() => isProgrammerRole(profile || user), [profile, user]);
-  const canDeleteStaff = isProgrammer;
 
   const effectiveUser = useMemo(() => profile || user || {}, [profile, user]);
   const isOhood = useMemo(() => {
@@ -96,6 +121,8 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
   }, [effectiveUser, isProgrammer, isOhood]);
 
   const effectiveCanEdit = canEdit || isProgrammer || isOhood || hasStaffEditPermission;
+  // المخولون بالحذف أو الإلغاء والإخراج من الكادر: المبرمج، إدارة القسم، مسؤول الجودة، وعهود
+  const canDeleteStaff = canDelete || isProgrammer || isOhood || hasStaffEditPermission;
 
   const tableContainerRef = React.useRef<HTMLDivElement>(null);
   const [tableZoom, setTableZoom] = useState(1.0);
@@ -109,6 +136,17 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
   // Modals
   const [showModal, setShowModal] = useState(false);
   const [editingStaff, setEditingStaff] = useState<any>(null);
+
+  // نافذة تصنيف الخروج من الكادر (تقاعد / نقل / انفصال)
+  const [statusModalStaff, setStatusModalStaff] = useState<any | null>(null);
+  const [statusForm, setStatusForm] = useState({
+    employmentStatus: 'متقاعد',
+    statusOrderNumber: '',
+    statusDate: '',
+    statusNotes: ''
+  });
+  const [savingStatus, setSavingStatus] = useState(false);
+  const canHardDelete = isProgrammer || effectiveUser?.role === 'admin';
 
   // Quick Dispatch Modal (إرسال دورة، علاوة وتغيير عنوان، تكليف بلجنة)
   const [dispatchStaff, setDispatchStaff] = useState<any | null>(null);
@@ -192,7 +230,11 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
     fingerprintNumber: '',
     overtimeHours: '',
     vacationDays: '',
-    absenceDays: ''
+    absenceDays: '',
+    employmentStatus: 'مستمر',
+    statusOrderNumber: '',
+    statusDate: '',
+    statusNotes: ''
   });
 
   // Listen to Firestore users_login collection live
@@ -243,7 +285,8 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
           education: matched.education || official.education,
           department: matched.department || official.department,
           unit: matched.unit || official.unit,
-          isActive: matched.isActive !== false,
+          isActive: isStaffActive(matched),
+          employmentStatus: getStaffCadreStatus(matched),
           employmentType: matched.employmentType || 'ملاك'
         });
       } else {
@@ -282,7 +325,8 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
             firestoreDocId: fu.id,
             isOfficial: false,
             isLinked: true,
-            isActive: fu.isActive !== false
+            isActive: isStaffActive(fu),
+            employmentStatus: getStaffCadreStatus(fu)
           });
         }
       }
@@ -310,57 +354,83 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
       let matchesActive = true;
       if (filterActive === 'active') matchesActive = s.isActive !== false;
       if (filterActive === 'inactive') matchesActive = s.isActive === false;
+      if (filterActive === 'retired') matchesActive = s.employmentStatus === 'متقاعد';
+      if (filterActive === 'transferred') matchesActive = s.employmentStatus === 'منقول';
+      if (filterActive === 'separated') matchesActive = s.employmentStatus === 'منفصل';
 
       return matchesSearch && matchesDept && matchesActive;
     });
 
-    // فرز الكادر: المستمرون والنشطون أولاً، والكادر المنقول والمطفأ ينزل دائماً في نهاية وأسفل الجدول
+    // فرز الكادر: المستمرون أولاً، ثم الخارجون من الكادر أسفل الجدول (منقول ← متقاعد ← منفصل)
+    const rank: Record<string, number> = { 'مستمر': 0, 'منقول': 1, 'متقاعد': 2, 'منفصل': 3 };
     return [...list].sort((a, b) => {
-      const aActive = a.isActive !== false;
-      const bActive = b.isActive !== false;
-      if (aActive && !bActive) return -1;
-      if (!aActive && bActive) return 1;
-      return 0;
+      const ra = a.isActive !== false ? 0 : (rank[a.employmentStatus] ?? 1);
+      const rb = b.isActive !== false ? 0 : (rank[b.employmentStatus] ?? 1);
+      return ra - rb;
     });
   }, [mergedStaff, searchQuery, selectedDept, filterActive]);
 
   const activeCount = useMemo(() => mergedStaff.filter(s => s.isActive !== false).length, [mergedStaff]);
   const transferredCount = useMemo(() => mergedStaff.filter(s => s.isActive === false).length, [mergedStaff]);
+  const retiredCount = useMemo(() => mergedStaff.filter(s => s.isActive === false && s.employmentStatus === 'متقاعد').length, [mergedStaff]);
+  const movedCount = useMemo(() => mergedStaff.filter(s => s.isActive === false && s.employmentStatus === 'منقول').length, [mergedStaff]);
+  const separatedCount = useMemo(() => mergedStaff.filter(s => s.isActive === false && s.employmentStatus === 'منفصل').length, [mergedStaff]);
   const linkedCount = useMemo(() => mergedStaff.filter(s => s.isLinked && s.isActive !== false).length, [mergedStaff]);
   const officialRosterCount = useMemo(() => mergedStaff.filter(s => s.isOfficial).length, [mergedStaff]);
 
-  // إطفاء / نقل المنتسب أو إعادة تفعيله وتحديث الهيكلية والصلاحيات أوتوماتيكياً
+  // فتح نافذة تصنيف الخروج من الكادر (تقاعد / نقل / انفصال)
+  const handleOpenDeactivateModal = (staffMember: any) => {
+    setStatusModalStaff(staffMember);
+    setStatusForm({
+      employmentStatus: staffMember.employmentStatus && staffMember.employmentStatus !== 'مستمر' ? staffMember.employmentStatus : 'متقاعد',
+      statusOrderNumber: staffMember.statusOrderNumber || '',
+      statusDate: staffMember.statusDate || new Date().toISOString().split('T')[0],
+      statusNotes: staffMember.statusNotes || ''
+    });
+  };
+
+  // تأكيد تصنيف وإخراج المنتسب من الكادر الفعلي
+  const handleConfirmStatusChange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!statusModalStaff) return;
+    setSavingStatus(true);
+    try {
+      await syncStaffMemberChange(
+        {
+          ...statusModalStaff,
+          isActive: false,
+          employmentStatus: statusForm.employmentStatus,
+          statusOrderNumber: statusForm.statusOrderNumber,
+          statusDate: statusForm.statusDate,
+          statusNotes: statusForm.statusNotes,
+          firestoreDocId: statusModalStaff.firestoreDocId || null,
+          id: statusModalStaff.id || null,
+        },
+        statusModalStaff,
+        profile || user
+      );
+      await logActivity(
+        profile || user,
+        `تصنيف خروج منتسب (${statusForm.employmentStatus})`,
+        `تم تصنيف المنتسب (${statusModalStaff.name}) كـ (${statusForm.employmentStatus}) ونقله لأسفل الجدول وتعطيل حسابه`,
+        { employeeName: statusModalStaff.name, status: statusForm.employmentStatus, orderNumber: statusForm.statusOrderNumber }
+      );
+      globalShowAlert(`تم تصنيف وإخراج المنتسب "${statusModalStaff.name}" بنجاح (${statusForm.employmentStatus}) ونقله لأسفل الجدول`, 'success');
+      setStatusModalStaff(null);
+    } catch (err: any) {
+      console.error(err);
+      globalShowAlert('فشل تحديث حالة المنتسب: ' + (err?.message || ''), 'error');
+    } finally {
+      setSavingStatus(false);
+    }
+  };
+
+  // إطفاء أو إعادة تفعيل المنتسب وتحديث الهيكلية والصلاحيات أوتوماتيكياً
   const handleToggleStaffActive = (staffMember: any) => {
     const isCurrentlyActive = staffMember.isActive !== false;
 
     if (isCurrentlyActive) {
-      globalShowConfirm(
-        `هل أنت متأكد من إطفاء/نقل المنتسب "${staffMember.name}"؟\n\n• سيتم نقله تلقائياً إلى نهاية الجدول ضمن "الكادر المنقول".\n• لن يُحسب ضمن العدد الفعلي لكادر القسم (يُحسب كادر منقول).\n• سيصبح حسابه وصلاحياته غير نشطة تلقائياً.\n• سيتم إعفاؤه من أي منصب قيادي في الهيكلية التنظيمية وبطاقات الواجهة.`,
-        async () => {
-          try {
-            await syncStaffMemberChange(
-              {
-                ...staffMember,
-                isActive: false,
-                firestoreDocId: staffMember.firestoreDocId || null,
-                id: staffMember.id || null,
-              },
-              staffMember,
-              profile || user
-            );
-            await logActivity(
-              profile || user,
-              'إطفاء ونقل منتسب',
-              `تم إطفاء ونقل المنتسب (${staffMember.name}) إلى الكادر المنقول وتعطيل حسابه ونقله لأسفل الجدول`,
-              { employeeName: staffMember.name, status: 'transferred' }
-            );
-            globalShowAlert(`تم نقل وإطفاء المنتسب "${staffMember.name}" بنجاح ونقله لأسفل الجدول وتعطيل حسابه`, 'success');
-          } catch (err: any) {
-            console.error(err);
-            globalShowAlert('فشل تحديث حالة المنتسب: ' + (err?.message || ''), 'error');
-          }
-        }
-      );
+      handleOpenDeactivateModal(staffMember);
     } else {
       globalShowConfirm(
         `هل ترغب في إعادة تفعيل المنتسب "${staffMember.name}" وإعادته للكادر الفعلي المستمر بالقسم؟\n\n• سيعود للظهور في أعلى الجدول ضمن الكادر الفعلي.\n• سيتم احتسابه مجدداً ضمن العدد الفعلي لكادر القسم.\n• سيتم إعادة تنشيط حسابه وصلاحياته السابقة في النظام.`,
@@ -370,6 +440,7 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
               {
                 ...staffMember,
                 isActive: true,
+                employmentStatus: 'مستمر',
                 firestoreDocId: staffMember.firestoreDocId || null,
                 id: staffMember.id || null,
               },
@@ -440,12 +511,16 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
         fingerprintNumber: staffMember.fingerprintNumber || '',
         overtimeHours: staffMember.overtimeHours || '',
         vacationDays: staffMember.vacationDays || '',
-        absenceDays: staffMember.absenceDays || ''
+        absenceDays: staffMember.absenceDays || '',
+        employmentStatus: staffMember.employmentStatus || (staffMember.isActive === false ? 'منقول' : 'مستمر'),
+        statusOrderNumber: staffMember.statusOrderNumber || '',
+        statusDate: staffMember.statusDate || '',
+        statusNotes: staffMember.statusNotes || ''
       });
     } else {
       setEditingStaff(null);
       setFormData({
-        name: '', jobTitle: '', position: '', education: '', department: 'الإدارة والحاسبة', unit: '', role: 'employee', employmentType: 'ملاك', isActive: true, fingerprintNumber: '', overtimeHours: '', vacationDays: '', absenceDays: ''
+        name: '', jobTitle: '', position: '', education: '', department: 'الإدارة والحاسبة', unit: '', role: 'employee', employmentType: 'ملاك', isActive: true, fingerprintNumber: '', overtimeHours: '', vacationDays: '', absenceDays: '', employmentStatus: 'مستمر', statusOrderNumber: '', statusDate: '', statusNotes: ''
       });
     }
     setShowModal(true);
@@ -458,10 +533,13 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
       return;
     }
     try {
+      const isOut = formData.employmentStatus !== 'مستمر' || formData.isActive === false;
       await syncStaffMemberChange(
         {
           ...editingStaff,
           ...formData,
+          isActive: !isOut,
+          employmentStatus: formData.employmentStatus || (isOut ? 'منقول' : 'مستمر'),
           firestoreDocId: editingStaff?.firestoreDocId || null,
           id: editingStaff?.id || null,
         },
@@ -478,23 +556,38 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
   };
 
   const handleDelete = (member: any) => {
-    if (!isProgrammer) {
-      globalShowAlert('عذراً، صلاحية حذف سجلات الموظفين محصورة حصراً بالمبرمج', 'error');
+    if (!canDeleteStaff) {
+      globalShowAlert('عذراً، صلاحية حذف وتعديل سجلات الموظفين محصورة بالمخولين (وحدة الجودة / إدارة القسم / المبرمج)', 'error');
       return;
     }
     if (!member.firestoreDocId) {
-      globalShowAlert('هذا السجل هو أصل رسمي ضمن الوثيقة المعتمدة ولم يُحفظ كحساب مخصص بعد', 'warning');
+      globalShowConfirm(
+        `الموظف "${member.name}" هو ضمن جدول الملاك الأصلي المعتمد.\nهل ترغب في تصنيفه كـ (متقاعد / منقول / منفصل) وإخراجه من الكادر الفعلي ونقله لأسفل الجدول؟`,
+        () => {
+          handleOpenDeactivateModal(member);
+        }
+      );
       return;
     }
-    globalShowConfirm(`هل أنت متأكد من حذف سجل "${member.name}" نهائياً من النظام؟\n(هذه الصلاحية خاصة بالمبرمج فقط)`, async () => {
-      await deleteDoc(doc(db, 'users_login', member.firestoreDocId));
-      await logActivity(
-        profile || user,
-        'حذف منتسب من الملاك',
-        `قام المبرمج بحذف سجل المنتسب (${member.name}) نهائياً من سجل الملاك والنظام`,
-        { employeeId: member.firestoreDocId, employeeName: member.name }
-      );
-      globalShowAlert('تم الحذف بنجاح', 'success');
+    globalShowConfirm(`هل أنت متأكد من حذف سجل "${member.name}" نهائياً من قاعدة البيانات والنظام؟`, async () => {
+      try {
+        try {
+          await deleteDoc(doc(db, 'users_login', member.firestoreDocId));
+        } catch (delErr) {
+          if (!isPermissionDenied(delErr)) throw delErr;
+          await saveStaffViaServer({ action: 'delete', docId: member.firestoreDocId });
+        }
+        await logActivity(
+          profile || user,
+          'حذف منتسب من الملاك',
+          `قام (${profile?.name || user?.displayName || 'المستخدم'}) بحذف سجل المنتسب (${member.name}) نهائياً من سجل الملاك والنظام`,
+          { employeeId: member.firestoreDocId, employeeName: member.name }
+        );
+        globalShowAlert('تم الحذف بنجاح', 'success');
+      } catch (err: any) {
+        console.error(err);
+        globalShowAlert('حدث خطأ أثناء الحذف: ' + (err?.message || ''), 'error');
+      }
     });
   };
 
@@ -599,15 +692,25 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
       globalShowAlert('لا توجد بيانات لتصديرها', 'warning');
       return;
     }
-    const exportRows = filteredData.map(s => ({
-      ...s,
-      statusLabel: s.isActive === false ? 'مطفأ (منسب/إجازة)' : 'مفعل ومستمر',
-      accountStatus: s.isLinked ? `مرتبط بالحساب (${s.role || 'موظف'})` : 'غير مرتبط بحساب'
-    }));
+    const exportRows = filteredData.map(s => {
+      const active = isStaffActive(s);
+      let statusLabel = 'مفعل ومستمر في الكادر';
+      if (s.employmentStatus === 'متقاعد') statusLabel = 'محال إلى التقاعد';
+      else if (s.employmentStatus === 'منقول' || !active) statusLabel = 'منقول خارج ملاك القسم';
+      else if (s.employmentStatus === 'منفصل' || s.employmentStatus === 'مستقيل' || s.employmentStatus === 'مفصول') statusLabel = 'منفصل عن الخدمة';
+
+      return {
+        ...s,
+        statusLabel,
+        statusOrderNumber: s.statusOrderNumber || '—',
+        statusNotes: s.statusNotes || '—',
+        accountStatus: s.isLinked ? (active ? `مرتبط بالحساب (${s.role || 'موظف'})` : 'حساب معطل (خارج الكادر)') : 'غير مرتبط بحساب'
+      };
+    });
 
     await exportReportXlsx({
       fileName: `جدول_ملاك_ومنتسبي_قسم_التنسيق_والمتابعة_${new Date().toISOString().split('T')[0]}`,
-      title: 'قسم التنسيق والمتابعة المركزي - جدول ملاك ومنتسبي القسم الرسمي (73 منتسب)',
+      title: 'قسم التنسيق والمتابعة المركزي - جدول ملاك ومنتسبي القسم الرسمي',
       meta: `تاريخ التصدير: ${new Date().toLocaleDateString('ar-IQ')} | إجمالي الكادر: ${filteredData.length} موظف`,
       fields: STAFF_EXPORT_FIELDS,
       rows: exportRows
@@ -627,44 +730,54 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
     <div className="w-full bg-slate-50/50 dark:bg-slate-900/50 rounded-[2rem] border border-slate-200 dark:border-slate-800 p-6 sm:p-8" dir="rtl">
       
       {/* ── البطاقات الإحصائية العلوية ── */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm flex items-center gap-3">
-          <div className="w-12 h-12 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
-            <Briefcase className="w-6 h-6" />
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-6">
+        <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
+            <Briefcase className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-xs font-bold text-slate-400">إجمالي الملاك المسجل</div>
-            <div className="text-2xl font-black text-slate-900 dark:text-white">{mergedStaff.length} موظف</div>
+            <div className="text-[11px] font-bold text-slate-400">إجمالي السجل</div>
+            <div className="text-xl font-black text-slate-900 dark:text-white">{mergedStaff.length} موظف</div>
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm flex items-center gap-3">
-          <div className="w-12 h-12 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
-            <UserCheck className="w-6 h-6" />
+        <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-800 border border-emerald-200/60 dark:border-emerald-800/60 shadow-sm flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+            <UserCheck className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-xs font-bold text-slate-400">الكادر الفعلي المستمر</div>
-            <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400">{activeCount} موظف</div>
+            <div className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">الكادر الفعلي المستمر</div>
+            <div className="text-xl font-black text-emerald-600 dark:text-emerald-400">{activeCount} موظف</div>
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm flex items-center gap-3">
-          <div className="w-12 h-12 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-600 dark:text-rose-400">
-            <UserX className="w-6 h-6" />
+        <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-800 border border-purple-200/60 dark:border-purple-800/60 shadow-sm flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-600 dark:text-purple-400 shrink-0">
+            <Award className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-xs font-bold text-slate-400">الكادر المنقول والمطفأ</div>
-            <div className="text-2xl font-black text-rose-600 dark:text-rose-400">{transferredCount} موظف</div>
+            <div className="text-[11px] font-bold text-purple-600 dark:text-purple-400">المتقاعدون</div>
+            <div className="text-xl font-black text-purple-600 dark:text-purple-400">{retiredCount} موظف</div>
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm flex items-center gap-3">
-          <div className="w-12 h-12 rounded-xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-center text-sky-600 dark:text-sky-400">
-            <Key className="w-6 h-6" />
+        <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-800 border border-blue-200/60 dark:border-blue-800/60 shadow-sm flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
+            <ArrowRightLeft className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-xs font-bold text-slate-400">الحسابات النشطة بالصلاحيات</div>
-            <div className="text-2xl font-black text-sky-600 dark:text-sky-400">{linkedCount} / {activeCount}</div>
+            <div className="text-[11px] font-bold text-blue-600 dark:text-blue-400">المنقولون خارج القسم</div>
+            <div className="text-xl font-black text-blue-600 dark:text-blue-400">{movedCount} موظف</div>
+          </div>
+        </div>
+
+        <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-800 border border-rose-200/60 dark:border-rose-800/60 shadow-sm flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-600 dark:text-rose-400 shrink-0">
+            <UserMinus className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="text-[11px] font-bold text-rose-600 dark:text-rose-400">المنفصلون والمستقيلون</div>
+            <div className="text-xl font-black text-rose-600 dark:text-rose-400">{separatedCount} موظف</div>
           </div>
         </div>
       </div>
@@ -705,7 +818,10 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
             >
               <option value="all">الحالة: الكل ({mergedStaff.length})</option>
               <option value="active">الكادر الفعلي المستمر ({activeCount})</option>
-              <option value="inactive">الكادر المنقول والمطفأ ({transferredCount})</option>
+              <option value="inactive">جميع الخارجين من الكادر ({transferredCount})</option>
+              <option value="retired">المتقاعدون فقط ({retiredCount})</option>
+              <option value="transferred">المنقولون خارج القسم فقط ({movedCount})</option>
+              <option value="separated">المنفصلون والمستقيلون فقط ({separatedCount})</option>
             </select>
             <ChevronDown className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400 pointer-events-none" />
           </div>
@@ -775,17 +891,24 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
                 </tr>
               ) : (
                 filteredData.map((staffMember, idx) => {
-                  const isFirstTransferred = staffMember.isActive === false && (idx === 0 || filteredData[idx - 1].isActive !== false) && filterActive !== 'inactive';
+                  const cadreStatus = getStaffCadreStatus(staffMember);
+                  const isOutOfCadre = !isStaffActive(staffMember);
+                  const isFirstTransferred = isOutOfCadre && (idx === 0 || isStaffActive(filteredData[idx - 1])) && filterActive !== 'inactive';
                   
                   return (
                     <React.Fragment key={staffMember.firestoreDocId || staffMember.id || idx}>
-                      {/* خط فاصل مميز للكادر المنقول والمطفأ */}
+                      {/* خط فاصل مميز للكادر المتقاعد والمنقول والمنفصل */}
                       {isFirstTransferred && (
-                        <tr key="transferred-cadre-divider" className="bg-gradient-to-r from-rose-500/20 via-rose-500/10 to-amber-500/20 border-y-2 border-rose-300 dark:border-rose-700">
+                        <tr key="transferred-cadre-divider" className="bg-gradient-to-r from-purple-500/20 via-amber-500/10 to-rose-500/20 border-y-2 border-amber-300 dark:border-amber-700">
                           <td colSpan={effectiveCanEdit ? 10 : 9} className="py-3.5 px-4 text-center">
-                            <div className="flex items-center justify-center gap-2 text-rose-700 dark:text-rose-300 font-black text-sm">
-                              <UserX className="w-5 h-5 text-rose-500 animate-pulse" />
-                              <span>الكادر المنقول والمطفأ (سجلات الموظفين المنقولين خارج ملاك القسم - {transferredCount} موظف - حسابات معطلة)</span>
+                            <div className="flex items-center justify-center gap-2 text-slate-800 dark:text-slate-200 font-black text-sm flex-wrap">
+                              <UserMinus className="w-5 h-5 text-amber-500 animate-pulse" />
+                              <span>سجلات الخارجين من كادر القسم الفعلي ({transferredCount} موظف):</span>
+                              <span className="text-purple-600 dark:text-purple-400">تقاعد ({retiredCount})</span>
+                              <span>•</span>
+                              <span className="text-amber-600 dark:text-amber-400">نقل خارج القسم ({movedCount})</span>
+                              <span>•</span>
+                              <span className="text-rose-600 dark:text-rose-400">انفصال واستقالة ({separatedCount})</span>
                             </div>
                           </td>
                         </tr>
@@ -793,13 +916,19 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
 
                       <tr 
                         className={`hover:bg-slate-50 dark:hover:bg-slate-800/80 transition-colors ${
-                          staffMember.isActive === false ? 'opacity-75 bg-rose-50/25 dark:bg-rose-950/20 border-r-4 border-r-rose-500' : ''
+                          isOutOfCadre ? 'opacity-85 bg-slate-50/60 dark:bg-slate-900/40 border-r-4 border-r-amber-500' : ''
                         }`}
                       >
                         <td className="p-4 text-center text-slate-400 font-bold">
-                          {staffMember.isActive === false ? (
-                            <span className="text-xs px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300 font-black">
-                              منقول
+                          {isOutOfCadre ? (
+                            <span className={`text-[11px] px-2 py-0.5 rounded-md font-black border ${
+                              cadreStatus === 'متقاعد'
+                                ? 'bg-purple-100 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border-purple-200 dark:border-purple-800'
+                                : cadreStatus === 'منفصل'
+                                ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border-rose-200 dark:border-rose-800'
+                                : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                            }`}>
+                              {cadreStatus === 'متقاعد' ? 'متقاعد' : cadreStatus === 'منفصل' ? 'منفصل' : 'منقول'}
                             </span>
                           ) : (
                             idx + 1
@@ -808,15 +937,20 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
                         
                         {/* اسم الموظف */}
                         <td className="p-4">
-                          <div className="font-black text-slate-900 dark:text-white text-base flex items-center gap-2">
-                            {staffMember.isActive === false ? (
-                              <span title="كادر منقول / مطفأ"><UserX className="w-4 h-4 text-rose-500 shrink-0" /></span>
+                          <div className="font-black text-slate-900 dark:text-white text-base flex items-center gap-2 flex-wrap">
+                            {isOutOfCadre ? (
+                              <span title={`خارج الكادر الفعلي (${cadreStatus})`}><UserX className="w-4 h-4 text-amber-500 shrink-0" /></span>
                             ) : (
                               <span title="كادر مستمر نشط"><UserCheck className="w-4 h-4 text-emerald-500 shrink-0" /></span>
                             )}
-                            <span className={staffMember.isActive === false ? 'line-through decoration-rose-400 text-slate-500 dark:text-slate-400' : ''}>
+                            <span className={isOutOfCadre ? 'text-slate-600 dark:text-slate-400 font-bold' : ''}>
                               {staffMember.name}
                             </span>
+                            {staffMember.statusOrderNumber && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 font-mono" title={`أمر رقم ${staffMember.statusOrderNumber}${staffMember.statusDate ? ` في ${staffMember.statusDate}` : ''}`}>
+                                أمر {staffMember.statusOrderNumber}
+                              </span>
+                            )}
                             {staffMember.isOfficial && (
                               <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30">
                                 ملاك رسمي
@@ -971,23 +1105,36 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
                         {effectiveCanEdit && (
                           <td className="p-4 text-center">
                             <div className="flex items-center justify-center gap-1.5">
-                              {/* زر إطفاء ونقل المنتسب أو إعادة تفعيله */}
-                              <button 
-                                type="button"
-                                onClick={() => handleToggleStaffActive(staffMember)} 
-                                className={`p-2 rounded-lg transition-colors border ${
-                                  staffMember.isActive === false
-                                    ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 border-emerald-200 dark:border-emerald-800'
-                                    : 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 border-rose-200 dark:border-rose-800'
-                                }`}
-                                title={
-                                  staffMember.isActive === false
-                                    ? 'إعادة تفعيل المنتسب وإعادته للكادر الفعلي المستمر'
-                                    : 'إطفاء ونقل المنتسب (نقل لأسفل الجدول وتعطيل الحساب)'
-                                }
-                              >
-                                {staffMember.isActive === false ? <UserCheck className="w-4 h-4" /> : <UserX className="w-4 h-4" />}
-                              </button>
+                              {/* زر إطفاء وتصنيف أو إعادة تفعيل */}
+                              {isOutOfCadre ? (
+                                <>
+                                  <button 
+                                    type="button"
+                                    onClick={() => handleToggleStaffActive(staffMember)} 
+                                    className="p-2 rounded-lg transition-colors border bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 border-emerald-200 dark:border-emerald-800"
+                                    title="إعادة تفعيل المنتسب وإعادته للكادر الفعلي المستمر بالقسم"
+                                  >
+                                    <UserCheck className="w-4 h-4" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenDeactivateModal(staffMember)}
+                                    className="p-2 rounded-lg transition-colors border bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 hover:bg-purple-100 border-purple-200 dark:border-purple-800"
+                                    title="تعديل تصنيف الخروج (متقاعد / منقول / منفصل)"
+                                  >
+                                    <Sliders className="w-4 h-4" />
+                                  </button>
+                                </>
+                              ) : (
+                                <button 
+                                  type="button"
+                                  onClick={() => handleToggleStaffActive(staffMember)} 
+                                  className="p-2 rounded-lg transition-colors border bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 border-rose-200 dark:border-rose-800"
+                                  title="تصنيف خروج المنتسب (تقاعد / نقل / فصل - نقله لأسفل الجدول)"
+                                >
+                                  <UserX className="w-4 h-4" />
+                                </button>
+                              )}
 
                               <button 
                                 onClick={() => handleOpenModal(staffMember)} 
@@ -997,11 +1144,11 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
                                 <Edit className="w-4 h-4" />
                               </button>
 
-                              {canDeleteStaff && staffMember.firestoreDocId && (
+                              {canDeleteStaff && (
                                 <button 
                                   onClick={() => handleDelete(staffMember)} 
                                   className="p-2 bg-slate-100 dark:bg-slate-800 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/30 rounded-lg transition-colors"
-                                  title="حذف المنتسب (صلاحية المبرمج فقط)"
+                                  title="حذف سجل المنتسب"
                                 >
                                   <Trash2 className="w-4 h-4" />
                                 </button>
@@ -1164,20 +1311,70 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
                 </span>
               </div>
 
-              <div className="mt-4 p-4 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl flex items-center justify-between">
-                <div>
-                  <h4 className="font-bold text-slate-800 dark:text-white flex items-center gap-2">
-                    {formData.isActive ? <UserCheck className="w-5 h-5 text-emerald-500"/> : <UserX className="w-5 h-5 text-rose-500"/>}
-                    {formData.isActive ? 'كادر فعلي مستمر (مفعل)' : 'كادر منقول / مطفأ (حساب معطل)'}
-                  </h4>
-                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                    عند إطفاء أو نقل الموظف: ينزل تلقائياً في آخر الجدول، لا يُحسب ضمن كادر القسم الفعلي ويُحسب ضمن &quot;الكادر المنقول&quot;، ويصبح حسابه وصلاحياته غير نشطة تلقائياً.
-                  </p>
+              {/* تصنيف الكادر وحالة الاستمرار */}
+              <div className="mt-4 p-4 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <h4 className="font-bold text-slate-800 dark:text-white flex items-center gap-2">
+                      <UserCheck className="w-5 h-5 text-indigo-500" />
+                      <span>حالة المنتسب في كادر القسم:</span>
+                    </h4>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      حدد إذا كان الموظف مستمراً بالخدمة أو محالاً للتقاعد أو منقولاً أو منفصلاً
+                    </p>
+                  </div>
+                  <select
+                    value={formData.employmentStatus || 'مستمر'}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setFormData({
+                        ...formData,
+                        employmentStatus: val,
+                        isActive: val === 'مستمر'
+                      });
+                    }}
+                    className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl px-4 py-2 text-sm font-black text-indigo-600 dark:text-indigo-400 focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="مستمر">🟢 مستمر بالخدمة (ضمن الكادر الفعلي)</option>
+                    <option value="متقاعد">🟣 محال إلى التقاعد (خارج الكادر)</option>
+                    <option value="منقول">🔵 منقول خارج ملاك القسم (خارج الكادر)</option>
+                    <option value="منفصل">🔴 منفصل أو مستقيل (خارج الكادر)</option>
+                  </select>
                 </div>
-                <label className="relative inline-flex items-center cursor-pointer shrink-0 mr-4">
-                  <input type="checkbox" className="sr-only peer" checked={formData.isActive} onChange={(e) => setFormData({...formData, isActive: e.target.checked})} />
-                  <div className="w-12 h-6 bg-rose-200 peer-focus:outline-none rounded-full peer dark:bg-rose-950/60 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-slate-600 peer-checked:bg-emerald-500"></div>
-                </label>
+
+                {formData.employmentStatus && formData.employmentStatus !== 'مستمر' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-slate-200 dark:border-slate-700">
+                    <div>
+                      <label className="block text-xs text-slate-500 font-bold mb-1">رقم أمر الانفكاك / القرار</label>
+                      <input
+                        type="text"
+                        value={formData.statusOrderNumber || ''}
+                        onChange={(e) => setFormData({ ...formData, statusOrderNumber: e.target.value })}
+                        placeholder="مثال: 5432"
+                        className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-slate-500 font-bold mb-1">تاريخ الانفكاك / القرار</label>
+                      <input
+                        type="date"
+                        value={formData.statusDate || ''}
+                        onChange={(e) => setFormData({ ...formData, statusDate: e.target.value })}
+                        className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-slate-500 font-bold mb-1">جهة النقل / ملاحظات</label>
+                      <input
+                        type="text"
+                        value={formData.statusNotes || ''}
+                        onChange={(e) => setFormData({ ...formData, statusNotes: e.target.value })}
+                        placeholder="جهة النقل أو سبب الانفصال..."
+                        className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-slate-200 dark:border-slate-800">
@@ -1401,6 +1598,134 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
                 >
                   <Send className="w-4 h-4" />
                   <span>{sendingDispatch ? 'جاري الإرسال...' : 'إرسال لملف الموظف الشخصي'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── MODAL 3: تصنيف خروج المنتسب من الكادر (تقاعد / نقل / انفصال) ── */}
+      {statusModalStaff && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 w-full max-w-lg border border-slate-200 dark:border-slate-800 shadow-2xl">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-500">
+                  <UserMinus className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-slate-900 dark:text-white">
+                    تصنيف خروج المنتسب من الكادر الفعلي
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 font-bold">
+                    المنتسب: <span className="text-indigo-600 dark:text-indigo-400">{statusModalStaff.name}</span>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStatusModalStaff(null)}
+                className="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmStatusChange} className="space-y-4 pt-4">
+              <div>
+                <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1.5">
+                  نوع وحالة الخروج من الكادر:
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { id: 'متقاعد', label: 'إحالة للتقاعد', icon: Building2, color: 'border-purple-500 bg-purple-500/10 text-purple-700 dark:text-purple-300' },
+                    { id: 'منقول', label: 'نقل خارج القسم', icon: ArrowRightLeft, color: 'border-amber-500 bg-amber-500/10 text-amber-700 dark:text-amber-300' },
+                    { id: 'منفصل', label: 'انفصال / استقالة', icon: LogOut, color: 'border-rose-500 bg-rose-500/10 text-rose-700 dark:text-rose-300' },
+                  ].map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => setStatusForm({ ...statusForm, employmentStatus: st.id })}
+                      className={`p-3 rounded-2xl border-2 text-center transition-all flex flex-col items-center gap-1.5 ${
+                        statusForm.employmentStatus === st.id
+                          ? `${st.color} font-black shadow-sm ring-2 ring-indigo-500/30`
+                          : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <st.icon className="w-4 h-4" />
+                      <span className="text-xs font-bold">{st.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                    رقم الأمر الإداري (الانفكاك / النقل / التقاعد)
+                  </label>
+                  <input
+                    type="text"
+                    value={statusForm.statusOrderNumber}
+                    onChange={(e) => setStatusForm({ ...statusForm, statusOrderNumber: e.target.value })}
+                    placeholder="مثال: 12543"
+                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                    تاريخ الأمر / الانفكاك
+                  </label>
+                  <input
+                    type="date"
+                    value={statusForm.statusDate}
+                    onChange={(e) => setStatusForm({ ...statusForm, statusDate: e.target.value })}
+                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                  الجهة المنقول إليها / أسباب وملاحظات
+                </label>
+                <input
+                  type="text"
+                  value={statusForm.statusNotes}
+                  onChange={(e) => setStatusForm({ ...statusForm, statusNotes: e.target.value })}
+                  placeholder="مثال: نُقل إلى هيأة العمليات / بلوغ السن القانوني للتقاعد..."
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              <div className="p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/40 rounded-xl text-xs text-amber-900 dark:text-amber-300 font-bold space-y-1">
+                <div className="flex items-center gap-1.5">
+                  <ShieldAlert className="w-4 h-4 text-amber-500 shrink-0" />
+                  <span>تأثير الإجراء:</span>
+                </div>
+                <p className="text-[11px] text-amber-800 dark:text-amber-400 font-medium leading-relaxed">
+                  • سيتم استبعاد المنتسب من إجمالي الكادر الفعلي المستمر للقسم فوراً.<br/>
+                  • سيتم نقل السجل إلى أسفل الجدول مع حفظ بيانات الأمر والملاحظات.<br/>
+                  • سيتم إيقاف صلاحيات الحساب تلقائياً كإجراء أمني معتمد.
+                </p>
+              </div>
+
+              <div className="flex justify-end gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setStatusModalStaff(null)}
+                  className="px-5 py-2 rounded-xl font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-xs"
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingStatus}
+                  className="px-6 py-2 rounded-xl font-black bg-indigo-600 text-white hover:bg-indigo-500 transition-colors shadow-lg shadow-indigo-500/20 disabled:opacity-50 text-xs flex items-center gap-1.5"
+                >
+                  <UserMinus className="w-4 h-4" />
+                  <span>{savingStatus ? 'جاري الحفظ...' : 'تأكيد وإخراج من الكادر الفعلي'}</span>
                 </button>
               </div>
             </form>

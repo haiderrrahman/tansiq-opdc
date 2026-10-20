@@ -8,6 +8,13 @@ export interface StaffMember {
   unit: string;
   role: string;
   permissions?: Record<string, string>;
+  employmentType?: string;
+  isActive?: boolean;
+  employmentStatus?: 'مستمر' | 'متقاعد' | 'منقول' | 'منفصل' | string;
+  statusReason?: string;
+  statusOrderNumber?: string;
+  statusDate?: string;
+  statusNotes?: string;
 }
 
 export const STAFF_DATA: StaffMember[] = [

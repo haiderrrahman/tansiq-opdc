@@ -82,6 +82,7 @@ service cloud.firestore {
         || canEditPerm('performance_staff_directory')
         || canEditPerm('fp_staff_table')
         || canEditPerm('staff_directory')
+        || canEditPerm('staff_table')
         || canEditPerm('staff')
         || canEditPerm('central_staff')
         || canEditPerm('performance_quality')
@@ -89,6 +90,7 @@ service cloud.firestore {
           (myProfile().data.name != null && myProfile().data.name.matches('.*عهود.*')) ||
           (myProfile().data.username != null && (myProfile().data.username.matches('.*ohoud.*') || myProfile().data.username.matches('.*ohood.*'))) ||
           (myProfile().data.department != null && (
+            myProfile().data.department.matches('.*جودة.*') ||
             myProfile().data.department.matches('.*تقييم.*') ||
             myProfile().data.department.matches('.*أداء.*') ||
             myProfile().data.department.matches('.*إدارة.*')
@@ -100,6 +102,7 @@ service cloud.firestore {
         || canEditPerm('performance_staff_directory')
         || canEditPerm('fp_staff_table')
         || canEditPerm('staff_directory')
+        || canEditPerm('staff_table')
         || canEditPerm('staff')
         || canEditPerm('central_staff')
         || canEditPerm('performance_quality')
@@ -107,6 +110,7 @@ service cloud.firestore {
           (myProfile().data.name != null && myProfile().data.name.matches('.*عهود.*')) ||
           (myProfile().data.username != null && (myProfile().data.username.matches('.*ohoud.*') || myProfile().data.username.matches('.*ohood.*'))) ||
           (myProfile().data.department != null && (
+            myProfile().data.department.matches('.*جودة.*') ||
             myProfile().data.department.matches('.*تقييم.*') ||
             myProfile().data.department.matches('.*أداء.*') ||
             myProfile().data.department.matches('.*إدارة.*') ||

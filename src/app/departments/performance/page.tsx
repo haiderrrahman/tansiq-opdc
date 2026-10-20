@@ -108,7 +108,9 @@ function PerformanceContent() {
         });
         if (matched) {
           matchedFirestoreDocIds.add(matched.id);
-          if ((matched as any).isActive !== false) activeCount++;
+          const isOutOfCadre = (matched as any).isActive === false || 
+            ['متقاعد', 'منقول', 'منفصل', 'مستقيل', 'إنهاء خدمة', 'مفصول'].includes((matched as any).employmentStatus);
+          if (!isOutOfCadre) activeCount++;
         } else {
           activeCount++;
         }
@@ -122,7 +124,9 @@ function PerformanceContent() {
             isCoordinationDepartment(fu.department || fu.workplace) || 
             isCoordinationStaff(fu)
           );
-          if (isCoord && fu.isActive !== false) {
+          const isOutOfCadre = fu.isActive === false || 
+            ['متقاعد', 'منقول', 'منفصل', 'مستقيل', 'إنهاء خدمة', 'مفصول'].includes(fu.employmentStatus);
+          if (isCoord && !isOutOfCadre) {
             activeCount++;
           }
         }
@@ -604,7 +608,7 @@ function PerformanceContent() {
                 <h2 className="text-xl font-black text-slate-800 dark:text-white">جدول ملاك ومنتسبي وعقود القسم</h2>
               </div>
             </div>
-            <StaffTable canEdit={canEditStaffDirectory} canDelete={isProgrammer} />
+            <StaffTable canEdit={canEditStaffDirectory} canDelete={canEditStaffDirectory || isProgrammer} />
           </div>
         )}
 

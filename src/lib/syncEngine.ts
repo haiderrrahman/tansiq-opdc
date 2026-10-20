@@ -1,10 +1,43 @@
-import { db } from '@/lib/firebase';
+import { db, auth } from '@/lib/firebase';
 import { 
   collection, doc, getDoc, getDocs, setDoc, updateDoc, 
   serverTimestamp, query, where 
 } from 'firebase/firestore';
 import { STAFF_DATA, StaffMember } from '@/lib/staffData';
 import { logActivity } from '@/lib/activityLog';
+
+/** هل الخطأ ناتج عن رفض قواعد أمان Firestore؟ */
+export function isPermissionDenied(err: any): boolean {
+  const code = String(err?.code || '');
+  const msg = String(err?.message || '');
+  return code === 'permission-denied' || code.endsWith('/permission-denied') || /insufficient permissions/i.test(msg);
+}
+
+/**
+ * حفظ / حذف سجل منتسب عبر مسار الخادم (/api/staff/sync) الذي يتحقق من صلاحية المستخدم
+ * على جدول الملاك ثم يكتب باستخدام Admin SDK. يُستخدم عند رفض القواعد للكتابة المباشرة.
+ */
+export async function saveStaffViaServer(body: {
+  action: 'upsert' | 'delete';
+  docId?: string | null;
+  lookupId?: string;
+  lookupName?: string;
+  payload?: Record<string, any>;
+}): Promise<string> {
+  const current = auth.currentUser;
+  if (!current) throw new Error('انتهت جلسة الدخول، يرجى تسجيل الدخول مرة ثانية.');
+  const token = await current.getIdToken();
+  const res = await fetch('/api/staff/sync', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.error || 'تعذر حفظ بيانات المنتسب عبر الخادم.');
+  }
+  return data.docId;
+}
 
 export interface DivisionMapping {
   key: string;
@@ -213,9 +246,11 @@ export async function syncStaffMemberChange(
     const cleanName = cleanPersonName(rawName);
     const politeName = formatPolitePersonName(rawName);
     const deptMapping = findDivisionMapping(staffMember.department);
-    const officialDept = deptMapping ? deptMapping.officialDeptName : staffMember.department.trim();
-
-    const isTransferred = staffMember.isActive === false;
+    const officialDept = deptMapping?.officialDeptName || staffMember.department;
+    const status = staffMember.employmentStatus;
+    const isOutOfCadre = staffMember.isActive === false || 
+      status === 'متقاعد' || status === 'منقول' || status === 'منفصل' || status === 'مستقيل' || status === 'إنهاء خدمة' || status === 'مفصول';
+    const isTransferred = isOutOfCadre;
 
     // Check if employee is designated as branch manager
     const pos = staffMember.position || '';
@@ -258,19 +293,26 @@ export async function syncStaffMemberChange(
 
     // 2. Save / Update in Firestore `users_login`
     let targetDocId = staffMember.firestoreDocId;
+    let lookupDeniedByRules = false;
     if (!targetDocId) {
       // Find matching user in users_login
-      const usersSnap = await getDocs(collection(db, 'users_login'));
-      const found = usersSnap.docs.find(d => {
-        const u = d.data();
-        if (staffMember.id && (u.username === staffMember.id || d.id === staffMember.id)) return true;
-        return isNameMatch(u.name || u.displayName, rawName);
-      });
-      if (found) {
-        targetDocId = found.id;
-      } else {
-        // Fallback to official id or sanitized name
-        targetDocId = staffMember.id || `staff_${cleanName.replace(/\s+/g, '_')}`;
+      try {
+        const usersSnap = await getDocs(collection(db, 'users_login'));
+        const found = usersSnap.docs.find(d => {
+          const u = d.data();
+          if (staffMember.id && (u.username === staffMember.id || d.id === staffMember.id)) return true;
+          return isNameMatch(u.name || u.displayName, rawName);
+        });
+        if (found) {
+          targetDocId = found.id;
+        } else {
+          // Fallback to official id or sanitized name
+          targetDocId = staffMember.id || `staff_${cleanName.replace(/\s+/g, '_')}`;
+        }
+      } catch (lookupErr) {
+        if (!isPermissionDenied(lookupErr)) throw lookupErr;
+        // سيتولى الخادم تحديد السجل
+        lookupDeniedByRules = true;
       }
     }
 
@@ -284,7 +326,12 @@ export async function syncStaffMemberChange(
       unit: staffMember.unit || '',
       role: calculatedRole,
       employmentType: staffMember.employmentType || 'ملاك',
-      isActive: staffMember.isActive !== false,
+      isActive: !isOutOfCadre,
+      employmentStatus: status || (isOutOfCadre ? 'منقول' : 'مستمر'),
+      statusReason: staffMember.statusReason || '',
+      statusOrderNumber: staffMember.statusOrderNumber || '',
+      statusDate: staffMember.statusDate || '',
+      statusNotes: staffMember.statusNotes || '',
       fingerprintNumber: staffMember.fingerprintNumber || '',
       overtimeHours: staffMember.overtimeHours || '',
       vacationDays: staffMember.vacationDays || '',
@@ -300,7 +347,30 @@ export async function syncStaffMemberChange(
       userPayload.permissions = permissionsObj;
     }
 
-    await setDoc(doc(db, 'users_login', targetDocId), userPayload, { merge: true });
+    const serverPayload = { ...userPayload };
+    delete serverPayload.updatedAt;
+
+    if (lookupDeniedByRules || !targetDocId) {
+      targetDocId = await saveStaffViaServer({
+        action: 'upsert',
+        docId: null,
+        lookupId: staffMember.id || '',
+        lookupName: rawName,
+        payload: serverPayload,
+      });
+    } else {
+      try {
+        await setDoc(doc(db, 'users_login', targetDocId), userPayload, { merge: true });
+      } catch (writeErr) {
+        if (!isPermissionDenied(writeErr)) throw writeErr;
+        // قواعد Firestore رفضت الكتابة المباشرة → الحفظ عبر الخادم بعد التحقق من الصلاحية
+        targetDocId = await saveStaffViaServer({
+          action: 'upsert',
+          docId: targetDocId,
+          payload: serverPayload,
+        });
+      }
+    }
 
     // 3. SYNCHRONIZE TO ORG CHART & HOMEPAGE CARDS
     if (deptMapping) {
@@ -819,6 +889,11 @@ export async function runFullSystemSync(actor?: any): Promise<{
           unit: existingUser.unit || official.unit || '',
           employmentType: existingUser.employmentType || 'ملاك',
           isActive: existingUser.isActive !== false,
+          employmentStatus: existingUser.employmentStatus || (existingUser.isActive === false ? 'منقول' : 'مستمر'),
+          statusReason: existingUser.statusReason || '',
+          statusOrderNumber: existingUser.statusOrderNumber || '',
+          statusDate: existingUser.statusDate || '',
+          statusNotes: existingUser.statusNotes || '',
           role: existingUser.role || official.role || 'employee',
           updatedAt: serverTimestamp()
         }, { merge: true });

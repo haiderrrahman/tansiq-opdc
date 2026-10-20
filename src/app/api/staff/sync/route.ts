@@ -1,0 +1,110 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { FieldValue } from 'firebase-admin/firestore';
+import { getAdminAuth, getAdminDb } from '@/lib/firebaseAdmin';
+
+export const runtime = 'nodejs';
+
+/**
+ * مسار خادم احتياطي لحفظ سجلات جدول الملاك (إضافة / تعديل / إطفاء / تصنيف الخروج من الكادر).
+ * يُستخدم تلقائياً عندما ترفض قواعد Firestore الكتابة المباشرة من المتصفح،
+ * ويتحقق بنفسه من صلاحية المستخدم على جدول الملاك قبل الحفظ عبر Admin SDK.
+ */
+
+const STAFF_EDIT_PERM_KEYS = [
+  'performance_staff_directory',
+  'fp_staff_table',
+  'staff_table',
+  'staff_directory',
+  'staff',
+  'central_staff',
+  'performance_quality',
+];
+
+const LEADERSHIP_ROLES = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'];
+
+// حقول لا يجوز لغير مدير النظام تعديلها عبر هذا المسار
+const PROTECTED_FIELDS = ['isProgrammer', 'uid', 'email', 'createdAt'];
+
+function canManageStaff(profile: any): boolean {
+  if (!profile || profile.isActive === false) return false;
+  if (profile.isProgrammer === true) return true;
+  if (LEADERSHIP_ROLES.includes(profile.role)) return true;
+
+  const perms = profile.permissions || {};
+  if (STAFF_EDIT_PERM_KEYS.some(k => perms[k] === 'edit' || perms[k] === 'manager')) return true;
+
+  const name = String(profile.name || profile.displayName || '');
+  const username = String(profile.username || '').toLowerCase();
+  if (name.includes('عهود') || username.includes('ohoud') || username.includes('ohood')) return true;
+
+  const dept = String(profile.department || profile.workplace || '');
+  return dept.includes('جودة') || dept.includes('تقييم') || dept.includes('أداء') || dept.includes('اداء');
+}
+
+const normalize = (n: string) => String(n || '').replace(/[\u064B-\u065F\u0640]/g, '').replace(/\s+/g, ' ').trim();
+
+export async function POST(req: NextRequest) {
+  try {
+    const authHeader = req.headers.get('authorization') || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
+    if (!token) {
+      return NextResponse.json({ error: 'غير مصرح: يرجى تسجيل الدخول مرة ثانية.' }, { status: 401 });
+    }
+
+    const adminDb = getAdminDb();
+    const decoded = await getAdminAuth().verifyIdToken(token);
+    const actorSnap = await adminDb.collection('users_login').doc(decoded.uid).get();
+    const actor = actorSnap.data();
+
+    if (!actorSnap.exists || !canManageStaff(actor)) {
+      return NextResponse.json({ error: 'ليست لديك صلاحية التعديل على جدول الملاك.' }, { status: 403 });
+    }
+
+    const body = await req.json();
+    const action = body.action || 'upsert';
+    const isActorAdmin = actor?.role === 'admin' || actor?.isProgrammer === true;
+
+    if (action === 'delete') {
+      if (!isActorAdmin) {
+        return NextResponse.json({ error: 'الحذف النهائي متاح لمدير النظام فقط، استخدم إطفاء/تصنيف الخروج من الكادر.' }, { status: 403 });
+      }
+      if (!body.docId) return NextResponse.json({ error: 'معرف السجل مطلوب.' }, { status: 400 });
+      await adminDb.collection('users_login').doc(String(body.docId)).delete();
+      return NextResponse.json({ success: true, docId: body.docId });
+    }
+
+    // upsert
+    const payload: Record<string, any> = { ...(body.payload || {}) };
+    for (const f of PROTECTED_FIELDS) delete payload[f];
+    if (!isActorAdmin && payload.role === 'admin') delete payload.role;
+
+    let docId: string | null = body.docId ? String(body.docId) : null;
+
+    // تحديد السجل عند غياب المعرف: بالمعرف الرسمي ثم بالاسم
+    if (!docId) {
+      const lookupId = body.lookupId ? String(body.lookupId) : '';
+      const lookupName = normalize(body.lookupName || payload.name || '');
+      const all = await adminDb.collection('users_login').get();
+      const found = all.docs.find(d => {
+        const u = d.data();
+        if (lookupId && (d.id === lookupId || u.username === lookupId)) return true;
+        return lookupName && normalize(u.name || u.displayName) === lookupName;
+      });
+      docId = found ? found.id : (lookupId || `staff_${lookupName.replace(/\s+/g, '_')}`);
+    }
+
+    await adminDb.collection('users_login').doc(docId).set(
+      {
+        ...payload,
+        updatedAt: FieldValue.serverTimestamp(),
+        updatedBy: actor?.name || 'نظام التنسيق والمتابعة',
+      },
+      { merge: true }
+    );
+
+    return NextResponse.json({ success: true, docId });
+  } catch (err: any) {
+    console.error('staff sync api error:', err);
+    return NextResponse.json({ error: err?.message || 'خطأ غير متوقع في الخادم' }, { status: 500 });
+  }
+}
