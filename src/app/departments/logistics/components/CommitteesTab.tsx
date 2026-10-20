@@ -17,6 +17,7 @@ import {
 } from 'firebase/firestore';
 import {
   Users,
+  User,
   Search,
   Trash2,
   Edit,
@@ -308,31 +309,33 @@ function getCommitteeWorkflow(c: CommitteeItem): {
   const hasApproval = Boolean((c.dgApproval && c.dgApproval.trim() && c.dgApproval !== '-' && c.dgApproval !== 'لا يوجد') || normStatus === 'مصادق عليها');
   const hasOrderIssued = Boolean(c.orderIssued && c.orderIssued.trim() && c.orderIssued !== '-' && c.orderIssued !== 'لا يوجد');
 
-  // تحديد رقم المرحلة النشطة (من 1 إلى 7) وفق مسار أعمدة الإكسل المعتمدة
+  // تحديد رقم المرحلة النشطة (من 1 إلى 6) وفق مسار أعمدة الإكسل والجدول المعتمدة
   let activeIndex = 2;
-  if (isFinalDone) {
-    activeIndex = 7;
+  if (isFinalDone || (hasOrderIssued && hasApproval)) {
+    activeIndex = 6;
   } else if (hasOrderIssued) {
-    activeIndex = 7; // بانتظار الأرشفة والحسم النهائي
+    activeIndex = 6;
   } else if (hasApproval) {
-    activeIndex = 6; // بانتظار صدور الأمر الإداري بالتوصيات
+    activeIndex = 6; // المرحلة 6: بانتظار صدور الأمر الإداري بالتوصيات
   } else if (hasLegalRec) {
-    activeIndex = 5; // بانتظار المصادقة
+    activeIndex = 5; // المرحلة 5: بانتظار المصادقة
   } else if (hasResponse) {
-    activeIndex = 4; // بانتظار رفع التوصيات
+    activeIndex = 4; // المرحلة 4: بانتظار رفع التوصيات إلى القانونية
   } else if (hasFollowup) {
-    activeIndex = 3; // بانتظار إجابات اللجنة (نبض Pulse)
+    activeIndex = 3; // المرحلة 3: بانتظار إجابات رؤساء اللجان
   } else {
-    activeIndex = 2; // بانتظار إجراءاتنا
+    activeIndex = 2; // المرحلة 2: بانتظار إجراءاتنا
   }
+
+  const truncate = (val: string, len: number = 26) => (val && val.length > len ? val.slice(0, len) + '...' : (val || ''));
 
   const stages: WorkflowStage[] = [
     {
       id: 1,
       key: 'order',
-      title: 'أمر التشكيل',
-      subtitle: orderDt !== '-' ? orderDt : 'أمر التشكيل',
-      details: `أمر إداري رقم (${orderNo}) صادر بتاريخ ${orderDt} ${c.commDuration ? `• مدة الإنجاز: ${c.commDuration}` : ''}`,
+      title: 'تاريخ الأمر الإداري',
+      subtitle: orderDt !== '-' ? orderDt : (c.orderNumber ? `أمر رقم ${c.orderNumber}` : 'تاريخ الأمر'),
+      details: `تاريخ صدور الأمر الإداري: ${orderDt}${orderNo !== '-' ? ` • رقم الأمر: (${orderNo})` : ''} ${c.commDuration ? `• مدة الإنجاز: ${c.commDuration}` : ''}`,
       status: 'completed',
       icon: Clock,
     },
@@ -340,55 +343,46 @@ function getCommitteeWorkflow(c: CommitteeItem): {
       id: 2,
       key: 'followup',
       title: 'إجراءاتنا',
-      subtitle: hasFollowup ? (c.followupInquiries!.length > 25 ? c.followupInquiries!.slice(0, 25) + '...' : c.followupInquiries!) : (activeIndex === 2 ? 'مخاطبة الجهات' : 'لم تسجل إجراءات'),
+      subtitle: hasFollowup ? truncate(c.followupInquiries!) : (activeIndex === 2 ? 'مخاطبة الجهات' : 'لم تسجل إجراءات'),
       details: c.followupInquiries && c.followupInquiries.trim() && c.followupInquiries !== '-' ? c.followupInquiries : 'لم تسجل إجراءات ومخاطبات رسمية من الشعبة بعد',
-      status: isFinalDone || activeIndex > 2 ? 'completed' : (activeIndex === 2 ? 'active' : 'pending'),
+      status: isFinalDone || hasFollowup || activeIndex > 2 ? 'completed' : (activeIndex === 2 ? 'active' : 'pending'),
       icon: Send,
     },
     {
       id: 3,
       key: 'response',
-      title: 'إجابات اللجنة',
-      subtitle: hasResponse ? (c.headResponse!.length > 25 ? c.headResponse!.slice(0, 25) + '...' : c.headResponse!) : (activeIndex === 3 ? 'قيد المتابعة...' : 'بانتظار الإجابة'),
+      title: 'إجابات رؤساء اللجان',
+      subtitle: hasResponse ? truncate(c.headResponse!) : (activeIndex === 3 ? 'قيد المتابعة...' : 'بانتظار الإجابة'),
       details: c.headResponse && c.headResponse.trim() && c.headResponse !== '-' ? c.headResponse : 'قيد المتابعة والتنسيق المستمر مع رئيس وأعضاء اللجنة',
-      status: isFinalDone || activeIndex > 3 ? 'completed' : (activeIndex === 3 ? 'active' : 'pending'),
+      status: isFinalDone || hasResponse || activeIndex > 3 ? 'completed' : (activeIndex === 3 ? 'active' : 'pending'),
       icon: MessageSquare,
     },
     {
       id: 4,
       key: 'legal',
-      title: 'رفع التوصيات',
-      subtitle: hasLegalRec ? (c.legalRecommendations!.length > 25 ? c.legalRecommendations!.slice(0, 25) + '...' : c.legalRecommendations!) : (activeIndex === 4 ? 'إعداد المحضر' : 'بانتظار التوصيات'),
+      title: 'رفع التوصيات إلى القانونية',
+      subtitle: hasLegalRec ? truncate(c.legalRecommendations!) : (activeIndex === 4 ? 'إعداد المحضر' : 'بانتظار التوصيات'),
       details: c.legalRecommendations && c.legalRecommendations.trim() && c.legalRecommendations !== '-' ? c.legalRecommendations : 'لم يتم رفع محضر وتوصيات اللجنة إلى الهيأة القانونية بعد',
-      status: isFinalDone || activeIndex > 4 ? 'completed' : (activeIndex === 4 ? 'active' : 'pending'),
+      status: isFinalDone || hasLegalRec || activeIndex > 4 ? 'completed' : (activeIndex === 4 ? 'active' : 'pending'),
       icon: Scale,
     },
     {
       id: 5,
       key: 'approval',
       title: 'المصادقة',
-      subtitle: hasApproval ? (c.dgApproval ? (c.dgApproval.length > 25 ? c.dgApproval.slice(0, 25) + '...' : c.dgApproval) : 'تمت المصادقة') : (activeIndex === 5 ? 'عرض للمصادقة' : 'بانتظار المصادقة'),
-      details: c.dgApproval && c.dgApproval.trim() && c.dgApproval !== '-' ? c.dgApproval : 'بانتظار مصادقة السيد المدير العام والإدارة العليا',
-      status: isFinalDone || activeIndex > 5 ? 'completed' : (activeIndex === 5 ? 'active' : 'pending'),
+      subtitle: hasApproval ? (c.dgApproval ? truncate(c.dgApproval) : 'تمت المصادقة') : (activeIndex === 5 ? 'عرض للمصادقة' : 'بانتظار المصادقة'),
+      details: c.dgApproval && c.dgApproval.trim() && c.dgApproval !== '-' ? c.dgApproval : (isFinalDone ? 'تمت المصادقة على التوصيات أصولياً' : 'بانتظار مصادقة السيد المدير العام والإدارة العليا'),
+      status: isFinalDone || hasApproval || activeIndex > 5 ? 'completed' : (activeIndex === 5 ? 'active' : 'pending'),
       icon: Stamp,
     },
     {
       id: 6,
       key: 'orderIssued',
-      title: 'أمر التوصيات',
-      subtitle: hasOrderIssued ? (c.orderIssued!.length > 25 ? c.orderIssued!.slice(0, 25) + '...' : c.orderIssued!) : (activeIndex === 6 ? 'إصدار الأمر' : 'بانتظار صدور الأمر'),
-      details: c.orderIssued && c.orderIssued.trim() && c.orderIssued !== '-' ? `صدور الأمر الإداري بالتوصيات: ${c.orderIssued}` : 'بانتظار صدور وتعميم الأمر الإداري الخاص بتوصيات اللجنة',
-      status: isFinalDone || activeIndex > 6 ? 'completed' : (activeIndex === 6 ? 'active' : 'pending'),
+      title: 'صدر أمر إداري بالتوصيات',
+      subtitle: hasOrderIssued ? (c.orderIssued ? truncate(c.orderIssued) : 'صدر الأمر (منجز)') : (activeIndex === 6 ? 'إصدار الأمر' : 'بانتظار صدور الأمر'),
+      details: c.orderIssued && c.orderIssued.trim() && c.orderIssued !== '-' ? `صدور الأمر الإداري بالتوصيات: ${c.orderIssued}` : (isFinalDone ? 'تم صدور الأمر الإداري الخاص بالتوصيات وحسم ملف اللجنة وأرشفتها رسمياً' : 'بانتظار صدور وتعميم الأمر الإداري الخاص بتوصيات اللجنة'),
+      status: isFinalDone || (hasOrderIssued && (activeIndex >= 6 || isFinalDone)) ? 'completed' : (activeIndex === 6 ? 'active' : 'pending'),
       icon: FileCheck,
-    },
-    {
-      id: 7,
-      key: 'completed',
-      title: 'تم الإنجاز',
-      subtitle: isFinalDone ? 'محسومة ومكتملة' : (activeIndex === 7 ? 'جاهزة للحسم' : 'قيد الإجراء'),
-      details: isFinalDone ? (c.notes && c.notes.trim() ? `تم الإنجاز بنجاح: ${c.notes}` : 'تم إنجاز أعمال اللجنة وحسمها وأرشفتها رسمياً') : 'اللجنة ما زالت قيد المتابعة ولم يتم حسمها وإغلاقها بعد',
-      status: isFinalDone ? 'completed' : (activeIndex === 7 ? 'active' : 'pending'),
-      icon: ShieldCheck,
     },
   ];
 
@@ -398,7 +392,7 @@ function getCommitteeWorkflow(c: CommitteeItem): {
     stages,
     currentStageNumber: activeIndex,
     currentStageTitle,
-    isCompleted: isFinalDone,
+    isCompleted: isFinalDone || (hasOrderIssued && hasApproval),
     orderNo,
     orderDt,
     headName,
@@ -574,6 +568,18 @@ export default function CommitteesTab({
       dbUser?.permissions?.committees === 'edit' ||
       (!dbUser?.permissions?.committees || dbUser?.permissions?.committees !== 'view')
     ));
+
+  // اسم مدخل البيانات في النظام
+  const currentDataEntrantName = useMemo(() => {
+    return (
+      dbUser?.name ||
+      dbUser?.displayName ||
+      user?.displayName ||
+      user?.name ||
+      user?.email ||
+      'مدخل بيانات النظام'
+    );
+  }, [dbUser, user]);
 
   // دالة مطابقة جهة اللجنة مع الهيأة أو الفرع المخصص للمستخدم الخارجي
   const matchesUserEntity = (itemWorkplace?: string) => {
@@ -1619,6 +1625,7 @@ export default function CommitteesTab({
                   ...u.updates,
                   updatedAt: new Date().toISOString(),
                   lastExcelSyncedAt: serverTimestamp(),
+                  updatedByName: currentDataEntrantName,
                 },
                 { merge: true }
               );
@@ -1659,6 +1666,9 @@ export default function CommitteesTab({
                 workplace: getSafeWorkplace(item),
                 monthSection: item.monthSection || '',
                 subCases: item.subCases || [],
+                dataEntryName: item.dataEntryName || currentDataEntrantName,
+                createdByName: item.createdByName || currentDataEntrantName,
+                createdBy: item.createdBy || currentDataEntrantName,
                 createdAt: serverTimestamp(),
                 updatedAt: new Date().toISOString(),
                 importedAt: serverTimestamp(),
@@ -1735,8 +1745,8 @@ export default function CommitteesTab({
               {isUserRestrictedToEntity ? <Building className="w-6 h-6" /> : <Users className="w-6 h-6" />}
             </span>
             {isUserRestrictedToEntity
-              ? `إدارة ومتابعة لجان (${userExternalEntity}) 2026`
-              : 'إدارة اللجان والتقارير الرقابية والقضايا الإدارية 2026'}
+              ? `إدارة ومتابعة لجان (${userExternalEntity})`
+              : 'إدارة اللجان'}
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mt-1">
             {isUserRestrictedToEntity
@@ -2385,7 +2395,7 @@ export default function CommitteesTab({
                     </div>
                     <div>
                       <span className="text-slate-400">الجهة:</span>{' '}
-                      <span className="font-bold text-cyan-300">{trainCommittee.workplace || 'عام'}</span>
+                      <span className="font-bold text-cyan-300">{getSafeWorkplace(trainCommittee)}</span>
                     </div>
                     {trainWorkflow?.headName && trainWorkflow.headName !== '-' && (
                       <div>
@@ -2434,7 +2444,7 @@ export default function CommitteesTab({
                 </div>
               </div>
 
-              {/* شريط الاسطوانات (نظام المراحل السبعة المعتمدة) */}
+              {/* شريط الاسطوانات (نظام المراحل الستة المعتمدة) */}
               <div className="py-7 sm:py-9 overflow-x-auto custom-scrollbar" dir="rtl">
                 <div className="min-w-[880px] max-w-5xl mx-auto relative px-4">
                   {/* الخط الأساسي المتقطع (للمراحل المعلقة) */}
@@ -2448,7 +2458,7 @@ export default function CommitteesTab({
                         width: `${
                           trainWorkflow.isCompleted
                             ? 100
-                            : Math.min(100, Math.max(0, ((trainWorkflow.currentStageNumber - 1) / 6) * 100))
+                            : Math.min(100, Math.max(0, ((trainWorkflow.currentStageNumber - 1) / 5) * 100))
                         }%`,
                       }}
                     />
@@ -3036,7 +3046,9 @@ export default function CommitteesTab({
                   <th className="p-3.5 font-black min-w-[200px] border-l border-slate-800">ملاحظات</th>
                   {/* 14. اسم الهيأة او الفرع */}
                   <th className="p-3.5 font-black min-w-[170px] max-w-[220px] border-l border-slate-800">اسم الهيأة او الفرع</th>
-                  {/* 15. إجراءات */}
+                  {/* 15. اسم المدخل */}
+                  <th className="p-3.5 font-black min-w-[160px] text-center border-l border-slate-800">اسم المدخل</th>
+                  {/* 16. إجراءات */}
                   <th className="p-2 font-black w-20 min-w-[76px] max-w-[85px] text-center sticky left-0 bg-slate-900/95 backdrop-blur-sm z-30 shadow-[-4px_0_12px_rgba(0,0,0,0.3)] border-r border-slate-800">
                     إجراءات
                   </th>
@@ -3045,7 +3057,7 @@ export default function CommitteesTab({
               <tbody className="divide-y divide-slate-200/50 dark:divide-slate-800/50 font-bold bg-white dark:bg-[#070b14]">
                 {currentRows.length === 0 ? (
                   <tr>
-                    <td colSpan={15} className="p-16 text-center text-slate-400">
+                    <td colSpan={16} className="p-16 text-center text-slate-400">
                       <AlertCircle className="w-10 h-10 mx-auto mb-3 text-slate-300 opacity-60" />
                       لا توجد لجان مطابقة لمعايير البحث والفلترة المحددة.
                     </td>
@@ -3221,7 +3233,17 @@ export default function CommitteesTab({
                             </div>
                           </td>
 
-                          {/* إجراءات (ترتيب عمودي طولي مريح وأنيق ومضغوط) */}
+                          {/* 15. اسم المدخل */}
+                          <td className="p-3 text-center border-l border-slate-200/40 dark:border-slate-800/40 text-xs font-bold text-slate-700 dark:text-slate-300 min-w-[160px]">
+                            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 shadow-xs">
+                              <User className="w-3.5 h-3.5 text-cyan-500 shrink-0" />
+                              <span className="truncate max-w-[130px]" title={c.dataEntryName || c.createdByName || c.createdBy || c.updatedByName || 'مدخل بيانات النظام'}>
+                                {c.dataEntryName || c.createdByName || c.createdBy || c.updatedByName || 'مدخل بيانات النظام'}
+                              </span>
+                            </div>
+                          </td>
+
+                          {/* 16. إجراءات (ترتيب عمودي طولي مريح وأنيق ومضغوط) */}
                           <td className="p-2 text-center sticky left-0 bg-white/95 dark:bg-[#070b14]/95 backdrop-blur-sm z-10 shadow-[-4px_0_12px_rgba(0,0,0,0.12)] border-r border-slate-200/60 dark:border-slate-800/60 w-20 min-w-[76px] max-w-[85px]">
                             <div className="inline-grid grid-cols-2 gap-1 p-1 bg-slate-100/80 dark:bg-slate-900/80 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
                               {/* 1. عرض التفاصيل الكاملة */}
@@ -3328,7 +3350,7 @@ export default function CommitteesTab({
                         {/* ========================================================================= */}
                         {isSlideExpanded && (
                           <tr key={`slide-row-${c.id || i}`} className="bg-slate-100/95 dark:bg-slate-900/95 border-y-2 border-cyan-500/50">
-                            <td colSpan={14} className="p-4 sm:p-6">
+                            <td colSpan={16} className="p-4 sm:p-6">
                               <div className="bg-white dark:bg-[#070b14] rounded-3xl p-5 border border-cyan-500/30 shadow-2xl space-y-4">
                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800 gap-3">
                                   <div className="flex items-center gap-3">
@@ -4171,45 +4193,7 @@ export default function CommitteesTab({
 
                             {/* النص التوضيحي للبيانات المحققة */}
                             <div className="mt-2 text-xs leading-relaxed bg-white/80 dark:bg-slate-900/80 p-3 rounded-xl border border-slate-200/60 dark:border-slate-800 whitespace-pre-wrap font-medium">
-                              {st.id === 1 && (
-                                <div className="space-y-1">
-                                  <div><span className="font-bold text-slate-700 dark:text-slate-300">رقم الأمر الإداري:</span> {c.orderNumber || (c.adminOrderNumberAndDate ? c.adminOrderNumberAndDate.split('في')[0] : 'غير مدخل')}</div>
-                                  <div><span className="font-bold text-slate-700 dark:text-slate-300">تاريخ الأمر:</span> {c.orderDate || 'غير مدخل'}</div>
-                                  {c.headAndMembers && <div><span className="font-bold text-slate-700 dark:text-slate-300">رئيس وأعضاء اللجنة:</span> {c.headAndMembers}</div>}
-                                </div>
-                              )}
-                              {st.id === 2 && (
-                                <div>
-                                  <span className="font-bold text-slate-700 dark:text-slate-300">الموضوع ورقم كتاب الإحالة:</span>
-                                  <div className="mt-1">{c.subject || 'لم يتم إدخال تفاصيل الموضوع أو كتاب الإحالة'}</div>
-                                </div>
-                              )}
-                              {st.id === 3 && (
-                                <div>
-                                  <span className="font-bold text-slate-700 dark:text-slate-300">إجراءاتنا ومخاطبات المتابعة الدورية:</span>
-                                  <div className="mt-1">{c.followupInquiries || 'لم تسجل إجراءات متابعة بعد'}</div>
-                                </div>
-                              )}
-                              {st.id === 4 && (
-                                <div>
-                                  <span className="font-bold text-slate-700 dark:text-slate-300">إجابة رئيس اللجنة ومحاضر الاجتماع:</span>
-                                  <div className="mt-1">{c.headResponse || 'بانتظار إجابة رئيس اللجنة أو إرفاق المحاضر'}</div>
-                                </div>
-                              )}
-                              {st.id === 5 && (
-                                <div>
-                                  <span className="font-bold text-slate-700 dark:text-slate-300">رفع التوصيات إلى الهيأة القانونية:</span>
-                                  <div className="mt-1">{c.legalRecommendations || 'لم يتم رفع التوصيات إلى الهيأة القانونية بعد'}</div>
-                                </div>
-                              )}
-                              {st.id === 6 && (
-                                <div>
-                                  <span className="font-bold text-slate-700 dark:text-slate-300">المصادقة النهائية:</span>
-                                  <div className="mt-1 font-bold text-emerald-700 dark:text-emerald-300">
-                                    {c.dgApproval || (c.status?.includes('مكتمل') || c.status?.includes('مصادق') ? 'تمت المصادقة والإنجاز' : 'بانتظار المصادقة النهائية للمدير العام')}
-                                  </div>
-                                </div>
-                              )}
+                              <p className="text-slate-700 dark:text-slate-200">{st.details}</p>
                             </div>
                           </div>
                         </div>
@@ -4307,6 +4291,8 @@ export default function CommitteesTab({
                   const orderDt = form.orderDate?.value?.trim() || '';
                   const combo = orderNum && orderDt ? `${orderNum} في ${orderDt}` : (orderNum || orderDt || '');
 
+                  const formEntrant = form.dataEntryName?.value?.trim() || currentDataEntrantName;
+
                   const payload = {
                     seq: form.seq.value ? Number(form.seq.value) : allCommittees.length + 1,
                     name: form.name.value,
@@ -4327,6 +4313,10 @@ export default function CommitteesTab({
                     headResponse: form.headResponse.value,
                     notes: form.notes?.value || '',
                     subCases: editingItem?.subCases || [],
+                    dataEntryName: formEntrant,
+                    createdByName: editingItem?.createdByName || formEntrant,
+                    createdBy: editingItem?.createdBy || formEntrant,
+                    updatedByName: currentDataEntrantName,
                     updatedAt: new Date().toISOString(),
                   };
 
@@ -4605,6 +4595,23 @@ export default function CommitteesTab({
                       placeholder="أي ملاحظات إضافية..."
                       className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
                     />
+                  </div>
+                </div>
+
+                {/* الصف السابع: اسم المدخل (ياخذه من مدخل البيانات في النظام) */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-xs text-slate-400 font-bold block mb-1">اسم المدخل (المسجل في النظام)</label>
+                    <div className="relative">
+                      <input
+                        type="text"
+                        name="dataEntryName"
+                        defaultValue={editingItem?.dataEntryName || editingItem?.createdByName || currentDataEntrantName}
+                        placeholder="اسم مدخل البيانات..."
+                        className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 pl-9 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
+                      />
+                      <User className="w-4 h-4 text-cyan-500 absolute left-3 top-3.5" />
+                    </div>
                   </div>
                 </div>
 

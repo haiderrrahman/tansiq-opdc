@@ -62,6 +62,10 @@ export interface CommitteeItem {
   notes?: string;
   orderIssued?: string;
   workplace?: string;
+  dataEntryName?: string;
+  createdByName?: string;
+  createdBy?: string;
+  updatedByName?: string;
   subCases?: CommitteeSubCase[];
   followupList?: string[];
   responseList?: string[];
@@ -78,7 +82,7 @@ const printEscape = (value: any) =>
     .replace(/'/g, '&#39;');
 
 /**
- * 1. تقرير اللجان الشامل - تصدير إكسل لكافة الأعمدة الـ 14 المعتمدة في ملف "النظام الجديد لمتابعة اللجان.xlsx"
+ * 1. تقرير اللجان الشامل - تصدير إكسل لكافة الأعمدة الـ 15 المعتمدة
  */
 export async function exportComprehensiveCommitteesXlsx(committees: CommitteeItem[], titleSuffix: string = '') {
   const workbook = new ExcelJS.Workbook();
@@ -87,8 +91,7 @@ export async function exportComprehensiveCommitteesXlsx(committees: CommitteeIte
     properties: { defaultRowHeight: 25 },
   });
 
-  // الأعمدة الـ 14 المعتمدة في ورقة3 من ملف "النظام الجديد لمتابعة اللجان.xlsx"
-  // الأعمدة المعتمدة المطابقة لجدول الأوامر الإدارية 2026
+  // الأعمدة المعتمدة المطابقة لجدول الأوامر الإدارية 2026 مع اسم المدخل
   const columnsDef = [
     { header: 'ت', key: 'seq', width: 8 },
     { header: 'أسم اللجنة', key: 'name', width: 34 },
@@ -104,12 +107,13 @@ export async function exportComprehensiveCommitteesXlsx(committees: CommitteeIte
     { header: 'صدر الامر الاداري بالتوصيات', key: 'orderIssued', width: 26 },
     { header: 'ملاحظات', key: 'notes', width: 26 },
     { header: 'اسم الهيأة او الفرع', key: 'workplace', width: 24 },
+    { header: 'اسم المدخل', key: 'dataEntryName', width: 22 },
   ];
 
   worksheet.columns = columnsDef;
 
   // سطر الترويسة الرئيسية
-  worksheet.mergeCells('A1:N1');
+  worksheet.mergeCells('A1:O1');
   const titleCell = worksheet.getCell('A1');
   titleCell.value = 'وزارة النفط - شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي - شعبة المتابعة اللوجستية';
   titleCell.font = { name: 'Arial', size: 15, bold: true, color: { argb: 'FFFFFFFF' } };
@@ -118,7 +122,7 @@ export async function exportComprehensiveCommitteesXlsx(committees: CommitteeIte
   worksheet.getRow(1).height = 34;
 
   // السطر الثاني: اسم الموقف والعدد
-  worksheet.mergeCells('A2:N2');
+  worksheet.mergeCells('A2:O2');
   const subTitleCell = worksheet.getCell('A2');
   subTitleCell.value = `جدول متابعة أعمال وقضايا اللجان التحقيقية والإدارية المعتمد لعام 2026 ${titleSuffix ? `(${titleSuffix})` : ''} - إجمالي (${committees.length}) لجنة وقضية`;
   subTitleCell.font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF0284C7' } };
@@ -169,6 +173,7 @@ export async function exportComprehensiveCommitteesXlsx(committees: CommitteeIte
     row.getCell(12).value = safeText(c.orderIssued || '');
     row.getCell(13).value = safeText(c.notes || c.delayReasons || '');
     row.getCell(14).value = safeText(c.workplace || '');
+    row.getCell(15).value = safeText(c.dataEntryName || c.createdByName || c.createdBy || '');
 
     const isEven = index % 2 === 0;
     const bgArgb = isEven ? 'FFFFFFFF' : 'FFF8FAFC';
