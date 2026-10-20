@@ -71,6 +71,32 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
   const { user, profile } = useAuth() as any;
   const isProgrammer = useMemo(() => isProgrammerRole(profile || user), [profile, user]);
   const canDeleteStaff = isProgrammer;
+
+  const effectiveUser = useMemo(() => profile || user || {}, [profile, user]);
+  const isOhood = useMemo(() => {
+    const n = effectiveUser?.name || user?.name || '';
+    const u = effectiveUser?.username || user?.username || '';
+    return n.includes('عهود') || u.includes('ohoud') || u.includes('ohood');
+  }, [effectiveUser, user]);
+
+  const hasStaffEditPermission = useMemo(() => {
+    if (isProgrammer) return true;
+    if (isOhood) return true;
+    const perms = effectiveUser?.permissions || {};
+    return (
+      perms.performance_staff_directory === 'edit' ||
+      perms.fp_staff_table === 'edit' ||
+      perms.staff_table === 'edit' ||
+      perms.staff === 'edit' ||
+      perms.central_staff === 'edit' ||
+      perms.performance_quality === 'edit' ||
+      effectiveUser?.role === 'admin' ||
+      effectiveUser?.role === 'department_manager'
+    );
+  }, [effectiveUser, isProgrammer, isOhood]);
+
+  const effectiveCanEdit = canEdit || isProgrammer || isOhood || hasStaffEditPermission;
+
   const tableContainerRef = React.useRef<HTMLDivElement>(null);
   const [tableZoom, setTableZoom] = useState(1.0);
   const [firestoreUsers, setFirestoreUsers] = useState<any[]>([]);
@@ -395,6 +421,10 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
 
   // Open Edit / Add Modal
   const handleOpenModal = (staffMember: any = null) => {
+    if (!effectiveCanEdit) {
+      globalShowAlert('عذراً، ليست لديك صلاحية لإضافة أو تعديل سجلات الموظفين', 'error');
+      return;
+    }
     if (staffMember) {
       setEditingStaff(staffMember);
       setFormData({
@@ -423,6 +453,10 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!effectiveCanEdit) {
+      globalShowAlert('عذراً، ليست لديك صلاحية لإضافة أو تعديل سجلات الموظفين', 'error');
+      return;
+    }
     try {
       await syncStaffMemberChange(
         {
@@ -689,7 +723,7 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
             <span>تصدير إكسل</span>
           </button>
 
-          {canEdit && (
+          {effectiveCanEdit && (
             <button 
               onClick={() => handleOpenModal()} 
               className="flex-1 lg:flex-initial px-5 py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs sm:text-sm rounded-2xl shadow-lg shadow-indigo-500/30 flex items-center justify-center gap-2 transition-all"
@@ -729,13 +763,13 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
                 <th className="p-4 font-black text-center">حساب النظام والصلاحيات</th>
                 <th className="p-4 font-black text-center">رقم البصمة</th>
                 <th className="p-4 font-black text-center">إجراءات المتابعة والتكليف</th>
-                {canEdit && <th className="p-4 font-black text-center w-28">إجراءات</th>}
+                {effectiveCanEdit && <th className="p-4 font-black text-center w-28">إجراءات</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-700/50 text-slate-700 dark:text-slate-300 font-bold">
               {filteredData.length === 0 ? (
                 <tr>
-                  <td colSpan={canEdit ? 10 : 9} className="p-10 text-center text-slate-500">
+                  <td colSpan={effectiveCanEdit ? 10 : 9} className="p-10 text-center text-slate-500">
                     لا توجد نتائج مطابقة لبحثك.
                   </td>
                 </tr>
@@ -748,7 +782,7 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
                       {/* خط فاصل مميز للكادر المنقول والمطفأ */}
                       {isFirstTransferred && (
                         <tr key="transferred-cadre-divider" className="bg-gradient-to-r from-rose-500/20 via-rose-500/10 to-amber-500/20 border-y-2 border-rose-300 dark:border-rose-700">
-                          <td colSpan={canEdit ? 10 : 9} className="py-3.5 px-4 text-center">
+                          <td colSpan={effectiveCanEdit ? 10 : 9} className="py-3.5 px-4 text-center">
                             <div className="flex items-center justify-center gap-2 text-rose-700 dark:text-rose-300 font-black text-sm">
                               <UserX className="w-5 h-5 text-rose-500 animate-pulse" />
                               <span>الكادر المنقول والمطفأ (سجلات الموظفين المنقولين خارج ملاك القسم - {transferredCount} موظف - حسابات معطلة)</span>
@@ -864,7 +898,7 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
                               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
                                 غير مرتبط
                               </span>
-                              {canEdit && (
+                              {effectiveCanEdit && (
                                 <button
                                   type="button"
                                   onClick={() => handleLinkSingleStaff(staffMember)}
@@ -934,7 +968,7 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
                         </td>
 
                         {/* إجراءات التعديل والحذف والإطفاء/النقل */}
-                        {canEdit && (
+                        {effectiveCanEdit && (
                           <td className="p-4 text-center">
                             <div className="flex items-center justify-center gap-1.5">
                               {/* زر إطفاء ونقل المنتسب أو إعادة تفعيله */}

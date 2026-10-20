@@ -304,167 +304,175 @@ export async function syncStaffMemberChange(
 
     // 3. SYNCHRONIZE TO ORG CHART & HOMEPAGE CARDS
     if (deptMapping) {
-      // Read current Org Chart
-      const orgChartDocRef = doc(db, 'system_settings', 'org_chart');
-      const orgSnap = await getDoc(orgChartDocRef);
-      let orgChartData = orgSnap.exists() ? orgSnap.data() : null;
+      try {
+        // Read current Org Chart
+        const orgChartDocRef = doc(db, 'system_settings', 'org_chart');
+        const orgSnap = await getDoc(orgChartDocRef);
+        let orgChartData = orgSnap.exists() ? orgSnap.data() : null;
 
-      // Read current Homepage Divisions overrides
-      const mainPortalDocRef = doc(db, 'system_settings', 'main_portal_divisions');
-      const portalSnap = await getDoc(mainPortalDocRef);
-      const portalOverrides = portalSnap.exists() ? (portalSnap.data() as Record<string, any>) : {};
+        // Read current Homepage Divisions overrides
+        const mainPortalDocRef = doc(db, 'system_settings', 'main_portal_divisions');
+        const portalSnap = await getDoc(mainPortalDocRef);
+        const portalOverrides = portalSnap.exists() ? (portalSnap.data() as Record<string, any>) : {};
 
-      let orgChartModified = false;
-      let portalModified = false;
+        let orgChartModified = false;
+        let portalModified = false;
 
-      // If this employee is or became Branch Manager
-      if (isBranchManager && orgChartData && Array.isArray(orgChartData.branches)) {
-        orgChartData.branches = orgChartData.branches.map((b: any) => {
-          if (b.id === deptMapping.branchId || findDivisionMapping(b.name)?.key === deptMapping.key) {
-            orgChartModified = true;
-            return {
-              ...b,
-              head: politeName
-            };
-          }
-          return b;
-        });
-
-        // Update Homepage Card Subtitle
-        portalOverrides[deptMapping.portalCardId] = {
-          ...(portalOverrides[deptMapping.portalCardId] || {}),
-          subtitle: `مسؤول الشعبة: ${politeName}`
-        };
-        portalModified = true;
-
-        // Demote any old branch manager in users_login for this department
-        try {
-          const allUsersSnap = await getDocs(collection(db, 'users_login'));
-          allUsersSnap.docs.forEach(async (uDoc) => {
-            if (uDoc.id === targetDocId) return;
-            const u = uDoc.data();
-            const uDept = findDivisionMapping(u.department || u.workplace);
-            if (uDept?.key === deptMapping.key && u.role === 'branch_manager') {
-              await updateDoc(doc(db, 'users_login', uDoc.id), {
-                role: 'employee',
-                position: (u.position || '').replace(/مسؤول\s+شعبة\s*[^\n,]*/g, '').trim(),
-                updatedAt: serverTimestamp()
-              });
-            }
-          });
-        } catch (e) {
-          console.warn('Demote previous manager error:', e);
-        }
-      }
-
-      // If this employee is transferred / turned off, ensure they are removed from any supervisory head roles
-      if (isTransferred && orgChartData && Array.isArray(orgChartData.branches)) {
-        orgChartData.branches = orgChartData.branches.map((b: any) => {
-          let bMod = false;
-          let newHead = b.head;
-          if (isNameMatch(b.head, rawName)) {
-            orgChartModified = true;
-            bMod = true;
-            const bMap = findDivisionMapping(b.id) || findDivisionMapping(b.name);
-            newHead = bMap ? bMap.defaultHead : 'مسؤول الشعبة';
-          }
-          let upUnits = b.units;
-          if (Array.isArray(b.units)) {
-            upUnits = b.units.map((u: any) => {
-              if (isNameMatch(u.head, rawName)) {
-                orgChartModified = true;
-                bMod = true;
-                return { ...u, head: 'مسؤول الوحدة' };
-              }
-              return u;
-            });
-          }
-          return bMod ? { ...b, head: newHead, units: upUnits } : b;
-        });
-
-        Object.keys(portalOverrides).forEach(cId => {
-          if (isNameMatch(portalOverrides[cId]?.subtitle, rawName)) {
-            const cMap = findDivisionMapping(cId);
-            portalOverrides[cId].subtitle = `مسؤول الشعبة: ${cMap ? cMap.defaultHead : 'مسؤول الشعبة'}`;
-            portalModified = true;
-          }
-        });
-      }
-
-      // If this employee was a Branch Manager before, but was transferred away or demoted
-      if (previousData && previousData.department && previousData.department !== staffMember.department) {
-        const oldDeptMapping = findDivisionMapping(previousData.department);
-        if (oldDeptMapping && orgChartData && Array.isArray(orgChartData.branches)) {
+        // If this employee is or became Branch Manager
+        if (isBranchManager && orgChartData && Array.isArray(orgChartData.branches)) {
           orgChartData.branches = orgChartData.branches.map((b: any) => {
-            if (b.id === oldDeptMapping.branchId && isNameMatch(b.head, rawName)) {
+            if (b.id === deptMapping.branchId || findDivisionMapping(b.name)?.key === deptMapping.key) {
               orgChartModified = true;
               return {
                 ...b,
-                head: oldDeptMapping.defaultHead
+                head: politeName
               };
             }
             return b;
           });
 
-          if (portalOverrides[oldDeptMapping.portalCardId] && isNameMatch(portalOverrides[oldDeptMapping.portalCardId].subtitle, rawName)) {
-            portalOverrides[oldDeptMapping.portalCardId].subtitle = `مسؤول الشعبة: ${oldDeptMapping.defaultHead}`;
-            portalModified = true;
+          // Update Homepage Card Subtitle
+          portalOverrides[deptMapping.portalCardId] = {
+            ...(portalOverrides[deptMapping.portalCardId] || {}),
+            subtitle: `مسؤول الشعبة: ${politeName}`
+          };
+          portalModified = true;
+
+          // Demote any old branch manager in users_login for this department
+          try {
+            const allUsersSnap = await getDocs(collection(db, 'users_login'));
+            allUsersSnap.docs.forEach(async (uDoc) => {
+              if (uDoc.id === targetDocId) return;
+              const u = uDoc.data();
+              const uDept = findDivisionMapping(u.department || u.workplace);
+              if (uDept?.key === deptMapping.key && u.role === 'branch_manager') {
+                await updateDoc(doc(db, 'users_login', uDoc.id), {
+                  role: 'employee',
+                  position: (u.position || '').replace(/مسؤول\s+شعبة\s*[^\n,]*/g, '').trim(),
+                  updatedAt: serverTimestamp()
+                });
+              }
+            });
+          } catch (e) {
+            console.warn('Demote previous manager error:', e);
           }
         }
-      }
 
-      // If this employee is or became Unit Manager
-      if (isUnitManager && staffMember.unit && orgChartData && Array.isArray(orgChartData.branches)) {
-        const cleanUnit = staffMember.unit.trim();
-        orgChartData.branches = orgChartData.branches.map((b: any) => {
-          if (b.id === deptMapping.branchId || findDivisionMapping(b.name)?.key === deptMapping.key) {
-            const updatedUnits = (b.units || []).map((u: any) => {
-              if (normalizeArabic(u.name) === normalizeArabic(cleanUnit) || u.name.includes(cleanUnit) || cleanUnit.includes(u.name)) {
+        // If this employee is transferred / turned off, ensure they are removed from any supervisory head roles
+        if (isTransferred && orgChartData && Array.isArray(orgChartData.branches)) {
+          orgChartData.branches = orgChartData.branches.map((b: any) => {
+            let bMod = false;
+            let newHead = b.head;
+            if (isNameMatch(b.head, rawName)) {
+              orgChartModified = true;
+              bMod = true;
+              const bMap = findDivisionMapping(b.id) || findDivisionMapping(b.name);
+              newHead = bMap ? bMap.defaultHead : 'مسؤول الشعبة';
+            }
+            let upUnits = b.units;
+            if (Array.isArray(b.units)) {
+              upUnits = b.units.map((u: any) => {
+                if (isNameMatch(u.head, rawName)) {
+                  orgChartModified = true;
+                  bMod = true;
+                  return { ...u, head: 'مسؤول الوحدة' };
+                }
+                return u;
+              });
+            }
+            return bMod ? { ...b, head: newHead, units: upUnits } : b;
+          });
+
+          Object.keys(portalOverrides).forEach(cId => {
+            if (isNameMatch(portalOverrides[cId]?.subtitle, rawName)) {
+              const cMap = findDivisionMapping(cId);
+              portalOverrides[cId].subtitle = `مسؤول الشعبة: ${cMap ? cMap.defaultHead : 'مسؤول الشعبة'}`;
+              portalModified = true;
+            }
+          });
+        }
+
+        // If this employee was a Branch Manager before, but was transferred away or demoted
+        if (previousData && previousData.department && previousData.department !== staffMember.department) {
+          const oldDeptMapping = findDivisionMapping(previousData.department);
+          if (oldDeptMapping && orgChartData && Array.isArray(orgChartData.branches)) {
+            orgChartData.branches = orgChartData.branches.map((b: any) => {
+              if (b.id === oldDeptMapping.branchId && isNameMatch(b.head, rawName)) {
                 orgChartModified = true;
                 return {
-                  ...u,
-                  head: politeName
+                  ...b,
+                  head: oldDeptMapping.defaultHead
                 };
               }
-              return u;
+              return b;
             });
-            return { ...b, units: updatedUnits };
+
+            if (portalOverrides[oldDeptMapping.portalCardId] && isNameMatch(portalOverrides[oldDeptMapping.portalCardId].subtitle, rawName)) {
+              portalOverrides[oldDeptMapping.portalCardId].subtitle = `مسؤول الشعبة: ${oldDeptMapping.defaultHead}`;
+              portalModified = true;
+            }
           }
-          return b;
-        });
-      }
+        }
 
-      // Save updated OrgChart if changed
-      if (orgChartModified && orgChartData) {
-        await setDoc(orgChartDocRef, {
-          ...orgChartData,
-          updatedAt: serverTimestamp(),
-          updatedBy: actor?.name || actor?.displayName || 'تزامن الملاك التلقائي'
-        }, { merge: true });
+        // If this employee is or became Unit Manager
+        if (isUnitManager && staffMember.unit && orgChartData && Array.isArray(orgChartData.branches)) {
+          const cleanUnit = staffMember.unit.trim();
+          orgChartData.branches = orgChartData.branches.map((b: any) => {
+            if (b.id === deptMapping.branchId || findDivisionMapping(b.name)?.key === deptMapping.key) {
+              const updatedUnits = (b.units || []).map((u: any) => {
+                if (normalizeArabic(u.name) === normalizeArabic(cleanUnit) || u.name.includes(cleanUnit) || cleanUnit.includes(u.name)) {
+                  orgChartModified = true;
+                  return {
+                    ...u,
+                    head: politeName
+                  };
+                }
+                return u;
+              });
+              return { ...b, units: updatedUnits };
+            }
+            return b;
+          });
+        }
 
-        // Mirror to legacy
-        try {
-          await setDoc(doc(db, 'performance_org_chart', 'structure'), {
-            data: orgChartData,
-            updatedAt: new Date().toISOString(),
-            updatedBy: actor?.name || 'تزامن الملاك التلقائي'
+        // Save updated OrgChart if changed
+        if (orgChartModified && orgChartData) {
+          await setDoc(orgChartDocRef, {
+            ...orgChartData,
+            updatedAt: serverTimestamp(),
+            updatedBy: actor?.name || actor?.displayName || 'تزامن الملاك التلقائي'
           }, { merge: true });
-        } catch {}
-      }
 
-      // Save updated Homepage Cards if changed
-      if (portalModified) {
-        await setDoc(mainPortalDocRef, portalOverrides, { merge: true });
+          // Mirror to legacy
+          try {
+            await setDoc(doc(db, 'performance_org_chart', 'structure'), {
+              data: orgChartData,
+              updatedAt: new Date().toISOString(),
+              updatedBy: actor?.name || 'تزامن الملاك التلقائي'
+            }, { merge: true });
+          } catch {}
+        }
+
+        // Save updated Homepage Cards if changed
+        if (portalModified) {
+          await setDoc(mainPortalDocRef, portalOverrides, { merge: true });
+        }
+      } catch (orgErr) {
+        console.warn('Non-fatal sync to org chart / homepage cards error:', orgErr);
       }
     }
 
     // 4. Activity Log
-    await logActivity(
-      actor || { name: 'النظام' },
-      'تزامن بيانات الملاك',
-      `تمت مزامنة بيانات المنتسب (${rawName}) - ${staffMember.jobTitle || ''} مع الهيكلية والواجهة والصلاحيات`,
-      { employeeName: rawName, department: officialDept, role: calculatedRole }
-    );
+    try {
+      await logActivity(
+        actor || { name: 'النظام' },
+        'تزامن بيانات الملاك',
+        `تمت مزامنة بيانات المنتسب (${rawName}) - ${staffMember.jobTitle || ''} مع الهيكلية والواجهة والصلاحيات`,
+        { employeeName: rawName, department: officialDept, role: calculatedRole }
+      );
+    } catch (logErr) {
+      console.warn('Non-fatal activity log error:', logErr);
+    }
 
     return { success: true, targetDocId };
   } catch (err: any) {

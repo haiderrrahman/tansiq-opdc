@@ -179,6 +179,24 @@ function AdminContent() {
 
   const canForward = isDeptManager || isAdminRole;
 
+  const isOhood = Boolean(
+    dbUserData?.name?.includes('عهود') ||
+    profile?.name?.includes('عهود') ||
+    user?.name?.includes('عهود') ||
+    dbUserData?.username?.includes('ohoud') ||
+    dbUserData?.username?.includes('ohood') ||
+    profile?.username?.includes('ohoud') ||
+    profile?.username?.includes('ohood')
+  );
+
+  const canEditStaffTable = isAdminRole || 
+    isDeptManager || 
+    isOhood || 
+    canEdit('fp_staff_table') || 
+    canEdit('staff_table') || 
+    canEdit('performance_staff_directory') || 
+    canEdit('staff');
+
   useEffect(() => { if (!loading && !user) router.push('/auth/login'); }, [user, loading, router]);
 
   useEffect(() => {
@@ -618,7 +636,7 @@ function AdminContent() {
                             جدول ملاك ومنتسبي وعقود القسم
                         </h2>
                     </div>
-                    <StaffTable canEdit={isAdminRole || isDeptManager} canDelete={isProgrammer} />
+                    <StaffTable canEdit={canEditStaffTable} canDelete={isProgrammer} />
                 </div>
             )}
 

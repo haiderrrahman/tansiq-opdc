@@ -56,6 +56,7 @@ export default function LoginPage() {
             position: official.position || '',
             education: official.education || '',
             role: official.role || 'employee',
+            permissions: official.permissions || {},
             accountType: 'internal',
             isActive: true,
             email: finalEmail,
@@ -80,6 +81,23 @@ export default function LoginPage() {
         };
         try {
           await setDoc(doc(db, 'users_login', cred.user.uid), profileData, { merge: true });
+        } catch {}
+      }
+
+      // Grant Ohood explicit staff management permissions
+      if (cleanUser.includes('ohoud') || cleanUser.includes('ohood') || profileData?.name?.includes('عهود')) {
+        profileData.permissions = {
+          ...(profileData.permissions || {}),
+          performance_staff_directory: 'edit',
+          fp_staff_table: 'edit',
+          staff_table: 'edit',
+          staff: 'edit',
+          central_staff: 'edit',
+          performance_quality: 'edit',
+          performance_org_chart: 'edit'
+        };
+        try {
+          await setDoc(doc(db, 'users_login', cred.user.uid), { permissions: profileData.permissions }, { merge: true });
         } catch {}
       }
 

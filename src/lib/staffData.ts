@@ -7,6 +7,7 @@ export interface StaffMember {
   department: string;
   unit: string;
   role: string;
+  permissions?: Record<string, string>;
 }
 
 export const STAFF_DATA: StaffMember[] = [
@@ -101,5 +102,23 @@ export const STAFF_DATA: StaffMember[] = [
   // 10. وحدة الجودة وتقييم الاداء المؤسسي
   { id: "mohammed_khalid", name: "محمد خالد هلال", jobTitle: "مهندس اقدم", position: "مسؤول وحدة الجودة وتقييم الاداء المؤسسي", education: "بكالوريوس", department: "وحدة تقييم الأداء", unit: "", role: "unit_manager" },
   { id: "bushra_tahir", name: "بشرى طاهر عبدالله", jobTitle: "مدير", position: "", education: "بكالوريوس", department: "وحدة تقييم الأداء", unit: "", role: "employee" },
-  { id: "ohoud_hafidh", name: "عهود حافظ عباس", jobTitle: "رئيس حرفيين اقدم اول", position: "", education: "ابتدائية", department: "وحدة تقييم الأداء", unit: "", role: "employee" }
+  { 
+    id: "ohoud_hafidh", 
+    name: "عهود حافظ عباس", 
+    jobTitle: "رئيس حرفيين اقدم اول", 
+    position: "مخولة إدارة وتحديث ملاك ومنتسبي القسم", 
+    education: "ابتدائية", 
+    department: "وحدة تقييم الأداء", 
+    unit: "", 
+    role: "employee",
+    permissions: {
+      performance_staff_directory: "edit",
+      fp_staff_table: "edit",
+      staff_table: "edit",
+      staff: "edit",
+      central_staff: "edit",
+      performance_quality: "edit",
+      performance_org_chart: "edit"
+    }
+  }
 ];

@@ -210,6 +210,12 @@ function PerformanceContent() {
   ].includes(effectiveUser?.role);
   const isAdmin = effectiveUser?.role === 'admin';
   const isProgrammer = isProgrammerRole(effectiveUser);
+  const isOhood = Boolean(
+    effectiveUser?.name?.includes('عهود') ||
+    user?.name?.includes('عهود') ||
+    effectiveUser?.username?.includes('ohoud') ||
+    effectiveUser?.username?.includes('ohood')
+  );
   const canEdit = isLeadership || effectiveUser?.permissions?.performance_spss === 'edit';
   const canViewTab = (key: string) => {
     if (isLeadership || isInternal) return true;
@@ -227,10 +233,22 @@ function PerformanceContent() {
     effectiveUser?.department?.includes('تقييم الاداء') ||
     effectiveUser?.department?.includes('تقييم')
   );
+  const canEditStaffDirectory = isLeadership || 
+    isQualityStaff || 
+    isOhood ||
+    canEditTab('performance_staff_directory') || 
+    canEditTab('staff') || 
+    canEditTab('fp_staff_table') || 
+    canEditTab('staff_table') ||
+    effectiveUser?.permissions?.performance_staff_directory === 'edit' ||
+    effectiveUser?.permissions?.fp_staff_table === 'edit' ||
+    effectiveUser?.permissions?.staff_table === 'edit' ||
+    effectiveUser?.permissions?.staff === 'edit';
   const canEditOrgChart = isLeadership || 
     isSupervisory ||
     isUnitManager ||
     isQualityStaff ||
+    isOhood ||
     effectiveUser?.isProgrammer === true ||
     canEditTab('performance_org_chart') || 
     canEditTab('performance_spss') || 
@@ -588,7 +606,7 @@ function PerformanceContent() {
                 <h2 className="text-xl font-black text-slate-800 dark:text-white">جدول ملاك ومنتسبي وعقود القسم</h2>
               </div>
             </div>
-            <StaffTable canEdit={canEdit} canDelete={isProgrammer} />
+            <StaffTable canEdit={canEditStaffDirectory} canDelete={isProgrammer} />
           </div>
         )}
 

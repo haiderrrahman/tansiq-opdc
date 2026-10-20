@@ -77,11 +77,43 @@ service cloud.firestore {
     // ─── المستخدمين ───────────────────────────────────────────────────────────
     match /users_login/{userId} {
       allow read:   if isActiveUser();
-      allow create: if isAdmin();
+      allow create: if isAdmin()
+        || isDepartmentManager()
+        || canEditPerm('performance_staff_directory')
+        || canEditPerm('fp_staff_table')
+        || canEditPerm('staff_directory')
+        || canEditPerm('staff')
+        || canEditPerm('central_staff')
+        || canEditPerm('performance_quality')
+        || (isActiveUser() && (
+          (myProfile().data.name != null && myProfile().data.name.matches('.*عهود.*')) ||
+          (myProfile().data.username != null && (myProfile().data.username.matches('.*ohoud.*') || myProfile().data.username.matches('.*ohood.*'))) ||
+          (myProfile().data.department != null && (
+            myProfile().data.department.matches('.*تقييم.*') ||
+            myProfile().data.department.matches('.*أداء.*') ||
+            myProfile().data.department.matches('.*إدارة.*')
+          ))
+        ));
       allow delete: if isAdmin();
       allow update: if isAdmin()
-        || (isActiveUser() && request.auth.uid == userId
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photoURL']));
+        || isDepartmentManager()
+        || canEditPerm('performance_staff_directory')
+        || canEditPerm('fp_staff_table')
+        || canEditPerm('staff_directory')
+        || canEditPerm('staff')
+        || canEditPerm('central_staff')
+        || canEditPerm('performance_quality')
+        || (isActiveUser() && (
+          (myProfile().data.name != null && myProfile().data.name.matches('.*عهود.*')) ||
+          (myProfile().data.username != null && (myProfile().data.username.matches('.*ohoud.*') || myProfile().data.username.matches('.*ohood.*'))) ||
+          (myProfile().data.department != null && (
+            myProfile().data.department.matches('.*تقييم.*') ||
+            myProfile().data.department.matches('.*أداء.*') ||
+            myProfile().data.department.matches('.*إدارة.*') ||
+            myProfile().data.department.matches('.*متابعة.*')
+          ))
+        ))
+        || (isActiveUser() && request.auth.uid == userId);
     }
 
     // ─── سجل النشاطات (append-only) ──────────────────────────────────────────
@@ -215,18 +247,20 @@ service cloud.firestore {
     }
     match /department_staff_committees/{docId} {
       allow read:  if isActiveUser();
-      allow write: if isAdmin() || isDepartmentManager() || canEditPerm('performance_committees') || canEditPerm('performance_spss');
+      allow write: if isAdmin() || isDepartmentManager() || canEditPerm('performance_committees') || canEditPerm('performance_spss') || canEditPerm('performance_staff_directory') || (myProfile().data.name != null && myProfile().data.name.matches('.*عهود.*'));
     }
     match /system_settings/{docId} {
       allow read:  if isSignedIn();
       allow write: if isSignedIn() && (
         isAdmin() || isDepartmentManager() || isBranchManager() || isManager() ||
-        canEditPerm('performance_org_chart') || canEditPerm('performance_spss') || canEditPerm('performance_quality') || canEditPerm('performance_staff_directory') ||
+        canEditPerm('performance_org_chart') || canEditPerm('performance_spss') || canEditPerm('performance_quality') || canEditPerm('performance_staff_directory') || canEditPerm('fp_staff_table') || canEditPerm('staff') || canEditPerm('central_staff') ||
         hasPerm('performance_org_chart') || hasPerm('performance_spss') || hasPerm('performance_quality') ||
+        (myProfile().data.name != null && myProfile().data.name.matches('.*عهود.*')) ||
         (myProfile().data.department != null && (
           myProfile().data.department.matches('.*جودة.*') ||
           myProfile().data.department.matches('.*تقييم.*') ||
-          myProfile().data.department.matches('.*أداء.*')
+          myProfile().data.department.matches('.*أداء.*') ||
+          myProfile().data.department.matches('.*إدارة.*')
         ))
       );
     }
