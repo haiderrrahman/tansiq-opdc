@@ -59,17 +59,16 @@ function DepartmentFollowupContent() {
   }, [user]);
 
   const effectiveUser = profile || user || {};
-  const isInternal = effectiveUser?.accountType !== 'external';
   const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(effectiveUser?.role) || isSupervisoryRole(effectiveUser?.role);
   const isSupervisory = isSupervisoryRole(effectiveUser?.role) || ['branch_manager', 'deputy_branch_manager', 'unit_manager', 'deputy_unit_manager'].includes(effectiveUser?.role);
   const perms = effectiveUser?.permissions || {};
-  const canView = (key: string) => isLeadership || isInternal || perms[key] === 'view' || perms[key] === 'edit';
+  const canView = (key: string) => isLeadership || perms[key] === 'view' || perms[key] === 'edit';
 
   const outgoingAwaitingSignCount = mail.filter(m => 
     m.type === 'صادر' && (!m.managerSignature && (m.stage === 'awaiting_manager_signature' || m.status === 'بانتظار توقيع ومصادقة مدير القسم' || m.isDraft))
   ).length;
 
-  const isTabUnauthorized = activeTab !== 'home' && !isInternal && (
+  const isTabUnauthorized = activeTab !== 'home' && (
     (['staff_mail', 'staff_evaluations'].includes(activeTab) && !isSupervisory) ||
     (!['staff_mail', 'staff_evaluations', 'suggestions', 'operations_log', 'manager_outgoing'].includes(activeTab) && !canView(activeTab))
   );

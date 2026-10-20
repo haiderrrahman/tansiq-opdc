@@ -2172,7 +2172,19 @@ export async function parseCommitteesExcelFile(input: File | ArrayBuffer | Uint8
   let colApproval = headerRow.findIndex((h) => h.includes('المصادقه'));
   let colOrderIssued = headerRow.findIndex((h) => h.includes('صدر الامر') || h.includes('امر التوصيات') || h.includes('بالتوصيات') || h.includes('صدر الامر الاداري'));
   let colNotes = headerRow.findIndex((h) => h.includes('ملاحظات') || h.includes('اسباب التاخير'));
-  let colWorkplace = headerRow.findIndex((h) => h.includes('الهياه') || h.includes('الفرع') || h.includes('الجهه') || h.includes('مقر العمل'));
+  let colWorkplace = headerRow.findIndex(
+    (h) =>
+      !h.includes('توصيات') &&
+      !h.includes('رفع') &&
+      !h.includes('قانوني') &&
+      (h.includes('اسم الهياه') ||
+        h.includes('اسم الفرع') ||
+        h.includes('الفرع') ||
+        h.includes('الجهه') ||
+        h.includes('مقر العمل') ||
+        h === 'الهياه' ||
+        h === 'الهيئة')
+  );
 
   // Default fallbacks based on standard positions if not found by header
   if (colSeq === -1) colSeq = 0;
@@ -2210,7 +2222,21 @@ export async function parseCommitteesExcelFile(input: File | ArrayBuffer | Uint8
     const cApproval = safeStr(colApproval >= 0 ? row[colApproval] : '');
     const cOrderIssued = safeStr(colOrderIssued >= 0 ? row[colOrderIssued] : '');
     const cNotes = safeStr(colNotes >= 0 ? row[colNotes] : '');
-    const cWorkplace = safeStr(colWorkplace >= 0 ? row[colWorkplace] : '');
+    const rawWorkplace = safeStr(colWorkplace >= 0 ? row[colWorkplace] : '');
+    const isInvalidEntity = (val: string) => {
+      if (!val) return true;
+      const v = val.trim();
+      return (
+        v === 'تم رفع التوصيات' ||
+        v.includes('رفع التوصيات') ||
+        v === 'منجز' ||
+        v === 'منجزة' ||
+        v.includes('قيد التحقيق') ||
+        v === 'مستمر' ||
+        v === '-'
+      );
+    };
+    const cWorkplace = isInvalidEntity(rawWorkplace) ? '' : rawWorkplace;
 
     // Skip empty rows
     if (!row.some((cell) => safeStr(cell) !== '')) continue;
@@ -2333,7 +2359,7 @@ export async function parseCommitteesExcelFile(input: File | ArrayBuffer | Uint8
 
   // Final entity detection and smart status re-evaluation after all continuation rows merged
   for (const c of committees) {
-    if (!c.workplace) {
+    if (!c.workplace || c.workplace === 'تم رفع التوصيات' || c.workplace.includes('رفع التوصيات') || c.workplace === 'منجز' || c.workplace === '-') {
       c.workplace = detectCommitteeEntity(c._members || [], c.subject);
     }
     c.status = normalizeCommitteeStatus(c.statusRaw, c.legalRecommendations, c.notes, c.headResponse, {

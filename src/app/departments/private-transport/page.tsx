@@ -463,12 +463,11 @@ function PrivateTransportContent() {
   const dbUser = profile || user || {};
   const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(dbUser?.role);
   const isSupervisory = isSupervisoryRole(dbUser?.role) || isLeadership;
-  const isInternal = dbUser?.accountType !== 'external';
   const isBranchManager = ['branch_manager', 'deputy_branch_manager'].includes(dbUser?.role);
   const canEdit = isLeadership || isBranchManager || dbUser?.permissions?.transport_contracts === 'edit' || dbUser?.permissions?.private_transport === 'edit';
 
   const canViewTab = (key: string) => {
-    if (isLeadership || isInternal) return true;
+    if (isLeadership) return true;
     const p = dbUser?.permissions?.[key];
     return p === 'view' || p === 'edit';
   };
@@ -488,10 +487,10 @@ function PrivateTransportContent() {
   };
 
   let unauthorizedTab = false;
-  if (!isInternal && ['staff_mail', 'staff_evaluations', 'staff_activity_log'].includes(activeTab) && !isSupervisory) {
+  if (['staff_mail', 'staff_evaluations', 'staff_activity_log'].includes(activeTab) && !isSupervisory) {
     unauthorizedTab = true;
   }
-  if (!isInternal && activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'unit_accreditation', 'unit_bans', 'unit_admin', 'unit_loading_sites', 'missions', 'leaves', 'time_offs', 'attendance', 'overtime', 'work_duties', 'absences', 'sick_leaves', 'suggestions'].includes(activeTab)) {
+  if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'unit_accreditation', 'unit_bans', 'unit_admin', 'unit_loading_sites', 'missions', 'leaves', 'time_offs', 'attendance', 'overtime', 'work_duties', 'absences', 'sick_leaves', 'suggestions'].includes(activeTab)) {
     if (tabPermMap[activeTab] && !canViewTab(tabPermMap[activeTab])) {
       unauthorizedTab = true;
     }

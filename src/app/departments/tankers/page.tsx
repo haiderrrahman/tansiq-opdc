@@ -46,11 +46,10 @@ function TankersContent() {
   const isAdmin = dbUser?.role === 'admin';
   const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(dbUser?.role);
   const isSupervisory = isSupervisoryRole(dbUser?.role) || isLeadership;
-  const isInternal = dbUser?.accountType !== 'external';
-  const canView = isLeadership || isInternal || dbUser?.permissions?.['tankers_follow_up'] === 'view' || dbUser?.permissions?.['tankers_follow_up'] === 'edit';
+  const canView = isLeadership || dbUser?.permissions?.['tankers_follow_up'] === 'view' || dbUser?.permissions?.['tankers_follow_up'] === 'edit';
 
   const canViewTab = (key: string) => {
-    if (isLeadership || isInternal) return true;
+    if (isLeadership) return true;
     const p = dbUser?.permissions?.[key];
     return p === 'view' || p === 'edit';
   };
@@ -71,10 +70,10 @@ function TankersContent() {
   };
 
   let unauthorizedTab = false;
-  if (!isInternal && ['staff_mail', 'staff_evaluations', 'staff_activity_log', 'suggestions'].includes(activeTab) && !isSupervisory) {
+  if (['staff_mail', 'staff_evaluations', 'staff_activity_log', 'suggestions'].includes(activeTab) && !isSupervisory) {
     unauthorizedTab = true;
   }
-  if (!isInternal && activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'suggestions', 'tankers_system_folder', 'archive'].includes(activeTab)) {
+  if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'suggestions', 'tankers_system_folder', 'archive'].includes(activeTab)) {
     if (tabPermMap[activeTab] && !canViewTab(tabPermMap[activeTab])) {
       unauthorizedTab = true;
     }

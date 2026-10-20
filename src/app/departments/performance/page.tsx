@@ -218,7 +218,7 @@ function PerformanceContent() {
   );
   const canEdit = isLeadership || effectiveUser?.permissions?.performance_spss === 'edit';
   const canViewTab = (key: string) => {
-    if (isLeadership || isInternal) return true;
+    if (isLeadership) return true;
     const p = effectiveUser?.permissions?.[key];
     return p === 'view' || p === 'edit';
   };
@@ -271,21 +271,19 @@ function PerformanceContent() {
   };
 
   let unauthorizedTab = false;
-  if (!isInternal) {
-    if (['staff_mail', 'staff_evaluations', 'staff_activity_log'].includes(activeTab) && !isSupervisory) {
-      unauthorizedTab = true;
-    }
-    if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'archive'].includes(activeTab)) {
-      if (tabPermMap[activeTab] && !canViewTab(tabPermMap[activeTab])) {
-        unauthorizedTab = true;
-      }
-    }
-    if (activeTab === 'archive' && !canViewTab('performance_archive') && !canViewTab('performance_incoming_mail') && !canViewTab('performance_outgoing_mail')) {
+  if (['staff_mail', 'staff_evaluations', 'staff_activity_log'].includes(activeTab) && !isSupervisory) {
+    unauthorizedTab = true;
+  }
+  if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'archive'].includes(activeTab)) {
+    if (tabPermMap[activeTab] && !canViewTab(tabPermMap[activeTab])) {
       unauthorizedTab = true;
     }
   }
+  if (activeTab === 'archive' && !canViewTab('performance_archive') && !canViewTab('performance_incoming_mail') && !canViewTab('performance_outgoing_mail')) {
+    unauthorizedTab = true;
+  }
 
-  const hasAnyUnit = isInternal || isLeadership || canViewTab('performance_org_chart') || canViewTab('performance_staff_directory') || canViewTab('performance_spss_file') || canViewTab('performance_quality') || canViewTab('performance_committees') || canViewTab('performance_courses') || canViewTab('performance_bonuses') || canViewTab('performance_division_heads_evaluations');
+  const hasAnyUnit = isLeadership || canViewTab('performance_org_chart') || canViewTab('performance_staff_directory') || canViewTab('performance_spss_file') || canViewTab('performance_quality') || canViewTab('performance_committees') || canViewTab('performance_courses') || canViewTab('performance_bonuses') || canViewTab('performance_division_heads_evaluations');
 
   const avgQuality = useMemo(() => qualityRows.length ? Math.round(qualityRows.reduce((a, r) => a + num(r.score), 0) / qualityRows.length) : 0, [qualityRows]);
   if (loading) {

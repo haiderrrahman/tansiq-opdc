@@ -163,7 +163,7 @@ function LogisticsContent() {
     if (p === 'view' || p === 'edit' || p === true) return true;
     if (Array.isArray(effectiveUser?.permissions) && effectiveUser.permissions.includes(module)) return true;
     if (effectiveUser?.assignedReportKey === module) return true;
-    return effectiveUser?.accountType !== 'external';
+    return false;
   };
   const canViewTab = canView;
 

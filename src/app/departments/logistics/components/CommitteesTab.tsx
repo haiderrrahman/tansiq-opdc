@@ -84,6 +84,7 @@ import {
   printSmartDashboardReport,
   parseCommitteesExcelFile,
   normalizeCommitteeStatus,
+  detectCommitteeEntity,
   type CommitteeItem,
   type CommitteeSubCase,
 } from '@/lib/committeesReports';
@@ -93,6 +94,25 @@ import { OPDC_LOGO_DATA_URL } from '@/lib/opdcLogoBase64';
 import seedCommitteesRaw from '@/data/committees_2026_seed.json';
 
 const seedCommittees: CommitteeItem[] = seedCommitteesRaw as CommitteeItem[];
+
+export const getSafeWorkplace = (c: Partial<CommitteeItem> | null | undefined): string => {
+  if (!c) return 'مقر الشركة واللجان المشتركة';
+  const wp = String(c.workplace || '').trim();
+  if (
+    wp &&
+    wp !== 'تم رفع التوصيات' &&
+    !wp.includes('رفع التوصيات') &&
+    wp !== 'منجز' &&
+    wp !== 'منجزة' &&
+    wp !== 'قيد التحقيق' &&
+    wp !== 'مستمر' &&
+    wp !== '-'
+  ) {
+    return wp;
+  }
+  const members = (c as any)._members || (c.headAndMembers ? [c.headAndMembers] : []);
+  return detectCommitteeEntity(members, c.subject) || 'مقر الشركة واللجان المشتركة';
+};
 
 const COMMITTEES_FIELDS: XlsxField[] = [
   { name: 'seq', label: 'التسلسل', aliases: ['ت', 'التسلسل', 'تسلسل', 'الرقم'] },
@@ -611,11 +631,40 @@ export default function CommitteesTab({
     return () => unsub();
   }, []);
 
-  const allCommittees: CommitteeItem[] = useMemo(() => {
-    if (!useFallbackSeed && firestoreCommittees.length > 0) {
-      return firestoreCommittees;
+  // معالجة تصحيحية ذاتية فورية: تنظيف أي سجل يحمل "تم رفع التوصيات" كجهة أو فرع وتصحيحه للهيأة/الفرع الحقيقي
+  useEffect(() => {
+    if (!firestoreCommittees || firestoreCommittees.length === 0) return;
+    const badDocs = firestoreCommittees.filter(
+      (c) => c.workplace === 'تم رفع التوصيات' || String(c.workplace || '').includes('رفع التوصيات')
+    );
+    if (badDocs.length > 0) {
+      const batch = writeBatch(db);
+      let count = 0;
+      for (const d of badDocs) {
+        if (d.id) {
+          const members = (d as any)._members || (d.headAndMembers ? [d.headAndMembers] : []);
+          const correctEntity = detectCommitteeEntity(members, d.subject);
+          batch.update(doc(db, 'committees', d.id), {
+            workplace: correctEntity,
+            updatedAt: new Date().toISOString(),
+          });
+          count++;
+          if (count >= 400) break;
+        }
+      }
+      batch.commit().catch((err) => console.warn('Background workplace cleanup warning:', err));
     }
-    return seedCommittees;
+  }, [firestoreCommittees]);
+
+  const allCommittees: CommitteeItem[] = useMemo(() => {
+    const rawList = (!useFallbackSeed && firestoreCommittees.length > 0) ? firestoreCommittees : seedCommittees;
+    return rawList.map((c) => {
+      const safeWp = getSafeWorkplace(c);
+      if (c.workplace !== safeWp && (c.workplace === 'تم رفع التوصيات' || String(c.workplace || '').includes('رفع التوصيات') || !c.workplace)) {
+        return { ...c, workplace: safeWp };
+      }
+      return c;
+    });
   }, [useFallbackSeed, firestoreCommittees]);
 
   // اللجنة المحددة لعرض مخطط ومسار تقدم العمل (قطار المراحل الستة)
@@ -632,7 +681,7 @@ export default function CommitteesTab({
   // البيانات المحصورة وفق الصلاحيات (عزل بيانات الهيآت والأفرع الخارجية)
   const scopedCommittees: CommitteeItem[] = useMemo(() => {
     if (!isUserRestrictedToEntity) return allCommittees;
-    return allCommittees.filter((c) => matchesUserEntity(c.workplace));
+    return allCommittees.filter((c) => matchesUserEntity(getSafeWorkplace(c)));
   }, [allCommittees, isUserRestrictedToEntity, userExternalEntity, userExternalEntities]);
 
   // قائمة الهيئات والأفرع الفريدة
@@ -643,8 +692,9 @@ export default function CommitteesTab({
     }
     const set = new Set<string>();
     allCommittees.forEach((c) => {
-      if (c.workplace && typeof c.workplace === 'string' && c.workplace.trim()) {
-        set.add(c.workplace.trim());
+      const wp = getSafeWorkplace(c);
+      if (wp && wp !== '-') {
+        set.add(wp);
       }
     });
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'ar'));
@@ -1526,7 +1576,12 @@ export default function CommitteesTab({
           checkField('subject', item.subject);
           checkField('name', item.name);
           checkField('type', item.type);
-          checkField('workplace', item.workplace);
+          const safeItemWp = getSafeWorkplace(item);
+          const safeMatchedWp = getSafeWorkplace(matched!.data);
+          if (safeItemWp && safeItemWp !== safeMatchedWp) {
+            updates.workplace = safeItemWp;
+            isChanged = true;
+          }
 
           if (isChanged) {
             toUpdate.push({ ref: matched.ref, updates, existingSeq: matched.data.seq || 0 });
@@ -1601,7 +1656,7 @@ export default function CommitteesTab({
                 dgApproval: item.dgApproval || '',
                 orderIssued: item.orderIssued || '',
                 notes: item.notes || '',
-                workplace: item.workplace || '',
+                workplace: getSafeWorkplace(item),
                 monthSection: item.monthSection || '',
                 subCases: item.subCases || [],
                 createdAt: serverTimestamp(),
@@ -3162,7 +3217,7 @@ export default function CommitteesTab({
                           <td className="p-3 text-slate-700 dark:text-slate-300 font-bold border-l border-slate-200/40 dark:border-slate-800/40 min-w-[170px] max-w-[220px]">
                             <div className="flex items-start gap-1.5 whitespace-normal break-words leading-relaxed text-xs sm:text-sm">
                               <Building className="w-3.5 h-3.5 text-cyan-500/70 shrink-0 mt-0.5" />
-                              <span>{c.workplace || '-'}</span>
+                              <span>{getSafeWorkplace(c)}</span>
                             </div>
                           </td>
 
@@ -3288,7 +3343,7 @@ export default function CommitteesTab({
                                         </span>
                                       </h4>
                                       <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mt-0.5">
-                                        رئيس اللجنة: <span className="text-slate-700 dark:text-slate-200 font-black">{c.headName || 'غير محدد'}</span> | الهيأة: {c.workplace || '-'}
+                                        رئيس اللجنة: <span className="text-slate-700 dark:text-slate-200 font-black">{c.headName || 'غير محدد'}</span> | الهيأة: {getSafeWorkplace(c)}
                                       </p>
                                     </div>
                                   </div>
@@ -3901,7 +3956,7 @@ export default function CommitteesTab({
                     <span className="text-xs text-slate-400 font-bold block mb-1">اسم الهيأة او الفرع</span>
                     <div className="text-sm font-black text-slate-800 dark:text-white flex items-center gap-1.5">
                       <Building className="w-4 h-4 text-cyan-500 shrink-0" />
-                      <span>{selectedDetail.workplace || '-'}</span>
+                      <span>{getSafeWorkplace(selectedDetail)}</span>
                     </div>
                   </div>
                 </div>
@@ -4030,7 +4085,7 @@ export default function CommitteesTab({
                     <div className="flex items-center gap-1.5">
                       <span className="text-xs text-slate-500 dark:text-slate-400 font-bold">الهيأة / القسم:</span>
                       <span className="text-xs font-black text-slate-800 dark:text-white px-2 py-0.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-                        {c.workplace || 'غير محدد'}
+                        {getSafeWorkplace(c)}
                       </span>
                     </div>
                     <div className="flex items-center gap-1.5">

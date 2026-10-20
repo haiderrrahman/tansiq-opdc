@@ -76,9 +76,8 @@ function FuelReportsContent() {
   const activeReport = BRANCH_REPORTS.find((r) => r.key === activeReportKey) || null;
 
   const effectiveUser = profile || user || {};
-  const isInternal = effectiveUser?.accountType !== 'external';
   const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(effectiveUser?.role);
-  const canAccess = isLeadership || isInternal || effectiveUser?.permissions?.['national_center_reports'] === 'view' || effectiveUser?.permissions?.['national_center_reports'] === 'edit';
+  const canAccess = isLeadership || effectiveUser?.permissions?.['national_center_reports'] === 'view' || effectiveUser?.permissions?.['national_center_reports'] === 'edit';
 
   const [theme, setTheme] = useState('dark');
   const [selectedMonth, setSelectedMonth] = useState(todayMonth());

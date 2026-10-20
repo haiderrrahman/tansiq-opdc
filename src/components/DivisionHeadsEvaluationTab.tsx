@@ -18,78 +18,195 @@ export interface Evaluatee {
     position: string;
     department: string;
     type: 'deputy' | 'division_head' | 'unit_head';
+    userId?: string;
 }
 
-export const EVALUATEES_LIST: Evaluatee[] = [
+export interface DivisionTargetConfig {
+    id: string;
+    defaultName: string;
+    defaultPosition: string;
+    department: string;
+    type: 'deputy' | 'division_head' | 'unit_head';
+    aliases: string[];
+}
+
+export const DIVISION_CONFIGS: DivisionTargetConfig[] = [
     {
         id: 'mohammed_mohsin',
-        name: 'محمد محسن هاشم',
-        position: 'وكيل مدير قسم أول / مسؤول شعبة الفرات الأوسط',
+        defaultName: 'محمد محسن هاشم',
+        defaultPosition: 'وكيل مدير قسم أول / مسؤول شعبة الفرات الأوسط',
         department: 'شعبة متابعة فروع الفرات الأوسط',
-        type: 'deputy'
+        type: 'deputy',
+        aliases: ['الفرات الأوسط', 'الفرات الاوسط', 'فروع الفرات الأوسط', 'فروع الفرات الاوسط', 'شعبة الفرات الأوسط']
     },
     {
         id: 'hazim_aamir',
-        name: 'حازم عامر جعفر',
-        position: 'وكيل مدير قسم ثاني / مسؤول شعبة المتابعة المركزية',
+        defaultName: 'حازم عامر جعفر',
+        defaultPosition: 'وكيل مدير قسم ثاني / مسؤول شعبة المتابعة المركزية',
         department: 'شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد',
-        type: 'deputy'
+        type: 'deputy',
+        aliases: ['المتابعة المركزية', 'المركزية', 'مقر الشركة وهيأة توزيع بغداد', 'شعبة المتابعة المركزية']
     },
     {
         id: 'manar_yahya',
-        name: 'منار يحيى كاظم',
-        position: 'مسؤول شعبة الإدارة والحاسبة',
+        defaultName: 'منار يحيى كاظم',
+        defaultPosition: 'مسؤول شعبة الإدارة والحاسبة',
         department: 'الإدارة والحاسبة',
-        type: 'division_head'
+        type: 'division_head',
+        aliases: ['الإدارة والحاسبة', 'الادارة والحاسبة', 'الإدارة', 'الادارة', 'شعبة الإدارة والحاسبة']
     },
     {
         id: 'mohammed_ahmed_kadhim',
-        name: 'محمد أحمد كاظم',
-        position: 'مسؤول شعبة متابعة الحوضيات',
+        defaultName: 'محمد أحمد كاظم',
+        defaultPosition: 'مسؤول شعبة متابعة الحوضيات',
         department: 'شعبة متابعة الحوضيات',
-        type: 'division_head'
+        type: 'division_head',
+        aliases: ['الحوضيات', 'متابعة الحوضيات', 'شعبة متابعة الحوضيات']
     },
     {
         id: 'yasser_mahdi',
-        name: 'ياسر مهدي صادق',
-        position: 'مسؤول شعبة النقل الأهلي',
+        defaultName: 'ياسر مهدي صادق',
+        defaultPosition: 'مسؤول شعبة النقل الأهلي',
         department: 'شعبة متابعة النقل الأهلي',
-        type: 'division_head'
+        type: 'division_head',
+        aliases: ['النقل الأهلي', 'النقل الاهلي', 'متابعة النقل الأهلي', 'شعبة متابعة النقل الأهلي']
     },
     {
         id: 'haider_rahman',
-        name: 'حيدر رحمن خليف',
-        position: 'مسؤول شعبة المتابعة اللوجستية',
+        defaultName: 'حيدر رحمن خليف',
+        defaultPosition: 'مسؤول شعبة المتابعة اللوجستية',
         department: 'شعبة المتابعة اللوجستية',
-        type: 'division_head'
+        type: 'division_head',
+        aliases: ['اللوجستية', 'المتابعة اللوجستية', 'شعبة المتابعة اللوجستية', 'الشعبة اللوجستية']
     },
     {
         id: 'mohammed_ridha',
-        name: 'محمد رضى فاضل',
-        position: 'مسؤول شعبة متابعة المنطقة الجنوبية وفرع واسط',
+        defaultName: 'محمد رضى فاضل',
+        defaultPosition: 'مسؤول شعبة متابعة المنطقة الجنوبية وفرع واسط',
         department: 'شعبة متابعة المنطقة الجنوبية وفرع واسط',
-        type: 'division_head'
+        type: 'division_head',
+        aliases: ['المنطقة الجنوبية', 'الجنوبية', 'الجنوبية وفرع واسط', 'شعبة متابعة المنطقة الجنوبية']
     },
     {
         id: 'ali_jabbar',
-        name: 'علي جبار سلمان',
-        position: 'مسؤول شعبة متابعة المنطقة الغربية وفرع كركوك وديالى',
+        defaultName: 'علي جبار سلمان',
+        defaultPosition: 'مسؤول شعبة متابعة المنطقة الغربية وفرع كركوك وديالى',
         department: 'شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى',
-        type: 'division_head'
+        type: 'division_head',
+        aliases: ['المنطقة الغربية', 'الغربية', 'الغربية وكركوك', 'شعبة متابعة المنطقة الغربية']
     },
     {
         id: 'mohammed_khalid',
-        name: 'محمد خالد هلال',
-        position: 'مسؤول وحدة الجودة وتقييم الأداء المؤسسي',
+        defaultName: 'محمد خالد هلال',
+        defaultPosition: 'مسؤول وحدة الجودة وتقييم الأداء المؤسسي',
         department: 'وحدة الجودة وتقييم الأداء المؤسسي',
-        type: 'unit_head'
+        type: 'unit_head',
+        aliases: ['الجودة', 'تقييم الأداء', 'الجودة وتقييم الأداء المؤسسي', 'وحدة الجودة وتقييم الأداء المؤسسي']
     }
 ];
+
+export const EVALUATEES_LIST: Evaluatee[] = DIVISION_CONFIGS.map(c => ({
+    id: c.id,
+    name: c.defaultName,
+    position: c.defaultPosition,
+    department: c.department,
+    type: c.type
+}));
 
 export default function DivisionHeadsEvaluationTab() {
     const { user, profile } = useAuth() as any;
     const [evaluations, setEvaluations] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
+    const [liveUsers, setLiveUsers] = useState<any[]>([]);
+    const [orgChartData, setOrgChartData] = useState<any>(null);
+
+    // مزامنة حية ومباشرة مع جدول الملاك (users_login) وشجرة الهيكلية التنظيمية (org_chart)
+    useEffect(() => {
+        const unsubUsers = onSnapshot(collection(db, 'users_login'), (snapshot) => {
+            const data = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+            setLiveUsers(data);
+        }, (err) => {
+            console.warn("Live users sync warning in evaluation:", err);
+        });
+
+        const unsubOrg = onSnapshot(doc(db, 'system_settings', 'org_chart'), (snapshot) => {
+            if (snapshot.exists()) {
+                setOrgChartData(snapshot.data());
+            }
+        }, (err) => {
+            console.warn("Org chart sync warning in evaluation:", err);
+        });
+
+        return () => {
+            unsubUsers();
+            unsubOrg();
+        };
+    }, []);
+
+    // الحساب الديناميكي لمسؤولي الشعب والوكلاء المتزامن فورياً مع جدول الملاك
+    const dynamicEvaluatees: Evaluatee[] = useMemo(() => {
+        return DIVISION_CONFIGS.map((div) => {
+            // 1. فحص المستخدمين النشطين في users_login (جدول الملاك)
+            const activeStaff = liveUsers.filter(u => u.isActive !== false);
+
+            const matchedUser = activeStaff.find((u) => {
+                const uDept = String(u.department || u.workplace || '').trim();
+                const uPos = String(u.position || u.jobTitle || '').trim();
+                const matchesDept = div.aliases.some(alias => uDept.includes(alias));
+                const isLeader = u.role === 'branch_manager' || uPos.includes('مسؤول') || uPos.includes('وكيل');
+                return matchesDept && isLeader;
+            });
+
+            if (matchedUser) {
+                return {
+                    id: div.id,
+                    userId: matchedUser.uid || matchedUser.id,
+                    name: (matchedUser.name || matchedUser.displayName || div.defaultName).trim(),
+                    position: (matchedUser.position || matchedUser.jobTitle || div.defaultPosition).trim(),
+                    department: div.department,
+                    type: div.type
+                };
+            }
+
+            // 2. فحص شجرة الهيكلية التنظيمية orgChartData
+            if (orgChartData?.tree) {
+                const findInTree = (node: any): any => {
+                    if (!node) return null;
+                    const nodeTitle = String(node.title || '').trim();
+                    const matchesDept = div.aliases.some(alias => nodeTitle.includes(alias));
+                    if (matchesDept && node.name) {
+                        return node;
+                    }
+                    if (Array.isArray(node.children)) {
+                        for (const child of node.children) {
+                            const res = findInTree(child);
+                            if (res) return res;
+                        }
+                    }
+                    return null;
+                };
+                const orgNode = findInTree(orgChartData.tree);
+                if (orgNode && orgNode.name) {
+                    return {
+                        id: div.id,
+                        name: orgNode.name.trim(),
+                        position: (orgNode.title || div.defaultPosition).trim(),
+                        department: div.department,
+                        type: div.type
+                    };
+                }
+            }
+
+            // 3. الافتراضي المعتمد
+            return {
+                id: div.id,
+                name: div.defaultName,
+                position: div.defaultPosition,
+                department: div.department,
+                type: div.type
+            };
+        });
+    }, [liveUsers, orgChartData]);
 
     const currentUserName = useMemo(() => {
         return (profile?.name || user?.displayName || '').trim();
@@ -98,14 +215,14 @@ export default function DivisionHeadsEvaluationTab() {
     // مسؤولو الشعب والوكلاء المؤهلون للتقييم: استبعاد المستخدم الحالي قطعياً حتى لا يقيم نفسه أبداً
     // القاعدة: مسؤول الشعبة لا يقيم نفسه، ومدير القسم هو الوحيد الذي يقيم مسؤول الشعبة
     const availableEvaluatees = useMemo(() => {
-        return EVALUATEES_LIST.filter(e => {
+        return dynamicEvaluatees.filter(e => {
             const eName = (e.name || '').trim();
             if (currentUserName && (eName.includes(currentUserName) || currentUserName.includes(eName))) {
                 return false;
             }
             return true;
         });
-    }, [currentUserName]);
+    }, [dynamicEvaluatees, currentUserName]);
 
     // Selected evaluatee for new evaluation
     const [selectedEvaluateeId, setSelectedEvaluateeId] = useState<string>('');
@@ -176,7 +293,7 @@ export default function DivisionHeadsEvaluationTab() {
             return;
         }
 
-        const target = EVALUATEES_LIST.find(e => e.id === selectedEvaluateeId);
+        const target = dynamicEvaluatees.find(e => e.id === selectedEvaluateeId) || EVALUATEES_LIST.find(e => e.id === selectedEvaluateeId);
         if (!target) return;
 
         // فحص قطعي: لا يمكن لأي مسؤول شعبة أو وكيل تقييم نفسه نهائياً
@@ -245,7 +362,7 @@ export default function DivisionHeadsEvaluationTab() {
         return evaluations.filter(ev => ev.evaluateeId === filterEvaluatee);
     }, [evaluations, filterEvaluatee]);
 
-    const targetPerson = EVALUATEES_LIST.find(e => e.id === selectedEvaluateeId);
+    const targetPerson = dynamicEvaluatees.find(e => e.id === selectedEvaluateeId) || EVALUATEES_LIST.find(e => e.id === selectedEvaluateeId);
 
     return (
         <div className="space-y-8 animate-in fade-in duration-300" dir="rtl">
@@ -556,7 +673,7 @@ export default function DivisionHeadsEvaluationTab() {
                             className="w-full sm:w-64 h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 text-xs font-black text-slate-800 dark:text-white focus:outline-none focus:border-amber-500"
                         >
                             <option value="all">عرض جميع القيادات والشعب ({evaluations.length})</option>
-                            {EVALUATEES_LIST.map(e => (
+                            {dynamicEvaluatees.map(e => (
                                 <option key={e.id} value={e.id}>{e.name} - {e.department}</option>
                             ))}
                         </select>

@@ -166,7 +166,7 @@ function AdminContent() {
   const canTrackMail = isDeptManager || isAdminRole;
 
   const canView = (module: string) => {
-     if (isAdminRole || isDeptManager || isInternal) return true;
+     if (isAdminRole || isDeptManager) return true;
      const perms = dbUserData?.permissions || profile?.permissions || {};
      return perms[module] === 'view' || perms[module] === 'edit';
   };
