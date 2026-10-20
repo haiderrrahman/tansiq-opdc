@@ -5,7 +5,7 @@ import DashboardLayout from '@/components/DashboardLayout';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { db } from '@/lib/firebase';
-import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc, getDocs, writeBatch, where } from 'firebase/firestore';
 import { Archive, Briefcase,  BarChart3, ClipboardCheck, Download, Home, Plus, Trash2, TrendingUp, Users, UserPlus, FolderOpen, Award, FileBadge, GraduationCap, X, CheckCircle, UploadCloud, Send, Mail, PenTool, ClipboardList, BookOpen, Network, Table2, Upload, FileDown, ShieldCheck, Activity } from 'lucide-react';
 import Link from 'next/link';
 import BranchMailSystem from '@/components/BranchMailSystem';
@@ -22,7 +22,13 @@ import DepartmentStaffCommitteesTab from '@/components/DepartmentStaffCommittees
 import { STAFF_DATA } from '@/lib/staffData';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { exportReportXlsx, exportBlankExcelTemplate, parseExcelFileForFields, type XlsxField } from '@/lib/xlsxReports';
-import { isSupervisoryRole, isProgrammerRole } from '@/lib/departments';
+import { 
+  isSupervisoryRole, 
+  isProgrammerRole,
+  isExternalEntityUser,
+  isCoordinationDepartment,
+  isCoordinationStaff
+} from '@/lib/departments';
 
 const fmt = (d: any) => { if (!d) return '-'; const x = d.toDate ? d.toDate() : new Date(d); return isNaN(x.getTime()) ? '-' : x.toLocaleString('ar-IQ'); };
 const num = (v: any) => { const n = Number(String(v || '').replace(/,/g, '')); return Number.isFinite(n) ? n : 0; };
@@ -86,9 +92,43 @@ function PerformanceContent() {
     const u1 = onSnapshot(query(collection(db, 'performance_spss_files'), orderBy('timestamp', 'desc')), s => setSpssRows(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => setSpssRows([]));
     const u2 = onSnapshot(query(collection(db, 'performance_quality_evaluations'), orderBy('timestamp', 'desc')), s => setQualityRows(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => setQualityRows([]));
     
-    // 1. الموظفين (العدد الرسمي 73)
+    // 1. الموظفين (الملاك المستمر النشط المطابق لجدول الملاك الرسمي باستبعاد الكادر المنقول)
     const uStaff = onSnapshot(collection(db, 'users_login'), (s) => {
-      setCounts(prev => ({ ...prev, staff: Math.max(s.size, STAFF_DATA.length) }));
+      const dbUsers: any[] = s.docs.map(d => ({ id: d.id, ...d.data() }));
+      const matchedFirestoreDocIds = new Set<string>();
+      let activeCount = 0;
+
+      for (const official of STAFF_DATA) {
+        const offNorm = (official.name || '').replace(/[\u064B-\u065F\u0640]/g, '').trim();
+        const matched = dbUsers.find((fu: any) => {
+          if (!fu) return false;
+          if (fu.username === official.id) return true;
+          const fuNorm = (fu.name || fu.displayName || '').replace(/[\u064B-\u065F\u0640]/g, '').trim();
+          return fuNorm === offNorm;
+        });
+        if (matched) {
+          matchedFirestoreDocIds.add(matched.id);
+          if ((matched as any).isActive !== false) activeCount++;
+        } else {
+          activeCount++;
+        }
+      }
+
+      for (const fu of dbUsers) {
+        if (!matchedFirestoreDocIds.has(fu.id)) {
+          const isExternal = fu.isExternalEntity === true || fu.accountType === 'external' || isExternalEntityUser(fu);
+          const isCoord = !isExternal && (
+            fu.accountType === 'internal' || 
+            isCoordinationDepartment(fu.department || fu.workplace) || 
+            isCoordinationStaff(fu)
+          );
+          if (isCoord && fu.isActive !== false) {
+            activeCount++;
+          }
+        }
+      }
+
+      setCounts(prev => ({ ...prev, staff: activeCount }));
     }, () => {});
 
     // 2. لجان موظفي القسم
@@ -160,40 +200,38 @@ function PerformanceContent() {
     };
   }, [user]);
 
-  const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(profile?.role);
-  const isSupervisory = isSupervisoryRole(profile?.role);
+  const effectiveUser = profile || user || {};
+  const isInternal = effectiveUser?.accountType !== 'external';
+  const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(effectiveUser?.role) || isSupervisoryRole(effectiveUser?.role);
+  const isSupervisory = isSupervisoryRole(effectiveUser?.role) || ['branch_manager', 'deputy_branch_manager', 'unit_manager', 'deputy_unit_manager'].includes(effectiveUser?.role);
   const isUnitManager = [
     'unit_manager', 'deputy_unit_manager', 
     'مسؤول وحدة', 'وكيل مسؤول وحدة', 'وكيل وحدة'
-  ].includes(profile?.role);
-  const isAdmin = profile?.role === 'admin';
-  const isProgrammer = isProgrammerRole(profile || user);
-  const canEdit = isLeadership || profile?.permissions?.performance_spss === 'edit';
+  ].includes(effectiveUser?.role);
+  const isAdmin = effectiveUser?.role === 'admin';
+  const isProgrammer = isProgrammerRole(effectiveUser);
+  const canEdit = isLeadership || effectiveUser?.permissions?.performance_spss === 'edit';
   const canViewTab = (key: string) => {
-    if (isLeadership) return true;
-    const p = profile?.permissions?.[key];
+    if (isLeadership || isInternal) return true;
+    const p = effectiveUser?.permissions?.[key];
     return p === 'view' || p === 'edit';
   };
   const canEditTab = (key: string) => {
-    if (isLeadership || profile?.isProgrammer) return true;
-    const p = profile?.permissions?.[key];
+    if (isLeadership || effectiveUser?.isProgrammer) return true;
+    const p = effectiveUser?.permissions?.[key];
     return p === 'edit';
   };
   const isQualityStaff = Boolean(
-    profile?.department?.includes('جودة') ||
-    profile?.department?.includes('تقييم الأداء') ||
-    profile?.department?.includes('تقييم الاداء') ||
-    profile?.department?.includes('تقييم') ||
-    user?.department?.includes('جودة') ||
-    user?.department?.includes('تقييم الأداء') ||
-    user?.department?.includes('تقييم الاداء') ||
-    user?.department?.includes('تقييم')
+    effectiveUser?.department?.includes('جودة') ||
+    effectiveUser?.department?.includes('تقييم الأداء') ||
+    effectiveUser?.department?.includes('تقييم الاداء') ||
+    effectiveUser?.department?.includes('تقييم')
   );
   const canEditOrgChart = isLeadership || 
     isSupervisory ||
     isUnitManager ||
     isQualityStaff ||
-    profile?.isProgrammer === true ||
+    effectiveUser?.isProgrammer === true ||
     canEditTab('performance_org_chart') || 
     canEditTab('performance_spss') || 
     canEditTab('performance_quality') ||
@@ -215,22 +253,35 @@ function PerformanceContent() {
   };
 
   let unauthorizedTab = false;
-  if (['staff_mail', 'staff_evaluations', 'staff_activity_log'].includes(activeTab) && !isSupervisory) {
-    unauthorizedTab = true;
-  }
-  if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'archive'].includes(activeTab)) {
-    if (tabPermMap[activeTab] && !canViewTab(tabPermMap[activeTab])) {
+  if (!isInternal) {
+    if (['staff_mail', 'staff_evaluations', 'staff_activity_log'].includes(activeTab) && !isSupervisory) {
+      unauthorizedTab = true;
+    }
+    if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'archive'].includes(activeTab)) {
+      if (tabPermMap[activeTab] && !canViewTab(tabPermMap[activeTab])) {
+        unauthorizedTab = true;
+      }
+    }
+    if (activeTab === 'archive' && !canViewTab('performance_archive') && !canViewTab('performance_incoming_mail') && !canViewTab('performance_outgoing_mail')) {
       unauthorizedTab = true;
     }
   }
-  if (activeTab === 'archive' && !canViewTab('performance_archive') && !canViewTab('performance_incoming_mail') && !canViewTab('performance_outgoing_mail')) {
-    unauthorizedTab = true;
-  }
 
-  const hasAnyUnit = canViewTab('performance_org_chart') || canViewTab('performance_staff_directory') || canViewTab('performance_spss_file') || canViewTab('performance_quality') || canViewTab('performance_committees') || canViewTab('performance_courses') || canViewTab('performance_bonuses') || canViewTab('performance_division_heads_evaluations');
+  const hasAnyUnit = isInternal || isLeadership || canViewTab('performance_org_chart') || canViewTab('performance_staff_directory') || canViewTab('performance_spss_file') || canViewTab('performance_quality') || canViewTab('performance_committees') || canViewTab('performance_courses') || canViewTab('performance_bonuses') || canViewTab('performance_division_heads_evaluations');
 
   const avgQuality = useMemo(() => qualityRows.length ? Math.round(qualityRows.reduce((a, r) => a + num(r.score), 0) / qualityRows.length) : 0, [qualityRows]);
-  if (loading || !user) return null;
+  if (loading) {
+    return (
+      <DashboardLayout>
+        <div className="flex items-center justify-center min-h-[60vh]">
+          <div className="flex flex-col items-center gap-3">
+            <div className="w-10 h-10 border-4 border-amber-500/20 border-t-amber-500 rounded-full animate-spin"></div>
+            <p className="text-gray-400 font-medium text-sm">جاري تحميل بيانات الوحدة...</p>
+          </div>
+        </div>
+      </DashboardLayout>
+    );
+  }
 
   const handleDownloadBlankTemplate = async (type: 'spss' | 'quality') => {
     try {
@@ -255,50 +306,139 @@ function PerformanceContent() {
 
   const handleImportExcel = async (file: File, type: 'spss' | 'quality') => {
     try {
+      const cleanStr = (s: any) => String(s || '').trim().toLowerCase().replace(/[\s\-_/\\,،.]+/g, '');
+
       if (type === 'spss') {
         const items = await parseExcelFileForFields(file, SPSS_FIELDS);
         if (!items.length) return globalShowAlert('لم يتم العثور على سجلات مطابقة في الملف', 'error');
+
+        const snap = await getDocs(collection(db, 'performance_spss_files'));
+        const existingList = snap.docs.map(d => ({ id: d.id, ref: d.ref, data: d.data() }));
+
+        let updatedCount = 0;
+        let addedCount = 0;
+        const batchList: any[] = [];
+        let batch = writeBatch(db);
+        let opCount = 0;
+
         for (const item of items) {
-          await addDoc(collection(db, 'performance_spss_files'), {
+          const impMonth = item.month || new Date().toISOString().slice(0, 7);
+          const impDept = cleanStr(item.department);
+          const impVar = cleanStr(item.variableName);
+
+          const matched = existingList.find(e => 
+            e.data.month === impMonth && 
+            cleanStr(e.data.department) === impDept && 
+            cleanStr(e.data.variableName) === impVar
+          );
+
+          const payload = {
             fileName: item.fileName || 'SPSS_Import',
             variableName: item.variableName || '',
             variableLabel: item.variableLabel || '',
             department: item.department || '',
-            month: item.month || new Date().toISOString().slice(0, 7),
+            month: impMonth,
             sampleSize: num(item.sampleSize),
             mean: num(item.mean),
             stdDev: num(item.stdDev),
             score: num(item.score),
             notes: item.notes || '',
-            createdBy: user?.uid,
-            userName: profile?.name || user?.email || 'مستخدم',
-            timestamp: serverTimestamp(),
-          });
+            updatedAt: serverTimestamp(),
+          };
+
+          if (matched) {
+            batch.update(matched.ref, payload);
+            updatedCount++;
+            opCount++;
+          } else {
+            const newRef = doc(collection(db, 'performance_spss_files'));
+            batch.set(newRef, {
+              ...payload,
+              createdBy: user?.uid,
+              userName: profile?.name || user?.email || 'مستخدم',
+              timestamp: serverTimestamp(),
+            });
+            addedCount++;
+            opCount++;
+            existingList.push({ id: newRef.id, ref: newRef, data: payload });
+          }
+
+          if (opCount >= 400) {
+            batchList.push(batch.commit());
+            batch = writeBatch(db);
+            opCount = 0;
+          }
         }
-        globalShowAlert(`تم استيراد ${items.length} متغير SPSS بنجاح`, 'success');
+        if (opCount > 0) batchList.push(batch.commit());
+        await Promise.all(batchList);
+        globalShowAlert(`اكتملت مزامنة بيانات SPSS بنجاح:\n• تم تحديث ${updatedCount} متغير\n• تم إضافة ${addedCount} متغير جديد فقط دون تكرار`, 'success');
+
       } else {
         const items = await parseExcelFileForFields(file, QUALITY_FIELDS);
         if (!items.length) return globalShowAlert('لم يتم العثور على سجلات مطابقة في الملف', 'error');
+
+        const snap = await getDocs(collection(db, 'performance_quality_evaluations'));
+        const existingList = snap.docs.map(d => ({ id: d.id, ref: d.ref, data: d.data() }));
+
+        let updatedCount = 0;
+        let addedCount = 0;
+        const batchList: any[] = [];
+        let batch = writeBatch(db);
+        let opCount = 0;
+
         for (const item of items) {
-          await addDoc(collection(db, 'performance_quality_evaluations'), {
+          const impMonth = item.month || new Date().toISOString().slice(0, 7);
+          const impDept = cleanStr(item.department);
+          const impInd = cleanStr(item.indicator);
+
+          const matched = existingList.find(e => 
+            e.data.month === impMonth && 
+            cleanStr(e.data.department) === impDept && 
+            cleanStr(e.data.indicator) === impInd
+          );
+
+          const payload = {
             indicator: item.indicator || '',
             department: item.department || '',
-            month: item.month || new Date().toISOString().slice(0, 7),
+            month: impMonth,
             target: num(item.target),
             achieved: num(item.achieved),
             weight: num(item.weight),
             score: num(item.score),
             qualityNotes: item.qualityNotes || '',
-            createdBy: user?.uid,
-            userName: profile?.name || user?.email || 'مستخدم',
-            timestamp: serverTimestamp(),
-          });
+            updatedAt: serverTimestamp(),
+          };
+
+          if (matched) {
+            batch.update(matched.ref, payload);
+            updatedCount++;
+            opCount++;
+          } else {
+            const newRef = doc(collection(db, 'performance_quality_evaluations'));
+            batch.set(newRef, {
+              ...payload,
+              createdBy: user?.uid,
+              userName: profile?.name || user?.email || 'مستخدم',
+              timestamp: serverTimestamp(),
+            });
+            addedCount++;
+            opCount++;
+            existingList.push({ id: newRef.id, ref: newRef, data: payload });
+          }
+
+          if (opCount >= 400) {
+            batchList.push(batch.commit());
+            batch = writeBatch(db);
+            opCount = 0;
+          }
         }
-        globalShowAlert(`تم استيراد ${items.length} مؤشر جودة بنجاح`, 'success');
+        if (opCount > 0) batchList.push(batch.commit());
+        await Promise.all(batchList);
+        globalShowAlert(`اكتملت مزامنة مؤشرات الجودة بنجاح:\n• تم تحديث ${updatedCount} مؤشر\n• تم إضافة ${addedCount} مؤشر جديد فقط دون تكرار`, 'success');
       }
     } catch (e) {
       console.error(e);
-      globalShowAlert('تعذر استيراد البيانات من ملف Excel', 'error');
+      globalShowAlert('تعذر استيراد وتحديث البيانات من ملف Excel', 'error');
     }
   };
 

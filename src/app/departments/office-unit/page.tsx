@@ -36,17 +36,19 @@ function OfficeUnitContent() {
     if (!loading && !user) router.replace('/auth/login');
   }, [user, loading, router]);
 
-  const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(profile?.role);
-  const isSupervisory = isSupervisoryRole(profile?.role);
-  const perms = profile?.permissions || {};
-  const canView = (key: string) => isLeadership || perms[key] === 'view' || perms[key] === 'edit';
+  const effectiveUser = profile || user || {};
+  const isInternal = effectiveUser?.accountType !== 'external';
+  const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(effectiveUser?.role) || isSupervisoryRole(effectiveUser?.role);
+  const isSupervisory = isSupervisoryRole(effectiveUser?.role) || ['branch_manager', 'deputy_branch_manager', 'unit_manager', 'deputy_unit_manager'].includes(effectiveUser?.role);
+  const perms = effectiveUser?.permissions || {};
+  const canView = (key: string) => isLeadership || isInternal || perms[key] === 'view' || perms[key] === 'edit';
 
-  const isTabUnauthorized = activeTab !== 'home' && (
+  const isTabUnauthorized = activeTab !== 'home' && !isInternal && (
     (['staff_mail', 'staff_evaluations'].includes(activeTab) && !isSupervisory) ||
     (!['staff_mail', 'staff_evaluations', 'suggestions', 'activity_logs', 'office_mail', 'archive', 'stationery'].includes(activeTab) && !canView(activeTab))
   );
 
-  if (loading || !user) return (
+  if (loading) return (
     <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-[#050810]">
       <div className="w-10 h-10 rounded-full border-4 border-indigo-500 border-t-transparent animate-spin" />
     </div>

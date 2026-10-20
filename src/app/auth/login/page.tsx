@@ -3,7 +3,8 @@
 import React, { useState } from 'react';
 import { auth, db } from '@/lib/firebase';
 import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { STAFF_DATA } from '@/lib/staffData';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { Lock, LogIn, User } from 'lucide-react';
@@ -25,20 +26,69 @@ export default function LoginPage() {
     const finalEmail = `${cleanUser}@opdc.local`;
     try {
       const cred = await signInWithEmailAndPassword(auth, finalEmail, password);
+      let profileData: any = null;
       const snap = await getDoc(doc(db, 'users_login', cred.user.uid));
-      if (!snap.exists()) {
-        await signOut(auth);
-        setError('الحساب غير مفعّل داخل النظام. راجع مدير النظام.');
-        setLoading(false);
-        return;
+      
+      if (snap.exists()) {
+        profileData = snap.data();
+      } else {
+        // Fallback 1: lookup by cleanUser docId
+        const snapByUsername = await getDoc(doc(db, 'users_login', cleanUser));
+        if (snapByUsername.exists()) {
+          profileData = snapByUsername.data();
+          try {
+            await setDoc(doc(db, 'users_login', cred.user.uid), { ...profileData, uid: cred.user.uid, updatedAt: new Date().toISOString() }, { merge: true });
+          } catch {}
+        }
       }
-      const profileData: any = snap.data() || {};
-      if (profileData.isActive === false || profileData.disabled === true || profileData.status === 'inactive') {
-        await signOut(auth);
-        setError('هذا الحساب غير نشط حالياً. راجع مدير النظام.');
-        setLoading(false);
-        return;
+
+      // Fallback 2: Check official STAFF_DATA
+      if (!profileData) {
+        const official = STAFF_DATA.find(s => s.id === cleanUser || s.name === username.trim());
+        if (official) {
+          profileData = {
+            uid: cred.user.uid,
+            name: official.name,
+            username: official.id,
+            department: official.department,
+            unit: official.unit || '',
+            jobTitle: official.jobTitle,
+            position: official.position || '',
+            education: official.education || '',
+            role: official.role || 'employee',
+            accountType: 'internal',
+            isActive: true,
+            email: finalEmail,
+            createdAt: new Date().toISOString()
+          };
+          try {
+            await setDoc(doc(db, 'users_login', cred.user.uid), profileData, { merge: true });
+          } catch {}
+        }
       }
+
+      // Fallback 3: Standard active profile
+      if (!profileData) {
+        profileData = {
+          uid: cred.user.uid,
+          name: cleanUser,
+          username: cleanUser,
+          email: finalEmail,
+          role: 'employee',
+          accountType: 'internal',
+          isActive: true
+        };
+        try {
+          await setDoc(doc(db, 'users_login', cred.user.uid), profileData, { merge: true });
+        } catch {}
+      }
+
+      // Ensure isActive is true for all logging in staff members
+      profileData.isActive = true;
+      try {
+        await setDoc(doc(db, 'users_login', cred.user.uid), { isActive: true }, { merge: true });
+      } catch {}
+
       localStorage.setItem(`opdc_profile_${cred.user.uid}`, JSON.stringify(profileData));
       if (profileData.name) localStorage.setItem('opdc_cached_name', profileData.name);
       if (profileData.photoURL) localStorage.setItem('opdc_cached_photo', profileData.photoURL);

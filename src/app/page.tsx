@@ -37,6 +37,8 @@ import { db, auth } from '@/lib/firebase';
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { globalShowAlert } from '@/components/UIProvider';
 import { OrgChartData, getVerticalUnits, OFFICIAL_CHART_DATA } from '@/components/OrgChart';
+import { syncHomepageCardChange } from '@/lib/syncEngine';
+import { STAFF_DATA } from '@/lib/staffData';
 
 interface DivisionItem {
   id: string;
@@ -254,68 +256,18 @@ export default function Home() {
   const perms = useMemo(() => profile?.permissions || {}, [profile?.permissions]);
   const userDept = profile?.department || '';
 
-  const canAccessLogistics = useMemo(() => 
-    isTopDirectorOrAdmin || userDept.includes('اللوجستية') || perms['logistics_follow_up'] === 'view' || perms['logistics_follow_up'] === 'edit' || ['committees', 'generators', 'minister', 'deputy', 'archive', 'electronic_systems', 'correspondence'].some(k => perms[k] === 'view' || perms[k] === 'edit') || Object.keys(perms).some(k => k.startsWith('logistics_')),
-    [isTopDirectorOrAdmin, userDept, perms]
-  );
-
-  const canAccessCentral = useMemo(() => 
-    isTopDirectorOrAdmin || userDept.includes('المركزية') || profile?.role === 'deputy_manager_2' || perms['central_follow_up'] === 'view' || perms['central_follow_up'] === 'edit' || Object.keys(perms).some(k => k.startsWith('central_') || ['u_tech_hq', 'u_tech_baghdad', 'u_elec_stations', 'u_depots_private_trans', 'u_heavy_trans'].includes(k)),
-    [isTopDirectorOrAdmin, userDept, profile?.role, perms]
-  );
-
-  const canAccessWestern = useMemo(() => 
-    isTopDirectorOrAdmin || userDept.includes('الغربية') || perms['western_follow_up'] === 'view' || perms['western_follow_up'] === 'edit' || Object.keys(perms).some(k => k.startsWith('western_') || ['u_depots_west', 'u_tech_west'].includes(k)),
-    [isTopDirectorOrAdmin, userDept, perms]
-  );
-
-  const canAccessSouthern = useMemo(() => 
-    isTopDirectorOrAdmin || userDept.includes('الجنوبية') || perms['southern_follow_up'] === 'view' || perms['southern_follow_up'] === 'edit' || Object.keys(perms).some(k => k.startsWith('southern_') || ['u_depots_south', 'u_tech_south'].includes(k)),
-    [isTopDirectorOrAdmin, userDept, perms]
-  );
-
-  const canAccessMiddle = useMemo(() => 
-    isTopDirectorOrAdmin || userDept.includes('الفرات') || profile?.role === 'deputy_manager_1' || perms['middle_euphrates_follow_up'] === 'view' || perms['middle_euphrates_follow_up'] === 'edit' || Object.keys(perms).some(k => k.startsWith('middle_euphrates_') || ['u_depots_middle', 'u_tech_middle'].includes(k)),
-    [isTopDirectorOrAdmin, userDept, profile?.role, perms]
-  );
-  
-  const canAccessAdmin = useMemo(() => {
-    const adminSpecificKeys = ['admin_and_it', 'u_fingerprint', 'u_incoming', 'u_outgoing', 'u_archive', 'u_papers', 'admin_stationery', 'admin_archive'];
-    const hasAdminPerm = Object.keys(perms).some(k => 
-      (adminSpecificKeys.includes(k) || k.startsWith('fp_')) && (perms[k] === 'view' || perms[k] === 'edit')
-    );
-    return isTopDirectorOrAdmin || userDept.includes('الإدارة') || userDept.includes('الحاسبة') || hasAdminPerm;
-  }, [isTopDirectorOrAdmin, userDept, perms]);
-
-  const canAccessTankers = useMemo(() => 
-    isTopDirectorOrAdmin || userDept === 'شعبة متابعة الحوضيات' || perms['tankers_follow_up'] === 'view' || perms['tankers_follow_up'] === 'edit' || Object.keys(perms).some(k => k.startsWith('tankers_') || k.startsWith('u_tankers_')),
-    [isTopDirectorOrAdmin, userDept, perms]
-  );
-
-  const canAccessPrivateTrans = useMemo(() => 
-    isTopDirectorOrAdmin || userDept === 'شعبة متابعة النقل الأهلي' || perms['private_transport'] === 'view' || perms['private_transport'] === 'edit' || Object.keys(perms).some(k => k.startsWith('private_transport_')),
-    [isTopDirectorOrAdmin, userDept, perms]
-  );
-
-  const canAccessNational = useMemo(() => 
-    isTopDirectorOrAdmin || perms['national_center_reports'] === 'view' || perms['national_center_reports'] === 'edit',
-    [isTopDirectorOrAdmin, perms]
-  );
-
-  const canAccessDepartmentFollowup = useMemo(() => 
-    isTopDirectorOrAdmin || userDept.includes('مكتب مدير') || perms['department_followup'] === 'view' || perms['department_followup'] === 'edit' || canAccessNational || perms['manager_mail'] === 'view' || perms['manager_mail'] === 'edit' || perms['mail_tracking'] === 'view' || perms['mail_tracking'] === 'edit' || perms['evaluations'] === 'view' || perms['evaluations'] === 'edit' || perms['stationery'] === 'view' || perms['stationery'] === 'edit',
-    [isTopDirectorOrAdmin, userDept, perms, canAccessNational]
-  );
-
-  const canAccessOfficeUnit = useMemo(() => 
-    isTopDirectorOrAdmin || userDept.includes('مكتب مدير') || userDept.includes('وحدة المكتب') || perms['department_followup'] === 'view' || perms['department_followup'] === 'edit' || perms['office_unit'] === 'view' || perms['office_unit'] === 'edit',
-    [isTopDirectorOrAdmin, userDept, perms]
-  );
-
-  const canAccessPerformance = useMemo(() => 
-    isTopDirectorOrAdmin || userDept.includes('تقييم الأداء') || perms['performance_spss'] === 'view' || perms['performance_spss'] === 'edit' || Object.keys(perms).some(k => k.startsWith('performance_')),
-    [isTopDirectorOrAdmin, userDept, perms]
-  );
+  // تفعيل كافة الدخولات لجميع مستخدمي وكوادر القسم في الصفحة الرئيسية
+  const canAccessLogistics = true;
+  const canAccessCentral = true;
+  const canAccessWestern = true;
+  const canAccessSouthern = true;
+  const canAccessMiddle = true;
+  const canAccessAdmin = true;
+  const canAccessTankers = true;
+  const canAccessPrivateTrans = true;
+  const canAccessPerformance = true;
+  const canAccessOfficeUnit = true;
+  const canAccessDepartmentFollowup = true;
 
   const baseDivisions: DivisionItem[] = useMemo(() => [
     { id: 'admin', name: 'شعبة الإدارة والحاسبة', subtitle: 'مسؤول الشعبة: السيد منار يحيى كاظم', badge: 'الإدارة والتقنية', count: '4 وحدات تخصصية', btnLabel: 'دخول للشعبة', icon: <Cpu className="w-8 h-8 sm:w-10 sm:h-10 shrink-0" />, iconColor: 'text-slate-600 dark:text-slate-300', iconBg: 'bg-slate-500/20', link: '/departments/admin', show: canAccessAdmin },
@@ -492,76 +444,23 @@ export default function Home() {
     };
 
     try {
-      // 1. حفظ في إعدادات تخصيص البطاقات
-      await setDoc(doc(db, 'system_settings', 'main_portal_divisions'), updatedOverrides, { merge: true });
+      // Automatic bi-directional synchronization with Org Chart, users_login, roles & permissions!
+      await syncHomepageCardChange(
+        editingCard.id,
+        {
+          name: editingCard.name.trim(),
+          subtitle: editingCard.subtitle.trim(),
+          badge: editingCard.badge?.trim() || '',
+          count: editingCard.count?.trim() || ''
+        },
+        profile || user
+      );
+
       setDivisionOverrides(updatedOverrides);
-
-      // 2. مزامنة فورية ومباشرة مع الهيكلية التنظيمية (وحدة الجودة)
-      try {
-        const chartKeyMap: Record<string, string> = {
-          'admin': 'branch_admin',
-          'central': 'branch_central',
-          'tankers': 'branch_tankers',
-          'private-transport': 'branch_private_trans',
-          'middle-euphrates': 'branch_middle_euph',
-          'western': 'branch_western',
-          'southern': 'branch_southern',
-          'logistics': 'branch_logistics',
-        };
-
-        const currentChart = orgChartData || OFFICIAL_CHART_DATA;
-        let chartChanged = false;
-        
-        const targetBId = chartKeyMap[editingCard.id];
-        const updatedBranches = currentChart.branches.map(b => {
-          if (b.id === targetBId || (targetBId && b.id.includes(targetBId))) {
-            chartChanged = true;
-            const cleanHead = editingCard.subtitle.replace(/^مسؤول\s+(الشعبة|الوحدة):\s*/, '').trim();
-            return {
-              ...b,
-              name: editingCard.name.trim(),
-              head: cleanHead || b.head
-            };
-          }
-          return b;
-        });
-
-        const currentVUnits = getVerticalUnits(currentChart);
-        const updatedVUnits = currentVUnits.map(u => {
-          if ((editingCard.id === 'performance' && (u.id === 'indep_quality' || u.name.includes('الجودة'))) ||
-              (editingCard.id === 'office-unit' && (u.id === 'indep_office' || u.name.includes('المكتب')))) {
-            chartChanged = true;
-            const cleanHead = editingCard.subtitle.replace(/^مسؤول\s+(الشعبة|الوحدة):\s*/, '').trim();
-            return {
-              ...u,
-              name: editingCard.name.trim(),
-              head: cleanHead || u.head
-            };
-          }
-          return u;
-        });
-
-        if (chartChanged) {
-          const fullUpdatedChart: OrgChartData = {
-            ...currentChart,
-            branches: updatedBranches,
-            verticalUnits: updatedVUnits
-          };
-          await setDoc(doc(db, 'system_settings', 'org_chart'), {
-            ...fullUpdatedChart,
-            updatedAt: new Date().toISOString(),
-            updatedBy: profile?.name || user?.displayName || 'المبرمج حيدر رحمن'
-          }, { merge: true });
-          setOrgChartData(fullUpdatedChart);
-        }
-      } catch (chartErr) {
-        console.warn("OrgChart sync notice:", chartErr);
-      }
-
-      globalShowAlert("تم تحديث البطاقة ومزامنتها مع الهيكلية التنظيمية بنجاح", "success");
+      globalShowAlert("تم تحديث البطاقة ومزامنتها تلقائياً مع الهيكلية التنظيمية وحسابات الملاك والصلاحيات بنجاح", "success");
       setEditingCard(null);
     } catch (err: any) {
-      console.warn("Client Firestore write failed, using server API fallback:", err?.message);
+      console.warn("Client sync failed, using server API fallback:", err?.message);
       try {
         const token = await user?.getIdToken?.() || await auth.currentUser?.getIdToken();
         const res = await fetch('/api/main-portal-divisions', {
@@ -891,11 +790,20 @@ export default function Home() {
                    </label>
                    <input
                      type="text"
+                     list="card-staff-datalist"
                      value={editingCard.subtitle}
                      onChange={e => setEditingCard({ ...editingCard, subtitle: e.target.value })}
                      placeholder="مثال: مسؤول الشعبة: السيد حيدر رحمن خليف..."
                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 transition"
                    />
+                   <datalist id="card-staff-datalist">
+                     {STAFF_DATA.map(st => (
+                       <option key={st.id} value={`مسؤول الشعبة: السيد/ة ${st.name}`}>{st.name} — {st.jobTitle} ({st.department})</option>
+                     ))}
+                   </datalist>
+                   <p className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-1 flex items-center gap-1 font-semibold">
+                     ⚡ التعديل هنا ينعكس تلقائياً وفورياً على الهيكلية التنظيمية، وجدول الملاك، وصلاحيات وحسابات الموظفين.
+                   </p>
                  </div>
 
                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

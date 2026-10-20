@@ -34,6 +34,7 @@ import NationalPulseCards from './components/NationalPulseCards';
 import NationalCharts from './components/NationalCharts';
 import SmartReportDirectory from './components/SmartReportDirectory';
 import CrossDivisionMatrix from './components/CrossDivisionMatrix';
+import TableControlToolbar from '@/components/TableControlToolbar';
 
 const todayMonth = () => {
   const d = new Date();
@@ -74,8 +75,10 @@ function FuelReportsContent() {
   const currentTab = searchParams.get('tab') || (activeReportKey ? 'iraq_master' : 'home');
   const activeReport = BRANCH_REPORTS.find((r) => r.key === activeReportKey) || null;
 
-  const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(profile?.role);
-  const canAccess = isLeadership || profile?.permissions?.['national_center_reports'] === 'view' || profile?.permissions?.['national_center_reports'] === 'edit';
+  const effectiveUser = profile || user || {};
+  const isInternal = effectiveUser?.accountType !== 'external';
+  const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(effectiveUser?.role);
+  const canAccess = isLeadership || isInternal || effectiveUser?.permissions?.['national_center_reports'] === 'view' || effectiveUser?.permissions?.['national_center_reports'] === 'edit';
 
   const [theme, setTheme] = useState('dark');
   const [selectedMonth, setSelectedMonth] = useState(todayMonth());
@@ -818,6 +821,8 @@ const getWeeklyRows = (records: any, report: any, selectedMonth: string, selecte
 // Weekly Quantities Detailed Views
 // -------------------------------------------------------------
 function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, report, periodText }: any) {
+  const mainTableContainerRef = React.useRef<HTMLDivElement>(null);
+  const [mainTableZoom, setMainTableZoom] = useState(1.0);
   const allRows = useMemo(() => getWeeklyRows(records, report, selectedMonth, selectedWeek), [records, report, selectedMonth, selectedWeek]);
   const [selectedDivisionFilter, setSelectedDivisionFilter] = useState<string>('all');
   const [searchTable, setSearchTable] = useState<string>('');
@@ -911,11 +916,25 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
         </div>
       </div>
 
+      {/* شريط أدوات التحكم بسلايد الجدول والتكبير والتصغير والملاءمة */}
+      <TableControlToolbar
+        containerRef={mainTableContainerRef}
+        zoom={mainTableZoom}
+        onZoomChange={setMainTableZoom}
+        targetContentWidth={1600}
+        tableName="الموقف التراكمي الشامل لتوزيع المنتجات النفطية لكافة فروع العراق"
+        className="mb-4 no-print"
+      />
+
       {/* The Smart Table */}
       <div className={`rounded-[2.5rem] border backdrop-blur-2xl shadow-2xl overflow-hidden ${
         theme === 'dark' ? 'bg-slate-900/70 border-slate-700/60' : 'bg-white border-slate-200'
       }`}>
-        <div className="overflow-x-auto max-h-[750px] print:max-h-none print:overflow-visible">
+        <div 
+          ref={mainTableContainerRef}
+          className="overflow-x-auto max-h-[750px] print:max-h-none print:overflow-visible transition-transform duration-150 origin-top-right"
+          style={{ zoom: mainTableZoom }}
+        >
           <table className="w-full min-w-[1400px] print:min-w-0 text-sm print:text-[7px] text-center">
             <thead className="sticky top-0 z-20 shadow-md">
               <tr className={theme === 'dark' ? 'text-slate-300 bg-slate-800' : 'text-slate-700 bg-slate-100'}>
@@ -1063,6 +1082,8 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
 // Unified Glass Dashboard for Monthly Reports
 // -------------------------------------------------------------
 function UnifiedGlassDashboard({ item, periodText, theme, exportTotalExcel, printTotalPdf }: any) {
+  const detailTableContainerRef = React.useRef<HTMLDivElement>(null);
+  const [detailTableZoom, setDetailTableZoom] = useState(1.0);
   const fields = item.dataFields || [];
   const [selectedDivisionFilter, setSelectedDivisionFilter] = useState<string>('all');
   const [searchTable, setSearchTable] = useState<string>('');
@@ -1299,11 +1320,24 @@ function UnifiedGlassDashboard({ item, periodText, theme, exportTotalExcel, prin
 
       {/* The Unified Table View */}
       {(viewMode === 'table' || viewMode === 'kpis') && (
-        <div className={`rounded-[2.5rem] border backdrop-blur-2xl shadow-2xl overflow-hidden ${
-          theme === 'dark' ? 'bg-slate-900/70 border-slate-700/60' : 'bg-white border-slate-200'
-        }`}>
-          <div className="overflow-x-auto max-h-[750px] print:max-h-none print:overflow-visible">
-            <table className="w-full min-w-[1200px] text-sm text-center">
+        <>
+          <TableControlToolbar
+            containerRef={detailTableContainerRef}
+            zoom={detailTableZoom}
+            onZoomChange={setDetailTableZoom}
+            targetContentWidth={1500}
+            tableName={item?.report?.title || "جدول التقرير الموحد"}
+            className="mb-4 no-print"
+          />
+          <div className={`rounded-[2.5rem] border backdrop-blur-2xl shadow-2xl overflow-hidden ${
+            theme === 'dark' ? 'bg-slate-900/70 border-slate-700/60' : 'bg-white border-slate-200'
+          }`}>
+            <div 
+              ref={detailTableContainerRef}
+              className="overflow-x-auto max-h-[750px] print:max-h-none print:overflow-visible transition-transform duration-150 origin-top-right"
+              style={{ zoom: detailTableZoom }}
+            >
+              <table className="w-full min-w-[1200px] text-sm text-center">
               <thead className="sticky top-0 z-20 shadow-md">
                 <tr className={theme === 'dark' ? 'text-slate-300 bg-slate-800' : 'text-slate-700 bg-slate-100'}>
                   <th className="p-4 font-black text-right pr-6">الشعبة</th>
@@ -1424,6 +1458,7 @@ function UnifiedGlassDashboard({ item, periodText, theme, exportTotalExcel, prin
             </table>
           </div>
         </div>
+        </>
       )}
 
       {/* Regional Division Cards Mode */}

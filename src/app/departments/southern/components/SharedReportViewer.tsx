@@ -12,6 +12,7 @@ import { logActivity } from '@/lib/activityLog';
 import { isSupervisoryRole, isExternalInquiryUser } from '@/lib/departments';
 import { compressDocumentScan } from '@/lib/imageCompression';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
+import TableControlToolbar from '@/components/TableControlToolbar';
 
 const normalizeBranchName = (b: any) => String(b || '')
   .replace(/^فرع\s+/, '')
@@ -160,6 +161,8 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   const collectionName = `${normalizedPrefix}_${report.dbCollection}`;
   const storageMonthKey = `shared_report_month_${collectionName}`;
 
+  const tableContainerRef = useRef<HTMLDivElement>(null);
+  const [tableZoom, setTableZoom] = useState(1.0);
   const [rows, setRows] = useState<any[]>([]);
   const [selectedMonth, setSelectedMonth] = useState<string>(() => {
     let initial = '';
@@ -1789,7 +1792,21 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           <span className="animate-pulse">↔</span>
         </div>
 
-        <div className="overflow-x-auto custom-scrollbar">
+        {/* شريط أدوات التحكم بسلايد الجدول والتكبير والتصغير والملاءمة */}
+        <TableControlToolbar
+          containerRef={tableContainerRef}
+          zoom={tableZoom}
+          onZoomChange={setTableZoom}
+          targetContentWidth={1500}
+          tableName={officialReportTitle}
+          className="mx-5 mb-4 no-print"
+        />
+
+        <div 
+          ref={tableContainerRef}
+          className="overflow-x-auto custom-scrollbar transition-transform duration-150 origin-top-right"
+          style={{ zoom: tableZoom }}
+        >
           <table className="w-full min-w-[1100px] text-center text-sm">
             <thead><tr className="bg-slate-50 dark:bg-slate-800 text-cyan-700 dark:text-cyan-300"><th className="border border-slate-200 dark:border-slate-700 p-3">ت</th>{fields.map((f) => <th key={f.name} className="border border-slate-200 dark:border-slate-700 p-3">{f.label}</th>)}{canEdit && <th className="border border-slate-200 dark:border-slate-700 p-3 no-print">إجراءات</th>}</tr></thead>
             <tbody>

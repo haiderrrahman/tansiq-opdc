@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { db } from '@/lib/firebase';
 import { 
-  collection, query, orderBy, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp 
+  collection, query, orderBy, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, getDocs, writeBatch 
 } from 'firebase/firestore';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
@@ -399,7 +399,7 @@ export default function DepartmentStaffCommitteesTab({ dbUser, user }: { dbUser?
     });
   };
 
-  // Import from Excel
+  // Import from Excel (Smart Upsert)
   const handleImportExcel = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -418,33 +418,86 @@ export default function DepartmentStaffCommitteesTab({ dbUser, user }: { dbUser?
           return;
         }
 
-        let importedCount = 0;
+        const snap = await getDocs(collection(db, 'department_staff_committees'));
+        const existingList = snap.docs.map(d => ({ id: d.id, ref: d.ref, data: d.data() }));
+
+        const cleanStr = (s: any) => String(s || '').trim().toLowerCase().replace(/[\s\-_/\\,،.]+/g, '');
+        const cleanDigits = (s: any) => String(s || '').replace(/\D+/g, '');
+
+        let updatedCount = 0;
+        let addedCount = 0;
+        let unchangedCount = 0;
+
+        const batchList: any[] = [];
+        let batch = writeBatch(db);
+        let opCount = 0;
+
         for (const row of data) {
           const empName = row['اسم الموظف'] || row['الموظف'] || row['اسم'];
           const commName = row['اسم اللجنة المكلف بها'] || row['اسم اللجنة'] || row['اللجنة'];
-          if (empName && commName) {
-            await addDoc(collection(db, 'department_staff_committees'), {
-              employeeName: String(empName).trim(),
-              department: row['الشعبة / التشكيل'] || row['الشعبة'] || 'عام',
-              jobTitle: row['العنوان الوظيفي'] || '',
-              committeeName: String(commName).trim(),
-              roleInCommittee: row['صفة الموظف في اللجنة'] || row['الصفة'] || row['الدور'] || 'عضو',
-              orderNumber: String(row['رقم الأمر الإداري'] || row['رقم الأمر'] || ''),
-              orderDate: String(row['تاريخ الأمر الإداري'] || row['تاريخ الأمر'] || new Date().toISOString().split('T')[0]),
-              committeeType: row['نوع اللجنة'] || 'دائمة',
-              status: row['حالة اللجنة'] || 'مستمرة',
-              notes: row['الملاحظات'] || '',
+          if (!empName || !commName) continue;
+
+          const impEmp = cleanStr(empName);
+          const impComm = cleanStr(commName);
+          const impOrderNum = cleanDigits(row['رقم الأمر الإداري'] || row['رقم الأمر'] || '');
+
+          const matched = existingList.find(e => {
+            const exEmp = cleanStr(e.data.employeeName);
+            const exComm = cleanStr(e.data.committeeName);
+            const exOrder = cleanDigits(e.data.orderNumber);
+
+            if (impEmp === exEmp && impComm === exComm) {
+              if (!impOrderNum || !exOrder || impOrderNum === exOrder) return true;
+            }
+            return false;
+          });
+
+          const payload = {
+            employeeName: String(empName).trim(),
+            department: row['الشعبة / التشكيل'] || row['الشعبة'] || 'عام',
+            jobTitle: row['العنوان الوظيفي'] || '',
+            committeeName: String(commName).trim(),
+            roleInCommittee: row['صفة الموظف في اللجنة'] || row['الصفة'] || row['الدور'] || 'عضو',
+            orderNumber: String(row['رقم الأمر الإداري'] || row['رقم الأمر'] || ''),
+            orderDate: String(row['تاريخ الأمر الإداري'] || row['تاريخ الأمر'] || new Date().toISOString().split('T')[0]),
+            committeeType: row['نوع اللجنة'] || 'دائمة',
+            status: row['حالة اللجنة'] || 'مستمرة',
+            notes: row['الملاحظات'] || '',
+            updatedAt: serverTimestamp(),
+          };
+
+          if (matched) {
+            batch.update(matched.ref, payload);
+            opCount++;
+            updatedCount++;
+          } else {
+            const newRef = doc(collection(db, 'department_staff_committees'));
+            batch.set(newRef, {
+              ...payload,
               createdAt: serverTimestamp(),
-              createdBy: dbUser?.displayName || user?.displayName || 'استيراد Excel'
+              createdBy: dbUser?.displayName || user?.displayName || 'استيراد Excel',
             });
-            importedCount++;
+            opCount++;
+            addedCount++;
+            existingList.push({ id: newRef.id, ref: newRef, data: payload });
+          }
+
+          if (opCount >= 400) {
+            batchList.push(batch.commit());
+            batch = writeBatch(db);
+            opCount = 0;
           }
         }
 
-        globalShowAlert(`تم استيراد ${importedCount} تكليف لجنة بنجاح!`, "success");
+        if (opCount > 0) {
+          batchList.push(batch.commit());
+        }
+
+        await Promise.all(batchList);
+        globalShowAlert(`اكتملت المزامنة بنجاح:\n• تم تحديث (${updatedCount}) تكليف لجنة بالتعديلات\n• تم إضافة (${addedCount}) تكليف جديد فقط دون أي تكرار`, "success");
       } catch (err) {
         console.error(err);
-        globalShowAlert("حدث خطأ أثناء معالجة ملف الإكسل", "error");
+        globalShowAlert("حدث خطأ أثناء معالجة ومزامنة ملف الإكسل", "error");
       } finally {
         if (fileInputRef.current) fileInputRef.current.value = '';
       }

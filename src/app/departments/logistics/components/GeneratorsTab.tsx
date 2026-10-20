@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, onSnapshot, addDoc, updateDoc, serverTimestamp, deleteDoc, doc } from 'firebase/firestore';
+import { collection, onSnapshot, addDoc, updateDoc, serverTimestamp, deleteDoc, doc, query, where, getDocs, writeBatch } from 'firebase/firestore';
 import { Zap, Plus, Trash2, Edit, Printer, X, Download, Upload, FileDown, ArrowRight, Building2, Fuel, Gauge, CheckCircle2 } from 'lucide-react';
 import Link from 'next/link';
 import { AnimatePresence } from 'motion/react';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { exportReportXlsx, exportBlankExcelTemplate, parseExcelFileForFields, type XlsxField } from '@/lib/xlsxReports';
 import { PROVINCIAL_BRANCHES, extractBranchFromWorkplace, isCoordinationDepartment } from '@/lib/departments';
+import TableControlToolbar from '@/components/TableControlToolbar';
 
 const GENERATORS_FIELDS: XlsxField[] = [
   { name: 'province', label: 'الفروع / المحافظة', aliases: ['الفرع', 'المحافظة', 'الفروع'] },
@@ -25,6 +26,8 @@ const getThisMonthSafe = () => { try { return new Date().toISOString().slice(0, 
 const BRANCH_DEPARTMENTS = PROVINCIAL_BRANCHES.map(b => `فرع ${b}`);
 
 export default function GeneratorsTab({ dbUser }: any) {
+  const tableContainerRef = useRef<HTMLDivElement>(null);
+  const [tableZoom, setTableZoom] = useState(1.0);
   const [generatorReports, setGeneratorReports] = useState<any[]>([]);
   const [genMonthFilter, setGenMonthFilter] = useState(getThisMonthSafe());
   const [showGenForm, setShowGenForm] = useState(false);
@@ -190,8 +193,32 @@ export default function GeneratorsTab({ dbUser }: any) {
     try {
       const items = await parseExcelFileForFields(file, GENERATORS_FIELDS);
       if (!items.length) return globalShowAlert('لم يتم العثور على سجلات مطابقة في الملف', 'error');
+
+      // جلب سجلات المولدات للشهر الحالي لمنع التكرار وتحديث البيانات القائمة
+      const qGens = query(
+        collection(db, 'generator_reports'),
+        where('month', '==', genMonthFilter)
+      );
+      const snap = await getDocs(qGens);
+      const existingList = snap.docs.map(d => ({ id: d.id, ref: d.ref, data: d.data() }));
+
+      const cleanStr = (s: any) => String(s || '').trim().toLowerCase().replace(/[\s\-_/\\,،.]+/g, '');
+
+      let updatedCount = 0;
+      let addedCount = 0;
+      let unchangedCount = 0;
+
+      const batchList: any[] = [];
+      let batch = writeBatch(db);
+      let opCount = 0;
+
       for (const item of items) {
-        await addDoc(collection(db, 'generator_reports'), {
+        const impProv = cleanStr(item.province);
+        if (!impProv) continue;
+
+        const matched = existingList.find(e => cleanStr(e.data.province) === impProv);
+
+        const payload = {
           province: item.province || '',
           registeredCount: Number(item.registeredCount) || 0,
           suppliedCount: Number(item.suppliedCount) || 0,
@@ -202,12 +229,39 @@ export default function GeneratorsTab({ dbUser }: any) {
           notes: item.notes || '',
           month: genMonthFilter,
           updatedAt: serverTimestamp(),
-        });
+        };
+
+        if (matched) {
+          batch.update(matched.ref, payload);
+          opCount++;
+          updatedCount++;
+        } else {
+          const newRef = doc(collection(db, 'generator_reports'));
+          batch.set(newRef, {
+            ...payload,
+            createdAt: serverTimestamp(),
+          });
+          opCount++;
+          addedCount++;
+          existingList.push({ id: newRef.id, ref: newRef, data: payload });
+        }
+
+        if (opCount >= 400) {
+          batchList.push(batch.commit());
+          batch = writeBatch(db);
+          opCount = 0;
+        }
       }
-      globalShowAlert(`تم استيراد ${items.length} إحصائية بنجاح`, 'success');
+
+      if (opCount > 0) {
+        batchList.push(batch.commit());
+      }
+
+      await Promise.all(batchList);
+      globalShowAlert(`اكتملت المزامنة الذكية للمولدات بنجاح:\n• تم تحديث (${updatedCount}) محافظة بالتعديلات\n• تم إضافة (${addedCount}) محافظة جديدة فقط`, 'success');
     } catch (e) {
       console.error(e);
-      globalShowAlert('تعذر استيراد البيانات من ملف Excel', 'error');
+      globalShowAlert('تعذر استيراد وتحديث البيانات من ملف Excel', 'error');
     }
   };
 
@@ -346,7 +400,21 @@ export default function GeneratorsTab({ dbUser }: any) {
         </div>
       </div>
 
-      <div className="overflow-x-auto custom-scrollbar bg-white/80 dark:bg-[#0a0f1c]/80 rounded-[2rem] border border-slate-300/60 dark:border-slate-600/60 shadow-2xl">
+      {/* شريط أدوات التحكم بسلايد الجدول والتكبير والتصغير والملاءمة */}
+      <TableControlToolbar
+        containerRef={tableContainerRef}
+        zoom={tableZoom}
+        onZoomChange={setTableZoom}
+        targetContentWidth={1200}
+        tableName="جدول مواقف وإحصائيات المولدات الحكومية"
+        className="mb-4 no-print"
+      />
+
+      <div 
+        ref={tableContainerRef}
+        className="overflow-x-auto custom-scrollbar bg-white/80 dark:bg-[#0a0f1c]/80 rounded-[2rem] border border-slate-300/60 dark:border-slate-600/60 shadow-2xl transition-transform duration-150 origin-top-right"
+        style={{ zoom: tableZoom }}
+      >
          <table className="w-full text-center text-sm min-w-[1000px]">
             <thead><tr className="bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400">
                <th className="p-3 border border-slate-200 dark:border-slate-700">ت</th>

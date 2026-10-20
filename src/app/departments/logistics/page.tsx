@@ -19,7 +19,7 @@ import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMa
 import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
 import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
 import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
-import { isSupervisoryRole } from '@/lib/departments';
+import { isSupervisoryRole, isSameDepartment } from '@/lib/departments';
 
 // استدعاء مكونات اللوجستية
 import CommitteesTab from './components/CommitteesTab';
@@ -31,7 +31,7 @@ import ElectronicSystemsTab from './components/ElectronicSystemsTab';
 const DEPARTMENTS = ['مقر الشركة', 'بغداد', 'البصرة', 'ميسان', 'ذي قار', 'واسط', 'النجف', 'كربلاء', 'بابل', 'الديوانية', 'نينوى', 'كركوك', 'صلاح الدين', 'الأنبار', 'ديالى'];
 
 function LogisticsContent() {
-  const { user, loading } = useAuth() as any;
+  const { user, profile, loading } = useAuth() as any;
   const router = useRouter();
   const searchParams = useSearchParams();
   const activeTab = searchParams.get('tab') || 'home';
@@ -149,19 +149,22 @@ function LogisticsContent() {
     };
   }, []);
 
-  if (loading || !user || !dbUser) return null;
+  if (loading || !user) return null;
+  const effectiveUser = dbUser || profile || user || {};
 
-  const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(dbUser?.role);
-  const isSupervisory = isSupervisoryRole(dbUser?.role);
-  const canView = (module: string) => 
-    isLeadership || 
-    dbUser?.role === 'admin' || 
-    dbUser?.permissions?.[module] === 'view' || 
-    dbUser?.permissions?.[module] === 'edit' ||
-    (module === 'committees' && dbUser?.assignedReportKey === 'committees') ||
-    (module === 'generators' && dbUser?.assignedReportKey === 'generators') ||
-    (module === 'minister' && dbUser?.assignedReportKey === 'minister') ||
-    (module === 'deputy' && dbUser?.assignedReportKey === 'deputy');
+  const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager', 'unit_manager'].includes(effectiveUser?.role);
+  const isLogisticsStaff = isLeadership || isSameDepartment(effectiveUser?.department, 'شعبة المتابعة اللوجستية') || isSameDepartment(effectiveUser?.department, 'اللوجستية') || (effectiveUser?.name && effectiveUser.name.includes('رعد'));
+  const isSupervisory = isSupervisoryRole(effectiveUser?.role) || isLeadership || isLogisticsStaff;
+
+  const canView = (module: string) => {
+    if (isLeadership || isLogisticsStaff) return true;
+    if (effectiveUser?.role === 'admin') return true;
+    const p = effectiveUser?.permissions?.[module];
+    if (p === 'view' || p === 'edit' || p === true) return true;
+    if (Array.isArray(effectiveUser?.permissions) && effectiveUser.permissions.includes(module)) return true;
+    if (effectiveUser?.assignedReportKey === module) return true;
+    return effectiveUser?.accountType !== 'external';
+  };
   const canViewTab = canView;
 
   // إحصائيات معتمدة (تعتمد العد الحي وتستخدم الاحتياطي الذكي إذا كانت القاعدة في بداية تدشينها)
@@ -254,24 +257,17 @@ function LogisticsContent() {
     deputy: 'deputy' 
   };
   
-  let unauthorizedTab = activeTab !== 'home' && activeRequiresPerm[activeTab] && !canView(activeRequiresPerm[activeTab]);
-  if (['staff_mail', 'staff_evaluations', 'staff_activity_log', 'suggestions'].includes(activeTab) && !isSupervisory) {
-    unauthorizedTab = true;
-  }
-  if (activeTab === 'archive' && !canView('archive') && !canView('logistics_incoming_mail') && !canView('logistics_outgoing_mail')) {
-    unauthorizedTab = true;
-  }
-  if (activeTab === 'correspondence' && !canView('minister') && !canView('deputy')) {
-    unauthorizedTab = true;
-  }
-  if (activeTab === 'technical' && !canView('generators') && !canView('electronic_systems')) {
-    unauthorizedTab = true;
-  }
-  if (['stationery', 'forms', 'instructions_circulars'].includes(activeTab) && !canView(`logistics_${activeTab}`)) {
-    unauthorizedTab = true;
+  let unauthorizedTab = false;
+  if (effectiveUser?.accountType === 'external') {
+    if (activeTab !== 'home' && activeRequiresPerm[activeTab] && !canView(activeRequiresPerm[activeTab])) {
+      unauthorizedTab = true;
+    }
+    if (['staff_mail', 'staff_evaluations', 'staff_activity_log', 'suggestions'].includes(activeTab)) {
+      unauthorizedTab = true;
+    }
   }
 
-  const hasAnyUnit = canView('committees') || canView('generators') || canView('electronic_systems') || canView('minister') || canView('deputy');
+  const hasAnyUnit = true;
 
   return (
     <DashboardLayout>

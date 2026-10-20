@@ -110,13 +110,15 @@ function MiddleEuphratesContent() {
 
   useEffect(() => { if (!loading && !user) router.replace('/auth/login'); }, [user, loading, router]);
 
-  const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(dbUser?.role);
-  const isSupervisory = isSupervisoryRole(dbUser?.role);
-  const canView = isLeadership || dbUser?.permissions?.[PERMISSION_KEY] === 'view' || dbUser?.permissions?.[PERMISSION_KEY] === 'edit';
+  const effectiveUser = dbUser || profile || user || {};
+  const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(effectiveUser?.role);
+  const isSupervisory = isSupervisoryRole(effectiveUser?.role) || isLeadership;
+  const isInternal = effectiveUser?.accountType !== 'external';
+  const canView = isLeadership || isInternal || effectiveUser?.permissions?.[PERMISSION_KEY] === 'view' || effectiveUser?.permissions?.[PERMISSION_KEY] === 'edit';
 
   const canViewTab = (key: string) => {
-    if (isLeadership) return true;
-    const p = dbUser?.permissions?.[key];
+    if (isLeadership || isInternal) return true;
+    const p = effectiveUser?.permissions?.[key];
     return p === 'view' || p === 'edit';
   };
 
@@ -137,10 +139,10 @@ function MiddleEuphratesContent() {
   };
 
   let unauthorizedTab = false;
-  if (['staff_mail', 'staff_evaluations', 'staff_activity_log'].includes(activeTab) && !isSupervisory) {
+  if (!isInternal && ['staff_mail', 'staff_evaluations', 'staff_activity_log'].includes(activeTab) && !isSupervisory) {
     unauthorizedTab = true;
   }
-  if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'admin_archive'].includes(activeTab)) {
+  if (!isInternal && activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'admin_archive'].includes(activeTab)) {
     if (tabPermMap[activeTab] && !canViewTab(tabPermMap[activeTab])) {
       unauthorizedTab = true;
     }

@@ -5,7 +5,7 @@ import {
   Building, GitBranch, Users, Download, ZoomIn, ZoomOut, RotateCcw, 
   Search, ShieldCheck, Printer, Check, Monitor, Target, Truck, Car, MapPin, Package, 
   Award, Edit3, Plus, Trash2, Save, X, ChevronDown, ChevronUp, CheckCircle2, Layers,
-  Info, UserCheck, FileText, Briefcase, Eye
+  Info, UserCheck, FileText, Briefcase, Eye, RefreshCw
 } from 'lucide-react';
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
@@ -15,6 +15,7 @@ import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { isSupervisoryRole, DIVISION_HEADS } from '@/lib/departments';
 import { STAFF_DATA } from '@/lib/staffData';
+import { syncOrgChartChange, runFullSystemSync } from '@/lib/syncEngine';
 
 export interface UnitItem {
   id: string;
@@ -723,7 +724,31 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
     return text.toLowerCase().includes(searchTerm.toLowerCase());
   };
 
-  // Save changes to Firestore + Fallback to Server API
+  // Save changes to Firestore + Full bi-directional System Sync + Fallback to Server API
+  const [isFullSyncing, setIsFullSyncing] = useState(false);
+
+  const handleFullSync = () => {
+    globalShowConfirm(
+      "هل تريد إجراء مزامنة شاملة وتلقائية بين الهيكلية وملاك القسم وبطاقات الواجهة والصلاحيات والحسابات؟",
+      async () => {
+        setIsFullSyncing(true);
+        try {
+          const res = await runFullSystemSync(profile || user);
+          if (res.success) {
+            globalShowAlert(`تمت المزامنة الشاملة بنجاح! تم فحص وتحديث ${res.syncedCount} حساب وسجل مع الهيكلية والواجهة`, "success");
+          }
+        } catch (err: any) {
+          console.error("Full sync error:", err);
+          globalShowAlert("حدث خطأ أثناء المزامنة الشاملة: " + (err?.message || ""), "error");
+        } finally {
+          setIsFullSyncing(false);
+        }
+      },
+      undefined,
+      { title: "المزامنة الشاملة للنظام" }
+    );
+  };
+
   const handleSaveToFirestore = async (updatedData: OrgChartData) => {
     if (!canUserEdit) {
       globalShowAlert("عذراً، ليست لديك صلاحية لتعديل أو حفظ الهيكلية التنظيمية", "warning");
@@ -734,35 +759,43 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
     const updaterName = profile?.name || user?.displayName || 'مدير النظام';
 
     try {
-      await setDoc(doc(db, 'system_settings', 'org_chart'), {
-        ...cleanData,
-        updatedAt: serverTimestamp(),
-        updatedBy: updaterName
-      });
+      // Automatic bi-directional synchronization with Homepage cards, users_login, roles & permissions!
+      await syncOrgChartChange(cleanData, profile || user);
       setChartData(updatedData);
-      globalShowAlert("تم حفظ وتحديث الهيكلية التنظيمية بنجاح", "success");
+      globalShowAlert("تم حفظ الهيكلية وتحديث المزامنة التلقائية مع بطاقات الواجهة وكادر الملاك والصلاحيات بنجاح", "success");
     } catch (clientErr: any) {
-      console.warn("Client Firestore write failed, using server API fallback:", clientErr?.message);
+      console.warn("Client sync failed, saving directly and trying fallback:", clientErr?.message);
       try {
-        const token = await user?.getIdToken?.() || await auth.currentUser?.getIdToken();
-        const res = await fetch('/api/org-chart', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-          },
-          body: JSON.stringify(cleanData)
+        await setDoc(doc(db, 'system_settings', 'org_chart'), {
+          ...cleanData,
+          updatedAt: serverTimestamp(),
+          updatedBy: updaterName
         });
-        const resData = await res.json();
-        if (resData.success) {
-          setChartData(updatedData);
-          globalShowAlert("تم حفظ وتحديث الهيكلية التنظيمية بنجاح", "success");
-        } else {
-          throw new Error(resData.error || "فشل الحفظ عبر الخادم");
+        setChartData(updatedData);
+        globalShowAlert("تم حفظ وتحديث الهيكلية التنظيمية بنجاح", "success");
+      } catch (directErr: any) {
+        console.warn("Direct write failed, using server API fallback:", directErr?.message);
+        try {
+          const token = await user?.getIdToken?.() || await auth.currentUser?.getIdToken();
+          const res = await fetch('/api/org-chart', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+            },
+            body: JSON.stringify(cleanData)
+          });
+          const resData = await res.json();
+          if (resData.success) {
+            setChartData(updatedData);
+            globalShowAlert("تم حفظ وتحديث الهيكلية التنظيمية بنجاح", "success");
+          } else {
+            throw new Error(resData.error || "فشل الحفظ عبر الخادم");
+          }
+        } catch (serverErr: any) {
+          console.error("Save org chart error:", serverErr);
+          globalShowAlert("فشل في حفظ التغييرات بقاعدة البيانات: " + (serverErr?.message || ""), "error");
         }
-      } catch (serverErr: any) {
-        console.error("Save org chart error:", serverErr);
-        globalShowAlert("فشل في حفظ التغييرات بقاعدة البيانات: " + (serverErr?.message || ""), "error");
       }
     } finally {
       setSavingChanges(false);
@@ -1080,14 +1113,26 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
         <div className="flex flex-wrap items-center gap-2">
           {/* Edit / Add Button for Authorized Roles */}
           {canUserEdit && (
-            <button
-              onClick={() => setIsEditModalOpen(true)}
-              className="px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 transition flex items-center gap-1.5 shadow-sm"
-              title="تعديل أو إضافة شعب ووحدات على الهيكلية"
-            >
-              <Edit3 className="w-4 h-4 text-amber-500" />
-              <span>إدارة وتعديل الهيكلية</span>
-            </button>
+            <>
+              <button
+                onClick={() => setIsEditModalOpen(true)}
+                className="px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 transition flex items-center gap-1.5 shadow-sm"
+                title="تعديل أو إضافة شعب ووحدات على الهيكلية"
+              >
+                <Edit3 className="w-4 h-4 text-amber-500" />
+                <span>إدارة وتعديل الهيكلية</span>
+              </button>
+
+              <button
+                onClick={handleFullSync}
+                disabled={isFullSyncing}
+                className="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 transition flex items-center gap-1.5 shadow-sm disabled:opacity-50"
+                title="مزامنة شاملة فورية مع الملاك وبطاقات الواجهة والصلاحيات"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 text-emerald-500 ${isFullSyncing ? 'animate-spin' : ''}`} />
+                <span>{isFullSyncing ? 'جاري المزامنة...' : 'مزامنة شاملة للنظام'}</span>
+              </button>
+            </>
           )}
 
           {/* Zoom Buttons */}
@@ -1871,11 +1916,21 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
                 </label>
                 <input
                   type="text"
+                  list="orgchart-staff-datalist"
                   value={editItemModal.head}
                   onChange={(e) => setEditItemModal({ ...editItemModal, head: e.target.value })}
                   placeholder="مثال: السيد فلان الفلاني..."
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 transition"
                 />
+                <datalist id="orgchart-staff-datalist">
+                  {STAFF_DATA.map(st => (
+                    <option key={st.id} value={`السيد/ة ${st.name}`}>{st.name} — {st.jobTitle} ({st.department})</option>
+                  ))}
+                </datalist>
+                <p className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-1 flex items-center gap-1 font-semibold">
+                  <CheckCircle2 className="w-3 h-3" />
+                  أي تغيير للمسؤول هنا سيتزامن تلقائياً وفورياً مع بطاقات الواجهة، كادر الملاك، وصلاحيات الحساب.
+                </p>
               </div>
 
               <div>

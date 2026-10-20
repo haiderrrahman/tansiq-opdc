@@ -60,6 +60,7 @@ export interface CommitteeItem {
   followupInquiries?: string;
   headResponse?: string;
   notes?: string;
+  orderIssued?: string;
   workplace?: string;
   subCases?: CommitteeSubCase[];
   followupList?: string[];
@@ -100,6 +101,7 @@ export async function exportComprehensiveCommitteesXlsx(committees: CommitteeIte
     { header: 'حالة اللجنة', key: 'status', width: 18 },
     { header: 'رفع التوصيات الى الهيأة القانونية', key: 'legalRecommendations', width: 28 },
     { header: 'المصادقة', key: 'dgApproval', width: 22 },
+    { header: 'صدر الامر الاداري بالتوصيات', key: 'orderIssued', width: 26 },
     { header: 'ملاحظات', key: 'notes', width: 26 },
     { header: 'اسم الهيأة او الفرع', key: 'workplace', width: 24 },
   ];
@@ -107,7 +109,7 @@ export async function exportComprehensiveCommitteesXlsx(committees: CommitteeIte
   worksheet.columns = columnsDef;
 
   // سطر الترويسة الرئيسية
-  worksheet.mergeCells('A1:M1');
+  worksheet.mergeCells('A1:N1');
   const titleCell = worksheet.getCell('A1');
   titleCell.value = 'وزارة النفط - شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي - شعبة المتابعة اللوجستية';
   titleCell.font = { name: 'Arial', size: 15, bold: true, color: { argb: 'FFFFFFFF' } };
@@ -116,7 +118,7 @@ export async function exportComprehensiveCommitteesXlsx(committees: CommitteeIte
   worksheet.getRow(1).height = 34;
 
   // السطر الثاني: اسم الموقف والعدد
-  worksheet.mergeCells('A2:M2');
+  worksheet.mergeCells('A2:N2');
   const subTitleCell = worksheet.getCell('A2');
   subTitleCell.value = `جدول متابعة أعمال وقضايا اللجان التحقيقية والإدارية المعتمد لعام 2026 ${titleSuffix ? `(${titleSuffix})` : ''} - إجمالي (${committees.length}) لجنة وقضية`;
   subTitleCell.font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF0284C7' } };
@@ -164,8 +166,9 @@ export async function exportComprehensiveCommitteesXlsx(committees: CommitteeIte
     row.getCell(9).value = statusText;
     row.getCell(10).value = safeText(c.legalRecommendations || '');
     row.getCell(11).value = safeText(c.dgApproval || '');
-    row.getCell(12).value = safeText(c.notes || c.delayReasons || '');
-    row.getCell(13).value = safeText(c.workplace || '');
+    row.getCell(12).value = safeText(c.orderIssued || '');
+    row.getCell(13).value = safeText(c.notes || c.delayReasons || '');
+    row.getCell(14).value = safeText(c.workplace || '');
 
     const isEven = index % 2 === 0;
     const bgArgb = isEven ? 'FFFFFFFF' : 'FFF8FAFC';
@@ -2165,8 +2168,9 @@ export async function parseCommitteesExcelFile(input: File | ArrayBuffer | Uint8
   let colProcedures = headerRow.findIndex((h) => h.includes('اجراءاتنا') || h.includes('استفسارات'));
   let colReplies = headerRow.findIndex((h) => h.includes('اجابات') || h.includes('اجابه رئيس'));
   let colStatus = headerRow.findIndex((h) => h.includes('حاله اللجنه') || h.includes('حاله انجاز') || h === 'الحاله');
-  let colRecs = headerRow.findIndex((h) => h.includes('التوصيات'));
+  let colRecs = headerRow.findIndex((h) => h.includes('التوصيات') && !h.includes('صدر') && !h.includes('امر'));
   let colApproval = headerRow.findIndex((h) => h.includes('المصادقه'));
+  let colOrderIssued = headerRow.findIndex((h) => h.includes('صدر الامر') || h.includes('امر التوصيات') || h.includes('بالتوصيات') || h.includes('صدر الامر الاداري'));
   let colNotes = headerRow.findIndex((h) => h.includes('ملاحظات') || h.includes('اسباب التاخير'));
   let colWorkplace = headerRow.findIndex((h) => h.includes('الهياه') || h.includes('الفرع') || h.includes('الجهه') || h.includes('مقر العمل'));
 
@@ -2182,7 +2186,8 @@ export async function parseCommitteesExcelFile(input: File | ArrayBuffer | Uint8
   if (colStatus === -1) colStatus = 8;
   if (colRecs === -1) colRecs = 9;
   if (colApproval === -1) colApproval = 10;
-  if (colNotes === -1) colNotes = 11;
+  if (colOrderIssued === -1) colOrderIssued = 11;
+  if (colNotes === -1) colNotes = 12;
 
   const safeStr = (v: any) => String(v ?? '').trim();
 
@@ -2203,6 +2208,7 @@ export async function parseCommitteesExcelFile(input: File | ArrayBuffer | Uint8
     const cStatus = safeStr(colStatus >= 0 ? row[colStatus] : '');
     const cRecs = safeStr(colRecs >= 0 ? row[colRecs] : '');
     const cApproval = safeStr(colApproval >= 0 ? row[colApproval] : '');
+    const cOrderIssued = safeStr(colOrderIssued >= 0 ? row[colOrderIssued] : '');
     const cNotes = safeStr(colNotes >= 0 ? row[colNotes] : '');
     const cWorkplace = safeStr(colWorkplace >= 0 ? row[colWorkplace] : '');
 
@@ -2267,6 +2273,7 @@ export async function parseCommitteesExcelFile(input: File | ArrayBuffer | Uint8
         status: normalizeCommitteeStatus(cStatus, cRecs),
         legalRecommendations: cRecs,
         dgApproval: cApproval,
+        orderIssued: cOrderIssued,
         notes: cNotes,
         workplace: cWorkplace,
         subCases: [],
@@ -2309,6 +2316,10 @@ export async function parseCommitteesExcelFile(input: File | ArrayBuffer | Uint8
       if (cApproval) {
         if (!last.dgApproval) last.dgApproval = cApproval;
         else if (!last.dgApproval.includes(cApproval)) last.dgApproval += ` / ${cApproval}`;
+      }
+      if (cOrderIssued) {
+        if (!last.orderIssued) last.orderIssued = cOrderIssued;
+        else if (!last.orderIssued.includes(cOrderIssued)) last.orderIssued += ` / ${cOrderIssued}`;
       }
       if (cNotes) {
         if (!last.notes) last.notes = cNotes;

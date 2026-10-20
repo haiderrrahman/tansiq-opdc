@@ -135,6 +135,21 @@ const COMMITTEES_FIELDS: XlsxField[] = [
     aliases: ['المصادقة', 'المصادقة من قبل المدير العام', 'مصادقة المدير العام', 'المصادقه'],
   },
   {
+    name: 'orderIssued',
+    label: 'صدر الامر الاداري بالتوصيات',
+    aliases: [
+      'صدر الامر الاداري بالتوصيات',
+      'صدر الأمر الإداري بالتوصيات',
+      'صدر الامر الاداري',
+      'صدر الأمر الإداري',
+      'الامر الاداري بالتوصيات',
+      'الأمر الإداري بالتوصيات',
+      'صدور الامر الاداري بالتوصيات',
+      'صدر الامر بالتوصيات',
+      'أمر التوصيات'
+    ],
+  },
+  {
     name: 'followupInquiries',
     label: 'اجراءاتنا',
     aliases: ['اجراءاتنا', 'إجراءاتنا', 'الاستفسارات من قبل المتابعة', 'استفسارات المتابعة', 'الاستفسارات', 'مذكرات المتابعة'],
@@ -271,13 +286,16 @@ function getCommitteeWorkflow(c: CommitteeItem): {
   const hasResponse = Boolean(c.headResponse && c.headResponse.trim() && c.headResponse !== '-' && c.headResponse !== 'لا يوجد' && !c.headResponse.includes('لم يرد') && !c.headResponse.includes('قيد المتابعة'));
   const hasLegalRec = Boolean(c.legalRecommendations && c.legalRecommendations.trim() && c.legalRecommendations !== '-' && c.legalRecommendations !== 'لا يوجد');
   const hasApproval = Boolean((c.dgApproval && c.dgApproval.trim() && c.dgApproval !== '-' && c.dgApproval !== 'لا يوجد') || normStatus === 'مصادق عليها');
+  const hasOrderIssued = Boolean(c.orderIssued && c.orderIssued.trim() && c.orderIssued !== '-' && c.orderIssued !== 'لا يوجد');
 
-  // تحديد رقم المرحلة النشطة (من 1 إلى 6)
-  let activeIndex = 2; // الافتراضي: وقت اللجنة منجز، بانتظار إجراءاتنا ومخاطبات الشعبة
+  // تحديد رقم المرحلة النشطة (من 1 إلى 7) وفق مسار أعمدة الإكسل المعتمدة
+  let activeIndex = 2;
   if (isFinalDone) {
-    activeIndex = 6;
+    activeIndex = 7;
+  } else if (hasOrderIssued) {
+    activeIndex = 7; // بانتظار الأرشفة والحسم النهائي
   } else if (hasApproval) {
-    activeIndex = 6; // بانتظار الأرشفة والحسم
+    activeIndex = 6; // بانتظار صدور الأمر الإداري بالتوصيات
   } else if (hasLegalRec) {
     activeIndex = 5; // بانتظار المصادقة
   } else if (hasResponse) {
@@ -292,7 +310,7 @@ function getCommitteeWorkflow(c: CommitteeItem): {
     {
       id: 1,
       key: 'order',
-      title: 'وقت اللجنة',
+      title: 'أمر التشكيل',
       subtitle: orderDt !== '-' ? orderDt : 'أمر التشكيل',
       details: `أمر إداري رقم (${orderNo}) صادر بتاريخ ${orderDt} ${c.commDuration ? `• مدة الإنجاز: ${c.commDuration}` : ''}`,
       status: 'completed',
@@ -319,7 +337,7 @@ function getCommitteeWorkflow(c: CommitteeItem): {
     {
       id: 4,
       key: 'legal',
-      title: 'رفع التوصيات إلى القانونية',
+      title: 'رفع التوصيات',
       subtitle: hasLegalRec ? (c.legalRecommendations!.length > 25 ? c.legalRecommendations!.slice(0, 25) + '...' : c.legalRecommendations!) : (activeIndex === 4 ? 'إعداد المحضر' : 'بانتظار التوصيات'),
       details: c.legalRecommendations && c.legalRecommendations.trim() && c.legalRecommendations !== '-' ? c.legalRecommendations : 'لم يتم رفع محضر وتوصيات اللجنة إلى الهيأة القانونية بعد',
       status: isFinalDone || activeIndex > 4 ? 'completed' : (activeIndex === 4 ? 'active' : 'pending'),
@@ -336,11 +354,20 @@ function getCommitteeWorkflow(c: CommitteeItem): {
     },
     {
       id: 6,
+      key: 'orderIssued',
+      title: 'أمر التوصيات',
+      subtitle: hasOrderIssued ? (c.orderIssued!.length > 25 ? c.orderIssued!.slice(0, 25) + '...' : c.orderIssued!) : (activeIndex === 6 ? 'إصدار الأمر' : 'بانتظار صدور الأمر'),
+      details: c.orderIssued && c.orderIssued.trim() && c.orderIssued !== '-' ? `صدور الأمر الإداري بالتوصيات: ${c.orderIssued}` : 'بانتظار صدور وتعميم الأمر الإداري الخاص بتوصيات اللجنة',
+      status: isFinalDone || activeIndex > 6 ? 'completed' : (activeIndex === 6 ? 'active' : 'pending'),
+      icon: FileCheck,
+    },
+    {
+      id: 7,
       key: 'completed',
       title: 'تم الإنجاز',
-      subtitle: isFinalDone ? 'محسومة ومكتملة' : (activeIndex === 6 ? 'جاهزة للحسم' : 'قيد الإجراء'),
+      subtitle: isFinalDone ? 'محسومة ومكتملة' : (activeIndex === 7 ? 'جاهزة للحسم' : 'قيد الإجراء'),
       details: isFinalDone ? (c.notes && c.notes.trim() ? `تم الإنجاز بنجاح: ${c.notes}` : 'تم إنجاز أعمال اللجنة وحسمها وأرشفتها رسمياً') : 'اللجنة ما زالت قيد المتابعة ولم يتم حسمها وإغلاقها بعد',
-      status: isFinalDone ? 'completed' : (activeIndex === 6 ? 'active' : 'pending'),
+      status: isFinalDone ? 'completed' : (activeIndex === 7 ? 'active' : 'pending'),
       icon: ShieldCheck,
     },
   ];
@@ -1359,7 +1386,7 @@ export default function CommitteesTab({
     );
   };
 
-  // استيراد شيت إكسل ذكي وشامل (يدعم الأعمدة المنفصلة وتعدد الأعضاء والتكرار)
+  // استيراد ومزامنة شيت إكسل ذكي (Smart Upsert): تحديث السجلات المعدلة وإضافة الجديدة فقط دون مساس أو تكرار
   const handleImportExcel = async (file: File) => {
     try {
       const items = await parseCommitteesExcelFile(file);
@@ -1367,42 +1394,195 @@ export default function CommitteesTab({
         return globalShowAlert('لم يتم العثور على سجلات لجان مطابقة في الملف المرفق', 'error');
       }
 
-      const cancelledCount = items.filter((x) => x.status === 'ملغاة').length;
-      const completedCount = items.filter((x) => x.status === 'منجز').length;
-      const inProgressCount = items.length - cancelledCount - completedCount;
+      setIsSyncingSeed(true);
+      // جلب السجلات الحالية من قاعدة البيانات السحابية
+      const oldSnap = await getDocs(collection(db, 'committees'));
+      const existingDocs = oldSnap.docs.map((d) => ({
+        id: d.id,
+        ref: d.ref,
+        data: d.data() as CommitteeItem,
+      }));
+
+      // دوال التنظيف والمطابقة
+      const cleanDigits = (val: any) => String(val || '').replace(/\D+/g, '');
+      const cleanText = (val: any) =>
+        String(val || '')
+          .trim()
+          .toLowerCase()
+          .replace(/[\s\-_/\\,،.]+/g, ' ');
+      const normalizeYear = (val: any) => {
+        const m = String(val || '').match(/(202\d)/);
+        return m ? m[1] : '';
+      };
+
+      // خرائط الفهرسة للمطابقة السريعة والدقيقة
+      const byOrderNum = new Map<string, Array<(typeof existingDocs)[0]>>();
+      const bySeq = new Map<number, (typeof existingDocs)[0]>();
+      const bySubject = new Map<string, Array<(typeof existingDocs)[0]>>();
+
+      let maxSeq = 0;
+      for (const item of existingDocs) {
+        const s = Number(item.data.seq);
+        if (s > maxSeq) maxSeq = s;
+        if (s > 0) bySeq.set(s, item);
+
+        const oNum = cleanDigits(item.data.orderNumber || item.data.adminOrderNumber || item.data.adminOrderNumberAndDate);
+        if (oNum && oNum.length >= 2) {
+          if (!byOrderNum.has(oNum)) byOrderNum.set(oNum, []);
+          byOrderNum.get(oNum)!.push(item);
+        }
+
+        const subj = cleanText(item.data.subject);
+        if (subj && subj.length >= 8) {
+          if (!bySubject.has(subj)) bySubject.set(subj, []);
+          bySubject.get(subj)!.push(item);
+        }
+      }
+
+      // تصنيف العمليات: تحديث - إضافة - مطابقة تماماً (بدون تغيير)
+      const toUpdate: Array<{ ref: any; updates: Record<string, any>; existingSeq: number | string }> = [];
+      const toInsert: CommitteeItem[] = [];
+      let unchangedCount = 0;
+      const matchedDocIds = new Set<string>();
+
+      for (const item of items) {
+        let matched: (typeof existingDocs)[0] | null = null;
+        const impOrderDigits = cleanDigits(item.orderNumber || item.adminOrderNumber || item.adminOrderNumberAndDate);
+        const impYear = normalizeYear(item.orderDate || item.adminOrderDate || item.adminOrderNumberAndDate);
+
+        // 1. المطابقة بأسبقية رقم الأمر الإداري
+        if (impOrderDigits && impOrderDigits.length >= 2) {
+          const candidates = byOrderNum.get(impOrderDigits);
+          if (candidates && candidates.length > 0) {
+            if (candidates.length === 1) {
+              matched = candidates[0];
+            } else {
+              matched =
+                candidates.find((c) => {
+                  const cYear = normalizeYear(c.data.orderDate || c.data.adminOrderDate);
+                  if (impYear && cYear && impYear === cYear) return true;
+                  if (item.seq && c.data.seq === item.seq) return true;
+                  if (item.subject && cleanText(c.data.subject) === cleanText(item.subject)) return true;
+                  return false;
+                }) || candidates[0];
+            }
+          }
+        }
+
+        // 2. المطابقة بالتسلسل (ت) مع تدقيق الاسم أو الموضوع أو عدم وجود رقم أمر مختلف
+        if (!matched && item.seq && Number(item.seq) > 0) {
+          const candidate = bySeq.get(Number(item.seq));
+          if (candidate) {
+            const candDigits = cleanDigits(candidate.data.orderNumber || candidate.data.adminOrderNumber);
+            const candSubj = cleanText(candidate.data.subject);
+            const impSubj = cleanText(item.subject);
+            if (!impOrderDigits || !candDigits || impOrderDigits === candDigits || (impSubj && candSubj && (impSubj.includes(candSubj) || candSubj.includes(impSubj)))) {
+              matched = candidate;
+            }
+          }
+        }
+
+        // 3. المطابقة بنص الموضوع ورقم كتاب الإحالة
+        if (!matched && item.subject) {
+          const impSubj = cleanText(item.subject);
+          if (impSubj.length >= 8) {
+            const candidates = bySubject.get(impSubj);
+            if (candidates && candidates.length > 0) {
+              matched = candidates[0];
+            }
+          }
+        }
+
+        if (matched) {
+          matchedDocIds.add(matched.id);
+          const updates: Record<string, any> = {};
+          let isChanged = false;
+
+          const checkField = (field: keyof CommitteeItem, newVal: any) => {
+            if (newVal === undefined || newVal === null) return;
+            const newStr = String(newVal).trim();
+            if (!newStr) return; // لا نحذف حقل موجود بقيمة فارغة من الإكسل
+            const oldStr = String((matched!.data as any)[field] || '').trim();
+            if (newStr !== oldStr) {
+              updates[field] = newStr;
+              isChanged = true;
+            }
+          };
+
+          checkField('orderIssued', item.orderIssued);
+          checkField('legalRecommendations', item.legalRecommendations);
+          checkField('dgApproval', item.dgApproval);
+          checkField('followupInquiries', item.followupInquiries);
+          checkField('headResponse', item.headResponse);
+          checkField('status', item.status);
+          checkField('statusRaw', item.statusRaw || item.status);
+          checkField('notes', item.notes);
+          checkField('headAndMembers', item.headAndMembers);
+          checkField('headName', item.headName);
+          checkField('orderNumber', item.orderNumber);
+          checkField('orderDate', item.orderDate);
+          checkField('adminOrderNumber', item.orderNumber || item.adminOrderNumber);
+          checkField('adminOrderDate', item.orderDate || item.adminOrderDate);
+          checkField('subject', item.subject);
+          checkField('name', item.name);
+          checkField('type', item.type);
+          checkField('workplace', item.workplace);
+
+          if (isChanged) {
+            toUpdate.push({ ref: matched.ref, updates, existingSeq: matched.data.seq || 0 });
+          } else {
+            unchangedCount++;
+          }
+        } else {
+          toInsert.push(item);
+        }
+      }
+
+      setIsSyncingSeed(false);
+
+      const untouchedCount = existingDocs.length - matchedDocIds.size;
 
       globalShowConfirm(
-        `تم تحليل وتدقيق الملف بذكاء واستخراج (${items.length}) لجنة:\n• ${completedCount} لجنة منجزة\n• ${cancelledCount} لجان ملغاة بأوامر رسمية\n• ${inProgressCount} لجنة مستمرة ومتابعة\n\nسيتم تثبيت وتحديث السجلات في قاعدة البيانات السحابية بالكامل بدقة متناهية. هل تود المتابعة؟`,
+        `نتائج الفحص الذكي لملف Excel (${items.length} لجنة في الملف):\n\n` +
+          `• (${toUpdate.length}) لجنة موجودة مسبقاً طرأت عليها تعديلات وسيتم تحديثها فوراً.\n` +
+          `• (${toInsert.length}) لجنة جديدة لم تكن مسجلة مسبقاً وسيتم إضافتها للنظام.\n` +
+          `• (${unchangedCount}) لجنة متطابقة تماماً بدون أي تغيير (لن يتم تكرارها).\n` +
+          `• (${untouchedCount}) لجنة مسجلة بالنظام لم يشملها الملف وستبقى محفوظة بأمان دون أي مساس.\n\n` +
+          `هل ترغب في تطبيق التحديثات والمزامنة الذكية الآن؟`,
         async () => {
           try {
             setIsSyncingSeed(true);
-            const oldSnap = await getDocs(collection(db, 'committees'));
-            const delBatches: any[] = [];
-            let currentDelBatch = writeBatch(db);
-            let delCount = 0;
+            const batches: any[] = [];
+            let currentBatch = writeBatch(db);
+            let opCount = 0;
 
-            for (const d of oldSnap.docs) {
-              currentDelBatch.delete(d.ref);
-              delCount++;
-              if (delCount >= 450) {
-                delBatches.push(currentDelBatch.commit());
-                currentDelBatch = writeBatch(db);
-                delCount = 0;
+            // تطبيق التحديثات على السجلات القائمة
+            for (const u of toUpdate) {
+              currentBatch.set(
+                u.ref,
+                {
+                  ...u.updates,
+                  updatedAt: new Date().toISOString(),
+                  lastExcelSyncedAt: serverTimestamp(),
+                },
+                { merge: true }
+              );
+              opCount++;
+              if (opCount >= 400) {
+                batches.push(currentBatch.commit());
+                currentBatch = writeBatch(db);
+                opCount = 0;
               }
             }
-            if (delCount > 0) delBatches.push(currentDelBatch.commit());
-            await Promise.all(delBatches);
 
-            const addBatches: any[] = [];
-            let currentAddBatch = writeBatch(db);
-            let addCount = 0;
-
-            for (let i = 0; i < items.length; i++) {
-              const item = items[i];
+            // إضافة اللجان الجديدة غير الموجودة مسبقاً
+            for (let i = 0; i < toInsert.length; i++) {
+              const item = toInsert[i];
               const newRef = doc(collection(db, 'committees'));
-              currentAddBatch.set(newRef, {
-                seq: item.seq || i + 1,
+              currentBatch.set(newRef, {
+                seq: item.seq || maxSeq + i + 1,
                 name: item.name || item.subject || '',
+                type: item.type || 'تحقيقية',
                 orderNumber: item.orderNumber || item.adminOrderNumber || '',
                 orderDate: item.orderDate || item.adminOrderDate || '',
                 adminOrderNumber: item.orderNumber || item.adminOrderNumber || '',
@@ -1410,39 +1590,45 @@ export default function CommitteesTab({
                 adminOrderNumberAndDate: item.adminOrderNumberAndDate || (item.orderNumber ? `${item.orderNumber} في ${item.orderDate || ''}` : ''),
                 headAndMembers: item.headAndMembers || '',
                 headName: item.headName || '',
-                type: item.type || 'تحقيقية',
                 subject: item.subject || item.name || '',
                 status: item.status || 'مستمر',
                 statusRaw: item.statusRaw || item.status || '',
-                legalRecommendations: item.legalRecommendations || '',
-                dgApproval: item.dgApproval || '',
-                completionReportDate: item.completionReportDate || '',
-                delayReasons: item.delayReasons || '',
                 followupInquiries: item.followupInquiries || '',
                 followupList: item.followupList || [],
                 headResponse: item.headResponse || '',
                 responseList: item.responseList || [],
+                legalRecommendations: item.legalRecommendations || '',
+                dgApproval: item.dgApproval || '',
+                orderIssued: item.orderIssued || '',
                 notes: item.notes || '',
                 workplace: item.workplace || '',
                 monthSection: item.monthSection || '',
                 subCases: item.subCases || [],
+                createdAt: serverTimestamp(),
                 updatedAt: new Date().toISOString(),
                 importedAt: serverTimestamp(),
               });
-              addCount++;
-              if (addCount >= 450) {
-                addBatches.push(currentAddBatch.commit());
-                currentAddBatch = writeBatch(db);
-                addCount = 0;
+              opCount++;
+              if (opCount >= 400) {
+                batches.push(currentBatch.commit());
+                currentBatch = writeBatch(db);
+                opCount = 0;
               }
             }
-            if (addCount > 0) addBatches.push(currentAddBatch.commit());
-            await Promise.all(addBatches);
 
-            showToast(`تم استيراد وتدقيق (${items.length}) لجنة بنجاح تام (منها ${cancelledCount} ملغاة و ${completedCount} منجزة)!`, 'success');
+            if (opCount > 0) {
+              batches.push(currentBatch.commit());
+            }
+
+            await Promise.all(batches);
+
+            showToast(
+              `اكتملت المزامنة الذكية بنجاح! تم تحديث (${toUpdate.length}) لجنة، وإضافة (${toInsert.length}) لجنة جديدة بدون أي تكرار.`,
+              'success'
+            );
           } catch (err) {
             console.error('Error importing excel:', err);
-            globalShowAlert('حدث خطأ أثناء استيراد ملف Excel', 'error');
+            globalShowAlert('حدث خطأ أثناء حفظ وتحديث بيانات الإكسل', 'error');
           } finally {
             setIsSyncingSeed(false);
           }
@@ -1451,6 +1637,8 @@ export default function CommitteesTab({
     } catch (e: any) {
       console.error(e);
       globalShowAlert(`تعذر قراءة أو استيراد ملف Excel: ${e?.message || ''}`, 'error');
+    } finally {
+      setIsSyncingSeed(false);
     }
   };
 
@@ -2191,9 +2379,9 @@ export default function CommitteesTab({
                 </div>
               </div>
 
-              {/* شريط الاسطوانات (مثل الصورة 2 تماماً) */}
+              {/* شريط الاسطوانات (نظام المراحل السبعة المعتمدة) */}
               <div className="py-7 sm:py-9 overflow-x-auto custom-scrollbar" dir="rtl">
-                <div className="min-w-[780px] max-w-4xl mx-auto relative px-4">
+                <div className="min-w-[880px] max-w-5xl mx-auto relative px-4">
                   {/* الخط الأساسي المتقطع (للمراحل المعلقة) */}
                   <div className="absolute top-[36px] sm:top-[44px] inset-x-12 sm:inset-x-16 border-t-2 border-dashed border-slate-700/70 z-0" />
 
@@ -2205,7 +2393,7 @@ export default function CommitteesTab({
                         width: `${
                           trainWorkflow.isCompleted
                             ? 100
-                            : Math.min(100, Math.max(0, ((trainWorkflow.currentStageNumber - 1) / 5) * 100))
+                            : Math.min(100, Math.max(0, ((trainWorkflow.currentStageNumber - 1) / 6) * 100))
                         }%`,
                       }}
                     />
@@ -2353,7 +2541,7 @@ export default function CommitteesTab({
                 </div>
                 <div>
                   <h4 className="text-xs sm:text-sm font-black text-white flex items-center gap-2">
-                    <span>شريط قطار المراحل التفاعلي (نظام اسطوانات المراحل الستة)</span>
+                    <span>شريط قطار المراحل التفاعلي (نظام اسطوانات المراحل السبعة المعتمدة)</span>
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-bold">جاهز للاختيار</span>
                   </h4>
                   <p className="text-[11px] text-slate-400 font-medium mt-0.5">
@@ -2762,7 +2950,7 @@ export default function CommitteesTab({
           style={{ maxHeight: isFullscreenTable ? 'calc(100vh - 165px)' : '72vh' }}
         >
           <div style={{ zoom: tableZoom }}>
-            <table className="w-full text-right text-xs sm:text-sm min-w-[2300px] border-collapse">
+            <table className="w-full text-right text-xs sm:text-sm min-w-[2500px] border-collapse">
               <thead className="sticky top-0 z-20 bg-slate-900 text-white shadow-md border-b border-slate-800">
                 <tr>
                   {/* 1. التسلسل */}
@@ -2787,11 +2975,13 @@ export default function CommitteesTab({
                   <th className="p-3.5 font-black min-w-[180px] border-l border-slate-800">رفع التوصيات الى الهيأة القانونية</th>
                   {/* 11. المصادقة */}
                   <th className="p-3.5 font-black min-w-[150px] text-center border-l border-slate-800">المصادقة</th>
-                  {/* 12. ملاحظات */}
+                  {/* 12. صدر الامر الاداري بالتوصيات */}
+                  <th className="p-3.5 font-black min-w-[190px] text-center border-l border-slate-800">صدر الامر الاداري بالتوصيات</th>
+                  {/* 13. ملاحظات */}
                   <th className="p-3.5 font-black min-w-[200px] border-l border-slate-800">ملاحظات</th>
-                  {/* 13. اسم الهيأة او الفرع */}
+                  {/* 14. اسم الهيأة او الفرع */}
                   <th className="p-3.5 font-black min-w-[170px] max-w-[220px] border-l border-slate-800">اسم الهيأة او الفرع</th>
-                  {/* 14. إجراءات */}
+                  {/* 15. إجراءات */}
                   <th className="p-2 font-black w-20 min-w-[76px] max-w-[85px] text-center sticky left-0 bg-slate-900/95 backdrop-blur-sm z-30 shadow-[-4px_0_12px_rgba(0,0,0,0.3)] border-r border-slate-800">
                     إجراءات
                   </th>
@@ -2800,7 +2990,7 @@ export default function CommitteesTab({
               <tbody className="divide-y divide-slate-200/50 dark:divide-slate-800/50 font-bold bg-white dark:bg-[#070b14]">
                 {currentRows.length === 0 ? (
                   <tr>
-                    <td colSpan={14} className="p-16 text-center text-slate-400">
+                    <td colSpan={15} className="p-16 text-center text-slate-400">
                       <AlertCircle className="w-10 h-10 mx-auto mb-3 text-slate-300 opacity-60" />
                       لا توجد لجان مطابقة لمعايير البحث والفلترة المحددة.
                     </td>
@@ -2951,12 +3141,24 @@ export default function CommitteesTab({
                             {c.dgApproval || '-'}
                           </td>
 
-                          {/* 12. ملاحظات */}
+                          {/* 12. صدر الامر الاداري بالتوصيات */}
+                          <td className="p-3 whitespace-pre-wrap text-center text-slate-700 dark:text-slate-200 border-l border-slate-200/40 dark:border-slate-800/40">
+                            {c.orderIssued ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-black bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30">
+                                <Stamp className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                                <span>{c.orderIssued}</span>
+                              </span>
+                            ) : (
+                              <span className="text-slate-400 font-medium text-xs">-</span>
+                            )}
+                          </td>
+
+                          {/* 13. ملاحظات */}
                           <td className="p-3 whitespace-pre-wrap text-xs text-slate-700 dark:text-slate-200 border-l border-slate-200/40 dark:border-slate-800/40">
                             {c.notes || c.delayReasons || '-'}
                           </td>
 
-                          {/* 13. اسم الهيأة او الفرع */}
+                          {/* 14. اسم الهيأة او الفرع */}
                           <td className="p-3 text-slate-700 dark:text-slate-300 font-bold border-l border-slate-200/40 dark:border-slate-800/40 min-w-[170px] max-w-[220px]">
                             <div className="flex items-start gap-1.5 whitespace-normal break-words leading-relaxed text-xs sm:text-sm">
                               <Building className="w-3.5 h-3.5 text-cyan-500/70 shrink-0 mt-0.5" />
@@ -3718,7 +3920,7 @@ export default function CommitteesTab({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4">
                   <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
                     <span className="text-xs text-slate-400 font-bold block mb-1">حالة الإنجاز</span>
                     <div className="text-sm font-black text-slate-800 dark:text-white">{selectedDetail.status || 'مستمر'}</div>
@@ -3730,6 +3932,10 @@ export default function CommitteesTab({
                   <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
                     <span className="text-xs text-slate-400 font-bold block mb-1">مصادقة المدير العام</span>
                     <div className="text-xs font-bold text-slate-700 dark:text-slate-300">{selectedDetail.dgApproval || '-'}</div>
+                  </div>
+                  <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
+                    <span className="text-xs text-slate-400 font-bold block mb-1">صدر الامر الاداري بالتوصيات</span>
+                    <div className="text-xs font-black text-blue-600 dark:text-blue-400">{selectedDetail.orderIssued || '-'}</div>
                   </div>
                   <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
                     <span className="text-xs text-slate-400 font-bold block mb-1">تاريخ تقرير الإنجاز</span>
@@ -4059,6 +4265,7 @@ export default function CommitteesTab({
                     status: form.status.value,
                     legalRecommendations: form.legalRecommendations.value,
                     dgApproval: form.dgApproval.value,
+                    orderIssued: form.orderIssued?.value || '',
                     completionReportDate: form.completionReportDate?.value || '',
                     delayReasons: form.delayReasons?.value || '',
                     followupInquiries: form.followupInquiries.value,
@@ -4299,8 +4506,8 @@ export default function CommitteesTab({
                   </div>
                 </div>
 
-                {/* الصف السادس: رفع التوصيات، المصادقة، ملاحظات */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {/* الصف السادس: رفع التوصيات، المصادقة، صدر الأمر الإداري، ملاحظات */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
                   <div>
                     <label className="text-xs text-slate-400 font-bold block mb-1">رفع التوصيات الى الهيأة القانونية</label>
                     <input
@@ -4319,6 +4526,17 @@ export default function CommitteesTab({
                       name="dgApproval"
                       defaultValue={editingItem?.dgApproval || ''}
                       placeholder="تاريخ أو رقم المصادقة..."
+                      className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs text-slate-400 font-bold block mb-1">صدر الامر الاداري بالتوصيات</label>
+                    <input
+                      type="text"
+                      name="orderIssued"
+                      defaultValue={editingItem?.orderIssued || ''}
+                      placeholder="رقم وتاريخ أمر التوصيات..."
                       className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
                     />
                   </div>

@@ -157,16 +157,16 @@ function AdminContent() {
   };
 
   const currentRole = dbUserData?.role || profile?.role || user?.role;
-  const isDeptManager = ['department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole);
+  const isDeptManager = ['department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(currentRole);
   const isSupervisory = isSupervisoryRole(currentRole);
   const displayFullName = dbUserData?.name || profile?.name || user?.displayName || user?.name || 'مستخدم';
-  // ✅ إزالة uid==='master' — الصلاحيات تعتمد فقط على role
   const isAdminRole = currentRole === 'admin';
   const isProgrammer = isProgrammerRole(dbUserData || profile || user || currentRole);
+  const isInternal = (dbUserData || profile || user)?.accountType !== 'external';
   const canTrackMail = isDeptManager || isAdminRole;
 
   const canView = (module: string) => {
-     if (isAdminRole || isDeptManager) return true;
+     if (isAdminRole || isDeptManager || isInternal) return true;
      const perms = dbUserData?.permissions || profile?.permissions || {};
      return perms[module] === 'view' || perms[module] === 'edit';
   };

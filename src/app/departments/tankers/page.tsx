@@ -43,12 +43,14 @@ function TankersContent() {
   const theme = 'rose';
 
   const dbUser = profile || user || {};
-  const isAdmin = dbUser?.role === 'admin' || ['department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(dbUser?.role);
-  const isSupervisory = isSupervisoryRole(dbUser?.role);
-  const canView = isAdmin || dbUser?.permissions?.['tankers_follow_up'] === 'view' || dbUser?.permissions?.['tankers_follow_up'] === 'edit';
+  const isAdmin = dbUser?.role === 'admin';
+  const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(dbUser?.role);
+  const isSupervisory = isSupervisoryRole(dbUser?.role) || isLeadership;
+  const isInternal = dbUser?.accountType !== 'external';
+  const canView = isLeadership || isInternal || dbUser?.permissions?.['tankers_follow_up'] === 'view' || dbUser?.permissions?.['tankers_follow_up'] === 'edit';
 
   const canViewTab = (key: string) => {
-    if (isAdmin) return true;
+    if (isLeadership || isInternal) return true;
     const p = dbUser?.permissions?.[key];
     return p === 'view' || p === 'edit';
   };
@@ -69,19 +71,13 @@ function TankersContent() {
   };
 
   let unauthorizedTab = false;
-  if (['staff_mail', 'staff_evaluations', 'staff_activity_log', 'suggestions'].includes(activeTab) && !isSupervisory) {
+  if (!isInternal && ['staff_mail', 'staff_evaluations', 'staff_activity_log', 'suggestions'].includes(activeTab) && !isSupervisory) {
     unauthorizedTab = true;
   }
-  if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'suggestions', 'tankers_system_folder', 'archive'].includes(activeTab)) {
+  if (!isInternal && activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'suggestions', 'tankers_system_folder', 'archive'].includes(activeTab)) {
     if (tabPermMap[activeTab] && !canViewTab(tabPermMap[activeTab])) {
       unauthorizedTab = true;
     }
-  }
-  if (activeTab === 'archive' && !canViewTab('u_tankers_archive') && !canViewTab('tankers_incoming_mail') && !canViewTab('tankers_outgoing_mail')) {
-    unauthorizedTab = true;
-  }
-  if (activeTab === 'tankers_system_folder' && !canViewTab('tankers_system') && !canViewTab('tankers_chat') && !canViewTab('tankers_corrections')) {
-    unauthorizedTab = true;
   }
 
   const hasAnyUnit = canViewTab('u_tankers_baghdad') || canViewTab('u_tankers_middle') || canViewTab('u_tankers_south') || canViewTab('u_tankers_west') || canViewTab('u_tankers_archive');

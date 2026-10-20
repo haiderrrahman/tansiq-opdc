@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, onSnapshot, addDoc, updateDoc, serverTimestamp, deleteDoc, doc, query, orderBy } from 'firebase/firestore';
+import { collection, onSnapshot, addDoc, updateDoc, serverTimestamp, deleteDoc, doc, query, orderBy, getDocs, where, writeBatch } from 'firebase/firestore';
 import { FileText, Plus, Trash2, Edit, X, Printer, Paperclip, Download, Upload, FileDown, ArrowRight, CheckCircle2, Clock, AlertTriangle, Search, Filter } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import Link from 'next/link';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { exportReportXlsx, exportBlankExcelTemplate, parseExcelFileForFields, type XlsxField } from '@/lib/xlsxReports';
 import { isCoordinationDepartment, getUserExternalEntity } from '@/lib/departments';
+import TableControlToolbar from '@/components/TableControlToolbar';
 
 const ALL_COMPANY_ENTITIES = [
   // الفروع التوزيعية
@@ -47,6 +48,8 @@ const getThisMonthSafe = () => {
 };
 
 export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
+  const tableContainerRef = useRef<HTMLDivElement>(null);
+  const [tableZoom, setTableZoom] = useState(1.0);
   const [officialReports, setOfficialReports] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [reportMonthFilter, setReportMonthFilter] = useState(getThisMonthSafe());
@@ -260,26 +263,102 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
     try {
       const items = await parseExcelFileForFields(file, REPORTS_FIELDS);
       if (!items.length) return globalShowAlert('لم يتم العثور على سجلات مطابقة في الملف', 'error');
+
+      // جلب السجلات الحالية لنفس النوع والشهر لمنع التكرار وتطبيق التحديثات
+      const qReports = query(
+        collection(db, 'official_reports'),
+        where('type', '==', type),
+        where('month', '==', reportMonthFilter)
+      );
+      const snap = await getDocs(qReports);
+      const existingList = snap.docs.map(d => ({ id: d.id, ref: d.ref, data: d.data() }));
+
+      const cleanKey = (book: any, subj: any) => {
+        const b = String(book || '').trim().toLowerCase().replace(/[\s\-_/\\,،.]+/g, '');
+        const s = String(subj || '').trim().toLowerCase().replace(/[\s\-_/\\,،.]+/g, '');
+        return `${b}___${s}`;
+      };
+
+      const cleanStr = (s: any) => String(s || '').trim().toLowerCase().replace(/[\s\-_/\\,،.]+/g, '');
+
+      let updatedCount = 0;
+      let addedCount = 0;
+      let unchangedCount = 0;
+
+      const batchList: any[] = [];
+      let batch = writeBatch(db);
+      let opCount = 0;
+
       for (const item of items) {
         const itemDept = (isExternal && scopedEntity && !isAdmin) ? scopedEntity : (item.department || scopedEntity || '');
-        await addDoc(collection(db, 'official_reports'), {
-          type,
-          department: itemDept,
-          bookNumberDate: item.bookNumberDate || '',
-          subject: item.subject || '',
-          source: item.source || '',
-          concernedParty: item.concernedParty || '',
-          executionStatus: item.executionStatus || 'قيد الإنجاز',
-          nonExecutionReason: item.nonExecutionReason || '',
-          month: reportMonthFilter,
-          updatedAt: serverTimestamp(),
-          timestamp: serverTimestamp(),
+        const impBook = cleanStr(item.bookNumberDate);
+        const impSubj = cleanStr(item.subject);
+
+        // البحث عن تطابق: برقم وتاريخ الكتاب والموضوع، أو برقم الكتاب الدقيق، أو بالموضوع الدقيق
+        const matched = existingList.find(e => {
+          const exBook = cleanStr(e.data.bookNumberDate);
+          const exSubj = cleanStr(e.data.subject);
+          if (impBook && exBook && impBook === exBook) return true;
+          if (impSubj && exSubj && impSubj.length >= 8 && impSubj === exSubj) return true;
+          if (cleanKey(item.bookNumberDate, item.subject) === cleanKey(e.data.bookNumberDate, e.data.subject)) return true;
+          return false;
         });
+
+        if (matched) {
+          const updates: Record<string, any> = {};
+          if (itemDept && itemDept !== matched.data.department) updates.department = itemDept;
+          if (item.source && item.source !== matched.data.source) updates.source = item.source;
+          if (item.concernedParty && item.concernedParty !== matched.data.concernedParty) updates.concernedParty = item.concernedParty;
+          if (item.executionStatus && item.executionStatus !== matched.data.executionStatus) updates.executionStatus = item.executionStatus;
+          if (item.nonExecutionReason !== undefined && item.nonExecutionReason !== matched.data.nonExecutionReason) updates.nonExecutionReason = item.nonExecutionReason;
+          if (item.subject && item.subject !== matched.data.subject) updates.subject = item.subject;
+          if (item.bookNumberDate && item.bookNumberDate !== matched.data.bookNumberDate) updates.bookNumberDate = item.bookNumberDate;
+
+          if (Object.keys(updates).length > 0) {
+            updates.updatedAt = serverTimestamp();
+            batch.update(matched.ref, updates);
+            opCount++;
+            updatedCount++;
+          } else {
+            unchangedCount++;
+          }
+        } else {
+          const newRef = doc(collection(db, 'official_reports'));
+          const newPayload = {
+            type,
+            department: itemDept,
+            bookNumberDate: item.bookNumberDate || '',
+            subject: item.subject || '',
+            source: item.source || '',
+            concernedParty: item.concernedParty || '',
+            executionStatus: item.executionStatus || 'قيد الإنجاز',
+            nonExecutionReason: item.nonExecutionReason || '',
+            month: reportMonthFilter,
+            updatedAt: serverTimestamp(),
+            timestamp: serverTimestamp(),
+          };
+          batch.set(newRef, newPayload);
+          opCount++;
+          addedCount++;
+          existingList.push({ id: newRef.id, ref: newRef, data: newPayload });
+        }
+
+        if (opCount >= 400) {
+          batchList.push(batch.commit());
+          batch = writeBatch(db);
+          opCount = 0;
+        }
       }
-      globalShowAlert(`تم استيراد ${items.length} تقرير بنجاح`, 'success');
+
+      if (opCount > 0) {
+        batchList.push(batch.commit());
+      }
+
+      await Promise.all(batchList);
+      globalShowAlert(`اكتملت المزامنة الذكية للتقارير بنجاح:\n• تم تحديث (${updatedCount}) تقرير بالتعديلات الجديدة\n• تم إضافة (${addedCount}) تقرير جديد فقط\n• (${unchangedCount}) تقرير متطابق بدون تكرار`, 'success');
     } catch (e) {
       console.error(e);
-      globalShowAlert('تعذر استيراد البيانات من ملف Excel', 'error');
+      globalShowAlert('تعذر استيراد وتحديث البيانات من ملف Excel', 'error');
     }
   };
 
@@ -457,8 +536,22 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
         </div>
       </div>
 
+      {/* شريط أدوات التحكم بسلايد الجدول والتكبير والتصغير والملاءمة */}
+      <TableControlToolbar
+        containerRef={tableContainerRef}
+        zoom={tableZoom}
+        onZoomChange={setTableZoom}
+        targetContentWidth={1350}
+        tableName={`جدول مواقف وتقارير ${titleText}`}
+        className="mb-4 no-print"
+      />
+
       {/* جدول التقارير */}
-      <div className="overflow-x-auto custom-scrollbar bg-white/90 dark:bg-[#0a0f1c]/90 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-xl">
+      <div 
+        ref={tableContainerRef}
+        className="overflow-x-auto custom-scrollbar bg-white/90 dark:bg-[#0a0f1c]/90 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-xl transition-transform duration-150 origin-top-right"
+        style={{ zoom: tableZoom }}
+      >
          <table className="w-full text-right text-sm min-w-[1200px]">
             <thead>
               <tr className="bg-slate-100 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">

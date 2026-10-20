@@ -11,7 +11,7 @@ import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMa
 import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
 import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
 import { db } from '@/lib/firebase';
-import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, where } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, where, getDocs, writeBatch, updateDoc } from 'firebase/firestore';
 
 import Link from 'next/link';
 import BranchMailSystem from '@/components/BranchMailSystem';
@@ -109,11 +109,37 @@ function PrivateTransportContent() {
 
   const handleImportExcelData = async (file: File, type: 'drivers' | 'reliability' | 'ban_lift' | 'tanker_reports') => {
     try {
+      const cleanStr = (s: any) => String(s || '').trim().toLowerCase().replace(/[\s\-_/\\,،.]+/g, '');
+
       if (type === 'drivers') {
         const rows = await parseExcelFileForFields(file, DRIVERS_FIELDS);
         if (!rows.length) return globalShowAlert('لم يتم العثور على سجلات مطابقة في الملف', 'error');
+
+        const snap = await getDocs(collection(db, 'private_transport_drivers'));
+        const existingList = snap.docs.map(d => ({ id: d.id, ref: d.ref, data: d.data() }));
+
+        let updatedCount = 0;
+        let addedCount = 0;
+        const batchList: any[] = [];
+        let batch = writeBatch(db);
+        let opCount = 0;
+
         for (const row of rows) {
-          await addDoc(collection(db, 'private_transport_drivers'), {
+          const impNatId = cleanStr(row.nationalId);
+          const impPlate = cleanStr(row.vehiclePlate);
+          const impName = cleanStr(row.driverName);
+
+          const matched = existingList.find(e => {
+            const exNat = cleanStr(e.data.nationalId);
+            const exPlate = cleanStr(e.data.vehiclePlate);
+            const exName = cleanStr(e.data.driverName);
+            if (impNatId && exNat && impNatId === exNat) return true;
+            if (impPlate && exPlate && impPlate === exPlate) return true;
+            if (impName && exName && impName === exName) return true;
+            return false;
+          });
+
+          const payload = {
             driverName: row.driverName || '',
             nationalId: row.nationalId || '',
             phone: row.phone || '',
@@ -122,56 +148,191 @@ function PrivateTransportContent() {
             companyName: row.companyName || '',
             governorate: row.governorate || '',
             notes: row.notes || '',
-            createdBy: user?.uid,
-            timestamp: serverTimestamp(),
-          });
+            updatedAt: serverTimestamp(),
+          };
+
+          if (matched) {
+            batch.update(matched.ref, payload);
+            updatedCount++;
+            opCount++;
+          } else {
+            const newRef = doc(collection(db, 'private_transport_drivers'));
+            batch.set(newRef, {
+              ...payload,
+              createdBy: user?.uid,
+              timestamp: serverTimestamp(),
+            });
+            addedCount++;
+            opCount++;
+            existingList.push({ id: newRef.id, ref: newRef, data: payload });
+          }
+
+          if (opCount >= 400) {
+            batchList.push(batch.commit());
+            batch = writeBatch(db);
+            opCount = 0;
+          }
         }
-        globalShowAlert(`تم استيراد ${rows.length} سائق بنجاح`, 'success');
+        if (opCount > 0) batchList.push(batch.commit());
+        await Promise.all(batchList);
+        globalShowAlert(`اكتملت مزامنة السائقين بنجاح:\n• تم تحديث ${updatedCount} سائق\n• تم إضافة ${addedCount} سائق جديد دون تكرار`, 'success');
+
       } else if (type === 'reliability') {
         const rows = await parseExcelFileForFields(file, RELIABILITY_FIELDS);
         if (!rows.length) return globalShowAlert('لم يتم العثور على سجلات مطابقة في الملف', 'error');
+
+        const snap = await getDocs(collection(db, 'private_transport_tankers_daily'));
+        const existingList = snap.docs.map(d => ({ id: d.id, ref: d.ref, data: d.data() }));
+
+        let updatedCount = 0;
+        let addedCount = 0;
+        const batchList: any[] = [];
+        let batch = writeBatch(db);
+        let opCount = 0;
+
         for (const row of rows) {
-          await addDoc(collection(db, 'private_transport_tankers_daily'), {
-            date: row.date || new Date().toISOString().slice(0, 10),
+          const rDate = row.date || new Date().toISOString().slice(0, 10);
+          const rComp = cleanStr(row.companyName);
+
+          const matched = existingList.find(e => e.data.date === rDate && cleanStr(e.data.companyName) === rComp);
+          const payload = {
+            date: rDate,
             companyName: row.companyName || '',
             approvedCount: num(row.approvedCount),
             cancelledCount: num(row.cancelledCount),
-            createdBy: user?.uid,
-            timestamp: serverTimestamp(),
-          });
+            updatedAt: serverTimestamp(),
+          };
+
+          if (matched) {
+            batch.update(matched.ref, payload);
+            updatedCount++;
+            opCount++;
+          } else {
+            const newRef = doc(collection(db, 'private_transport_tankers_daily'));
+            batch.set(newRef, {
+              ...payload,
+              createdBy: user?.uid,
+              timestamp: serverTimestamp(),
+            });
+            addedCount++;
+            opCount++;
+            existingList.push({ id: newRef.id, ref: newRef, data: payload });
+          }
+
+          if (opCount >= 400) {
+            batchList.push(batch.commit());
+            batch = writeBatch(db);
+            opCount = 0;
+          }
         }
-        globalShowAlert(`تم استيراد ${rows.length} موقف بنجاح`, 'success');
+        if (opCount > 0) batchList.push(batch.commit());
+        await Promise.all(batchList);
+        globalShowAlert(`اكتملت مزامنة مواقف السلامة بنجاح:\n• تم تحديث ${updatedCount} موقف\n• تم إضافة ${addedCount} موقف جديد`, 'success');
+
       } else if (type === 'ban_lift') {
         const rows = await parseExcelFileForFields(file, BAN_LIFT_FIELDS);
         if (!rows.length) return globalShowAlert('لم يتم العثور على سجلات مطابقة في الملف', 'error');
+
+        const snap = await getDocs(collection(db, 'private_transport_ban_lifts'));
+        const existingList = snap.docs.map(d => ({ id: d.id, ref: d.ref, data: d.data() }));
+
+        let updatedCount = 0;
+        let addedCount = 0;
+        const batchList: any[] = [];
+        let batch = writeBatch(db);
+        let opCount = 0;
+
         for (const row of rows) {
-          await addDoc(collection(db, 'private_transport_ban_lifts'), {
-            date: row.date || new Date().toISOString().slice(0, 10),
+          const rDate = row.date || new Date().toISOString().slice(0, 10);
+          const matched = existingList.find(e => e.data.date === rDate);
+
+          const payload = {
+            date: rDate,
             banCount: num(row.banCount),
             liftCount: num(row.liftCount),
-            createdBy: user?.uid,
-            timestamp: serverTimestamp(),
-          });
+            updatedAt: serverTimestamp(),
+          };
+
+          if (matched) {
+            batch.update(matched.ref, payload);
+            updatedCount++;
+            opCount++;
+          } else {
+            const newRef = doc(collection(db, 'private_transport_ban_lifts'));
+            batch.set(newRef, {
+              ...payload,
+              createdBy: user?.uid,
+              timestamp: serverTimestamp(),
+            });
+            addedCount++;
+            opCount++;
+            existingList.push({ id: newRef.id, ref: newRef, data: payload });
+          }
+
+          if (opCount >= 400) {
+            batchList.push(batch.commit());
+            batch = writeBatch(db);
+            opCount = 0;
+          }
         }
-        globalShowAlert(`تم استيراد ${rows.length} موقف بنجاح`, 'success');
+        if (opCount > 0) batchList.push(batch.commit());
+        await Promise.all(batchList);
+        globalShowAlert(`اكتملت مزامنة الحجب ورفع الحجب بنجاح:\n• تم تحديث ${updatedCount} موقف\n• تم إضافة ${addedCount} موقف جديد`, 'success');
+
       } else if (type === 'tanker_reports') {
         const rows = await parseExcelFileForFields(file, TANKER_REPORTS_FIELDS);
         if (!rows.length) return globalShowAlert('لم يتم العثور على سجلات مطابقة في الملف', 'error');
+
+        const snap = await getDocs(collection(db, 'private_transport_tanker_reports'));
+        const existingList = snap.docs.map(d => ({ id: d.id, ref: d.ref, data: d.data() }));
+
+        let updatedCount = 0;
+        let addedCount = 0;
+        const batchList: any[] = [];
+        let batch = writeBatch(db);
+        let opCount = 0;
+
         for (const row of rows) {
-          await addDoc(collection(db, 'private_transport_tanker_reports'), {
-            date: row.date || new Date().toISOString().slice(0, 10),
+          const rDate = row.date || new Date().toISOString().slice(0, 10);
+          const matched = existingList.find(e => e.data.date === rDate);
+
+          const payload = {
+            date: rDate,
             accidentCount: num(row.accidentCount),
             obstacleCount: num(row.obstacleCount),
             notes: row.notes || '',
-            createdBy: user?.uid,
-            timestamp: serverTimestamp(),
-          });
+            updatedAt: serverTimestamp(),
+          };
+
+          if (matched) {
+            batch.update(matched.ref, payload);
+            updatedCount++;
+            opCount++;
+          } else {
+            const newRef = doc(collection(db, 'private_transport_tanker_reports'));
+            batch.set(newRef, {
+              ...payload,
+              createdBy: user?.uid,
+              timestamp: serverTimestamp(),
+            });
+            addedCount++;
+            opCount++;
+            existingList.push({ id: newRef.id, ref: newRef, data: payload });
+          }
+
+          if (opCount >= 400) {
+            batchList.push(batch.commit());
+            batch = writeBatch(db);
+            opCount = 0;
+          }
         }
-        globalShowAlert(`تم استيراد ${rows.length} موقف بنجاح`, 'success');
+        if (opCount > 0) batchList.push(batch.commit());
+        await Promise.all(batchList);
+        globalShowAlert(`اكتملت مزامنة مواقف الصهاريج بنجاح:\n• تم تحديث ${updatedCount} موقف\n• تم إضافة ${addedCount} موقف جديد`, 'success');
       }
     } catch (e) {
       console.error(e);
-      globalShowAlert('تعذر استيراد البيانات من ملف Excel', 'error');
+      globalShowAlert('تعذر استيراد وتحديث البيانات من ملف Excel', 'error');
     }
   };
 
@@ -300,13 +461,14 @@ function PrivateTransportContent() {
   }, [user]);
 
   const dbUser = profile || user || {};
-  const isAdmin = dbUser?.role === 'admin' || ['department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(dbUser?.role);
-  const isSupervisory = isSupervisoryRole(dbUser?.role);
-  const isBranchManager = ['branch_manager', 'deputy_branch_manager'].includes(dbUser?.role) && (dbUser?.department === 'شعبة متابعة النقل الأهلي' || !dbUser?.department);
-  const canEdit = isAdmin || isBranchManager || dbUser?.permissions?.transport_contracts === 'edit' || dbUser?.permissions?.private_transport === 'edit';
+  const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(dbUser?.role);
+  const isSupervisory = isSupervisoryRole(dbUser?.role) || isLeadership;
+  const isInternal = dbUser?.accountType !== 'external';
+  const isBranchManager = ['branch_manager', 'deputy_branch_manager'].includes(dbUser?.role);
+  const canEdit = isLeadership || isBranchManager || dbUser?.permissions?.transport_contracts === 'edit' || dbUser?.permissions?.private_transport === 'edit';
 
   const canViewTab = (key: string) => {
-    if (isAdmin || isBranchManager) return true;
+    if (isLeadership || isInternal) return true;
     const p = dbUser?.permissions?.[key];
     return p === 'view' || p === 'edit';
   };
@@ -326,25 +488,13 @@ function PrivateTransportContent() {
   };
 
   let unauthorizedTab = false;
-  if (['staff_mail', 'staff_evaluations', 'staff_activity_log'].includes(activeTab) && !isSupervisory) {
+  if (!isInternal && ['staff_mail', 'staff_evaluations', 'staff_activity_log'].includes(activeTab) && !isSupervisory) {
     unauthorizedTab = true;
   }
-  if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'unit_accreditation', 'unit_bans', 'unit_admin', 'unit_loading_sites', 'missions', 'leaves', 'time_offs', 'attendance', 'overtime', 'work_duties', 'absences', 'sick_leaves', 'suggestions'].includes(activeTab)) {
+  if (!isInternal && activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'unit_accreditation', 'unit_bans', 'unit_admin', 'unit_loading_sites', 'missions', 'leaves', 'time_offs', 'attendance', 'overtime', 'work_duties', 'absences', 'sick_leaves', 'suggestions'].includes(activeTab)) {
     if (tabPermMap[activeTab] && !canViewTab(tabPermMap[activeTab])) {
       unauthorizedTab = true;
     }
-  }
-  if (activeTab === 'unit_accreditation' && !canViewTab('private_transport_reliability') && !canViewTab('private_transport_accreditation_stations') && !canViewTab('private_transport_drivers')) {
-    unauthorizedTab = true;
-  }
-  if (activeTab === 'unit_bans' && !canViewTab('private_transport_ban_lift')) {
-    unauthorizedTab = true;
-  }
-  if (activeTab === 'unit_admin' && !canViewTab('private_transport_incoming_mail') && !canViewTab('private_transport_outgoing_mail') && !canViewTab('private_transport_archive')) {
-    unauthorizedTab = true;
-  }
-  if (activeTab === 'unit_loading_sites' && !canViewTab('private_transport_tanker_reports')) {
-    unauthorizedTab = true;
   }
 
   const hasAnyUnit = canViewTab('private_transport_reliability') || canViewTab('private_transport_accreditation_stations') || canViewTab('private_transport_drivers') || canViewTab('private_transport_ban_lift') || canViewTab('private_transport_incoming_mail') || canViewTab('private_transport_outgoing_mail') || canViewTab('private_transport_archive') || canViewTab('private_transport_tanker_reports');

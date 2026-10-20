@@ -29,6 +29,7 @@ import {
 } from '@/lib/departments';
 import { STAFF_DATA } from '@/lib/staffData';
 import { logActivity } from '@/lib/activityLog';
+import { syncStaffMemberChange, runFullSystemSync } from '@/lib/syncEngine';
 import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
 
@@ -1032,71 +1033,12 @@ function UsersContent() {
   const handleSyncStaffAccounts = async () => {
     setSyncingStaff(true);
     try {
-      const token = await user?.getIdToken?.();
-      let resOk = false;
-      if (token) {
-        try {
-          const res = await fetch('/api/admin/seed-staff', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'authorization': `Bearer ${token}`
-            }
-          });
-          const json = await res.json();
-          if (json.ok) {
-            resOk = true;
-            showToast(`تمت مزامنة الملاك بنجاح! تم إنشاء ${json.createdCount} وتحديث ${json.updatedCount} حساب`, 'success');
-          }
-        } catch (apiErr) {
-          console.warn('API seed fallback to client Firestore:', apiErr);
-        }
-      }
-
-      if (!resOk) {
-        let cCount = 0;
-        let uCount = 0;
-        for (const s of STAFF_DATA) {
-          const normName = (s.name || '').replace(/[\u064B-\u065F\u0640]/g, '').trim();
-          const firstTwo = normName.split(/\s+/).slice(0, 2).join(' ');
-          const existing = users.find((u: any) => {
-            if (u.username === s.id) return true;
-            const uNorm = (u.name || '').replace(/[\u064B-\u065F\u0640]/g, '').trim();
-            return uNorm === normName || (firstTwo && uNorm.split(/\s+/).slice(0, 2).join(' ') === firstTwo);
-          });
-
-          const defaultPerms = PERMISSION_GROUPS.find(g => g.title.includes(s.department) || s.department.includes(g.title))?.permissions.map(p => p.key) || ['admin_instructions'];
-
-          if (existing) {
-            await setDoc(doc(db, 'users_login', existing.id), {
-              name: s.name,
-              department: existing.department || s.department,
-              unit: existing.unit || s.unit || '',
-              jobTitle: existing.jobTitle || s.jobTitle,
-              education: existing.education || s.education,
-              role: existing.role || s.role,
-              isActive: existing.isActive !== false,
-              updatedAt: serverTimestamp()
-            }, { merge: true });
-            uCount++;
-          } else {
-            await addDoc(collection(db, 'users_login'), {
-              name: s.name,
-              username: s.id,
-              jobTitle: s.jobTitle,
-              position: s.position || '',
-              education: s.education,
-              department: s.department,
-              unit: s.unit || '',
-              role: s.role || 'employee',
-              permissions: defaultPerms,
-              isActive: true,
-              createdAt: serverTimestamp()
-            });
-            cCount++;
-          }
-        }
-        showToast(`تمت مزامنة الملاك بنجاح! تم إنشاء ${cCount} حساب وتحديث ${uCount} حساب رسمي`, 'success');
+      // Full bi-directional system sync between StaffData, users_login, OrgChart & Main Portal
+      const res = await runFullSystemSync(profile || user);
+      if (res.success) {
+        showToast(`تمت المزامنة الشاملة بنجاح! تم فحص وتحديث ${res.syncedCount} حساب وسجل مع الهيكلية وبطاقات الواجهة`, 'success');
+      } else {
+        throw new Error(res.error || 'فشلت المزامنة الشاملة');
       }
     } catch (err: any) {
       console.error(err);
@@ -1286,7 +1228,29 @@ function UsersContent() {
           console.warn('API Auth sync non-fatal warning:', apiErr);
         }
 
-        showToast('تم حفظ التعديلات والصلاحيات والإشعارات بنجاح', 'success');
+        // Automatic bi-directional synchronization with Org Chart & Main Portal
+        if (isInternalAccount) {
+          try {
+            await syncStaffMemberChange({
+              name,
+              fullName: name,
+              department: realWorkplace,
+              unit: unit,
+              jobTitle: jobTitle,
+              role: role,
+              education: education,
+              userUid: editingUser.id
+            }, {
+              department: editingUser.department,
+              role: editingUser.role,
+              unit: editingUser.unit
+            }, profile || user);
+          } catch (syncErr) {
+            console.warn('Sync staff member warning:', syncErr);
+          }
+        }
+
+        showToast('تم حفظ التعديلات وتزامنها مع الهيكلية والواجهة بنجاح', 'success');
         setShowModal(false);
         setEditingUser(null);
       } else {
@@ -1339,7 +1303,22 @@ function UsersContent() {
         }
 
         if (createSuccess) {
-          showToast('تم إنشاء الحساب وتعيين الصلاحيات بنجاح', 'success');
+          if (isInternalAccount) {
+            try {
+              await syncStaffMemberChange({
+                name,
+                fullName: name,
+                department: realWorkplace,
+                unit: unit,
+                jobTitle: jobTitle,
+                role: role,
+                education: education,
+              }, undefined, profile || user);
+            } catch (syncErr) {
+              console.warn('Sync new staff member warning:', syncErr);
+            }
+          }
+          showToast('تم إنشاء الحساب وتعيين الصلاحيات وتزامنها مع الهيكلية بنجاح', 'success');
           setShowModal(false);
           setEditingUser(null);
         }

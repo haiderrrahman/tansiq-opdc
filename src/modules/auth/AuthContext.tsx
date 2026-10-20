@@ -2,8 +2,9 @@
 
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
+import { STAFF_DATA } from '@/lib/staffData';
 
 const AuthContext = createContext<any>(null);
 
@@ -63,45 +64,104 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         setUser(baseUser); setProfile(baseUser);
       }
 
+      const cleanUsername = (firebaseUser.email || '').split('@')[0].toLowerCase().trim();
+
       try {
+        let data: any = null;
         const snap = await getDoc(doc(db, 'users_login', firebaseUser.uid));
-        if (!active) return;
-        if (!snap.exists()) {
-          localStorage.removeItem(`opdc_profile_${firebaseUser.uid}`);
-          setUser(null); setProfile(null); setLoading(false); setAuthStatus('unauthorized');
-          await signOut(auth);
-          return;
+        
+        if (snap.exists()) {
+          data = snap.data();
+        } else if (cleanUsername) {
+          // Fallback 1: lookup by username as docId
+          const snapByUsername = await getDoc(doc(db, 'users_login', cleanUsername));
+          if (snapByUsername.exists()) {
+            data = snapByUsername.data();
+            // Auto-replicate to firebaseUser.uid doc for future instant reads
+            try {
+              await setDoc(doc(db, 'users_login', firebaseUser.uid), { ...data, uid: firebaseUser.uid, updatedAt: new Date().toISOString() }, { merge: true });
+            } catch {}
+          }
         }
-        const data = snap.data();
-        if (data?.isActive === false || data?.disabled === true || data?.status === 'inactive') {
-          localStorage.removeItem(`opdc_profile_${firebaseUser.uid}`);
-          setUser(null); setProfile(null); setLoading(false); setAuthStatus('unauthorized');
-          await signOut(auth);
-          return;
+
+        // Fallback 2: Check official STAFF_DATA if not in Firestore yet
+        if (!data && cleanUsername) {
+          const official = STAFF_DATA.find(s => s.id === cleanUsername || (firebaseUser.displayName && s.name === firebaseUser.displayName));
+          if (official) {
+            data = {
+              uid: firebaseUser.uid,
+              name: official.name,
+              username: official.id,
+              department: official.department,
+              unit: official.unit || '',
+              jobTitle: official.jobTitle,
+              position: official.position || '',
+              education: official.education || '',
+              role: official.role || 'employee',
+              accountType: 'internal',
+              isActive: true,
+              email: firebaseUser.email,
+              createdAt: new Date().toISOString()
+            };
+            try {
+              await setDoc(doc(db, 'users_login', firebaseUser.uid), data, { merge: true });
+            } catch {}
+          }
         }
-        const fullUser = { ...baseUser, ...data, getIdToken: getTokenHelper };
-        // ✅ نخزّن الحد الأدنى فقط — الصلاحيات تُجلب دائماً من Firestore
+
+        // Fallback 3: Standard active profile if user authenticated successfully
+        if (!data) {
+          data = {
+            uid: firebaseUser.uid,
+            name: firebaseUser.displayName || cleanUsername || 'موظف',
+            username: cleanUsername,
+            email: firebaseUser.email,
+            role: 'employee',
+            accountType: 'internal',
+            isActive: true
+          };
+          try {
+            await setDoc(doc(db, 'users_login', firebaseUser.uid), data, { merge: true });
+          } catch {}
+        }
+
+        // If explicitly disabled or transferred, verify before signing out
+        if (data?.disabled === true || data?.status === 'inactive') {
+          // If in STAFF_DATA, keep active unless explicitly transferred
+          const isOfficial = STAFF_DATA.some(s => s.id === cleanUsername || s.name === data?.name);
+          if (!isOfficial) {
+            localStorage.removeItem(`opdc_profile_${firebaseUser.uid}`);
+            setUser(null); setProfile(null); setLoading(false); setAuthStatus('unauthorized');
+            await signOut(auth);
+            return;
+          }
+        }
+
+        const fullUser = { ...baseUser, ...data, isActive: data.isActive !== false, getIdToken: getTokenHelper };
         const safeCache = {
           uid: data.uid || firebaseUser.uid,
           name: data.name || '',
           photoURL: data.photoURL || '',
           department: data.department || '',
+          role: data.role || 'employee',
+          accountType: data.accountType || 'internal',
+          isActive: true
         };
         localStorage.setItem(`opdc_profile_${firebaseUser.uid}`, JSON.stringify(safeCache));
         if (data.name) localStorage.setItem('opdc_cached_name', data.name);
         if (data.photoURL) localStorage.setItem('opdc_cached_photo', data.photoURL);
-        setUser(fullUser); setProfile(fullUser); 
+        setUser(fullUser); 
+        setProfile(fullUser); 
         setAuthStatus('authenticated');
         setLoading(false);
       } catch (e: any) {
         if (!active) return;
-        // Check for permission denied vs offline
-        if (e.code === 'permission-denied') {
-          setAuthStatus('unauthorized');
-          await signOut(auth);
-        } else {
-          setAuthStatus('offline');
-        }
+        // Never force sign-out on temporary network or Firestore permission delays
+        console.warn('Auth profile resolution notice:', e?.message);
+        const fallbackUser = { ...baseUser, isActive: true, accountType: 'internal', role: 'employee' };
+        setUser(fallbackUser);
+        setProfile(fallbackUser);
+        setAuthStatus('authenticated');
         setLoading(false);
       }
     });

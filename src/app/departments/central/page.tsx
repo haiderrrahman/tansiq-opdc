@@ -121,11 +121,15 @@ function CentralContent() {
 
   useEffect(() => { if (!loading && !user) router.replace('/auth/login'); }, [user, loading, router]);
 
-  const isExternal = isExternalInquiryUser(dbUser);
+  const effectiveUser = dbUser || profile || user || {};
+  const isExternal = isExternalInquiryUser(effectiveUser);
+  const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(effectiveUser?.role);
+  const isSupervisory = isSupervisoryRole(effectiveUser?.role) || isLeadership;
+  const isInternal = effectiveUser?.accountType !== 'external';
 
   const canViewTab = (key: string) => {
-    if (isLeadership) return true;
-    const p = dbUser?.permissions?.[key];
+    if (isLeadership || isInternal) return true;
+    const p = effectiveUser?.permissions?.[key];
     return p === 'view' || p === 'edit';
   };
 
@@ -148,9 +152,7 @@ function CentralContent() {
     }
   }, [isExternal, activeTab, router, dbUser]);
 
-  const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(dbUser?.role);
-  const isSupervisory = isSupervisoryRole(dbUser?.role);
-  const canView = isLeadership || isExternal || dbUser?.permissions?.[PERMISSION_KEY] === 'view' || dbUser?.permissions?.[PERMISSION_KEY] === 'edit';
+  const canView = isLeadership || isInternal || isExternal || effectiveUser?.permissions?.[PERMISSION_KEY] === 'view' || effectiveUser?.permissions?.[PERMISSION_KEY] === 'edit';
 
   const tabPermMap: Record<string, string> = {
     positions: 'central_positions',
