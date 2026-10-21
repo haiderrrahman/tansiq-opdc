@@ -515,6 +515,16 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
       if (filterActive === 'retired') matchesActive = s.employmentStatus === 'متقاعد';
       if (filterActive === 'transferred') matchesActive = s.employmentStatus === 'منقول';
       if (filterActive === 'separated') matchesActive = s.employmentStatus === 'منفصل';
+      if (filterActive === 'deputed') {
+        const pos = String(s.position || '');
+        const notes = String(s.statusNotes || '');
+        const status = String(s.employmentStatus || '');
+        matchesActive = s.isActive !== false && (
+          status === 'منسب' ||
+          pos.includes('منسب') ||
+          notes.includes('منسب')
+        );
+      }
       if (filterActive === 'on_leave') {
         const pos = String(s.position || '');
         const notes = String(s.statusNotes || '');
@@ -558,6 +568,19 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
         notes.includes('اجازة') ||
         notes.includes('إجازة') ||
         (Number(s.vacationDays) > 0)
+      );
+    }).length;
+  }, [mergedStaff]);
+  const deputedCount = useMemo(() => {
+    return mergedStaff.filter(s => {
+      if (s.isActive === false) return false;
+      const pos = String(s.position || '');
+      const notes = String(s.statusNotes || '');
+      const status = String(s.employmentStatus || '');
+      return (
+        status === 'منسب' ||
+        pos.includes('منسب') ||
+        notes.includes('منسب')
       );
     }).length;
   }, [mergedStaff]);
@@ -925,13 +948,13 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
   return (
     <div className="w-full bg-slate-50/50 dark:bg-slate-900/50 rounded-[2rem] border border-slate-200 dark:border-slate-800 p-6 sm:p-8" dir="rtl">
       
-      {/* ── البطاقات الإحصائية العلوية المربعة والمصغرة (تشمل المجازين وتعمل كفلاتر تفاعلية سريعة) ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-2.5 mb-6">
+      {/* ── البطاقات الإحصائية العلوية: سرة واحد كامل يضم كافة الفئات بما فيها المنسبين والمجازين ── */}
+      <div className="flex flex-row items-stretch gap-2 sm:gap-2.5 mb-6 overflow-x-auto pb-1.5 custom-scrollbar w-full">
         {/* 1. إجمالي السجل */}
         <button
           type="button"
           onClick={() => { setFilterActive('all'); setSelectedDept('all'); }}
-          className={`p-2.5 sm:p-3 rounded-2xl border transition-all text-center flex flex-col items-center justify-center gap-1.5 cursor-pointer hover:scale-102 active:scale-95 ${
+          className={`flex-1 min-w-[95px] sm:min-w-[110px] p-2.5 sm:p-3 rounded-2xl border transition-all text-center flex flex-col items-center justify-center gap-1.5 cursor-pointer hover:scale-102 active:scale-95 ${
             filterActive === 'all'
               ? 'bg-indigo-600 text-white border-indigo-500 shadow-md shadow-indigo-500/25 ring-2 ring-indigo-400'
               : 'bg-white dark:bg-slate-800/80 border-slate-200 dark:border-slate-700/70 text-slate-800 dark:text-white hover:border-indigo-400 shadow-sm'
@@ -955,7 +978,7 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
         <button
           type="button"
           onClick={() => setFilterActive(filterActive === 'active' ? 'all' : 'active')}
-          className={`p-2.5 sm:p-3 rounded-2xl border transition-all text-center flex flex-col items-center justify-center gap-1.5 cursor-pointer hover:scale-102 active:scale-95 ${
+          className={`flex-1 min-w-[95px] sm:min-w-[110px] p-2.5 sm:p-3 rounded-2xl border transition-all text-center flex flex-col items-center justify-center gap-1.5 cursor-pointer hover:scale-102 active:scale-95 ${
             filterActive === 'active'
               ? 'bg-emerald-600 text-white border-emerald-500 shadow-md shadow-emerald-500/25 ring-2 ring-emerald-400'
               : 'bg-white dark:bg-slate-800/80 border-emerald-200/60 dark:border-emerald-800/60 text-slate-800 dark:text-white hover:border-emerald-400 shadow-sm'
@@ -975,16 +998,40 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
           </div>
         </button>
 
-        {/* 3. المجازين */}
+        {/* 3. المنسبين */}
+        <button
+          type="button"
+          onClick={() => setFilterActive(filterActive === 'deputed' ? 'all' : 'deputed')}
+          className={`flex-1 min-w-[95px] sm:min-w-[110px] p-2.5 sm:p-3 rounded-2xl border transition-all text-center flex flex-col items-center justify-center gap-1.5 cursor-pointer hover:scale-102 active:scale-95 ${
+            filterActive === 'deputed'
+              ? 'bg-teal-600 text-white border-teal-500 shadow-md shadow-teal-500/25 ring-2 ring-teal-400'
+              : 'bg-white dark:bg-slate-800/80 border-teal-200/60 dark:border-teal-800/60 text-slate-800 dark:text-white hover:border-teal-400 shadow-sm'
+          }`}
+          title="تصفية: الموظفون المنسبون من وإلى تشكيلات وأقسام أخرى"
+        >
+          <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+            filterActive === 'deputed' ? 'bg-white/20 text-white' : 'bg-teal-500/10 text-teal-600 dark:text-teal-400 border border-teal-500/20'
+          }`}>
+            <Building2 className="w-4 h-4" />
+          </div>
+          <div className={`text-base sm:text-lg font-black leading-none ${filterActive === 'deputed' ? 'text-white' : 'text-teal-600 dark:text-teal-400'}`}>
+            {deputedCount}
+          </div>
+          <div className={`text-[10px] sm:text-[11px] font-bold leading-tight ${filterActive === 'deputed' ? 'text-teal-100' : 'text-teal-600 dark:text-teal-400'}`}>
+            المنسبون
+          </div>
+        </button>
+
+        {/* 4. المجازين */}
         <button
           type="button"
           onClick={() => setFilterActive(filterActive === 'on_leave' ? 'all' : 'on_leave')}
-          className={`p-2.5 sm:p-3 rounded-2xl border transition-all text-center flex flex-col items-center justify-center gap-1.5 cursor-pointer hover:scale-102 active:scale-95 ${
+          className={`flex-1 min-w-[95px] sm:min-w-[110px] p-2.5 sm:p-3 rounded-2xl border transition-all text-center flex flex-col items-center justify-center gap-1.5 cursor-pointer hover:scale-102 active:scale-95 ${
             filterActive === 'on_leave'
               ? 'bg-amber-500 text-white border-amber-400 shadow-md shadow-amber-500/25 ring-2 ring-amber-300'
               : 'bg-white dark:bg-slate-800/80 border-amber-200/60 dark:border-amber-800/60 text-slate-800 dark:text-white hover:border-amber-400 shadow-sm'
           }`}
-          title="تصفية: الموظفين المجازين (إجازات أمومة، مرضية، خمس سنوات، أو اعتيادية)"
+          title="تصفية: الموظفون المجازون (إجازات أمومة، مرضية، خمس سنوات، أو اعتيادية)"
         >
           <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
             filterActive === 'on_leave' ? 'bg-white/20 text-white' : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20'
@@ -999,11 +1046,11 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
           </div>
         </button>
 
-        {/* 4. المتقاعدون */}
+        {/* 5. المتقاعدون */}
         <button
           type="button"
           onClick={() => setFilterActive(filterActive === 'retired' ? 'all' : 'retired')}
-          className={`p-2.5 sm:p-3 rounded-2xl border transition-all text-center flex flex-col items-center justify-center gap-1.5 cursor-pointer hover:scale-102 active:scale-95 ${
+          className={`flex-1 min-w-[95px] sm:min-w-[110px] p-2.5 sm:p-3 rounded-2xl border transition-all text-center flex flex-col items-center justify-center gap-1.5 cursor-pointer hover:scale-102 active:scale-95 ${
             filterActive === 'retired'
               ? 'bg-purple-600 text-white border-purple-500 shadow-md shadow-purple-500/25 ring-2 ring-purple-400'
               : 'bg-white dark:bg-slate-800/80 border-purple-200/60 dark:border-purple-800/60 text-slate-800 dark:text-white hover:border-purple-400 shadow-sm'
@@ -1023,11 +1070,11 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
           </div>
         </button>
 
-        {/* 5. المنقولون خارج القسم */}
+        {/* 6. المنقولون خارج القسم */}
         <button
           type="button"
           onClick={() => setFilterActive(filterActive === 'transferred' ? 'all' : 'transferred')}
-          className={`p-2.5 sm:p-3 rounded-2xl border transition-all text-center flex flex-col items-center justify-center gap-1.5 cursor-pointer hover:scale-102 active:scale-95 ${
+          className={`flex-1 min-w-[95px] sm:min-w-[110px] p-2.5 sm:p-3 rounded-2xl border transition-all text-center flex flex-col items-center justify-center gap-1.5 cursor-pointer hover:scale-102 active:scale-95 ${
             filterActive === 'transferred'
               ? 'bg-blue-600 text-white border-blue-500 shadow-md shadow-blue-500/25 ring-2 ring-blue-400'
               : 'bg-white dark:bg-slate-800/80 border-blue-200/60 dark:border-blue-800/60 text-slate-800 dark:text-white hover:border-blue-400 shadow-sm'
@@ -1047,11 +1094,11 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
           </div>
         </button>
 
-        {/* 6. المنفصلون والمستقيلون */}
+        {/* 7. المنفصلون والمستقيلون */}
         <button
           type="button"
           onClick={() => setFilterActive(filterActive === 'separated' ? 'all' : 'separated')}
-          className={`p-2.5 sm:p-3 rounded-2xl border transition-all text-center flex flex-col items-center justify-center gap-1.5 cursor-pointer hover:scale-102 active:scale-95 ${
+          className={`flex-1 min-w-[95px] sm:min-w-[110px] p-2.5 sm:p-3 rounded-2xl border transition-all text-center flex flex-col items-center justify-center gap-1.5 cursor-pointer hover:scale-102 active:scale-95 ${
             filterActive === 'separated'
               ? 'bg-rose-600 text-white border-rose-500 shadow-md shadow-rose-500/25 ring-2 ring-rose-400'
               : 'bg-white dark:bg-slate-800/80 border-rose-200/60 dark:border-rose-800/60 text-slate-800 dark:text-white hover:border-rose-400 shadow-sm'
@@ -1108,6 +1155,7 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
             >
               <option value="all">الحالة: الكل ({mergedStaff.length})</option>
               <option value="active">الكادر الفعلي المستمر ({activeCount})</option>
+              <option value="deputed">المنسبون فقط ({deputedCount})</option>
               <option value="on_leave">المجازون فقط ({onLeaveCount})</option>
               <option value="inactive">جميع الخارجين من الكادر ({transferredCount})</option>
               <option value="retired">المتقاعدون فقط ({retiredCount})</option>
