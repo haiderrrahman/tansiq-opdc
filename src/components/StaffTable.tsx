@@ -138,31 +138,43 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
   // المخولون بالحذف أو الإلغاء والإخراج من الكادر: المبرمج، إدارة القسم، مسؤول الجودة، وعهود
   const canDeleteStaff = canDelete || isProgrammer || isOhood || hasStaffEditPermission;
 
+  const STAFF_CACHE_KEY = 'opdc_staff_cache_v4';
+
+  const readStaffCache = () => {
+    if (typeof window === 'undefined') return [];
+    try {
+      // تنظيف المفاتيح القديمة المسببة لقفزات الأرقام
+      localStorage.removeItem('opdc_staff_cache');
+      localStorage.removeItem('opdc_staff_cache_v2');
+      localStorage.removeItem('opdc_staff_cache_v3');
+      
+      const cached = localStorage.getItem(STAFF_CACHE_KEY);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        const list = Array.isArray(parsed) ? parsed : parsed?.users;
+        // لا نعتمد الكاش إلا إذا كان مكتملاً ومطابقاً لبيانات الكادر الكاملة (74 فأكثر)
+        if (Array.isArray(list) && list.length >= 74) {
+          return list;
+        }
+      }
+    } catch (e) {}
+    return [];
+  };
+
+  const writeStaffCache = (users: any[]) => {
+    if (typeof window === 'undefined' || !Array.isArray(users) || users.length < 74) return;
+    try {
+      localStorage.setItem(STAFF_CACHE_KEY, JSON.stringify(users));
+      window.dispatchEvent(new CustomEvent('opdc_staff_cache_updated', { detail: { count: users.length } }));
+    } catch (e) {}
+  };
+
   const tableContainerRef = React.useRef<HTMLDivElement>(null);
   const [tableZoom, setTableZoom] = useState(1.0);
-  const [firestoreUsers, setFirestoreUsers] = useState<any[]>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const cached = localStorage.getItem('opdc_staff_cache');
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-        }
-      } catch (e) {}
-    }
-    return [];
-  });
+  const [firestoreUsers, setFirestoreUsers] = useState<any[]>(() => readStaffCache());
   const [loading, setLoading] = useState<boolean>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const cached = localStorage.getItem('opdc_staff_cache');
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (Array.isArray(parsed) && parsed.length > 0) return false;
-        }
-      } catch (e) {}
-    }
-    return true;
+    const cachedList = readStaffCache();
+    return cachedList.length < 74;
   });
   const [syncingAll, setSyncingAll] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -305,9 +317,7 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
       });
       const data = await res.json().catch(() => null);
       if (data && data.success && Array.isArray(data.users) && data.users.length > 0) {
-        try {
-          localStorage.setItem('opdc_staff_cache', JSON.stringify(data.users));
-        } catch (e) {}
+        writeStaffCache(data.users);
         setFirestoreUsers(data.users);
         setLoading(false);
       }
@@ -335,15 +345,19 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
 
     const q = query(collection(db, 'users_login'));
     const unsub = onSnapshot(q, (snap) => {
-      clearTimeout(safetyTimer);
       const data: any[] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      // إذا كان رد فيربيس من كاش المتصفح الداخلي IndexedDB ناقصاً (أقل من 74)، نتجاهله بانتظار رد الخادم المكتمل
+      if (snap.metadata.fromCache && data.length < 74) {
+        return;
+      }
+      clearTimeout(safetyTimer);
       data.sort((a, b) => tsMillis(b.createdAt || b.updatedAt) - tsMillis(a.createdAt || a.updatedAt));
       if (isMounted && data.length > 0) {
-        try {
-          localStorage.setItem('opdc_staff_cache', JSON.stringify(data));
-        } catch (e) {}
+        writeStaffCache(data);
         setFirestoreUsers(data);
-        setLoading(false);
+        if (data.length >= 74) {
+          setLoading(false);
+        }
       }
     }, (err) => {
       console.warn("Firestore users_login client read blocked, loading via server API:", err);
@@ -933,7 +947,8 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
     });
   };
 
-  if (firestoreUsers.length === 0 && !timedOutFallback) {
+  // حظر عرض الأرقام القديمة أو غير المكتملة (72) نهائياً: الانتظار حتى اكتمال 74 سجلاً أو مهلة الأمان
+  if ((firestoreUsers.length < 74 || loading) && !timedOutFallback) {
     return (
       <div className="w-full min-h-[380px] flex flex-col items-center justify-center p-12 bg-white/40 dark:bg-slate-900/40 rounded-3xl border border-slate-200/60 dark:border-slate-800/60 backdrop-blur-md">
         <div className="w-10 h-10 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-500 animate-spin mb-4">
