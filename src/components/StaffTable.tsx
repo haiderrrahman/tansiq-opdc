@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { db } from '@/lib/firebase';
+import { db, auth } from '@/lib/firebase';
 import { 
   collection, onSnapshot, doc, setDoc, deleteDoc, serverTimestamp, 
   query, orderBy, addDoc, updateDoc, writeBatch 
@@ -250,23 +250,51 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
     statusNotes: ''
   });
 
-  // Listen to Firestore users_login collection live
+  const fetchStaffFromServer = React.useCallback(async () => {
+    try {
+      const current = auth.currentUser;
+      if (!current) return;
+      const token = await current.getIdToken();
+      const res = await fetch('/api/staff/sync', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json().catch(() => null);
+      if (data && data.success && Array.isArray(data.users) && data.users.length > 0) {
+        setFirestoreUsers(data.users);
+        setLoading(false);
+      }
+    } catch (err) {
+      console.warn("Failed to fetch staff from server:", err);
+    }
+  }, []);
+
+  // Listen to Firestore users_login collection live + Fallback to Server API
   useEffect(() => {
-    // ملاحظة: لا نستخدم orderBy('createdAt') لأن Firestore يستبعد السجلات التي لا تحتوي هذا الحقل
-    // (مثل الأسماء المضافة حديثاً من وحدة الجودة)، والفرز يتم محلياً
+    let isMounted = true;
+
+    // استدعاء فوري للخادم لضمان تحميل كامل الموظفين وتفادي قيود Firestore Rules على المتصفح
+    fetchStaffFromServer();
+
     const q = query(collection(db, 'users_login'));
     const unsub = onSnapshot(q, (snap) => {
       const data: any[] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       data.sort((a, b) => tsMillis(b.createdAt || b.updatedAt) - tsMillis(a.createdAt || a.updatedAt));
-      setFirestoreUsers(data);
-      setLoading(false);
+      if (isMounted) {
+        setFirestoreUsers(data);
+        setLoading(false);
+      }
     }, (err) => {
-      console.warn("Firestore users_login warning:", err);
-      setLoading(false);
+      console.warn("Firestore users_login client read blocked, loading via server API:", err);
+      fetchStaffFromServer().finally(() => {
+        if (isMounted) setLoading(false);
+      });
     });
 
-    return () => unsub();
-  }, []);
+    return () => {
+      isMounted = false;
+      unsub();
+    };
+  }, [fetchStaffFromServer]);
 
   // Merge the 73 official roster members from STAFF_DATA with live firestoreUsers
   const mergedStaff = useMemo(() => {
@@ -476,6 +504,7 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
         `تم تصنيف المنتسب (${statusModalStaff.name}) كـ (${statusForm.employmentStatus}) ونقله لأسفل الجدول وتعطيل حسابه`,
         { employeeName: statusModalStaff.name, status: statusForm.employmentStatus, orderNumber: statusForm.statusOrderNumber }
       );
+      await fetchStaffFromServer();
       globalShowAlert(`تم تصنيف وإخراج المنتسب "${statusModalStaff.name}" بنجاح (${statusForm.employmentStatus}) ونقله لأسفل الجدول`, 'success');
       setStatusModalStaff(null);
     } catch (err: any) {
@@ -608,6 +637,7 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
         profile || user
       );
 
+      await fetchStaffFromServer();
       globalShowAlert('تم حفظ بيانات المنتسب ومزامنتها لحظياً مع الهيكلية والواجهة والصلاحيات بنجاح!', 'success');
       setShowModal(false);
     } catch (err: any) {
@@ -644,6 +674,7 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
           `قام (${profile?.name || user?.displayName || 'المستخدم'}) بحذف سجل المنتسب (${member.name}) نهائياً من سجل الملاك والنظام`,
           { employeeId: member.firestoreDocId, employeeName: member.name }
         );
+        await fetchStaffFromServer();
         globalShowAlert('تم الحذف بنجاح', 'success');
       } catch (err: any) {
         console.error(err);

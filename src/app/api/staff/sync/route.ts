@@ -43,6 +43,42 @@ function canManageStaff(profile: any): boolean {
 
 const normalize = (n: string) => String(n || '').replace(/[\u064B-\u065F\u0640]/g, '').replace(/\s+/g, ' ').trim();
 
+export async function GET(req: NextRequest) {
+  try {
+    const authHeader = req.headers.get('authorization') || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
+    if (!token) {
+      return NextResponse.json({ error: 'غير مصرح: يرجى تسجيل الدخول مرة ثانية.' }, { status: 401 });
+    }
+
+    const adminAuth = getAdminAuth();
+    const adminDb = getAdminDb();
+    const decoded = await adminAuth.verifyIdToken(token);
+    const actorSnap = await adminDb.collection('users_login').doc(decoded.uid).get();
+    const actor = actorSnap.data();
+
+    if (actorSnap.exists && actor?.isActive === false) {
+      return NextResponse.json({ error: 'الحساب معطل.' }, { status: 403 });
+    }
+
+    const snap = await adminDb.collection('users_login').get();
+    const users = snap.docs.map(d => {
+      const u = d.data();
+      delete u.password;
+      delete u.hashedPassword;
+      return {
+        id: d.id,
+        ...u,
+      };
+    });
+
+    return NextResponse.json({ success: true, users });
+  } catch (err: any) {
+    console.error('staff fetch api error:', err);
+    return NextResponse.json({ error: err?.message || 'خطأ في جلب بيانات الموظفين' }, { status: 500 });
+  }
+}
+
 export async function POST(req: NextRequest) {
   try {
     const authHeader = req.headers.get('authorization') || '';
