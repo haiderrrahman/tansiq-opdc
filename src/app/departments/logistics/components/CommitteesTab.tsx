@@ -471,6 +471,7 @@ export default function CommitteesTab({
   const [entityFilter, setEntityFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
   const [smartCategory, setSmartCategory] = useState<string>(urlCategory || 'all');
+  const [activeSheetFilter, setActiveSheetFilter] = useState('all');
   const [onlyIntegrity, setOnlyIntegrity] = useState(false);
   const [onlyDelayed, setOnlyDelayed] = useState(false);
 
@@ -713,7 +714,28 @@ export default function CommitteesTab({
   }, [firestoreCommittees]);
 
   const allCommittees: CommitteeItem[] = useMemo(() => {
-    const rawList = (!useFallbackSeed && firestoreCommittees.length > 0) ? firestoreCommittees : seedCommittees;
+    let rawList: CommitteeItem[] = [];
+    if (!useFallbackSeed && firestoreCommittees.length >= seedCommittees.length) {
+      rawList = firestoreCommittees;
+    } else if (!useFallbackSeed && firestoreCommittees.length > 0) {
+      // دمج السجلات: الإبقاء على أي تعديلات في Firestore مع جلب كافة الشيتات واللجان المعتمدة من ملف البذور
+      const firestoreOrderMap = new Set<string>();
+      firestoreCommittees.forEach((c) => {
+        const ord = String(c.orderNumber || c.adminOrderNumber || '').trim();
+        if (ord && ord !== '-') firestoreOrderMap.add(ord);
+        if (c.subject) firestoreOrderMap.add(c.subject.trim());
+      });
+      const missingFromSeed = seedCommittees.filter((sc) => {
+        const ord = String(sc.orderNumber || sc.adminOrderNumber || '').trim();
+        const hasOrder = ord && ord !== '-' && firestoreOrderMap.has(ord);
+        const hasSubj = sc.subject && firestoreOrderMap.has(sc.subject.trim());
+        return !hasOrder && !hasSubj;
+      });
+      rawList = [...firestoreCommittees, ...missingFromSeed];
+    } else {
+      rawList = seedCommittees;
+    }
+
     return rawList.map((c) => {
       const safeWp = getSafeWorkplace(c);
       if (c.workplace !== safeWp && (c.workplace === 'تم رفع التوصيات' || String(c.workplace || '').includes('رفع التوصيات') || !c.workplace)) {
@@ -722,6 +744,18 @@ export default function CommitteesTab({
       return c;
     });
   }, [useFallbackSeed, firestoreCommittees]);
+
+  // قائمة الشيتات والتبويبات المستوردة
+  const uniqueSheets = useMemo(() => {
+    const map = new Map<string, number>();
+    allCommittees.forEach((c) => {
+      const sh = (c.sheetName || '').trim() || 'الأوامر الإدارية (ورقة1)';
+      map.set(sh, (map.get(sh) || 0) + 1);
+    });
+    return Array.from(map.entries())
+      .map(([sheetName, count]) => ({ sheetName, count }))
+      .sort((a, b) => b.count - a.count);
+  }, [allCommittees]);
 
   // اللجنة المحددة لعرض مخطط ومسار تقدم العمل (قطار المراحل الستة)
   const currentWorkflowItem = useMemo(() => {
@@ -1224,6 +1258,9 @@ export default function CommitteesTab({
       // 1. بحث نصي شامل
       const matchesSearch =
         safeStringIncludes(c.seq, searchQuery) ||
+        safeStringIncludes(c.originalSeq, searchQuery) ||
+        safeStringIncludes(c.sheetName, searchQuery) ||
+        safeStringIncludes(c.categoryLabel, searchQuery) ||
         safeStringIncludes(c.orderNumber, searchQuery) ||
         safeStringIncludes(c.orderDate, searchQuery) ||
         safeStringIncludes(c.adminOrderNumberAndDate, searchQuery) ||
@@ -1236,6 +1273,7 @@ export default function CommitteesTab({
         safeStringIncludes(c.workplace, searchQuery) ||
         safeStringIncludes(c.legalRecommendations, searchQuery) ||
         safeStringIncludes(c.dgApproval, searchQuery) ||
+        safeStringIncludes(c.orderIssued, searchQuery) ||
         safeStringIncludes(c.followupInquiries, searchQuery) ||
         safeStringIncludes(c.headResponse, searchQuery) ||
         safeStringIncludes(c.notes, searchQuery) ||
@@ -1244,16 +1282,30 @@ export default function CommitteesTab({
 
       if (!matchesSearch) return false;
 
+      // فلتر الشيت المحدد
+      if (activeSheetFilter !== 'all' && (c.sheetName || '').trim() !== activeSheetFilter) {
+        return false;
+      }
+
       const normStatus = normalizeStatus(c.status || c.statusRaw, c);
-      const combined = ((c.type || '') + ' ' + (c.name || '') + ' ' + (c.subject || '')).toLowerCase();
+      const cat = c.category || '';
+      const combined = ((c.type || '') + ' ' + (c.name || '') + ' ' + (c.subject || '') + ' ' + (c.sheetName || '')).toLowerCase();
 
       // 2. فلتر الفئات الذكية للوحة المتابعة
       if (smartCategory === 'permanent') {
-        if (!combined.includes('دائمية')) return false;
+        if (cat !== 'permanent' && !combined.includes('دائمية')) return false;
       } else if (smartCategory === 'investigative') {
-        if (!combined.includes('تحقيقية')) return false;
+        if (cat !== 'investigative' && !combined.includes('تحقيقية')) return false;
       } else if (smartCategory === 'integrity') {
-        if (!isIntegrityCase(c)) return false;
+        if (cat !== 'integrity' && !isIntegrityCase(c)) return false;
+      } else if (smartCategory === 'shortages') {
+        if (cat !== 'shortages' && !combined.includes('نقوص')) return false;
+      } else if (smartCategory === 'transport') {
+        if (cat !== 'transport' && !combined.includes('نقل')) return false;
+      } else if (smartCategory === 'gprs') {
+        if (cat !== 'gprs' && !combined.includes('gprs') && !combined.includes('تعقب')) return false;
+      } else if (smartCategory === 'central_baghdad') {
+        if (cat !== 'central_baghdad' && !combined.includes('مركزية') && !combined.includes('توزيع بغداد')) return false;
       } else if (smartCategory === 'completed') {
         if (normStatus !== 'منجز') return false;
       } else if (smartCategory === 'uncompleted') {
@@ -1294,14 +1346,18 @@ export default function CommitteesTab({
 
       return true;
     });
-  }, [scopedCommittees, searchQuery, smartCategory, statusFilter, entityFilter, typeFilter, onlyIntegrity, onlyDelayed]);
+  }, [scopedCommittees, searchQuery, activeSheetFilter, smartCategory, statusFilter, entityFilter, typeFilter, onlyIntegrity, onlyDelayed]);
 
-  // إحصائيات عامة ذكية تطابق الأقسام الـ 8 المطلوبة
+  // إحصائيات عامة ذكية تطابق الأقسام والشيتات المطلوبة
   const stats = useMemo(() => {
     let total = scopedCommittees.length;
     let permanent = 0;       // دائمية
     let investigative = 0;   // تحقيقية
     let integrity = 0;       // نزاهة
+    let shortages = 0;       // نقوصات
+    let transport = 0;       // نقل
+    let gprs = 0;            // GPRS
+    let centralBaghdad = 0;  // مركزية بغداد
     let completed = 0;       // منجزة
     let uncompleted = 0;     // غير منجزة
     let pendingApproval = 0; // قيد المصادقة
@@ -1311,11 +1367,16 @@ export default function CommitteesTab({
 
     scopedCommittees.forEach((c) => {
       const s = normalizeStatus(c.status || c.statusRaw, c);
-      const combined = ((c.type || '') + ' ' + (c.name || '') + ' ' + (c.subject || '')).toLowerCase();
+      const cat = c.category || '';
+      const combined = ((c.type || '') + ' ' + (c.name || '') + ' ' + (c.subject || '') + ' ' + (c.sheetName || '')).toLowerCase();
 
-      if (combined.includes('دائمية')) permanent++;
-      if (combined.includes('تحقيقية')) investigative++;
-      if (isIntegrityCase(c)) integrity++;
+      if (cat === 'permanent' || (!cat && combined.includes('دائمية') && !combined.includes('نقل') && !combined.includes('نزاهة'))) permanent++;
+      if (cat === 'investigative' || (!cat && combined.includes('تحقيقية') && !combined.includes('نزاهة') && !combined.includes('دائمية'))) investigative++;
+      if (cat === 'integrity' || isIntegrityCase(c)) integrity++;
+      if (cat === 'shortages' || combined.includes('نقوص')) shortages++;
+      if (cat === 'transport' || combined.includes('نقل')) transport++;
+      if (cat === 'gprs' || combined.includes('gprs') || combined.includes('تعقب')) gprs++;
+      if (cat === 'central_baghdad' || combined.includes('مركزية') || combined.includes('توزيع بغداد')) centralBaghdad++;
 
       if (s === 'منجز') {
         completed++;
@@ -1338,6 +1399,10 @@ export default function CommitteesTab({
       permanent,
       investigative,
       integrity,
+      shortages,
+      transport,
+      gprs,
+      centralBaghdad,
       completed,
       uncompleted,
       pendingApproval,
@@ -2053,166 +2118,361 @@ export default function CommitteesTab({
           </div>
         </div>
 
-        {/* كروت المؤشرات التفاعلية الذكية (الـ 8 أقسام الرئيسية: 8 أعمدة للشاشات الكبيرة، 4 للتابلت واللابتوب، 2 للموبايل) */}
-        <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2.5 md:gap-3 mb-8">
-          {/* 1. لجان كلية */}
-          <div
-            onClick={() => {
-              setSmartCategory('all');
-              setStatusFilter('all');
-              setOnlyIntegrity(false);
-              setOnlyDelayed(false);
-            }}
-            className={`cursor-pointer rounded-2xl p-3.5 bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-md shadow-blue-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
-              smartCategory === 'all' && statusFilter === 'all' && !onlyIntegrity && !onlyDelayed ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
-            }`}
-          >
-            <div className="relative z-10">
-              <span className="text-[11px] font-black text-blue-100 block mb-1">لجان كلية</span>
-              <div className="text-2xl font-black">{stats.total}</div>
-              <p className="text-[9px] text-blue-200 font-bold mt-1">كافة الأوامر</p>
-            </div>
-            <Users className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
+        {/* كروت الأقسام والتبويبات الرئيسية المستوردة من الإكسلين (8 مربعات تفاعلية رئيسية) */}
+        <div className="mb-4">
+          <div className="flex items-center justify-between mb-2.5 px-1">
+            <span className="text-xs font-black text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+              <Layers className="w-4 h-4 text-cyan-500" />
+              <span>تبويبات وأقسام اللجان المعتمدة من ملفات الإكسل (اختر للفلترة المباشرة):</span>
+            </span>
+            <span className="text-[11px] font-bold text-slate-400">
+              {stats.total} لجنة موزعة على 8 أقسام رئيسية
+            </span>
           </div>
 
-          {/* 2. لجان دائمية */}
-          <div
-            onClick={() => {
-              setSmartCategory(smartCategory === 'permanent' ? 'all' : 'permanent');
-              setStatusFilter('all');
-              setOnlyIntegrity(false);
-              setOnlyDelayed(false);
-            }}
-            className={`cursor-pointer rounded-2xl p-3.5 bg-gradient-to-br from-teal-600 to-emerald-700 text-white shadow-md shadow-teal-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
-              smartCategory === 'permanent' ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
-            }`}
-          >
-            <div className="relative z-10">
-              <span className="text-[11px] font-black text-teal-100 block mb-1">دائمية</span>
-              <div className="text-2xl font-black">{stats.permanent}</div>
-              <p className="text-[9px] text-teal-200 font-bold mt-1">أوامر دائمية</p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5 md:gap-3">
+            {/* 1. لجان كلية */}
+            <div
+              onClick={() => {
+                setSmartCategory('all');
+                setActiveSheetFilter('all');
+                setStatusFilter('all');
+                setOnlyIntegrity(false);
+                setOnlyDelayed(false);
+              }}
+              className={`cursor-pointer rounded-2xl p-3 bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-md shadow-blue-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
+                smartCategory === 'all' && activeSheetFilter === 'all' && statusFilter === 'all' && !onlyIntegrity && !onlyDelayed ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
+              }`}
+            >
+              <div className="relative z-10">
+                <span className="text-[11px] font-black text-blue-100 block mb-1">لجان كلية</span>
+                <div className="text-2xl font-black">{stats.total}</div>
+                <p className="text-[9px] text-blue-200 font-bold mt-0.5">كافة السجلات</p>
+              </div>
+              <Users className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
             </div>
-            <Building className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
-          </div>
 
-          {/* 3. لجان تحقيقية */}
-          <div
-            onClick={() => {
-              setSmartCategory(smartCategory === 'investigative' ? 'all' : 'investigative');
-              setStatusFilter('all');
-              setOnlyIntegrity(false);
-              setOnlyDelayed(false);
-            }}
-            className={`cursor-pointer rounded-2xl p-3.5 bg-gradient-to-br from-cyan-600 to-blue-700 text-white shadow-md shadow-cyan-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
-              smartCategory === 'investigative' ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
-            }`}
-          >
-            <div className="relative z-10">
-              <span className="text-[11px] font-black text-cyan-100 block mb-1">تحقيقية</span>
-              <div className="text-2xl font-black">{stats.investigative}</div>
-              <p className="text-[9px] text-cyan-200 font-bold mt-1">لجان تحقيق</p>
+            {/* 2. أوامر إدارية تحقيقية */}
+            <div
+              onClick={() => {
+                setSmartCategory(smartCategory === 'investigative' ? 'all' : 'investigative');
+                setActiveSheetFilter('all');
+                setStatusFilter('all');
+                setOnlyIntegrity(false);
+                setOnlyDelayed(false);
+              }}
+              className={`cursor-pointer rounded-2xl p-3 bg-gradient-to-br from-cyan-600 to-blue-700 text-white shadow-md shadow-cyan-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
+                smartCategory === 'investigative' ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
+              }`}
+            >
+              <div className="relative z-10">
+                <span className="text-[11px] font-black text-cyan-100 block mb-1">أوامر تحقيقية</span>
+                <div className="text-2xl font-black">{stats.investigative}</div>
+                <p className="text-[9px] text-cyan-200 font-bold mt-0.5">الاوامر الادارية</p>
+              </div>
+              <FileText className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
             </div>
-            <FileText className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
-          </div>
 
-          {/* 4. قضايا النزاهة */}
-          <div
-            onClick={() => {
-              setSmartCategory(smartCategory === 'integrity' ? 'all' : 'integrity');
-              setStatusFilter('all');
-              setOnlyIntegrity(false);
-              setOnlyDelayed(false);
-            }}
-            className={`cursor-pointer rounded-2xl p-3.5 bg-gradient-to-br from-purple-600 to-violet-700 text-white shadow-md shadow-purple-600/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
-              smartCategory === 'integrity' ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
-            }`}
-          >
-            <div className="relative z-10">
-              <span className="text-[11px] font-black text-purple-100 block mb-1">نزاهة</span>
-              <div className="text-2xl font-black">{stats.integrity}</div>
-              <p className="text-[9px] text-purple-200 font-bold mt-1">هيئة النزاهة</p>
+            {/* 3. لجان دائمية عامة */}
+            <div
+              onClick={() => {
+                setSmartCategory(smartCategory === 'permanent' ? 'all' : 'permanent');
+                setActiveSheetFilter('all');
+                setStatusFilter('all');
+                setOnlyIntegrity(false);
+                setOnlyDelayed(false);
+              }}
+              className={`cursor-pointer rounded-2xl p-3 bg-gradient-to-br from-teal-600 to-emerald-700 text-white shadow-md shadow-teal-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
+                smartCategory === 'permanent' ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
+              }`}
+            >
+              <div className="relative z-10">
+                <span className="text-[11px] font-black text-teal-100 block mb-1">دائمية عامة</span>
+                <div className="text-2xl font-black">{stats.permanent}</div>
+                <p className="text-[9px] text-teal-200 font-bold mt-0.5">دائمية 1 / 2 / 3</p>
+              </div>
+              <Building className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
             </div>
-            <ShieldAlert className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
-          </div>
 
-          {/* 5. لجان منجزة */}
+            {/* 4. قضايا هيأة النزاهة */}
+            <div
+              onClick={() => {
+                setSmartCategory(smartCategory === 'integrity' ? 'all' : 'integrity');
+                setActiveSheetFilter('all');
+                setStatusFilter('all');
+                setOnlyIntegrity(false);
+                setOnlyDelayed(false);
+              }}
+              className={`cursor-pointer rounded-2xl p-3 bg-gradient-to-br from-purple-600 to-violet-700 text-white shadow-md shadow-purple-600/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
+                smartCategory === 'integrity' ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
+              }`}
+            >
+              <div className="relative z-10">
+                <span className="text-[11px] font-black text-purple-100 block mb-1">قضايا النزاهة</span>
+                <div className="text-2xl font-black">{stats.integrity}</div>
+                <p className="text-[9px] text-purple-200 font-bold mt-0.5">نزاهة 1 إلى 6</p>
+              </div>
+              <ShieldAlert className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
+            </div>
+
+            {/* 5. لجان النقوصات */}
+            <div
+              onClick={() => {
+                setSmartCategory(smartCategory === 'shortages' ? 'all' : 'shortages');
+                setActiveSheetFilter('all');
+                setStatusFilter('all');
+                setOnlyIntegrity(false);
+                setOnlyDelayed(false);
+              }}
+              className={`cursor-pointer rounded-2xl p-3 bg-gradient-to-br from-amber-600 to-yellow-600 text-white shadow-md shadow-amber-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
+                smartCategory === 'shortages' ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
+              }`}
+            >
+              <div className="relative z-10">
+                <span className="text-[11px] font-black text-amber-100 block mb-1">لجان النقوصات</span>
+                <div className="text-2xl font-black">{stats.shortages}</div>
+                <p className="text-[9px] text-amber-200 font-bold mt-0.5">كهرباء / حكومية</p>
+              </div>
+              <AlertTriangle className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
+            </div>
+
+            {/* 6. لجان هيأة النقل */}
+            <div
+              onClick={() => {
+                setSmartCategory(smartCategory === 'transport' ? 'all' : 'transport');
+                setActiveSheetFilter('all');
+                setStatusFilter('all');
+                setOnlyIntegrity(false);
+                setOnlyDelayed(false);
+              }}
+              className={`cursor-pointer rounded-2xl p-3 bg-gradient-to-br from-sky-600 to-cyan-700 text-white shadow-md shadow-sky-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
+                smartCategory === 'transport' ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
+              }`}
+            >
+              <div className="relative z-10">
+                <span className="text-[11px] font-black text-sky-100 block mb-1">هيأة النقل</span>
+                <div className="text-2xl font-black">{stats.transport}</div>
+                <p className="text-[9px] text-sky-200 font-bold mt-0.5">دائمية النقل</p>
+              </div>
+              <Layers className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
+            </div>
+
+            {/* 7. أجهزة التعقب GPRS */}
+            <div
+              onClick={() => {
+                setSmartCategory(smartCategory === 'gprs' ? 'all' : 'gprs');
+                setActiveSheetFilter('all');
+                setStatusFilter('all');
+                setOnlyIntegrity(false);
+                setOnlyDelayed(false);
+              }}
+              className={`cursor-pointer rounded-2xl p-3 bg-gradient-to-br from-rose-600 to-pink-700 text-white shadow-md shadow-rose-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
+                smartCategory === 'gprs' ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
+              }`}
+            >
+              <div className="relative z-10">
+                <span className="text-[11px] font-black text-rose-100 block mb-1">تعقب GPRS</span>
+                <div className="text-2xl font-black">{stats.gprs}</div>
+                <p className="text-[9px] text-rose-200 font-bold mt-0.5">تتبع المركبات</p>
+              </div>
+              <Zap className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
+            </div>
+
+            {/* 8. لجان مركزية بغداد */}
+            <div
+              onClick={() => {
+                setSmartCategory(smartCategory === 'central_baghdad' ? 'all' : 'central_baghdad');
+                setActiveSheetFilter('all');
+                setStatusFilter('all');
+                setOnlyIntegrity(false);
+                setOnlyDelayed(false);
+              }}
+              className={`cursor-pointer rounded-2xl p-3 bg-gradient-to-br from-emerald-600 to-teal-800 text-white shadow-md shadow-emerald-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
+                smartCategory === 'central_baghdad' ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
+              }`}
+            >
+              <div className="relative z-10">
+                <span className="text-[11px] font-black text-emerald-100 block mb-1">مركزية بغداد</span>
+                <div className="text-2xl font-black">{stats.centralBaghdad}</div>
+                <p className="text-[9px] text-emerald-200 font-bold mt-0.5">توزيع بغداد</p>
+              </div>
+              <BookmarkCheck className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
+            </div>
+          </div>
+        </div>
+
+        {/* كروت الموقف الإنجازي والرقابي (5 كروت إحصائية ملونة) */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 md:gap-3 mb-6">
+          {/* منجزة */}
           <div
             onClick={() => {
               setSmartCategory(smartCategory === 'completed' ? 'all' : 'completed');
+              setActiveSheetFilter('all');
               setStatusFilter('all');
-              setOnlyIntegrity(false);
-              setOnlyDelayed(false);
             }}
-            className={`cursor-pointer rounded-2xl p-3.5 bg-gradient-to-br from-emerald-600 to-green-700 text-white shadow-md shadow-emerald-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
+            className={`cursor-pointer rounded-2xl p-3 bg-gradient-to-br from-emerald-600 to-green-700 text-white shadow-md shadow-emerald-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
               smartCategory === 'completed' ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
             }`}
           >
             <div className="relative z-10">
-              <span className="text-[11px] font-black text-emerald-100 block mb-1">منجزة</span>
+              <span className="text-[11px] font-black text-emerald-100 block mb-1">لجان منجزة</span>
               <div className="text-2xl font-black">{stats.completed}</div>
-              <p className="text-[9px] text-emerald-200 font-bold mt-1">مكتملة ({completedPct}%)</p>
+              <p className="text-[9px] text-emerald-200 font-bold mt-0.5">مكتملة ({completedPct}%)</p>
             </div>
             <CheckCircle className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
           </div>
 
-          {/* 6. لجان غير منجزة */}
+          {/* غير منجزة */}
           <div
             onClick={() => {
               setSmartCategory(smartCategory === 'uncompleted' ? 'all' : 'uncompleted');
+              setActiveSheetFilter('all');
               setStatusFilter('all');
-              setOnlyIntegrity(false);
-              setOnlyDelayed(false);
             }}
-            className={`cursor-pointer rounded-2xl p-3.5 bg-gradient-to-br from-amber-600 to-orange-700 text-white shadow-md shadow-amber-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
+            className={`cursor-pointer rounded-2xl p-3 bg-gradient-to-br from-amber-600 to-orange-700 text-white shadow-md shadow-amber-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
               smartCategory === 'uncompleted' ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
             }`}
           >
             <div className="relative z-10">
-              <span className="text-[11px] font-black text-amber-100 block mb-1">غير منجزة</span>
+              <span className="text-[11px] font-black text-amber-100 block mb-1">قيد الإجراء (غير منجزة)</span>
               <div className="text-2xl font-black">{stats.uncompleted}</div>
-              <p className="text-[9px] text-amber-200 font-bold mt-1">مستمرة ({uncompletedPct}%)</p>
+              <p className="text-[9px] text-amber-200 font-bold mt-0.5">مستمرة ({uncompletedPct}%)</p>
             </div>
             <Clock className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
           </div>
 
-          {/* 7. قيد المصادقة */}
+          {/* متأخرة */}
+          <div
+            onClick={() => {
+              setOnlyDelayed(!onlyDelayed);
+              setActiveSheetFilter('all');
+              setStatusFilter('all');
+            }}
+            className={`cursor-pointer rounded-2xl p-3 bg-gradient-to-br from-rose-600 to-red-700 text-white shadow-md shadow-rose-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
+              onlyDelayed ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
+            }`}
+          >
+            <div className="relative z-10">
+              <span className="text-[11px] font-black text-rose-100 block mb-1">لجان متأخرة</span>
+              <div className="text-2xl font-black">{stats.delayed}</div>
+              <p className="text-[9px] text-rose-200 font-bold mt-0.5">تجاوزت المدة ({delayedPct}%)</p>
+            </div>
+            <AlertTriangle className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
+          </div>
+
+          {/* قيد المصادقة */}
           <div
             onClick={() => {
               setSmartCategory(smartCategory === 'pending_approval' ? 'all' : 'pending_approval');
+              setActiveSheetFilter('all');
               setStatusFilter('all');
-              setOnlyIntegrity(false);
-              setOnlyDelayed(false);
             }}
-            className={`cursor-pointer rounded-2xl p-3.5 bg-gradient-to-br from-indigo-600 to-sky-700 text-white shadow-md shadow-indigo-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
+            className={`cursor-pointer rounded-2xl p-3 bg-gradient-to-br from-indigo-600 to-sky-700 text-white shadow-md shadow-indigo-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
               smartCategory === 'pending_approval' ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
             }`}
           >
             <div className="relative z-10">
               <span className="text-[11px] font-black text-indigo-100 block mb-1">قيد المصادقة</span>
               <div className="text-2xl font-black">{stats.pendingApproval}</div>
-              <p className="text-[9px] text-indigo-200 font-bold mt-1">لدى المدير العام</p>
+              <p className="text-[9px] text-indigo-200 font-bold mt-0.5">لدى المدير العام ({pendingPct}%)</p>
             </div>
             <FileCheck className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
           </div>
 
-          {/* 8. لجان ملغاة */}
+          {/* ملغاة */}
           <div
             onClick={() => {
               setSmartCategory(smartCategory === 'cancelled' ? 'all' : 'cancelled');
+              setActiveSheetFilter('all');
               setStatusFilter('all');
-              setOnlyIntegrity(false);
-              setOnlyDelayed(false);
             }}
-            className={`cursor-pointer rounded-2xl p-3.5 bg-gradient-to-br from-slate-600 to-gray-700 text-white shadow-md shadow-slate-600/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
+            className={`cursor-pointer rounded-2xl p-3 bg-gradient-to-br from-slate-600 to-gray-700 text-white shadow-md shadow-slate-600/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
               smartCategory === 'cancelled' ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
             }`}
           >
             <div className="relative z-10">
-              <span className="text-[11px] font-black text-slate-100 block mb-1">ملغاة</span>
+              <span className="text-[11px] font-black text-slate-100 block mb-1">أوامر ملغاة</span>
               <div className="text-2xl font-black">{stats.cancelled}</div>
-              <p className="text-[9px] text-slate-200 font-bold mt-1">أوامر ملغاة</p>
+              <p className="text-[9px] text-slate-200 font-bold mt-0.5">ملغاة رسمياً ({cancelledPct}%)</p>
             </div>
             <XCircle className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
+          </div>
+        </div>
+
+        {/* 📑 شريط تبويبات الشيتات التفاعلي المستوردة من ملفات الإكسل (Sheet Tabs Bar) */}
+        <div className="mb-6 bg-slate-50/90 dark:bg-slate-900/70 p-3 sm:p-4 rounded-3xl border border-slate-200/80 dark:border-slate-800/80 shadow-sm print:hidden">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2.5 px-1">
+            <div className="flex items-center gap-2">
+              <Layers className="w-4 h-4 text-cyan-500" />
+              <span className="text-xs font-black text-slate-800 dark:text-white">
+                تبويبات الشيتات المعتمدة ({uniqueSheets.length} شيت):
+              </span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-bold">
+                انقر على أي شيت لعرض سجله الخاص فوراً
+              </span>
+            </div>
+            {activeSheetFilter !== 'all' && (
+              <button
+                onClick={() => setActiveSheetFilter('all')}
+                className="text-[11px] font-bold text-rose-500 hover:text-rose-600 flex items-center gap-1 self-end sm:self-auto"
+              >
+                <span>إلغاء تصفية الشيت (عرض الكل)</span>
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 overflow-x-auto custom-scrollbar pb-1.5 pt-0.5">
+            <button
+              onClick={() => setActiveSheetFilter('all')}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 ${
+                activeSheetFilter === 'all'
+                  ? 'bg-gradient-to-r from-cyan-600 to-blue-600 text-white shadow-md shadow-cyan-500/25 ring-2 ring-cyan-400/50'
+                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-750'
+              }`}
+            >
+              <span>كافة الشيتات</span>
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-black ${
+                activeSheetFilter === 'all' ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+              }`}>
+                {stats.total}
+              </span>
+            </button>
+
+            {uniqueSheets.map((sh, idx) => {
+              const isActive = activeSheetFilter === sh.sheetName;
+              return (
+                <button
+                  key={idx}
+                  onClick={() => setActiveSheetFilter(isActive ? 'all' : sh.sheetName)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 ${
+                    isActive
+                      ? 'bg-gradient-to-r from-cyan-600 to-blue-600 text-white shadow-md shadow-cyan-500/25 ring-2 ring-cyan-400/50 scale-[1.02]'
+                      : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-750'
+                  }`}
+                >
+                  <span className={`w-2 h-2 rounded-full shrink-0 ${
+                    sh.sheetName.includes('نزاهة')
+                      ? 'bg-purple-500'
+                      : sh.sheetName.includes('نقوص')
+                      ? 'bg-amber-500'
+                      : sh.sheetName.includes('نقل')
+                      ? 'bg-sky-500'
+                      : sh.sheetName.includes('GPRS')
+                      ? 'bg-rose-500'
+                      : sh.sheetName.includes('بغداد')
+                      ? 'bg-emerald-500'
+                      : 'bg-cyan-500'
+                  }`} />
+                  <span>{sh.sheetName}</span>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-black ${
+                    isActive ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                  }`}>
+                    {sh.count}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -2764,6 +3024,19 @@ export default function CommitteesTab({
               </option>
             ))}
           </select>
+
+          <select
+            value={activeSheetFilter}
+            onChange={(e) => setActiveSheetFilter(e.target.value)}
+            className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl px-3 py-2.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500 max-w-[200px]"
+          >
+            <option value="all">كافة الشيتات ({uniqueSheets.length})</option>
+            {uniqueSheets.map((sh, idx) => (
+              <option key={idx} value={sh.sheetName}>
+                {sh.sheetName} ({sh.count})
+              </option>
+            ))}
+          </select>
         </div>
 
         {/* أزرار التصفية السريعة */}
@@ -2771,7 +3044,10 @@ export default function CommitteesTab({
           <span className="text-[11px] font-bold text-slate-400">تصفية سريعة:</span>
 
           <button
-            onClick={() => setOnlyIntegrity(!onlyIntegrity)}
+            onClick={() => {
+              setOnlyIntegrity(!onlyIntegrity);
+              setSmartCategory('all');
+            }}
             className={`px-3 py-1 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
               onlyIntegrity
                 ? 'bg-purple-600 text-white shadow-md shadow-purple-600/30'
@@ -2779,7 +3055,52 @@ export default function CommitteesTab({
             }`}
           >
             <ShieldAlert className="w-3.5 h-3.5" />
-            قضايا هيأة النزاهة فقط ({stats.integrity})
+            قضايا النزاهة ({stats.integrity})
+          </button>
+
+          <button
+            onClick={() => {
+              setSmartCategory(smartCategory === 'shortages' ? 'all' : 'shortages');
+              setOnlyIntegrity(false);
+            }}
+            className={`px-3 py-1 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+              smartCategory === 'shortages'
+                ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
+                : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 hover:bg-amber-500/20'
+            }`}
+          >
+            <AlertTriangle className="w-3.5 h-3.5" />
+            لجان النقوصات ({stats.shortages})
+          </button>
+
+          <button
+            onClick={() => {
+              setSmartCategory(smartCategory === 'transport' ? 'all' : 'transport');
+              setOnlyIntegrity(false);
+            }}
+            className={`px-3 py-1 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+              smartCategory === 'transport'
+                ? 'bg-sky-600 text-white shadow-md shadow-sky-600/30'
+                : 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20 hover:bg-sky-500/20'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            هيأة النقل ({stats.transport})
+          </button>
+
+          <button
+            onClick={() => {
+              setSmartCategory(smartCategory === 'gprs' ? 'all' : 'gprs');
+              setOnlyIntegrity(false);
+            }}
+            className={`px-3 py-1 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+              smartCategory === 'gprs'
+                ? 'bg-rose-600 text-white shadow-md shadow-rose-600/30'
+                : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 hover:bg-rose-500/20'
+            }`}
+          >
+            <Zap className="w-3.5 h-3.5" />
+            تعقب GPRS ({stats.gprs})
           </button>
 
           <button
@@ -2791,14 +3112,15 @@ export default function CommitteesTab({
             }`}
           >
             <AlertTriangle className="w-3.5 h-3.5" />
-            اللجان المتأخرة فقط ({stats.delayed})
+            المتأخرة فقط ({stats.delayed})
           </button>
 
-          {(searchQuery || smartCategory !== 'all' || statusFilter !== 'all' || entityFilter !== 'all' || typeFilter !== 'all' || onlyIntegrity || onlyDelayed) && (
+          {(searchQuery || smartCategory !== 'all' || activeSheetFilter !== 'all' || statusFilter !== 'all' || entityFilter !== 'all' || typeFilter !== 'all' || onlyIntegrity || onlyDelayed) && (
             <button
               onClick={() => {
                 setSearchQuery('');
                 setSmartCategory('all');
+                setActiveSheetFilter('all');
                 setStatusFilter('all');
                 setEntityFilter('all');
                 setTypeFilter('all');
@@ -3189,21 +3511,26 @@ export default function CommitteesTab({
                               )}
                             </div>
 
-                            {c.type && c.type !== 'تحقيقية' && (
-                              <div className="mt-1">
-                                <span className="inline-block px-2 py-0.5 rounded-lg text-[10px] font-black bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
-                                  {c.type}
+                            {/* شارات الشيت والتصنيف الفئوي */}
+                            <div className="flex flex-wrap items-center gap-1 mt-1.5">
+                              {c.sheetName && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30">
+                                  <Layers className="w-2.5 h-2.5" />
+                                  {c.sheetName}
                                 </span>
-                              </div>
-                            )}
-                            {isIntegrity && (
-                              <div className="mt-1">
+                              )}
+                              {c.categoryLabel && c.categoryLabel !== c.sheetName && (
+                                <span className="inline-block px-1.5 py-0.5 rounded-lg text-[9px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+                                  {c.categoryLabel}
+                                </span>
+                              )}
+                              {isIntegrity && !c.sheetName?.includes('نزاهة') && (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-300 dark:border-purple-800">
                                   <ShieldAlert className="w-3 h-3" />
                                   قضية نزاهة
                                 </span>
-                              </div>
-                            )}
+                              )}
+                            </div>
                           </td>
 
                           {/* 3. رقم الامر + زر السلايد */}
@@ -4036,24 +4363,31 @@ export default function CommitteesTab({
                   );
                 })()}
 
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                  <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
-                    <span className="text-xs text-slate-400 font-bold block mb-1">اسم اللجنة</span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
+                  <div className="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
+                    <span className="text-[11px] text-slate-400 font-bold block mb-1">اسم اللجنة</span>
                     <div className="text-sm font-black text-slate-800 dark:text-white">{selectedDetail.name || selectedDetail.subject || '-'}</div>
                   </div>
-                  <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
-                    <span className="text-xs text-slate-400 font-bold block mb-1">رقم وتاريخ الأمر</span>
+                  <div className="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
+                    <span className="text-[11px] text-slate-400 font-bold block mb-1">التبويب / الشيت</span>
+                    <div className="text-sm font-black text-cyan-600 dark:text-cyan-400 flex items-center gap-1.5">
+                      <Layers className="w-4 h-4 text-cyan-500 shrink-0" />
+                      <span>{selectedDetail.sheetName || 'الأوامر الإدارية'}</span>
+                    </div>
+                  </div>
+                  <div className="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
+                    <span className="text-[11px] text-slate-400 font-bold block mb-1">رقم وتاريخ الأمر</span>
                     <div className="text-sm font-black text-cyan-600 dark:text-cyan-400 font-mono">
                       {selectedDetail.orderNumber || (selectedDetail.adminOrderNumberAndDate && selectedDetail.adminOrderNumberAndDate.includes('في') ? selectedDetail.adminOrderNumberAndDate.split('في')[0].trim() : selectedDetail.adminOrderNumberAndDate || '-')}
                       {(selectedDetail.orderDate || (selectedDetail.adminOrderNumberAndDate && selectedDetail.adminOrderNumberAndDate.includes('في') ? selectedDetail.adminOrderNumberAndDate.split('في')[1].trim() : '')) ? ` في ${selectedDetail.orderDate || selectedDetail.adminOrderNumberAndDate?.split('في')[1].trim()}` : ''}
                     </div>
                   </div>
-                  <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
-                    <span className="text-xs text-slate-400 font-bold block mb-1">نوع اللجنة</span>
-                    <div className="text-sm font-black text-slate-800 dark:text-white">{selectedDetail.type || 'تحقيقية'}</div>
+                  <div className="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
+                    <span className="text-[11px] text-slate-400 font-bold block mb-1">القسم / النوع</span>
+                    <div className="text-sm font-black text-slate-800 dark:text-white">{selectedDetail.categoryLabel || selectedDetail.type || 'تحقيقية'}</div>
                   </div>
-                  <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
-                    <span className="text-xs text-slate-400 font-bold block mb-1">اسم الهيأة او الفرع</span>
+                  <div className="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
+                    <span className="text-[11px] text-slate-400 font-bold block mb-1">اسم الهيأة او الفرع</span>
                     <div className="text-sm font-black text-slate-800 dark:text-white flex items-center gap-1.5">
                       <Building className="w-4 h-4 text-cyan-500 shrink-0" />
                       <span>{getSafeWorkplace(selectedDetail)}</span>

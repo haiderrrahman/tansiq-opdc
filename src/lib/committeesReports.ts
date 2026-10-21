@@ -40,6 +40,10 @@ export interface CommitteeSubCase {
 export interface CommitteeItem {
   id?: string;
   seq?: number | string;
+  originalSeq?: number | string;
+  sheetName?: string;
+  category?: string;
+  categoryLabel?: string;
   name?: string;
   adminOrderNumberAndDate?: string;
   adminOrderNumber?: string;
@@ -2126,12 +2130,42 @@ export async function parseCommitteesExcelFile(input: File | ArrayBuffer | Uint8
   }
 
   const wb = XLSX.read(buffer, { type: 'array', cellDates: true });
-  const sheetName = wb.SheetNames[0];
-  const ws = wb.Sheets[sheetName];
-  if (!ws) return [];
+  if (!wb.SheetNames || wb.SheetNames.length === 0) return [];
 
-  const rawRows: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, dateNF: 'yyyy/mm/dd' });
-  if (!rawRows || rawRows.length === 0) return [];
+  const parseDateCell = (v: any): string => {
+    if (!v) return '';
+    if (v instanceof Date) {
+      const y = v.getFullYear();
+      const m = String(v.getMonth() + 1).padStart(2, '0');
+      const d = String(v.getDate()).padStart(2, '0');
+      return `${y}/${m}/${d}`;
+    }
+    if (typeof v === 'number') {
+      const d = (XLSX as any).SSF?.parse_date_code ? (XLSX as any).SSF.parse_date_code(v) : null;
+      if (d) {
+        return `${d.y}/${String(d.m).padStart(2, '0')}/${String(d.d).padStart(2, '0')}`;
+      }
+    }
+    const str = String(v).trim();
+    if (str.includes('T') && str.includes('-')) {
+      const dt = new Date(str);
+      if (!isNaN(dt.getTime())) {
+        return `${dt.getFullYear()}/${String(dt.getMonth() + 1).padStart(2, '0')}/${String(dt.getDate()).padStart(2, '0')}`;
+      }
+    }
+    return str;
+  };
+
+  const determineCategory = (sheetName: string, name: string, subject: string) => {
+    const s = (sheetName + ' ' + name + ' ' + subject).toLowerCase();
+    if (sheetName.includes('نزاهة') || s.includes('نزاهة')) return { category: 'integrity', label: 'قضايا النزاهة', type: 'نزاهة' };
+    if (sheetName.includes('نقوصات') || s.includes('نقوصات')) return { category: 'shortages', label: 'لجان النقوصات', type: 'نقوصات' };
+    if (sheetName.toLowerCase().includes('gprs') || s.includes('تعقب') || s.includes('gprs')) return { category: 'gprs', label: 'أجهزة التعقب GPRS', type: 'GPRS' };
+    if (sheetName.includes('نقل') || s.includes('هيأة النقل')) return { category: 'transport', label: 'لجان هيأة النقل', type: 'نقل' };
+    if (sheetName.includes('مركزية') || sheetName.includes('بغداد') || s.includes('توزيع بغداد')) return { category: 'central_baghdad', label: 'مركزية بغداد', type: 'مركزية' };
+    if (sheetName.includes('دائمية') || s.includes('دائمية')) return { category: 'permanent', label: 'لجان دائمية', type: 'دائمية' };
+    return { category: 'investigative', label: 'أوامر إدارية تحقيقية', type: 'تحقيقية' };
+  };
 
   const cleanHeader = (s: any) =>
     String(s || '')
@@ -2143,226 +2177,250 @@ export async function parseCommitteesExcelFile(input: File | ArrayBuffer | Uint8
       .trim()
       .toLowerCase();
 
-  // Find header row (search first 15 rows)
-  let headerIdx = -1;
-  for (let i = 0; i < Math.min(15, rawRows.length); i++) {
-    const r = rawRows[i] || [];
-    const text = r.map(cleanHeader).join(' ');
-    if (
-      (text.includes('الامر') && text.includes('اللجنه')) ||
-      text.includes('اسم اللجنه') ||
-      (text.includes('رقم الامر') && text.includes('تاريخ الامر')) ||
-      (text === 'ت' || text.startsWith('ت '))
-    ) {
-      headerIdx = i;
-      break;
-    }
-  }
-
-  if (headerIdx === -1) headerIdx = 0;
-  const headerRow = (rawRows[headerIdx] || []).map(cleanHeader);
-
-  // Identify column indices
-  let colSeq = headerRow.findIndex((h) => h === 'ت' || h.includes('تسلسل') || h === 'الرقم');
-  let colName = headerRow.findIndex((h) => h.includes('اسم اللجنه'));
-  let colOrderNo = headerRow.findIndex((h) => h.includes('رقم الامر') && !h.includes('تاريخ'));
-  let colOrderDate = headerRow.findIndex((h) => h.includes('تاريخ الامر'));
-  let colOrderCombo = headerRow.findIndex((h) => h.includes('رقم وتاريخ') || (h.includes('رقم الامر') && h.includes('تاريخ')));
-  let colMembers = headerRow.findIndex((h) => (h.includes('رئيس') && h.includes('اعضاء')) || h.includes('اسماء رئيس'));
-  let colSubject = headerRow.findIndex((h) => h.includes('الموضوع') || h.includes('مهام') || h.includes('كتاب الاحاله'));
-  let colProcedures = headerRow.findIndex((h) => h.includes('اجراءاتنا') || h.includes('استفسارات'));
-  let colReplies = headerRow.findIndex((h) => h.includes('اجابات') || h.includes('اجابه رئيس'));
-  let colStatus = headerRow.findIndex((h) => h.includes('حاله اللجنه') || h.includes('حاله انجاز') || h === 'الحاله');
-  let colRecs = headerRow.findIndex((h) => h.includes('التوصيات') && !h.includes('صدر') && !h.includes('امر'));
-  let colApproval = headerRow.findIndex((h) => h.includes('المصادقه'));
-  let colOrderIssued = headerRow.findIndex((h) => h.includes('صدر الامر') || h.includes('امر التوصيات') || h.includes('بالتوصيات') || h.includes('صدر الامر الاداري'));
-  let colNotes = headerRow.findIndex((h) => h.includes('ملاحظات') || h.includes('اسباب التاخير'));
-  let colWorkplace = headerRow.findIndex(
-    (h) =>
-      !h.includes('توصيات') &&
-      !h.includes('رفع') &&
-      !h.includes('قانوني') &&
-      (h.includes('اسم الهياه') ||
-        h.includes('اسم الفرع') ||
-        h.includes('الفرع') ||
-        h.includes('الجهه') ||
-        h.includes('مقر العمل') ||
-        h === 'الهياه' ||
-        h === 'الهيئة')
-  );
-
-  // Default fallbacks based on standard positions if not found by header
-  if (colSeq === -1) colSeq = 0;
-  if (colName === -1) colName = 1;
-  if (colOrderNo === -1 && colOrderCombo === -1) colOrderNo = 2;
-  if (colOrderDate === -1 && colOrderCombo === -1) colOrderDate = 3;
-  if (colMembers === -1) colMembers = 4;
-  if (colSubject === -1) colSubject = 5;
-  if (colProcedures === -1) colProcedures = 6;
-  if (colReplies === -1) colReplies = 7;
-  if (colStatus === -1) colStatus = 8;
-  if (colRecs === -1) colRecs = 9;
-  if (colApproval === -1) colApproval = 10;
-  if (colOrderIssued === -1) colOrderIssued = 11;
-  if (colNotes === -1) colNotes = 12;
-
   const safeStr = (v: any) => String(v ?? '').trim();
 
   const committees: CommitteeItem[] = [];
-  let currentSection = '';
+  let globalSeq = 1;
 
-  for (let r = headerIdx + 1; r < rawRows.length; r++) {
-    const row = rawRows[r] || [];
-    const cSeq = safeStr(colSeq >= 0 ? row[colSeq] : '');
-    const cName = safeStr(colName >= 0 ? row[colName] : '');
-    const cOrderNo = safeStr(colOrderNo >= 0 ? row[colOrderNo] : '');
-    const cOrderDate = safeStr(colOrderDate >= 0 ? row[colOrderDate] : '');
-    const cOrderCombo = safeStr(colOrderCombo >= 0 ? row[colOrderCombo] : '');
-    const cMembers = safeStr(colMembers >= 0 ? row[colMembers] : '');
-    const cSubject = safeStr(colSubject >= 0 ? row[colSubject] : '');
-    const cProc = safeStr(colProcedures >= 0 ? row[colProcedures] : '');
-    const cReplies = safeStr(colReplies >= 0 ? row[colReplies] : '');
-    const cStatus = safeStr(colStatus >= 0 ? row[colStatus] : '');
-    const cRecs = safeStr(colRecs >= 0 ? row[colRecs] : '');
-    const cApproval = safeStr(colApproval >= 0 ? row[colApproval] : '');
-    const cOrderIssued = safeStr(colOrderIssued >= 0 ? row[colOrderIssued] : '');
-    const cNotes = safeStr(colNotes >= 0 ? row[colNotes] : '');
-    const rawWorkplace = safeStr(colWorkplace >= 0 ? row[colWorkplace] : '');
-    const isInvalidEntity = (val: string) => {
-      if (!val) return true;
-      const v = val.trim();
-      return (
-        v === 'تم رفع التوصيات' ||
-        v.includes('رفع التوصيات') ||
-        v === 'منجز' ||
-        v === 'منجزة' ||
-        v.includes('قيد التحقيق') ||
-        v === 'مستمر' ||
-        v === '-'
-      );
-    };
-    const cWorkplace = isInvalidEntity(rawWorkplace) ? '' : rawWorkplace;
+  for (const sheetName of wb.SheetNames) {
+    const ws = wb.Sheets[sheetName];
+    if (!ws) continue;
 
-    // Skip empty rows
-    if (!row.some((cell) => safeStr(cell) !== '')) continue;
+    const rawRows: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false });
+    if (!rawRows || rawRows.length === 0) continue;
 
-    // Check for section header (e.g. الاوامر الادارية لجان شهر كانون الثاني)
-    if ((cSeq.includes('شهر') || cSeq.includes('الاوامر') || cName.includes('شهر')) && !cOrderNo && !cOrderCombo) {
-      currentSection = cSeq || cName;
-      continue;
+    // Find header row (search first 15 rows)
+    let headerIdx = -1;
+    for (let i = 0; i < Math.min(15, rawRows.length); i++) {
+      const r = rawRows[i] || [];
+      const text = r.map(cleanHeader).join(' ');
+      if (
+        (text.includes('الامر') && text.includes('اللجنه')) ||
+        text.includes('اسم اللجنه') ||
+        (text.includes('رقم الامر') && text.includes('تاريخ الامر')) ||
+        (text === 'ت' || text.startsWith('ت '))
+      ) {
+        headerIdx = i;
+        break;
+      }
     }
 
-    const isNumericSeq = cSeq !== '' && !isNaN(Number(cSeq));
+    if (headerIdx === -1) headerIdx = 0;
+    const headerRow = (rawRows[headerIdx] || []).map(cleanHeader);
 
-    if (isNumericSeq) {
-      const seqNum = Number(cSeq);
-      let orderNo = cOrderNo;
-      let orderDt = cOrderDate;
-      let orderFull = '';
+    // Identify column indices
+    let colSeq = headerRow.findIndex((h) => h === 'ت' || h.includes('تسلسل') || h === 'الرقم');
+    let colName = headerRow.findIndex((h) => h.includes('اسم اللجنه'));
+    let colOrderNo = headerRow.findIndex((h) => h.includes('رقم الامر') && !h.includes('تاريخ'));
+    let colOrderDate = headerRow.findIndex((h) => h.includes('تاريخ الامر'));
+    let colOrderCombo = headerRow.findIndex((h) => h.includes('رقم وتاريخ') || (h.includes('رقم الامر') && h.includes('تاريخ')));
+    let colMembers = headerRow.findIndex((h) => (h.includes('رئيس') && h.includes('اعضاء')) || h.includes('اسماء رئيس'));
+    let colSubject = headerRow.findIndex((h) => h.includes('الموضوع') || h.includes('مهام') || h.includes('كتاب الاحاله'));
+    let colProcedures = headerRow.findIndex((h) => h.includes('اجراءاتنا') || h.includes('استفسارات'));
+    let colReplies = headerRow.findIndex((h) => h.includes('اجابات') || h.includes('اجابه رئيس'));
+    let colStatus = headerRow.findIndex((h) => h.includes('حاله اللجنه') || h.includes('حاله انجاز') || h === 'الحاله');
+    let colRecs = headerRow.findIndex((h) => h.includes('التوصيات') && !h.includes('صدر') && !h.includes('امر'));
+    let colApproval = headerRow.findIndex((h) => h.includes('المصادقه'));
+    let colOrderIssued = headerRow.findIndex((h) => h.includes('صدر الامر') || h.includes('امر التوصيات') || h.includes('بالتوصيات') || h.includes('صدر الامر الاداري'));
+    let colNotes = headerRow.findIndex((h) => h.includes('ملاحظات') || h.includes('اسباب التاخير'));
+    let colWorkplace = headerRow.findIndex(
+      (h) =>
+        !h.includes('توصيات') &&
+        !h.includes('رفع') &&
+        !h.includes('قانوني') &&
+        (h.includes('اسم الهياه') ||
+          h.includes('اسم الفرع') ||
+          h.includes('الفرع') ||
+          h.includes('الجهه') ||
+          h.includes('مقر العمل') ||
+          h === 'الهياه' ||
+          h === 'الهيئة')
+    );
 
-      if (cOrderCombo) {
-        orderFull = cOrderCombo;
-        if (!orderNo && cOrderCombo.includes('في')) {
-          const parts = cOrderCombo.split('في');
-          orderNo = parts[0].trim();
-          orderDt = parts[1].trim();
-        } else if (!orderNo) {
-          orderNo = cOrderCombo;
-        }
-      } else {
-        orderFull = orderNo && orderDt ? `${orderNo} في ${orderDt}` : orderNo || orderDt;
-      }
+    // Default fallbacks based on standard positions if not found by header
+    if (colSeq === -1) colSeq = 0;
+    if (colName === -1) colName = 1;
+    if (colOrderNo === -1 && colOrderCombo === -1) colOrderNo = 2;
+    if (colOrderDate === -1 && colOrderCombo === -1) colOrderDate = 3;
+    if (colMembers === -1) colMembers = 4;
+    if (colSubject === -1) colSubject = 5;
+    if (colProcedures === -1) colProcedures = 6;
+    if (colReplies === -1) colReplies = 7;
+    if (colStatus === -1) colStatus = 8;
+    if (colRecs === -1) colRecs = 9;
+    if (colApproval === -1) colApproval = 10;
+    if (colOrderIssued === -1) colOrderIssued = 11;
+    if (colNotes === -1) colNotes = 12;
 
-      const commName = cName;
-      const commSubj = cSubject;
-      const type = (commName + ' ' + commSubj).includes('تحقيق')
-        ? 'تحقيقية'
-        : (commName + ' ' + commSubj).includes('دائمية')
-        ? 'دائمية'
-        : 'تحقيقية';
+    let currentSection = '';
+    let currentCommName = '';
+    let currentOrderNo = '';
+    let currentOrderDate = '';
+    let currentMembers = '';
 
-      const newComm: CommitteeItem = {
-        id: `comm_2026_${seqNum}`,
-        seq: seqNum,
-        monthSection: currentSection,
-        name: commName || commSubj || `لجنة رقم ${seqNum}`,
-        orderNumber: orderNo,
-        orderDate: orderDt,
-        adminOrderNumber: orderNo,
-        adminOrderDate: orderDt,
-        adminOrderNumberAndDate: orderFull,
-        type,
-        subject: commSubj || commName,
-        headAndMembers: cMembers,
-        _members: cMembers ? [cMembers] : [],
-        headName: extractCommitteeHeadName(cMembers ? [cMembers] : []),
-        followupInquiries: cProc,
-        followupList: cProc ? [cProc] : [],
-        headResponse: cReplies,
-        responseList: cReplies ? [cReplies] : [],
-        statusRaw: cStatus,
-        status: normalizeCommitteeStatus(cStatus, cRecs),
-        legalRecommendations: cRecs,
-        dgApproval: cApproval,
-        orderIssued: cOrderIssued,
-        notes: cNotes,
-        workplace: cWorkplace,
-        subCases: [],
-        updatedAt: new Date().toISOString(),
+    const cleanSheet = sheetName.trim();
+    const displaySheetName = cleanSheet === 'ورقة1' ? 'الأوامر الإدارية (ورقة1)' : cleanSheet;
+
+    for (let r = headerIdx + 1; r < rawRows.length; r++) {
+      const row = rawRows[r] || [];
+      if (!row.some((cell) => safeStr(cell) !== '')) continue;
+
+      const cSeq = safeStr(colSeq >= 0 ? row[colSeq] : '');
+      const cName = safeStr(colName >= 0 ? row[colName] : '');
+      const rawOrderNo = colOrderNo >= 0 ? row[colOrderNo] : '';
+      const rawOrderDate = colOrderDate >= 0 ? row[colOrderDate] : '';
+      const cOrderNo = safeStr(rawOrderNo);
+      const cOrderDate = parseDateCell(rawOrderDate);
+      const cOrderCombo = safeStr(colOrderCombo >= 0 ? row[colOrderCombo] : '');
+      const cMembers = safeStr(colMembers >= 0 ? row[colMembers] : '');
+      const cSubject = safeStr(colSubject >= 0 ? row[colSubject] : '');
+      const cProc = safeStr(colProcedures >= 0 ? row[colProcedures] : '');
+      const cReplies = safeStr(colReplies >= 0 ? row[colReplies] : '');
+      const cStatus = safeStr(colStatus >= 0 ? row[colStatus] : '');
+      const cRecs = safeStr(colRecs >= 0 ? row[colRecs] : '');
+      const cApproval = safeStr(colApproval >= 0 ? row[colApproval] : '');
+      const cOrderIssued = safeStr(colOrderIssued >= 0 ? row[colOrderIssued] : '');
+      const cNotes = safeStr(colNotes >= 0 ? row[colNotes] : '');
+      const rawWorkplace = safeStr(colWorkplace >= 0 ? row[colWorkplace] : '');
+      const isInvalidEntity = (val: string) => {
+        if (!val) return true;
+        const v = val.trim();
+        return (
+          v === 'تم رفع التوصيات' ||
+          v.includes('رفع التوصيات') ||
+          v === 'منجز' ||
+          v === 'منجزة' ||
+          v.includes('قيد التحقيق') ||
+          v === 'مستمر' ||
+          v === '-'
+        );
       };
+      const cWorkplace = isInvalidEntity(rawWorkplace) ? '' : rawWorkplace;
 
-      committees.push(newComm);
-    } else if (committees.length > 0) {
-      // Continuation row: merge into previous committee
-      const last = committees[committees.length - 1];
-      if (cMembers) {
-        last._members = last._members || [];
-        last._members.push(cMembers);
-        last.headAndMembers = last.headAndMembers ? `${last.headAndMembers}\n${cMembers}` : cMembers;
-        if (!last.headName) last.headName = extractCommitteeHeadName(last._members);
+      // Check for section header (e.g. الاوامر الادارية لجان شهر كانون الثاني)
+      if ((cSeq.includes('شهر') || cSeq.includes('الاوامر') || cName.includes('شهر')) && !cOrderNo && !cOrderCombo) {
+        currentSection = cSeq || cName;
+        continue;
       }
-      if (cSubject) {
-        last.subject = last.subject ? `${last.subject}\n${cSubject}` : cSubject;
-      }
-      if (cProc) {
-        last.followupList = last.followupList || [];
-        last.followupList.push(cProc);
-        last.followupInquiries = last.followupInquiries ? `${last.followupInquiries}\n${cProc}` : cProc;
-      }
-      if (cReplies) {
-        last.responseList = last.responseList || [];
-        last.responseList.push(cReplies);
-        last.headResponse = last.headResponse ? `${last.headResponse}\n${cReplies}` : cReplies;
-      }
-      if (cStatus) {
-        if (!last.statusRaw) last.statusRaw = cStatus;
-        else if (!last.statusRaw.includes(cStatus)) last.statusRaw += ` / ${cStatus}`;
-        last.status = normalizeCommitteeStatus(last.statusRaw, last.legalRecommendations);
-      }
-      if (cRecs) {
-        if (!last.legalRecommendations) last.legalRecommendations = cRecs;
-        else if (!last.legalRecommendations.includes(cRecs)) last.legalRecommendations += ` / ${cRecs}`;
-        last.status = normalizeCommitteeStatus(last.statusRaw, last.legalRecommendations);
-      }
-      if (cApproval) {
-        if (!last.dgApproval) last.dgApproval = cApproval;
-        else if (!last.dgApproval.includes(cApproval)) last.dgApproval += ` / ${cApproval}`;
-      }
-      if (cOrderIssued) {
-        if (!last.orderIssued) last.orderIssued = cOrderIssued;
-        else if (!last.orderIssued.includes(cOrderIssued)) last.orderIssued += ` / ${cOrderIssued}`;
-      }
-      if (cNotes) {
-        if (!last.notes) last.notes = cNotes;
-        else if (!last.notes.includes(cNotes)) last.notes += ` / ${cNotes}`;
-      }
-      if (cWorkplace && !last.workplace) {
-        last.workplace = cWorkplace;
+
+      if (cName) currentCommName = cName;
+      if (cOrderNo) currentOrderNo = cOrderNo;
+      if (cOrderDate) currentOrderDate = cOrderDate;
+      if (cMembers && (cMembers.includes('رئيس') || cMembers.includes('ر.'))) currentMembers = cMembers;
+
+      const isNumericSeq = cSeq !== '' && !isNaN(Number(cSeq));
+
+      if (isNumericSeq) {
+        const originalSeqNum = Number(cSeq);
+        let orderNo = cOrderNo || currentOrderNo;
+        let orderDt = cOrderDate || currentOrderDate;
+        let orderFull = '';
+
+        if (cOrderCombo) {
+          orderFull = cOrderCombo;
+          if (!orderNo && cOrderCombo.includes('في')) {
+            const parts = cOrderCombo.split('في');
+            orderNo = parts[0].trim();
+            orderDt = parts[1].trim();
+          } else if (!orderNo) {
+            orderNo = cOrderCombo;
+          }
+        } else {
+          orderFull = orderNo && orderDt ? `${orderNo} في ${orderDt}` : orderNo || orderDt;
+        }
+
+        const commName = cName || currentCommName || cSubject;
+        const commSubj = cSubject || commName;
+        const { category, label, type } = determineCategory(sheetName, commName, commSubj);
+        const membersVal = cMembers || (currentMembers ? currentMembers : '');
+
+        const newComm: CommitteeItem = {
+          id: `comm_2026_${globalSeq}`,
+          seq: globalSeq,
+          originalSeq: originalSeqNum,
+          sheetName: displaySheetName,
+          category,
+          categoryLabel: label,
+          monthSection: currentSection,
+          name: commName || `لجنة رقم ${globalSeq}`,
+          orderNumber: orderNo,
+          orderDate: orderDt,
+          adminOrderNumber: orderNo,
+          adminOrderDate: orderDt,
+          adminOrderNumberAndDate: orderFull,
+          type,
+          subject: commSubj,
+          headAndMembers: membersVal,
+          _members: membersVal ? [membersVal] : [],
+          headName: extractCommitteeHeadName(membersVal ? [membersVal] : []),
+          followupInquiries: cProc,
+          followupList: cProc ? [cProc] : [],
+          headResponse: cReplies,
+          responseList: cReplies ? [cReplies] : [],
+          statusRaw: cStatus,
+          status: normalizeCommitteeStatus(cStatus, cRecs, cNotes, cReplies),
+          legalRecommendations: cRecs,
+          dgApproval: cApproval,
+          orderIssued: cOrderIssued,
+          notes: cNotes,
+          workplace: cWorkplace || detectCommitteeEntity(membersVal ? [membersVal] : [], commSubj),
+          subCases: [],
+          updatedAt: new Date().toISOString(),
+        };
+
+        committees.push(newComm);
+        globalSeq++;
+      } else if (committees.length > 0) {
+        // Continuation row: merge into previous committee
+        const last = committees[committees.length - 1];
+        if (cMembers) {
+          last._members = last._members || [];
+          last._members.push(cMembers);
+          last.headAndMembers = last.headAndMembers ? `${last.headAndMembers}\n${cMembers}` : cMembers;
+          if (!last.headName) last.headName = extractCommitteeHeadName(last._members);
+        }
+        if (cSubject && !last.subject?.includes(cSubject)) {
+          last.subject = last.subject ? `${last.subject}\n${cSubject}` : cSubject;
+        }
+        if (cProc && !last.followupInquiries?.includes(cProc)) {
+          last.followupList = last.followupList || [];
+          last.followupList.push(cProc);
+          last.followupInquiries = last.followupInquiries ? `${last.followupInquiries}\n${cProc}` : cProc;
+        }
+        if (cReplies && !last.headResponse?.includes(cReplies)) {
+          last.responseList = last.responseList || [];
+          last.responseList.push(cReplies);
+          last.headResponse = last.headResponse ? `${last.headResponse}\n${cReplies}` : cReplies;
+        }
+        if (cStatus) {
+          if (!last.statusRaw) last.statusRaw = cStatus;
+          else if (!last.statusRaw.includes(cStatus)) last.statusRaw += ` / ${cStatus}`;
+          last.status = normalizeCommitteeStatus(last.statusRaw, last.legalRecommendations, last.notes, last.headResponse);
+        }
+        if (cRecs) {
+          if (!last.legalRecommendations) last.legalRecommendations = cRecs;
+          else if (!last.legalRecommendations.includes(cRecs)) last.legalRecommendations += ` / ${cRecs}`;
+          last.status = normalizeCommitteeStatus(last.statusRaw, last.legalRecommendations, last.notes, last.headResponse);
+        }
+        if (cApproval) {
+          if (!last.dgApproval) last.dgApproval = cApproval;
+          else if (!last.dgApproval.includes(cApproval)) last.dgApproval += ` / ${cApproval}`;
+        }
+        if (cOrderIssued) {
+          if (!last.orderIssued) last.orderIssued = cOrderIssued;
+          else if (!last.orderIssued.includes(cOrderIssued)) last.orderIssued += ` / ${cOrderIssued}`;
+        }
+        if (cNotes && !last.notes?.includes(cNotes)) {
+          last.notes = last.notes ? `${last.notes}\n${cNotes}` : cNotes;
+        }
+        if (cWorkplace && !last.workplace) {
+          last.workplace = cWorkplace;
+        }
       }
     }
   }
 
-  // Final entity detection and smart status re-evaluation after all continuation rows merged
+  // Final entity detection and smart status re-evaluation after all sheets processed
   for (const c of committees) {
     if (!c.workplace || c.workplace === 'تم رفع التوصيات' || c.workplace.includes('رفع التوصيات') || c.workplace === 'منجز' || c.workplace === '-') {
       c.workplace = detectCommitteeEntity(c._members || [], c.subject);
@@ -2373,7 +2431,7 @@ export async function parseCommitteesExcelFile(input: File | ArrayBuffer | Uint8
       seq: c.seq != null ? Number(c.seq) : undefined,
       orderNo: c.orderNumber,
     });
-    if (Number(c.seq) === 98 && !c.notes) {
+    if (Number(c.originalSeq || c.seq) === 98 && !c.notes) {
       c.notes = 'تم الغاء اللجنتين بموجب الامر الاداري 28345 في 7/9/2026';
     }
     delete c._members;
