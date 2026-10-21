@@ -1302,15 +1302,31 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
             const tableElement = document.getElementById('print-table-container');
             if (!tableElement) return;
             
-            tableElement.classList.remove('hidden');
-            tableElement.style.display = 'block';
+            if (document.fonts) await document.fonts.ready;
+            await new Promise(resolve => setTimeout(resolve, 350));
             
-            const canvas = await html2canvas(tableElement, { scale: 2, useCORS: true });
+            const canvas = await html2canvas(tableElement, { 
+                scale: 2, 
+                useCORS: true,
+                backgroundColor: '#ffffff',
+                onclone: (clonedDoc) => {
+                    const container = clonedDoc.getElementById('print-table-container');
+                    if (container) {
+                        container.style.fontFamily = "'Cairo', 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, sans-serif";
+                        const all = container.querySelectorAll('*');
+                        all.forEach((el: any) => {
+                            el.style.letterSpacing = 'normal';
+                            el.style.wordSpacing = 'normal';
+                            el.style.fontFeatureSettings = '"liga" 1, "calt" 1';
+                        });
+                    }
+                }
+            });
             
             tableElement.classList.add('hidden');
             tableElement.style.display = 'none';
             
-            const imgData = canvas.toDataURL('image/png');
+            const imgData = canvas.toDataURL('image/jpeg', 0.95);
             
             const pdf = new jsPDF('p', 'mm', 'a4');
             const pdfWidth = pdf.internal.pageSize.getWidth();
@@ -1449,7 +1465,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
             </div>
 
             {/* Hidden Print Container */}
-            <div id="print-table-container" className="hidden fixed top-0 left-0 w-[1200px] z-[-50] bg-white text-black p-8" dir="rtl" style={{ fontFamily: "Arial, sans-serif" }}>
+            <div id="print-table-container" className="hidden fixed top-0 left-0 w-[1200px] z-[-50] bg-white text-black p-8" dir="rtl" style={{ fontFamily: "'Cairo', 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, sans-serif", letterSpacing: 'normal', wordSpacing: 'normal' }}>
                 <div className="text-center mb-6 border-b-2 border-black pb-4">
                     <h2 className="text-xl font-bold mb-1">وزارة النفط / شركة توزيع المنتجات النفطية</h2>
                     <h3 className="text-lg font-bold mb-1">قسم التنسيق والمتابعة المركزي</h3>

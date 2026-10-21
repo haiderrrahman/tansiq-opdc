@@ -1497,7 +1497,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
       <div className="flex-1 flex flex-col h-screen h-[100dvh] overflow-hidden w-full relative z-10 lg:z-30 print:h-auto print:overflow-visible">
         <header className="sticky top-0 z-40 h-14 sm:h-16 lg:h-18 flex-shrink-0 flex items-center justify-between px-2.5 sm:px-6 shadow-sm w-full print:hidden transition-colors duration-200 bg-white/95 border-b border-slate-200/80 dark:bg-slate-900/95 dark:border-slate-800">
-           {/* الجهة اليمنى: أزرار التحكم الأساسية */}
+           {/* الجهة اليمنى: أزرار التحكم والملف الشخصي */}
            <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
               {/* زر الرجوع للخلف عند التواجد خارج الصفحة الرئيسية */}
               {!isHomePage && ( 
@@ -1523,17 +1523,49 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  </button>
               )}
 
+              {/* بادج ملفي الشخصي الظاهر دائماً في الموبايل والحاسوب */}
+              {isExternalUser ? (
+                 <div className="flex items-center gap-1.5 p-1 px-2 sm:px-2.5 rounded-full border shadow-sm bg-indigo-50/80 border-indigo-300 dark:bg-indigo-950/40 dark:border-indigo-800">
+                    <Building className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                    <p className="text-[10px] sm:text-[11px] font-black text-indigo-950 dark:text-white truncate max-w-[70px] sm:max-w-[130px]">{userExternalEntity || displayFullName}</p>
+                 </div>
+              ) : (
+                 <div className="flex items-center gap-1.5">
+                    <Link 
+                       href="/employee-profile" 
+                       prefetch={true}
+                       title="الانتقال إلى ملفي الشخصي"
+                       className={`flex items-center gap-1.5 p-1 pl-2 pr-1 rounded-full border shadow-sm transition-transform duration-200 group cursor-pointer hover:scale-102 ${
+                          pathname === '/employee-profile'
+                             ? 'bg-gradient-to-r from-cyan-600 to-blue-600 text-white border-transparent ring-2 ring-cyan-400/50'
+                             : 'bg-white border-cyan-400/60 hover:border-cyan-500 hover:bg-cyan-50/60 dark:bg-[#0a0f1c]/80 dark:border-cyan-500/40 dark:hover:border-cyan-400 dark:hover:bg-slate-800/80'
+                       }`}
+                    >
+                       <div className={`h-6 w-6 sm:h-7 sm:w-7 rounded-full border-2 shadow-sm flex items-center justify-center overflow-hidden flex-shrink-0 transition-transform group-hover:scale-105 ${
+                          pathname === '/employee-profile' ? 'border-white bg-white/20' : 'border-cyan-600 bg-white dark:border-cyan-500 dark:bg-slate-800'
+                       }`}>
+                          {displayPhoto ? <img src={displayPhoto} className="w-full h-full object-cover" alt="Profile" /> : <UserCircle className={`w-full h-full ${pathname === '/employee-profile' ? 'text-white' : 'text-cyan-600 dark:text-cyan-500'}`} />}
+                       </div>
+                       <div className="text-right">
+                           <div className="hidden sm:flex items-center gap-1">
+                              <span className={`text-[9px] font-black px-1.5 py-0.2 rounded-full ${
+                                 pathname === '/employee-profile' ? 'bg-white/25 text-white' : 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
+                              }`}>ملفي الشخصي</span>
+                           </div>
+                           <p className={`text-[10px] sm:text-[11px] font-black truncate max-w-[65px] xs:max-w-[85px] sm:max-w-[100px] ${
+                              pathname === '/employee-profile' ? 'text-white' : 'text-slate-800 dark:text-slate-200'
+                           }`}>{displayFullName}</p>
+                       </div>
+                    </Link>
+                 </div>
+              )}
+
               {/* زر تحديث الصفحة */}
-              <button onClick={() => window.location.reload()} className={`p-1.5 sm:p-2 rounded-full transition-transform duration-200 flex items-center justify-center border shadow-sm bg-white border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-emerald-500 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-emerald-400 active:scale-95`} title="تحديث النظام">
+              <button onClick={() => window.location.reload()} className={`hidden sm:flex p-1.5 sm:p-2 rounded-full transition-transform duration-200 items-center justify-center border shadow-sm bg-white border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-emerald-500 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-emerald-400 active:scale-95`} title="تحديث النظام">
                  <RefreshCcw className="w-4 h-4 sm:w-4 sm:h-4" />
               </button>
 
-              {/* زر تبديل الوضع الليلي والنهاري */}
-              <button onClick={toggleTheme} className={`p-1.5 sm:p-2 rounded-full transition-transform duration-200 flex items-center justify-center border shadow-sm bg-white border-slate-200 text-indigo-500 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-amber-400 dark:hover:bg-slate-700 active:scale-95`} title="تبديل المظهر">
-                 {theme === 'dark' ? <Sun className="w-4 h-4 sm:w-4 sm:h-4" /> : <Moon className="w-4 h-4 sm:w-4 sm:h-4" />}
-              </button>
-
-              {/* زر تثبيت التطبيق على الحاسوب أو الهاتف أو التلفاز (يختفي تلقائياً عند تثبيت التطبيق) */}
+              {/* زر تثبيت التطبيق */}
               {!isAppInstalled && (
                 <button 
                    onClick={() => {
@@ -1541,7 +1573,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                        window.dispatchEvent(new CustomEvent('open-pwa-install'));
                      }
                    }} 
-                   className="p-1.5 sm:px-3 sm:py-1.5 rounded-xl sm:rounded-full transition-transform duration-200 flex items-center gap-1.5 border shadow-sm bg-gradient-to-r from-emerald-500/15 to-teal-500/15 border-emerald-500/30 text-emerald-700 hover:bg-emerald-500/25 hover:scale-105 active:scale-95 dark:bg-emerald-500/15 dark:border-emerald-500/40 dark:text-emerald-300" 
+                   className="hidden lg:flex p-1.5 sm:px-3 sm:py-1.5 rounded-xl sm:rounded-full transition-transform duration-200 items-center gap-1.5 border shadow-sm bg-gradient-to-r from-emerald-500/15 to-teal-500/15 border-emerald-500/30 text-emerald-700 hover:bg-emerald-500/25 hover:scale-105 active:scale-95 dark:bg-emerald-500/15 dark:border-emerald-500/40 dark:text-emerald-300" 
                    title="تثبيت التطبيق على جهازك (ويندوز، ماك، آيفون، أندرويد، شاشات ذكية)"
                 >
                    <Download className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -1549,10 +1581,10 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 </button>
               )}
 
-              {/* زر محادثة حيدر رحمن والمساعد الذكي وتشخيص المشاكل */}
+              {/* زر محادثة حيدر رحمن والمساعد الذكي */}
               <button 
                  onClick={() => setIsChatOpen(true)} 
-                 className={`p-1.5 sm:px-3 sm:py-1.5 rounded-xl sm:rounded-full transition-transform duration-200 flex items-center gap-1.5 border shadow-sm ${
+                 className={`hidden md:flex p-1.5 sm:px-3 sm:py-1.5 rounded-xl sm:rounded-full transition-transform duration-200 items-center gap-1.5 border shadow-sm ${
                    isProgrammer 
                      ? 'bg-gradient-to-r from-purple-600/20 via-indigo-600/20 to-cyan-600/20 border-purple-500/40 text-purple-700 dark:text-cyan-300 hover:bg-purple-500/30' 
                      : 'bg-gradient-to-r from-purple-500/10 via-indigo-500/10 to-cyan-500/10 border-indigo-400/40 text-purple-600 dark:text-cyan-400 hover:bg-purple-50/80'
@@ -1565,70 +1597,35 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  </span>
               </button>
 
-              {/* الإشعارات: تظهر في الهيدر على الشاشات الكبيرة والمتوسطة أو عند التدوير الأفقي */}
+              {/* الإشعارات */}
               <button onClick={() => setShowNotifications(true)} className={`hidden sm:flex relative p-1.5 sm:p-2 rounded-full transition-transform duration-200 items-center justify-center border shadow-sm bg-white border-slate-200 text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-cyan-400 dark:hover:bg-slate-700 active:scale-95`} title="الإشعارات">
                  <Bell className="w-4 h-4 sm:w-4 sm:h-4" />
                  {unreadNotifs.length > 0 && <span className="absolute -top-1 -right-1 bg-rose-500 text-white text-[10px] font-black w-4 h-4 sm:w-4 sm:h-4 flex items-center justify-center rounded-full animate-bounce">{unreadNotifs.length}</span>}
               </button>
-
-              {/* بادج ملفي الشخصي أو بادج الجهة الخارجية */}
-              {isExternalUser ? (
-                 <div className="hidden sm:flex items-center gap-2 p-1 px-2.5 rounded-full border shadow-sm bg-indigo-50/80 border-indigo-300 dark:bg-indigo-950/40 dark:border-indigo-800">
-                    <Building className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
-                    <div className="text-right">
-                       <span className="text-[9px] font-black px-1.5 py-0.2 rounded-full bg-indigo-200/70 text-indigo-900 dark:bg-indigo-900/60 dark:text-indigo-200">جهة خارجية</span>
-                       <p className="text-[11px] font-black text-indigo-950 dark:text-white truncate max-w-[130px]">{userExternalEntity || displayFullName}</p>
-                    </div>
-                 </div>
-              ) : (
-                 <div className="hidden md:flex items-center gap-1.5">
-                    <Link 
-                       href="/employee-profile" 
-                       prefetch={true}
-                       title="الانتقال إلى ملفي الشخصي"
-                       className={`flex items-center gap-2 p-1 pl-2.5 pr-1 rounded-full border shadow-sm transition-transform duration-200 group cursor-pointer hover:scale-102 ${
-                          pathname === '/employee-profile'
-                             ? 'bg-gradient-to-r from-cyan-600 to-blue-600 text-white border-transparent ring-2 ring-cyan-400/50'
-                             : 'bg-white border-cyan-400/60 hover:border-cyan-500 hover:bg-cyan-50/60 dark:bg-[#0a0f1c]/80 dark:border-cyan-500/40 dark:hover:border-cyan-400 dark:hover:bg-slate-800/80'
-                       }`}
-                    >
-                       <div className={`h-7 w-7 rounded-full border-2 shadow-sm flex items-center justify-center overflow-hidden flex-shrink-0 transition-transform group-hover:scale-105 ${
-                          pathname === '/employee-profile' ? 'border-white bg-white/20' : 'border-cyan-600 bg-white dark:border-cyan-500 dark:bg-slate-800'
-                       }`}>
-                          {displayPhoto ? <img src={displayPhoto} className="w-full h-full object-cover" alt="Profile" /> : <UserCircle className={`w-full h-full ${pathname === '/employee-profile' ? 'text-white' : 'text-cyan-600 dark:text-cyan-500'}`} />}
-                       </div>
-                       <div className="text-right">
-                           <div className="flex items-center gap-1">
-                              <span className={`text-[9px] font-black px-1.5 py-0.2 rounded-full ${
-                                 pathname === '/employee-profile' ? 'bg-white/25 text-white' : 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
-                              }`}>ملفي الشخصي</span>
-                           </div>
-                           <p className={`text-[11px] font-black truncate max-w-[100px] ${
-                              pathname === '/employee-profile' ? 'text-white' : 'text-slate-800 dark:text-slate-200'
-                           }`}>{displayFullName}</p>
-                       </div>
-                    </Link>
-                 </div>
-              )}
            </div>
            
-           {/* الوسط: شعار النظام والشركة */}
-           <div className="flex flex-col items-center justify-center gap-0.5 mx-1 sm:mx-2 flex-shrink min-w-0">
-              <img src="/logo.svg" alt="شعار الشركة" className="h-7 sm:h-8 lg:h-9 w-auto object-contain drop-shadow-sm" />
+           {/* الوسط: شعار النظام والشركة (الرمز) ظاهر بوضوح تام */}
+           <div className="flex flex-col items-center justify-center gap-0.5 mx-1 sm:mx-2 flex-shrink-0">
+              <img src="/logo.svg" alt="شعار الشركة" className="h-6 sm:h-8 lg:h-9 w-auto object-contain drop-shadow-sm" />
               <span className={`hidden md:block text-[10px] lg:text-[11px] font-black tracking-wide text-slate-900 dark:text-white truncate`}>
                  وزارة النفط - شركة توزيع المنتجات النفطية
               </span>
            </div>
            
-           {/* الجهة اليسرى: زر تسجيل الخروج الظاهر دائماً بوضوح تام وبدون أي اختفاء */}
-           <div className="flex items-center justify-end flex-shrink-0">
+           {/* الجهة اليسرى: زر الوضع الليلي/النهاري + زر تسجيل الخروج */}
+           <div className="flex items-center justify-end gap-1 sm:gap-2 flex-shrink-0">
+              {/* زر تبديل الوضع الليلي والنهاري */}
+              <button onClick={toggleTheme} className={`p-1.5 sm:p-2 rounded-full transition-transform duration-200 flex items-center justify-center border shadow-sm bg-white border-slate-200 text-indigo-500 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-amber-400 dark:hover:bg-slate-700 active:scale-95`} title="تبديل المظهر">
+                 {theme === 'dark' ? <Sun className="w-4 h-4 sm:w-4 sm:h-4" /> : <Moon className="w-4 h-4 sm:w-4 sm:h-4" />}
+              </button>
+
               <button 
                  onClick={handleLogout} 
-                 className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl transition-transform duration-200 font-black border flex items-center gap-1 sm:gap-1.5 text-xs sm:text-sm shadow-sm bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white border-rose-200 dark:bg-rose-500/15 dark:text-rose-400 dark:border-rose-500/30 dark:hover:bg-rose-600 dark:hover:text-white flex-shrink-0 cursor-pointer active:scale-95"
+                 className="px-2 sm:px-3.5 py-1.5 sm:py-2 rounded-xl transition-transform duration-200 font-black border flex items-center gap-1 sm:gap-1.5 text-xs sm:text-sm shadow-sm bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white border-rose-200 dark:bg-rose-500/15 dark:text-rose-400 dark:border-rose-500/30 dark:hover:bg-rose-600 dark:hover:text-white flex-shrink-0 cursor-pointer active:scale-95"
                  title="تسجيل الخروج من النظام"
               >
                  <LogOut className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
-                 <span>خروج</span>
+                 <span className="text-[11px] sm:text-xs">خروج</span>
                  <span className="hidden sm:inline">من النظام</span>
               </button>
            </div>

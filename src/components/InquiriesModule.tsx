@@ -352,8 +352,9 @@ function InquiriesTracker({
             tableElement.classList.remove('hidden');
             tableElement.style.display = 'block';
             
-            // Wait for DOM to paint
-            await new Promise(resolve => setTimeout(resolve, 300));
+            if (document.fonts) await document.fonts.ready;
+            // Wait for DOM to paint with proper font smoothing
+            await new Promise(resolve => setTimeout(resolve, 350));
             
             const chunksElements = document.querySelectorAll('.print-page-chunk');
             if (chunksElements.length === 0) {
@@ -367,12 +368,25 @@ function InquiriesTracker({
             
             for (let i = 0; i < chunksElements.length; i++) {
                 const canvas = await html2canvas(chunksElements[i] as HTMLElement, { 
-                    scale: 1.2, // Reduced scale for faster generation and lighter PDF
+                    scale: 2, // High resolution for crisp, connected Arabic text
                     useCORS: true,
-                    logging: false
+                    logging: false,
+                    backgroundColor: '#ffffff',
+                    onclone: (clonedDoc) => {
+                        const container = clonedDoc.getElementById('print-table-container');
+                        if (container) {
+                            container.style.fontFamily = "'Cairo', 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, sans-serif";
+                            const all = container.querySelectorAll('*');
+                            all.forEach((el: any) => {
+                                el.style.letterSpacing = 'normal';
+                                el.style.wordSpacing = 'normal';
+                                el.style.fontFeatureSettings = '"liga" 1, "calt" 1';
+                            });
+                        }
+                    }
                 });
                 
-                const imgData = canvas.toDataURL('image/jpeg', 0.8); // Use JPEG for smaller size
+                const imgData = canvas.toDataURL('image/jpeg', 0.95);
                 
                 let imgWidth = pdfWidth;
                 let imgHeight = (canvas.height * pdfWidth) / canvas.width;
@@ -612,8 +626,8 @@ function InquiriesTracker({
                 </table>
             </div>
 
-                        {/* Hidden Print Container */}
-            <div id="print-table-container" className="hidden absolute top-0 left-0 w-[1200px] z-[-50] bg-white text-black" dir="rtl" style={{ fontFamily: "Arial, sans-serif" }}>
+            {/* Hidden Print Container */}
+            <div id="print-table-container" className="hidden absolute top-0 left-0 w-[1200px] z-[-50] bg-white text-black" dir="rtl" style={{ fontFamily: "'Cairo', 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, sans-serif", letterSpacing: 'normal', wordSpacing: 'normal' }}>
                 {printChunks.length === 0 ? (
                     <div className="print-page-chunk p-8 pt-4 bg-white" style={{ minHeight: '1697px' }}>
                         <div className="flex justify-between items-start mb-10 pb-4 border-b-2 border-black">
