@@ -29,6 +29,7 @@ import {
   isCoordinationDepartment,
   isCoordinationStaff
 } from '@/lib/departments';
+import { isNameMatch, normalizeArabic, cleanPersonName } from '@/lib/syncEngine';
 
 const fmt = (d: any) => { if (!d) return '-'; const x = d.toDate ? d.toDate() : new Date(d); return isNaN(x.getTime()) ? '-' : x.toLocaleString('ar-IQ'); };
 const num = (v: any) => { const n = Number(String(v || '').replace(/,/g, '')); return Number.isFinite(n) ? n : 0; };
@@ -61,18 +62,24 @@ const QUALITY_FIELDS: XlsxField[] = [
 
 const calculateActiveStaffCount = (dbUsers: any[]) => {
   const matchedFirestoreDocIds = new Set<string>();
+  const seenKeys = new Set<string>();
   let activeCount = 0;
 
   for (const official of STAFF_DATA) {
-    const offNorm = (official.name || '').replace(/[\u064B-\u065F\u0640]/g, '').trim();
+    const offKey = normalizeArabic(cleanPersonName(official.name));
+    if (offKey && seenKeys.has(offKey)) continue;
+
     const matched = dbUsers.find((fu: any) => {
-      if (!fu) return false;
+      if (!fu || matchedFirestoreDocIds.has(fu.id)) return false;
       if (fu.username === official.id) return true;
-      const fuNorm = (fu.name || fu.displayName || '').replace(/[\u064B-\u065F\u0640]/g, '').trim();
-      return fuNorm === offNorm;
+      return isNameMatch(fu.name || fu.displayName || '', official.name);
     });
+    if (offKey) seenKeys.add(offKey);
+
     if (matched) {
       matchedFirestoreDocIds.add(matched.id);
+      const mKey = normalizeArabic(cleanPersonName(matched.name || matched.displayName || ''));
+      if (mKey) seenKeys.add(mKey);
       const isOutOfCadre = (matched as any).isActive === false || 
         ['متقاعد', 'منقول', 'منفصل', 'مستقيل', 'إنهاء خدمة', 'مفصول'].includes((matched as any).employmentStatus);
       if (!isOutOfCadre) activeCount++;
@@ -83,6 +90,11 @@ const calculateActiveStaffCount = (dbUsers: any[]) => {
 
   for (const fu of dbUsers) {
     if (!matchedFirestoreDocIds.has(fu.id)) {
+      const key = normalizeArabic(cleanPersonName(fu.name || fu.displayName || ''));
+      if (key && seenKeys.has(key)) {
+        matchedFirestoreDocIds.add(fu.id);
+        continue;
+      }
       const isExternal = fu.isExternalEntity === true || fu.accountType === 'external' || isExternalEntityUser(fu);
       const isCoord = !isExternal && (
         fu.accountType === 'internal' || 
@@ -92,6 +104,8 @@ const calculateActiveStaffCount = (dbUsers: any[]) => {
       const isOutOfCadre = fu.isActive === false || 
         ['متقاعد', 'منقول', 'منفصل', 'مستقيل', 'إنهاء خدمة', 'مفصول'].includes(fu.employmentStatus);
       if (isCoord && !isOutOfCadre) {
+        if (key) seenKeys.add(key);
+        matchedFirestoreDocIds.add(fu.id);
         activeCount++;
       }
     }
@@ -157,7 +171,10 @@ function PerformanceContent() {
           const token = await auth.currentUser.getIdToken();
           const res = await fetch('/api/staff/sync', { headers: { Authorization: `Bearer ${token}` } });
           const d = await res.json().catch(() => null);
-          if (d?.users && Array.isArray(d.users)) dbUsers = d.users;
+          if (d?.users && Array.isArray(d.users)) {
+            dbUsers = d.users;
+            try { localStorage.setItem('opdc_staff_cache', JSON.stringify(d.users)); } catch (e) {}
+          }
         }
         if (Array.isArray(dbUsers) && dbUsers.length > 0) {
           const count = calculateActiveStaffCount(dbUsers);
@@ -168,6 +185,7 @@ function PerformanceContent() {
 
     const uStaff = onSnapshot(collection(db, 'users_login'), (s) => {
       const dbUsers: any[] = s.docs.map(d => ({ id: d.id, ...d.data() }));
+      try { localStorage.setItem('opdc_staff_cache', JSON.stringify(dbUsers)); } catch (e) {}
       const activeCount = calculateActiveStaffCount(dbUsers);
       setCounts(prev => ({ ...prev, staff: activeCount }));
     }, () => {

@@ -273,11 +273,16 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
     statusNotes: ''
   });
 
+  const [timedOutFallback, setTimedOutFallback] = useState(false);
+  const isFetchingRef = React.useRef(false);
+
   const fetchStaffFromServer = React.useCallback(async () => {
+    if (isFetchingRef.current) return;
+    isFetchingRef.current = true;
     try {
-      let current = auth.currentUser;
+      let current = user || auth.currentUser;
       if (!current) {
-        // الانتظار حتى استقرار حالة تسجيل الدخول في فيربيس لضمان الحصول على التوكن
+        // الانتظار السريع حتى استقرار حالة تسجيل الدخول في فيربيس لضمان الحصول على التوكن
         await new Promise<void>((resolve) => {
           const unsubAuth = onAuthStateChanged(auth, (u) => {
             if (u) {
@@ -289,9 +294,10 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
           setTimeout(() => {
             unsubAuth();
             resolve();
-          }, 3500);
+          }, 2000);
         });
       }
+      current = current || auth.currentUser;
       if (!current) return;
       const token = await current.getIdToken();
       const res = await fetch('/api/staff/sync', {
@@ -307,8 +313,10 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
       }
     } catch (err) {
       console.warn("Failed to fetch staff from server:", err);
+    } finally {
+      isFetchingRef.current = false;
     }
-  }, []);
+  }, [user]);
 
   // Listen to Firestore users_login collection live + Fallback to Server API
   useEffect(() => {
@@ -319,7 +327,10 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
 
     // مهلة أمان (6 ثوانٍ) لإلغاء شاشة التحميل في حال انقطاع الشبكة كلياً
     const safetyTimer = setTimeout(() => {
-      if (isMounted) setLoading(false);
+      if (isMounted) {
+        setTimedOutFallback(true);
+        setLoading(false);
+      }
     }, 6000);
 
     const q = query(collection(db, 'users_login'));
@@ -336,12 +347,8 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
       }
     }, (err) => {
       console.warn("Firestore users_login client read blocked, loading via server API:", err);
-      fetchStaffFromServer().finally(() => {
-        if (isMounted) {
-          clearTimeout(safetyTimer);
-          setLoading(false);
-        }
-      });
+      // لا نلغي التحميل هنا قبل انتهاء الجلب عبر الخادم لضمان عدم ظهور الرقم 73 المؤقت
+      fetchStaffFromServer();
     });
 
     return () => {
@@ -864,11 +871,14 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
     });
   };
 
-  if (loading && firestoreUsers.length === 0) {
+  if (firestoreUsers.length === 0 && !timedOutFallback) {
     return (
-      <div className="p-12 text-center text-slate-500 font-bold flex flex-col items-center justify-center gap-3">
-        <div className="w-8 h-8 rounded-full border-4 border-indigo-500 border-t-transparent animate-spin" />
-        <span>جاري تحميل جدول ملاك ومنتسبي القسم والتحقق من حسابات الصلاحيات...</span>
+      <div className="w-full min-h-[380px] flex flex-col items-center justify-center p-12 bg-white/40 dark:bg-slate-900/40 rounded-3xl border border-slate-200/60 dark:border-slate-800/60 backdrop-blur-md">
+        <div className="w-10 h-10 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-500 animate-spin mb-4">
+          <RefreshCw className="w-5 h-5" />
+        </div>
+        <h3 className="text-base font-black text-slate-800 dark:text-white mb-1.5">جاري مزامنة وتحديث جدول ملاك القسم...</h3>
+        <p className="text-xs font-semibold text-slate-400">يتم جلب سجلات الكادر الفعلي والمتقاعدين وحسابات الصلاحيات المحدثة</p>
       </div>
     );
   }
@@ -1290,16 +1300,6 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
                               >
                                 <Edit className="w-4 h-4" />
                               </button>
-
-                              {canDeleteStaff && (
-                                <button 
-                                  onClick={() => handleDelete(staffMember)} 
-                                  className="p-2 bg-slate-100 dark:bg-slate-800 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/30 rounded-lg transition-colors"
-                                  title="حذف سجل المنتسب"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              )}
                             </div>
                           </td>
                         )}

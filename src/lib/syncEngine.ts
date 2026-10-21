@@ -160,10 +160,13 @@ export const cleanPersonName = (n: string): string => {
 export const normalizeArabic = (s: string): string => {
   if (!s) return '';
   return s
-    .replace(/[\u064B-\u065F\u0640]/g, '')
+    .replace(/[\u064B-\u065F\u0640]/g, '') // حذف التشكيل والتطويل
     .replace(/[أإآ]/g, 'ا')
     .replace(/ة/g, 'ه')
     .replace(/ى/g, 'ي')
+    .replace(/(^|\s)عبد\s+/g, '$1عبد') // توحيد الأسماء المركبة: عبد الحسن -> عبدالحسن، عبد الله -> عبدالله
+    .replace(/(^|\s)اب[واىي]\s+/g, '$1ابو')
+    .replace(/\s+الدين(\s|$)/g, 'الدين$1')
     .replace(/\s+/g, ' ')
     .trim()
     .toLowerCase();
@@ -175,12 +178,15 @@ export const isNameMatch = (n1: string, n2: string): boolean => {
   if (!c1 || !c2) return false;
   if (c1 === c2) return true;
   
+  // مطابقة تامة بعد حذف كافة الفراغات لضمان التقاط الأسماء المركبة
+  if (c1.replace(/\s+/g, '') === c2.replace(/\s+/g, '')) return true;
+
   const w1 = c1.split(' ');
   const w2 = c2.split(' ');
   if (w1.length >= 2 && w2.length >= 2) {
     if (w1[0] === w2[0] && w1[1] === w2[1]) {
       if (w1.length >= 3 && w2.length >= 3) {
-        return w1[2] === w2[2];
+        return w1[2] === w2[2] || (Boolean(w1[2] && w2[2]) && (w1[2].replace(/\s+/g, '') === w2[2].replace(/\s+/g, '')));
       }
       return true;
     }
