@@ -22,6 +22,7 @@ import DepartmentStaffCommitteesTab from '@/components/DepartmentStaffCommittees
 import { STAFF_DATA } from '@/lib/staffData';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { exportReportXlsx, exportBlankExcelTemplate, parseExcelFileForFields, type XlsxField } from '@/lib/xlsxReports';
+import { logActivity } from '@/lib/activityLog';
 import { 
   isSupervisoryRole, 
   isProgrammerRole,
@@ -526,6 +527,14 @@ function PerformanceContent() {
         }
         if (opCount > 0) batchList.push(batch.commit());
         await Promise.all(batchList);
+
+        await logActivity(
+          profile || user,
+          'استيراد إكسل SPSS',
+          `تم استيراد ومعالجة ملف إكسل SPSS (${file.name}): تم تحديث (${updatedCount}) وإضافة (${addedCount}) متغير`,
+          { fileName: file.name, hasAttachment: true, attachmentName: file.name, updatedCount, addedCount, category: 'excel' }
+        );
+
         globalShowAlert(`اكتملت مزامنة بيانات SPSS بنجاح:\n• تم تحديث ${updatedCount} متغير\n• تم إضافة ${addedCount} متغير جديد فقط دون تكرار`, 'success');
 
       } else {
@@ -589,6 +598,14 @@ function PerformanceContent() {
         }
         if (opCount > 0) batchList.push(batch.commit());
         await Promise.all(batchList);
+
+        await logActivity(
+          profile || user,
+          'استيراد إكسل مؤشرات الجودة',
+          `تم استيراد ومعالجة ملف إكسل مؤشرات تقييم الأداء والجودة (${file.name}): تم تحديث (${updatedCount}) وإضافة (${addedCount}) مؤشر`,
+          { fileName: file.name, hasAttachment: true, attachmentName: file.name, updatedCount, addedCount, category: 'excel' }
+        );
+
         globalShowAlert(`اكتملت مزامنة مؤشرات الجودة بنجاح:\n• تم تحديث ${updatedCount} مؤشر\n• تم إضافة ${addedCount} مؤشر جديد فقط دون تكرار`, 'success');
       }
     } catch (e) {
@@ -606,6 +623,12 @@ function PerformanceContent() {
           fields: SPSS_FIELDS,
           rows: spssRows,
         });
+        await logActivity(
+          profile || user,
+          'تصدير إكسل SPSS',
+          `تم تصدير ملف متغيرات SPSS إلى Excel بإجمالي (${spssRows.length}) متغير`,
+          { totalRows: spssRows.length, category: 'excel' }
+        );
       } else {
         await exportReportXlsx({
           fileName: 'تقييم_الأداء_والجودة',
@@ -613,6 +636,12 @@ function PerformanceContent() {
           fields: QUALITY_FIELDS,
           rows: qualityRows,
         });
+        await logActivity(
+          profile || user,
+          'تصدير إكسل مؤشرات الجودة',
+          `تم تصدير مؤشرات تقييم الأداء والجودة إلى Excel بإجمالي (${qualityRows.length}) مؤشر`,
+          { totalRows: qualityRows.length, category: 'excel' }
+        );
       }
     } catch (e) {
       console.error(e);

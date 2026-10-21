@@ -294,6 +294,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         });
     };
 
+    const currentEmpName = (profile?.name || user?.displayName || user?.name || employeeUserData?.name || '').trim();
     const [employeeLogs, setEmployeeLogs] = useState<any[]>([]);
     const [logsLoading, setLogsLoading] = useState(false);
     const [logCategoryFilter, setLogCategoryFilter] = useState('all');
@@ -302,19 +303,21 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         if (logCategoryFilter === 'all') return employeeLogs;
         return employeeLogs.filter(log => {
             const act = (log.action || log.activity || '').toLowerCase();
+            const det = (log.details || '').toLowerCase();
+            const combined = `${act} ${det}`;
             if (logCategoryFilter === 'login') return act.includes('دخول') && !act.includes('خروج');
             if (logCategoryFilter === 'logout') return act.includes('خروج');
-            if (logCategoryFilter === 'password') return act.includes('مرور') || act.includes('password');
-            if (logCategoryFilter === 'mail_read') return act.includes('قراءة') || act.includes('معاينة') || act.includes('اطلاع');
-            if (logCategoryFilter === 'mail_forward') return act.includes('تحويل') || act.includes('إحالة') || act.includes('احالة') || act.includes('توجيه');
-            if (logCategoryFilter === 'signatures') return act.includes('توقيع') || act.includes('مصادقة') || act.includes('هامش') || act.includes('تهميش');
-            if (logCategoryFilter === 'issuance') return act.includes('صادر') || act.includes('تصدير') || act.includes('رقم الصادر');
-            if (logCategoryFilter === 'excel') return act.includes('إكسل') || act.includes('اكسل');
-            if (logCategoryFilter === 'suggestions') return act.includes('مقترح') || act.includes('اقتراح');
-            if (logCategoryFilter === 'profile') return (act.includes('شخصي') || act.includes('صورة') || act.includes('ملف')) && !act.includes('دخول') && !act.includes('خروج');
-            if (logCategoryFilter === 'data_add') return act.includes('إضافة') || act.includes('اضافة') || act.includes('معاملة جديدة') || act.includes('إدخال');
-            if (logCategoryFilter === 'data_edit') return act.includes('تعديل') || act.includes('تحديث');
-            if (logCategoryFilter === 'data_delete') return act.includes('حذف');
+            if (logCategoryFilter === 'password') return combined.includes('مرور') || combined.includes('password');
+            if (logCategoryFilter === 'mail_read') return combined.includes('قراءة') || combined.includes('معاينة') || combined.includes('اطلاع');
+            if (logCategoryFilter === 'mail_forward') return combined.includes('تحويل') || combined.includes('إحالة') || combined.includes('احالة') || combined.includes('توجيه');
+            if (logCategoryFilter === 'signatures') return combined.includes('توقيع') || combined.includes('مصادقة') || combined.includes('هامش') || combined.includes('تهميش');
+            if (logCategoryFilter === 'issuance') return combined.includes('صادر') || combined.includes('تصدير') || combined.includes('رقم الصادر');
+            if (logCategoryFilter === 'excel') return combined.includes('إكسل') || combined.includes('اكسل') || combined.includes('excel') || log.category === 'excel' || !!log.fileName;
+            if (logCategoryFilter === 'suggestions') return combined.includes('مقترح') || combined.includes('اقتراح');
+            if (logCategoryFilter === 'profile') return (combined.includes('شخصي') || combined.includes('صورة') || combined.includes('ملف') || combined.includes('ملاك') || combined.includes('موظف')) && !act.includes('دخول') && !act.includes('خروج');
+            if (logCategoryFilter === 'data_add') return combined.includes('إضافة') || combined.includes('اضافة') || combined.includes('معاملة جديدة') || combined.includes('إدخال') || combined.includes('تكليف');
+            if (logCategoryFilter === 'data_edit') return combined.includes('تعديل') || combined.includes('تحديث') || combined.includes('تزامن') || combined.includes('تصنيف');
+            if (logCategoryFilter === 'data_delete') return combined.includes('حذف') || combined.includes('إلغاء');
             return true;
         });
     }, [employeeLogs, logCategoryFilter]);
@@ -325,19 +328,42 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         const q = query(
             collection(db, 'activity_logs'),
             orderBy('timestamp', 'desc'),
-            limit(200)
+            limit(500)
         );
         const unsub = onSnapshot(q, (snap) => {
-            const empName = profile?.name || user?.displayName || user?.name || employeeUserData?.name || '';
-            const empEmail = user?.email || employeeUserData?.email || '';
+            const rawEmpName = (profile?.name || user?.displayName || user?.name || employeeUserData?.name || '').trim();
+            const rawEmpEmail = (user?.email || employeeUserData?.email || '').trim().toLowerCase();
+            const rawEmpId = employeeId || user?.uid || profile?.id || '';
+
+            const clean = (s: any) => String(s || '').trim().toLowerCase().replace(/[\s\-_/\\,،.]+/g, '');
+            const cEmpName = clean(rawEmpName);
+            const firstTwoWords = rawEmpName.split(/\s+/).slice(0, 2).join(' ');
+
             const all = snap.docs.map(d => ({ id: d.id, ...d.data() as any }))
-                .filter(l => 
-                    l.uid === employeeId || 
-                    l.userId === employeeId || 
-                    (empEmail && l.email === empEmail) ||
-                    (empName && l.userName === empName) ||
-                    (empName && l.name === empName)
-                );
+                .filter(l => {
+                    // 1. Direct Actor match
+                    if (rawEmpId && (l.uid === rawEmpId || l.userId === rawEmpId)) return true;
+                    if (rawEmpEmail && l.email && String(l.email).trim().toLowerCase() === rawEmpEmail) return true;
+                    if (rawEmpName && (l.userName === rawEmpName || l.name === rawEmpName)) return true;
+                    if (cEmpName && (clean(l.userName) === cEmpName || clean(l.name) === cEmpName)) return true;
+
+                    // 2. Direct Target / Subject Employee match
+                    if (rawEmpId && (l.employeeId === rawEmpId || l.targetEmployeeId === rawEmpId)) return true;
+                    if (rawEmpName && (l.employeeName === rawEmpName || l.targetEmployeeName === rawEmpName)) return true;
+                    if (cEmpName && (clean(l.employeeName) === cEmpName || clean(l.targetEmployeeName) === cEmpName)) return true;
+
+                    // 3. Array target matches (e.g. targetEmployees, targetEmployeeNames, employeeNames)
+                    if (Array.isArray(l.targetEmployees) && (l.targetEmployees.includes(rawEmpId) || l.targetEmployees.includes(rawEmpName))) return true;
+                    if (Array.isArray(l.targetEmployeeNames) && l.targetEmployeeNames.some((n: any) => clean(n) === cEmpName || (n && firstTwoWords && n.includes(firstTwoWords)))) return true;
+                    if (Array.isArray(l.employeeNames) && l.employeeNames.some((n: any) => clean(n) === cEmpName || (n && firstTwoWords && n.includes(firstTwoWords)))) return true;
+
+                    // 4. Details / Note / Action text mentioning employee name
+                    const detailsText = `${l.details || ''} ${l.action || ''} ${l.note || ''} ${l.description || ''}`;
+                    if (rawEmpName && detailsText.includes(rawEmpName)) return true;
+                    if (firstTwoWords && firstTwoWords.length >= 4 && detailsText.includes(firstTwoWords)) return true;
+
+                    return false;
+                });
             setEmployeeLogs(all);
             setLogsLoading(false);
         }, (err) => {
@@ -1062,6 +1088,16 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                     <span className={`px-2.5 py-0.5 rounded-lg text-xs font-black border ${badgeColor}`}>
                                                         {log.action || log.activity || 'عملية'}
                                                     </span>
+                                                    {log.userName && currentEmpName && log.userName.trim() !== currentEmpName.trim() && (
+                                                        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+                                                            المنفذ: {log.userName}
+                                                        </span>
+                                                    )}
+                                                    {(log.hasAttachment || log.attachment || log.attachmentName) && (
+                                                        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-teal-500/10 text-teal-600 dark:text-teal-400 border border-teal-500/20 flex items-center gap-1">
+                                                            <Paperclip className="w-2.5 h-2.5" /> مرفق: {log.attachmentName || 'ملف'}
+                                                        </span>
+                                                    )}
                                                     <span className="text-xs text-slate-400 font-mono" dir="ltr">
                                                         {actionDate}
                                                     </span>

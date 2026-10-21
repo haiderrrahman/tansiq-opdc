@@ -775,6 +775,22 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
         profile || user
       );
 
+      await logActivity(
+        profile || user,
+        editingStaff ? 'تعديل بيانات موظف' : 'إضافة موظف للملاك',
+        `تم ${editingStaff ? 'تعديل بيانات' : 'إضافة'} الموظف (${formData.name}) - الشعبة: (${formData.department})، العنوان: (${formData.jobTitle || '-'}), المنصب: (${formData.position || '-'}), الحالة: (${formData.employmentStatus || 'مستمر'})`,
+        {
+          employeeName: formData.name,
+          targetEmployeeName: formData.name,
+          employeeId: editingStaff?.firestoreDocId || editingStaff?.id || '',
+          targetEmployeeId: editingStaff?.firestoreDocId || editingStaff?.id || '',
+          department: formData.department,
+          jobTitle: formData.jobTitle,
+          status: formData.employmentStatus,
+          category: 'data_edit'
+        }
+      );
+
       await fetchStaffFromServer();
       globalShowAlert('تم حفظ بيانات المنتسب ومزامنتها لحظياً مع الهيكلية والواجهة والصلاحيات بنجاح!', 'success');
       setShowModal(false);
@@ -945,6 +961,13 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
       fields: STAFF_EXPORT_FIELDS,
       rows: exportRows
     });
+
+    await logActivity(
+      profile || user,
+      'تصدير جدول الملاك إكسل',
+      `تم تصدير جدول ملاك ومنتسبي القسم إلى ملف Excel (${filteredData.length}) موظف`,
+      { totalRows: filteredData.length, category: 'excel' }
+    );
   };
 
   // حظر عرض الأرقام القديمة أو غير المكتملة (72) نهائياً: الانتظار حتى اكتمال 74 سجلاً أو مهلة الأمان

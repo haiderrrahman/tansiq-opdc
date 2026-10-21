@@ -15,6 +15,7 @@ import BasicModal from './BasicModal';
 import { normalizeDepartmentName, OFFICIAL_DEPARTMENTS } from '@/lib/departments';
 import { compressDocumentScan } from '@/lib/imageCompression';
 import { STAFF_DATA } from '@/lib/staffData';
+import { logActivity } from '@/lib/activityLog';
 
 const tabsConfig: any = {
     'instructions_circulars': { title: 'التعليمات والتعاميم المركزية', icon: <BookOpen className="w-6 h-6 text-blue-400"/>, bg: 'blue' },
@@ -338,6 +339,25 @@ export default function CentralEmployeeRecordManager({
                 addedBy: profile?.name || user?.email || 'الإدارة',
                 timestamp: serverTimestamp()
             });
+
+            const tabTitle = tabsConfig[activeTab]?.title || activeTab;
+            await logActivity(
+                profile || user,
+                `إضافة ${tabTitle} للموظف`,
+                `تمت إضافة ${tabTitle} (${title}) برقم أمر (${orderNumber.trim() || '-'}) ${centralAttachment ? `مع إرفاق ملف (${centralAttachmentName || 'مرفق'})` : ''} وتوزيعها لـ (${selectedNames.length}) منتسب: ${selectedNames.slice(0, 3).join('، ')}${selectedNames.length > 3 ? '...' : ''}`,
+                {
+                    targetEmployees: selectedEmployees,
+                    targetEmployeeNames: selectedNames,
+                    employeeNames: selectedNames,
+                    recordType: activeTab,
+                    title,
+                    orderNumber: orderNumber.trim(),
+                    hasAttachment: !!centralAttachment,
+                    attachmentName: centralAttachmentName || '',
+                    category: activeTab === 'courses' ? 'courses' : activeTab === 'bonuses_title' ? 'bonuses' : 'profile'
+                }
+            );
+
             globalShowAlert('تم إضافة السجل وتوزيعه بنجاح!', 'success');
             setShowAddModal(false);
             setSelectedEmployees([]);
@@ -418,9 +438,22 @@ export default function CentralEmployeeRecordManager({
     };
 
     const handleDelete = (id: string, isEmployeeSubmission?: boolean) => {
+        const targetRec = (isEmployeeSubmission ? records : records).find(r => r.id === id);
         globalShowConfirm('هل أنت متأكد من حذف هذا السجل؟', async () => {
             try {
                 await deleteDoc(doc(db, isEmployeeSubmission ? 'employee_records' : 'central_employee_records', id));
+                const tabTitle = tabsConfig[activeTab]?.title || activeTab;
+                await logActivity(
+                    profile || user,
+                    `حذف ${tabTitle}`,
+                    `تم حذف سجل ${tabTitle} (${targetRec?.title || id})`,
+                    {
+                        recordType: activeTab,
+                        title: targetRec?.title,
+                        targetEmployees: targetRec?.targetEmployees || [],
+                        targetEmployeeNames: targetRec?.targetEmployeeNames || [],
+                    }
+                );
                 globalShowAlert('تم الحذف بنجاح', 'success');
             } catch (error) {
                 globalShowAlert('حدث خطأ أثناء الحذف', 'error');

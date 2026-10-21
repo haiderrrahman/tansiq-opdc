@@ -571,7 +571,15 @@ export async function syncStaffMemberChange(
         actor || { name: 'النظام' },
         'تزامن بيانات الملاك',
         `تمت مزامنة بيانات المنتسب (${rawName}) - ${staffMember.jobTitle || ''} مع الهيكلية والواجهة والصلاحيات`,
-        { employeeName: rawName, department: officialDept, role: calculatedRole }
+        { 
+          employeeName: rawName, 
+          targetEmployeeName: rawName,
+          employeeId: targetDocId,
+          targetEmployeeId: targetDocId,
+          department: officialDept, 
+          role: calculatedRole,
+          category: 'data_edit'
+        }
       );
     } catch (logErr) {
       console.warn('Non-fatal activity log error:', logErr);

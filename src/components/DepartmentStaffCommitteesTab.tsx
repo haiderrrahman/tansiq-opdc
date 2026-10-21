@@ -12,6 +12,7 @@ import * as XLSX from 'xlsx';
 import { exportReportXlsx, exportBlankExcelTemplate, type XlsxField } from '@/lib/xlsxReports';
 import { compressDocumentScan } from '@/lib/imageCompression';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
+import { logActivity } from '@/lib/activityLog';
 import { 
   Users, UserCheck, Plus, Trash2, Edit, Search, FileDown, Upload, Download, 
   Award, Briefcase, Calendar, FileText, CheckCircle2, AlertCircle, Building2,
@@ -301,6 +302,20 @@ export default function DepartmentStaffCommitteesTab({ dbUser, user }: { dbUser?
           ...dataToSave,
           updatedAt: serverTimestamp()
         });
+        await logActivity(
+          dbUser || user || { name: 'مسؤول التقييم' },
+          'تعديل تكليف لجنة',
+          `تم تعديل تكليف اللجنة (${formData.committeeName}) للمنتسب (${formData.employeeName}) - صفة: (${formData.roleInCommittee})، أمر: (${formData.orderNumber || '-'}) ${attachment ? `مع إرفاق ملف (${attachmentName || 'مرفق'})` : ''}`,
+          {
+            employeeName: formData.employeeName,
+            targetEmployeeName: formData.employeeName,
+            committeeName: formData.committeeName,
+            orderNumber: formData.orderNumber,
+            hasAttachment: !!attachment,
+            attachmentName: attachmentName || '',
+            category: 'committees'
+          }
+        );
         globalShowAlert("تم تعديل بيانات اللجنة بنجاح", "success");
       } else {
         await addDoc(collection(db, 'department_staff_committees'), {
@@ -308,6 +323,20 @@ export default function DepartmentStaffCommitteesTab({ dbUser, user }: { dbUser?
           createdAt: serverTimestamp(),
           createdBy: dbUser?.displayName || user?.displayName || 'مسؤول التقييم'
         });
+        await logActivity(
+          dbUser || user || { name: 'مسؤول التقييم' },
+          'إضافة تكليف لجنة',
+          `تمت إضافة تكليف اللجنة (${formData.committeeName}) للمنتسب (${formData.employeeName}) - صفة: (${formData.roleInCommittee})، أمر: (${formData.orderNumber || '-'}) ${attachment ? `مع إرفاق ملف (${attachmentName || 'مرفق'})` : ''}`,
+          {
+            employeeName: formData.employeeName,
+            targetEmployeeName: formData.employeeName,
+            committeeName: formData.committeeName,
+            orderNumber: formData.orderNumber,
+            hasAttachment: !!attachment,
+            attachmentName: attachmentName || '',
+            category: 'committees'
+          }
+        );
         globalShowAlert("تمت إضافة تكليف اللجنة للموظف بنجاح", "success");
       }
       setShowModal(false);
@@ -322,9 +351,22 @@ export default function DepartmentStaffCommitteesTab({ dbUser, user }: { dbUser?
   // Delete Record
   const handleDelete = (id?: string, name?: string) => {
     if (!id) return;
+    const targetRec = records.find(r => r.id === id);
     globalShowConfirm(`هل أنت متأكد من حذف لجنة (${name})؟`, async () => {
       try {
         await deleteDoc(doc(db, 'department_staff_committees', id));
+        await logActivity(
+          dbUser || user || { name: 'مسؤول التقييم' },
+          'حذف تكليف لجنة',
+          `تم حذف تكليف اللجنة (${targetRec?.committeeName || name || ''}) للمنتسب (${targetRec?.employeeName || ''})`,
+          {
+            employeeName: targetRec?.employeeName,
+            targetEmployeeName: targetRec?.employeeName,
+            committeeName: targetRec?.committeeName,
+            orderNumber: targetRec?.orderNumber,
+            category: 'committees'
+          }
+        );
         globalShowAlert("تم الحذف بنجاح", "success");
       } catch (err) {
         globalShowAlert("حدث خطأ أثناء الحذف", "error");
@@ -494,6 +536,28 @@ export default function DepartmentStaffCommitteesTab({ dbUser, user }: { dbUser?
         }
 
         await Promise.all(batchList);
+
+        const impactedNames = Array.from(new Set(
+          data.map(r => r['اسم الموظف'] || r['الموظف'] || r['اسم']).filter(Boolean).map(s => String(s).trim())
+        ));
+
+        await logActivity(
+          dbUser || user || { name: 'مسؤول التقييم' },
+          'إرفاق واستيراد إكسل لجان',
+          `تم استيراد ومعالجة ملف إكسل لجان موظفي القسم (${file.name}): تم تحديث (${updatedCount}) وإضافة (${addedCount}) تكليف جديد لـ (${impactedNames.length}) منتسب`,
+          {
+            fileName: file.name,
+            attachmentName: file.name,
+            hasAttachment: true,
+            updatedCount,
+            addedCount,
+            totalRows: data.length,
+            targetEmployeeNames: impactedNames,
+            employeeNames: impactedNames,
+            category: 'excel'
+          }
+        );
+
         globalShowAlert(`اكتملت المزامنة بنجاح:\n• تم تحديث (${updatedCount}) تكليف لجنة بالتعديلات\n• تم إضافة (${addedCount}) تكليف جديد فقط دون أي تكرار`, "success");
       } catch (err) {
         console.error(err);

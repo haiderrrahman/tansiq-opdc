@@ -799,15 +799,36 @@ function UsersContent() {
     }
   };
 
-  // Helper to match a log to a user
+  // Helper to match a log to a user (both actions performed by the user and operations on/for the user)
   const matchLogToUser = (log: any, u: any): boolean => {
     if (!log || !u) return false;
     const uId = u.id || u.uid;
+    const uName = (u.name || u.displayName || '').trim();
+    const clean = (s: any) => String(s || '').trim().toLowerCase().replace(/[\s\-_/\\,،.]+/g, '');
+    const cuName = clean(uName);
+    const firstTwo = uName.split(/\s+/).slice(0, 2).join(' ');
+
+    // 1. Direct actor match
     if (uId && (log.uid === uId || log.userId === uId)) return true;
     if (u.uid && (log.uid === u.uid || log.userId === u.uid)) return true;
     if (u.username && log.username && String(log.username).trim().toLowerCase() === String(u.username).trim().toLowerCase()) return true;
     if (u.email && log.email && String(log.email).trim().toLowerCase() === String(u.email).trim().toLowerCase()) return true;
-    if (u.name && (log.userName === u.name || log.name === u.name)) return true;
+    if (uName && (log.userName === uName || log.name === uName || clean(log.userName) === cuName)) return true;
+
+    // 2. Direct target / subject employee match
+    if (uId && (log.employeeId === uId || log.targetEmployeeId === uId)) return true;
+    if (uName && (log.employeeName === uName || log.targetEmployeeName === uName || clean(log.employeeName) === cuName || clean(log.targetEmployeeName) === cuName)) return true;
+
+    // 3. Array target matches
+    if (Array.isArray(log.targetEmployees) && (log.targetEmployees.includes(uId) || log.targetEmployees.includes(uName))) return true;
+    if (Array.isArray(log.targetEmployeeNames) && log.targetEmployeeNames.some((n: any) => clean(n) === cuName || (n && firstTwo && n.includes(firstTwo)))) return true;
+    if (Array.isArray(log.employeeNames) && log.employeeNames.some((n: any) => clean(n) === cuName || (n && firstTwo && n.includes(firstTwo)))) return true;
+
+    // 4. Details / Action text mentioning employee name
+    const detailsText = `${log.details || ''} ${log.action || ''} ${log.note || ''} ${log.description || ''}`;
+    if (uName && detailsText.includes(uName)) return true;
+    if (firstTwo && firstTwo.length >= 4 && detailsText.includes(firstTwo)) return true;
+
     return false;
   };
 

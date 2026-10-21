@@ -278,9 +278,31 @@ export default function DepartmentActivityLogsTab({
         }
       }
 
-      // User filter
+      // User filter (Matches operations performed BY the user OR ON the user)
       if (selectedUser !== 'all') {
-        if (log.userName !== selectedUser && log.uid !== selectedUser && log.userId !== selectedUser) {
+        const clean = (str: any) => String(str || '').trim().toLowerCase().replace(/[\s\-_/\\,،.]+/g, '');
+        const cTarget = clean(selectedUser);
+        const firstTwo = selectedUser.split(/\s+/).slice(0, 2).join(' ');
+
+        const isActorMatch = 
+          log.userName === selectedUser || 
+          log.uid === selectedUser || 
+          log.userId === selectedUser ||
+          clean(log.userName) === cTarget ||
+          clean(log.name) === cTarget;
+
+        const isSubjectMatch =
+          log.employeeName === selectedUser ||
+          log.targetEmployeeName === selectedUser ||
+          clean(log.employeeName) === cTarget ||
+          clean(log.targetEmployeeName) === cTarget ||
+          (Array.isArray(log.targetEmployees) && (log.targetEmployees.includes(selectedUser) || log.targetEmployees.some((t: any) => clean(t) === cTarget))) ||
+          (Array.isArray(log.targetEmployeeNames) && log.targetEmployeeNames.some((t: any) => clean(t) === cTarget || (t && firstTwo && t.includes(firstTwo)))) ||
+          (Array.isArray(log.employeeNames) && log.employeeNames.some((t: any) => clean(t) === cTarget || (t && firstTwo && t.includes(firstTwo)))) ||
+          (log.details && (log.details.includes(selectedUser) || (firstTwo.length >= 4 && log.details.includes(firstTwo)))) ||
+          (log.action && log.action.includes(selectedUser));
+
+        if (!isActorMatch && !isSubjectMatch) {
           return false;
         }
       }
