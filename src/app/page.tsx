@@ -256,46 +256,56 @@ export default function Home() {
   const perms = useMemo(() => profile?.permissions || {}, [profile?.permissions]);
   const userDept = profile?.department || '';
 
+  // صلاحيات إدارة جدول الملاك لا تعني الدخول للشعبة نفسها (مثل مخولي وحدة الجودة بتحديث الملاك)
+  const STAFF_MGMT_KEYS = ['fp_staff_table', 'central_staff', 'staff_table', 'staff', 'staff_directory'];
+  // الصلاحية تُحتسب فقط إذا كانت ممنوحة فعلاً (عرض/تعديل) وليست مجرد مفتاح موجود بقيمة "بدون"
+  const isGranted = (k: string) => {
+    const v = (perms as any)[k];
+    return v === 'view' || v === 'edit' || v === 'manager' || v === true;
+  };
+  const hasGrantedKey = (match: (k: string) => boolean) =>
+    Object.keys(perms).some(k => !STAFF_MGMT_KEYS.includes(k) && match(k) && isGranted(k));
+
   const canAccessLogistics = useMemo(() => 
-    isTopDirectorOrAdmin || userDept.includes('اللوجستية') || perms['logistics_follow_up'] === 'view' || perms['logistics_follow_up'] === 'edit' || ['committees', 'generators', 'minister', 'deputy', 'archive', 'electronic_systems', 'correspondence'].some(k => perms[k] === 'view' || perms[k] === 'edit') || Object.keys(perms).some(k => k.startsWith('logistics_')),
+    isTopDirectorOrAdmin || userDept.includes('اللوجستية') || perms['logistics_follow_up'] === 'view' || perms['logistics_follow_up'] === 'edit' || ['committees', 'generators', 'minister', 'deputy', 'archive', 'electronic_systems', 'correspondence'].some(k => perms[k] === 'view' || perms[k] === 'edit') || hasGrantedKey(k => k.startsWith('logistics_')),
     [isTopDirectorOrAdmin, userDept, perms]
   );
 
   const canAccessCentral = useMemo(() => 
-    isTopDirectorOrAdmin || userDept.includes('المركزية') || profile?.role === 'deputy_manager_2' || perms['central_follow_up'] === 'view' || perms['central_follow_up'] === 'edit' || Object.keys(perms).some(k => k.startsWith('central_') || ['u_tech_hq', 'u_tech_baghdad', 'u_elec_stations', 'u_depots_private_trans', 'u_heavy_trans'].includes(k)),
+    isTopDirectorOrAdmin || userDept.includes('المركزية') || profile?.role === 'deputy_manager_2' || perms['central_follow_up'] === 'view' || perms['central_follow_up'] === 'edit' || hasGrantedKey(k => k.startsWith('central_') || ['u_tech_hq', 'u_tech_baghdad', 'u_elec_stations', 'u_depots_private_trans', 'u_heavy_trans'].includes(k)),
     [isTopDirectorOrAdmin, userDept, profile?.role, perms]
   );
 
   const canAccessWestern = useMemo(() => 
-    isTopDirectorOrAdmin || userDept.includes('الغربية') || perms['western_follow_up'] === 'view' || perms['western_follow_up'] === 'edit' || Object.keys(perms).some(k => k.startsWith('western_') || ['u_depots_west', 'u_tech_west'].includes(k)),
+    isTopDirectorOrAdmin || userDept.includes('الغربية') || perms['western_follow_up'] === 'view' || perms['western_follow_up'] === 'edit' || hasGrantedKey(k => k.startsWith('western_') || ['u_depots_west', 'u_tech_west'].includes(k)),
     [isTopDirectorOrAdmin, userDept, perms]
   );
 
   const canAccessSouthern = useMemo(() => 
-    isTopDirectorOrAdmin || userDept.includes('الجنوبية') || perms['southern_follow_up'] === 'view' || perms['southern_follow_up'] === 'edit' || Object.keys(perms).some(k => k.startsWith('southern_') || ['u_depots_south', 'u_tech_south'].includes(k)),
+    isTopDirectorOrAdmin || userDept.includes('الجنوبية') || perms['southern_follow_up'] === 'view' || perms['southern_follow_up'] === 'edit' || hasGrantedKey(k => k.startsWith('southern_') || ['u_depots_south', 'u_tech_south'].includes(k)),
     [isTopDirectorOrAdmin, userDept, perms]
   );
 
   const canAccessMiddle = useMemo(() => 
-    isTopDirectorOrAdmin || userDept.includes('الفرات') || profile?.role === 'deputy_manager_1' || perms['middle_euphrates_follow_up'] === 'view' || perms['middle_euphrates_follow_up'] === 'edit' || Object.keys(perms).some(k => k.startsWith('middle_euphrates_') || ['u_depots_middle', 'u_tech_middle'].includes(k)),
+    isTopDirectorOrAdmin || userDept.includes('الفرات') || profile?.role === 'deputy_manager_1' || perms['middle_euphrates_follow_up'] === 'view' || perms['middle_euphrates_follow_up'] === 'edit' || hasGrantedKey(k => k.startsWith('middle_euphrates_') || ['u_depots_middle', 'u_tech_middle'].includes(k)),
     [isTopDirectorOrAdmin, userDept, profile?.role, perms]
   );
   
   const canAccessAdmin = useMemo(() => {
-    const adminSpecificKeys = ['admin_and_it', 'admin_inquiries', 'u_fingerprint', 'u_incoming', 'u_outgoing', 'u_archive', 'u_papers', 'admin_stationery', 'admin_archive', 'fp_staff_table'];
-    const hasAdminPerm = Object.keys(perms).some(k => 
-      (adminSpecificKeys.includes(k) || k.startsWith('fp_') || k.startsWith('admin_')) && (perms[k] === 'view' || perms[k] === 'edit')
+    const adminSpecificKeys = ['admin_and_it', 'admin_inquiries', 'u_fingerprint', 'u_incoming', 'u_outgoing', 'u_archive', 'u_papers', 'admin_stationery', 'admin_archive'];
+    const hasAdminPerm = hasGrantedKey(k => 
+      adminSpecificKeys.includes(k) || k.startsWith('fp_') || k.startsWith('admin_')
     );
     return isTopDirectorOrAdmin || userDept.includes('الإدارة') || userDept.includes('الحاسبة') || hasAdminPerm;
   }, [isTopDirectorOrAdmin, userDept, perms]);
 
   const canAccessTankers = useMemo(() => 
-    isTopDirectorOrAdmin || userDept.includes('الحوضيات') || perms['tankers_follow_up'] === 'view' || perms['tankers_follow_up'] === 'edit' || Object.keys(perms).some(k => k.startsWith('tankers_') || k.startsWith('u_tankers_')),
+    isTopDirectorOrAdmin || userDept.includes('الحوضيات') || perms['tankers_follow_up'] === 'view' || perms['tankers_follow_up'] === 'edit' || hasGrantedKey(k => k.startsWith('tankers_') || k.startsWith('u_tankers_')),
     [isTopDirectorOrAdmin, userDept, perms]
   );
 
   const canAccessPrivateTrans = useMemo(() => 
-    isTopDirectorOrAdmin || userDept.includes('النقل الأهلي') || userDept.includes('النقل الاهلي') || perms['private_transport'] === 'view' || perms['private_transport'] === 'edit' || Object.keys(perms).some(k => k.startsWith('private_transport_') || k.startsWith('u_loading_sites')),
+    isTopDirectorOrAdmin || userDept.includes('النقل الأهلي') || userDept.includes('النقل الاهلي') || perms['private_transport'] === 'view' || perms['private_transport'] === 'edit' || hasGrantedKey(k => k.startsWith('private_transport_') || k.startsWith('u_loading_sites')),
     [isTopDirectorOrAdmin, userDept, perms]
   );
 
@@ -315,7 +325,7 @@ export default function Home() {
   );
 
   const canAccessPerformance = useMemo(() => 
-    isTopDirectorOrAdmin || userDept.includes('تقييم الأداء') || userDept.includes('الجودة') || perms['performance_spss'] === 'view' || perms['performance_spss'] === 'edit' || Object.keys(perms).some(k => k.startsWith('performance_')),
+    isTopDirectorOrAdmin || userDept.includes('تقييم الأداء') || userDept.includes('الجودة') || perms['performance_spss'] === 'view' || perms['performance_spss'] === 'edit' || hasGrantedKey(k => k.startsWith('performance_')),
     [isTopDirectorOrAdmin, userDept, perms]
   );
 

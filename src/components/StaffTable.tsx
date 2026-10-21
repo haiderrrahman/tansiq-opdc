@@ -32,12 +32,25 @@ import {
   runFullSystemSync, 
   DIVISION_MAPPINGS,
   isPermissionDenied,
-  saveStaffViaServer
+  saveStaffViaServer,
+  cleanPersonName,
+  normalizeArabic,
+  isNameMatch
 } from '@/lib/syncEngine';
 import TableControlToolbar from '@/components/TableControlToolbar';
 
-const normalizeText = (n: string) => (n || '').replace(/[\u064B-\u065F\u0640]/g, '').trim();
-const getFirstTwo = (n: string) => normalizeText(n).split(/\s+/).slice(0, 2).join(' ');
+// مفتاح موحّد للاسم (بدون ألقاب وتشكيل وفروق الهمزات والتاء المربوطة) لمنع تكرار الأسماء
+const staffNameKey = (n: string) => normalizeArabic(cleanPersonName(n || ''));
+const tsMillis = (t: any): number => {
+  if (!t) return 0;
+  if (typeof t.toMillis === 'function') return t.toMillis();
+  if (typeof t.seconds === 'number') return t.seconds * 1000;
+  const d = new Date(t).getTime();
+  return isNaN(d) ? 0 : d;
+};
+// أفضلية السجل عند وجود أكثر من سجل لنفس الشخص: الحساب الفعلي ثم النشط ثم الأحدث
+const docScore = (u: any): number =>
+  (u?.uid || u?.email ? 4 : 0) + (isStaffActive(u) ? 2 : 0) + (u?.username ? 1 : 0);
 
 // فحص ما إذا كان المنتسب مستمراً ونشطاً ضمن الكادر الفعلي للقسم
 export const isStaffActive = (s: any) => {
@@ -239,9 +252,12 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
 
   // Listen to Firestore users_login collection live
   useEffect(() => {
-    const q = query(collection(db, 'users_login'), orderBy('createdAt', 'desc'));
+    // ملاحظة: لا نستخدم orderBy('createdAt') لأن Firestore يستبعد السجلات التي لا تحتوي هذا الحقل
+    // (مثل الأسماء المضافة حديثاً من وحدة الجودة)، والفرز يتم محلياً
+    const q = query(collection(db, 'users_login'));
     const unsub = onSnapshot(q, (snap) => {
-      const data = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      const data: any[] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      data.sort((a, b) => tsMillis(b.createdAt || b.updatedAt) - tsMillis(a.createdAt || a.updatedAt));
       setFirestoreUsers(data);
       setLoading(false);
     }, (err) => {
@@ -256,23 +272,51 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
   const mergedStaff = useMemo(() => {
     const list: any[] = [];
     const matchedFirestoreDocIds = new Set<string>();
+    const seenKeys = new Set<string>();
+
+    // تجميع سجلات Firestore حسب الاسم الموحّد واختيار السجل الأفضل لكل شخص
+    const groups = new Map<string, any[]>();
+    for (const fu of firestoreUsers) {
+      if (!fu) continue;
+      const key = staffNameKey(fu.name || fu.displayName) || `__id_${fu.id}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key)!.push(fu);
+    }
+    const primaryOf = (key: string): any | null => {
+      const g = groups.get(key);
+      if (!g || g.length === 0) return null;
+      return [...g].sort((a, b) =>
+        (docScore(b) - docScore(a)) ||
+        (tsMillis(b.updatedAt || b.createdAt) - tsMillis(a.updatedAt || a.createdAt))
+      )[0];
+    };
+    const consumeGroupOf = (fu: any) => {
+      const key = staffNameKey(fu.name || fu.displayName) || `__id_${fu.id}`;
+      (groups.get(key) || [fu]).forEach(d => matchedFirestoreDocIds.add(d.id));
+    };
 
     for (const official of STAFF_DATA) {
-      const normOfficialName = normalizeText(official.name);
-      const firstTwoOfficial = getFirstTwo(official.name);
+      const officialKey = staffNameKey(official.name);
+      if (officialKey && seenKeys.has(officialKey)) continue; // منع تكرار الاسم داخل القائمة الرسمية نفسها
 
-      // Find in firestore
-      const matched = firestoreUsers.find((fu: any) => {
-        if (!fu) return false;
-        if (fu.username === official.id) return true;
-        const fuNormName = normalizeText(fu.name || fu.displayName);
-        if (fuNormName === normOfficialName) return true;
-        if (firstTwoOfficial && getFirstTwo(fu.name || fu.displayName) === firstTwoOfficial) return true;
-        return false;
-      });
+      // البحث بالترتيب: المعرف الرسمي ← الاسم المطابق تماماً ← الاسم الثلاثي المتطابق
+      let matched: any = firestoreUsers.find((fu: any) => fu && fu.username === official.id && !matchedFirestoreDocIds.has(fu.id));
+      if (!matched && officialKey && groups.has(officialKey)) {
+        const p = primaryOf(officialKey);
+        if (p && !matchedFirestoreDocIds.has(p.id)) matched = p;
+      }
+      if (!matched) {
+        matched = firestoreUsers.find((fu: any) =>
+          fu && !matchedFirestoreDocIds.has(fu.id) && isNameMatch(fu.name || fu.displayName || '', official.name)
+        );
+      }
+      if (officialKey) seenKeys.add(officialKey);
 
       if (matched) {
         matchedFirestoreDocIds.add(matched.id);
+        consumeGroupOf(matched);
+        const matchedKey = staffNameKey(matched.name || matched.displayName);
+        if (matchedKey) seenKeys.add(matchedKey);
         list.push({
           ...official,
           ...matched,
@@ -309,6 +353,18 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
     // Include any additional users in firestoreUsers who belong strictly to Coordination Department (قسم التنسيق والمتابعة المركزي)
     for (const fu of firestoreUsers) {
       if (!matchedFirestoreDocIds.has(fu.id)) {
+        const key = staffNameKey(fu.name || fu.displayName);
+        // اعتماد سجل واحد فقط لكل اسم (الأفضل)، وتجاهل الأسماء الموجودة مسبقاً بالجدول
+        if (key) {
+          const primary = primaryOf(key);
+          if (primary && primary.id !== fu.id) continue;
+          if (seenKeys.has(key)) { matchedFirestoreDocIds.add(fu.id); continue; }
+          const fuName = fu.name || fu.displayName || '';
+          const dupOfExisting = key.split(' ').length >= 3 && list.some(s =>
+            staffNameKey(s.name || '').split(' ').length >= 3 && isNameMatch(s.name || '', fuName)
+          );
+          if (dupOfExisting) { matchedFirestoreDocIds.add(fu.id); continue; }
+        }
         // Exclude external entities, external account types, and non-coordination users
         const isExternal = fu.isExternalEntity === true || 
                            fu.accountType === 'external' || 
@@ -320,6 +376,8 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
         );
 
         if (isCoord) {
+          if (key) seenKeys.add(key);
+          matchedFirestoreDocIds.add(fu.id);
           list.push({
             ...fu,
             firestoreDocId: fu.id,
@@ -362,11 +420,14 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
     });
 
     // فرز الكادر: المستمرون أولاً، ثم الخارجون من الكادر أسفل الجدول (منقول ← متقاعد ← منفصل)
+    // وداخل كل فئة تُرتّب الأسماء أبجدياً
     const rank: Record<string, number> = { 'مستمر': 0, 'منقول': 1, 'متقاعد': 2, 'منفصل': 3 };
+    const collator = new Intl.Collator('ar', { sensitivity: 'base' });
     return [...list].sort((a, b) => {
       const ra = a.isActive !== false ? 0 : (rank[a.employmentStatus] ?? 1);
       const rb = b.isActive !== false ? 0 : (rank[b.employmentStatus] ?? 1);
-      return ra - rb;
+      if (ra !== rb) return ra - rb;
+      return collator.compare(staffNameKey(a.name), staffNameKey(b.name));
     });
   }, [mergedStaff, searchQuery, selectedDept, filterActive]);
 

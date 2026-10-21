@@ -93,9 +93,12 @@ export async function POST(req: NextRequest) {
       docId = found ? found.id : (lookupId || `staff_${lookupName.replace(/\s+/g, '_')}`);
     }
 
-    await adminDb.collection('users_login').doc(docId).set(
+    const docRef = adminDb.collection('users_login').doc(docId);
+    const existing = await docRef.get();
+    await docRef.set(
       {
         ...payload,
+        ...(existing.exists ? {} : { createdAt: FieldValue.serverTimestamp() }),
         updatedAt: FieldValue.serverTimestamp(),
         updatedBy: actor?.name || 'نظام التنسيق والمتابعة',
       },

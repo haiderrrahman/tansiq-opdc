@@ -120,10 +120,6 @@ export const STAFF_DATA: StaffMember[] = [
     role: "employee",
     permissions: {
       performance_staff_directory: "edit",
-      fp_staff_table: "edit",
-      staff_table: "edit",
-      staff: "edit",
-      central_staff: "edit",
       performance_quality: "edit",
       performance_org_chart: "edit"
     }

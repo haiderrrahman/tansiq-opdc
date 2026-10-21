@@ -294,13 +294,17 @@ export async function syncStaffMemberChange(
     // 2. Save / Update in Firestore `users_login`
     let targetDocId = staffMember.firestoreDocId;
     let lookupDeniedByRules = false;
+    let isNewDoc = false;
     if (!targetDocId) {
       // Find matching user in users_login
       try {
         const usersSnap = await getDocs(collection(db, 'users_login'));
+        const exactKey = normalizeArabic(cleanName);
         const found = usersSnap.docs.find(d => {
           const u = d.data();
           if (staffMember.id && (u.username === staffMember.id || d.id === staffMember.id)) return true;
+          // عند الإضافة الجديدة نطابق الاسم تماماً فقط حتى لا يُستبدل سجل شخص آخر يشابهه بالاسم
+          if (!previousData) return normalizeArabic(cleanPersonName(u.name || u.displayName || '')) === exactKey;
           return isNameMatch(u.name || u.displayName, rawName);
         });
         if (found) {
@@ -308,6 +312,7 @@ export async function syncStaffMemberChange(
         } else {
           // Fallback to official id or sanitized name
           targetDocId = staffMember.id || `staff_${cleanName.replace(/\s+/g, '_')}`;
+          isNewDoc = true;
         }
       } catch (lookupErr) {
         if (!isPermissionDenied(lookupErr)) throw lookupErr;
@@ -341,6 +346,9 @@ export async function syncStaffMemberChange(
       updatedAt: serverTimestamp(),
       updatedBy: actor?.name || actor?.displayName || 'نظام التنسيق والمتابعة'
     };
+    if (isNewDoc) {
+      userPayload.createdAt = serverTimestamp();
+    }
 
     // If transferring department or role changed, merge new permissions
     if (!previousData || previousData.department !== staffMember.department || previousData.role !== calculatedRole) {
@@ -349,6 +357,7 @@ export async function syncStaffMemberChange(
 
     const serverPayload = { ...userPayload };
     delete serverPayload.updatedAt;
+    delete serverPayload.createdAt;
 
     if (lookupDeniedByRules || !targetDocId) {
       targetDocId = await saveStaffViaServer({

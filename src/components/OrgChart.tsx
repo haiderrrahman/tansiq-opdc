@@ -1923,7 +1923,7 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 transition"
                 />
                 <datalist id="orgchart-staff-datalist">
-                  {STAFF_DATA.map(st => (
+                  {[...STAFF_DATA].sort((a, b) => a.name.localeCompare(b.name, 'ar')).map(st => (
                     <option key={st.id} value={`السيد/ة ${st.name}`}>{st.name} — {st.jobTitle} ({st.department})</option>
                   ))}
                 </datalist>
