@@ -4,7 +4,7 @@ import React, { Suspense, useEffect, useMemo, useState, useRef } from 'react';
 import DashboardLayout from '@/components/DashboardLayout';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { db } from '@/lib/firebase';
+import { db, auth } from '@/lib/firebase';
 import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc, getDocs, writeBatch, where } from 'firebase/firestore';
 import { Archive, Briefcase,  BarChart3, ClipboardCheck, Download, Home, Plus, Trash2, TrendingUp, Users, UserPlus, FolderOpen, Award, FileBadge, GraduationCap, X, CheckCircle, UploadCloud, Send, Mail, PenTool, ClipboardList, BookOpen, Network, Table2, Upload, FileDown, ShieldCheck, Activity } from 'lucide-react';
 import Link from 'next/link';
@@ -59,6 +59,46 @@ const QUALITY_FIELDS: XlsxField[] = [
   { name: 'qualityNotes', label: 'ملاحظات الجودة والتحسين', aliases: ['الملاحظات', 'ملاحظات'] },
 ];
 
+const calculateActiveStaffCount = (dbUsers: any[]) => {
+  const matchedFirestoreDocIds = new Set<string>();
+  let activeCount = 0;
+
+  for (const official of STAFF_DATA) {
+    const offNorm = (official.name || '').replace(/[\u064B-\u065F\u0640]/g, '').trim();
+    const matched = dbUsers.find((fu: any) => {
+      if (!fu) return false;
+      if (fu.username === official.id) return true;
+      const fuNorm = (fu.name || fu.displayName || '').replace(/[\u064B-\u065F\u0640]/g, '').trim();
+      return fuNorm === offNorm;
+    });
+    if (matched) {
+      matchedFirestoreDocIds.add(matched.id);
+      const isOutOfCadre = (matched as any).isActive === false || 
+        ['متقاعد', 'منقول', 'منفصل', 'مستقيل', 'إنهاء خدمة', 'مفصول'].includes((matched as any).employmentStatus);
+      if (!isOutOfCadre) activeCount++;
+    } else {
+      activeCount++;
+    }
+  }
+
+  for (const fu of dbUsers) {
+    if (!matchedFirestoreDocIds.has(fu.id)) {
+      const isExternal = fu.isExternalEntity === true || fu.accountType === 'external' || isExternalEntityUser(fu);
+      const isCoord = !isExternal && (
+        fu.accountType === 'internal' || 
+        isCoordinationDepartment(fu.department || fu.workplace) || 
+        isCoordinationStaff(fu)
+      );
+      const isOutOfCadre = fu.isActive === false || 
+        ['متقاعد', 'منقول', 'منفصل', 'مستقيل', 'إنهاء خدمة', 'مفصول'].includes(fu.employmentStatus);
+      if (isCoord && !isOutOfCadre) {
+        activeCount++;
+      }
+    }
+  }
+  return activeCount;
+};
+
 function PerformanceContent() {
   const { user, loading, profile } = useAuth() as any;
   const router = useRouter();
@@ -71,18 +111,32 @@ function PerformanceContent() {
   const qualityFileRef = useRef<HTMLInputElement>(null);
   const [perfArchiveTab, setPerfArchiveTab] = useState<'incoming' | 'outgoing'>('incoming');
 
-  const [counts, setCounts] = useState({
-    staff: STAFF_DATA.length || 73,
-    committees: 0,
-    courses: 0,
-    bonuses: 0,
-    headsEvaluations: 0,
-    staffEvalCopies: 0,
-    archive: 0,
-    staffMail: 0,
-    staffEvaluations: 0,
-    staffActivity: 0,
-    stationery: 0,
+  const [counts, setCounts] = useState(() => {
+    let initialStaff = 75;
+    if (typeof window !== 'undefined') {
+      try {
+        const cached = localStorage.getItem('opdc_staff_cache');
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            initialStaff = calculateActiveStaffCount(parsed);
+          }
+        }
+      } catch (e) {}
+    }
+    return {
+      staff: initialStaff,
+      committees: 0,
+      courses: 0,
+      bonuses: 0,
+      headsEvaluations: 0,
+      staffEvalCopies: 0,
+      archive: 0,
+      staffMail: 0,
+      staffEvaluations: 0,
+      staffActivity: 0,
+      stationery: 0,
+    };
   });
 
   useEffect(() => { const t = localStorage.getItem('opdc_theme') || 'dark'; setTheme(t); const h = () => setTheme(localStorage.getItem('opdc_theme') || 'dark'); window.addEventListener('themeChange', h); return () => window.removeEventListener('themeChange', h); }, []);
@@ -93,47 +147,32 @@ function PerformanceContent() {
     const u2 = onSnapshot(query(collection(db, 'performance_quality_evaluations'), orderBy('timestamp', 'desc')), s => setQualityRows(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => setQualityRows([]));
     
     // 1. الموظفين (الملاك المستمر النشط المطابق لجدول الملاك الرسمي باستبعاد الكادر المنقول)
+    const syncStaffCountFallback = async () => {
+      try {
+        let dbUsers: any[] = [];
+        const cached = localStorage.getItem('opdc_staff_cache');
+        if (cached) {
+          dbUsers = JSON.parse(cached);
+        } else if (auth.currentUser) {
+          const token = await auth.currentUser.getIdToken();
+          const res = await fetch('/api/staff/sync', { headers: { Authorization: `Bearer ${token}` } });
+          const d = await res.json().catch(() => null);
+          if (d?.users && Array.isArray(d.users)) dbUsers = d.users;
+        }
+        if (Array.isArray(dbUsers) && dbUsers.length > 0) {
+          const count = calculateActiveStaffCount(dbUsers);
+          setCounts(prev => ({ ...prev, staff: count }));
+        }
+      } catch (e) {}
+    };
+
     const uStaff = onSnapshot(collection(db, 'users_login'), (s) => {
       const dbUsers: any[] = s.docs.map(d => ({ id: d.id, ...d.data() }));
-      const matchedFirestoreDocIds = new Set<string>();
-      let activeCount = 0;
-
-      for (const official of STAFF_DATA) {
-        const offNorm = (official.name || '').replace(/[\u064B-\u065F\u0640]/g, '').trim();
-        const matched = dbUsers.find((fu: any) => {
-          if (!fu) return false;
-          if (fu.username === official.id) return true;
-          const fuNorm = (fu.name || fu.displayName || '').replace(/[\u064B-\u065F\u0640]/g, '').trim();
-          return fuNorm === offNorm;
-        });
-        if (matched) {
-          matchedFirestoreDocIds.add(matched.id);
-          const isOutOfCadre = (matched as any).isActive === false || 
-            ['متقاعد', 'منقول', 'منفصل', 'مستقيل', 'إنهاء خدمة', 'مفصول'].includes((matched as any).employmentStatus);
-          if (!isOutOfCadre) activeCount++;
-        } else {
-          activeCount++;
-        }
-      }
-
-      for (const fu of dbUsers) {
-        if (!matchedFirestoreDocIds.has(fu.id)) {
-          const isExternal = fu.isExternalEntity === true || fu.accountType === 'external' || isExternalEntityUser(fu);
-          const isCoord = !isExternal && (
-            fu.accountType === 'internal' || 
-            isCoordinationDepartment(fu.department || fu.workplace) || 
-            isCoordinationStaff(fu)
-          );
-          const isOutOfCadre = fu.isActive === false || 
-            ['متقاعد', 'منقول', 'منفصل', 'مستقيل', 'إنهاء خدمة', 'مفصول'].includes(fu.employmentStatus);
-          if (isCoord && !isOutOfCadre) {
-            activeCount++;
-          }
-        }
-      }
-
+      const activeCount = calculateActiveStaffCount(dbUsers);
       setCounts(prev => ({ ...prev, staff: activeCount }));
-    }, () => {});
+    }, () => {
+      syncStaffCountFallback();
+    });
 
     // 2. لجان موظفي القسم
     const uCommittees = onSnapshot(collection(db, 'department_staff_committees'), (s) => {

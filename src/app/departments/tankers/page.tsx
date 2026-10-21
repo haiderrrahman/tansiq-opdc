@@ -395,7 +395,7 @@ function TankersContent() {
                          </span>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-6 justify-center">
+                      <div className="grid grid-cols-2 lg:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-6 justify-center">
                          {canViewTab('u_tankers_baghdad') && (
                             <HomeCard 
                                id="baghdad" 
@@ -469,7 +469,7 @@ function TankersContent() {
                          </span>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 justify-center">
+                      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6 justify-center">
                          {canViewTab('u_tankers_archive') && (
                             <HomeCard 
                               id="archive" 
@@ -576,7 +576,7 @@ function TankersContent() {
                      </span>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 justify-center">
+                  <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6 justify-center">
                      {canViewTab('tankers_system') && (
                         <a 
                           href="https://tankers.e-iraq.net/" 

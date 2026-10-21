@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { db, auth } from '@/lib/firebase';
+import { onAuthStateChanged } from 'firebase/auth';
 import { 
   collection, onSnapshot, doc, setDoc, deleteDoc, serverTimestamp, 
   query, orderBy, addDoc, updateDoc, writeBatch 
@@ -139,8 +140,30 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
 
   const tableContainerRef = React.useRef<HTMLDivElement>(null);
   const [tableZoom, setTableZoom] = useState(1.0);
-  const [firestoreUsers, setFirestoreUsers] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [firestoreUsers, setFirestoreUsers] = useState<any[]>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const cached = localStorage.getItem('opdc_staff_cache');
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch (e) {}
+    }
+    return [];
+  });
+  const [loading, setLoading] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const cached = localStorage.getItem('opdc_staff_cache');
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) return false;
+        }
+      } catch (e) {}
+    }
+    return true;
+  });
   const [syncingAll, setSyncingAll] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDept, setSelectedDept] = useState<string>('all');
@@ -252,7 +275,23 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
 
   const fetchStaffFromServer = React.useCallback(async () => {
     try {
-      const current = auth.currentUser;
+      let current = auth.currentUser;
+      if (!current) {
+        // الانتظار حتى استقرار حالة تسجيل الدخول في فيربيس لضمان الحصول على التوكن
+        await new Promise<void>((resolve) => {
+          const unsubAuth = onAuthStateChanged(auth, (u) => {
+            if (u) {
+              current = u;
+              unsubAuth();
+              resolve();
+            }
+          });
+          setTimeout(() => {
+            unsubAuth();
+            resolve();
+          }, 3500);
+        });
+      }
       if (!current) return;
       const token = await current.getIdToken();
       const res = await fetch('/api/staff/sync', {
@@ -260,6 +299,9 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
       });
       const data = await res.json().catch(() => null);
       if (data && data.success && Array.isArray(data.users) && data.users.length > 0) {
+        try {
+          localStorage.setItem('opdc_staff_cache', JSON.stringify(data.users));
+        } catch (e) {}
         setFirestoreUsers(data.users);
         setLoading(false);
       }
@@ -275,23 +317,36 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
     // استدعاء فوري للخادم لضمان تحميل كامل الموظفين وتفادي قيود Firestore Rules على المتصفح
     fetchStaffFromServer();
 
+    // مهلة أمان (6 ثوانٍ) لإلغاء شاشة التحميل في حال انقطاع الشبكة كلياً
+    const safetyTimer = setTimeout(() => {
+      if (isMounted) setLoading(false);
+    }, 6000);
+
     const q = query(collection(db, 'users_login'));
     const unsub = onSnapshot(q, (snap) => {
+      clearTimeout(safetyTimer);
       const data: any[] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       data.sort((a, b) => tsMillis(b.createdAt || b.updatedAt) - tsMillis(a.createdAt || a.updatedAt));
-      if (isMounted) {
+      if (isMounted && data.length > 0) {
+        try {
+          localStorage.setItem('opdc_staff_cache', JSON.stringify(data));
+        } catch (e) {}
         setFirestoreUsers(data);
         setLoading(false);
       }
     }, (err) => {
       console.warn("Firestore users_login client read blocked, loading via server API:", err);
       fetchStaffFromServer().finally(() => {
-        if (isMounted) setLoading(false);
+        if (isMounted) {
+          clearTimeout(safetyTimer);
+          setLoading(false);
+        }
       });
     });
 
     return () => {
       isMounted = false;
+      clearTimeout(safetyTimer);
       unsub();
     };
   }, [fetchStaffFromServer]);
@@ -809,7 +864,7 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
     });
   };
 
-  if (loading) {
+  if (loading && firestoreUsers.length === 0) {
     return (
       <div className="p-12 text-center text-slate-500 font-bold flex flex-col items-center justify-center gap-3">
         <div className="w-8 h-8 rounded-full border-4 border-indigo-500 border-t-transparent animate-spin" />

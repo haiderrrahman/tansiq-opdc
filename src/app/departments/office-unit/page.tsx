@@ -82,7 +82,7 @@ function OfficeUnitContent() {
             {/* بطاقات وحدة المكتب */}
             <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60 space-y-6">
               
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 justify-center items-stretch">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-6 justify-center items-stretch">
                 
                 {/* 1. إدارة وأعمال الوحدة */}
                 <UnitCard 
