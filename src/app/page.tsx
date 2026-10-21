@@ -658,7 +658,7 @@ export default function Home() {
             </div>
           ) : (
             <div className="max-w-7xl mx-auto px-3 sm:px-6 w-full relative z-10">
-               <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-6">
+               <div className="grid grid-cols-2 portrait:grid-cols-2 landscape:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-6">
                  {externalCards.map(card => (
                    <Link 
                      key={card.id}
@@ -784,8 +784,8 @@ export default function Home() {
             </Link>
          </div>
 
-         {/* شبكة البطاقات المتجاوبة بدقة: عمودين للموبايل (2×2)، عمودين للتابلت، 3 للابتوب، 4 للشاشات الكبيرة */}
-         <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-4 xl:gap-5 px-3 sm:px-6 max-w-7xl mx-auto w-full no-print">
+         {/* شبكة البطاقات المتجاوبة بدقة: عمودين للموبايل الرأسي (2×2)، 3 أعمدة للوضع الأفقي، 4 للشاشات الكبيرة */}
+         <div className="grid grid-cols-2 portrait:grid-cols-2 landscape:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-4 xl:gap-5 px-3 sm:px-6 max-w-7xl mx-auto w-full no-print">
             {visibleDivisions.map((item) => (
                <DashboardCard
                   key={`card-${item.id}`}

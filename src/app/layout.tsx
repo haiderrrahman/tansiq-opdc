@@ -80,6 +80,9 @@ export default function RootLayout({
                 } else {
                   document.documentElement.classList.remove('dark');
                 }
+                var isLand = window.innerWidth > window.innerHeight;
+                document.documentElement.setAttribute('data-orientation', isLand ? 'landscape' : 'portrait');
+                document.documentElement.classList.add(isLand ? 'is-landscape' : 'is-portrait');
               } catch (_) {}
             `,
           }}

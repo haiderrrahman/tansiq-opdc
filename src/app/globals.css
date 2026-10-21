@@ -75,21 +75,46 @@ h1, h2, h3, h4, h5, h6 {
   letter-spacing: -0.015em;
 }
 
-@media screen and (orientation: landscape) {
+/* ── نمط التدوير والعرض التلقائي (أفقي وعمودي) ── */
+@media screen and (orientation: landscape), (min-width: 1024px) {
   html, body {
     height: 100%;
     min-height: 100%;
+    width: 100%;
   }
 
-  /* إخفاء شريط التنقل السفلي للهواتف والتابلت في الوضع الأفقي ليتحول إلى حاسوب */
+  /* إخفاء شريط التنقل السفلي للهواتف والتابلت في الوضع الأفقي ليتحول تلقائياً إلى متصفح حاسوب */
   nav[aria-label="شريط التنقل السريع للهواتف"],
   nav[aria-label="شريط التنقل السريع لموظفي الجهات الخارجية"] {
     display: none !important;
   }
 
-  /* تقليل الهامش السفلي الذي كان محجوزاً للشريط السفلي في الموبايل */
+  /* إعطاء كامل المساحة الأفقية لمحتوى الصفحات والجداول في الوضع الأفقي */
   main {
     padding-bottom: 2rem !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+}
+
+/* في الوضع الأفقي على الموبايل والتابلت والشاشات الخارجية (يعرض النظام كمتصفح حاسوب واسع) */
+html.is-landscape,
+html[data-orientation="landscape"] {
+  /* إخفاء الشريط السفلي تماماً */
+  nav[aria-label="شريط التنقل السريع للهواتف"],
+  nav[aria-label="شريط التنقل السريع لموظفي الجهات الخارجية"] {
+    display: none !important;
+  }
+
+  main {
+    padding-bottom: 2rem !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  /* جعل بطاقات الواجهات تتمدد أفقياً بـ 3 إلى 4 أعمدة كمتصفح حاسوب بدلاً من عمودين ضيقين */
+  .grid.grid-cols-2 {
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)) !important;
   }
 }
 
