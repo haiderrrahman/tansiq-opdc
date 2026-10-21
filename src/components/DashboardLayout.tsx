@@ -1531,8 +1531,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       )}
 
       <div className="flex-1 flex flex-col h-screen h-[100dvh] overflow-hidden w-full relative z-10 lg:z-30 print:h-auto print:overflow-visible">
-        <header className="sticky top-0 z-40 h-14 sm:h-16 lg:h-18 flex-shrink-0 flex items-center justify-between px-2.5 sm:px-6 shadow-sm w-full print:hidden transition-colors duration-200 bg-white/95 border-b border-slate-200/80 dark:bg-slate-900/95 dark:border-slate-800">
-           {/* الجهة اليمنى: أزرار التحكم والملف الشخصي */}
+        <header className="sticky top-0 z-40 pt-[env(safe-area-inset-top,0px)] min-h-[calc(3.5rem+env(safe-area-inset-top,0px))] sm:min-h-[4rem] flex-shrink-0 flex items-center justify-between px-2 sm:px-4 lg:px-6 shadow-sm w-full print:hidden transition-colors duration-200 bg-white/95 border-b border-slate-200/80 dark:bg-slate-900/95 dark:border-slate-800">
+           {/* الجهة اليمنى: أزرار التحكم والملف الشخصي والوظائف السريعة */}
            <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
               {/* زر الرجوع للخلف عند التواجد خارج الصفحة الرئيسية */}
               {!isHomePage && ( 
@@ -1591,7 +1591,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                                  pathname === '/employee-profile' ? 'bg-white/25 text-white' : 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
                               }`}>ملفي الشخصي</span>
                            </div>
-                           <p className={`text-[10px] sm:text-[11px] font-black truncate max-w-[65px] xs:max-w-[85px] sm:max-w-[100px] ${
+                           <p className={`text-[10px] sm:text-[11px] font-black truncate max-w-[55px] xs:max-w-[85px] sm:max-w-[100px] ${
                               pathname === '/employee-profile' ? 'text-white' : 'text-slate-800 dark:text-slate-200'
                            }`}>{displayFullName}</p>
                        </div>
@@ -1599,9 +1599,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  </div>
               )}
 
-              {/* زر تحديث الصفحة */}
-              <button onClick={() => window.location.reload()} className={`hidden sm:flex p-1.5 sm:p-2 rounded-full transition-transform duration-200 items-center justify-center border shadow-sm bg-white border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-emerald-500 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-emerald-400 active:scale-95`} title="تحديث النظام">
-                 <RefreshCcw className="w-4 h-4 sm:w-4 sm:h-4" />
+              {/* زر تحديث الصفحة - ظاهر دائماً على الآيفون والكمبيوتر */}
+              <button onClick={() => window.location.reload()} className="flex p-1.5 sm:p-2 rounded-full transition-transform duration-200 items-center justify-center border shadow-sm bg-white border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-emerald-500 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-emerald-400 active:scale-95" title="تحديث النظام">
+                 <RefreshCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </button>
 
               {/* زر تثبيت التطبيق */}
@@ -1620,32 +1620,32 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 </button>
               )}
 
-              {/* زر محادثة حيدر رحمن والمساعد الذكي */}
+              {/* زر محادثة حيدر رحمن والمساعد الذكي - ظاهر دائماً على الآيفون والكمبيوتر */}
               <button 
                  onClick={() => setIsChatOpen(true)} 
-                 className={`hidden md:flex p-1.5 sm:px-3 sm:py-1.5 rounded-xl sm:rounded-full transition-transform duration-200 items-center gap-1.5 border shadow-sm ${
+                 className={`flex p-1.5 sm:px-3 sm:py-1.5 rounded-full transition-transform duration-200 items-center gap-1.5 border shadow-sm ${
                    isProgrammer 
                      ? 'bg-gradient-to-r from-purple-600/20 via-indigo-600/20 to-cyan-600/20 border-purple-500/40 text-purple-700 dark:text-cyan-300 hover:bg-purple-500/30' 
                      : 'bg-gradient-to-r from-purple-500/10 via-indigo-500/10 to-cyan-500/10 border-indigo-400/40 text-purple-600 dark:text-cyan-400 hover:bg-purple-50/80'
                  } hover:scale-105 active:scale-95`} 
                  title={isProgrammer ? "لوحة حيدر رحمن: الرد على استفسارات ومشاكل الموظفين" : "محادثة خاصة مع حيدر رحمن والمساعد الذكي لتشخيص المشاكل والأخطاء"}
               >
-                 <MessageSquareCode className="w-4 h-4 sm:w-4 sm:h-4 text-indigo-600 dark:text-cyan-400 shrink-0" />
+                 <MessageSquareCode className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-indigo-600 dark:text-cyan-400 shrink-0" />
                  <span className="hidden lg:inline text-xs font-black">
                     {isProgrammer ? "محادثات الموظفين" : "محادثة الدعم"}
                  </span>
               </button>
 
-              {/* الإشعارات */}
-              <button onClick={() => setShowNotifications(true)} className={`hidden sm:flex relative p-1.5 sm:p-2 rounded-full transition-transform duration-200 items-center justify-center border shadow-sm bg-white border-slate-200 text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-cyan-400 dark:hover:bg-slate-700 active:scale-95`} title="الإشعارات">
-                 <Bell className="w-4 h-4 sm:w-4 sm:h-4" />
+              {/* الإشعارات - ظاهر دائماً على الآيفون والكمبيوتر */}
+              <button onClick={() => setShowNotifications(true)} className="flex relative p-1.5 sm:p-2 rounded-full transition-transform duration-200 items-center justify-center border shadow-sm bg-white border-slate-200 text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-cyan-400 dark:hover:bg-slate-700 active:scale-95" title="الإشعارات">
+                 <Bell className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                  {unreadNotifs.length > 0 && <span className="absolute -top-1 -right-1 bg-rose-500 text-white text-[10px] font-black w-4 h-4 sm:w-4 sm:h-4 flex items-center justify-center rounded-full animate-bounce">{unreadNotifs.length}</span>}
               </button>
            </div>
            
-           {/* الوسط: شعار النظام والشركة (الرمز) ظاهر بوضوح تام */}
+           {/* الوسط: شعار النظام والشركة ظاهر بوضوح تام */}
            <div className="flex flex-col items-center justify-center gap-0.5 mx-1 sm:mx-2 flex-shrink-0">
-              <img src="/logo.svg" alt="شعار الشركة" className="h-6 sm:h-8 lg:h-9 w-auto object-contain drop-shadow-sm" />
+              <img src="/logo.svg" alt="شعار الشركة" className="h-5 sm:h-7 lg:h-9 w-auto object-contain drop-shadow-sm" />
               <span className={`hidden md:block text-[10px] lg:text-[11px] font-black tracking-wide text-slate-900 dark:text-white truncate`}>
                  وزارة النفط - شركة توزيع المنتجات النفطية
               </span>
@@ -1654,8 +1654,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
            {/* الجهة اليسرى: زر الوضع الليلي/النهاري + زر تسجيل الخروج */}
            <div className="flex items-center justify-end gap-1 sm:gap-2 flex-shrink-0">
               {/* زر تبديل الوضع الليلي والنهاري */}
-              <button onClick={toggleTheme} className={`p-1.5 sm:p-2 rounded-full transition-transform duration-200 flex items-center justify-center border shadow-sm bg-white border-slate-200 text-indigo-500 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-amber-400 dark:hover:bg-slate-700 active:scale-95`} title="تبديل المظهر">
-                 {theme === 'dark' ? <Sun className="w-4 h-4 sm:w-4 sm:h-4" /> : <Moon className="w-4 h-4 sm:w-4 sm:h-4" />}
+              <button onClick={toggleTheme} className="p-1.5 sm:p-2 rounded-full transition-transform duration-200 flex items-center justify-center border shadow-sm bg-white border-slate-200 text-indigo-500 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-amber-400 dark:hover:bg-slate-700 active:scale-95" title="تبديل المظهر">
+                 {theme === 'dark' ? <Sun className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <Moon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
               </button>
 
               <button 
@@ -1664,7 +1664,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  title="تسجيل الخروج من النظام"
               >
                  <LogOut className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
-                 <span className="text-[11px] sm:text-xs">خروج</span>
+                 <span className="hidden xs:inline text-[11px] sm:text-xs">خروج</span>
                  <span className="hidden sm:inline">من النظام</span>
               </button>
            </div>

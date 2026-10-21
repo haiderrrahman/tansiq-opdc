@@ -480,7 +480,17 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
       }
     }
 
-    return list;
+    // ضمان نهائي صارم بعدم تكرار أي منتسب تحت أي ظرف بمفتاح الاسم المعياري
+    const finalUniqueList: any[] = [];
+    const finalSeen = new Set<string>();
+    for (const item of list) {
+      const key = staffNameKey(item.name || item.displayName || '');
+      if (key && finalSeen.has(key)) continue;
+      if (key) finalSeen.add(key);
+      finalUniqueList.push(item);
+    }
+
+    return finalUniqueList;
   }, [firestoreUsers]);
 
   const departments = useMemo(() => {
@@ -505,6 +515,19 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
       if (filterActive === 'retired') matchesActive = s.employmentStatus === 'متقاعد';
       if (filterActive === 'transferred') matchesActive = s.employmentStatus === 'منقول';
       if (filterActive === 'separated') matchesActive = s.employmentStatus === 'منفصل';
+      if (filterActive === 'on_leave') {
+        const pos = String(s.position || '');
+        const notes = String(s.statusNotes || '');
+        const status = String(s.employmentStatus || '');
+        matchesActive = s.isActive !== false && (
+          status === 'مجاز' ||
+          pos.includes('اجازة') ||
+          pos.includes('إجازة') ||
+          notes.includes('اجازة') ||
+          notes.includes('إجازة') ||
+          (Number(s.vacationDays) > 0)
+        );
+      }
 
       return matchesSearch && matchesDept && matchesActive;
     });
@@ -522,6 +545,22 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
   }, [mergedStaff, searchQuery, selectedDept, filterActive]);
 
   const activeCount = useMemo(() => mergedStaff.filter(s => s.isActive !== false).length, [mergedStaff]);
+  const onLeaveCount = useMemo(() => {
+    return mergedStaff.filter(s => {
+      if (s.isActive === false) return false;
+      const pos = String(s.position || '');
+      const notes = String(s.statusNotes || '');
+      const status = String(s.employmentStatus || '');
+      return (
+        status === 'مجاز' ||
+        pos.includes('اجازة') ||
+        pos.includes('إجازة') ||
+        notes.includes('اجازة') ||
+        notes.includes('إجازة') ||
+        (Number(s.vacationDays) > 0)
+      );
+    }).length;
+  }, [mergedStaff]);
   const transferredCount = useMemo(() => mergedStaff.filter(s => s.isActive === false).length, [mergedStaff]);
   const retiredCount = useMemo(() => mergedStaff.filter(s => s.isActive === false && s.employmentStatus === 'متقاعد').length, [mergedStaff]);
   const movedCount = useMemo(() => mergedStaff.filter(s => s.isActive === false && s.employmentStatus === 'منقول').length, [mergedStaff]);
@@ -886,57 +925,151 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
   return (
     <div className="w-full bg-slate-50/50 dark:bg-slate-900/50 rounded-[2rem] border border-slate-200 dark:border-slate-800 p-6 sm:p-8" dir="rtl">
       
-      {/* ── البطاقات الإحصائية العلوية ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-6">
-        <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
-            <Briefcase className="w-5 h-5" />
+      {/* ── البطاقات الإحصائية العلوية المربعة والمصغرة (تشمل المجازين وتعمل كفلاتر تفاعلية سريعة) ── */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-2.5 mb-6">
+        {/* 1. إجمالي السجل */}
+        <button
+          type="button"
+          onClick={() => { setFilterActive('all'); setSelectedDept('all'); }}
+          className={`p-2.5 sm:p-3 rounded-2xl border transition-all text-center flex flex-col items-center justify-center gap-1.5 cursor-pointer hover:scale-102 active:scale-95 ${
+            filterActive === 'all'
+              ? 'bg-indigo-600 text-white border-indigo-500 shadow-md shadow-indigo-500/25 ring-2 ring-indigo-400'
+              : 'bg-white dark:bg-slate-800/80 border-slate-200 dark:border-slate-700/70 text-slate-800 dark:text-white hover:border-indigo-400 shadow-sm'
+          }`}
+          title="عرض جميع منتسبي القسم"
+        >
+          <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+            filterActive === 'all' ? 'bg-white/20 text-white' : 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20'
+          }`}>
+            <Briefcase className="w-4 h-4" />
           </div>
-          <div>
-            <div className="text-[11px] font-bold text-slate-400">إجمالي السجل</div>
-            <div className="text-xl font-black text-slate-900 dark:text-white">{mergedStaff.length} موظف</div>
+          <div className={`text-base sm:text-lg font-black leading-none ${filterActive === 'all' ? 'text-white' : 'text-slate-900 dark:text-white'}`}>
+            {mergedStaff.length}
           </div>
-        </div>
+          <div className={`text-[10px] sm:text-[11px] font-bold leading-tight ${filterActive === 'all' ? 'text-indigo-100' : 'text-slate-400'}`}>
+            إجمالي السجل
+          </div>
+        </button>
 
-        <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-800 border border-emerald-200/60 dark:border-emerald-800/60 shadow-sm flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
-            <UserCheck className="w-5 h-5" />
+        {/* 2. الكادر الفعلي المستمر */}
+        <button
+          type="button"
+          onClick={() => setFilterActive(filterActive === 'active' ? 'all' : 'active')}
+          className={`p-2.5 sm:p-3 rounded-2xl border transition-all text-center flex flex-col items-center justify-center gap-1.5 cursor-pointer hover:scale-102 active:scale-95 ${
+            filterActive === 'active'
+              ? 'bg-emerald-600 text-white border-emerald-500 shadow-md shadow-emerald-500/25 ring-2 ring-emerald-400'
+              : 'bg-white dark:bg-slate-800/80 border-emerald-200/60 dark:border-emerald-800/60 text-slate-800 dark:text-white hover:border-emerald-400 shadow-sm'
+          }`}
+          title="تصفية: الكادر الفعلي المستمر بالعمل"
+        >
+          <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+            filterActive === 'active' ? 'bg-white/20 text-white' : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
+          }`}>
+            <UserCheck className="w-4 h-4" />
           </div>
-          <div>
-            <div className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">الكادر الفعلي المستمر</div>
-            <div className="text-xl font-black text-emerald-600 dark:text-emerald-400">{activeCount} موظف</div>
+          <div className={`text-base sm:text-lg font-black leading-none ${filterActive === 'active' ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`}>
+            {activeCount}
           </div>
-        </div>
+          <div className={`text-[10px] sm:text-[11px] font-bold leading-tight ${filterActive === 'active' ? 'text-emerald-100' : 'text-emerald-600 dark:text-emerald-400'}`}>
+            الكادر المستمر
+          </div>
+        </button>
 
-        <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-800 border border-purple-200/60 dark:border-purple-800/60 shadow-sm flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-600 dark:text-purple-400 shrink-0">
-            <Award className="w-5 h-5" />
+        {/* 3. المجازين */}
+        <button
+          type="button"
+          onClick={() => setFilterActive(filterActive === 'on_leave' ? 'all' : 'on_leave')}
+          className={`p-2.5 sm:p-3 rounded-2xl border transition-all text-center flex flex-col items-center justify-center gap-1.5 cursor-pointer hover:scale-102 active:scale-95 ${
+            filterActive === 'on_leave'
+              ? 'bg-amber-500 text-white border-amber-400 shadow-md shadow-amber-500/25 ring-2 ring-amber-300'
+              : 'bg-white dark:bg-slate-800/80 border-amber-200/60 dark:border-amber-800/60 text-slate-800 dark:text-white hover:border-amber-400 shadow-sm'
+          }`}
+          title="تصفية: الموظفين المجازين (إجازات أمومة، مرضية، خمس سنوات، أو اعتيادية)"
+        >
+          <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+            filterActive === 'on_leave' ? 'bg-white/20 text-white' : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20'
+          }`}>
+            <Calendar className="w-4 h-4" />
           </div>
-          <div>
-            <div className="text-[11px] font-bold text-purple-600 dark:text-purple-400">المتقاعدون</div>
-            <div className="text-xl font-black text-purple-600 dark:text-purple-400">{retiredCount} موظف</div>
+          <div className={`text-base sm:text-lg font-black leading-none ${filterActive === 'on_leave' ? 'text-white' : 'text-amber-600 dark:text-amber-400'}`}>
+            {onLeaveCount}
           </div>
-        </div>
+          <div className={`text-[10px] sm:text-[11px] font-bold leading-tight ${filterActive === 'on_leave' ? 'text-amber-100' : 'text-amber-600 dark:text-amber-400'}`}>
+            المجازون
+          </div>
+        </button>
 
-        <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-800 border border-blue-200/60 dark:border-blue-800/60 shadow-sm flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
-            <ArrowRightLeft className="w-5 h-5" />
+        {/* 4. المتقاعدون */}
+        <button
+          type="button"
+          onClick={() => setFilterActive(filterActive === 'retired' ? 'all' : 'retired')}
+          className={`p-2.5 sm:p-3 rounded-2xl border transition-all text-center flex flex-col items-center justify-center gap-1.5 cursor-pointer hover:scale-102 active:scale-95 ${
+            filterActive === 'retired'
+              ? 'bg-purple-600 text-white border-purple-500 shadow-md shadow-purple-500/25 ring-2 ring-purple-400'
+              : 'bg-white dark:bg-slate-800/80 border-purple-200/60 dark:border-purple-800/60 text-slate-800 dark:text-white hover:border-purple-400 shadow-sm'
+          }`}
+          title="تصفية: المتقاعدون"
+        >
+          <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+            filterActive === 'retired' ? 'bg-white/20 text-white' : 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20'
+          }`}>
+            <Award className="w-4 h-4" />
           </div>
-          <div>
-            <div className="text-[11px] font-bold text-blue-600 dark:text-blue-400">المنقولون خارج القسم</div>
-            <div className="text-xl font-black text-blue-600 dark:text-blue-400">{movedCount} موظف</div>
+          <div className={`text-base sm:text-lg font-black leading-none ${filterActive === 'retired' ? 'text-white' : 'text-purple-600 dark:text-purple-400'}`}>
+            {retiredCount}
           </div>
-        </div>
+          <div className={`text-[10px] sm:text-[11px] font-bold leading-tight ${filterActive === 'retired' ? 'text-purple-100' : 'text-purple-600 dark:text-purple-400'}`}>
+            المتقاعدون
+          </div>
+        </button>
 
-        <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-800 border border-rose-200/60 dark:border-rose-800/60 shadow-sm flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-600 dark:text-rose-400 shrink-0">
-            <UserMinus className="w-5 h-5" />
+        {/* 5. المنقولون خارج القسم */}
+        <button
+          type="button"
+          onClick={() => setFilterActive(filterActive === 'transferred' ? 'all' : 'transferred')}
+          className={`p-2.5 sm:p-3 rounded-2xl border transition-all text-center flex flex-col items-center justify-center gap-1.5 cursor-pointer hover:scale-102 active:scale-95 ${
+            filterActive === 'transferred'
+              ? 'bg-blue-600 text-white border-blue-500 shadow-md shadow-blue-500/25 ring-2 ring-blue-400'
+              : 'bg-white dark:bg-slate-800/80 border-blue-200/60 dark:border-blue-800/60 text-slate-800 dark:text-white hover:border-blue-400 shadow-sm'
+          }`}
+          title="تصفية: المنقولون خارج القسم"
+        >
+          <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+            filterActive === 'transferred' ? 'bg-white/20 text-white' : 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20'
+          }`}>
+            <ArrowRightLeft className="w-4 h-4" />
           </div>
-          <div>
-            <div className="text-[11px] font-bold text-rose-600 dark:text-rose-400">المنفصلون والمستقيلون</div>
-            <div className="text-xl font-black text-rose-600 dark:text-rose-400">{separatedCount} موظف</div>
+          <div className={`text-base sm:text-lg font-black leading-none ${filterActive === 'transferred' ? 'text-white' : 'text-blue-600 dark:text-blue-400'}`}>
+            {movedCount}
           </div>
-        </div>
+          <div className={`text-[10px] sm:text-[11px] font-bold leading-tight ${filterActive === 'transferred' ? 'text-blue-100' : 'text-blue-600 dark:text-blue-400'}`}>
+            المنقولون
+          </div>
+        </button>
+
+        {/* 6. المنفصلون والمستقيلون */}
+        <button
+          type="button"
+          onClick={() => setFilterActive(filterActive === 'separated' ? 'all' : 'separated')}
+          className={`p-2.5 sm:p-3 rounded-2xl border transition-all text-center flex flex-col items-center justify-center gap-1.5 cursor-pointer hover:scale-102 active:scale-95 ${
+            filterActive === 'separated'
+              ? 'bg-rose-600 text-white border-rose-500 shadow-md shadow-rose-500/25 ring-2 ring-rose-400'
+              : 'bg-white dark:bg-slate-800/80 border-rose-200/60 dark:border-rose-800/60 text-slate-800 dark:text-white hover:border-rose-400 shadow-sm'
+          }`}
+          title="تصفية: المنفصلون والمستقيلون"
+        >
+          <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+            filterActive === 'separated' ? 'bg-white/20 text-white' : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20'
+          }`}>
+            <UserMinus className="w-4 h-4" />
+          </div>
+          <div className={`text-base sm:text-lg font-black leading-none ${filterActive === 'separated' ? 'text-white' : 'text-rose-600 dark:text-rose-400'}`}>
+            {separatedCount}
+          </div>
+          <div className={`text-[10px] sm:text-[11px] font-bold leading-tight ${filterActive === 'separated' ? 'text-rose-100' : 'text-rose-600 dark:text-rose-400'}`}>
+            المنفصلون
+          </div>
+        </button>
       </div>
 
       {/* ── شريط الأدوات والبحث وأزرار الإجراءات ── */}
@@ -975,6 +1108,7 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
             >
               <option value="all">الحالة: الكل ({mergedStaff.length})</option>
               <option value="active">الكادر الفعلي المستمر ({activeCount})</option>
+              <option value="on_leave">المجازون فقط ({onLeaveCount})</option>
               <option value="inactive">جميع الخارجين من الكادر ({transferredCount})</option>
               <option value="retired">المتقاعدون فقط ({retiredCount})</option>
               <option value="transferred">المنقولون خارج القسم فقط ({movedCount})</option>

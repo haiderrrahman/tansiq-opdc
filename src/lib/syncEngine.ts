@@ -146,20 +146,31 @@ export const DEPT_DEFAULT_PERMISSIONS: Record<string, string[]> = {
   "شعبة متابعة النقل الأهلي": ['private_transport', 'private_transport_drivers', 'private_transport_reliability', 'private_transport_accreditation_stations', 'private_transport_ban_lift', 'private_transport_tanker_reports', 'private_transport_admin_communications', 'private_transport_incoming_mail', 'private_transport_outgoing_mail', 'private_transport_instructions_circulars', 'private_transport_forms', 'private_transport_stationery', 'u_loading_sites', 'u_admin', 'u_stats'],
 };
 
+export const CANONICAL_STAFF_NAME_ALIASES: Record<string, string> = {
+  'علياء خليل علي': 'علياء جليل علي',
+  'نزار صبار عاتي': 'نزار صبار غالي',
+  'محمد قاسم مطر': 'محمد قاسم جبر',
+};
+
 // ── Helpers ──
 export const cleanPersonName = (n: string): string => {
   if (!n) return '';
-  return n
+  let cleaned = n
     .replace(/^(السيد|السيدة|المهندس|المهندسة|معاون رئيس مهندسين|رئيس مهندسين|مشاور قانوني|مدير|رئيس ملاحظين|مبرمج|معاون مدير|دكتور|د\.|أ\.)\s+/gi, '')
     .replace(/^مسؤول\s+(الشعبة|الوحدة):\s*/gi, '')
     .replace(/\s*\(مدير القسم\)\s*/g, '')
     .replace(/[\u064B-\u065F\u0640]/g, '')
     .trim();
+
+  if (CANONICAL_STAFF_NAME_ALIASES[cleaned]) {
+    cleaned = CANONICAL_STAFF_NAME_ALIASES[cleaned];
+  }
+  return cleaned;
 };
 
 export const normalizeArabic = (s: string): string => {
   if (!s) return '';
-  return s
+  let normalized = s
     .replace(/[\u064B-\u065F\u0640]/g, '') // حذف التشكيل والتطويل
     .replace(/[أإآ]/g, 'ا')
     .replace(/ة/g, 'ه')
@@ -170,6 +181,13 @@ export const normalizeArabic = (s: string): string => {
     .replace(/\s+/g, ' ')
     .trim()
     .toLowerCase();
+
+  // فحص الأسماء البديلة الموحدة
+  if (normalized === 'علياء خليل علي') return 'علياء جليل علي';
+  if (normalized === 'نزار صبار عاتي') return 'نزار صبار غالي';
+  if (normalized === 'محمد قاسم مطر') return 'محمد قاسم جبر';
+
+  return normalized;
 };
 
 export const isNameMatch = (n1: string, n2: string): boolean => {

@@ -22,7 +22,7 @@ export const STAFF_DATA: StaffMember[] = [
   { id: "ali_sabah", name: "علي صباح حسن", jobTitle: "رئيس مهندسين اقدم", position: "مدير قسم التنسيق والمتابعة المركزي", education: "بكالوريوس", department: "مكتب مدير القسم", unit: "", role: "department_manager" },
   { id: "mahmoud_turki", name: "محمود تركي دباش", jobTitle: "مدير", position: "", education: "دبلوم", department: "مكتب مدير القسم", unit: "", role: "employee" },
   { id: "qais_riyadh", name: "قيس رياض حسن", jobTitle: "محاسب", position: "", education: "بكالوريوس", department: "مكتب مدير القسم", unit: "", role: "employee" },
-  { id: "nazar_sabar", name: "نزار صبار عاتي", jobTitle: "رئيس ملاحظين", position: "", education: "دبلوم", department: "مكتب مدير القسم", unit: "", role: "employee" },
+  { id: "nazar_sabar", name: "نزار صبار غالي", jobTitle: "رئيس ملاحظين", position: "", education: "دبلوم", department: "مكتب مدير القسم", unit: "", role: "employee" },
 
   // 2. شعبة الادارة والحاسبة
   { id: "manar_yahya", name: "منار يحيى كاظم", jobTitle: "مشاور قانوني", position: "مسؤول شعبة الادارة والحاسبة", education: "ماجستير", department: "الإدارة والحاسبة", unit: "", role: "branch_manager" },
@@ -32,11 +32,10 @@ export const STAFF_DATA: StaffMember[] = [
   { id: "khansaa_ghazi", name: "خنساء غازي شنتة", jobTitle: "معاون مدير", position: "بانتظار اصدار امر تولي مهام مسؤولية وحدة الارشفة", education: "اعدادية", department: "الإدارة والحاسبة", unit: "وحدة الارشفة", role: "unit_manager" },
   { id: "salima_khidhir", name: "سليمة خضر جسام", jobTitle: "رئيس حرفيين اقدم اول", position: "مسؤول وحدة الوارد", education: "ابتدائية", department: "الإدارة والحاسبة", unit: "وحدة الوارد", role: "unit_manager" },
   { id: "marwa_adil", name: "مروة عادل عبدالله", jobTitle: "معاون ملاحظ", position: "", education: "بكالوريوس", department: "الإدارة والحاسبة", unit: "", role: "employee" },
-  { id: "aliaa_jalil", name: "علياء خليل علي", jobTitle: "مدير اقدم اول", position: "", education: "اعدادية", department: "الإدارة والحاسبة", unit: "", role: "employee" },
+  { id: "aliaa_jalil", name: "علياء جليل علي", jobTitle: "مدير اقدم اول", position: "", education: "بكالوريوس", department: "الإدارة والحاسبة", unit: "", role: "employee" },
   { id: "adil_abdulzahra", name: "عادل عبد الزهرة عسكر", jobTitle: "رئيس حرفيين", position: "", education: "ابتدائية", department: "الإدارة والحاسبة", unit: "", role: "employee" },
   { id: "ashour_hathia", name: "عاشور حذية مصحب", jobTitle: "رئيس حرفيين اقدم اول", position: "", education: "ابتدائية", department: "الإدارة والحاسبة", unit: "", role: "employee" },
   { id: "rabah_ghayib", name: "رباح غايب فياض", jobTitle: "رئيس سواق اقدم", position: "", education: "ابتدائية", department: "الإدارة والحاسبة", unit: "", role: "employee" },
-  { id: "mohammed_qasim_matar", name: "محمد قاسم مطر", jobTitle: "رئيس سواق اقدم اول", position: "", education: "متوسطة", department: "الإدارة والحاسبة", unit: "", role: "employee" },
   { id: "wathiq_abduladhim", name: "واثق عبد العظيم بداي", jobTitle: "مهندس اقدم", position: "اجازة امومة", education: "بكالوريوس", department: "الإدارة والحاسبة", unit: "", role: "employee" },
   { id: "noorallah_ahmed", name: "نور الله احمد يونس", jobTitle: "رئيس ملاحظين", position: "اجازة خمس سنوات", education: "اعدادية", department: "الإدارة والحاسبة", unit: "", role: "employee" },
   { id: "oday_hamoud", name: "عدي حمود حسن", jobTitle: "رئيس سواق اقدم", position: "اجازة مرضية ستة اشهر", education: "دون الابتدائية", department: "الإدارة والحاسبة", unit: "", role: "employee" },
