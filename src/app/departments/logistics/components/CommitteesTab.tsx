@@ -2130,272 +2130,282 @@ export default function CommitteesTab({
             </span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5 md:gap-3">
-            {/* 1. لجان كلية */}
-            <div
-              onClick={() => {
-                setSmartCategory('all');
-                setActiveSheetFilter('all');
-                setStatusFilter('all');
-                setOnlyIntegrity(false);
-                setOnlyDelayed(false);
-              }}
-              className={`cursor-pointer rounded-2xl p-3 bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-md shadow-blue-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
-                smartCategory === 'all' && activeSheetFilter === 'all' && statusFilter === 'all' && !onlyIntegrity && !onlyDelayed ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
-              }`}
+          <div className="overflow-x-auto pb-2 scrollbar-thin">
+            <div 
+              className="grid gap-2 sm:gap-2.5 min-w-[760px] sm:min-w-0"
+              style={{ gridTemplateColumns: 'repeat(8, minmax(0, 1fr))' }}
             >
-              <div className="relative z-10">
-                <span className="text-[11px] font-black text-blue-100 block mb-1">لجان كلية</span>
-                <div className="text-2xl font-black">{stats.total}</div>
-                <p className="text-[9px] text-blue-200 font-bold mt-0.5">كافة السجلات</p>
+              {/* 1. لجان كلية */}
+              <div
+                onClick={() => {
+                  setSmartCategory('all');
+                  setActiveSheetFilter('all');
+                  setStatusFilter('all');
+                  setOnlyIntegrity(false);
+                  setOnlyDelayed(false);
+                }}
+                className={`cursor-pointer rounded-2xl p-2.5 sm:p-3 bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-md shadow-blue-500/20 relative overflow-hidden transition-all hover:scale-[1.03] flex flex-col justify-between min-h-[82px] sm:min-h-[88px] ${
+                  smartCategory === 'all' && activeSheetFilter === 'all' && statusFilter === 'all' && !onlyIntegrity && !onlyDelayed ? 'ring-4 ring-white/70 scale-[1.02]' : 'opacity-90 hover:opacity-100'
+                }`}
+              >
+                <div className="relative z-10">
+                  <span className="text-[10px] sm:text-[11px] font-black text-blue-100 block truncate">لجان كلية</span>
+                  <div className="text-xl sm:text-2xl font-black my-0.5">{stats.total}</div>
+                  <p className="text-[8.5px] sm:text-[9px] text-blue-200 font-bold truncate">كافة السجلات</p>
+                </div>
+                <Users className="absolute -left-1.5 -bottom-1.5 w-9 h-9 text-white/10 pointer-events-none" />
               </div>
-              <Users className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
-            </div>
 
-            {/* 2. أوامر إدارية تحقيقية */}
-            <div
-              onClick={() => {
-                setSmartCategory(smartCategory === 'investigative' ? 'all' : 'investigative');
-                setActiveSheetFilter('all');
-                setStatusFilter('all');
-                setOnlyIntegrity(false);
-                setOnlyDelayed(false);
-              }}
-              className={`cursor-pointer rounded-2xl p-3 bg-gradient-to-br from-cyan-600 to-blue-700 text-white shadow-md shadow-cyan-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
-                smartCategory === 'investigative' ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
-              }`}
-            >
-              <div className="relative z-10">
-                <span className="text-[11px] font-black text-cyan-100 block mb-1">أوامر تحقيقية</span>
-                <div className="text-2xl font-black">{stats.investigative}</div>
-                <p className="text-[9px] text-cyan-200 font-bold mt-0.5">الاوامر الادارية</p>
+              {/* 2. أوامر إدارية تحقيقية */}
+              <div
+                onClick={() => {
+                  setSmartCategory(smartCategory === 'investigative' ? 'all' : 'investigative');
+                  setActiveSheetFilter('all');
+                  setStatusFilter('all');
+                  setOnlyIntegrity(false);
+                  setOnlyDelayed(false);
+                }}
+                className={`cursor-pointer rounded-2xl p-2.5 sm:p-3 bg-gradient-to-br from-cyan-600 to-blue-700 text-white shadow-md shadow-cyan-500/20 relative overflow-hidden transition-all hover:scale-[1.03] flex flex-col justify-between min-h-[82px] sm:min-h-[88px] ${
+                  smartCategory === 'investigative' ? 'ring-4 ring-white/70 scale-[1.02]' : 'opacity-90 hover:opacity-100'
+                }`}
+              >
+                <div className="relative z-10">
+                  <span className="text-[10px] sm:text-[11px] font-black text-cyan-100 block truncate">أوامر تحقيقية</span>
+                  <div className="text-xl sm:text-2xl font-black my-0.5">{stats.investigative}</div>
+                  <p className="text-[8.5px] sm:text-[9px] text-cyan-200 font-bold truncate">الاوامر الادارية</p>
+                </div>
+                <FileText className="absolute -left-1.5 -bottom-1.5 w-9 h-9 text-white/10 pointer-events-none" />
               </div>
-              <FileText className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
-            </div>
 
-            {/* 3. لجان دائمية عامة */}
-            <div
-              onClick={() => {
-                setSmartCategory(smartCategory === 'permanent' ? 'all' : 'permanent');
-                setActiveSheetFilter('all');
-                setStatusFilter('all');
-                setOnlyIntegrity(false);
-                setOnlyDelayed(false);
-              }}
-              className={`cursor-pointer rounded-2xl p-3 bg-gradient-to-br from-teal-600 to-emerald-700 text-white shadow-md shadow-teal-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
-                smartCategory === 'permanent' ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
-              }`}
-            >
-              <div className="relative z-10">
-                <span className="text-[11px] font-black text-teal-100 block mb-1">دائمية عامة</span>
-                <div className="text-2xl font-black">{stats.permanent}</div>
-                <p className="text-[9px] text-teal-200 font-bold mt-0.5">دائمية 1 / 2 / 3</p>
+              {/* 3. لجان دائمية عامة */}
+              <div
+                onClick={() => {
+                  setSmartCategory(smartCategory === 'permanent' ? 'all' : 'permanent');
+                  setActiveSheetFilter('all');
+                  setStatusFilter('all');
+                  setOnlyIntegrity(false);
+                  setOnlyDelayed(false);
+                }}
+                className={`cursor-pointer rounded-2xl p-2.5 sm:p-3 bg-gradient-to-br from-teal-600 to-emerald-700 text-white shadow-md shadow-teal-500/20 relative overflow-hidden transition-all hover:scale-[1.03] flex flex-col justify-between min-h-[82px] sm:min-h-[88px] ${
+                  smartCategory === 'permanent' ? 'ring-4 ring-white/70 scale-[1.02]' : 'opacity-90 hover:opacity-100'
+                }`}
+              >
+                <div className="relative z-10">
+                  <span className="text-[10px] sm:text-[11px] font-black text-teal-100 block truncate">دائمية عامة</span>
+                  <div className="text-xl sm:text-2xl font-black my-0.5">{stats.permanent}</div>
+                  <p className="text-[8.5px] sm:text-[9px] text-teal-200 font-bold truncate">دائمية 1 / 2 / 3</p>
+                </div>
+                <Building className="absolute -left-1.5 -bottom-1.5 w-9 h-9 text-white/10 pointer-events-none" />
               </div>
-              <Building className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
-            </div>
 
-            {/* 4. قضايا هيأة النزاهة */}
-            <div
-              onClick={() => {
-                setSmartCategory(smartCategory === 'integrity' ? 'all' : 'integrity');
-                setActiveSheetFilter('all');
-                setStatusFilter('all');
-                setOnlyIntegrity(false);
-                setOnlyDelayed(false);
-              }}
-              className={`cursor-pointer rounded-2xl p-3 bg-gradient-to-br from-purple-600 to-violet-700 text-white shadow-md shadow-purple-600/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
-                smartCategory === 'integrity' ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
-              }`}
-            >
-              <div className="relative z-10">
-                <span className="text-[11px] font-black text-purple-100 block mb-1">قضايا النزاهة</span>
-                <div className="text-2xl font-black">{stats.integrity}</div>
-                <p className="text-[9px] text-purple-200 font-bold mt-0.5">نزاهة 1 إلى 6</p>
+              {/* 4. قضايا هيأة النزاهة */}
+              <div
+                onClick={() => {
+                  setSmartCategory(smartCategory === 'integrity' ? 'all' : 'integrity');
+                  setActiveSheetFilter('all');
+                  setStatusFilter('all');
+                  setOnlyIntegrity(false);
+                  setOnlyDelayed(false);
+                }}
+                className={`cursor-pointer rounded-2xl p-2.5 sm:p-3 bg-gradient-to-br from-purple-600 to-violet-700 text-white shadow-md shadow-purple-600/20 relative overflow-hidden transition-all hover:scale-[1.03] flex flex-col justify-between min-h-[82px] sm:min-h-[88px] ${
+                  smartCategory === 'integrity' ? 'ring-4 ring-white/70 scale-[1.02]' : 'opacity-90 hover:opacity-100'
+                }`}
+              >
+                <div className="relative z-10">
+                  <span className="text-[10px] sm:text-[11px] font-black text-purple-100 block truncate">قضايا النزاهة</span>
+                  <div className="text-xl sm:text-2xl font-black my-0.5">{stats.integrity}</div>
+                  <p className="text-[8.5px] sm:text-[9px] text-purple-200 font-bold truncate">نزاهة 1 إلى 6</p>
+                </div>
+                <ShieldAlert className="absolute -left-1.5 -bottom-1.5 w-9 h-9 text-white/10 pointer-events-none" />
               </div>
-              <ShieldAlert className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
-            </div>
 
-            {/* 5. لجان النقوصات */}
-            <div
-              onClick={() => {
-                setSmartCategory(smartCategory === 'shortages' ? 'all' : 'shortages');
-                setActiveSheetFilter('all');
-                setStatusFilter('all');
-                setOnlyIntegrity(false);
-                setOnlyDelayed(false);
-              }}
-              className={`cursor-pointer rounded-2xl p-3 bg-gradient-to-br from-amber-600 to-yellow-600 text-white shadow-md shadow-amber-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
-                smartCategory === 'shortages' ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
-              }`}
-            >
-              <div className="relative z-10">
-                <span className="text-[11px] font-black text-amber-100 block mb-1">لجان النقوصات</span>
-                <div className="text-2xl font-black">{stats.shortages}</div>
-                <p className="text-[9px] text-amber-200 font-bold mt-0.5">كهرباء / حكومية</p>
+              {/* 5. لجان النقوصات */}
+              <div
+                onClick={() => {
+                  setSmartCategory(smartCategory === 'shortages' ? 'all' : 'shortages');
+                  setActiveSheetFilter('all');
+                  setStatusFilter('all');
+                  setOnlyIntegrity(false);
+                  setOnlyDelayed(false);
+                }}
+                className={`cursor-pointer rounded-2xl p-2.5 sm:p-3 bg-gradient-to-br from-amber-600 to-yellow-600 text-white shadow-md shadow-amber-500/20 relative overflow-hidden transition-all hover:scale-[1.03] flex flex-col justify-between min-h-[82px] sm:min-h-[88px] ${
+                  smartCategory === 'shortages' ? 'ring-4 ring-white/70 scale-[1.02]' : 'opacity-90 hover:opacity-100'
+                }`}
+              >
+                <div className="relative z-10">
+                  <span className="text-[10px] sm:text-[11px] font-black text-amber-100 block truncate">لجان النقوصات</span>
+                  <div className="text-xl sm:text-2xl font-black my-0.5">{stats.shortages}</div>
+                  <p className="text-[8.5px] sm:text-[9px] text-amber-200 font-bold truncate">كهرباء / حكومية</p>
+                </div>
+                <AlertTriangle className="absolute -left-1.5 -bottom-1.5 w-9 h-9 text-white/10 pointer-events-none" />
               </div>
-              <AlertTriangle className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
-            </div>
 
-            {/* 6. لجان هيأة النقل */}
-            <div
-              onClick={() => {
-                setSmartCategory(smartCategory === 'transport' ? 'all' : 'transport');
-                setActiveSheetFilter('all');
-                setStatusFilter('all');
-                setOnlyIntegrity(false);
-                setOnlyDelayed(false);
-              }}
-              className={`cursor-pointer rounded-2xl p-3 bg-gradient-to-br from-sky-600 to-cyan-700 text-white shadow-md shadow-sky-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
-                smartCategory === 'transport' ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
-              }`}
-            >
-              <div className="relative z-10">
-                <span className="text-[11px] font-black text-sky-100 block mb-1">هيأة النقل</span>
-                <div className="text-2xl font-black">{stats.transport}</div>
-                <p className="text-[9px] text-sky-200 font-bold mt-0.5">دائمية النقل</p>
+              {/* 6. لجان هيأة النقل */}
+              <div
+                onClick={() => {
+                  setSmartCategory(smartCategory === 'transport' ? 'all' : 'transport');
+                  setActiveSheetFilter('all');
+                  setStatusFilter('all');
+                  setOnlyIntegrity(false);
+                  setOnlyDelayed(false);
+                }}
+                className={`cursor-pointer rounded-2xl p-2.5 sm:p-3 bg-gradient-to-br from-sky-600 to-cyan-700 text-white shadow-md shadow-sky-500/20 relative overflow-hidden transition-all hover:scale-[1.03] flex flex-col justify-between min-h-[82px] sm:min-h-[88px] ${
+                  smartCategory === 'transport' ? 'ring-4 ring-white/70 scale-[1.02]' : 'opacity-90 hover:opacity-100'
+                }`}
+              >
+                <div className="relative z-10">
+                  <span className="text-[10px] sm:text-[11px] font-black text-sky-100 block truncate">هيأة النقل</span>
+                  <div className="text-xl sm:text-2xl font-black my-0.5">{stats.transport}</div>
+                  <p className="text-[8.5px] sm:text-[9px] text-sky-200 font-bold truncate">دائمية النقل</p>
+                </div>
+                <Layers className="absolute -left-1.5 -bottom-1.5 w-9 h-9 text-white/10 pointer-events-none" />
               </div>
-              <Layers className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
-            </div>
 
-            {/* 7. أجهزة التعقب GPRS */}
-            <div
-              onClick={() => {
-                setSmartCategory(smartCategory === 'gprs' ? 'all' : 'gprs');
-                setActiveSheetFilter('all');
-                setStatusFilter('all');
-                setOnlyIntegrity(false);
-                setOnlyDelayed(false);
-              }}
-              className={`cursor-pointer rounded-2xl p-3 bg-gradient-to-br from-rose-600 to-pink-700 text-white shadow-md shadow-rose-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
-                smartCategory === 'gprs' ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
-              }`}
-            >
-              <div className="relative z-10">
-                <span className="text-[11px] font-black text-rose-100 block mb-1">تعقب GPRS</span>
-                <div className="text-2xl font-black">{stats.gprs}</div>
-                <p className="text-[9px] text-rose-200 font-bold mt-0.5">تتبع المركبات</p>
+              {/* 7. أجهزة التعقب GPRS */}
+              <div
+                onClick={() => {
+                  setSmartCategory(smartCategory === 'gprs' ? 'all' : 'gprs');
+                  setActiveSheetFilter('all');
+                  setStatusFilter('all');
+                  setOnlyIntegrity(false);
+                  setOnlyDelayed(false);
+                }}
+                className={`cursor-pointer rounded-2xl p-2.5 sm:p-3 bg-gradient-to-br from-rose-600 to-pink-700 text-white shadow-md shadow-rose-500/20 relative overflow-hidden transition-all hover:scale-[1.03] flex flex-col justify-between min-h-[82px] sm:min-h-[88px] ${
+                  smartCategory === 'gprs' ? 'ring-4 ring-white/70 scale-[1.02]' : 'opacity-90 hover:opacity-100'
+                }`}
+              >
+                <div className="relative z-10">
+                  <span className="text-[10px] sm:text-[11px] font-black text-rose-100 block truncate">تعقب GPRS</span>
+                  <div className="text-xl sm:text-2xl font-black my-0.5">{stats.gprs}</div>
+                  <p className="text-[8.5px] sm:text-[9px] text-rose-200 font-bold truncate">تتبع المركبات</p>
+                </div>
+                <Zap className="absolute -left-1.5 -bottom-1.5 w-9 h-9 text-white/10 pointer-events-none" />
               </div>
-              <Zap className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
-            </div>
 
-            {/* 8. لجان مركزية بغداد */}
-            <div
-              onClick={() => {
-                setSmartCategory(smartCategory === 'central_baghdad' ? 'all' : 'central_baghdad');
-                setActiveSheetFilter('all');
-                setStatusFilter('all');
-                setOnlyIntegrity(false);
-                setOnlyDelayed(false);
-              }}
-              className={`cursor-pointer rounded-2xl p-3 bg-gradient-to-br from-emerald-600 to-teal-800 text-white shadow-md shadow-emerald-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
-                smartCategory === 'central_baghdad' ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
-              }`}
-            >
-              <div className="relative z-10">
-                <span className="text-[11px] font-black text-emerald-100 block mb-1">مركزية بغداد</span>
-                <div className="text-2xl font-black">{stats.centralBaghdad}</div>
-                <p className="text-[9px] text-emerald-200 font-bold mt-0.5">توزيع بغداد</p>
+              {/* 8. لجان مركزية بغداد */}
+              <div
+                onClick={() => {
+                  setSmartCategory(smartCategory === 'central_baghdad' ? 'all' : 'central_baghdad');
+                  setActiveSheetFilter('all');
+                  setStatusFilter('all');
+                  setOnlyIntegrity(false);
+                  setOnlyDelayed(false);
+                }}
+                className={`cursor-pointer rounded-2xl p-2.5 sm:p-3 bg-gradient-to-br from-emerald-600 to-teal-800 text-white shadow-md shadow-emerald-500/20 relative overflow-hidden transition-all hover:scale-[1.03] flex flex-col justify-between min-h-[82px] sm:min-h-[88px] ${
+                  smartCategory === 'central_baghdad' ? 'ring-4 ring-white/70 scale-[1.02]' : 'opacity-90 hover:opacity-100'
+                }`}
+              >
+                <div className="relative z-10">
+                  <span className="text-[10px] sm:text-[11px] font-black text-emerald-100 block truncate">مركزية بغداد</span>
+                  <div className="text-xl sm:text-2xl font-black my-0.5">{stats.centralBaghdad}</div>
+                  <p className="text-[8.5px] sm:text-[9px] text-emerald-200 font-bold truncate">توزيع بغداد</p>
+                </div>
+                <BookmarkCheck className="absolute -left-1.5 -bottom-1.5 w-9 h-9 text-white/10 pointer-events-none" />
               </div>
-              <BookmarkCheck className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
             </div>
           </div>
         </div>
 
-        {/* كروت الموقف الإنجازي والرقابي (5 كروت إحصائية ملونة) */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 md:gap-3 mb-6">
-          {/* منجزة */}
-          <div
-            onClick={() => {
-              setSmartCategory(smartCategory === 'completed' ? 'all' : 'completed');
-              setActiveSheetFilter('all');
-              setStatusFilter('all');
-            }}
-            className={`cursor-pointer rounded-2xl p-3 bg-gradient-to-br from-emerald-600 to-green-700 text-white shadow-md shadow-emerald-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
-              smartCategory === 'completed' ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
-            }`}
+        {/* كروت الموقف الإنجازي والرقابي (5 كروت إحصائية ملونة - سرة واحد مضغوط) */}
+        <div className="overflow-x-auto pb-2 scrollbar-thin mb-6">
+          <div 
+            className="grid gap-2 sm:gap-2.5 min-w-[620px] sm:min-w-0"
+            style={{ gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' }}
           >
-            <div className="relative z-10">
-              <span className="text-[11px] font-black text-emerald-100 block mb-1">لجان منجزة</span>
-              <div className="text-2xl font-black">{stats.completed}</div>
-              <p className="text-[9px] text-emerald-200 font-bold mt-0.5">مكتملة ({completedPct}%)</p>
+            {/* منجزة */}
+            <div
+              onClick={() => {
+                setSmartCategory(smartCategory === 'completed' ? 'all' : 'completed');
+                setActiveSheetFilter('all');
+                setStatusFilter('all');
+              }}
+              className={`cursor-pointer rounded-2xl p-2.5 sm:p-3 bg-gradient-to-br from-emerald-600 to-green-700 text-white shadow-md shadow-emerald-500/20 relative overflow-hidden transition-all hover:scale-[1.03] flex flex-col justify-between min-h-[82px] sm:min-h-[88px] ${
+                smartCategory === 'completed' ? 'ring-4 ring-white/70 scale-[1.02]' : 'opacity-90 hover:opacity-100'
+              }`}
+            >
+              <div className="relative z-10">
+                <span className="text-[10px] sm:text-[11px] font-black text-emerald-100 block truncate">لجان منجزة</span>
+                <div className="text-xl sm:text-2xl font-black my-0.5">{stats.completed}</div>
+                <p className="text-[8.5px] sm:text-[9px] text-emerald-200 font-bold truncate">مكتملة ({completedPct}%)</p>
+              </div>
+              <CheckCircle className="absolute -left-1.5 -bottom-1.5 w-9 h-9 text-white/10 pointer-events-none" />
             </div>
-            <CheckCircle className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
-          </div>
 
-          {/* غير منجزة */}
-          <div
-            onClick={() => {
-              setSmartCategory(smartCategory === 'uncompleted' ? 'all' : 'uncompleted');
-              setActiveSheetFilter('all');
-              setStatusFilter('all');
-            }}
-            className={`cursor-pointer rounded-2xl p-3 bg-gradient-to-br from-amber-600 to-orange-700 text-white shadow-md shadow-amber-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
-              smartCategory === 'uncompleted' ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
-            }`}
-          >
-            <div className="relative z-10">
-              <span className="text-[11px] font-black text-amber-100 block mb-1">قيد الإجراء (غير منجزة)</span>
-              <div className="text-2xl font-black">{stats.uncompleted}</div>
-              <p className="text-[9px] text-amber-200 font-bold mt-0.5">مستمرة ({uncompletedPct}%)</p>
+            {/* غير منجزة */}
+            <div
+              onClick={() => {
+                setSmartCategory(smartCategory === 'uncompleted' ? 'all' : 'uncompleted');
+                setActiveSheetFilter('all');
+                setStatusFilter('all');
+              }}
+              className={`cursor-pointer rounded-2xl p-2.5 sm:p-3 bg-gradient-to-br from-amber-600 to-orange-700 text-white shadow-md shadow-amber-500/20 relative overflow-hidden transition-all hover:scale-[1.03] flex flex-col justify-between min-h-[82px] sm:min-h-[88px] ${
+                smartCategory === 'uncompleted' ? 'ring-4 ring-white/70 scale-[1.02]' : 'opacity-90 hover:opacity-100'
+              }`}
+            >
+              <div className="relative z-10">
+                <span className="text-[10px] sm:text-[11px] font-black text-amber-100 block truncate">قيد الإجراء (غير منجزة)</span>
+                <div className="text-xl sm:text-2xl font-black my-0.5">{stats.uncompleted}</div>
+                <p className="text-[8.5px] sm:text-[9px] text-amber-200 font-bold truncate">مستمرة ({uncompletedPct}%)</p>
+              </div>
+              <Clock className="absolute -left-1.5 -bottom-1.5 w-9 h-9 text-white/10 pointer-events-none" />
             </div>
-            <Clock className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
-          </div>
 
-          {/* متأخرة */}
-          <div
-            onClick={() => {
-              setOnlyDelayed(!onlyDelayed);
-              setActiveSheetFilter('all');
-              setStatusFilter('all');
-            }}
-            className={`cursor-pointer rounded-2xl p-3 bg-gradient-to-br from-rose-600 to-red-700 text-white shadow-md shadow-rose-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
-              onlyDelayed ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
-            }`}
-          >
-            <div className="relative z-10">
-              <span className="text-[11px] font-black text-rose-100 block mb-1">لجان متأخرة</span>
-              <div className="text-2xl font-black">{stats.delayed}</div>
-              <p className="text-[9px] text-rose-200 font-bold mt-0.5">تجاوزت المدة ({delayedPct}%)</p>
+            {/* متأخرة */}
+            <div
+              onClick={() => {
+                setOnlyDelayed(!onlyDelayed);
+                setActiveSheetFilter('all');
+                setStatusFilter('all');
+              }}
+              className={`cursor-pointer rounded-2xl p-2.5 sm:p-3 bg-gradient-to-br from-rose-600 to-red-700 text-white shadow-md shadow-rose-500/20 relative overflow-hidden transition-all hover:scale-[1.03] flex flex-col justify-between min-h-[82px] sm:min-h-[88px] ${
+                onlyDelayed ? 'ring-4 ring-white/70 scale-[1.02]' : 'opacity-90 hover:opacity-100'
+              }`}
+            >
+              <div className="relative z-10">
+                <span className="text-[10px] sm:text-[11px] font-black text-rose-100 block truncate">لجان متأخرة</span>
+                <div className="text-xl sm:text-2xl font-black my-0.5">{stats.delayed}</div>
+                <p className="text-[8.5px] sm:text-[9px] text-rose-200 font-bold truncate">تجاوزت المدة ({delayedPct}%)</p>
+              </div>
+              <AlertTriangle className="absolute -left-1.5 -bottom-1.5 w-9 h-9 text-white/10 pointer-events-none" />
             </div>
-            <AlertTriangle className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
-          </div>
 
-          {/* قيد المصادقة */}
-          <div
-            onClick={() => {
-              setSmartCategory(smartCategory === 'pending_approval' ? 'all' : 'pending_approval');
-              setActiveSheetFilter('all');
-              setStatusFilter('all');
-            }}
-            className={`cursor-pointer rounded-2xl p-3 bg-gradient-to-br from-indigo-600 to-sky-700 text-white shadow-md shadow-indigo-500/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
-              smartCategory === 'pending_approval' ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
-            }`}
-          >
-            <div className="relative z-10">
-              <span className="text-[11px] font-black text-indigo-100 block mb-1">قيد المصادقة</span>
-              <div className="text-2xl font-black">{stats.pendingApproval}</div>
-              <p className="text-[9px] text-indigo-200 font-bold mt-0.5">لدى المدير العام ({pendingPct}%)</p>
+            {/* قيد المصادقة */}
+            <div
+              onClick={() => {
+                setSmartCategory(smartCategory === 'pending_approval' ? 'all' : 'pending_approval');
+                setActiveSheetFilter('all');
+                setStatusFilter('all');
+              }}
+              className={`cursor-pointer rounded-2xl p-2.5 sm:p-3 bg-gradient-to-br from-indigo-600 to-sky-700 text-white shadow-md shadow-indigo-500/20 relative overflow-hidden transition-all hover:scale-[1.03] flex flex-col justify-between min-h-[82px] sm:min-h-[88px] ${
+                smartCategory === 'pending_approval' ? 'ring-4 ring-white/70 scale-[1.02]' : 'opacity-90 hover:opacity-100'
+              }`}
+            >
+              <div className="relative z-10">
+                <span className="text-[10px] sm:text-[11px] font-black text-indigo-100 block truncate">قيد المصادقة</span>
+                <div className="text-xl sm:text-2xl font-black my-0.5">{stats.pendingApproval}</div>
+                <p className="text-[8.5px] sm:text-[9px] text-indigo-200 font-bold truncate">لدى المدير العام ({pendingPct}%)</p>
+              </div>
+              <FileCheck className="absolute -left-1.5 -bottom-1.5 w-9 h-9 text-white/10 pointer-events-none" />
             </div>
-            <FileCheck className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
-          </div>
 
-          {/* ملغاة */}
-          <div
-            onClick={() => {
-              setSmartCategory(smartCategory === 'cancelled' ? 'all' : 'cancelled');
-              setActiveSheetFilter('all');
-              setStatusFilter('all');
-            }}
-            className={`cursor-pointer rounded-2xl p-3 bg-gradient-to-br from-slate-600 to-gray-700 text-white shadow-md shadow-slate-600/20 relative overflow-hidden transition-all hover:scale-[1.02] ${
-              smartCategory === 'cancelled' ? 'ring-4 ring-white/60 scale-[1.02]' : 'opacity-90 hover:opacity-100'
-            }`}
-          >
-            <div className="relative z-10">
-              <span className="text-[11px] font-black text-slate-100 block mb-1">أوامر ملغاة</span>
-              <div className="text-2xl font-black">{stats.cancelled}</div>
-              <p className="text-[9px] text-slate-200 font-bold mt-0.5">ملغاة رسمياً ({cancelledPct}%)</p>
+            {/* ملغاة */}
+            <div
+              onClick={() => {
+                setSmartCategory(smartCategory === 'cancelled' ? 'all' : 'cancelled');
+                setActiveSheetFilter('all');
+                setStatusFilter('all');
+              }}
+              className={`cursor-pointer rounded-2xl p-2.5 sm:p-3 bg-gradient-to-br from-slate-600 to-gray-700 text-white shadow-md shadow-slate-600/20 relative overflow-hidden transition-all hover:scale-[1.03] flex flex-col justify-between min-h-[82px] sm:min-h-[88px] ${
+                smartCategory === 'cancelled' ? 'ring-4 ring-white/70 scale-[1.02]' : 'opacity-90 hover:opacity-100'
+              }`}
+            >
+              <div className="relative z-10">
+                <span className="text-[10px] sm:text-[11px] font-black text-slate-100 block truncate">أوامر ملغاة</span>
+                <div className="text-xl sm:text-2xl font-black my-0.5">{stats.cancelled}</div>
+                <p className="text-[8.5px] sm:text-[9px] text-slate-200 font-bold truncate">ملغاة رسمياً ({cancelledPct}%)</p>
+              </div>
+              <XCircle className="absolute -left-1.5 -bottom-1.5 w-9 h-9 text-white/10 pointer-events-none" />
             </div>
-            <XCircle className="absolute -left-2 -bottom-2 w-12 h-12 text-white/10" />
           </div>
         </div>
 
