@@ -15,6 +15,11 @@ import { useAuth } from '@/modules/auth/AuthContext';
 import { compressDocumentScan } from '@/lib/imageCompression';
 import { isExternalInquiryUser, getUserExternalEntity, getUserExternalEntities, isCoordinationStaff, matchesInquiryDestination } from '@/lib/departments';
 
+// مقاسات صفحة PDF الموحدة (نسبة A4) — ثابتة على الموبايل والحاسوب
+const PRINT_PAGE_WIDTH = 1200;
+const PRINT_PAGE_HEIGHT = 1697;
+const PRINT_ROW_HEIGHT = 74;
+
 const compressImageAsBase64 = async (file: File): Promise<string> => {
     return compressDocumentScan(file);
 };
@@ -372,9 +377,24 @@ function InquiriesTracker({
                     useCORS: true,
                     logging: false,
                     backgroundColor: '#ffffff',
+                    // مقاسات ثابتة لا تتأثر بحجم شاشة الموبايل أو الحاسوب
+                    width: PRINT_PAGE_WIDTH,
+                    height: PRINT_PAGE_HEIGHT,
+                    windowWidth: PRINT_PAGE_WIDTH,
+                    windowHeight: PRINT_PAGE_HEIGHT,
+                    scrollX: 0,
+                    scrollY: 0,
                     onclone: (clonedDoc) => {
                         const container = clonedDoc.getElementById('print-table-container');
                         if (container) {
+                            clonedDoc.body.style.margin = '0';
+                            clonedDoc.body.appendChild(container);
+                            container.style.display = 'block';
+                            container.style.position = 'absolute';
+                            container.style.top = '0px';
+                            container.style.left = '0px';
+                            container.style.zIndex = '0';
+                            container.style.width = `${PRINT_PAGE_WIDTH}px`;
                             container.style.fontFamily = "'Cairo', 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, sans-serif";
                             const all = container.querySelectorAll('*');
                             all.forEach((el: any) => {
@@ -388,21 +408,10 @@ function InquiriesTracker({
                 
                 const imgData = canvas.toDataURL('image/jpeg', 0.95);
                 
-                let imgWidth = pdfWidth;
-                let imgHeight = (canvas.height * pdfWidth) / canvas.width;
-                
-                // Prevent cutting off by scaling down to fit the page height
-                if (imgHeight > pdfHeight - 10) {
-                    const ratio = (pdfHeight - 10) / imgHeight;
-                    imgHeight = imgHeight * ratio;
-                    imgWidth = imgWidth * ratio;
-                }
-                
                 if (i > 0) pdf.addPage();
                 
-                // Center horizontally
-                const x = (pdfWidth - imgWidth) / 2;
-                pdf.addImage(imgData, 'JPEG', x, 5, imgWidth, imgHeight);
+                // كل الصفحات بنفس الأبعاد تماماً (A4 كامل) بدون تصغير أو إزاحة
+                pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight);
             }
             
             const entityForName = (isExternal && (userEntities.length > 0 || userEntity)) 
@@ -423,7 +432,7 @@ function InquiriesTracker({
     };
 
     const printChunks: any[][] = [];
-    const chunkSize = 18;
+    const chunkSize = 16;
     for (let i = 0; i < filteredInquiries.length; i += chunkSize) {
         printChunks.push(filteredInquiries.slice(i, i + chunkSize));
     }
@@ -626,154 +635,158 @@ function InquiriesTracker({
                 </table>
             </div>
 
-            {/* Hidden Print Container */}
-            <div id="print-table-container" className="hidden absolute top-0 left-0 w-[1200px] z-[-50] bg-white text-black" dir="rtl" style={{ fontFamily: "'Cairo', 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, sans-serif", letterSpacing: 'normal', wordSpacing: 'normal' }}>
-                {printChunks.length === 0 ? (
-                    <div className="print-page-chunk p-8 pt-4 bg-white" style={{ minHeight: '1697px' }}>
-                        <div className="flex justify-between items-start mb-10 pb-4 border-b-2 border-black">
-                            <div className="text-right flex flex-col items-start w-1/3">
-                                <img src="/logo.png" alt="OPDC Logo" className="w-20 h-20 mb-2" />
-                                <h2 className="text-lg font-bold text-emerald-800">شركة توزيع المنتجات النفطية</h2>
-                                <h3 className="text-lg font-bold text-emerald-800 mt-1">قسم التنسيق والمتابعة المركزي</h3>
-                                <h3 className="text-xl font-bold mt-6">
-                                    {isExternal ? 'الى / السيد' : 'الى / السيد مدير القسم المحترم'}
-                                </h3>
-                            </div>
-                            
-                            <div className="text-center flex flex-col items-center w-1/3">
-                                <h2 className="text-xl font-bold">جمهورية العراق | وزارة النفط</h2>
-                                <h2 className="text-md font-bold mt-1" dir="ltr">Republic of Iraq | Ministry of oil</h2>
-                                
-                                <h3 className="text-xl font-bold mt-12 underline">
-                                    م/ متابعة سجل الاستعلامات بتاريخ {reportDateString}
-                                </h3>
-                            </div>
+            {/* Hidden Print Container — صفحات A4 موحدة الشكل والأبعاد (تُسحب بنفس المخرج على الموبايل والحاسوب) */}
+            <div id="print-table-container" className="hidden absolute top-0 left-0 z-[-50] bg-white text-black" dir="rtl" style={{ width: '1200px', fontFamily: "'Cairo', 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, sans-serif", letterSpacing: 'normal', wordSpacing: 'normal' }}>
+                {(printChunks.length === 0 ? [[]] : printChunks).map((chunk: any[], chunkIndex: number, allChunks: any[][]) => {
+                    const totalPages = allChunks.length;
+                    const emptyRowsCount = Math.max(0, chunkSize - chunk.length);
+                    const isLastPage = chunkIndex === totalPages - 1;
+                    const cellBase: React.CSSProperties = {
+                        border: '1px solid #000',
+                        padding: '4px 6px',
+                        fontSize: '13px',
+                        lineHeight: '1.4',
+                        textAlign: 'center',
+                        verticalAlign: 'middle',
+                        height: `${PRINT_ROW_HEIGHT}px`,
+                        overflow: 'hidden',
+                        wordBreak: 'break-word',
+                    };
+                    const cellInner: React.CSSProperties = { maxHeight: `${PRINT_ROW_HEIGHT - 10}px`, overflow: 'hidden' };
+                    const thStyle: React.CSSProperties = {
+                        border: '1px solid #000',
+                        padding: '6px 4px',
+                        fontSize: '13px',
+                        fontWeight: 800,
+                        textAlign: 'center',
+                        verticalAlign: 'middle',
+                        background: '#f3f4f6',
+                        height: '52px',
+                    };
+                    const signers = !isExternal
+                        ? ['علي مؤيد كاظم']
+                        : (Array.from(new Set(filteredInquiries.map(m => resolveUserName(m.createdBy)).filter(Boolean))).length > 0
+                            ? (Array.from(new Set(filteredInquiries.map(m => resolveUserName(m.createdBy)).filter(Boolean))) as string[])
+                            : [displayFullName]);
 
-                            <div className="text-left flex flex-col items-start w-1/3 pl-4">
-                            </div>
-                        </div>
-                        <table className="w-full text-right text-base border-collapse border border-black">
-                            <thead className="bg-gray-100">
-                                <tr>
-                                    <th className="p-3 border border-black font-bold">ت</th>
-                                    <th className="p-3 border border-black font-bold">الاسم</th>
-                                    <th className="p-3 border border-black font-bold">رقم وتاريخ الكتاب</th>
-                                    <th className="p-3 border border-black font-bold">رقم الهوية</th>
-                                    <th className="p-3 border border-black font-bold">رقم الهاتف</th>
-                                    <th className="p-3 border border-black font-bold">الجهة</th>
-                                    <th className="p-3 border border-black font-bold">الهدف من المراجعة</th>
-                                    <th className="p-3 border border-black font-bold">تاريخ المراجعة</th>
-                                    <th className="p-3 border border-black font-bold">المدخل</th>
-                                    <th className="p-3 border border-black font-bold">الإجراء</th>
-                                    <th className="p-3 border border-black font-bold">ملاحظات</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr><td colSpan={11} className="p-4 text-center border border-black font-bold">لا توجد سجلات مطابقة.</td></tr>
-                            </tbody>
-                        </table>
-                    </div>
-                ) : printChunks.map((chunk, chunkIndex) => (
-                    <div key={chunkIndex} className="print-page-chunk p-8 pt-4 bg-white" style={{ minHeight: '1697px' }}>
-                        <div className="flex justify-between items-start mb-10 pb-4 border-b-2 border-black">
-                            {chunkIndex === 0 ? (
-                                <>
-                                    <div className="text-right flex flex-col items-start w-1/3">
-                                        <img src="/logo.png" alt="OPDC Logo" className="w-20 h-20 mb-2" />
-                                        <h2 className="text-lg font-bold text-emerald-800">شركة توزيع المنتجات النفطية</h2>
-                                        <h3 className="text-lg font-bold text-emerald-800 mt-1">
-                                            {isExternal 
-                                                ? `${cleanWorkplace(profile?.workplace) || cleanWorkplace(profile?.department) || userEntity || 'مكتب الاستعلامات'}` 
-                                                : 'قسم التنسيق والمتابعة المركزي'}
-                                        </h3>
-                                        <h3 className="text-xl font-bold mt-6">
-                                            {isExternal ? 'الى / السيد' : 'الى / السيد مدير القسم المحترم'}
-                                        </h3>
+                    return (
+                        <div
+                            key={chunkIndex}
+                            className="print-page-chunk bg-white"
+                            style={{ width: '1200px', height: '1697px', padding: '32px 40px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
+                        >
+                            {/* ترويسة موحدة لكل الصفحات */}
+                            <div style={{ height: '200px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', paddingBottom: '12px', borderBottom: '2px solid #000', marginBottom: '16px', flexShrink: 0 }}>
+                                <div style={{ width: '33%', textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
+                                    <img src="/logo.png" alt="OPDC Logo" style={{ width: '72px', height: '72px', marginBottom: '6px' }} />
+                                    <div style={{ fontSize: '17px', fontWeight: 800, color: '#065f46' }}>شركة توزيع المنتجات النفطية</div>
+                                    <div style={{ fontSize: '17px', fontWeight: 800, color: '#065f46', marginTop: '2px' }}>
+                                        {isExternal
+                                            ? `${cleanWorkplace(profile?.workplace) || cleanWorkplace(profile?.department) || userEntity || 'مكتب الاستعلامات'}`
+                                            : 'قسم التنسيق والمتابعة المركزي'}
                                     </div>
-                                    
-                                    <div className="text-center flex flex-col items-center w-1/3">
-                                        <h2 className="text-xl font-bold">جمهورية العراق | وزارة النفط</h2>
-                                        <h2 className="text-md font-bold mt-1" dir="ltr">Republic of Iraq | Ministry of oil</h2>
-                                        
-                                        <h3 className="text-xl font-bold mt-12 underline">
-                                            م/ متابعة سجل الاستعلامات {selectedEntityFilter !== 'all' ? `- ${selectedEntityFilter}` : ''} بتاريخ {reportDateString}
-                                        </h3>
-                                        {printChunks.length > 1 && (
-                                            <p className="text-sm mt-2 font-bold">(صفحة {chunkIndex + 1} من {printChunks.length})</p>
-                                        )}
+                                    <div style={{ fontSize: '19px', fontWeight: 800, marginTop: '10px' }}>
+                                        {isExternal ? 'الى / السيد' : 'الى / السيد مدير القسم المحترم'}
                                     </div>
-
-                                    <div className="text-left flex flex-col items-start w-1/3 pl-4">
-                                    </div>
-                                </>
-                            ) : (
-                                <div className="text-center w-full py-4">
-                                    <p className="text-lg font-bold">(صفحة {chunkIndex + 1} من {printChunks.length})</p>
                                 </div>
-                            )}
-                        </div>
-                        <table className="w-full text-right text-base border-collapse border border-black">
-                            <thead className="bg-gray-100">
-                                <tr>
-                                    <th className="p-3 border border-black font-bold">ت</th>
-                                    <th className="p-3 border border-black font-bold">الاسم</th>
-                                    <th className="p-3 border border-black font-bold">رقم وتاريخ الكتاب</th>
-                                    <th className="p-3 border border-black font-bold">رقم الهوية</th>
-                                    <th className="p-3 border border-black font-bold">رقم الهاتف</th>
-                                    <th className="p-3 border border-black font-bold">الجهة</th>
-                                    <th className="p-3 border border-black font-bold">الهدف من المراجعة</th>
-                                    <th className="p-3 border border-black font-bold">تاريخ المراجعة</th>
-                                    <th className="p-3 border border-black font-bold">المدخل</th>
-                                    <th className="p-3 border border-black font-bold">الإجراء</th>
-                                    <th className="p-3 border border-black font-bold">ملاحظات</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {chunk.map((m, i) => {
-                                    const globalIndex = (chunkIndex * chunkSize) + i + 1;
-                                    return (
-                                        <tr key={m.id || i}>
-                                            <td className="p-3 border border-black font-bold text-center">{globalIndex}</td>
-                                            <td className="p-3 border border-black font-bold">{m.visitorName}</td>
-                                            <td className="p-3 border border-black font-bold font-mono" dir="auto">{m.bookNumberDate || (m.bookNumber ? `${m.bookNumber} ${m.bookDate ? `في ${m.bookDate}` : ''}` : '-')}</td>
-                                            <td className="p-3 border border-black font-mono" dir="ltr">{m.visitorId || '-'}</td>
-                                            <td className="p-3 border border-black font-mono" dir="ltr">{m.visitorPhone || '-'}</td>
-                                            <td className="p-3 border border-black">{m.destination}{m.detailedDestination ? ` - ${m.detailedDestination}` : ''}</td>
-                                            <td className="p-3 border border-black">{m.purpose || '-'}</td>
-                                            <td className="p-3 border border-black" dir="ltr">{formatBaghdadTime(m)}</td>
-                                            <td className="p-3 border border-black font-bold">{resolveEntrantWithWorkplace(m)}</td>
-                                            <td className="p-3 border border-black">
-                                                {m.actionTaken === 'نعم' ? (m.actionTakenBy === 'المراجع (عبر QR)' ? 'منجز (الجهة المعنية)' : 'منجز (المدخل)') : m.actionTaken === 'لا' ? 'غير منجز' : m.actionTaken}
-                                                {m.actionTaken === 'نعم' && m.actionTakenBy && m.actionTakenBy !== 'المراجع (عبر QR)' && ` (بواسطة: ${resolveUserName(m.actionTakenBy)})`}
-                                                {m.actionTaken === 'نعم' && m.actionTakenBy === 'المراجع (عبر QR)' && ` (تأكيد المراجع)`}
-                                            </td>
-                                            <td className="p-3 border border-black">{m.notes || '-'}</td>
-                                        </tr>
-                                    );
-                                })}
-                            </tbody>
-                        </table>
-                        {chunkIndex === printChunks.length - 1 && (
-                            <div className="mt-10 flex justify-end gap-20 flex-wrap w-full pl-20">
-                                {!isExternal ? (
-                                    <div className="text-center font-bold text-xl" style={{ minWidth: '150px' }}>
-                                        <p className="mb-6">علي مؤيد كاظم</p>
-                                        <p dir="ltr">{new Date().toLocaleDateString('ar-IQ')}</p>
+
+                                <div style={{ width: '34%', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                                    <div style={{ fontSize: '20px', fontWeight: 800 }}>جمهورية العراق | وزارة النفط</div>
+                                    <div dir="ltr" style={{ fontSize: '15px', fontWeight: 700, marginTop: '2px' }}>Republic of Iraq | Ministry of oil</div>
+                                    <div style={{ fontSize: '19px', fontWeight: 800, marginTop: '30px', textDecoration: 'underline' }}>
+                                        م/ متابعة سجل الاستعلامات {selectedEntityFilter !== 'all' ? `- ${selectedEntityFilter}` : ''}
                                     </div>
-                                ) : (
-                                    (Array.from(new Set(filteredInquiries.map(m => resolveUserName(m.createdBy)).filter(Boolean))).length > 0 
-                                        ? Array.from(new Set(filteredInquiries.map(m => resolveUserName(m.createdBy)).filter(Boolean))) 
-                                        : [displayFullName]).map((creatorName, idx) => (
-                                        <div key={idx} className="text-center font-bold text-xl" style={{ minWidth: '150px' }}>
-                                            <p className="mb-6">{creatorName}</p>
-                                            <p dir="ltr">{new Date().toLocaleDateString('ar-IQ')}</p>
-                                        </div>
-                                    ))
-                                )}
+                                    <div style={{ fontSize: '16px', fontWeight: 700, marginTop: '6px' }}>بتاريخ {reportDateString}</div>
+                                </div>
+
+                                <div style={{ width: '33%', textAlign: 'left', paddingLeft: '8px', paddingTop: '4px' }}>
+                                    <div style={{ fontSize: '15px', fontWeight: 800 }}>(صفحة {chunkIndex + 1} من {totalPages})</div>
+                                </div>
                             </div>
-                        )}
-                    </div>
-                ))}
+
+                            {/* الجدول بأعمدة ثابتة النسب وارتفاع صفوف ثابت */}
+                            <table style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', border: '1px solid #000', flexShrink: 0 }}>
+                                <colgroup>
+                                    <col style={{ width: '4%' }} />
+                                    <col style={{ width: '12%' }} />
+                                    <col style={{ width: '10%' }} />
+                                    <col style={{ width: '9%' }} />
+                                    <col style={{ width: '9%' }} />
+                                    <col style={{ width: '11%' }} />
+                                    <col style={{ width: '10%' }} />
+                                    <col style={{ width: '9%' }} />
+                                    <col style={{ width: '12%' }} />
+                                    <col style={{ width: '8%' }} />
+                                    <col style={{ width: '6%' }} />
+                                </colgroup>
+                                <thead>
+                                    <tr>
+                                        <th style={thStyle}>ت</th>
+                                        <th style={thStyle}>الاسم</th>
+                                        <th style={thStyle}>رقم وتاريخ الكتاب</th>
+                                        <th style={thStyle}>رقم الهوية</th>
+                                        <th style={thStyle}>رقم الهاتف</th>
+                                        <th style={thStyle}>الجهة</th>
+                                        <th style={thStyle}>الهدف من المراجعة</th>
+                                        <th style={thStyle}>تاريخ المراجعة</th>
+                                        <th style={thStyle}>المدخل</th>
+                                        <th style={thStyle}>الإجراء</th>
+                                        <th style={thStyle}>ملاحظات</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {printChunks.length === 0 && (
+                                        <tr>
+                                            <td colSpan={11} style={{ ...cellBase, fontWeight: 800 }}>لا توجد سجلات مطابقة.</td>
+                                        </tr>
+                                    )}
+                                    {chunk.map((m: any, i: number) => {
+                                        const globalIndex = (chunkIndex * chunkSize) + i + 1;
+                                        return (
+                                            <tr key={m.id || i}>
+                                                <td style={{ ...cellBase, fontWeight: 800 }}><div style={cellInner}>{globalIndex}</div></td>
+                                                <td style={{ ...cellBase, fontWeight: 800 }}><div style={cellInner}>{m.visitorName}</div></td>
+                                                <td style={{ ...cellBase, fontWeight: 700 }} dir="auto"><div style={cellInner}>{m.bookNumberDate || (m.bookNumber ? `${m.bookNumber} ${m.bookDate ? `في ${m.bookDate}` : ''}` : '-')}</div></td>
+                                                <td style={cellBase} dir="ltr"><div style={cellInner}>{m.visitorId || '-'}</div></td>
+                                                <td style={cellBase} dir="ltr"><div style={cellInner}>{m.visitorPhone || '-'}</div></td>
+                                                <td style={cellBase}><div style={cellInner}>{m.destination}{m.detailedDestination ? ` - ${m.detailedDestination}` : ''}</div></td>
+                                                <td style={cellBase}><div style={cellInner}>{m.purpose || '-'}</div></td>
+                                                <td style={cellBase} dir="ltr"><div style={cellInner}>{formatBaghdadTime(m)}</div></td>
+                                                <td style={{ ...cellBase, fontWeight: 800 }}><div style={cellInner}>{resolveEntrantWithWorkplace(m)}</div></td>
+                                                <td style={cellBase}>
+                                                    <div style={cellInner}>
+                                                        {m.actionTaken === 'نعم' ? (m.actionTakenBy === 'المراجع (عبر QR)' ? 'منجز (الجهة المعنية)' : 'منجز (المدخل)') : m.actionTaken === 'لا' ? 'غير منجز' : m.actionTaken}
+                                                        {m.actionTaken === 'نعم' && m.actionTakenBy && m.actionTakenBy !== 'المراجع (عبر QR)' && ` (بواسطة: ${resolveUserName(m.actionTakenBy)})`}
+                                                        {m.actionTaken === 'نعم' && m.actionTakenBy === 'المراجع (عبر QR)' && ` (تأكيد المراجع)`}
+                                                    </div>
+                                                </td>
+                                                <td style={cellBase}><div style={cellInner}>{m.notes || '-'}</div></td>
+                                            </tr>
+                                        );
+                                    })}
+                                    {/* صفوف فارغة لتثبيت ارتفاع الجدول ليكون شكل كل الصفحات متطابقاً */}
+                                    {Array.from({ length: printChunks.length === 0 ? Math.max(0, emptyRowsCount - 1) : emptyRowsCount }).map((_, k) => (
+                                        <tr key={`empty-${k}`}>
+                                            {Array.from({ length: 11 }).map((__, c) => (
+                                                <td key={c} style={cellBase}>&nbsp;</td>
+                                            ))}
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+
+                            {/* تذييل ثابت المساحة؛ التواقيع تظهر في الصفحة الأخيرة فقط */}
+                            <div style={{ flex: 1, display: 'flex', justifyContent: 'flex-end', alignItems: 'flex-start', gap: '80px', paddingTop: '28px', paddingLeft: '80px', flexWrap: 'wrap' }}>
+                                {isLastPage && signers.map((creatorName: string, idx: number) => (
+                                    <div key={idx} style={{ textAlign: 'center', fontWeight: 800, fontSize: '20px', minWidth: '150px' }}>
+                                        <div style={{ marginBottom: '24px' }}>{creatorName}</div>
+                                        <div dir="ltr">{new Date().toLocaleDateString('ar-IQ')}</div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    );
+                })}
             </div>
 
             {editInquiry && (
