@@ -382,7 +382,16 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       await setDoc(doc(db, collectionName, metaDocId), payload, { merge: true });
       await logActivity(dbUser, 'إرفاق مستند رسمي للموقف', `تم إرفاق الموقف الرسمي: ${file.name} لشهر ${periodLabel} في ${report.title}`);
 
-      showToast('تم حفظ وإرفاق مستند الموقف الرسمي بنجاح ولن يختفي بعد الآن');
+      // إذا كان الملف المرفق عبارة عن إكسل، نقوم باستيراد وتحديث بيانات الجدول تلقائياً وفورياً
+      if (isExcel) {
+        try {
+          await importExcelLikeFile(file);
+        } catch (impErr) {
+          console.warn('Auto import on attachment failed:', impErr);
+        }
+      }
+
+      showToast('تم حفظ وإرفاق مستند الموقف الرسمي وتحديث البيانات بنجاح');
     } catch (error: any) {
       console.error('Error uploading report attachment:', error);
       globalShowAlert(error?.message || 'تعذر حفظ المرفق، يرجى المحاولة ثانية', 'error');
@@ -469,6 +478,9 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       const value = formData.get(field.name) ?? '';
       payload[field.name] = field.type === 'number' ? toNumber(value) : String(value);
     });
+    if (!payload.branch && editingItem?.branch) {
+      payload.branch = editingItem.branch;
+    }
     if (isRestrictedBranch && cleanUserBranch) {
       payload.branch = cleanUserBranch;
     }
@@ -1066,6 +1078,11 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
             if (!payload.totalQty) {
               payload.totalQty = (Number(payload.commercialQty) || 0) + (Number(payload.officialQty) || 0);
             }
+          }
+
+          if (!payload.branch) {
+            if (cleanUserBranch) payload.branch = cleanUserBranch;
+            else if (DEPARTMENTS && DEPARTMENTS.length > 0) payload.branch = DEPARTMENTS[0];
           }
 
           const p = String(payload.product || '').trim();

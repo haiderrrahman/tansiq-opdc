@@ -1,0 +1,458 @@
+"use client";
+
+import React, { useState, useEffect, useMemo } from 'react';
+import { 
+  X, CheckCircle2, Clock, Calendar, AlertTriangle, Printer, 
+  Send, Save, RefreshCw, Sun, UserCheck, Plane, FileText, UserX, Plus, Sparkles 
+} from 'lucide-react';
+import { 
+  MorningAttendanceStatus, 
+  MorningStaffRecord, 
+  DivisionMorningStatus,
+  getTodayDateString, 
+  getDefaultStaffForDepartment, 
+  saveDivisionMorningStatus, 
+  getDivisionMorningStatus,
+  MORNING_STATUS_DIVISIONS
+} from '@/lib/morningStatus';
+import { globalShowAlert } from '@/components/UIProvider';
+import { useAuth } from '@/modules/auth/AuthContext';
+import { normalizeDepartmentName } from '@/lib/departments';
+import { logActivity } from '@/lib/activityLog';
+
+interface MorningStatusModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  departmentId?: string;
+  departmentName: string;
+  canEdit?: boolean;
+}
+
+export default function MorningStatusModal({
+  isOpen,
+  onClose,
+  departmentId,
+  departmentName,
+  canEdit = true
+}: MorningStatusModalProps) {
+  const { user, profile } = useAuth() as any;
+  const effectiveUser = profile || user || {};
+
+  const [selectedDate, setSelectedDate] = useState<string>(getTodayDateString());
+  const [records, setRecords] = useState<MorningStaffRecord[]>([]);
+  const [generalNotes, setGeneralNotes] = useState<string>('');
+  const [loading, setLoading] = useState<boolean>(true);
+  const [saving, setSaving] = useState<boolean>(false);
+  const [existingStatus, setExistingStatus] = useState<DivisionMorningStatus | null>(null);
+
+  // تحديد المعرّف الرسمي للشعبة
+  const resolvedDeptId = useMemo(() => {
+    if (departmentId) return departmentId;
+    const norm = normalizeDepartmentName(departmentName);
+    const found = MORNING_STATUS_DIVISIONS.find(d => 
+      d.name === norm || norm.includes(d.name) || d.name.includes(norm) || d.shortName === norm
+    );
+    return found ? found.id : 'general_dept';
+  }, [departmentId, departmentName]);
+
+  // جلب أو تهيئة بيانات الموقف الصباحي للشعبة في التاريخ المختار
+  useEffect(() => {
+    if (!isOpen) return;
+
+    let isMounted = true;
+    setLoading(true);
+
+    const loadData = async () => {
+      try {
+        const existing = await getDivisionMorningStatus(selectedDate, resolvedDeptId);
+        if (!isMounted) return;
+
+        if (existing && existing.records && existing.records.length > 0) {
+          setExistingStatus(existing);
+          setRecords(existing.records);
+          setGeneralNotes(existing.generalNotes || '');
+        } else {
+          setExistingStatus(null);
+          const defaultStaff = getDefaultStaffForDepartment(departmentName);
+          setRecords(defaultStaff);
+          setGeneralNotes('');
+        }
+      } catch (err) {
+        console.error('Error loading morning status:', err);
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    };
+
+    loadData();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isOpen, selectedDate, resolvedDeptId, departmentName]);
+
+  // حساب الإحصائيات الفورية
+  const stats = useMemo(() => {
+    const total = records.length;
+    const present = records.filter(r => r.status === 'حضور').length;
+    const leave = records.filter(r => r.status === 'إجازة').length;
+    const sick = records.filter(r => r.status === 'مرضية').length;
+    const timeOff = records.filter(r => r.status === 'زمنية').length;
+    const absence = records.filter(r => r.status === 'غياب').length;
+    const missions = records.filter(r => r.status === 'إيفاد').length;
+
+    return { total, present, leave, sick, timeOff, absence, missions };
+  }, [records]);
+
+  // تحديث حالة منتسب
+  const updateStaffStatus = (idx: number, status: MorningAttendanceStatus) => {
+    setRecords(prev => {
+      const copy = [...prev];
+      copy[idx] = { ...copy[idx], status };
+      return copy;
+    });
+  };
+
+  // تحديث ملاحظات منتسب
+  const updateStaffNotes = (idx: number, notes: string) => {
+    setRecords(prev => {
+      const copy = [...prev];
+      copy[idx] = { ...copy[idx], notes };
+      return copy;
+    });
+  };
+
+  // تعيين الكل حضور
+  const handleSetAllPresent = () => {
+    setRecords(prev => prev.map(r => ({ ...r, status: 'حضور' })));
+    globalShowAlert('تم تعيين جميع المنتسبين كـ "حضور"', 'info');
+  };
+
+  // حفظ وإرسال الموقف لوحدة البصمة
+  const handleSaveAndSubmit = async () => {
+    if (records.length === 0) {
+      globalShowAlert('لا توجد سجلات موظفين لحفظ الموقف', 'error');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await saveDivisionMorningStatus(
+        {
+          date: selectedDate,
+          departmentId: resolvedDeptId,
+          departmentName: departmentName,
+          totalStaff: stats.total,
+          presentCount: stats.present,
+          leaveCount: stats.leave,
+          sickLeaveCount: stats.sick,
+          timeOffCount: stats.timeOff,
+          absenceCount: stats.absence,
+          missionsCount: stats.missions,
+          records: records,
+          generalNotes: generalNotes,
+          submittedBy: effectiveUser?.name || effectiveUser?.username || 'مسؤول الموقف',
+          submittedByUid: effectiveUser?.uid || '',
+        },
+        effectiveUser
+      );
+
+      await logActivity(
+        effectiveUser,
+        'إرسال الموقف الصباحي',
+        `تم حفظ وإرسال الموقف الصباحي لشعبة (${departmentName}) لتاريخ (${selectedDate}) بالحضور (${stats.present}) والإجازات (${stats.leave}) والغيابات (${stats.absence})`,
+        { date: selectedDate, department: departmentName, stats }
+      );
+
+      globalShowAlert(`تم إرسال الموقف الصباحي لشعبة ${departmentName} بنجاح إلى وحدة البصمة في شعبة الإدارة`, 'success');
+      onClose();
+    } catch (err: any) {
+      console.error(err);
+      globalShowAlert('فشل إرسال الموقف: ' + (err?.message || ''), 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // طباعة الموقف
+  const handlePrint = () => {
+    window.print();
+  };
+
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/80 backdrop-blur-md overflow-y-auto" dir="rtl">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-5xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+        
+        {/* الترويسة العلوية */}
+        <div className="px-6 py-4 bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-amber-500/15 border-b border-amber-500/20 flex items-center justify-between gap-4 shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-500 shadow-sm">
+              <Sun className="w-5 h-5 animate-spin" style={{ animationDuration: '18s' }} />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-lg font-black text-slate-800 dark:text-white">الموقف الصباحي اليومي</h3>
+                <span className="text-xs px-2.5 py-0.5 rounded-full font-bold bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                  {departmentName}
+                </span>
+              </div>
+              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                تسجيل الحضور والغيابات والإجازات والإيفادات وإرسالها مركزياً لوحدة البصمة في شعبة الإدارة
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handlePrint}
+              type="button"
+              className="p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors shadow-sm"
+              title="طباعة الموقف"
+            >
+              <Printer className="w-4 h-4" />
+            </button>
+            <button
+              onClick={onClose}
+              type="button"
+              className="p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/50 dark:hover:text-rose-400 text-slate-500 transition-colors shadow-sm"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* شريط التاريخ والحالة وأزرار التحكم السريع */}
+        <div className="px-6 py-3.5 bg-slate-50 dark:bg-slate-950/50 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 shadow-sm">
+              <Calendar className="w-4 h-4 text-amber-500" />
+              <span className="text-xs font-bold text-slate-500 dark:text-slate-400">تاريخ الموقف:</span>
+              <input 
+                type="date"
+                value={selectedDate}
+                onChange={e => setSelectedDate(e.target.value)}
+                className="bg-transparent text-xs font-black text-slate-800 dark:text-white focus:outline-none"
+              />
+            </div>
+
+            {existingStatus ? (
+              <span className="text-xs px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 font-black flex items-center gap-1.5 shadow-sm">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                تم إرسال الموقف مسبقاً {existingStatus.submittedBy ? `بواسطة ${existingStatus.submittedBy}` : ''}
+              </span>
+            ) : (
+              <span className="text-xs px-2.5 py-1 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 font-black flex items-center gap-1.5 shadow-sm">
+                <Clock className="w-3.5 h-3.5" />
+                بانتظار الإرسال اليومي
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleSetAllPresent}
+              className="text-xs font-bold px-3 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 transition-all flex items-center gap-1.5"
+            >
+              <UserCheck className="w-3.5 h-3.5" />
+              تعيين الكل حضور
+            </button>
+          </div>
+        </div>
+
+        {/* سرة البطاقات الإحصائية للموقف */}
+        <div className="px-6 py-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shrink-0">
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+            
+            <div className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 text-center">
+              <div className="text-xs text-slate-500 dark:text-slate-400 font-bold">إجمالي الكادر</div>
+              <div className="text-base font-black text-slate-800 dark:text-white mt-0.5">{stats.total}</div>
+            </div>
+
+            <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-center">
+              <div className="text-xs text-emerald-700 dark:text-emerald-300 font-bold">الحضور الفعلي</div>
+              <div className="text-base font-black text-emerald-600 dark:text-emerald-400 mt-0.5">{stats.present}</div>
+            </div>
+
+            <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-500/20 text-center">
+              <div className="text-xs text-amber-700 dark:text-amber-300 font-bold">الإجازات</div>
+              <div className="text-base font-black text-amber-600 dark:text-amber-400 mt-0.5">{stats.leave}</div>
+            </div>
+
+            <div className="p-2 rounded-xl bg-purple-500/10 border border-purple-500/20 text-center">
+              <div className="text-xs text-purple-700 dark:text-purple-300 font-bold">المرضيات</div>
+              <div className="text-base font-black text-purple-600 dark:text-purple-400 mt-0.5">{stats.sick}</div>
+            </div>
+
+            <div className="p-2 rounded-xl bg-lime-500/10 border border-lime-500/20 text-center">
+              <div className="text-xs text-lime-700 dark:text-lime-300 font-bold">الزمنيات</div>
+              <div className="text-base font-black text-lime-600 dark:text-lime-400 mt-0.5">{stats.timeOff}</div>
+            </div>
+
+            <div className="p-2 rounded-xl bg-red-500/10 border border-red-500/20 text-center">
+              <div className="text-xs text-red-700 dark:text-red-300 font-bold">الغيابات</div>
+              <div className="text-base font-black text-red-600 dark:text-red-400 mt-0.5">{stats.absence}</div>
+            </div>
+
+            <div className="p-2 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-center">
+              <div className="text-xs text-cyan-700 dark:text-cyan-300 font-bold">الإيفادات</div>
+              <div className="text-base font-black text-cyan-600 dark:text-cyan-400 mt-0.5">{stats.missions}</div>
+            </div>
+
+          </div>
+        </div>
+
+        {/* محتوى جدول الموظفين */}
+        <div className="flex-1 overflow-y-auto p-6 space-y-4 custom-scrollbar">
+          {loading ? (
+            <div className="min-h-[220px] flex flex-col items-center justify-center text-center">
+              <RefreshCw className="w-8 h-8 text-amber-500 animate-spin mb-3" />
+              <p className="text-sm font-bold text-slate-500">جاري تحميل سجلات كادر الشعبة...</p>
+            </div>
+          ) : records.length === 0 ? (
+            <div className="min-h-[220px] flex flex-col items-center justify-center text-center p-8 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700">
+              <UserX className="w-10 h-10 text-slate-400 mb-2" />
+              <p className="text-sm font-bold text-slate-600 dark:text-slate-300">لم يتم العثور على سجلات موظفين مسجلين لهذه الشعبة</p>
+              <p className="text-xs text-slate-400 mt-1">تأكد من مطابقة اسم الشعبة في جدول الملاك</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+              <table className="w-full text-right text-xs">
+                <thead className="bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 font-black">
+                  <tr>
+                    <th className="p-3 w-10 text-center">ت</th>
+                    <th className="p-3">اسم الموظف</th>
+                    <th className="p-3">العنوان / الوحدة</th>
+                    <th className="p-3 text-center">نوع التعيين</th>
+                    <th className="p-3 text-center w-56">حالة الموقف الصباحي</th>
+                    <th className="p-3">الملاحظات والتفاصيل</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-800/60 font-bold text-slate-700 dark:text-slate-300">
+                  {records.map((rec, idx) => {
+                    return (
+                      <tr key={rec.employeeId || idx} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors">
+                        <td className="p-3 text-center text-slate-400 font-mono">{idx + 1}</td>
+                        <td className="p-3 font-black text-slate-900 dark:text-white">
+                          {rec.employeeName}
+                        </td>
+                        <td className="p-3">
+                          <span className="text-slate-600 dark:text-slate-400">{rec.jobTitle || '—'}</span>
+                          {rec.unit && (
+                            <span className="block text-[10px] text-amber-600 dark:text-amber-400 mt-0.5">{rec.unit}</span>
+                          )}
+                        </td>
+                        <td className="p-3 text-center">
+                          <span className={`text-[10px] px-2 py-0.5 rounded-full font-black border ${
+                            rec.employmentType === 'عقد'
+                              ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-300 dark:border-amber-700'
+                              : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
+                          }`}>
+                            {rec.employmentType || 'ملاك'}
+                          </span>
+                        </td>
+                        <td className="p-3 text-center">
+                          <select
+                            value={rec.status}
+                            onChange={e => updateStaffStatus(idx, e.target.value as MorningAttendanceStatus)}
+                            disabled={!canEdit}
+                            className={`w-full text-xs font-black px-2.5 py-1.5 rounded-xl border focus:outline-none transition-all shadow-sm ${
+                              rec.status === 'حضور'
+                                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
+                                : rec.status === 'إجازة'
+                                ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border-amber-300 dark:border-amber-700'
+                                : rec.status === 'مرضية'
+                                ? 'bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border-purple-300 dark:border-purple-700'
+                                : rec.status === 'زمنية'
+                                ? 'bg-lime-50 text-lime-700 dark:bg-lime-950/60 dark:text-lime-300 border-lime-300 dark:border-lime-700'
+                                : rec.status === 'غياب'
+                                ? 'bg-red-50 text-red-700 dark:bg-red-950/60 dark:text-red-300 border-red-300 dark:border-red-700'
+                                : 'bg-cyan-50 text-cyan-700 dark:bg-cyan-950/60 dark:text-cyan-300 border-cyan-300 dark:border-cyan-700'
+                            }`}
+                          >
+                            <option value="حضور">🟢 حضور</option>
+                            <option value="إجازة">🟡 إجازة</option>
+                            <option value="مرضية">🟣 إجازة مرضية</option>
+                            <option value="زمنية">🔵 زمنية</option>
+                            <option value="غياب">🔴 غياب</option>
+                            <option value="إيفاد">🩵 إيفاد</option>
+                          </select>
+                        </td>
+                        <td className="p-3">
+                          <input 
+                            type="text"
+                            value={rec.notes || ''}
+                            onChange={e => updateStaffNotes(idx, e.target.value)}
+                            disabled={!canEdit}
+                            placeholder={rec.status === 'حضور' ? 'ملاحظة اختيارية...' : 'سبب أو تفاصيل الحالة...'}
+                            className="w-full bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1 text-xs text-slate-800 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* حقل ملاحظات عامة للشعبة */}
+          <div className="pt-2">
+            <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">
+              ملاحظات عامة حول موقف الشعبة (اختياري):
+            </label>
+            <textarea
+              rows={2}
+              value={generalNotes}
+              onChange={e => setGeneralNotes(e.target.value)}
+              disabled={!canEdit}
+              placeholder="اكتب أي توضيحات إضافية لمدير القسم ومسؤول البصمة..."
+              className="w-full bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-2xl p-3 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:border-amber-500"
+            />
+          </div>
+        </div>
+
+        {/* التذييل السفلي وأزرار الحفظ والإرسال */}
+        <div className="px-6 py-4 bg-slate-50 dark:bg-slate-950/80 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4 shrink-0">
+          <div className="text-xs text-slate-500 dark:text-slate-400 font-semibold flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
+            <span>يتم إرسال الموقف تلقائياً للوحة المركزية لوحدة البصمة في شعبة الإدارة.</span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs transition-colors"
+            >
+              إلغاء
+            </button>
+            {canEdit && (
+              <button
+                type="button"
+                onClick={handleSaveAndSubmit}
+                disabled={saving || loading || records.length === 0}
+                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-black text-xs shadow-lg shadow-amber-500/25 flex items-center gap-2 transition-all disabled:opacity-50 cursor-pointer"
+              >
+                {saving ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                    <span>جاري الإرسال...</span>
+                  </>
+                ) : (
+                  <>
+                    <Send className="w-4 h-4" />
+                    <span>حفظ وإرسال الموقف لوحدة البصمة</span>
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+        </div>
+
+      </div>
+    </div>
+  );
+}

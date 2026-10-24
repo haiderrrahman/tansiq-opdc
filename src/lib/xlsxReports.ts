@@ -370,32 +370,36 @@ export async function readReportWorkbook(file: File | any, fields: XlsxField[]):
         const rows: any[][] = [];
 
         branchIndices.forEach(({ col, branch }) => {
-          let count = 0;
-          let details = '';
-          let date = '';
-          let notes = '';
+          let branchHasEntries = false;
 
           for (let dataRowIdx = r + 1; dataRowIdx < rawRows.length; dataRowIdx++) {
             const rawVal = safeText(rawRows[dataRowIdx]?.[col] || '').trim();
             if (!rawVal) continue;
             
             const cleaned = cleanArabicHeader(rawVal);
-            if (['لايوجد', 'لا_يوجد', 'لاتوجد', 'ــــــــ', '-'].includes(cleaned)) {
-              notes = 'لايوجد';
-              count = 0;
+            if (['لايوجد', 'لا_يوجد', 'لاتوجد', 'ــــــــ', '-', 'صفر'].includes(cleaned)) {
+              if (!branchHasEntries) {
+                rows.push([branch, 0, '', '', 'لا يوجد']);
+                branchHasEntries = true;
+              }
             } else {
-              count = 1;
-              details = rawVal;
+              let count = 1;
+              let details = rawVal;
+              let date = '';
               // Extract date if present e.g. 2025/12/5 or 2025-12-05
               const dateMatch = rawVal.match(/(\d{4}[-/]\d{1,2}[-/]\d{1,2})/);
               if (dateMatch) {
                 date = dateMatch[1];
                 details = rawVal.replace(dateMatch[0], '').replace(/تاريخ\s*(?:التوقيف|الاعتقال)?\s*:?/g, '').trim();
               }
+              rows.push([branch, count, details, date, '']);
+              branchHasEntries = true;
             }
           }
 
-          rows.push([branch, count, details, date, notes]);
+          if (!branchHasEntries) {
+            rows.push([branch, 0, '', '', 'لا يوجد']);
+          }
         });
 
         return { header, rows, detectedMonth, isTransposed: true };

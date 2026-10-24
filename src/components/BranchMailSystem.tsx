@@ -2821,6 +2821,11 @@ export default function BranchMailSystem({
                                 </div>
                             </div>
 
+                            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs leading-5">
+                                <strong className="text-amber-400 block mb-0.5 font-black">🛡️ ملاحظة أمان ويندوز (Windows Defender):</strong>
+                                الحزمة آمنة ومحدثة بدون أي مشفرات. إذا ظهرت لك شاشة &quot;Windows protected your PC&quot;، اضغط على <u className="font-bold">More info</u> ثم <u className="font-bold">Run anyway</u> لتشغيل السكنر فوراً.
+                            </div>
+
                             <div className="p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-slate-300 text-xs leading-5">
                                 <span className="font-black text-indigo-400 block mb-1">الأجهزة المدعومة:</span>
                                 يدعم جميع أجهزة السكنر والطابعات (Canon, HP, Epson, Brother, Ricoh, Fujitsu) المتصلة عبر USB أو شبكة الشركة.
@@ -2852,14 +2857,14 @@ export default function BranchMailSystem({
                                     <FileText className="w-3.5 h-3.5 text-indigo-400"/> تشغيل فوري مباشر (.BAT)
                                 </a>
                                 <a
-                                    href="/OPDCScannerBridge_Setup.bat"
-                                    download="تثبيت_سكنر_ويندوز_تلقائي.bat"
+                                    href="/ScannerBridge.ps1"
+                                    download="ScannerBridge.ps1"
                                     onClick={() => {
-                                        globalShowAlert('جاري تحميل ملف التثبيت التلقائي... سيقوم بتثبيت الخدمة لتعمل مع إقلاع ويندوز!', 'success');
+                                        globalShowAlert('جاري تحميل كود الباورشيل المباشر (ScannerBridge.ps1)...', 'success');
                                     }}
                                     className="flex-1 py-2.5 px-3 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl border border-slate-700 text-xs flex items-center justify-center gap-1.5 transition-colors"
                                 >
-                                    <FileText className="w-3.5 h-3.5 text-cyan-400"/> تثبيت تلقائي دائم (.BAT)
+                                    <FileText className="w-3.5 h-3.5 text-cyan-400"/> كود باور شيل (.PS1)
                                 </a>
                             </div>
 

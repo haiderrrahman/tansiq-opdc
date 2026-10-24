@@ -772,7 +772,7 @@ function PerformanceContent() {
                 <h2 className="text-xl font-black text-slate-800 dark:text-white">جدول ملاك ومنتسبي وعقود القسم</h2>
               </div>
             </div>
-            <StaffTable canEdit={canEditStaffDirectory} canDelete={canEditStaffDirectory || isProgrammer} />
+            <StaffTable canEdit={canEditStaffDirectory} canDelete={canEditStaffDirectory || isProgrammer} hideTotalRegister={true} />
           </div>
         )}
 

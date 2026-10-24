@@ -362,10 +362,19 @@ export async function exportFinancialAuditXlsx(committees: CommitteeItem[]) {
     const statusText = safeText(c.status || c.statusRaw || 'مستمر');
     const delayText = safeText(c.delayReasons || '');
 
+    let commType = safeText(c.type || 'تحقيقية');
+    const catLabel = safeText(c.categoryLabel || c.category || c.sheetName || '');
+    const commName = safeText(c.name || '');
+    if (commType === 'النقل' || commType === 'لجان هيأة النقل' || catLabel === 'لجان هيأة النقل' || catLabel === 'النقل' || commName === 'النقل' || (commType.includes('النقل') && !commType.includes('تحقيقية') && !commType.includes('دائمية'))) {
+      commType = 'دائمية';
+    } else if (commType.includes('دائمية') || commType.includes('دائميه')) {
+      commType = 'دائمية';
+    }
+
     row.getCell(1).value = c.seq || index + 1;
     row.getCell(2).value = membersText;
     row.getCell(3).value = orderText;
-    row.getCell(4).value = safeText(c.type || 'تحقيقية');
+    row.getCell(4).value = commType;
     row.getCell(5).value = subjectText;
     row.getCell(6).value = statusText;
     row.getCell(7).value = safeText(c.completionReportDate || '-');
@@ -1008,12 +1017,21 @@ export function printFinancialAuditReport(committees: CommitteeItem[], options?:
       const completionDate = printEscape(c.completionReportDate || '-');
       const delayText = printEscape(c.delayReasons || '-');
 
+      let commType = safeText(c.type || 'تحقيقية');
+      const catLabel = safeText(c.categoryLabel || c.category || c.sheetName || '');
+      const commName = safeText(c.name || '');
+      if (commType === 'النقل' || commType === 'لجان هيأة النقل' || catLabel === 'لجان هيأة النقل' || catLabel === 'النقل' || commName === 'النقل' || (commType.includes('النقل') && !commType.includes('تحقيقية') && !commType.includes('دائمية'))) {
+        commType = 'دائمية';
+      } else if (commType.includes('دائمية') || commType.includes('دائميه')) {
+        commType = 'دائمية';
+      }
+
       return `
         <tr>
           <td class="text-center font-bold">${c.seq || i + 1}</td>
           <td class="text-right whitespace-pre-wrap">${membersText}</td>
           <td class="text-center font-mono">${orderText}</td>
-          <td class="text-center">${printEscape(c.type || 'تحقيقية')}</td>
+          <td class="text-center">${printEscape(commType)}</td>
           <td class="text-right whitespace-pre-wrap">${subjectText}</td>
           <td class="text-center font-bold ${statusText.includes('منجز') ? 'status-done' : statusText.includes('متأخر') ? 'status-delayed' : ''}">${statusText}</td>
           <td class="text-center font-mono">${completionDate}</td>
@@ -2027,17 +2045,47 @@ export const KNOWN_COMMITTEE_ENTITIES = [
   'شعبة المتابعة المركزية',
 ];
 
+export function extractHeadMemberLine(membersList: string[] | string): string {
+  let lines: string[] = [];
+  if (Array.isArray(membersList)) {
+    lines = membersList.flatMap((m) => String(m || '').split('\n'));
+  } else if (typeof membersList === 'string') {
+    lines = membersList.split('\n');
+  }
+  lines = lines.map((l) => l.trim()).filter(Boolean);
+  if (lines.length === 0) return '';
+  // البحث أولاً عن السطر المحتوي على "رئيس" أو "رئيساً"
+  const headLine = lines.find((l) => /رئيس(اً)?/i.test(l));
+  if (headLine) return headLine;
+  // إن لم يوجد، فالسطر الأول يمثل رئيس اللجنة عرفاً
+  return lines[0];
+}
+
 export function detectCommitteeEntity(membersList: string[], subject?: string): string {
-  const fullText = (membersList || []).join(' ') + ' ' + (subject || '');
-  if (membersList && membersList.length > 0) {
-    const headText = membersList[0];
+  // مقر الفرع أو الهيأة يتبع رئيس اللجنة حصراً
+  const headText = extractHeadMemberLine(membersList);
+  if (headText) {
     for (const ent of KNOWN_COMMITTEE_ENTITIES) {
       if (headText.includes(ent)) return ent;
     }
+    if (headText.includes('مقر الشركة') || headText.includes('الشركة') || headText.includes('قسم التنسيق')) {
+      return 'قسم التنسيق والمتابعة المركزي';
+    }
+    if (headText.includes('النقل') || headText.includes('نقل المنتجات')) {
+      return 'هيأة النقل';
+    }
+    if (headText.includes('توزيع بغداد') || headText.includes('بغداد')) {
+      return 'هيأة توزيع بغداد';
+    }
   }
-  for (const ent of KNOWN_COMMITTEE_ENTITIES) {
-    if (fullText.includes(ent)) return ent;
+
+  // إذا لم يُذكر في سطر رئيس اللجنة اسم الفرع، نفحص الموضوع باحتراز
+  if (subject) {
+    for (const ent of KNOWN_COMMITTEE_ENTITIES) {
+      if (subject.includes(ent)) return ent;
+    }
   }
+
   return 'قسم التنسيق والمتابعة المركزي';
 }
 
@@ -2306,12 +2354,21 @@ export async function parseCommitteesExcelFile(input: File | ArrayBuffer | Uint8
       if (cName) currentCommName = cName;
       if (cOrderNo) currentOrderNo = cOrderNo;
       if (cOrderDate) currentOrderDate = cOrderDate;
-      if (cMembers && (cMembers.includes('رئيس') || cMembers.includes('ر.'))) currentMembers = cMembers;
+      if (cMembers && (cMembers.includes('رئيس') || cMembers.includes('ر.') || cMembers.includes('رئيسا'))) currentMembers = cMembers;
 
-      const isNumericSeq = cSeq !== '' && !isNaN(Number(cSeq));
+      // تحويل واستخراج التسلسل الرقمي لدعم الأرقام العربية والإنجليزية
+      const cleanSeqDigits = (cSeq || '').trim().replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d).toString()).replace(/[^\d]/g, '');
+      const parsedSeq = cleanSeqDigits ? Number(cleanSeqDigits) : null;
+      const hasNumericSeq = parsedSeq !== null && !isNaN(parsedSeq) && parsedSeq > 0;
 
-      if (isNumericSeq) {
-        const originalSeqNum = Number(cSeq);
+      // فحص هل السطر يمثل لجنة جديدة حتى لو خلا حقل الترقيم
+      const hasOrderData = Boolean(cOrderNo || cOrderCombo);
+      const hasDistinctSubject = Boolean(cSubject && cSubject.length > 3 && !cSubject.startsWith('-'));
+      const hasHeadIndicator = Boolean(cMembers && (cMembers.includes('رئيس') || cMembers.includes('ر.') || cMembers.includes('رئيسا')));
+      const isNewCommittee = hasNumericSeq || hasOrderData || (hasDistinctSubject && hasHeadIndicator) || (committees.length === 0 && (cSubject || cName));
+
+      if (isNewCommittee) {
+        const originalSeqNum = parsedSeq || globalSeq;
         let orderNo = cOrderNo || currentOrderNo;
         let orderDt = cOrderDate || currentOrderDate;
         let orderFull = '';

@@ -285,6 +285,77 @@ interface WorkflowStage {
   details: string;
   status: 'completed' | 'active' | 'pending';
   icon: any;
+  isWarning?: boolean;
+}
+
+export function isNonResponseText(resp?: string | null): boolean {
+  if (!resp) return true;
+  const clean = resp.trim().toLowerCase();
+  if (!clean || clean === '-' || clean === 'لا يوجد' || clean === 'لايوجد') return true;
+  return (
+    clean.includes('عدم الاجابة') ||
+    clean.includes('عدم الإجابة') ||
+    clean.includes('لم ترد') ||
+    clean.includes('لم يرد') ||
+    clean.includes('لم تجب') ||
+    clean.includes('لم نحصل') ||
+    clean.includes('بانتظار') ||
+    clean.includes('قيد المتابعة') ||
+    clean.includes('لا يوجد إجابة') ||
+    clean.includes('لا توجد إجابة') ||
+    clean.includes('لم تردنا') ||
+    clean.includes('عدم ورود')
+  );
+}
+
+export function getElapsedDaysSinceAdded(c: CommitteeItem): { days: number; text: string; dateLabel: string; dateStr: string } {
+  let date: Date | null = null;
+  let dateLabel = 'تاريخ الإضافة';
+  let dateStr = '';
+
+  if (c.createdAt) {
+    if (typeof (c.createdAt as any)?.toDate === 'function') {
+      const d = (c.createdAt as any).toDate();
+      if (d) {
+        date = d;
+        dateStr = d.toLocaleDateString('ar-IQ');
+      }
+    } else if (typeof c.createdAt === 'string') {
+      const parsed = new Date(c.createdAt);
+      if (!isNaN(parsed.getTime())) {
+        date = parsed;
+        dateStr = parsed.toLocaleDateString('ar-IQ');
+      }
+    } else if (typeof (c.createdAt as any)?.seconds === 'number') {
+      date = new Date((c.createdAt as any).seconds * 1000);
+      dateStr = date.toLocaleDateString('ar-IQ');
+    }
+  }
+
+  if (!date && (c.orderDate || c.adminOrderDate)) {
+    const raw = String(c.orderDate || c.adminOrderDate || '').trim();
+    dateStr = raw;
+    const parts = raw.split(/[-/.]/);
+    if (parts.length === 3) {
+      if (parts[0].length === 4) {
+        const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+        if (!isNaN(d.getTime())) { date = d; dateLabel = 'تاريخ الأمر'; }
+      } else if (parts[2].length === 4) {
+        const d = new Date(Number(parts[2]), Number(parts[1]) - 1, Number(parts[0]));
+        if (!isNaN(d.getTime())) { date = d; dateLabel = 'تاريخ الأمر'; }
+      }
+    }
+  }
+
+  if (!date) {
+    return { days: 0, text: 'اليوم', dateLabel: 'تاريخ الإضافة', dateStr: 'اليوم' };
+  }
+
+  const now = new Date();
+  const diffMs = Math.max(0, now.getTime() - date.getTime());
+  const days = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+  const text = days === 0 ? 'اليوم (جديدة)' : days === 1 ? 'يوم واحد' : days === 2 ? 'يومان' : days <= 10 ? `${days} أيام` : `${days} يوماً`;
+  return { days, text, dateLabel, dateStr: dateStr || date.toLocaleDateString('ar-IQ') };
 }
 
 function getCommitteeWorkflow(c: CommitteeItem): {
@@ -303,8 +374,9 @@ function getCommitteeWorkflow(c: CommitteeItem): {
   const orderDt = c.orderDate || (c.adminOrderNumberAndDate && c.adminOrderNumberAndDate.includes('في') ? c.adminOrderNumberAndDate.split('في')[1].trim() : (c.adminOrderDate || '-'));
   const headName = c.headName || (c.headAndMembers ? c.headAndMembers.split('/')[0].trim() : '-');
 
+  const isResponsePending = isNonResponseText(c.headResponse);
   const hasFollowup = Boolean(c.followupInquiries && c.followupInquiries.trim() && c.followupInquiries !== '-' && c.followupInquiries !== 'لا يوجد' && !c.followupInquiries.includes('بانتظار'));
-  const hasResponse = Boolean(c.headResponse && c.headResponse.trim() && c.headResponse !== '-' && c.headResponse !== 'لا يوجد' && !c.headResponse.includes('لم يرد') && !c.headResponse.includes('قيد المتابعة'));
+  const hasResponse = Boolean(c.headResponse && !isResponsePending);
   const hasLegalRec = Boolean(c.legalRecommendations && c.legalRecommendations.trim() && c.legalRecommendations !== '-' && c.legalRecommendations !== 'لا يوجد');
   const hasApproval = Boolean((c.dgApproval && c.dgApproval.trim() && c.dgApproval !== '-' && c.dgApproval !== 'لا يوجد') || normStatus === 'مصادق عليها');
   const hasOrderIssued = Boolean(c.orderIssued && c.orderIssued.trim() && c.orderIssued !== '-' && c.orderIssued !== 'لا يوجد');
@@ -317,11 +389,11 @@ function getCommitteeWorkflow(c: CommitteeItem): {
     activeIndex = 6;
   } else if (hasApproval) {
     activeIndex = 6; // المرحلة 6: بانتظار صدور الأمر الإداري بالتوصيات
-  } else if (hasLegalRec) {
+  } else if (hasLegalRec && !isResponsePending) {
     activeIndex = 5; // المرحلة 5: بانتظار المصادقة
   } else if (hasResponse) {
     activeIndex = 4; // المرحلة 4: بانتظار رفع التوصيات إلى القانونية
-  } else if (hasFollowup) {
+  } else if (hasFollowup || isResponsePending) {
     activeIndex = 3; // المرحلة 3: بانتظار إجابات رؤساء اللجان
   } else {
     activeIndex = 2; // المرحلة 2: بانتظار إجراءاتنا
@@ -402,10 +474,19 @@ function getCommitteeWorkflow(c: CommitteeItem): {
       id: 3,
       key: 'response',
       title: 'إجابات رؤساء اللجان',
-      subtitle: hasResponse ? truncate(c.headResponse!) : (activeIndex === 3 ? 'قيد المتابعة...' : 'بانتظار الإجابة'),
+      subtitle: isResponsePending
+        ? (c.headResponse && c.headResponse.trim() !== '-' && c.headResponse.trim() !== 'لا يوجد'
+            ? truncate(c.headResponse!)
+            : 'بانتظار الإجابة (عدم الإجابة)')
+        : truncate(c.headResponse!),
       details: c.headResponse && c.headResponse.trim() && c.headResponse !== '-' ? c.headResponse : 'قيد المتابعة والتنسيق المستمر مع رئيس وأعضاء اللجنة',
-      status: isFinalDone || hasResponse || activeIndex > 3 ? 'completed' : (activeIndex === 3 ? 'active' : 'pending'),
-      icon: MessageSquare,
+      status: isFinalDone
+        ? 'completed'
+        : (!isResponsePending && (hasResponse || activeIndex > 3)
+            ? 'completed'
+            : (activeIndex >= 3 ? 'active' : 'pending')),
+      icon: isResponsePending ? AlertTriangle : MessageSquare,
+      isWarning: isResponsePending && !isFinalDone,
     },
     {
       id: 4,
@@ -442,7 +523,7 @@ function getCommitteeWorkflow(c: CommitteeItem): {
     stages,
     currentStageNumber: activeIndex,
     currentStageTitle,
-    isCompleted: isFinalDone || (hasOrderIssued && hasApproval),
+    isCompleted: isFinalDone || (hasOrderIssued && hasApproval && !isResponsePending),
     orderNo,
     orderDt,
     headName,
@@ -474,6 +555,10 @@ export default function CommitteesTab({
   const [activeSheetFilter, setActiveSheetFilter] = useState('all');
   const [onlyIntegrity, setOnlyIntegrity] = useState(false);
   const [onlyDelayed, setOnlyDelayed] = useState(false);
+
+  // نمط العرض: السجل المركزي الموحد (مكان واحد) أو تبويبات اللجان التحقيقية الدائمية وقضاياها
+  const [committeesViewMode, setCommitteesViewMode] = useState<'unified' | 'permanent'>('unified');
+  const [selectedPermanentKey, setSelectedPermanentKey] = useState<string>('all');
 
   useEffect(() => {
     if (urlCategory) {
@@ -813,6 +898,77 @@ export default function CommitteesTab({
     });
     return map;
   }, [scopedCommittees]);
+
+  // تجميع اللجان التحقيقية الدائمية وقضاياها في تبويبات مستقلة متكاملة
+  const permanentCommitteesList = useMemo(() => {
+    const map = new Map<string, {
+      key: string;
+      title: string;
+      orderNo: string;
+      orderDate: string;
+      headName: string;
+      entity: string;
+      cases: CommitteeItem[];
+    }>();
+
+    const PERM_DEFS = [
+      { key: 'perm_1', title: 'اللجنة التحقيقية الدائمية الأولى (مقر الشركة)', pattern: /دائمية\s*اولى|دائمية\s*أولى|الدائمية\s*الاولى|الدائمية\s*الأولى/i },
+      { key: 'perm_2', title: 'اللجنة التحقيقية الدائمية الثانية (مقر الشركة)', pattern: /دائمية\s*ثانية|دائمية\s*ثانيه|الدائمية\s*الثانية/i },
+      { key: 'perm_3', title: 'اللجنة التحقيقية الدائمية الثالثة', pattern: /دائمية\s*ثالثة|دائمية\s*ثالثه|الدائمية\s*الثالثة/i },
+      { key: 'perm_transport', title: 'اللجنة التحقيقية الدائمية (هيأة النقل)', pattern: /هيأة\s*النقل|هياة\s*النقل|النقل/i },
+      { key: 'perm_baghdad', title: 'اللجنة التحقيقية الدائمية (توزيع بغداد)', pattern: /توزيع\s*بغداد|بغداد/i },
+    ];
+
+    allCommittees.forEach((c) => {
+      const typeStr = (c.type || '').trim();
+      const catStr = (c.categoryLabel || c.category || c.sheetName || '').trim();
+      const nameStr = (c.name || '').trim();
+      const isPerm =
+        typeStr === 'دائمية' ||
+        typeStr.includes('دائمية') ||
+        nameStr.includes('دائمية') ||
+        catStr.includes('دائمية') ||
+        catStr.includes('نقل') ||
+        nameStr.includes('نقل') ||
+        (c.sheetName || '').includes('دائمية') ||
+        (c.sheetName || '').includes('نقل');
+
+      if (!isPerm) return;
+
+      const searchTarget = `${c.sheetName || ''} ${c.name || ''} ${c.categoryLabel || ''} ${c.workplace || ''}`;
+      let matchedKey = '';
+      let matchedTitle = '';
+
+      for (const def of PERM_DEFS) {
+        if (def.pattern.test(searchTarget)) {
+          matchedKey = def.key;
+          matchedTitle = def.title;
+          break;
+        }
+      }
+
+      if (!matchedKey) {
+        matchedKey = c.sheetName || c.name || 'دائمية أخرى';
+        matchedTitle = c.name || c.sheetName || 'لجنة تحقيقية دائمية';
+      }
+
+      if (!map.has(matchedKey)) {
+        map.set(matchedKey, {
+          key: matchedKey,
+          title: matchedTitle,
+          orderNo: c.orderNumber || c.adminOrderNumber || '-',
+          orderDate: c.orderDate || c.adminOrderDate || '-',
+          headName: c.headName || (c.headAndMembers ? c.headAndMembers.split('/')[0].trim() : '-'),
+          entity: getSafeWorkplace(c),
+          cases: [],
+        });
+      }
+
+      map.get(matchedKey)!.cases.push(c);
+    });
+
+    return Array.from(map.values()).sort((a, b) => b.cases.length - a.cases.length);
+  }, [allCommittees]);
 
   // إيجاد القضايا المشتقة التابعة للجنة (سواء مخزنة بـ subCases أو مشتقة عبر الأمر)
   const getSubCasesForCommittee = (item: CommitteeItem) => {
@@ -2723,6 +2879,17 @@ export default function CommitteesTab({
                         <span className="font-bold text-amber-300">{trainWorkflow.headName}</span>
                       </div>
                     )}
+                    {trainCommittee && (() => {
+                      const elapsed = getElapsedDaysSinceAdded(trainCommittee);
+                      return (
+                        <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-gradient-to-r from-amber-500/20 via-orange-500/20 to-amber-500/10 border border-amber-500/35 text-amber-300 font-bold text-xs shadow-xs">
+                          <Clock className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
+                          <span>عداد استمرار اللجنة:</span>
+                          <span className="font-mono text-white text-xs font-black">{elapsed.text}</span>
+                          <span className="text-[10px] text-slate-400 font-normal">({elapsed.dateLabel}: {elapsed.dateStr})</span>
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
 
@@ -2788,7 +2955,8 @@ export default function CommitteesTab({
                   <div className="flex items-start justify-between relative z-10">
                     {trainWorkflow?.stages.map((st) => {
                       const isCompleted = st.status === 'completed';
-                      const isActive = st.status === 'active';
+                      const isWarning = Boolean(st.isWarning);
+                      const isActive = (st.status === 'active' || isWarning) && !isCompleted;
                       const isSelectedForDetail = (activeStageDetail ?? trainWorkflow.currentStageNumber) === st.id;
                       const IconComponent = st.icon || Clock;
 
@@ -2799,21 +2967,30 @@ export default function CommitteesTab({
                           className="flex flex-col items-center relative group/cyl cursor-pointer select-none max-w-[125px] text-center"
                           title={`انقر لعرض تفاصيل المرحلة ${st.id}: ${st.title}`}
                         >
-                          {/* شارة Pulse العلوية للمرحلة النشطة مطابقة للصورة 2 */}
-                          {isActive && (
+                          {/* شارة Pulse أو شارة التحذير العلوية */}
+                          {isWarning ? (
+                            <div className="absolute -top-7 flex items-center justify-center">
+                              <span className="text-[10px] font-black text-amber-300 bg-amber-950/90 border border-amber-400/80 px-2.5 py-0.5 rounded-full shadow-[0_0_12px_rgba(245,158,11,0.8)] tracking-wider animate-pulse flex items-center gap-1">
+                                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping inline-block" />
+                                عدم الإجابة
+                              </span>
+                            </div>
+                          ) : isActive ? (
                             <div className="absolute -top-7 flex items-center justify-center">
                               <span className="text-[10px] font-black text-cyan-300 bg-cyan-950/90 border border-cyan-400/80 px-2.5 py-0.5 rounded-full shadow-[0_0_12px_rgba(6,182,212,0.8)] tracking-wider animate-pulse flex items-center gap-1">
                                 <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping inline-block" />
                                 Pulse
                               </span>
                             </div>
-                          )}
+                          ) : null}
 
                           {/* جسم الاسطوانة 3D (Cylinder Body) */}
                           <div
                             className={`relative w-16 h-16 sm:w-20 sm:h-20 rounded-full flex items-center justify-center transition-all duration-300 ${
                               isCompleted
                                 ? 'bg-gradient-to-b from-emerald-500/25 via-emerald-950/80 to-[#041a12] border-2 border-emerald-400 ring-4 ring-emerald-500/20 shadow-[0_0_25px_rgba(16,185,129,0.55)] group-hover/cyl:scale-105'
+                                : isWarning
+                                ? 'bg-gradient-to-b from-amber-500/35 via-orange-950/90 to-[#221004] border-2 border-amber-400 ring-4 ring-amber-400/40 shadow-[0_0_30px_rgba(245,158,11,0.7)] animate-pulse group-hover/cyl:scale-105'
                                 : isActive
                                 ? 'bg-gradient-to-b from-cyan-500/35 via-blue-950/90 to-[#051a2e] border-2 border-cyan-300 ring-4 ring-cyan-400/40 shadow-[0_0_30px_rgba(6,182,212,0.7)] animate-pulse group-hover/cyl:scale-105'
                                 : 'bg-gradient-to-b from-slate-800/90 via-slate-900/90 to-[#0b0f19] border-2 border-slate-700/80 ring-2 ring-slate-800/60 shadow-inner group-hover/cyl:border-slate-500 group-hover/cyl:scale-105'
@@ -2825,6 +3002,8 @@ export default function CommitteesTab({
                             {/* أيقونة الاسطوانة */}
                             {isCompleted ? (
                               <Check className="w-7 h-7 sm:w-8 sm:h-8 text-emerald-300 stroke-[3.5] drop-shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
+                            ) : isWarning ? (
+                              <AlertTriangle className="w-6 h-6 sm:w-7 sm:h-7 text-amber-300 stroke-[2.5] drop-shadow-[0_0_10px_rgba(245,158,11,0.9)]" />
                             ) : isActive ? (
                               <MessageSquare className="w-6 h-6 sm:w-7 sm:h-7 text-cyan-300 stroke-[2.5] drop-shadow-[0_0_10px_rgba(6,182,212,0.9)]" />
                             ) : (
@@ -3146,6 +3325,43 @@ export default function CommitteesTab({
         </div>
       </div>
 
+      {/* ── نمط العرض: السجل المركزي الموحد (مكان واحد) أو تبويبات اللجان التحقيقية الدائمية وقضاياها ── */}
+      <div className="flex flex-col sm:flex-row items-center gap-3 p-2 bg-gradient-to-r from-slate-900/90 via-slate-800/90 to-slate-900/90 rounded-3xl border border-slate-700/70 shadow-xl mb-4 print:hidden">
+        <button
+          type="button"
+          onClick={() => setCommitteesViewMode('unified')}
+          className={`flex-1 w-full py-3 px-5 rounded-2xl text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-2.5 shadow-md ${
+            committeesViewMode === 'unified'
+              ? 'bg-gradient-to-r from-cyan-600 to-blue-600 text-white ring-2 ring-cyan-400/50 shadow-cyan-600/30 scale-[1.01]'
+              : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
+          }`}
+        >
+          <Layers className="w-4 h-4 text-cyan-300" />
+          <span>السجل المركزي الموحد لكافة اللجان (مكان واحد)</span>
+          <span className="px-2.5 py-0.5 rounded-full text-[11px] bg-white/20 text-white font-mono font-bold">
+            {allCommittees.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setCommitteesViewMode('permanent')}
+          className={`flex-1 w-full py-3 px-5 rounded-2xl text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-2.5 shadow-md ${
+            committeesViewMode === 'permanent'
+              ? 'bg-gradient-to-r from-amber-600 to-orange-600 text-white ring-2 ring-amber-400/50 shadow-amber-600/30 scale-[1.01]'
+              : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
+          }`}
+        >
+          <Scale className="w-4 h-4 text-amber-300" />
+          <span>اللجان التحقيقية الدائمية (تبويب لكل لجنة وبداخلها قضاياها)</span>
+          <span className="px-2.5 py-0.5 rounded-full text-[11px] bg-white/20 text-white font-mono font-bold">
+            {permanentCommitteesList.length} لجان دائمية
+          </span>
+        </button>
+      </div>
+
+      {committeesViewMode === 'unified' ? (
+        <>
       {/* ========================================================================= */}
       {/* شريط التحكم الثابت بالجدول: السلايد الأفقي + التكبير/التصغير وملاءمة الشاشة */}
       {/* هذا الشريط ثابت (Sticky) ليبقى مرئياً دائماً أثناء التمرير الصاعد والنازل */}
@@ -3886,6 +4102,267 @@ export default function CommitteesTab({
           </div>
         </div>
       </div>
+        </>
+      ) : (
+        /* ── منظومة اللجان التحقيقية الدائمية وقضاياها (تبويب لكل لجنة وبداخلها قضاياها) ── */
+        <div className="bg-white/80 dark:bg-[#0a0f1c]/80 backdrop-blur-xl rounded-[2.5rem] p-6 shadow-xl border border-amber-500/30 space-y-6">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200/60 dark:border-slate-800/60">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="p-2 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/30">
+                  <Scale className="w-5 h-5" />
+                </span>
+                <h3 className="text-xl font-black text-slate-800 dark:text-white">
+                  منظومة اللجان التحقيقية الدائمية وقضاياها
+                </h3>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mt-1">
+                تبويب مخصص لكل لجنة دائمية يحوي كافة القضايا المحالة إليها • مقر الفرع أو الهيأة يتبع رئيس اللجنة أصولياً
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {canEditComms && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingItem(null);
+                    setShowCommitteeForm(true);
+                  }}
+                  className="px-4 py-2 bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white rounded-xl text-xs font-black flex items-center gap-1.5 shadow-md shadow-amber-600/20"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>إضافة لجنة دائمية جديدة</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* تبويبات اللجان الدائمية (Pills Bar) */}
+          <div className="flex items-center gap-2 overflow-x-auto custom-scrollbar pb-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setSelectedPermanentKey('all')}
+              className={`px-4 py-2.5 rounded-2xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-2 shrink-0 ${
+                selectedPermanentKey === 'all'
+                  ? 'bg-gradient-to-r from-amber-600 to-orange-600 text-white shadow-md shadow-amber-500/30 ring-2 ring-amber-400/50'
+                  : 'bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+              }`}
+            >
+              <span>كافة اللجان الدائمية</span>
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
+                selectedPermanentKey === 'all' ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
+              }`}>
+                {permanentCommitteesList.reduce((acc, p) => acc + p.cases.length, 0)} قضية
+              </span>
+            </button>
+
+            {permanentCommitteesList.map((perm) => {
+              const isSelected = selectedPermanentKey === perm.key;
+              return (
+                <button
+                  key={perm.key}
+                  type="button"
+                  onClick={() => setSelectedPermanentKey(perm.key)}
+                  className={`px-4 py-2.5 rounded-2xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-2 shrink-0 ${
+                    isSelected
+                      ? 'bg-gradient-to-r from-amber-600 to-orange-600 text-white shadow-md shadow-amber-500/30 ring-2 ring-amber-400/50 scale-[1.02]'
+                      : 'bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+                  <span>{perm.title}</span>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
+                    isSelected ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
+                  }`}>
+                    {perm.cases.length}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* محتوى اللجنة الدائمية المحددة أو الكل */}
+          {(() => {
+            const displayedGroups = selectedPermanentKey === 'all'
+              ? permanentCommitteesList
+              : permanentCommitteesList.filter(p => p.key === selectedPermanentKey);
+
+            if (displayedGroups.length === 0) {
+              return (
+                <div className="text-center py-12 text-slate-400 font-bold">
+                  لا توجد لجان دائمية مسجلة مطابقة للاختيار
+                </div>
+              );
+            }
+
+            return (
+              <div className="space-y-6">
+                {displayedGroups.map((group) => {
+                  return (
+                    <div
+                      key={group.key}
+                      className="rounded-3xl border border-amber-500/30 bg-gradient-to-b from-slate-900/40 to-slate-950/40 p-5 shadow-lg space-y-4"
+                    >
+                      {/* ترويسة اللجنة الدائمية */}
+                      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-800">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                              لجنة تحقيقية دائمية
+                            </span>
+                            <h4 className="text-base font-black text-white">{group.title}</h4>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-300 mt-1.5 font-medium">
+                            <div>
+                              <span className="text-slate-400">رئيس اللجنة:</span>{' '}
+                              <span className="font-bold text-amber-300">{group.headName}</span>
+                            </div>
+                            <div>
+                              <span className="text-slate-400">مقر الفرع / الهيأة:</span>{' '}
+                              <span className="font-bold text-cyan-300">{group.entity}</span>
+                            </div>
+                            <div>
+                              <span className="text-slate-400">أمر التشكيل:</span>{' '}
+                              <span className="font-mono text-white">{group.orderNo} {group.orderDate !== '-' ? `في ${group.orderDate}` : ''}</span>
+                            </div>
+                            <div>
+                              <span className="text-slate-400">عدد القضايا:</span>{' '}
+                              <span className="font-bold text-emerald-400 font-mono">{group.cases.length} قضية</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {canEditComms && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const parentComm = group.cases[0];
+                              if (parentComm) {
+                                setSubCaseModalCommittee(parentComm);
+                                setEditingSubCase(null);
+                              } else {
+                                setEditingItem(null);
+                                setShowCommitteeForm(true);
+                              }
+                            }}
+                            className="px-3.5 py-1.5 rounded-xl bg-cyan-600/20 hover:bg-cyan-600 text-cyan-300 hover:text-white border border-cyan-500/30 text-xs font-black flex items-center gap-1.5 transition-all self-start md:self-center"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>إضافة قضية لهذه اللجنة</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {/* جدول القضايا التابعة لهذه اللجنة الدائمية */}
+                      <div className="overflow-x-auto rounded-2xl border border-slate-800">
+                        <table className="w-full text-right text-xs border-collapse">
+                          <thead>
+                            <tr className="bg-slate-900/90 text-slate-300 border-b border-slate-800">
+                              <th className="py-2.5 px-3 font-black text-center w-12">ت</th>
+                              <th className="py-2.5 px-3 font-black min-w-[280px]">موضوع القضية والمحور التحقيقي</th>
+                              <th className="py-2.5 px-3 font-black text-center min-w-[130px]">الأمر / الإحالة</th>
+                              <th className="py-2.5 px-3 font-black text-center min-w-[110px]">موقف التحقيق</th>
+                              <th className="py-2.5 px-3 font-black min-w-[220px]">إجابة رئيس اللجنة</th>
+                              <th className="py-2.5 px-3 font-black min-w-[200px]">التوصيات والمصادقة</th>
+                              <th className="py-2.5 px-3 font-black text-center min-w-[150px]">الإجراءات</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-800/80 bg-slate-950/40">
+                            {group.cases.map((cItem, cIdx) => {
+                              const isNonResp = isNonResponseText(cItem.headResponse);
+                              const isDone = cItem.status === 'منجز' || cItem.status === 'مكتمل';
+                              const elapsed = getElapsedDaysSinceAdded(cItem);
+
+                              return (
+                                <tr key={cItem.id || cIdx} className="hover:bg-slate-800/40 transition-colors">
+                                  <td className="py-2.5 px-3 text-center font-bold text-slate-400 font-mono">
+                                    {cIdx + 1}
+                                  </td>
+                                  <td className="py-2.5 px-3">
+                                    <div className="font-bold text-white line-clamp-2">
+                                      {cItem.subject || cItem.name || 'قضية تحقيقية'}
+                                    </div>
+                                    <div className="flex items-center gap-2 mt-1 text-[10px] text-slate-400">
+                                      <span className="font-mono text-amber-300">⏱️ {elapsed.text}</span>
+                                      {cItem.commDuration && <span>• المدة: {cItem.commDuration}</span>}
+                                    </div>
+                                  </td>
+                                  <td className="py-2.5 px-3 text-center font-mono text-slate-300">
+                                    <div>{cItem.adminOrderNumber || cItem.orderNumber || '-'}</div>
+                                    <div className="text-[10px] text-slate-500">{cItem.adminOrderDate || cItem.orderDate || ''}</div>
+                                  </td>
+                                  <td className="py-2.5 px-3 text-center">
+                                    <span className={`inline-block px-2.5 py-1 rounded-xl text-[10px] font-black ${
+                                      isDone
+                                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                                        : cItem.status === 'متأخر'
+                                        ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                                        : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                                    }`}>
+                                      {cItem.status || 'مستمر'}
+                                    </span>
+                                  </td>
+                                  <td className="py-2.5 px-3">
+                                    {isNonResp ? (
+                                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-lg">
+                                        <AlertTriangle className="w-3 h-3 text-amber-400 shrink-0" />
+                                        <span>{cItem.headResponse && cItem.headResponse.trim() !== '-' ? cItem.headResponse : 'عدم الإجابة (بانتظار الإجابة)'}</span>
+                                      </span>
+                                    ) : (
+                                      <span className="text-slate-300 line-clamp-2">{cItem.headResponse}</span>
+                                    )}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-slate-300">
+                                    <div className="line-clamp-2">{cItem.legalRecommendations || cItem.dgApproval || '-'}</div>
+                                  </td>
+                                  <td className="py-2.5 px-3 text-center">
+                                    <div className="flex items-center justify-center gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleSelectTrainCommittee(cItem)}
+                                        className="p-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600 text-cyan-300 hover:text-white border border-cyan-500/30 transition-all"
+                                        title="عرض مسار هذه القضية بالقطار"
+                                      >
+                                        <GitCommit className="w-3.5 h-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setSelectedDetail(cItem)}
+                                        className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-all"
+                                        title="عرض البطاقة التفصيلية"
+                                      >
+                                        <Eye className="w-3.5 h-3.5" />
+                                      </button>
+                                      {canEditComms && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setEditingItem(cItem);
+                                            setShowCommitteeForm(true);
+                                          }}
+                                          className="p-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600 text-blue-300 hover:text-white border border-blue-500/30 transition-all"
+                                          title="تعديل القضية"
+                                        >
+                                          <Edit className="w-3.5 h-3.5" />
+                                        </button>
+                                      )}
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
+        </div>
+      )}
 
       {/* ========================================================================= */}
       {/* نافذة تقرير الرقابة المالية الرسمي (8 حقول) مع شهر التوقيع التلقائي */}

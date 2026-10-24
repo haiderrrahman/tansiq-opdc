@@ -11,12 +11,13 @@ import BroadcastsComponent from '@/components/BroadcastsComponent';
 import { db, storage } from '@/lib/firebase';
 import { collection, addDoc, onSnapshot, query, orderBy, deleteDoc, doc, updateDoc, serverTimestamp, where, arrayUnion } from 'firebase/firestore';
 import { ref, uploadBytes, uploadString, getDownloadURL } from 'firebase/storage';
-import { Briefcase, Cpu, BookOpen, Megaphone, PenTool, Mail, ClipboardList, Plus, X, Search, Clock, FileText, Trash2, Send, Eye, Download, CheckCircle, QrCode, MessageSquare, User, Fingerprint, Archive, Radio, Table2, Users, GraduationCap, TrendingUp, Plane, Calendar, Lightbulb, Award, Printer, Activity } from 'lucide-react';
+import { Briefcase, Cpu, BookOpen, Megaphone, PenTool, Mail, ClipboardList, Plus, X, Search, Clock, FileText, Trash2, Send, Eye, Download, CheckCircle, QrCode, MessageSquare, User, Fingerprint, Archive, Radio, Table2, Users, GraduationCap, TrendingUp, Plane, Calendar, Lightbulb, Award, Printer, Activity, Sun } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import StaffTable from '@/components/StaffTable';
 import EmployeeProfileTabs from '@/components/EmployeeProfileTabs';
 import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
+import CentralMorningStatusDashboard from '@/components/CentralMorningStatusDashboard';
 import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
 import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
 import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
@@ -615,6 +616,7 @@ function AdminContent() {
                         📋 بيانات البصمة تُدخل مركزياً من جهاز البصمة وتتوزع تلقائياً على ملف كل موظف في الشعبة
                     </p>
                     <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6 justify-center">
+                        <HomeCard id="morning_status" title="الموقف الصباحي لكافة الشعب" icon={<Sun className="w-10 h-10 sm:w-12 sm:h-12 text-amber-400"/>} bg="bg-amber-500/20" borderC="border-amber-500/50" />
                         {(isDeptManager || canView('fp_attendance')) && <HomeCard id="attendance" title="حضور الموظفين" icon={<CheckCircle className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />}
                         {(isDeptManager || canView('fp_missions')) && <HomeCard id="missions" title="الايفادات" icon={<Plane className="w-10 h-10 sm:w-12 sm:h-12 text-cyan-400"/>} bg="bg-cyan-500/20" borderC="border-cyan-500/50" />}
                         {(isDeptManager || canView('fp_leaves')) && <HomeCard id="leaves" title="الاجازات" icon={<Calendar className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />}
@@ -627,6 +629,11 @@ function AdminContent() {
                     </div>
                 </div>
             )}
+
+            {activeTab === 'morning_status' && (
+                <CentralMorningStatusDashboard onBack={() => router.push('/departments/admin?tab=fingerprint')} />
+            )}
+
 
             {activeTab === 'staff_table' && (
                 <div className="space-y-6 animate-in fade-in duration-300">
@@ -1095,8 +1102,13 @@ function AdminContent() {
                             </div>
                             <div className="flex items-start gap-2.5 text-slate-300">
                                 <span className="w-5 h-5 rounded-full bg-emerald-600 text-white text-xs font-black flex items-center justify-center flex-shrink-0 mt-0.5">3</span>
-                                <span>اضغط <strong className="text-emerald-400">&quot;تجربة الاتصال والسحب الآن&quot;</strong>.</span>
+                                <span>اضغط <strong className="text-emerald-400">&quot;تجربة الاتصال والسحب الآن&quot;</strong> لإتمام السحب بنجاح.</span>
                             </div>
+                        </div>
+
+                        <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs leading-5 mt-3">
+                            <strong className="text-amber-400 block mb-0.5 font-black">🛡️ ملاحظة أمان ويندوز (Windows Defender):</strong>
+                            الحزمة آمنة ومحدثة بدون أي مشفرات. إذا ظهرت لك شاشة &quot;Windows protected your PC&quot;، اضغط على <u className="font-bold">More info</u> ثم <u className="font-bold">Run anyway</u> لتشغيل السكنر فوراً.
                         </div>
                     </div>
 
@@ -1125,14 +1137,14 @@ function AdminContent() {
                                 <FileText className="w-3.5 h-3.5 text-indigo-400"/> تشغيل فوري مباشر (.BAT)
                             </a>
                             <a
-                                href="/OPDCScannerBridge_Setup.bat"
-                                download="تثبيت_سكنر_ويندوز_تلقائي.bat"
+                                href="/ScannerBridge.ps1"
+                                download="ScannerBridge.ps1"
                                 onClick={() => {
-                                    globalShowAlert('جاري تحميل ملف التثبيت التلقائي...', 'success');
+                                    globalShowAlert('جاري تحميل كود الباورشيل المباشر (ScannerBridge.ps1)...', 'success');
                                 }}
                                 className="flex-1 py-2.5 px-3 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl border border-slate-700 text-xs flex items-center justify-center gap-1.5 transition-colors"
                             >
-                                <FileText className="w-3.5 h-3.5 text-cyan-400"/> تثبيت تلقائي دائم (.BAT)
+                                <FileText className="w-3.5 h-3.5 text-cyan-400"/> كود باور شيل (.PS1)
                             </a>
                         </div>
 

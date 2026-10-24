@@ -37,8 +37,19 @@ export const DIVISION_PROVINCES: Record<string, string[]> = {
   western: ['الانبار', 'صلاح الدين', 'نينوى', 'ديالى', 'كركوك'],
 };
 
-const branchField: ReportField = { name: 'branch', label: 'الفرع', type: 'select', required: true };
-const notesField: ReportField = { name: 'notes', label: 'الملاحظات', type: 'textarea' };
+const branchField: ReportField = { 
+  name: 'branch', 
+  label: 'الفرع', 
+  type: 'select', 
+  required: true,
+  aliases: ['الفرع', 'المحافظة', 'اسم الفرع', 'فروع التوزيع', 'فرع التوزيع', 'الجهة', 'الفرع / الهيئة', 'المقر / الفرع', 'اسم المحافظة', 'الموقع', 'جهة الانتساب']
+};
+const notesField: ReportField = { 
+  name: 'notes', 
+  label: 'الملاحظات', 
+  type: 'textarea',
+  aliases: ['الملاحظات', 'ملاحظات', 'الموقف', 'موقف الموظف', 'حالة الموظف', 'الإجراءات المتخذة', 'الاجراءات المتخذة', 'بيان الموقف']
+};
 
 export const BRANCH_REPORTS: BranchReportConfig[] = [
 
@@ -148,9 +159,65 @@ export const BRANCH_REPORTS: BranchReportConfig[] = [
     dbCollection: 'rep_detained_staff_monthly',
     fields: [
       branchField,
-      { name: 'detainedCount', label: 'عدد الموظفين المعتقلين', type: 'number', total: true, aliases: ['عدد الموظفين المعتقلين والموقوفين', 'عدد الموظفين المعتقلين', 'عدد المعتقلين', 'المعتقلين', 'الموقوفين', 'العدد'] },
-      { name: 'employeeName', label: 'اسم الموظف والتفاصيل', type: 'textarea', aliases: ['اسم الموظف والتفاصيل', 'اسم الموظف', 'الموظف', 'تفاصيل الموظف المعتقل', 'الاسم', 'الموظفين المعتقلين والموقوفين', 'بيان المعتقل'] },
-      { name: 'detentionDate', label: 'تاريخ التوقيف أو الاعتقال', type: 'text', aliases: ['تاريخ التوقيف أو الاعتقال', 'تاريخ التوقيف', 'تاريخ الاعتقال', 'التاريخ'] },
+      { 
+        name: 'detainedCount', 
+        label: 'عدد الموظفين المعتقلين', 
+        type: 'number', 
+        total: true, 
+        aliases: [
+          'عدد الموظفين المعتقلين والموقوفين', 
+          'عدد الموظفين المعتقلين', 
+          'عدد المعتقلين والموقوفين',
+          'عدد المعتقلين', 
+          'المعتقلين', 
+          'الموقوفين', 
+          'العدد', 
+          'عدد الموقوفين', 
+          'المعتقلون', 
+          'الموقوفون',
+          'موقف المعتقلين',
+          'المعتقلين والموقوفين'
+        ] 
+      },
+      { 
+        name: 'employeeName', 
+        label: 'اسم الموظف والتفاصيل', 
+        type: 'textarea', 
+        aliases: [
+          'اسم الموظف والتفاصيل', 
+          'اسم الموظف', 
+          'الموظف', 
+          'تفاصيل الموظف المعتقل', 
+          'الاسم', 
+          'الموظفين المعتقلين والموقوفين', 
+          'بيان المعتقل', 
+          'الاسم الرباعي', 
+          'اسم المعتقل', 
+          'اسم الموقوف', 
+          'التفاصيل', 
+          'اسم المنتسب',
+          'أسماء المعتقلين',
+          'اسماء المعتقلين',
+          'الموظف المعتقل',
+          'بيان حالة الموظف'
+        ] 
+      },
+      { 
+        name: 'detentionDate', 
+        label: 'تاريخ التوقيف أو الاعتقال', 
+        type: 'text', 
+        aliases: [
+          'تاريخ التوقيف أو الاعتقال', 
+          'تاريخ التوقيف او الاعتقال', 
+          'تاريخ التوقيف', 
+          'تاريخ الاعتقال', 
+          'التاريخ', 
+          'تاريخ التوقيف/الاعتقال', 
+          'تاريخ الحبس',
+          'تاريخ التوقيف والاعتقال',
+          'تاريخ الاحتجاز'
+        ] 
+      },
       notesField,
     ],
     totalFields: ['detainedCount'],

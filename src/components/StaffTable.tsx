@@ -73,6 +73,26 @@ export const getStaffCadreStatus = (s: any): 'مستمر' | 'متقاعد' | 'م
   return 'مستمر';
 };
 
+// فحص وتصنيف المنتسب إن كان عقداً أم ملاكاً دائماً
+export const isStaffContract = (s: any): boolean => {
+  if (!s) return false;
+  const t = String(s.employmentType || '').trim().toLowerCase();
+  const jt = String(s.jobTitle || '');
+  const pos = String(s.position || '');
+  const notes = String(s.statusNotes || '');
+  return (
+    t === 'عقد' ||
+    t === 'عقود' ||
+    t.includes('عقد') ||
+    jt.includes('عقد') ||
+    pos.includes('عقد') ||
+    notes.includes('عقد')
+  );
+};
+
+export const isStaffPermanent = (s: any): boolean => !isStaffContract(s);
+
+
 const DEPT_DEFAULT_PERMISSIONS: Record<string, string[]> = {
   "مكتب مدير القسم": ['director_follow_up', 'director_incoming_mail', 'director_outgoing_mail', 'director_instructions', 'director_forms', 'director_stationery'],
   "الإدارة والحاسبة": ['admin_inquiries', 'admin_incoming_mail', 'admin_outgoing_mail', 'admin_instructions', 'admin_forms', 'admin_stationery', 'u_fingerprint', 'u_incoming', 'u_outgoing', 'u_archive', 'u_papers'],
@@ -106,7 +126,7 @@ const STAFF_EXPORT_FIELDS: XlsxField[] = [
   { name: 'accountStatus', label: 'حالة الحساب والصلاحيات' },
 ];
 
-export default function StaffTable({ canEdit = true, canDelete = false }: { canEdit?: boolean, canDelete?: boolean }) {
+export default function StaffTable({ canEdit = true, canDelete = false, hideTotalRegister = false }: { canEdit?: boolean, canDelete?: boolean, hideTotalRegister?: boolean }) {
   const router = useRouter();
   const { user, profile } = useAuth() as any;
   const isProgrammer = useMemo(() => isProgrammerRole(profile || user), [profile, user]);
@@ -525,6 +545,8 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
       
       let matchesActive = true;
       if (filterActive === 'active') matchesActive = s.isActive !== false;
+      if (filterActive === 'permanent') matchesActive = s.isActive !== false && isStaffPermanent(s);
+      if (filterActive === 'contracts') matchesActive = s.isActive !== false && isStaffContract(s);
       if (filterActive === 'inactive') matchesActive = s.isActive === false;
       if (filterActive === 'retired') matchesActive = s.employmentStatus === 'متقاعد';
       if (filterActive === 'transferred') matchesActive = s.employmentStatus === 'منقول';
@@ -556,19 +578,32 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
       return matchesSearch && matchesDept && matchesActive;
     });
 
-    // فرز الكادر: المستمرون أولاً، ثم الخارجون من الكادر أسفل الجدول (منقول ← متقاعد ← منفصل)
+    // فرز الكادر: الملاك الدائم أولاً، ثم العقود، ثم الخارجون من الكادر أسفل الجدول (منقول ← متقاعد ← منفصل)
     // وداخل كل فئة تُرتّب الأسماء أبجدياً
     const rank: Record<string, number> = { 'مستمر': 0, 'منقول': 1, 'متقاعد': 2, 'منفصل': 3 };
     const collator = new Intl.Collator('ar', { sensitivity: 'base' });
     return [...list].sort((a, b) => {
-      const ra = a.isActive !== false ? 0 : (rank[a.employmentStatus] ?? 1);
-      const rb = b.isActive !== false ? 0 : (rank[b.employmentStatus] ?? 1);
+      const isAActive = isStaffActive(a);
+      const isBActive = isStaffActive(b);
+      if (isAActive && isBActive) {
+        const isAContract = isStaffContract(a);
+        const isBContract = isStaffContract(b);
+        if (!isAContract && isBContract) return -1;
+        if (isAContract && !isBContract) return 1;
+        return collator.compare(staffNameKey(a.name), staffNameKey(b.name));
+      }
+      if (isAActive && !isBActive) return -1;
+      if (!isAActive && isBActive) return 1;
+      const ra = rank[a.employmentStatus] ?? 1;
+      const rb = rank[b.employmentStatus] ?? 1;
       if (ra !== rb) return ra - rb;
       return collator.compare(staffNameKey(a.name), staffNameKey(b.name));
     });
   }, [mergedStaff, searchQuery, selectedDept, filterActive]);
 
   const activeCount = useMemo(() => mergedStaff.filter(s => s.isActive !== false).length, [mergedStaff]);
+  const permanentCount = useMemo(() => mergedStaff.filter(s => s.isActive !== false && isStaffPermanent(s)).length, [mergedStaff]);
+  const contractsCount = useMemo(() => mergedStaff.filter(s => s.isActive !== false && isStaffContract(s)).length, [mergedStaff]);
   const onLeaveCount = useMemo(() => {
     return mergedStaff.filter(s => {
       if (s.isActive === false) return false;
@@ -988,27 +1023,77 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
       
       {/* ── البطاقات الإحصائية العلوية: سرة واحد كامل يضم كافة الفئات بما فيها المنسبين والمجازين ── */}
       <div className="flex flex-row items-stretch gap-2 sm:gap-2.5 mb-6 overflow-x-auto pb-1.5 custom-scrollbar w-full">
-        {/* 1. إجمالي السجل */}
+        {/* 1. إجمالي السجل - يخفى تلقائياً في وحدة الجودة */}
+        {!hideTotalRegister && (
+          <button
+            type="button"
+            onClick={() => { setFilterActive('all'); setSelectedDept('all'); }}
+            className={`flex-1 min-w-[95px] sm:min-w-[110px] p-2.5 sm:p-3 rounded-2xl border transition-all text-center flex flex-col items-center justify-center gap-1.5 cursor-pointer hover:scale-102 active:scale-95 ${
+              filterActive === 'all'
+                ? 'bg-indigo-600 text-white border-indigo-500 shadow-md shadow-indigo-500/25 ring-2 ring-indigo-400'
+                : 'bg-white dark:bg-slate-800/80 border-slate-200 dark:border-slate-700/70 text-slate-800 dark:text-white hover:border-indigo-400 shadow-sm'
+            }`}
+            title="عرض جميع منتسبي القسم"
+          >
+            <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+              filterActive === 'all' ? 'bg-white/20 text-white' : 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20'
+            }`}>
+              <Briefcase className="w-4 h-4" />
+            </div>
+            <div className={`text-base sm:text-lg font-black leading-none ${filterActive === 'all' ? 'text-white' : 'text-slate-900 dark:text-white'}`}>
+              {mergedStaff.length}
+            </div>
+            <div className={`text-[10px] sm:text-[11px] font-bold leading-tight ${filterActive === 'all' ? 'text-indigo-100' : 'text-slate-400'}`}>
+              إجمالي السجل
+            </div>
+          </button>
+        )}
+
+        {/* 2. الملاك الدائم */}
         <button
           type="button"
-          onClick={() => { setFilterActive('all'); setSelectedDept('all'); }}
+          onClick={() => setFilterActive(filterActive === 'permanent' ? 'all' : 'permanent')}
           className={`flex-1 min-w-[95px] sm:min-w-[110px] p-2.5 sm:p-3 rounded-2xl border transition-all text-center flex flex-col items-center justify-center gap-1.5 cursor-pointer hover:scale-102 active:scale-95 ${
-            filterActive === 'all'
-              ? 'bg-indigo-600 text-white border-indigo-500 shadow-md shadow-indigo-500/25 ring-2 ring-indigo-400'
-              : 'bg-white dark:bg-slate-800/80 border-slate-200 dark:border-slate-700/70 text-slate-800 dark:text-white hover:border-indigo-400 shadow-sm'
+            filterActive === 'permanent'
+              ? 'bg-emerald-600 text-white border-emerald-500 shadow-md shadow-emerald-500/25 ring-2 ring-emerald-400'
+              : 'bg-white dark:bg-slate-800/80 border-emerald-200/60 dark:border-emerald-800/60 text-slate-800 dark:text-white hover:border-emerald-400 shadow-sm'
           }`}
-          title="عرض جميع منتسبي القسم"
+          title="تصفية: الموظفون المثبتون على الملاك الدائم"
         >
           <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-            filterActive === 'all' ? 'bg-white/20 text-white' : 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20'
+            filterActive === 'permanent' ? 'bg-white/20 text-white' : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
           }`}>
-            <Briefcase className="w-4 h-4" />
+            <ShieldCheck className="w-4 h-4" />
           </div>
-          <div className={`text-base sm:text-lg font-black leading-none ${filterActive === 'all' ? 'text-white' : 'text-slate-900 dark:text-white'}`}>
-            {mergedStaff.length}
+          <div className={`text-base sm:text-lg font-black leading-none ${filterActive === 'permanent' ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`}>
+            {permanentCount}
           </div>
-          <div className={`text-[10px] sm:text-[11px] font-bold leading-tight ${filterActive === 'all' ? 'text-indigo-100' : 'text-slate-400'}`}>
-            إجمالي السجل
+          <div className={`text-[10px] sm:text-[11px] font-bold leading-tight ${filterActive === 'permanent' ? 'text-emerald-100' : 'text-emerald-600 dark:text-emerald-400'}`}>
+            الملاك (الدائم)
+          </div>
+        </button>
+
+        {/* 3. العقود الوزارية والتشغيلية */}
+        <button
+          type="button"
+          onClick={() => setFilterActive(filterActive === 'contracts' ? 'all' : 'contracts')}
+          className={`flex-1 min-w-[95px] sm:min-w-[110px] p-2.5 sm:p-3 rounded-2xl border transition-all text-center flex flex-col items-center justify-center gap-1.5 cursor-pointer hover:scale-102 active:scale-95 ${
+            filterActive === 'contracts'
+              ? 'bg-amber-600 text-white border-amber-500 shadow-md shadow-amber-500/25 ring-2 ring-amber-400'
+              : 'bg-white dark:bg-slate-800/80 border-amber-200/60 dark:border-amber-800/60 text-slate-800 dark:text-white hover:border-amber-400 shadow-sm'
+          }`}
+          title="تصفية: موظفو العقود الوزارية وقرار 315"
+        >
+          <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+            filterActive === 'contracts' ? 'bg-white/20 text-white' : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20'
+          }`}>
+            <FileSpreadsheet className="w-4 h-4" />
+          </div>
+          <div className={`text-base sm:text-lg font-black leading-none ${filterActive === 'contracts' ? 'text-white' : 'text-amber-600 dark:text-amber-400'}`}>
+            {contractsCount}
+          </div>
+          <div className={`text-[10px] sm:text-[11px] font-bold leading-tight ${filterActive === 'contracts' ? 'text-amber-100' : 'text-amber-600 dark:text-amber-400'}`}>
+            العقود (الوزارية)
           </div>
         </button>
 
@@ -1192,7 +1277,9 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
               className="w-full appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-4 py-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 shadow-sm pr-10"
             >
               <option value="all">الحالة: الكل ({mergedStaff.length})</option>
-              <option value="active">الكادر الفعلي المستمر ({activeCount})</option>
+              <option value="permanent">الملاك الدائم فقط ({permanentCount})</option>
+              <option value="contracts">العقود الوزارية فقط ({contractsCount})</option>
+              <option value="active">الكادر الفعلي المستمر (ملاك + عقود) ({activeCount})</option>
               <option value="deputed">المنسبون فقط ({deputedCount})</option>
               <option value="on_leave">المجازون فقط ({onLeaveCount})</option>
               <option value="inactive">جميع الخارجين من الكادر ({transferredCount})</option>
@@ -1270,10 +1357,39 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
                 filteredData.map((staffMember, idx) => {
                   const cadreStatus = getStaffCadreStatus(staffMember);
                   const isOutOfCadre = !isStaffActive(staffMember);
+                  const isContract = isStaffContract(staffMember);
+                  const isFirstPermanent = !isOutOfCadre && !isContract && idx === 0 && filterActive === 'all';
+                  const isFirstContract = !isOutOfCadre && isContract && (idx === 0 || !isStaffContract(filteredData[idx - 1])) && filterActive !== 'permanent';
                   const isFirstTransferred = isOutOfCadre && (idx === 0 || isStaffActive(filteredData[idx - 1])) && filterActive !== 'inactive';
                   
                   return (
                     <React.Fragment key={staffMember.firestoreDocId || staffMember.id || idx}>
+                      {/* خط فاصل مميز للملاك الدائم */}
+                      {isFirstPermanent && (
+                        <tr key="permanent-cadre-divider" className="bg-gradient-to-r from-emerald-500/15 via-teal-500/10 to-emerald-500/15 border-y-2 border-emerald-400 dark:border-emerald-700">
+                          <td colSpan={effectiveCanEdit ? 10 : 9} className="py-3 px-4 text-center">
+                            <div className="flex items-center justify-center gap-2.5 text-emerald-900 dark:text-emerald-200 font-black text-xs sm:text-sm flex-wrap">
+                              <ShieldCheck className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+                              <span>سجلات الملاك الدائم الرسمي ({permanentCount} موظف مثبت):</span>
+                              <span className="text-emerald-700 dark:text-emerald-300 font-bold text-xs bg-emerald-100/80 dark:bg-emerald-950/60 px-2.5 py-0.5 rounded-full border border-emerald-300 dark:border-emerald-700">كادر الملاك الدائم للقسم</span>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+
+                      {/* خط فاصل مميز للعقود الوزارية */}
+                      {isFirstContract && (
+                        <tr key="contracts-cadre-divider" className="bg-gradient-to-r from-amber-500/20 via-orange-500/10 to-amber-500/20 border-y-2 border-amber-400 dark:border-amber-700">
+                          <td colSpan={effectiveCanEdit ? 10 : 9} className="py-3 px-4 text-center">
+                            <div className="flex items-center justify-center gap-2.5 text-amber-900 dark:text-amber-200 font-black text-xs sm:text-sm flex-wrap">
+                              <FileSpreadsheet className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+                              <span>سجلات العقود الوزارية والتشغيلية ({contractsCount} موظف):</span>
+                              <span className="text-amber-800 dark:text-amber-300 font-bold text-xs bg-amber-100/80 dark:bg-amber-950/60 px-2.5 py-0.5 rounded-full border border-amber-300 dark:border-amber-700">كادر العقود الوزارية وقرار 315</span>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+
                       {/* خط فاصل مميز للكادر المتقاعد والمنقول والمنفصل */}
                       {isFirstTransferred && (
                         <tr key="transferred-cadre-divider" className="bg-gradient-to-r from-purple-500/20 via-amber-500/10 to-rose-500/20 border-y-2 border-amber-300 dark:border-amber-700">
@@ -1293,7 +1409,11 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
 
                       <tr 
                         className={`hover:bg-slate-50 dark:hover:bg-slate-800/80 transition-colors ${
-                          isOutOfCadre ? 'opacity-85 bg-slate-50/60 dark:bg-slate-900/40 border-r-4 border-r-amber-500' : ''
+                          isOutOfCadre 
+                            ? 'opacity-85 bg-slate-50/60 dark:bg-slate-900/40 border-r-4 border-r-amber-500' 
+                            : isContract
+                            ? 'bg-amber-50/20 dark:bg-amber-950/10 border-r-4 border-r-amber-400'
+                            : 'border-r-4 border-r-emerald-500'
                         }`}
                       >
                         <td className="p-4 text-center text-slate-400 font-bold">
@@ -1317,12 +1437,25 @@ export default function StaffTable({ canEdit = true, canDelete = false }: { canE
                           <div className="font-black text-slate-900 dark:text-white text-base flex items-center gap-2 flex-wrap">
                             {isOutOfCadre ? (
                               <span title={`خارج الكادر الفعلي (${cadreStatus})`}><UserX className="w-4 h-4 text-amber-500 shrink-0" /></span>
+                            ) : isContract ? (
+                              <span title="عقد وزاري / تشغيلي"><FileSpreadsheet className="w-4 h-4 text-amber-500 shrink-0" /></span>
                             ) : (
-                              <span title="كادر مستمر نشط"><UserCheck className="w-4 h-4 text-emerald-500 shrink-0" /></span>
+                              <span title="كادر مستمر نشط على الملاك الدائم"><ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" /></span>
                             )}
                             <span className={isOutOfCadre ? 'text-slate-600 dark:text-slate-400 font-bold' : ''}>
                               {staffMember.name}
                             </span>
+                            {!isOutOfCadre && (
+                              isContract ? (
+                                <span className="text-[10px] px-2 py-0.5 rounded-full font-black bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300 dark:border-amber-700">
+                                  عقد وزاري
+                                </span>
+                              ) : (
+                                <span className="text-[10px] px-2 py-0.5 rounded-full font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700">
+                                  ملاك دائم
+                                </span>
+                              )
+                            )}
                             {staffMember.statusOrderNumber && (
                               <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 font-mono" title={`أمر رقم ${staffMember.statusOrderNumber}${staffMember.statusDate ? ` في ${staffMember.statusDate}` : ''}`}>
                                 أمر {staffMember.statusOrderNumber}
