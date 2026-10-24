@@ -1023,31 +1023,29 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
       
       {/* ── البطاقات الإحصائية العلوية: سرة واحد كامل يضم كافة الفئات بما فيها المنسبين والمجازين ── */}
       <div className="flex flex-row items-stretch gap-2 sm:gap-2.5 mb-6 overflow-x-auto pb-1.5 custom-scrollbar w-full">
-        {/* 1. إجمالي السجل - يخفى تلقائياً في وحدة الجودة */}
-        {!hideTotalRegister && (
-          <button
-            type="button"
-            onClick={() => { setFilterActive('all'); setSelectedDept('all'); }}
-            className={`flex-1 min-w-[95px] sm:min-w-[110px] p-2.5 sm:p-3 rounded-2xl border transition-all text-center flex flex-col items-center justify-center gap-1.5 cursor-pointer hover:scale-102 active:scale-95 ${
-              filterActive === 'all'
-                ? 'bg-indigo-600 text-white border-indigo-500 shadow-md shadow-indigo-500/25 ring-2 ring-indigo-400'
-                : 'bg-white dark:bg-slate-800/80 border-slate-200 dark:border-slate-700/70 text-slate-800 dark:text-white hover:border-indigo-400 shadow-sm'
-            }`}
-            title="عرض جميع منتسبي القسم"
-          >
-            <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-              filterActive === 'all' ? 'bg-white/20 text-white' : 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20'
-            }`}>
-              <Briefcase className="w-4 h-4" />
-            </div>
-            <div className={`text-base sm:text-lg font-black leading-none ${filterActive === 'all' ? 'text-white' : 'text-slate-900 dark:text-white'}`}>
-              {mergedStaff.length}
-            </div>
-            <div className={`text-[10px] sm:text-[11px] font-bold leading-tight ${filterActive === 'all' ? 'text-indigo-100' : 'text-slate-400'}`}>
-              إجمالي السجل
-            </div>
-          </button>
-        )}
+        {/* 1. الكادر الفعلي المستمر (يكون الأول دائماً) */}
+        <button
+          type="button"
+          onClick={() => setFilterActive(filterActive === 'active' ? 'all' : 'active')}
+          className={`flex-1 min-w-[95px] sm:min-w-[110px] p-2.5 sm:p-3 rounded-2xl border transition-all text-center flex flex-col items-center justify-center gap-1.5 cursor-pointer hover:scale-102 active:scale-95 ${
+            filterActive === 'active'
+              ? 'bg-emerald-600 text-white border-emerald-500 shadow-md shadow-emerald-500/25 ring-2 ring-emerald-400'
+              : 'bg-white dark:bg-slate-800/80 border-emerald-200/60 dark:border-emerald-800/60 text-slate-800 dark:text-white hover:border-emerald-400 shadow-sm'
+          }`}
+          title="تصفية: الكادر الفعلي المستمر بالعمل"
+        >
+          <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+            filterActive === 'active' ? 'bg-white/20 text-white' : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
+          }`}>
+            <UserCheck className="w-4 h-4" />
+          </div>
+          <div className={`text-base sm:text-lg font-black leading-none ${filterActive === 'active' ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`}>
+            {activeCount}
+          </div>
+          <div className={`text-[10px] sm:text-[11px] font-bold leading-tight ${filterActive === 'active' ? 'text-emerald-100' : 'text-emerald-600 dark:text-emerald-400'}`}>
+            الكادر المستمر
+          </div>
+        </button>
 
         {/* 2. الملاك الدائم */}
         <button
@@ -1097,29 +1095,31 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
           </div>
         </button>
 
-        {/* 2. الكادر الفعلي المستمر */}
-        <button
-          type="button"
-          onClick={() => setFilterActive(filterActive === 'active' ? 'all' : 'active')}
-          className={`flex-1 min-w-[95px] sm:min-w-[110px] p-2.5 sm:p-3 rounded-2xl border transition-all text-center flex flex-col items-center justify-center gap-1.5 cursor-pointer hover:scale-102 active:scale-95 ${
-            filterActive === 'active'
-              ? 'bg-emerald-600 text-white border-emerald-500 shadow-md shadow-emerald-500/25 ring-2 ring-emerald-400'
-              : 'bg-white dark:bg-slate-800/80 border-emerald-200/60 dark:border-emerald-800/60 text-slate-800 dark:text-white hover:border-emerald-400 shadow-sm'
-          }`}
-          title="تصفية: الكادر الفعلي المستمر بالعمل"
-        >
-          <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-            filterActive === 'active' ? 'bg-white/20 text-white' : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
-          }`}>
-            <UserCheck className="w-4 h-4" />
-          </div>
-          <div className={`text-base sm:text-lg font-black leading-none ${filterActive === 'active' ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`}>
-            {activeCount}
-          </div>
-          <div className={`text-[10px] sm:text-[11px] font-bold leading-tight ${filterActive === 'active' ? 'text-emerald-100' : 'text-emerald-600 dark:text-emerald-400'}`}>
-            الكادر المستمر
-          </div>
-        </button>
+        {/* 4. إجمالي السجل - يخفى تلقائياً في وحدة الجودة */}
+        {!hideTotalRegister && (
+          <button
+            type="button"
+            onClick={() => { setFilterActive('all'); setSelectedDept('all'); }}
+            className={`flex-1 min-w-[95px] sm:min-w-[110px] p-2.5 sm:p-3 rounded-2xl border transition-all text-center flex flex-col items-center justify-center gap-1.5 cursor-pointer hover:scale-102 active:scale-95 ${
+              filterActive === 'all'
+                ? 'bg-indigo-600 text-white border-indigo-500 shadow-md shadow-indigo-500/25 ring-2 ring-indigo-400'
+                : 'bg-white dark:bg-slate-800/80 border-slate-200 dark:border-slate-700/70 text-slate-800 dark:text-white hover:border-indigo-400 shadow-sm'
+            }`}
+            title="عرض جميع منتسبي القسم"
+          >
+            <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+              filterActive === 'all' ? 'bg-white/20 text-white' : 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20'
+            }`}>
+              <Briefcase className="w-4 h-4" />
+            </div>
+            <div className={`text-base sm:text-lg font-black leading-none ${filterActive === 'all' ? 'text-white' : 'text-slate-900 dark:text-white'}`}>
+              {mergedStaff.length}
+            </div>
+            <div className={`text-[10px] sm:text-[11px] font-bold leading-tight ${filterActive === 'all' ? 'text-indigo-100' : 'text-slate-400'}`}>
+              إجمالي السجل
+            </div>
+          </button>
+        )}
 
         {/* 3. المنسبين */}
         <button
