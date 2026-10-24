@@ -4,17 +4,41 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Sun, Calendar, CheckCircle2, Clock, Users, UserCheck, 
   Plane, AlertTriangle, Printer, Download, Eye, Edit3, 
-  RefreshCw, Building2, Sparkles, Plus, ShieldCheck, ArrowRight 
+  RefreshCw, Building2, Sparkles, Plus, ShieldCheck, ArrowRight,
+  Search, Filter, X, User, Briefcase, FileSpreadsheet,
+  CheckCircle, ChevronLeft, Table2, Layers
 } from 'lucide-react';
+import { db } from '@/lib/firebase';
+import { collection, onSnapshot } from 'firebase/firestore';
 import { 
   MORNING_STATUS_DIVISIONS, 
   DivisionMorningStatus, 
+  MorningStaffRecord,
+  MorningAttendanceStatus,
   getTodayDateString, 
-  listenDailyMorningStatus 
+  listenDailyMorningStatus,
+  getDefaultStaffForDepartment,
+  normalizeArabicText
 } from '@/lib/morningStatus';
 import MorningStatusModal from './MorningStatusModal';
 import { exportReportXlsx, XlsxField } from '@/lib/xlsxReports';
 import { globalShowAlert } from '@/components/UIProvider';
+
+export interface UnifiedMorningCadreItem {
+  employeeId: string;
+  employeeName: string;
+  departmentId: string;
+  departmentName: string;
+  departmentShortName: string;
+  unit: string;
+  jobTitle: string;
+  employmentType: 'ملاك' | 'عقد' | string;
+  status: MorningAttendanceStatus | 'بانتظار الإرسال';
+  notes: string;
+  isDivisionSubmitted: boolean;
+  submittedBy?: string;
+  submittedAt?: any;
+}
 
 export default function CentralMorningStatusDashboard({
   onBack
@@ -23,12 +47,33 @@ export default function CentralMorningStatusDashboard({
 }) {
   const [selectedDate, setSelectedDate] = useState<string>(getTodayDateString());
   const [statusesMap, setStatusesMap] = useState<Record<string, DivisionMorningStatus>>({});
+  const [firestoreUsers, setFirestoreUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+
+  // تبويب العرض النشط: جدول كادر المنتسبين التفصيلي أم ملخص الشعب الـ 10
+  const [activeViewTab, setActiveViewTab] = useState<'cadre' | 'divisions'>('cadre');
+
+  // فلاتر جدول الكادر التفصيلي
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [divisionFilter, setDivisionFilter] = useState<string>('all');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
 
   // حالة النافذة المنبثقة للتعديل أو الإدخال لشعبة معينة
   const [activeModalDept, setActiveModalDept] = useState<{ id: string; name: string } | null>(null);
 
-  // الاستماع المباشر لكافة المواقف الصباحية للتاريخ المحدد
+  // 1. الاستماع المباشر لمستخدمي النظام والملاك لضمان التطابق مع وحدة الجودة (72+ منتسب)
+  useEffect(() => {
+    const unsub = onSnapshot(collection(db, 'users_login'), (snapshot) => {
+      const list: any[] = [];
+      snapshot.forEach((d) => {
+        list.push({ ...d.data(), id: d.id, firestoreDocId: d.id });
+      });
+      setFirestoreUsers(list);
+    });
+    return () => unsub();
+  }, []);
+
+  // 2. الاستماع المباشر لكافة المواقف الصباحية للتاريخ المحدد
   useEffect(() => {
     setLoading(true);
     const unsubscribe = listenDailyMorningStatus(selectedDate, (map) => {
@@ -39,95 +84,300 @@ export default function CentralMorningStatusDashboard({
     return () => unsubscribe();
   }, [selectedDate]);
 
-  // حساب الإحصائيات الإجمالية لكافة شعب القسم
+  // 3. بناء قائمة الكادر الشاملة لكافة تشكيلات القسم مع حالة دوام اليوم لكل موظف
+  const unifiedCadre = useMemo<UnifiedMorningCadreItem[]>(() => {
+    const list: UnifiedMorningCadreItem[] = [];
+
+    for (const div of MORNING_STATUS_DIVISIONS) {
+      const st = statusesMap[div.id];
+      const defaultStaff = getDefaultStaffForDepartment(div.id, firestoreUsers);
+
+      if (st && Array.isArray(st.records) && st.records.length > 0) {
+        // الشعبة أرسلت الموقف: نقوم بربط سجلات الموقف مع كادر الشعبة
+        const recordMap = new Map<string, MorningStaffRecord>();
+        const recordNameMap = new Map<string, MorningStaffRecord>();
+
+        st.records.forEach((r) => {
+          if (r.employeeId) recordMap.set(r.employeeId, r);
+          const norm = normalizeArabicText(r.employeeName || '');
+          if (norm) recordNameMap.set(norm, r);
+        });
+
+        const processedNormNames = new Set<string>();
+
+        // أولاً: المنتسبون المعياريون للشعبة
+        defaultStaff.forEach((def) => {
+          const norm = normalizeArabicText(def.employeeName);
+          processedNormNames.add(norm);
+
+          const rec = (def.employeeId && recordMap.get(def.employeeId)) || recordNameMap.get(norm);
+
+          list.push({
+            employeeId: def.employeeId,
+            employeeName: def.employeeName,
+            departmentId: div.id,
+            departmentName: div.name,
+            departmentShortName: div.shortName,
+            unit: rec?.unit || def.unit || div.shortName,
+            jobTitle: rec?.jobTitle || def.jobTitle || '',
+            employmentType: rec?.employmentType || def.employmentType || 'ملاك',
+            status: rec?.status || 'حضور',
+            notes: rec?.notes || '',
+            isDivisionSubmitted: true,
+            submittedBy: st.submittedBy || '',
+            submittedAt: st.submittedAt
+          });
+        });
+
+        // ثانياً: أي موظف أضيف للموقف ولم يكن مسجلاً بالافتراضي
+        st.records.forEach((r) => {
+          const norm = normalizeArabicText(r.employeeName);
+          if (norm && !processedNormNames.has(norm)) {
+            processedNormNames.add(norm);
+            list.push({
+              employeeId: r.employeeId || r.employeeName,
+              employeeName: r.employeeName,
+              departmentId: div.id,
+              departmentName: div.name,
+              departmentShortName: div.shortName,
+              unit: r.unit || div.shortName,
+              jobTitle: r.jobTitle || '',
+              employmentType: r.employmentType || 'ملاك',
+              status: r.status || 'حضور',
+              notes: r.notes || '',
+              isDivisionSubmitted: true,
+              submittedBy: st.submittedBy || '',
+              submittedAt: st.submittedAt
+            });
+          }
+        });
+      } else {
+        // الشعبة لم ترسل الموقف بعد: ندرج كادرها المسجل بحالة "بانتظار الإرسال"
+        defaultStaff.forEach((def) => {
+          list.push({
+            employeeId: def.employeeId,
+            employeeName: def.employeeName,
+            departmentId: div.id,
+            departmentName: div.name,
+            departmentShortName: div.shortName,
+            unit: def.unit || div.shortName,
+            jobTitle: def.jobTitle || '',
+            employmentType: def.employmentType || 'ملاك',
+            status: 'بانتظار الإرسال',
+            notes: 'بانتظار إرسال الموقف من قبل الشعبة',
+            isDivisionSubmitted: false,
+            submittedBy: ''
+          });
+        });
+      }
+    }
+
+    // الترتيب: حسب تسلسل الشعب، ثم الملاك أولاً ثم العقود، ثم أبجدياً
+    return list.sort((a, b) => {
+      if (a.departmentId !== b.departmentId) {
+        const idxA = MORNING_STATUS_DIVISIONS.findIndex(d => d.id === a.departmentId);
+        const idxB = MORNING_STATUS_DIVISIONS.findIndex(d => d.id === b.departmentId);
+        return idxA - idxB;
+      }
+      if (a.employmentType === 'ملاك' && b.employmentType !== 'ملاك') return -1;
+      if (a.employmentType !== 'ملاك' && b.employmentType === 'ملاك') return 1;
+      return a.employeeName.localeCompare(b.employeeName, 'ar');
+    });
+  }, [statusesMap, firestoreUsers]);
+
+  // 4. حساب الإحصائيات الإجمالية المحدثة للقسم
   const totalStats = useMemo(() => {
-    let totalStaff = 0;
+    const totalStaff = unifiedCadre.length;
     let present = 0;
     let leave = 0;
     let sick = 0;
     let timeOff = 0;
     let absence = 0;
     let missions = 0;
-    let submittedCount = 0;
+    let pending = 0;
 
-    MORNING_STATUS_DIVISIONS.forEach(div => {
-      const st = statusesMap[div.id];
-      if (st) {
-        submittedCount++;
-        totalStaff += st.totalStaff || 0;
-        present += st.presentCount || 0;
-        leave += st.leaveCount || 0;
-        sick += st.sickLeaveCount || 0;
-        timeOff += st.timeOffCount || 0;
-        absence += st.absenceCount || 0;
-        missions += st.missionsCount || 0;
+    unifiedCadre.forEach((item) => {
+      switch (item.status) {
+        case 'حضور':
+          present++;
+          break;
+        case 'إجازة':
+          leave++;
+          break;
+        case 'مرضية':
+          sick++;
+          break;
+        case 'زمنية':
+          timeOff++;
+          break;
+        case 'غياب':
+          absence++;
+          break;
+        case 'إيفاد':
+          missions++;
+          break;
+        case 'بانتظار الإرسال':
+        default:
+          pending++;
+          break;
       }
     });
 
-    return { totalStaff, present, leave, sick, timeOff, absence, missions, submittedCount };
-  }, [statusesMap]);
+    const submittedCount = MORNING_STATUS_DIVISIONS.filter(div => !!statusesMap[div.id]).length;
 
-  // تصدير جدول الموقف الصباحي إكسل
+    return { 
+      totalStaff, 
+      present, 
+      leave, 
+      sick, 
+      timeOff, 
+      absence, 
+      missions, 
+      pending,
+      submittedCount 
+    };
+  }, [unifiedCadre, statusesMap]);
+
+  // 5. تصفية جدول الكادر بحسب خيارات البحث والشعبة والحالة
+  const filteredCadre = useMemo(() => {
+    return unifiedCadre.filter((item) => {
+      // فلتر الشعبة
+      if (divisionFilter !== 'all' && item.departmentId !== divisionFilter) {
+        return false;
+      }
+
+      // فلتر الحالة
+      if (statusFilter !== 'all') {
+        if (statusFilter === 'leaves_all') {
+          if (item.status !== 'إجازة' && item.status !== 'مرضية') return false;
+        } else if (item.status !== statusFilter) {
+          return false;
+        }
+      }
+
+      // نص البحث
+      if (searchQuery.trim()) {
+        const q = normalizeArabicText(searchQuery);
+        const nameMatch = normalizeArabicText(item.employeeName).includes(q);
+        const titleMatch = normalizeArabicText(item.jobTitle).includes(q);
+        const unitMatch = normalizeArabicText(item.unit).includes(q);
+        const deptMatch = normalizeArabicText(item.departmentName).includes(q);
+        const notesMatch = normalizeArabicText(item.notes).includes(q);
+        if (!nameMatch && !titleMatch && !unitMatch && !deptMatch && !notesMatch) {
+          return false;
+        }
+      }
+
+      return true;
+    });
+  }, [unifiedCadre, divisionFilter, statusFilter, searchQuery]);
+
+  // تفريغ الفلاتر
+  const handleResetFilters = () => {
+    setSearchQuery('');
+    setDivisionFilter('all');
+    setStatusFilter('all');
+  };
+
+  // تصدير إكسل
   const handleExportExcel = async () => {
     try {
-      const rows = MORNING_STATUS_DIVISIONS.map((div, idx) => {
-        const st = statusesMap[div.id];
-        const absentNames = (st?.records || [])
-          .filter(r => r.status === 'غياب')
-          .map(r => r.employeeName + (r.notes ? ` (${r.notes})` : ''))
-          .join(' ، ');
-        const leaveNames = (st?.records || [])
-          .filter(r => r.status === 'إجازة' || r.status === 'مرضية')
-          .map(r => r.employeeName + (r.notes ? ` (${r.notes})` : ''))
-          .join(' ، ');
-        const missionNames = (st?.records || [])
-          .filter(r => r.status === 'إيفاد')
-          .map(r => r.employeeName + (r.notes ? ` (${r.notes})` : ''))
-          .join(' ، ');
-
-        return {
+      if (activeViewTab === 'cadre') {
+        // تصدير جدول الكادر التفصيلي
+        const rows = filteredCadre.map((item, idx) => ({
           seq: idx + 1,
-          departmentName: div.name,
-          statusSubmitted: st ? 'تم الإرسال' : 'بانتظار الإرسال',
-          totalStaff: st?.totalStaff || 0,
-          presentCount: st?.presentCount || 0,
-          leaveCount: (st?.leaveCount || 0) + (st?.sickLeaveCount || 0),
-          timeOffCount: st?.timeOffCount || 0,
-          absenceCount: st?.absenceCount || 0,
-          missionsCount: st?.missionsCount || 0,
-          leaveNames: leaveNames || '—',
-          absentNames: absentNames || '—',
-          missionNames: missionNames || '—',
-          submittedBy: st?.submittedBy || '—',
-          generalNotes: st?.generalNotes || '—'
-        };
-      });
+          employeeName: item.employeeName,
+          departmentName: item.departmentName,
+          unit: item.unit || '—',
+          jobTitle: item.jobTitle || '—',
+          employmentType: item.employmentType,
+          status: item.status,
+          notes: item.notes || '—',
+          submissionStatus: item.isDivisionSubmitted ? 'تم اعتماد الموقف' : 'بانتظار إرسال الشعبة',
+          submittedBy: item.submittedBy || '—'
+        }));
 
-      const fields: XlsxField[] = [
-        { name: 'seq', label: 'ت' },
-        { name: 'departmentName', label: 'الشعبة / التشكيل' },
-        { name: 'statusSubmitted', label: 'حالة إرسال الموقف' },
-        { name: 'totalStaff', label: 'إجمالي الكادر', type: 'number' },
-        { name: 'presentCount', label: 'الحضور الفعلي', type: 'number' },
-        { name: 'leaveCount', label: 'الإجازات والمرضيات', type: 'number' },
-        { name: 'timeOffCount', label: 'الزمنيات', type: 'number' },
-        { name: 'absenceCount', label: 'الغيابات', type: 'number' },
-        { name: 'missionsCount', label: 'الإيفادات', type: 'number' },
-        { name: 'leaveNames', label: 'أسماء وتفاصيل المجازين' },
-        { name: 'absentNames', label: 'أسماء وتفاصيل الغائبين' },
-        { name: 'missionNames', label: 'أسماء وتفاصيل الموفدين' },
-        { name: 'submittedBy', label: 'مدخل / مرسل الموقف' },
-        { name: 'generalNotes', label: 'ملاحظات عامة' },
-      ];
+        const fields: XlsxField[] = [
+          { name: 'seq', label: 'ت' },
+          { name: 'employeeName', label: 'اسم الموظف' },
+          { name: 'departmentName', label: 'الشعبة / التشكيل' },
+          { name: 'unit', label: 'الوحدة التابعة' },
+          { name: 'jobTitle', label: 'العنوان الوظيفي' },
+          { name: 'employmentType', label: 'الصفة (ملاك/عقد)' },
+          { name: 'status', label: 'حالة الدوام ليوم ' + selectedDate },
+          { name: 'notes', label: 'الملاحظات والتفاصيل' },
+          { name: 'submissionStatus', label: 'حالة إرسال الموقف' },
+          { name: 'submittedBy', label: 'مرسل الموقف' }
+        ];
 
-      await exportReportXlsx({
-        title: `الموقف الصباحي اليومي لكافة تشكيلات قسم التنسيق والمتابعة المركزي`,
-        meta: `تاريخ الموقف: ${selectedDate}`,
-        fields,
-        rows,
-        fileName: `الموقف_الصباحي_لقسم_التنسيق_والمتابعة_${selectedDate}.xlsx`,
-      });
-      globalShowAlert('تم تصدير ملف إكسل للموقف الصباحي بنجاح', 'success');
+        await exportReportXlsx({
+          title: `موقف كادر منتسبي قسم التنسيق والمتابعة المركزي التفصيلي`,
+          meta: `تاريخ الموقف: ${selectedDate} | إجمالي الكادر: ${totalStats.totalStaff} | الحضور الفعلي: ${totalStats.present}`,
+          fields,
+          rows,
+          fileName: `موقف_كادر_القسم_التفصيلي_${selectedDate}.xlsx`,
+        });
+      } else {
+        // تصدير ملخص مواقف الشعب
+        const rows = MORNING_STATUS_DIVISIONS.map((div, idx) => {
+          const st = statusesMap[div.id];
+          const absentNames = (st?.records || [])
+            .filter(r => r.status === 'غياب')
+            .map(r => r.employeeName + (r.notes ? ` (${r.notes})` : ''))
+            .join(' ، ');
+          const leaveNames = (st?.records || [])
+            .filter(r => r.status === 'إجازة' || r.status === 'مرضية')
+            .map(r => r.employeeName + (r.notes ? ` (${r.notes})` : ''))
+            .join(' ، ');
+          const missionNames = (st?.records || [])
+            .filter(r => r.status === 'إيفاد')
+            .map(r => r.employeeName + (r.notes ? ` (${r.notes})` : ''))
+            .join(' ، ');
+
+          return {
+            seq: idx + 1,
+            departmentName: div.name,
+            statusSubmitted: st ? 'تم الإرسال' : 'بانتظار الإرسال',
+            totalStaff: st?.totalStaff || getDefaultStaffForDepartment(div.id, firestoreUsers).length,
+            presentCount: st?.presentCount || 0,
+            leaveCount: (st?.leaveCount || 0) + (st?.sickLeaveCount || 0),
+            timeOffCount: st?.timeOffCount || 0,
+            absenceCount: st?.absenceCount || 0,
+            missionsCount: st?.missionsCount || 0,
+            leaveNames: leaveNames || '—',
+            absentNames: absentNames || '—',
+            missionNames: missionNames || '—',
+            submittedBy: st?.submittedBy || '—',
+            generalNotes: st?.generalNotes || '—'
+          };
+        });
+
+        const fields: XlsxField[] = [
+          { name: 'seq', label: 'ت' },
+          { name: 'departmentName', label: 'الشعبة / التشكيل' },
+          { name: 'statusSubmitted', label: 'حالة إرسال الموقف' },
+          { name: 'totalStaff', label: 'إجمالي الكادر', type: 'number' },
+          { name: 'presentCount', label: 'الحضور الفعلي', type: 'number' },
+          { name: 'leaveCount', label: 'الإجازات والمرضيات', type: 'number' },
+          { name: 'timeOffCount', label: 'الزمنيات', type: 'number' },
+          { name: 'absenceCount', label: 'الغيابات', type: 'number' },
+          { name: 'missionsCount', label: 'الإيفادات', type: 'number' },
+          { name: 'leaveNames', label: 'أسماء وتفاصيل المجازين' },
+          { name: 'absentNames', label: 'أسماء وتفاصيل الغائبين' },
+          { name: 'missionNames', label: 'أسماء وتفاصيل الموفدين' },
+          { name: 'submittedBy', label: 'مدخل / مرسل الموقف' },
+          { name: 'generalNotes', label: 'ملاحظات عامة' },
+        ];
+
+        await exportReportXlsx({
+          title: `الموقف الصباحي العام لتشكيلات قسم التنسيق والمتابعة المركزي`,
+          meta: `تاريخ الموقف: ${selectedDate}`,
+          fields,
+          rows,
+          fileName: `ملخص_الموقف_الصباحي_للشعب_${selectedDate}.xlsx`,
+        });
+      }
+      globalShowAlert('تم تصدير ملف الإكسل بنجاح', 'success');
     } catch (err) {
       console.error(err);
       globalShowAlert('فشل تصدير الإكسل', 'error');
@@ -143,7 +393,7 @@ export default function CentralMorningStatusDashboard({
     <div className="space-y-6 animate-in fade-in duration-300" dir="rtl">
       
       {/* الترويسة الرئيسية وشريط التحكم */}
-      <div className="bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-amber-500/15 border border-amber-500/30 rounded-3xl p-6 shadow-sm no-print">
+      <div className="bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-amber-500/15 border border-amber-500/30 rounded-3xl p-5 sm:p-6 shadow-sm no-print">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             {onBack && (
@@ -167,7 +417,7 @@ export default function CentralMorningStatusDashboard({
                 </span>
               </h2>
               <p className="text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400 mt-1">
-                تجميع وإدارة الحضور اليومي، الإجازات، الزمنيات، الغيابات، والإيفادات لكافة التشكيلات الـ 10
+                متابعة وإدارة كادر ومنتسبي القسم الـ 10، الحضور الفعلي، الإجازات، المرضيات، الزمنيات، الغيابات، والإيفادات
               </p>
             </div>
           </div>
@@ -187,16 +437,16 @@ export default function CentralMorningStatusDashboard({
             <button
               onClick={handlePrint}
               type="button"
-              className="px-4 py-2.5 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white font-bold text-xs rounded-2xl shadow-sm flex items-center gap-2 transition-colors"
+              className="px-4 py-2.5 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white font-bold text-xs rounded-2xl shadow-sm flex items-center gap-2 transition-colors cursor-pointer"
             >
-              <Printer className="w-4 h-4" />
+              <Printer className="w-4 h-4 text-slate-500" />
               <span>طباعة A4</span>
             </button>
 
             <button
               onClick={handleExportExcel}
               type="button"
-              className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-2xl shadow-lg shadow-emerald-500/25 flex items-center gap-2 transition-colors"
+              className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-2xl shadow-lg shadow-emerald-500/25 flex items-center gap-2 transition-colors cursor-pointer"
             >
               <Download className="w-4 h-4" />
               <span>تصدير إكسل</span>
@@ -205,11 +455,15 @@ export default function CentralMorningStatusDashboard({
         </div>
       </div>
 
-      {/* سرة البطاقات الإحصائية الإجمالية للقسم كاملاً */}
+      {/* سرة البطاقات الإحصائية الإجمالية للقسم كاملاً (قابلة للنقر للتصفية المباشرة) */}
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3 no-print">
         
         {/* الشعب المنجزة للموقف */}
-        <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 shadow-sm text-center">
+        <div 
+          onClick={() => setActiveViewTab('divisions')}
+          className="p-3.5 rounded-2xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 shadow-sm text-center cursor-pointer hover:border-indigo-400 dark:hover:border-indigo-500 transition-all hover:scale-[1.02]"
+          title="عرض ملخص الشعب"
+        >
           <div className="text-xs font-bold text-slate-500 dark:text-slate-400">اكتمال المواقف</div>
           <div className="text-lg font-black text-indigo-600 dark:text-indigo-400 mt-1">
             {totalStats.submittedCount} / {MORNING_STATUS_DIVISIONS.length}
@@ -217,17 +471,33 @@ export default function CentralMorningStatusDashboard({
           <div className="text-[10px] text-slate-400 mt-0.5">شعب أرسلت اليوم</div>
         </div>
 
-        {/* إجمالي كادر القسم */}
-        <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 shadow-sm text-center">
+        {/* إجمالي كادر القسم المتزامن مع وحدة الجودة */}
+        <div 
+          onClick={() => { setActiveViewTab('cadre'); setStatusFilter('all'); }}
+          className={`p-3.5 rounded-2xl border shadow-sm text-center cursor-pointer transition-all hover:scale-[1.02] ${
+            statusFilter === 'all' && activeViewTab === 'cadre'
+              ? 'bg-slate-800 text-white border-amber-500 ring-2 ring-amber-500/30'
+              : 'bg-white dark:bg-slate-800/80 border-slate-200 dark:border-slate-700'
+          }`}
+          title="عرض كافة كادر القسم"
+        >
           <div className="text-xs font-bold text-slate-500 dark:text-slate-400">إجمالي الكادر</div>
-          <div className="text-lg font-black text-slate-800 dark:text-white mt-1">
+          <div className="text-lg font-black text-slate-900 dark:text-white mt-1">
             {totalStats.totalStaff}
           </div>
           <div className="text-[10px] text-slate-400 mt-0.5">موظف مسجل</div>
         </div>
 
         {/* الحضور الفعلي */}
-        <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 shadow-sm text-center">
+        <div 
+          onClick={() => { setActiveViewTab('cadre'); setStatusFilter('حضور'); }}
+          className={`p-3.5 rounded-2xl border shadow-sm text-center cursor-pointer transition-all hover:scale-[1.02] ${
+            statusFilter === 'حضور' && activeViewTab === 'cadre'
+              ? 'bg-emerald-500/25 border-emerald-500 ring-2 ring-emerald-500/40'
+              : 'bg-emerald-500/10 border-emerald-500/25'
+          }`}
+          title="تصفية الحاضرين بالقسم"
+        >
           <div className="text-xs font-bold text-emerald-700 dark:text-emerald-300">الحضور الفعلي</div>
           <div className="text-lg font-black text-emerald-600 dark:text-emerald-400 mt-1">
             {totalStats.present}
@@ -236,7 +506,15 @@ export default function CentralMorningStatusDashboard({
         </div>
 
         {/* الإجازات الاعتيادية */}
-        <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/25 shadow-sm text-center">
+        <div 
+          onClick={() => { setActiveViewTab('cadre'); setStatusFilter('إجازة'); }}
+          className={`p-3.5 rounded-2xl border shadow-sm text-center cursor-pointer transition-all hover:scale-[1.02] ${
+            statusFilter === 'إجازة' && activeViewTab === 'cadre'
+              ? 'bg-amber-500/25 border-amber-500 ring-2 ring-amber-500/40'
+              : 'bg-amber-500/10 border-amber-500/25'
+          }`}
+          title="تصفية الإجازات الاعتيادية"
+        >
           <div className="text-xs font-bold text-amber-700 dark:text-amber-300">الإجازات</div>
           <div className="text-lg font-black text-amber-600 dark:text-amber-400 mt-1">
             {totalStats.leave}
@@ -245,7 +523,15 @@ export default function CentralMorningStatusDashboard({
         </div>
 
         {/* الإجازات المرضية */}
-        <div className="p-3.5 rounded-2xl bg-purple-500/10 border border-purple-500/25 shadow-sm text-center">
+        <div 
+          onClick={() => { setActiveViewTab('cadre'); setStatusFilter('مرضية'); }}
+          className={`p-3.5 rounded-2xl border shadow-sm text-center cursor-pointer transition-all hover:scale-[1.02] ${
+            statusFilter === 'مرضية' && activeViewTab === 'cadre'
+              ? 'bg-purple-500/25 border-purple-500 ring-2 ring-purple-500/40'
+              : 'bg-purple-500/10 border-purple-500/25'
+          }`}
+          title="تصفية الإجازات المرضية"
+        >
           <div className="text-xs font-bold text-purple-700 dark:text-purple-300">المرضيات</div>
           <div className="text-lg font-black text-purple-600 dark:text-purple-400 mt-1">
             {totalStats.sick}
@@ -254,7 +540,15 @@ export default function CentralMorningStatusDashboard({
         </div>
 
         {/* الزمنيات */}
-        <div className="p-3.5 rounded-2xl bg-lime-500/10 border border-lime-500/25 shadow-sm text-center">
+        <div 
+          onClick={() => { setActiveViewTab('cadre'); setStatusFilter('زمنية'); }}
+          className={`p-3.5 rounded-2xl border shadow-sm text-center cursor-pointer transition-all hover:scale-[1.02] ${
+            statusFilter === 'زمنية' && activeViewTab === 'cadre'
+              ? 'bg-lime-500/25 border-lime-500 ring-2 ring-lime-500/40'
+              : 'bg-lime-500/10 border-lime-500/25'
+          }`}
+          title="تصفية أذونات الخروج والزمنيات"
+        >
           <div className="text-xs font-bold text-lime-700 dark:text-lime-300">الزمنيات</div>
           <div className="text-lg font-black text-lime-600 dark:text-lime-400 mt-1">
             {totalStats.timeOff}
@@ -263,7 +557,15 @@ export default function CentralMorningStatusDashboard({
         </div>
 
         {/* الغيابات */}
-        <div className="p-3.5 rounded-2xl bg-red-500/10 border border-red-500/25 shadow-sm text-center">
+        <div 
+          onClick={() => { setActiveViewTab('cadre'); setStatusFilter('غياب'); }}
+          className={`p-3.5 rounded-2xl border shadow-sm text-center cursor-pointer transition-all hover:scale-[1.02] ${
+            statusFilter === 'غياب' && activeViewTab === 'cadre'
+              ? 'bg-red-500/25 border-red-500 ring-2 ring-red-500/40'
+              : 'bg-red-500/10 border-red-500/25'
+          }`}
+          title="تصفية الغيابات غير المعتذرة"
+        >
           <div className="text-xs font-bold text-red-700 dark:text-red-300">الغيابات</div>
           <div className="text-lg font-black text-red-600 dark:text-red-400 mt-1">
             {totalStats.absence}
@@ -272,7 +574,15 @@ export default function CentralMorningStatusDashboard({
         </div>
 
         {/* الإيفادات */}
-        <div className="p-3.5 rounded-2xl bg-cyan-500/10 border border-cyan-500/25 shadow-sm text-center">
+        <div 
+          onClick={() => { setActiveViewTab('cadre'); setStatusFilter('إيفاد'); }}
+          className={`p-3.5 rounded-2xl border shadow-sm text-center cursor-pointer transition-all hover:scale-[1.02] ${
+            statusFilter === 'إيفاد' && activeViewTab === 'cadre'
+              ? 'bg-cyan-500/25 border-cyan-500 ring-2 ring-cyan-500/40'
+              : 'bg-cyan-500/10 border-cyan-500/25'
+          }`}
+          title="تصفية الإيفادات والمهام"
+        >
           <div className="text-xs font-bold text-cyan-700 dark:text-cyan-300">الإيفادات</div>
           <div className="text-lg font-black text-cyan-600 dark:text-cyan-400 mt-1">
             {totalStats.missions}
@@ -282,22 +592,28 @@ export default function CentralMorningStatusDashboard({
 
       </div>
 
-      {/* بطاقات متابعة إرسال الشعب الـ 10 */}
+      {/* شريط بطاقات متابعة إرسال الشعب الـ 10 */}
       <div className="no-print">
-        <h3 className="text-sm font-black text-slate-700 dark:text-slate-300 mb-3 flex items-center gap-2">
-          <Building2 className="w-4 h-4 text-amber-500" />
-          <span>حالة إرسال الموقف الصباحي لتشكيلات وشعب القسم (اليوم):</span>
-        </h3>
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <h3 className="text-sm font-black text-slate-700 dark:text-slate-300 flex items-center gap-2">
+            <Building2 className="w-4 h-4 text-amber-500" />
+            <span>حالة إرسال الموقف الصباحي لتشكيلات وشعب القسم (اليوم):</span>
+          </h3>
+          <span className="text-xs font-semibold text-slate-400">
+            انقر على زر «تعديل / إدخال» لتحديث موقف أي شعبة
+          </span>
+        </div>
         
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           {MORNING_STATUS_DIVISIONS.map((div) => {
             const st = statusesMap[div.id];
             const isSubmitted = !!st;
+            const staffCount = getDefaultStaffForDepartment(div.id, firestoreUsers).length;
 
             return (
               <div 
                 key={div.id}
-                className={`p-4 rounded-2xl border transition-all flex flex-col justify-between gap-3 ${
+                className={`p-3.5 rounded-2xl border transition-all flex flex-col justify-between gap-3 ${
                   isSubmitted 
                     ? 'bg-white dark:bg-slate-800/90 border-emerald-500/30 shadow-sm'
                     : 'bg-slate-50 dark:bg-slate-900/60 border-amber-500/25 opacity-90'
@@ -305,7 +621,14 @@ export default function CentralMorningStatusDashboard({
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-2">
-                    <span className="text-xs font-black text-slate-800 dark:text-white truncate" title={div.name}>
+                    <span 
+                      onClick={() => {
+                        setActiveViewTab('cadre');
+                        setDivisionFilter(div.id);
+                      }}
+                      className="text-xs font-black text-slate-800 dark:text-white truncate cursor-pointer hover:text-amber-500 transition-colors" 
+                      title={`${div.name} (انقر للتصفية في جدول الكادر)`}
+                    >
                       {div.shortName}
                     </span>
                     {isSubmitted ? (
@@ -321,26 +644,27 @@ export default function CentralMorningStatusDashboard({
 
                   {isSubmitted ? (
                     <div className="grid grid-cols-3 gap-1.5 text-center text-[11px] font-bold">
-                      <div className="p-1 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300">
+                      <div className="p-1 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300" title="الحضور">
                         ح: {st.presentCount}
                       </div>
-                      <div className="p-1 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300">
+                      <div className="p-1 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300" title="الإجازات والمرضيات">
                         ج: {st.leaveCount + st.sickLeaveCount}
                       </div>
-                      <div className="p-1 rounded bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300">
+                      <div className="p-1 rounded bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300" title="الغيابات">
                         غ: {st.absenceCount}
                       </div>
                     </div>
                   ) : (
-                    <p className="text-[11px] text-slate-400 font-semibold py-1">
-                      لم ترسل الشعبة الموقف بعد
-                    </p>
+                    <div className="text-[11px] text-slate-400 font-semibold py-1 flex items-center justify-between">
+                      <span>كادر الشعبة: {staffCount}</span>
+                      <span className="text-amber-600 dark:text-amber-400 font-bold">قيد الانتظار</span>
+                    </div>
                   )}
                 </div>
 
                 <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-                  <span className="text-[10px] text-slate-400 truncate">
-                    {st?.submittedBy ? `بواسطة: ${st.submittedBy}` : 'إدخال يدوي'}
+                  <span className="text-[10px] text-slate-400 truncate" title={st?.submittedBy ? `المرسل: ${st.submittedBy}` : 'كادر مسجل'}>
+                    {st?.submittedBy ? `بواسطة: ${st.submittedBy}` : `الكادر: ${staffCount}`}
                   </span>
                   <button
                     type="button"
@@ -357,179 +681,620 @@ export default function CentralMorningStatusDashboard({
         </div>
       </div>
 
-      {/* جدول التفصيل الشامل لكافة شعب القسم (شاشة وطباعة) */}
-      <div className="bg-white dark:bg-slate-800/90 rounded-3xl border border-slate-200 dark:border-slate-700/80 p-6 shadow-sm">
-        
-        {/* ترويسة الطباعة الرسمية */}
-        <div className="hidden print:block text-center border-b-2 border-slate-900 pb-4 mb-6">
-          <div className="flex items-center justify-between text-xs font-bold mb-2">
-            <div>
-              <p>جمهورية العراق</p>
-              <p>وزارة النفط</p>
-              <p>شركة توزيع المنتجات النفطية</p>
+      {/* محوّل طريقة العرض: جدول الكادر التفصيلي VS ملخص الشعب */}
+      <div className="flex items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-3 no-print">
+        <div className="flex items-center gap-2 bg-slate-100 dark:bg-slate-800/80 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700">
+          <button
+            type="button"
+            onClick={() => setActiveViewTab('cadre')}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition-all flex items-center gap-2 cursor-pointer ${
+              activeViewTab === 'cadre'
+                ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Users className="w-4 h-4" />
+            <span>كادر منتسبي القسم التفصيلي</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-900/15 dark:bg-black/25">
+              {unifiedCadre.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveViewTab('divisions')}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition-all flex items-center gap-2 cursor-pointer ${
+              activeViewTab === 'divisions'
+                ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Building2 className="w-4 h-4" />
+            <span>ملخص الشعب والوحدات الـ 10</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-900/15 dark:bg-black/25">
+              {totalStats.submittedCount} / 10
+            </span>
+          </button>
+        </div>
+
+        <div className="hidden sm:flex items-center gap-2 text-xs font-bold text-slate-400">
+          <span>التاريخ المحدد:</span>
+          <span className="font-mono text-slate-800 dark:text-white font-black">{selectedDate}</span>
+        </div>
+      </div>
+
+      {/* ============================================================== */}
+      {/* العرض الأول: جدول كادر منتسبي القسم التفصيلي (حسب طلب المستخدم) */}
+      {/* ============================================================== */}
+      {activeViewTab === 'cadre' && (
+        <div className="bg-white dark:bg-slate-800/90 rounded-3xl border border-slate-200 dark:border-slate-700/80 p-5 sm:p-6 shadow-sm space-y-4">
+          
+          {/* ترويسة الطباعة الرسمية لكادر المنتسبين */}
+          <div className="hidden print:block text-center border-b-2 border-slate-900 pb-4 mb-6">
+            <div className="flex items-center justify-between text-xs font-bold mb-2">
+              <div>
+                <p>جمهورية العراق</p>
+                <p>وزارة النفط</p>
+                <p>شركة توزيع المنتجات النفطية</p>
+              </div>
+              <div className="text-center">
+                <h2 className="text-base font-black">قسم التنسيق والمتابعة المركزي</h2>
+                <p className="text-xs">شعبة الإدارة والحاسبة — وحدة البصمة المركزية</p>
+              </div>
+              <div className="text-left font-mono">
+                <p>التاريخ: {selectedDate}</p>
+                <p>إجمالي الكادر: {totalStats.totalStaff}</p>
+              </div>
             </div>
-            <div className="text-center">
-              <h2 className="text-base font-black">قسم التنسيق والمتابعة المركزي</h2>
-              <p className="text-xs">شعبة الإدارة والحاسبة — وحدة البصمة المركزية</p>
+            <h1 className="text-lg font-black text-slate-900 mt-2">
+              موقف حضور وغياب وإجازات كادر منتسبي قسم التنسيق والمتابعة المركزي ليوم ({selectedDate})
+            </h1>
+          </div>
+
+          {/* شريط الفلاتر والبحث للكادر (شاشة فقط) */}
+          <div className="space-y-3 no-print">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="flex items-center gap-2 flex-1 max-w-lg">
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="ابحث باسم الموظف، العنوان الوظيفي، الوحدة، الملاحظات..."
+                    className="w-full h-10 pr-10 pl-9 rounded-2xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-white placeholder-slate-400 focus:outline-none focus:border-amber-500"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {/* قائمة اختيار الشعبة */}
+                <select
+                  value={divisionFilter}
+                  onChange={(e) => setDivisionFilter(e.target.value)}
+                  className="h-10 px-3 rounded-2xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-amber-500 cursor-pointer"
+                >
+                  <option value="all">كافة تشكيلات وشعب القسم ({unifiedCadre.length})</option>
+                  {MORNING_STATUS_DIVISIONS.map(d => {
+                    const count = unifiedCadre.filter(c => c.departmentId === d.id).length;
+                    return (
+                      <option key={d.id} value={d.id}>
+                        {d.shortName} ({count})
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+
+              {(searchQuery || divisionFilter !== 'all' || statusFilter !== 'all') && (
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="text-xs font-bold text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1 self-end md:self-auto cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>إعادة ضبط الفلاتر</span>
+                </button>
+              )}
             </div>
-            <div className="text-left font-mono">
-              <p>التاريخ: {selectedDate}</p>
-              <p>الوقت: صباحاً</p>
+
+            {/* أزرار الفلترة السريعة بالحالة */}
+            <div className="flex items-center gap-1.5 flex-wrap pt-1">
+              <span className="text-xs font-bold text-slate-400 ml-1">تصفية بحالة الدوام:</span>
+
+              <button
+                type="button"
+                onClick={() => setStatusFilter('all')}
+                className={`px-3 py-1 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                  statusFilter === 'all'
+                    ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
+                    : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 hover:bg-slate-200'
+                }`}
+              >
+                الكل ({unifiedCadre.length})
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setStatusFilter('حضور')}
+                className={`px-3 py-1 rounded-xl text-xs font-black transition-all flex items-center gap-1 cursor-pointer ${
+                  statusFilter === 'حضور'
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25'
+                }`}
+              >
+                <CheckCircle2 className="w-3 h-3" />
+                <span>حاضرون ({totalStats.present})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setStatusFilter('إجازة')}
+                className={`px-3 py-1 rounded-xl text-xs font-black transition-all flex items-center gap-1 cursor-pointer ${
+                  statusFilter === 'إجازة'
+                    ? 'bg-amber-600 text-white'
+                    : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25'
+                }`}
+              >
+                <Sun className="w-3 h-3" />
+                <span>إجازات ({totalStats.leave})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setStatusFilter('مرضية')}
+                className={`px-3 py-1 rounded-xl text-xs font-black transition-all flex items-center gap-1 cursor-pointer ${
+                  statusFilter === 'مرضية'
+                    ? 'bg-purple-600 text-white'
+                    : 'bg-purple-500/15 text-purple-700 dark:text-purple-300 hover:bg-purple-500/25'
+                }`}
+              >
+                <Plus className="w-3 h-3" />
+                <span>مرضيات ({totalStats.sick})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setStatusFilter('زمنية')}
+                className={`px-3 py-1 rounded-xl text-xs font-black transition-all flex items-center gap-1 cursor-pointer ${
+                  statusFilter === 'زمنية'
+                    ? 'bg-lime-600 text-white'
+                    : 'bg-lime-500/15 text-lime-700 dark:text-lime-300 hover:bg-lime-500/25'
+                }`}
+              >
+                <Clock className="w-3 h-3" />
+                <span>زمنيات ({totalStats.timeOff})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setStatusFilter('غياب')}
+                className={`px-3 py-1 rounded-xl text-xs font-black transition-all flex items-center gap-1 cursor-pointer ${
+                  statusFilter === 'غياب'
+                    ? 'bg-red-600 text-white'
+                    : 'bg-red-500/15 text-red-700 dark:text-red-300 hover:bg-red-500/25'
+                }`}
+              >
+                <AlertTriangle className="w-3 h-3" />
+                <span>غيابات ({totalStats.absence})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setStatusFilter('إيفاد')}
+                className={`px-3 py-1 rounded-xl text-xs font-black transition-all flex items-center gap-1 cursor-pointer ${
+                  statusFilter === 'إيفاد'
+                    ? 'bg-cyan-600 text-white'
+                    : 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 hover:bg-cyan-500/25'
+                }`}
+              >
+                <Plane className="w-3 h-3" />
+                <span>إيفادات ({totalStats.missions})</span>
+              </button>
+
+              {totalStats.pending > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter('بانتظار الإرسال')}
+                  className={`px-3 py-1 rounded-xl text-xs font-black transition-all flex items-center gap-1 cursor-pointer ${
+                    statusFilter === 'بانتظار الإرسال'
+                      ? 'bg-slate-700 text-white'
+                      : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-300'
+                  }`}
+                >
+                  <Clock className="w-3 h-3" />
+                  <span>بانتظار الموقف ({totalStats.pending})</span>
+                </button>
+              )}
             </div>
           </div>
-          <h1 className="text-lg font-black text-slate-900 mt-2">
-            الموقف الصباحي اليومي لكافة تشكيلات وشعب قسم التنسيق والمتابعة المركزي
-          </h1>
-        </div>
 
-        <div className="flex items-center justify-between mb-4 no-print">
-          <h3 className="text-base font-black text-slate-800 dark:text-white flex items-center gap-2">
-            <Users className="w-5 h-5 text-amber-500" />
-            <span>جدول الموقف الصباحي التفصيلي ({selectedDate})</span>
-          </h3>
-          <span className="text-xs font-semibold text-slate-400">
-            محدث لحظياً ومربوط بقاعدة بيانات البصمة
-          </span>
-        </div>
-
-        <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-700">
-          <table className="w-full text-right text-xs">
-            <thead className="bg-slate-100 dark:bg-slate-900/80 text-slate-800 dark:text-slate-200 font-black">
-              <tr>
-                <th className="p-3 w-10 text-center">ت</th>
-                <th className="p-3">الشعبة / التشكيل</th>
-                <th className="p-3 text-center">إجمالي الكادر</th>
-                <th className="p-3 text-center bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">الحضور</th>
-                <th className="p-3 text-center bg-amber-500/10 text-amber-700 dark:text-amber-300">الإجازات</th>
-                <th className="p-3 text-center bg-purple-500/10 text-purple-700 dark:text-purple-300">المرضيات</th>
-                <th className="p-3 text-center bg-lime-500/10 text-lime-700 dark:text-lime-300">الزمنيات</th>
-                <th className="p-3 text-center bg-red-500/10 text-red-700 dark:text-red-300">الغيابات</th>
-                <th className="p-3 text-center bg-cyan-500/10 text-cyan-700 dark:text-cyan-300">الإيفادات</th>
-                <th className="p-3">أسماء وتفاصيل الخارجين عن الحضور</th>
-                <th className="p-3 text-center no-print">حالة الموقف</th>
-                <th className="p-3 text-center w-20 no-print">إجراء</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-700 font-bold text-slate-700 dark:text-slate-300">
-              {MORNING_STATUS_DIVISIONS.map((div, idx) => {
-                const st = statusesMap[div.id];
-                const notPresent = (st?.records || []).filter(r => r.status !== 'حضور');
-
-                return (
-                  <tr key={div.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors">
-                    <td className="p-3 text-center text-slate-400 font-mono">{idx + 1}</td>
-                    <td className="p-3 font-black text-slate-900 dark:text-white">
-                      {div.name}
-                    </td>
-                    <td className="p-3 text-center font-black">
-                      {st?.totalStaff || '—'}
-                    </td>
-                    <td className="p-3 text-center font-black text-emerald-600 dark:text-emerald-400">
-                      {st?.presentCount ?? '—'}
-                    </td>
-                    <td className="p-3 text-center font-black text-amber-600 dark:text-amber-400">
-                      {st?.leaveCount ?? '—'}
-                    </td>
-                    <td className="p-3 text-center font-black text-purple-600 dark:text-purple-400">
-                      {st?.sickLeaveCount ?? '—'}
-                    </td>
-                    <td className="p-3 text-center font-black text-lime-600 dark:text-lime-400">
-                      {st?.timeOffCount ?? '—'}
-                    </td>
-                    <td className="p-3 text-center font-black text-red-600 dark:text-red-400">
-                      {st?.absenceCount ?? '—'}
-                    </td>
-                    <td className="p-3 text-center font-black text-cyan-600 dark:text-cyan-400">
-                      {st?.missionsCount ?? '—'}
-                    </td>
-                    <td className="p-3 text-[11px] leading-relaxed">
-                      {notPresent.length > 0 ? (
-                        <div className="flex flex-wrap gap-1">
-                          {notPresent.map((np, nIdx) => (
-                            <span 
-                              key={nIdx} 
-                              className={`px-1.5 py-0.5 rounded border text-[10px] ${
-                                np.status === 'غياب'
-                                  ? 'bg-red-50 text-red-700 dark:bg-red-950/60 dark:text-red-300 border-red-200 dark:border-red-800'
-                                  : np.status === 'مرضية'
-                                  ? 'bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border-purple-200 dark:border-purple-800'
-                                  : np.status === 'إيفاد'
-                                  ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-950/60 dark:text-cyan-300 border-cyan-200 dark:border-cyan-800'
-                                  : np.status === 'زمنية'
-                                  ? 'bg-lime-50 text-lime-700 dark:bg-lime-950/60 dark:text-lime-300 border-lime-200 dark:border-lime-800'
-                                  : 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800'
-                              }`}
-                            >
-                              {np.employeeName} ({np.status}{np.notes ? `: ${np.notes}` : ''})
-                            </span>
-                          ))}
-                        </div>
-                      ) : st ? (
-                        <span className="text-emerald-600 dark:text-emerald-400 font-bold">كافة الكادر حاضرون ✓</span>
-                      ) : (
-                        <span className="text-slate-400 italic">بانتظار إرسال الشعبة</span>
-                      )}
-                    </td>
-                    <td className="p-3 text-center no-print">
-                      {st ? (
-                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 font-black">
-                          مرسل
-                        </span>
-                      ) : (
-                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 font-black">
-                          قيد الانتظار
-                        </span>
-                      )}
-                    </td>
-                    <td className="p-3 text-center no-print">
-                      <button
-                        type="button"
-                        onClick={() => setActiveModalDept({ id: div.id, name: div.name })}
-                        className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors"
-                        title="فتح / تعديل الموقف"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                      </button>
+          {/* جدول كادر المنتسبين الموحد */}
+          <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-700">
+            <table className="w-full text-right text-xs">
+              <thead className="bg-slate-100 dark:bg-slate-900/80 text-slate-800 dark:text-slate-200 font-black">
+                <tr>
+                  <th className="p-3 w-10 text-center">ت</th>
+                  <th className="p-3 min-w-[180px]">اسم الموظف</th>
+                  <th className="p-3 min-w-[150px]">الشعبة / التشكيل</th>
+                  <th className="p-3 min-w-[120px]">الوحدة التابعة</th>
+                  <th className="p-3 min-w-[130px]">العنوان الوظيفي</th>
+                  <th className="p-3 text-center min-w-[70px]">الصفة</th>
+                  <th className="p-3 text-center min-w-[140px]">حالة الدوام اليوم</th>
+                  <th className="p-3 min-w-[200px]">الملاحظات والتفاصيل</th>
+                  <th className="p-3 text-center min-w-[110px] no-print">حالة الموقف</th>
+                  <th className="p-3 text-center w-16 no-print">إجراء</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-700 font-bold text-slate-700 dark:text-slate-300">
+                {filteredCadre.length === 0 ? (
+                  <tr>
+                    <td colSpan={10} className="p-8 text-center text-slate-400">
+                      لا يوجد موظفون مطابقون لخيارات البحث أو التصفية المحددة
                     </td>
                   </tr>
-                );
-              })}
-            </tbody>
-            <tfoot className="bg-slate-100 dark:bg-slate-900/90 font-black text-slate-900 dark:text-white border-t-2 border-slate-300 dark:border-slate-700">
-              <tr>
-                <td colSpan={2} className="p-3 text-center">المجموع الكلي لقسم التنسيق والمتابعة المركزي</td>
-                <td className="p-3 text-center">{totalStats.totalStaff}</td>
-                <td className="p-3 text-center text-emerald-600 dark:text-emerald-400">{totalStats.present}</td>
-                <td className="p-3 text-center text-amber-600 dark:text-amber-400">{totalStats.leave}</td>
-                <td className="p-3 text-center text-purple-600 dark:text-purple-400">{totalStats.sick}</td>
-                <td className="p-3 text-center text-lime-600 dark:text-lime-400">{totalStats.timeOff}</td>
-                <td className="p-3 text-center text-red-600 dark:text-red-400">{totalStats.absence}</td>
-                <td className="p-3 text-center text-cyan-600 dark:text-cyan-400">{totalStats.missions}</td>
-                <td colSpan={3} className="p-3 text-xs text-slate-500 dark:text-slate-400">
-                  نسبة الإنجاز: {Math.round((totalStats.submittedCount / MORNING_STATUS_DIVISIONS.length) * 100)}% من تشكيلات القسم
-                </td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
+                ) : (
+                  filteredCadre.map((item, idx) => {
+                    const isAbsence = item.status === 'غياب';
+                    const isLeave = item.status === 'إجازة';
+                    const isSick = item.status === 'مرضية';
+                    const isTimeOff = item.status === 'زمنية';
+                    const isMission = item.status === 'إيفاد';
+                    const isPresent = item.status === 'حضور';
+                    const isPending = item.status === 'بانتظار الإرسال';
 
-        {/* توقيعات الطباعة الرسمية */}
-        <div className="hidden print:grid grid-cols-3 gap-6 text-center text-xs font-black pt-12 mt-8 border-t border-slate-400">
-          <div>
-            <p>منظم الموقف</p>
-            <p className="mt-8 font-normal">مسؤول وحدة البصمة</p>
+                    return (
+                      <tr 
+                        key={`${item.departmentId}_${item.employeeId}_${idx}`} 
+                        className={`hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors ${
+                          isAbsence 
+                            ? 'bg-red-50/40 dark:bg-red-950/20' 
+                            : isSick 
+                            ? 'bg-purple-50/30 dark:bg-purple-950/15'
+                            : ''
+                        }`}
+                      >
+                        <td className="p-3 text-center text-slate-400 font-mono">{idx + 1}</td>
+                        <td className="p-3 font-black text-slate-900 dark:text-white">
+                          <div className="flex items-center gap-2">
+                            <div className="w-7 h-7 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 shrink-0 font-bold text-xs">
+                              {item.employeeName.charAt(0)}
+                            </div>
+                            <span>{item.employeeName}</span>
+                          </div>
+                        </td>
+                        <td className="p-3 font-bold text-slate-800 dark:text-slate-200">
+                          <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-700/60 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-600 text-[11px]">
+                            {item.departmentShortName}
+                          </span>
+                        </td>
+                        <td className="p-3 text-[11px] text-slate-500 dark:text-slate-400">
+                          {item.unit || '—'}
+                        </td>
+                        <td className="p-3 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                          {item.jobTitle || '—'}
+                        </td>
+                        <td className="p-3 text-center">
+                          <span className={`text-[10px] px-2 py-0.5 rounded-full font-black ${
+                            item.employmentType === 'عقد'
+                              ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300'
+                              : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300'
+                          }`}>
+                            {item.employmentType}
+                          </span>
+                        </td>
+                        <td className="p-3 text-center">
+                          {isPresent && (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>حاضر بالقسم</span>
+                            </span>
+                          )}
+                          {isLeave && (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-black bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300 dark:border-amber-700">
+                              <Sun className="w-3.5 h-3.5" />
+                              <span>إجازة رسمية</span>
+                            </span>
+                          )}
+                          {isSick && (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-black bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300 border border-purple-300 dark:border-purple-700">
+                              <Plus className="w-3.5 h-3.5" />
+                              <span>إجازة مرضية</span>
+                            </span>
+                          )}
+                          {isTimeOff && (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-black bg-lime-100 text-lime-800 dark:bg-lime-950/70 dark:text-lime-300 border border-lime-300 dark:border-lime-700">
+                              <Clock className="w-3.5 h-3.5" />
+                              <span>زمنية جزئية</span>
+                            </span>
+                          )}
+                          {isAbsence && (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-black bg-red-100 text-red-800 dark:bg-red-950/70 dark:text-red-300 border border-red-300 dark:border-red-700">
+                              <AlertTriangle className="w-3.5 h-3.5" />
+                              <span>غياب غير معتذر</span>
+                            </span>
+                          )}
+                          {isMission && (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-black bg-cyan-100 text-cyan-800 dark:bg-cyan-950/70 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-700">
+                              <Plane className="w-3.5 h-3.5" />
+                              <span>مهمة / إيفاد</span>
+                            </span>
+                          )}
+                          {isPending && (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-black bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-300 dark:border-slate-700 border-dashed">
+                              <Clock className="w-3 h-3" />
+                              <span>بانتظار الإرسال</span>
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-3 text-[11px] leading-relaxed">
+                          {item.notes ? (
+                            <span className="font-bold text-slate-800 dark:text-slate-200 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
+                              {item.notes}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400 font-normal">—</span>
+                          )}
+                        </td>
+                        <td className="p-3 text-center no-print">
+                          {item.isDivisionSubmitted ? (
+                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 font-bold border border-emerald-200 dark:border-emerald-800" title={item.submittedBy ? `بواسطة: ${item.submittedBy}` : 'مرسل'}>
+                              معتمد ✓
+                            </span>
+                          ) : (
+                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 font-bold border border-amber-200 dark:border-amber-800">
+                              قيد الانتظار
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-3 text-center no-print">
+                          <button
+                            type="button"
+                            onClick={() => setActiveModalDept({ id: item.departmentId, name: item.departmentName })}
+                            className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors"
+                            title={`فتح / تعديل موقف ${item.departmentShortName}`}
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+              <tfoot className="bg-slate-100 dark:bg-slate-900/90 font-black text-slate-900 dark:text-white border-t-2 border-slate-300 dark:border-slate-700">
+                <tr>
+                  <td colSpan={2} className="p-3 text-center">
+                    إجمالي المنتسبين المعروضين
+                  </td>
+                  <td colSpan={4} className="p-3 text-xs text-slate-600 dark:text-slate-300">
+                    {filteredCadre.length} موظف من أصل {unifiedCadre.length} موظف مسجل بالقسم
+                  </td>
+                  <td className="p-3 text-center text-xs">
+                    حضور: {filteredCadre.filter(c => c.status === 'حضور').length}
+                  </td>
+                  <td colSpan={3} className="p-3 text-xs text-slate-500 dark:text-slate-400">
+                    إجازات ومرضيات: {filteredCadre.filter(c => c.status === 'إجازة' || c.status === 'مرضية').length} | غيابات: {filteredCadre.filter(c => c.status === 'غياب').length}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
           </div>
-          <div>
-            <p>تدقيق</p>
-            <p className="mt-8 font-normal">مسؤول شعبة الإدارة والحاسبة</p>
-          </div>
-          <div>
-            <p>يعتمد</p>
-            <p className="mt-8 font-normal">مدير قسم التنسيق والمتابعة المركزي</p>
-          </div>
-        </div>
 
-      </div>
+          {/* توقيعات الطباعة الرسمية */}
+          <div className="hidden print:grid grid-cols-3 gap-6 text-center text-xs font-black pt-12 mt-8 border-t border-slate-400">
+            <div>
+              <p>منظم الموقف</p>
+              <p className="mt-8 font-normal">مسؤول وحدة البصمة المركزية</p>
+            </div>
+            <div>
+              <p>تدقيق</p>
+              <p className="mt-8 font-normal">مسؤول شعبة الإدارة والحاسبة</p>
+            </div>
+            <div>
+              <p>يعتمد</p>
+              <p className="mt-8 font-normal">مدير قسم التنسيق والمتابعة المركزي</p>
+            </div>
+          </div>
+
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* العرض الثاني: جدول ملخص شعب وتشكيلات القسم الـ 10 */}
+      {/* ============================================================== */}
+      {activeViewTab === 'divisions' && (
+        <div className="bg-white dark:bg-slate-800/90 rounded-3xl border border-slate-200 dark:border-slate-700/80 p-5 sm:p-6 shadow-sm">
+          
+          {/* ترويسة الطباعة الرسمية للشعب */}
+          <div className="hidden print:block text-center border-b-2 border-slate-900 pb-4 mb-6">
+            <div className="flex items-center justify-between text-xs font-bold mb-2">
+              <div>
+                <p>جمهورية العراق</p>
+                <p>وزارة النفط</p>
+                <p>شركة توزيع المنتجات النفطية</p>
+              </div>
+              <div className="text-center">
+                <h2 className="text-base font-black">قسم التنسيق والمتابعة المركزي</h2>
+                <p className="text-xs">شعبة الإدارة والحاسبة — وحدة البصمة المركزية</p>
+              </div>
+              <div className="text-left font-mono">
+                <p>التاريخ: {selectedDate}</p>
+                <p>الوقت: صباحاً</p>
+              </div>
+            </div>
+            <h1 className="text-lg font-black text-slate-900 mt-2">
+              الموقف الصباحي العام لتشكيلات وشعب قسم التنسيق والمتابعة المركزي ليوم ({selectedDate})
+            </h1>
+          </div>
+
+          <div className="flex items-center justify-between mb-4 no-print">
+            <h3 className="text-base font-black text-slate-800 dark:text-white flex items-center gap-2">
+              <Building2 className="w-5 h-5 text-amber-500" />
+              <span>جدول ملخص الشعب والوحدات الـ 10 ({selectedDate})</span>
+            </h3>
+            <span className="text-xs font-semibold text-slate-400">
+              محدث لحظياً ومربوط بقاعدة بيانات البصمة
+            </span>
+          </div>
+
+          <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-700">
+            <table className="w-full text-right text-xs">
+              <thead className="bg-slate-100 dark:bg-slate-900/80 text-slate-800 dark:text-slate-200 font-black">
+                <tr>
+                  <th className="p-3 w-10 text-center">ت</th>
+                  <th className="p-3">الشعبة / التشكيل</th>
+                  <th className="p-3 text-center">إجمالي الكادر</th>
+                  <th className="p-3 text-center bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">الحضور</th>
+                  <th className="p-3 text-center bg-amber-500/10 text-amber-700 dark:text-amber-300">الإجازات</th>
+                  <th className="p-3 text-center bg-purple-500/10 text-purple-700 dark:text-purple-300">المرضيات</th>
+                  <th className="p-3 text-center bg-lime-500/10 text-lime-700 dark:text-lime-300">الزمنيات</th>
+                  <th className="p-3 text-center bg-red-500/10 text-red-700 dark:text-red-300">الغيابات</th>
+                  <th className="p-3 text-center bg-cyan-500/10 text-cyan-700 dark:text-cyan-300">الإيفادات</th>
+                  <th className="p-3">أسماء وتفاصيل الخارجين عن الحضور</th>
+                  <th className="p-3 text-center no-print">حالة الموقف</th>
+                  <th className="p-3 text-center w-20 no-print">إجراء</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-700 font-bold text-slate-700 dark:text-slate-300">
+                {MORNING_STATUS_DIVISIONS.map((div, idx) => {
+                  const st = statusesMap[div.id];
+                  const divStaffCount = getDefaultStaffForDepartment(div.id, firestoreUsers).length;
+                  const notPresent = (st?.records || []).filter(r => r.status !== 'حضور');
+
+                  return (
+                    <tr key={div.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors">
+                      <td className="p-3 text-center text-slate-400 font-mono">{idx + 1}</td>
+                      <td className="p-3 font-black text-slate-900 dark:text-white">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveViewTab('cadre');
+                            setDivisionFilter(div.id);
+                          }}
+                          className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors text-right cursor-pointer"
+                          title="عرض كادر هذه الشعبة بالتفصيل"
+                        >
+                          {div.name}
+                        </button>
+                      </td>
+                      <td className="p-3 text-center font-black">
+                        {st?.totalStaff || divStaffCount}
+                      </td>
+                      <td className="p-3 text-center font-black text-emerald-600 dark:text-emerald-400">
+                        {st?.presentCount ?? '—'}
+                      </td>
+                      <td className="p-3 text-center font-black text-amber-600 dark:text-amber-400">
+                        {st?.leaveCount ?? '—'}
+                      </td>
+                      <td className="p-3 text-center font-black text-purple-600 dark:text-purple-400">
+                        {st?.sickLeaveCount ?? '—'}
+                      </td>
+                      <td className="p-3 text-center font-black text-lime-600 dark:text-lime-400">
+                        {st?.timeOffCount ?? '—'}
+                      </td>
+                      <td className="p-3 text-center font-black text-red-600 dark:text-red-400">
+                        {st?.absenceCount ?? '—'}
+                      </td>
+                      <td className="p-3 text-center font-black text-cyan-600 dark:text-cyan-400">
+                        {st?.missionsCount ?? '—'}
+                      </td>
+                      <td className="p-3 text-[11px] leading-relaxed">
+                        {notPresent.length > 0 ? (
+                          <div className="flex flex-wrap gap-1">
+                            {notPresent.map((np, nIdx) => (
+                              <span 
+                                key={nIdx} 
+                                className={`px-1.5 py-0.5 rounded border text-[10px] ${
+                                  np.status === 'غياب'
+                                    ? 'bg-red-50 text-red-700 dark:bg-red-950/60 dark:text-red-300 border-red-200 dark:border-red-800'
+                                    : np.status === 'مرضية'
+                                    ? 'bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border-purple-200 dark:border-purple-800'
+                                    : np.status === 'إيفاد'
+                                    ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-950/60 dark:text-cyan-300 border-cyan-200 dark:border-cyan-800'
+                                    : np.status === 'زمنية'
+                                    ? 'bg-lime-50 text-lime-700 dark:bg-lime-950/60 dark:text-lime-300 border-lime-200 dark:border-lime-800'
+                                    : 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                                }`}
+                              >
+                                {np.employeeName} ({np.status}{np.notes ? `: ${np.notes}` : ''})
+                              </span>
+                            ))}
+                          </div>
+                        ) : st ? (
+                          <span className="text-emerald-600 dark:text-emerald-400 font-bold">كافة الكادر حاضرون ✓</span>
+                        ) : (
+                          <span className="text-slate-400 italic">بانتظار إرسال الشعبة</span>
+                        )}
+                      </td>
+                      <td className="p-3 text-center no-print">
+                        {st ? (
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 font-black">
+                            مرسل
+                          </span>
+                        ) : (
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 font-black">
+                            قيد الانتظار
+                          </span>
+                        )}
+                      </td>
+                      <td className="p-3 text-center no-print">
+                        <button
+                          type="button"
+                          onClick={() => setActiveModalDept({ id: div.id, name: div.name })}
+                          className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+                          title="فتح / تعديل الموقف"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot className="bg-slate-100 dark:bg-slate-900/90 font-black text-slate-900 dark:text-white border-t-2 border-slate-300 dark:border-slate-700">
+                <tr>
+                  <td colSpan={2} className="p-3 text-center">المجموع الكلي لقسم التنسيق والمتابعة المركزي</td>
+                  <td className="p-3 text-center">{totalStats.totalStaff}</td>
+                  <td className="p-3 text-center text-emerald-600 dark:text-emerald-400">{totalStats.present}</td>
+                  <td className="p-3 text-center text-amber-600 dark:text-amber-400">{totalStats.leave}</td>
+                  <td className="p-3 text-center text-purple-600 dark:text-purple-400">{totalStats.sick}</td>
+                  <td className="p-3 text-center text-lime-600 dark:text-lime-400">{totalStats.timeOff}</td>
+                  <td className="p-3 text-center text-red-600 dark:text-red-400">{totalStats.absence}</td>
+                  <td className="p-3 text-center text-cyan-600 dark:text-cyan-400">{totalStats.missions}</td>
+                  <td colSpan={3} className="p-3 text-xs text-slate-500 dark:text-slate-400">
+                    نسبة الإنجاز: {Math.round((totalStats.submittedCount / MORNING_STATUS_DIVISIONS.length) * 100)}% من تشكيلات القسم
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          {/* توقيعات الطباعة الرسمية */}
+          <div className="hidden print:grid grid-cols-3 gap-6 text-center text-xs font-black pt-12 mt-8 border-t border-slate-400">
+            <div>
+              <p>منظم الموقف</p>
+              <p className="mt-8 font-normal">مسؤول وحدة البصمة المركزية</p>
+            </div>
+            <div>
+              <p>تدقيق</p>
+              <p className="mt-8 font-normal">مسؤول شعبة الإدارة والحاسبة</p>
+            </div>
+            <div>
+              <p>يعتمد</p>
+              <p className="mt-8 font-normal">مدير قسم التنسيق والمتابعة المركزي</p>
+            </div>
+          </div>
+
+        </div>
+      )}
 
       {/* النافذة المنبثقة لإدخال أو تعديل موقف شعبة محددة */}
       {activeModalDept && (

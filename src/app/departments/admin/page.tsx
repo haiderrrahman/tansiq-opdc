@@ -127,6 +127,7 @@ function AdminContent() {
   const [viewMailModal, setViewMailModal] = useState<any>(null);
   const [showScannerModal, setShowScannerModal] = useState(false);
   const [morningViewMode, setMorningViewMode] = useState<'division' | 'central'>('division');
+  const [attendanceViewMode, setAttendanceViewMode] = useState<'morning_status' | 'records'>('morning_status');
 
   useEffect(() => {
     const mode = searchParams.get('mode');
@@ -817,7 +818,58 @@ function AdminContent() {
                 <CentralEmployeeRecordManager activeTab={activeTab} onBack={() => router.push('/departments/admin?tab=home')} />
             )}
 
-            {['missions', 'leaves', 'time_offs', 'attendance', 'overtime', 'work_duties', 'absences', 'sick_leaves'].includes(activeTab) && (
+            {activeTab === 'attendance' && (
+                <div className="space-y-4 animate-in fade-in duration-300">
+                    <div className="flex flex-wrap items-center justify-between gap-4 bg-slate-900/60 border border-slate-700/70 p-3 sm:p-4 rounded-2xl backdrop-blur-md no-print">
+                        <div className="flex items-center gap-3">
+                            <CheckCircle className="w-7 h-7 text-emerald-400" />
+                            <div>
+                                <h3 className="text-base sm:text-lg font-black text-slate-800 dark:text-white">
+                                    {attendanceViewMode === 'morning_status' ? 'موقف حضور وغياب كادر القسم العام' : 'أرشيف وسجلات الحضور المركزية'}
+                                </h3>
+                                <p className="text-xs font-bold text-slate-400">
+                                    {attendanceViewMode === 'morning_status' ? 'متابعة تفصيلية لحضور وغياب وإجازات كل موظف في القسم اليوم' : 'سجلات الإدخال والأرشفة لحركات الحضور والغياب'}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 bg-slate-800/90 p-1.5 rounded-xl border border-slate-700">
+                            <button
+                                type="button"
+                                onClick={() => setAttendanceViewMode('morning_status')}
+                                className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                                    attendanceViewMode === 'morning_status'
+                                        ? 'bg-amber-500 text-slate-950 font-black shadow-lg shadow-amber-500/20'
+                                        : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
+                                }`}
+                            >
+                                <span>☀️</span>
+                                <span>الموقف الصباحي للكادر</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setAttendanceViewMode('records')}
+                                className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                                    attendanceViewMode === 'records'
+                                        ? 'bg-amber-500 text-slate-950 font-black shadow-lg shadow-amber-500/20'
+                                        : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
+                                }`}
+                            >
+                                <span>📋</span>
+                                <span>أرشيف السجلات</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    {attendanceViewMode === 'morning_status' ? (
+                        <CentralMorningStatusDashboard onBack={() => router.push('/departments/admin?tab=fingerprint')} />
+                    ) : (
+                        <CentralEmployeeRecordManager activeTab="attendance" onBack={() => router.push('/departments/admin?tab=fingerprint')} />
+                    )}
+                </div>
+            )}
+
+            {['missions', 'leaves', 'time_offs', 'overtime', 'work_duties', 'absences', 'sick_leaves'].includes(activeTab) && (
                 <CentralEmployeeRecordManager activeTab={activeTab} onBack={() => router.push('/departments/admin?tab=fingerprint')} />
             )}
             
