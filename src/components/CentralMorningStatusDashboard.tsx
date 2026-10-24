@@ -18,11 +18,32 @@ import {
   getTodayDateString, 
   listenDailyMorningStatus,
   getDefaultStaffForDepartment,
-  normalizeArabicText
+  normalizeArabicText,
+  readStaffCache
 } from '@/lib/morningStatus';
 import MorningStatusModal from './MorningStatusModal';
 import { exportReportXlsx, XlsxField } from '@/lib/xlsxReports';
 import { globalShowAlert } from '@/components/UIProvider';
+
+function formatTimestampTime(ts: any): string {
+  if (!ts) return '';
+  try {
+    let date: Date | null = null;
+    if (typeof ts?.toDate === 'function') {
+      date = ts.toDate();
+    } else if (ts?.seconds) {
+      date = new Date(ts.seconds * 1000);
+    } else if (ts instanceof Date) {
+      date = ts;
+    } else if (typeof ts === 'string' || typeof ts === 'number') {
+      date = new Date(ts);
+    }
+    if (date && !isNaN(date.getTime())) {
+      return date.toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit', hour12: true });
+    }
+  } catch (e) {}
+  return '';
+}
 
 export interface UnifiedMorningCadreItem {
   employeeId: string;
@@ -37,6 +58,7 @@ export interface UnifiedMorningCadreItem {
   notes: string;
   isDivisionSubmitted: boolean;
   submittedBy?: string;
+  dataEntryBy?: string;
   submittedAt?: any;
 }
 
@@ -47,7 +69,7 @@ export default function CentralMorningStatusDashboard({
 }) {
   const [selectedDate, setSelectedDate] = useState<string>(getTodayDateString());
   const [statusesMap, setStatusesMap] = useState<Record<string, DivisionMorningStatus>>({});
-  const [firestoreUsers, setFirestoreUsers] = useState<any[]>([]);
+  const [firestoreUsers, setFirestoreUsers] = useState<any[]>(() => readStaffCache());
   const [loading, setLoading] = useState<boolean>(true);
 
   // تبويب العرض النشط: جدول كادر المنتسبين التفصيلي أم ملخص الشعب الـ 10
@@ -125,6 +147,7 @@ export default function CentralMorningStatusDashboard({
             notes: rec?.notes || '',
             isDivisionSubmitted: true,
             submittedBy: st.submittedBy || '',
+            dataEntryBy: st.dataEntryBy || st.submittedBy || '',
             submittedAt: st.submittedAt
           });
         });
@@ -133,6 +156,10 @@ export default function CentralMorningStatusDashboard({
         st.records.forEach((r) => {
           const norm = normalizeArabicText(r.employeeName);
           if (norm && !processedNormNames.has(norm)) {
+            // استبعاد من خرج من الكادر الفعلي (كالمنقولين أو إجازات الـ 5 سنوات) لضمان دقة الكادر 70
+            const isOutOfCadre = norm.includes('نور الله') || norm.includes('منال فلاح');
+            if (isOutOfCadre) return;
+
             processedNormNames.add(norm);
             list.push({
               employeeId: r.employeeId || r.employeeName,
@@ -147,6 +174,7 @@ export default function CentralMorningStatusDashboard({
               notes: r.notes || '',
               isDivisionSubmitted: true,
               submittedBy: st.submittedBy || '',
+              dataEntryBy: st.dataEntryBy || st.submittedBy || '',
               submittedAt: st.submittedAt
             });
           }
@@ -166,7 +194,8 @@ export default function CentralMorningStatusDashboard({
             status: 'بانتظار الإرسال',
             notes: 'بانتظار إرسال الموقف من قبل الشعبة',
             isDivisionSubmitted: false,
-            submittedBy: ''
+            submittedBy: '',
+            dataEntryBy: ''
           });
         });
       }
@@ -294,7 +323,8 @@ export default function CentralMorningStatusDashboard({
           status: item.status,
           notes: item.notes || '—',
           submissionStatus: item.isDivisionSubmitted ? 'تم اعتماد الموقف' : 'بانتظار إرسال الشعبة',
-          submittedBy: item.submittedBy || '—'
+          submittedBy: item.submittedBy || '—',
+          dataEntryBy: item.dataEntryBy || item.submittedBy || '—'
         }));
 
         const fields: XlsxField[] = [
@@ -307,11 +337,12 @@ export default function CentralMorningStatusDashboard({
           { name: 'status', label: 'حالة الدوام ليوم ' + selectedDate },
           { name: 'notes', label: 'الملاحظات والتفاصيل' },
           { name: 'submissionStatus', label: 'حالة إرسال الموقف' },
-          { name: 'submittedBy', label: 'مرسل الموقف' }
+          { name: 'submittedBy', label: 'مرسل الموقف / المسؤول المعتمد' },
+          { name: 'dataEntryBy', label: 'مدخل البيانات' }
         ];
 
         await exportReportXlsx({
-          title: `موقف كادر منتسبي قسم التنسيق والمتابعة المركزي التفصيلي`,
+          title: `موقف كادر منتسبي قسم التنسيق والمتابعة المركزي التفصيلي (70 منتسباً)`,
           meta: `تاريخ الموقف: ${selectedDate} | إجمالي الكادر: ${totalStats.totalStaff} | الحضور الفعلي: ${totalStats.present}`,
           fields,
           rows,
@@ -348,6 +379,8 @@ export default function CentralMorningStatusDashboard({
             absentNames: absentNames || '—',
             missionNames: missionNames || '—',
             submittedBy: st?.submittedBy || '—',
+            dataEntryBy: st?.dataEntryBy || st?.submittedBy || '—',
+            submissionTime: formatTimestampTime(st?.submittedAt) || '—',
             generalNotes: st?.generalNotes || '—'
           };
         });
@@ -365,7 +398,9 @@ export default function CentralMorningStatusDashboard({
           { name: 'leaveNames', label: 'أسماء وتفاصيل المجازين' },
           { name: 'absentNames', label: 'أسماء وتفاصيل الغائبين' },
           { name: 'missionNames', label: 'أسماء وتفاصيل الموفدين' },
-          { name: 'submittedBy', label: 'مدخل / مرسل الموقف' },
+          { name: 'submittedBy', label: 'مرسل الموقف / المسؤول المعتمد' },
+          { name: 'dataEntryBy', label: 'مدخل البيانات' },
+          { name: 'submissionTime', label: 'وقت الإرسال' },
           { name: 'generalNotes', label: 'ملاحظات عامة' },
         ];
 
@@ -662,18 +697,48 @@ export default function CentralMorningStatusDashboard({
                   )}
                 </div>
 
-                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-                  <span className="text-[10px] text-slate-400 truncate" title={st?.submittedBy ? `المرسل: ${st.submittedBy}` : 'كادر مسجل'}>
-                    {st?.submittedBy ? `بواسطة: ${st.submittedBy}` : `الكادر: ${staffCount}`}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setActiveModalDept({ id: div.id, name: div.name })}
-                    className="text-xs font-bold px-2.5 py-1 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 transition-all flex items-center gap-1 shrink-0 cursor-pointer"
-                  >
-                    <Edit3 className="w-3 h-3" />
-                    <span>{isSubmitted ? 'تعديل' : 'إدخال'}</span>
-                  </button>
+                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+                  {isSubmitted ? (
+                    <div className="space-y-0.5 text-[10px] bg-slate-50/70 dark:bg-slate-900/60 p-1.5 rounded-lg border border-slate-100 dark:border-slate-800">
+                      <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
+                        <span className="font-semibold text-slate-400">المرسل:</span>
+                        <span className="font-black text-slate-700 dark:text-slate-200 truncate max-w-[110px]" title={st?.submittedBy}>
+                          {st?.submittedBy || 'مسؤول الشعبة'}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
+                        <span className="font-semibold text-slate-400">المدخل:</span>
+                        <span className="font-bold text-slate-600 dark:text-slate-300 truncate max-w-[110px]" title={st?.dataEntryBy || st?.submittedBy}>
+                          {st?.dataEntryBy || st?.submittedBy || '—'}
+                        </span>
+                      </div>
+                      {formatTimestampTime(st?.submittedAt) && (
+                        <div className="flex items-center justify-between text-[9px] text-slate-400 pt-0.5 border-t border-slate-200/50 dark:border-slate-700/50">
+                          <span>التوقيت:</span>
+                          <span className="font-mono">{formatTimestampTime(st?.submittedAt)}</span>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="text-[10px] text-amber-600 dark:text-amber-400 font-bold py-0.5 flex items-center justify-between">
+                      <span>بانتظار الإرسال</span>
+                      <span className="text-[9px] text-slate-400 font-normal">{staffCount} موظف</span>
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                    <span className="text-[10px] text-slate-400">
+                      {isSubmitted ? `كادر: ${staffCount}` : 'غير معتمد'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveModalDept({ id: div.id, name: div.name })}
+                      className="text-xs font-bold px-2.5 py-1 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 transition-all flex items-center gap-1 shrink-0 cursor-pointer"
+                    >
+                      <Edit3 className="w-3 h-3" />
+                      <span>{isSubmitted ? 'تعديل' : 'إدخال'}</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             );
@@ -1045,9 +1110,19 @@ export default function CentralMorningStatusDashboard({
                         </td>
                         <td className="p-3 text-center no-print">
                           {item.isDivisionSubmitted ? (
-                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 font-bold border border-emerald-200 dark:border-emerald-800" title={item.submittedBy ? `بواسطة: ${item.submittedBy}` : 'مرسل'}>
-                              معتمد ✓
-                            </span>
+                            <div className="flex flex-col items-center gap-0.5">
+                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 font-bold border border-emerald-200 dark:border-emerald-800">
+                                معتمد ✓
+                              </span>
+                              <span className="text-[9px] text-slate-500 dark:text-slate-400 font-bold truncate max-w-[110px]" title={`المرسل: ${item.submittedBy || 'مسؤول الشعبة'}${item.dataEntryBy ? ` | إدخال: ${item.dataEntryBy}` : ''}`}>
+                                {item.submittedBy || 'معتمد'}
+                              </span>
+                              {item.dataEntryBy && item.dataEntryBy !== item.submittedBy && (
+                                <span className="text-[8px] text-slate-400 truncate max-w-[100px]" title={`مدخل البيانات: ${item.dataEntryBy}`}>
+                                  إدخال: {item.dataEntryBy}
+                                </span>
+                              )}
+                            </div>
                           ) : (
                             <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 font-bold border border-amber-200 dark:border-amber-800">
                               قيد الانتظار
@@ -1236,9 +1311,19 @@ export default function CentralMorningStatusDashboard({
                       </td>
                       <td className="p-3 text-center no-print">
                         {st ? (
-                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 font-black">
-                            مرسل
-                          </span>
+                          <div className="flex flex-col items-center gap-0.5">
+                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 font-black">
+                              معتمد ✓
+                            </span>
+                            <span className="text-[9px] font-bold text-slate-700 dark:text-slate-200 truncate max-w-[110px]" title={st.submittedBy}>
+                              المرسل: {st.submittedBy || 'مسؤول الشعبة'}
+                            </span>
+                            {st.dataEntryBy && st.dataEntryBy !== st.submittedBy && (
+                              <span className="text-[8px] text-slate-400 truncate max-w-[100px]" title={st.dataEntryBy}>
+                                إدخال: {st.dataEntryBy}
+                              </span>
+                            )}
+                          </div>
                         ) : (
                           <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 font-black">
                             قيد الانتظار

@@ -37,10 +37,10 @@ export const STAFF_DATA: StaffMember[] = [
   { id: "ashour_hathia", name: "عاشور حذية مصحب", jobTitle: "رئيس حرفيين اقدم اول", position: "", education: "ابتدائية", department: "الإدارة والحاسبة", unit: "", role: "employee" },
   { id: "rabah_ghayib", name: "رباح غايب فياض", jobTitle: "رئيس سواق اقدم", position: "", education: "ابتدائية", department: "الإدارة والحاسبة", unit: "", role: "employee" },
   { id: "wathiq_abduladhim", name: "واثق عبد العظيم بداي", jobTitle: "مهندس اقدم", position: "اجازة امومة", education: "بكالوريوس", department: "الإدارة والحاسبة", unit: "", role: "employee" },
-  { id: "noorallah_ahmed", name: "نور الله احمد يونس", jobTitle: "رئيس ملاحظين", position: "اجازة خمس سنوات", education: "اعدادية", department: "الإدارة والحاسبة", unit: "", role: "employee" },
+  { id: "noorallah_ahmed", name: "نور الله احمد يونس", jobTitle: "رئيس ملاحظين", position: "اجازة خمس سنوات (خارج الملاك)", education: "اعدادية", department: "الإدارة والحاسبة", unit: "", role: "employee", isActive: false, employmentStatus: "منقول", statusNotes: "إجازة 5 سنوات خارج الملاك الفعلي" },
   { id: "oday_hamoud", name: "عدي حمود حسن", jobTitle: "رئيس سواق اقدم", position: "اجازة مرضية ستة اشهر", education: "دون الابتدائية", department: "الإدارة والحاسبة", unit: "", role: "employee" },
   { id: "arkan_abdulhassan", name: "اركان عبد الحسن كرم", jobTitle: "رئيس مبرمجين اقدم اول", position: "منسب الى قسم التصاريح الامنية", education: "بكالوريوس", department: "الإدارة والحاسبة", unit: "", role: "employee" },
-  { id: "manal_falah", name: "منال فلاح محمد", jobTitle: "مدير", position: "منسب الى شركة الخطوط", education: "اعدادية", department: "الإدارة والحاسبة", unit: "", role: "employee" },
+  { id: "manal_falah", name: "منال فلاح محمد", jobTitle: "مدير", position: "منسب الى شركة الخطوط (خارج الملاك)", education: "اعدادية", department: "الإدارة والحاسبة", unit: "", role: "employee", isActive: false, employmentStatus: "منقول", statusNotes: "منسب خارج الشركة - الخطوط الجوية العراقية" },
   { id: "qasim_yahya", name: "قاسم يحيى كاظم", jobTitle: "معاون رئيس حرفيين", position: "منسب الى قسم التصاريح الامنية", education: "متوسطة", department: "الإدارة والحاسبة", unit: "", role: "employee" },
   { id: "sajjad_mohammed", name: "سجاد محمد عبدالاله", jobTitle: "معاون رئيس حرفيين", position: "منسب الى قسم التصاريح الامنية", education: "متوسطة", department: "الإدارة والحاسبة", unit: "", role: "employee" },
 

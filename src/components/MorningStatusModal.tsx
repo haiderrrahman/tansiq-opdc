@@ -44,6 +44,8 @@ export default function MorningStatusModal({
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
   const [existingStatus, setExistingStatus] = useState<DivisionMorningStatus | null>(null);
+  const [senderName, setSenderName] = useState<string>('');
+  const [dataEntryName, setDataEntryName] = useState<string>('');
 
   // تحديد المعرّف الرسمي للشعبة
   const resolvedDeptId = useMemo(() => {
@@ -71,11 +73,15 @@ export default function MorningStatusModal({
           setExistingStatus(existing);
           setRecords(existing.records);
           setGeneralNotes(existing.generalNotes || '');
+          setSenderName(existing.submittedBy || effectiveUser?.name || 'مسؤول الشعبة');
+          setDataEntryName(existing.dataEntryBy || existing.submittedBy || effectiveUser?.name || '');
         } else {
           setExistingStatus(null);
           const defaultStaff = getDefaultStaffForDepartment(departmentName);
           setRecords(defaultStaff);
           setGeneralNotes('');
+          setSenderName(effectiveUser?.name || effectiveUser?.displayName || 'مسؤول الشعبة');
+          setDataEntryName(effectiveUser?.name || effectiveUser?.displayName || '');
         }
       } catch (err) {
         console.error('Error loading morning status:', err);
@@ -89,7 +95,7 @@ export default function MorningStatusModal({
     return () => {
       isMounted = false;
     };
-  }, [isOpen, selectedDate, resolvedDeptId, departmentName]);
+  }, [isOpen, selectedDate, resolvedDeptId, departmentName, effectiveUser?.name, effectiveUser?.displayName]);
 
   // حساب الإحصائيات الفورية
   const stats = useMemo(() => {
@@ -151,8 +157,10 @@ export default function MorningStatusModal({
           missionsCount: stats.missions,
           records: records,
           generalNotes: generalNotes,
-          submittedBy: effectiveUser?.name || effectiveUser?.username || 'مسؤول الموقف',
+          submittedBy: senderName.trim() || effectiveUser?.name || effectiveUser?.username || 'مسؤول الشعبة',
           submittedByUid: effectiveUser?.uid || '',
+          dataEntryBy: dataEntryName.trim() || effectiveUser?.name || effectiveUser?.username || 'مدخل البيانات',
+          dataEntryByUid: effectiveUser?.uid || '',
         },
         effectiveUser
       );
@@ -239,8 +247,11 @@ export default function MorningStatusModal({
 
             {existingStatus ? (
               <span className="text-xs px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 font-black flex items-center gap-1.5 shadow-sm">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                تم إرسال الموقف مسبقاً {existingStatus.submittedBy ? `بواسطة ${existingStatus.submittedBy}` : ''}
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                <span>
+                  معتمد ومُرسل (المرسل: {existingStatus.submittedBy || 'مسؤول الشعبة'}
+                  {existingStatus.dataEntryBy ? ` | إدخال: ${existingStatus.dataEntryBy}` : ''})
+                </span>
               </span>
             ) : (
               <span className="text-xs px-2.5 py-1 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 font-black flex items-center gap-1.5 shadow-sm">
@@ -400,6 +411,47 @@ export default function MorningStatusModal({
 
           {/* حقل ملاحظات عامة للشعبة */}
           <div className="pt-2">
+            {/* بيانات مدخل البيانات ومرسل الموقف */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4 p-3 rounded-2xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-800/40">
+              <div>
+                <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
+                  <span className="text-amber-500">✍️</span>
+                  <span>اسم مدخل البيانات:</span>
+                </label>
+                <input
+                  type="text"
+                  value={dataEntryName}
+                  onChange={e => setDataEntryName(e.target.value)}
+                  disabled={!canEdit}
+                  list="modal-staff-names"
+                  placeholder="أدخل اسم الموظف مدخل البيانات..."
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-amber-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
+                  <span className="text-amber-500">📤</span>
+                  <span>اسم مرسل الموقف / المسؤول المعتمد:</span>
+                </label>
+                <input
+                  type="text"
+                  value={senderName}
+                  onChange={e => setSenderName(e.target.value)}
+                  disabled={!canEdit}
+                  list="modal-staff-names"
+                  placeholder="أدخل اسم مسؤول الشعبة أو المعتمد..."
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-amber-500"
+                />
+              </div>
+
+              <datalist id="modal-staff-names">
+                {records.map((r, i) => (
+                  <option key={i} value={r.employeeName} />
+                ))}
+              </datalist>
+            </div>
+
             <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">
               ملاحظات عامة حول موقف الشعبة (اختياري):
             </label>

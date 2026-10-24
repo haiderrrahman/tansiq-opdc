@@ -34,6 +34,8 @@ export interface DivisionMorningStatus {
   generalNotes?: string;
   submittedBy: string;
   submittedByUid?: string;
+  dataEntryBy?: string;
+  dataEntryByUid?: string;
   submittedAt?: any;
   updatedAt?: any;
 }
@@ -214,11 +216,32 @@ export function isStaffInDivision(staffDepartment: string, targetDivisionId: str
 }
 
 /**
+ * قراءة كاش الملاك الموحد لوحدة الجودة
+ */
+export function readStaffCache(): any[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const cached = localStorage.getItem('opdc_staff_cache_v4');
+    if (cached) {
+      const parsed = JSON.parse(cached);
+      const list = Array.isArray(parsed) ? parsed : parsed?.users;
+      if (Array.isArray(list) && list.length >= 70) {
+        return list;
+      }
+    }
+  } catch (e) {}
+  return [];
+}
+
+/**
  * دمج موظفي الملاك المعتمد (STAFF_DATA) مع مستخدمي Firestore (users_login)
- * بنفس الآلية الدقيقة المعتمدة في جدول الملاك بوحدة الجودة لضمان التطابق الكامل (74 منتسب)
+ * بنفس الآلية الدقيقة المعتمدة في جدول الملاك بوحدة الجودة لضمان التطابق الكامل (الكادر الفعلي 70 منتسباً)
  */
 export function getCanonicalQualityRoster(firestoreUsers?: any[]): any[] {
-  const usersList = Array.isArray(firestoreUsers) ? firestoreUsers : [];
+  const cachedUsers = readStaffCache();
+  const usersList = (Array.isArray(firestoreUsers) && firestoreUsers.length > 0)
+    ? firestoreUsers
+    : cachedUsers;
   const list: any[] = [];
   const matchedFirestoreDocIds = new Set<string>();
   const seenNames = new Set<string>();
@@ -411,9 +434,14 @@ export async function saveDivisionMorningStatus(
     sickLeaveCount,
     timeOffCount,
     absenceCount,
-    missionsCount,
-    submittedBy: userProfile?.name || userProfile?.displayName || statusData.submittedBy || 'مسؤول الشعبة',
-    submittedByUid: userProfile?.uid || statusData.submittedByUid || '',
+    submittedBy: (statusData.submittedBy && statusData.submittedBy.trim()) 
+      ? statusData.submittedBy.trim() 
+      : (userProfile?.name || userProfile?.displayName || 'مسؤول الشعبة'),
+    submittedByUid: statusData.submittedByUid || userProfile?.uid || '',
+    dataEntryBy: (statusData.dataEntryBy && statusData.dataEntryBy.trim()) 
+      ? statusData.dataEntryBy.trim() 
+      : (userProfile?.name || userProfile?.displayName || 'مدخل البيانات'),
+    dataEntryByUid: statusData.dataEntryByUid || userProfile?.uid || '',
     updatedAt: serverTimestamp(),
   };
 

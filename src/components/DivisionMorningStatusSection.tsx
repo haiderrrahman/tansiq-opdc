@@ -68,6 +68,8 @@ export default function DivisionMorningStatusSection({
   const [selectedUnit, setSelectedUnit] = useState<string>('all');
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [senderName, setSenderName] = useState<string>('');
+  const [dataEntryName, setDataEntryName] = useState<string>('');
 
   const printRef = useRef<HTMLDivElement>(null);
 
@@ -97,6 +99,8 @@ export default function DivisionMorningStatusSection({
 
       if (status && status.records && status.records.length > 0) {
         setGeneralNotes(status.generalNotes || '');
+        setSenderName(status.submittedBy || effectiveUser?.name || 'مسؤول الشعبة');
+        setDataEntryName(status.dataEntryBy || status.submittedBy || effectiveUser?.name || '');
         
         // التحقق الصارم من انتماء الأسماء حصراً لكادر هذه الشعبة
         const validNames = new Set(defaultStaff.map(s => normalizeArabicText(s.employeeName)));
@@ -133,11 +137,13 @@ export default function DivisionMorningStatusSection({
         // لا يوجد سجل سابق لهذا اليوم، توليد الكادر الحصري للشعبة
         setRecords(defaultStaff);
         setGeneralNotes('');
+        setSenderName(effectiveUser?.name || effectiveUser?.displayName || 'مسؤول الشعبة');
+        setDataEntryName(effectiveUser?.name || effectiveUser?.displayName || '');
       }
     });
 
     return () => unsub();
-  }, [selectedDate, departmentId, firestoreUsers]);
+  }, [selectedDate, departmentId, firestoreUsers, effectiveUser?.name, effectiveUser?.displayName]);
 
   // قائمة الوحدات التابعة المستخلصة من كادر الشعبة
   const availableUnits = useMemo(() => {
@@ -238,8 +244,10 @@ export default function DivisionMorningStatusSection({
         missionsCount: stats.missions,
         records,
         generalNotes,
-        submittedBy: effectiveUser?.name || effectiveUser?.displayName || 'مسؤول الشعبة',
+        submittedBy: senderName.trim() || effectiveUser?.name || effectiveUser?.displayName || 'مسؤول الشعبة',
         submittedByUid: effectiveUser?.uid || '',
+        dataEntryBy: dataEntryName.trim() || effectiveUser?.name || effectiveUser?.displayName || 'مدخل البيانات',
+        dataEntryByUid: effectiveUser?.uid || '',
       }, effectiveUser);
 
       setSaveSuccess(true);
@@ -379,13 +387,16 @@ export default function DivisionMorningStatusSection({
           </div>
 
           {savedStatus ? (
-            <div className="px-3 py-2 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-black flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4" />
-              <span>معتمد ومُرسل (بواسطة: {savedStatus.submittedBy})</span>
+            <div className="px-3.5 py-2 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-black flex items-center gap-1.5 shadow-sm">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>
+                معتمد ومُرسل (المرسل: {savedStatus.submittedBy}
+                {savedStatus.dataEntryBy ? ` | إدخال: ${savedStatus.dataEntryBy}` : ''})
+              </span>
             </div>
           ) : (
-            <div className="px-3 py-2 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-400 text-xs font-black flex items-center gap-1.5 animate-pulse">
-              <AlertTriangle className="w-4 h-4" />
+            <div className="px-3.5 py-2 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-400 text-xs font-black flex items-center gap-1.5 animate-pulse">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
               <span>بانتظار الإدخال والاعتماد</span>
             </div>
           )}
@@ -479,20 +490,22 @@ export default function DivisionMorningStatusSection({
         </div>
 
         {canEdit ? (
-          <button
-            onClick={handleSaveAndSubmit}
-            disabled={saving}
-            className="w-full md:w-auto px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 via-amber-600 to-amber-700 hover:from-amber-600 hover:to-amber-800 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-xl shadow-amber-500/25 transition-all disabled:opacity-50"
-          >
-            {saving ? (
-              <RefreshCw className="w-4 h-4 animate-spin" />
-            ) : saveSuccess ? (
-              <Check className="w-4 h-4" />
-            ) : (
-              <Save className="w-4 h-4" />
-            )}
-            <span>{saving ? 'جاري الاعتماد والإرسال...' : 'حفظ واعتماد الموقف الصباحي وإرساله لوحدة البصمة'}</span>
-          </button>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full md:w-auto">
+            <button
+              onClick={handleSaveAndSubmit}
+              disabled={saving}
+              className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 via-amber-600 to-amber-700 hover:from-amber-600 hover:to-amber-800 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-xl shadow-amber-500/25 transition-all disabled:opacity-50 cursor-pointer"
+            >
+              {saving ? (
+                <RefreshCw className="w-4 h-4 animate-spin" />
+              ) : saveSuccess ? (
+                <Check className="w-4 h-4" />
+              ) : (
+                <Save className="w-4 h-4" />
+              )}
+              <span>{saving ? 'جاري الاعتماد والإرسال...' : 'حفظ واعتماد الموقف وإرساله لوحدة البصمة'}</span>
+            </button>
+          </div>
         ) : (
           <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-500/10 border border-blue-500/30 text-blue-300 text-xs font-bold shadow-sm">
             <Eye className="w-4 h-4 text-blue-400 shrink-0" />
@@ -500,6 +513,61 @@ export default function DivisionMorningStatusSection({
           </div>
         )}
       </div>
+
+      {/* حقول تحديد وتعديل اسم مدخل البيانات ومرسل الموقف */}
+      {canEdit && (
+        <div className={`p-4 rounded-2xl border ${
+          isDark ? 'bg-slate-900/60 border-slate-800' : 'bg-amber-50/60 border-amber-200'
+        }`}>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className={`block text-xs font-black mb-1.5 flex items-center gap-1.5 ${
+                isDark ? 'text-slate-300' : 'text-slate-700'
+              }`}>
+                <span className="text-amber-500">✍️</span>
+                <span>اسم مدخل البيانات:</span>
+                <span className="text-[10px] text-slate-400 font-normal">(يمكن التعديل أو الاختيار)</span>
+              </label>
+              <input
+                type="text"
+                value={dataEntryName}
+                onChange={e => setDataEntryName(e.target.value)}
+                list="division-staff-names"
+                placeholder="أدخل اسم الموظف مدخل البيانات..."
+                className={`w-full px-3 py-2 rounded-xl text-xs font-bold outline-none border transition-colors ${
+                  isDark ? 'bg-slate-800 border-slate-700 text-white focus:border-amber-500' : 'bg-white border-slate-300 text-slate-800 focus:border-amber-500'
+                }`}
+              />
+            </div>
+
+            <div>
+              <label className={`block text-xs font-black mb-1.5 flex items-center gap-1.5 ${
+                isDark ? 'text-slate-300' : 'text-slate-700'
+              }`}>
+                <span className="text-amber-500">📤</span>
+                <span>اسم مرسل الموقف / المسؤول المعتمد:</span>
+                <span className="text-[10px] text-slate-400 font-normal">(يمكن التعديل أو الاختيار)</span>
+              </label>
+              <input
+                type="text"
+                value={senderName}
+                onChange={e => setSenderName(e.target.value)}
+                list="division-staff-names"
+                placeholder="أدخل اسم مسؤول الشعبة أو المعتمد للإرسال..."
+                className={`w-full px-3 py-2 rounded-xl text-xs font-bold outline-none border transition-colors ${
+                  isDark ? 'bg-slate-800 border-slate-700 text-white focus:border-amber-500' : 'bg-white border-slate-300 text-slate-800 focus:border-amber-500'
+                }`}
+              />
+            </div>
+
+            <datalist id="division-staff-names">
+              {records.map((r, i) => (
+                <option key={i} value={r.employeeName} />
+              ))}
+            </datalist>
+          </div>
+        </div>
+      )}
 
       {/* شريط الفلاتر والبحث في الكادر */}
       <div className={`p-4 rounded-2xl border space-y-3 ${
@@ -808,9 +876,10 @@ export default function DivisionMorningStatusSection({
           </div>
         )}
 
-        <div className="flex justify-between items-center mt-12 text-xs font-bold pt-4">
-          <div>مسؤول الموقف والشعبة: _________________</div>
-          <div>تدقيق وحدة البصمة: _________________</div>
+        <div className="flex justify-between items-center mt-12 text-xs font-bold pt-4 border-t border-black/40">
+          <div>مدخل البيانات: <strong>{savedStatus?.dataEntryBy || dataEntryName || '_________________'}</strong></div>
+          <div>مرسل الموقف / مسؤول الشعبة: <strong>{savedStatus?.submittedBy || senderName || '_________________'}</strong></div>
+          <div>تدقيق ومطابقة وحدة البصمة: _________________</div>
           <div>مصادقة السيد مدير القسم: _________________</div>
         </div>
       </div>
