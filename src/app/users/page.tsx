@@ -17,7 +17,7 @@ import {
   RefreshCw, Truck, MessageSquare, Ban, Unlock, ArrowDownCircle, LayoutDashboard, 
   BarChart, CheckSquare, BarChart3, Building, Scale, FileSpreadsheet, ClipboardCheck, 
   CheckCircle, Check, Plane, Calendar, Clock, Table2, Network, Award, GraduationCap, 
-  TrendingUp, Globe, Filter, ChevronDown, Bell, BellOff, Sparkles, ShieldAlert, Edit3 
+  TrendingUp, Globe, Filter, ChevronDown, Bell, BellOff, Sparkles, ShieldAlert, Edit3, Sun
 } from 'lucide-react';
 import { 
   normalizeDepartmentName, OFFICIAL_DEPARTMENTS, EXTERNAL_COMPANY_ENTITIES, 
@@ -55,11 +55,13 @@ const PERMISSION_GROUPS = [
     divisionKey: 'admin_and_it',
     permissions: [
       { key: 'admin_and_it', label: 'الرئيسية (الإدارة والحاسبة)', shortLabel: 'الرئيسية للشعبة', indent: 0, icon: <Home className="w-4 h-4" /> },
+      { key: 'admin_morning_status', label: 'الموقف الصباحي لكادر شعبة الإدارة', shortLabel: 'الموقف الصباحي للشعبة', indent: 1, icon: <Sun className="w-4 h-4 text-amber-400" /> },
       { key: 'admin_forms', label: 'ملء المعلومات والاستمارات', shortLabel: 'الاستمارات والمعلومات', indent: 1, icon: <ClipboardList className="w-4 h-4 text-emerald-400" /> },
       { key: 'admin_instructions', label: 'التعليمات والتعاميم المركزية', shortLabel: 'التعليمات والتعاميم', indent: 1, icon: <BookOpen className="w-4 h-4 text-blue-400" /> },
       { key: 'admin_stationery', label: 'احتياجات الشعبة (الإدارة)', shortLabel: 'احتياجات الشعبة', indent: 1, icon: <PenTool className="w-4 h-4" /> },
       { key: 'admin_archive', label: 'البريد الوارد والصادر (الإدارة)', shortLabel: 'البريد الوارد والصادر', indent: 1, icon: <Archive className="w-4 h-4" /> },
       { key: 'u_fingerprint', label: 'وحدة البصمة', shortLabel: 'وحدة البصمة', indent: 1, icon: <Fingerprint className="w-4 h-4" /> },
+      { key: 'fp_morning_status', label: 'الموقف الصباحي المركزي لكافة الشعب (البصمة)', shortLabel: 'الموقف الصباحي لكافة الشعب', indent: 2, icon: <Sun className="w-4 h-4 text-amber-400" /> },
       { key: 'fp_attendance', label: 'حضور الموظفين (البصمة)', shortLabel: 'حضور الموظفين', indent: 2, icon: <CheckCircle className="w-4 h-4" /> },
       { key: 'fp_missions', label: 'الايفادات (البصمة)', shortLabel: 'الايفادات', indent: 2, icon: <Plane className="w-4 h-4" /> },
       { key: 'fp_leaves', label: 'الاجازات (البصمة)', shortLabel: 'الاجازات', indent: 2, icon: <Calendar className="w-4 h-4" /> },
@@ -80,6 +82,7 @@ const PERMISSION_GROUPS = [
     divisionKey: 'logistics_follow_up',
     permissions: [
       { key: 'logistics_follow_up', label: 'الرئيسية (الشعبة اللوجستية)', shortLabel: 'الرئيسية للشعبة', indent: 0, icon: <Home className="w-4 h-4" /> },
+      { key: 'logistics_morning_status', label: 'الموقف الصباحي للشعبة (اللوجستية)', shortLabel: 'الموقف الصباحي للشعبة', indent: 1, icon: <Sun className="w-4 h-4 text-amber-400" /> },
       { key: 'logistics_forms', label: 'استمارات ومعلومات الشعبة', shortLabel: 'الاستمارات والمعلومات', indent: 1, icon: <ClipboardList className="w-4 h-4 text-emerald-400" /> },
       { key: 'logistics_instructions_circulars', label: 'التعليمات والتعاميم (اللوجستية)', shortLabel: 'التعليمات والتعاميم', indent: 1, icon: <BookOpen className="w-4 h-4 text-blue-400" /> },
       { key: 'logistics_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1, icon: <Mail className="w-4 h-4" /> },
@@ -100,6 +103,7 @@ const PERMISSION_GROUPS = [
     divisionKey: 'southern_follow_up',
     permissions: [
       { key: 'southern_follow_up', label: 'الرئيسية (الجنوبية)', shortLabel: 'الرئيسية للشعبة', indent: 0, icon: <Home className="w-4 h-4" /> },
+      { key: 'southern_morning_status', label: 'الموقف الصباحي للشعبة (الجنوبية)', shortLabel: 'الموقف الصباحي للشعبة', indent: 1, icon: <Sun className="w-4 h-4 text-amber-400" /> },
       { key: 'southern_forms', label: 'استمارات ومعلومات الشعبة', shortLabel: 'الاستمارات والمعلومات', indent: 1, icon: <ClipboardList className="w-4 h-4 text-emerald-400" /> },
       { key: 'southern_instructions_circulars', label: 'التعليمات والتعاميم (الجنوبية)', shortLabel: 'التعليمات والتعاميم', indent: 1, icon: <BookOpen className="w-4 h-4 text-blue-400" /> },
       { key: 'southern_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1, icon: <Mail className="w-4 h-4" /> },
@@ -120,6 +124,7 @@ const PERMISSION_GROUPS = [
     divisionKey: 'middle_euphrates_follow_up',
     permissions: [
       { key: 'middle_euphrates_follow_up', label: 'الرئيسية (الفرات الأوسط)', shortLabel: 'الرئيسية للشعبة', indent: 0, icon: <Home className="w-4 h-4" /> },
+      { key: 'middle_euphrates_morning_status', label: 'الموقف الصباحي للشعبة (الفرات الأوسط)', shortLabel: 'الموقف الصباحي للشعبة', indent: 1, icon: <Sun className="w-4 h-4 text-amber-400" /> },
       { key: 'middle_euphrates_forms', label: 'استمارات ومعلومات الشعبة', shortLabel: 'الاستمارات والمعلومات', indent: 1, icon: <ClipboardList className="w-4 h-4 text-emerald-400" /> },
       { key: 'middle_euphrates_instructions_circulars', label: 'التعليمات والتعاميم (الفرات الأوسط)', shortLabel: 'التعليمات والتعاميم', indent: 1, icon: <BookOpen className="w-4 h-4 text-blue-400" /> },
       { key: 'middle_euphrates_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1, icon: <Mail className="w-4 h-4" /> },
@@ -140,6 +145,7 @@ const PERMISSION_GROUPS = [
     divisionKey: 'central_follow_up',
     permissions: [
       { key: 'central_follow_up', label: 'الرئيسية (المركزية)', shortLabel: 'الرئيسية للشعبة', indent: 0, icon: <Home className="w-4 h-4" /> },
+      { key: 'central_morning_status', label: 'الموقف الصباحي للشعبة (المركزية)', shortLabel: 'الموقف الصباحي للشعبة', indent: 1, icon: <Sun className="w-4 h-4 text-amber-400" /> },
       { key: 'central_forms', label: 'استمارات ومعلومات الشعبة', shortLabel: 'الاستمارات والمعلومات', indent: 1, icon: <ClipboardList className="w-4 h-4 text-emerald-400" /> },
       { key: 'central_instructions_circulars', label: 'التعليمات والتعاميم (المركزية)', shortLabel: 'التعليمات والتعاميم', indent: 1, icon: <BookOpen className="w-4 h-4 text-blue-400" /> },
       { key: 'central_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1, icon: <Mail className="w-4 h-4" /> },
@@ -163,6 +169,7 @@ const PERMISSION_GROUPS = [
     divisionKey: 'western_follow_up',
     permissions: [
       { key: 'western_follow_up', label: 'الرئيسية (الغربية)', shortLabel: 'الرئيسية للشعبة', indent: 0, icon: <Home className="w-4 h-4" /> },
+      { key: 'western_morning_status', label: 'الموقف الصباحي للشعبة (الغربية)', shortLabel: 'الموقف الصباحي للشعبة', indent: 1, icon: <Sun className="w-4 h-4 text-amber-400" /> },
       { key: 'western_forms', label: 'استمارات ومعلومات الشعبة', shortLabel: 'الاستمارات والمعلومات', indent: 1, icon: <ClipboardList className="w-4 h-4 text-emerald-400" /> },
       { key: 'western_instructions_circulars', label: 'التعليمات والتعاميم (الغربية)', shortLabel: 'التعليمات والتعاميم', indent: 1, icon: <BookOpen className="w-4 h-4 text-blue-400" /> },
       { key: 'western_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1, icon: <Mail className="w-4 h-4" /> },
@@ -183,6 +190,7 @@ const PERMISSION_GROUPS = [
     divisionKey: 'tankers_follow_up',
     permissions: [
       { key: 'tankers_follow_up', label: 'الرئيسية (الحوضيات)', shortLabel: 'الرئيسية للشعبة', indent: 0, icon: <Home className="w-4 h-4" /> },
+      { key: 'tankers_morning_status', label: 'الموقف الصباحي للشعبة (الحوضيات)', shortLabel: 'الموقف الصباحي للشعبة', indent: 1, icon: <Sun className="w-4 h-4 text-amber-400" /> },
       { key: 'tankers_forms', label: 'استمارات ومعلومات الشعبة', shortLabel: 'الاستمارات والمعلومات', indent: 1, icon: <ClipboardList className="w-4 h-4 text-emerald-400" /> },
       { key: 'tankers_instructions_circulars', label: 'التعليمات والتعاميم (الحوضيات)', shortLabel: 'التعليمات والتعاميم', indent: 1, icon: <BookOpen className="w-4 h-4 text-blue-400" /> },
       { key: 'tankers_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1, icon: <Mail className="w-4 h-4" /> },
@@ -203,6 +211,7 @@ const PERMISSION_GROUPS = [
     divisionKey: 'private_transport',
     permissions: [
       { key: 'private_transport', label: 'الرئيسية للشعبة (النقل الأهلي)', shortLabel: 'الرئيسية للشعبة', indent: 0, icon: <Home className="w-4 h-4" /> },
+      { key: 'private_transport_morning_status', label: 'الموقف الصباحي للشعبة (النقل الأهلي)', shortLabel: 'الموقف الصباحي للشعبة', indent: 1, icon: <Sun className="w-4 h-4 text-amber-400" /> },
       { key: 'hdr_accreditation', label: 'وحدة الاعتمادية', shortLabel: 'وحدة الاعتمادية', isHeader: true, indent: 1 },
       { key: 'private_transport_reliability', label: 'موقف اعتماد الحوضيات', shortLabel: 'اعتماد الحوضيات', indent: 2, icon: <ShieldCheck className="w-4 h-4 text-emerald-400" /> },
       { key: 'private_transport_accreditation_stations', label: 'اعتماد المحطات الأهلية', shortLabel: 'اعتماد المحطات الأهلية', indent: 2, icon: <Building className="w-4 h-4 text-indigo-400" /> },
@@ -226,6 +235,7 @@ const PERMISSION_GROUPS = [
     divisionKey: 'performance_spss',
     permissions: [
       { key: 'performance_spss', label: 'الرئيسية (تقييم الأداء)', shortLabel: 'الرئيسية للوحدة', indent: 0, icon: <Home className="w-4 h-4" /> },
+      { key: 'performance_morning_status', label: 'الموقف الصباحي للوحدة (الجودة والتقييم)', shortLabel: 'الموقف الصباحي للوحدة', indent: 1, icon: <Sun className="w-4 h-4 text-amber-400" /> },
       { key: 'performance_org_chart', label: 'هيكلية القسم', shortLabel: 'هيكلية القسم', indent: 1, icon: <Network className="w-4 h-4 text-violet-400" /> },
       { key: 'performance_staff_directory', label: 'جدول ملاك ومنتسبي القسم', shortLabel: 'جدول الملاك', indent: 1, icon: <Table2 className="w-4 h-4 text-orange-400" /> },
       { key: 'performance_division_heads_evaluations', label: 'تقييم مسؤولي الشعب والوكلاء', shortLabel: 'تقييم مسؤولي الشعب', indent: 1, icon: <Award className="w-4 h-4 text-amber-400" /> },
@@ -246,6 +256,7 @@ const PERMISSION_GROUPS = [
     divisionKey: 'department_followup',
     permissions: [
       { key: 'department_followup', label: 'الرئيسية (مكتب مدير القسم)', shortLabel: 'الرئيسية للمكتب', indent: 0, icon: <LayoutDashboard className="w-4 h-4" /> },
+      { key: 'director_morning_status', label: 'الموقف الصباحي لمكتب المدير', shortLabel: 'الموقف الصباحي للمكتب', indent: 1, icon: <Sun className="w-4 h-4 text-amber-400" /> },
       { key: 'director_follow_up', label: 'نظام متابعة مكتب المدير', shortLabel: 'متابعة مكتب المدير', indent: 1, icon: <Home className="w-4 h-4 text-sky-400" /> },
       { key: 'manager_mail', label: 'بريد وتهميش مدير القسم', shortLabel: 'بريد وتهميش المدير', indent: 1, icon: <Mail className="w-4 h-4 text-rose-400" /> },
       { key: 'director_incoming_mail', label: 'البريد الوارد (مكتب المدير)', shortLabel: 'البريد الوارد للمكتب', indent: 1, icon: <Mail className="w-4 h-4 text-indigo-400" /> },
@@ -263,6 +274,17 @@ const PERMISSION_GROUPS = [
 
 // قاموس عناوين الصلاحيات الموروثة أو السابقة لعرضها باللغة العربية بدلاً من المفاتيح البرمجية
 const LEGACY_PERM_TITLES: Record<string, string> = {
+  admin_morning_status: 'الموقف الصباحي لكادر شعبة الإدارة',
+  fp_morning_status: 'الموقف الصباحي المركزي لكافة الشعب (البصمة)',
+  logistics_morning_status: 'الموقف الصباحي للشعبة (اللوجستية)',
+  southern_morning_status: 'الموقف الصباحي للشعبة (الجنوبية)',
+  middle_euphrates_morning_status: 'الموقف الصباحي للشعبة (الفرات الأوسط)',
+  central_morning_status: 'الموقف الصباحي للشعبة (المركزية)',
+  western_morning_status: 'الموقف الصباحي للشعبة (الغربية)',
+  tankers_morning_status: 'الموقف الصباحي للشعبة (الحوضيات)',
+  private_transport_morning_status: 'الموقف الصباحي للشعبة (النقل الأهلي)',
+  performance_morning_status: 'الموقف الصباحي للوحدة (الجودة والتقييم)',
+  director_morning_status: 'الموقف الصباحي لمكتب المدير',
   admin_forms: 'ملء المعلومات والاستمارات (الإدارة)',
   admin_instructions: 'التعليمات والتعاميم المركزية (الإدارة)',
   admin_inquiries: 'الاستعلامات وشؤون المواطنين (الإدارة)',
@@ -1161,6 +1183,33 @@ function UsersContent() {
         }
       });
 
+      // إضافة الموقف الصباحي تلقائياً لكل من لديه صلاحية إضافة في الشعبة
+      // "وكل واحد عنده صلاحية اضافة يضاف الموقف الصباحي ضمن الصلاحيات وعنده عرض واضافة ضمن الصفحة مالته"
+      const divPermMappings = [
+        { divId: 'admin', permKey: 'admin_morning_status' },
+        { divId: 'logistics', permKey: 'logistics_morning_status' },
+        { divId: 'tankers', permKey: 'tankers_morning_status' },
+        { divId: 'private_transport', permKey: 'private_transport_morning_status' },
+        { divId: 'central', permKey: 'central_morning_status' },
+        { divId: 'southern', permKey: 'southern_morning_status' },
+        { divId: 'middle_euphrates', permKey: 'middle_euphrates_morning_status' },
+        { divId: 'western', permKey: 'western_morning_status' },
+        { divId: 'performance', permKey: 'performance_morning_status' },
+        { divId: 'director_office', permKey: 'director_morning_status' },
+      ];
+
+      divPermMappings.forEach(({ divId, permKey }) => {
+        if (userPermissions[permKey] === undefined) {
+          const hasEditInDiv = Object.entries(cleanPermissions).some(([k, v]) => {
+            if (v !== 'edit') return false;
+            return k.startsWith(divId) || (divId === 'admin' && (k.startsWith('admin_') || k.startsWith('fp_') || k.startsWith('u_')));
+          });
+          if (hasEditInDiv) {
+            cleanPermissions[permKey] = 'edit';
+          }
+        }
+      });
+
       // إذا اختار موقفاً محدداً من تبويب المواقف
       if (assignedReportKey && assignedReportKey !== 'none') {
         const repLevel = reportAccessLevel || 'edit';
@@ -1413,6 +1462,61 @@ function UsersContent() {
     }).sort((a, b) => safeStr(a.name).localeCompare(safeStr(b.name), 'ar'));
   }, [users, searchQuery, selectedDept]);
 
+  const [syncingMorningStatus, setSyncingMorningStatus] = useState(false);
+
+  const handleSyncMorningStatusPermissions = async () => {
+    setSyncingMorningStatus(true);
+    try {
+      let updatedCount = 0;
+      const divPermMappings = [
+        { divId: 'admin', permKey: 'admin_morning_status' },
+        { divId: 'logistics', permKey: 'logistics_morning_status' },
+        { divId: 'tankers', permKey: 'tankers_morning_status' },
+        { divId: 'private_transport', permKey: 'private_transport_morning_status' },
+        { divId: 'central', permKey: 'central_morning_status' },
+        { divId: 'southern', permKey: 'southern_morning_status' },
+        { divId: 'middle_euphrates', permKey: 'middle_euphrates_morning_status' },
+        { divId: 'western', permKey: 'western_morning_status' },
+        { divId: 'performance', permKey: 'performance_morning_status' },
+        { divId: 'director_office', permKey: 'director_morning_status' },
+      ];
+
+      for (const u of users) {
+        if (!u.id) continue;
+        const currentPerms = { ...(u.permissions || {}) };
+        let modified = false;
+
+        divPermMappings.forEach(({ divId, permKey }) => {
+          if (currentPerms[permKey] !== 'edit') {
+            const hasEditInDiv = Object.entries(currentPerms).some(([k, v]) => {
+              if (v !== 'edit') return false;
+              return k.startsWith(divId) || (divId === 'admin' && (k.startsWith('admin_') || k.startsWith('fp_') || k.startsWith('u_')));
+            });
+            if (hasEditInDiv) {
+              currentPerms[permKey] = 'edit';
+              modified = true;
+            }
+          }
+        });
+
+        if (modified) {
+          await updateDoc(doc(db, 'users_login', u.id), {
+            permissions: currentPerms,
+            updatedAt: serverTimestamp()
+          });
+          updatedCount++;
+        }
+      }
+
+      showToast(`تمت مزامنة صلاحيات الموقف الصباحي بنجاح (${updatedCount} مستخدم لديهم صلاحية إضافة)`, 'success');
+    } catch (err: any) {
+      console.error(err);
+      showToast('حدث خطأ أثناء مزامنة الصلاحيات', 'error');
+    } finally {
+      setSyncingMorningStatus(false);
+    }
+  };
+
   if (loading || !user || dbLoading) return (
     <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-[#050810]">
       <div className="w-10 h-10 rounded-full border-4 border-indigo-500 border-t-transparent animate-spin" />
@@ -1439,6 +1543,15 @@ function UsersContent() {
           
           {isAdmin && (
             <div className="flex items-center gap-2.5 flex-wrap">
+              <button 
+                onClick={handleSyncMorningStatusPermissions}
+                disabled={syncingMorningStatus}
+                className="px-4 py-2.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-500 dark:text-amber-300 border border-amber-500/30 rounded-xl font-black text-xs sm:text-sm flex items-center gap-2 transition-all disabled:opacity-50"
+                title="مزامنة صلاحية الموقف الصباحي (عرض وإضافة) لكل مستخدم لديه صلاحية إضافة في شعبته"
+              >
+                {syncingMorningStatus ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Sun className="w-4 h-4" />}
+                <span>مزامنة الموقف الصباحي لأصحاب الإضافة</span>
+              </button>
               <button 
                 onClick={() => { setEditingUser(null); setShowModal(true); }} 
                 className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-indigo-500/30 transition-all"

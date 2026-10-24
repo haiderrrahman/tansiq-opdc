@@ -495,3 +495,98 @@ export async function getDivisionMorningStatus(
   }
   return null;
 }
+
+/**
+ * خريطة مفاتيح صلاحيات الموقف الصباحي لكل تشكيل
+ */
+export const DIVISION_MORNING_STATUS_PERM_MAP: Record<string, string> = {
+  admin: 'admin_morning_status',
+  logistics: 'logistics_morning_status',
+  tankers: 'tankers_morning_status',
+  private_transport: 'private_transport_morning_status',
+  central: 'central_morning_status',
+  southern: 'southern_morning_status',
+  middle_euphrates: 'middle_euphrates_morning_status',
+  western: 'western_morning_status',
+  performance: 'performance_morning_status',
+  director_office: 'director_morning_status',
+};
+
+export function getDivisionMorningStatusPermissionKey(divisionId: string): string {
+  const clean = (divisionId || '').trim().toLowerCase();
+  return DIVISION_MORNING_STATUS_PERM_MAP[clean] || `${clean}_morning_status`;
+}
+
+/**
+ * فحص صلاحية المستخدم للموقف الصباحي (عرض فقط أم عرض وإضافة)
+ * وكل من لديه صلاحية إضافة في الشعبة يمنح صلاحية إضافة للموقف الصباحي تلقائياً
+ */
+export function canUserManageMorningStatus(
+  user: any,
+  divisionId: string
+): { canView: boolean; canEdit: boolean } {
+  if (!user) return { canView: false, canEdit: false };
+
+  const role = user.role || '';
+  // 1. الإدارة العليا والمسؤولون العامون
+  const isSuper = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(role);
+  if (isSuper) {
+    return { canView: true, canEdit: true };
+  }
+
+  const permKey = getDivisionMorningStatusPermissionKey(divisionId);
+  const perms = (user.permissions && typeof user.permissions === 'object') ? user.permissions : {};
+  const explicit = perms[permKey];
+
+  // 2. إذا كانت الصلاحية محددة صراحة للموقف الصباحي
+  if (explicit === 'edit') {
+    return { canView: true, canEdit: true };
+  }
+  if (explicit === 'view') {
+    return { canView: true, canEdit: false };
+  }
+  if (explicit === 'none') {
+    return { canView: false, canEdit: false };
+  }
+
+  // 3. فحص ما إذا كان لدى المستخدم أي صلاحية إضافة في شعبته أو بصورة عامة
+  // "وكل واحد عنده صلاحية اضافة يضاف الموقف الصباحي ضمن الصلاحيات وعنده عرض واضافة ضمن الصفحة مالته"
+  const isStaffOfDiv = isStaffInDivision(user.department, divisionId);
+  const isLeader = ['branch_manager', 'deputy_branch_manager', 'unit_manager'].includes(role);
+
+  // البحث عن أي صلاحية 'edit' متعلقة بهذه الشعبة
+  const hasEditInDivision = Object.entries(perms).some(([k, v]) => {
+    if (v !== 'edit') return false;
+    if (k.startsWith(divisionId)) return true;
+    if (divisionId === 'admin' && (k.startsWith('admin_') || k.startsWith('fp_') || k.startsWith('u_'))) return true;
+    if (divisionId === 'logistics' && (k.startsWith('logistics_') || k === 'committees' || k === 'generators' || k === 'archive')) return true;
+    if (divisionId === 'tankers' && (k.startsWith('tankers_') || k.startsWith('u_tankers_'))) return true;
+    if (divisionId === 'private_transport' && (k.startsWith('private_transport_') || k.startsWith('hdr_'))) return true;
+    if (divisionId === 'southern' && (k.startsWith('southern_') || k.startsWith('u_') || k.includes('south'))) return true;
+    if (divisionId === 'middle_euphrates' && (k.startsWith('middle_euphrates_') || k.includes('middle'))) return true;
+    if (divisionId === 'western' && (k.startsWith('western_') || k.includes('west'))) return true;
+    if (divisionId === 'central' && (k.startsWith('central_') || k.includes('tech_hq') || k.includes('tech_baghdad'))) return true;
+    if (divisionId === 'performance' && (k.startsWith('performance_') || k.includes('quality'))) return true;
+    if (divisionId === 'director_office' && (k.startsWith('director_') || k.startsWith('manager_') || k === 'mail_tracking')) return true;
+    return false;
+  });
+
+  const hasAnyEdit = Object.values(perms).some(v => v === 'edit');
+
+  if (hasEditInDivision || (isStaffOfDiv && hasAnyEdit) || (isLeader && isStaffOfDiv)) {
+    return { canView: true, canEdit: true };
+  }
+
+  // 4. فحص العرض
+  const hasViewInDivision = Object.entries(perms).some(([k, v]) => {
+    if (v !== 'view' && v !== 'edit') return false;
+    return k.startsWith(divisionId) || (divisionId === 'admin' && (k.startsWith('admin_') || k.startsWith('fp_') || k.startsWith('u_')));
+  });
+
+  if (hasViewInDivision || isStaffOfDiv) {
+    return { canView: true, canEdit: false };
+  }
+
+  return { canView: false, canEdit: false };
+}
+
