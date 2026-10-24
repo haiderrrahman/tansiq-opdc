@@ -14,7 +14,8 @@ import {
   DivisionMorningStatus,
   MorningStaffRecord,
   MorningAttendanceStatus,
-  findMorningDivision
+  findMorningDivision,
+  normalizeArabicText
 } from '@/lib/morningStatus';
 import { 
   Clock, Users, CheckCircle2, AlertTriangle, Printer, FileSpreadsheet, 
@@ -68,13 +69,13 @@ export default function DivisionMorningStatusSection({
     return () => window.removeEventListener('themeChange', handleTheme);
   }, []);
 
-  // جلب موظفي النظام من Firestore للمطابقة الحية
+  // جلب موظفي النظام من users_login للمطابقة اللحظية مع جدول الملاك في وحدة الجودة
   useEffect(() => {
-    const unsub = onSnapshot(collection(db, 'users'), (snap) => {
-      const list = snap.docs.map(d => ({ firestoreDocId: d.id, ...d.data() }));
+    const unsub = onSnapshot(collection(db, 'users_login'), (snap) => {
+      const list = snap.docs.map(d => ({ firestoreDocId: d.id, id: d.id, ...d.data() }));
       setFirestoreUsers(list);
     }, (err) => {
-      console.warn('Error loading users:', err);
+      console.warn('Error loading users_login:', err);
     });
     return () => unsub();
   }, []);
@@ -83,23 +84,45 @@ export default function DivisionMorningStatusSection({
   useEffect(() => {
     const unsub = listenDivisionMorningStatus(selectedDate, departmentId, (status) => {
       setSavedStatus(status);
+      const defaultStaff = getDefaultStaffForDepartment(departmentId, firestoreUsers);
+
       if (status && status.records && status.records.length > 0) {
         setGeneralNotes(status.generalNotes || '');
-        // دمج السجلات المحفوظة مع أي موظفين جدد في الكادر
-        const defaultStaff = getDefaultStaffForDepartment(departmentId, firestoreUsers);
+        
+        // التحقق الصارم من انتماء الأسماء حصراً لكادر هذه الشعبة
+        const validNames = new Set(defaultStaff.map(s => normalizeArabicText(s.employeeName)));
         const map = new Map<string, MorningStaffRecord>();
         
-        // إضافة الافتراضيين أولاً
-        defaultStaff.forEach(s => map.set(s.employeeName, s));
+        // تثبيت كادر الشعبة الافتراضي أولاً
+        defaultStaff.forEach(s => map.set(normalizeArabicText(s.employeeName), s));
         
-        // الكتابة فوقهم بالسجلات المحفوظة
-        status.records.forEach(r => map.set(r.employeeName, r));
+        // استعادة الحالات اليومية المحفوظة فقط لمن ينتمي فعلياً لشعبة هذه الواجهة
+        status.records.forEach(r => {
+          const norm = normalizeArabicText(r.employeeName);
+          if (validNames.has(norm)) {
+            const def = map.get(norm);
+            map.set(norm, {
+              ...def,
+              ...r,
+              // الحفاظ على العنوان والوحدة والصفة المحدثة
+              unit: def?.unit || r.unit,
+              jobTitle: def?.jobTitle || r.jobTitle,
+              employmentType: def?.employmentType || r.employmentType
+            });
+          }
+        });
 
-        setRecords(Array.from(map.values()));
+        // ترتيب: ملاك دائم أولاً ثم عقود، وأبجدياً
+        const sorted = Array.from(map.values()).sort((a, b) => {
+          if (a.employmentType === 'ملاك' && b.employmentType !== 'ملاك') return -1;
+          if (a.employmentType !== 'ملاك' && b.employmentType === 'ملاك') return 1;
+          return a.employeeName.localeCompare(b.employeeName, 'ar');
+        });
+
+        setRecords(sorted);
       } else {
-        // لا يوجد سجل سابق لهذا اليوم، توليد الكادر الافتراضي
-        const defaults = getDefaultStaffForDepartment(departmentId, firestoreUsers);
-        setRecords(defaults);
+        // لا يوجد سجل سابق لهذا اليوم، توليد الكادر الحصري للشعبة
+        setRecords(defaultStaff);
         setGeneralNotes('');
       }
     });

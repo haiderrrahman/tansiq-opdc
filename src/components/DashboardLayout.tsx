@@ -97,7 +97,6 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
-  const [showMorningStatusModal, setShowMorningStatusModal] = useState(false);
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [supportUnreadCount, setSupportUnreadCount] = useState<number>(0);
   const [showSupportPrompt, setShowSupportPrompt] = useState<boolean>(false);
@@ -1646,19 +1645,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  </span>
               </button>
 
-              {/* زر الموقف الصباحي السريع لكافة الشعب */}
-              {!isExternalUser && (
-                <button 
-                   onClick={() => setShowMorningStatusModal(true)} 
-                   className="flex p-1.5 sm:px-3 sm:py-1.5 rounded-full transition-transform duration-200 items-center gap-1.5 border shadow-sm bg-gradient-to-r from-amber-500/15 via-orange-500/15 to-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25 hover:scale-105 active:scale-95 cursor-pointer" 
-                   title="الموقف الصباحي اليومي: تسجيل وتأكيد موقف الحضور والإجازات والغيابات والإيفادات"
-                >
-                   <Sun className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-500 shrink-0" />
-                   <span className="hidden xl:inline text-xs font-black">
-                      الموقف الصباحي
-                   </span>
-                </button>
-              )}
+
 
               {/* الإشعارات - ظاهر دائماً على الآيفون والكمبيوتر */}
               <button onClick={() => setShowNotifications(true)} className="flex relative p-1.5 sm:p-2 rounded-full transition-transform duration-200 items-center justify-center border shadow-sm bg-white border-slate-200 text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-cyan-400 dark:hover:bg-slate-700 active:scale-95" title="الإشعارات">
@@ -2043,14 +2030,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
          {showProfileModal && <AccountSettingsModal user={user} displayFullName={displayFullName} displayPhoto={displayPhoto} onClose={() => setShowProfileModal(false)} theme={theme} />}
 
-          {showMorningStatusModal && (
-            <MorningStatusModal
-              isOpen={showMorningStatusModal}
-              onClose={() => setShowMorningStatusModal(false)}
-              departmentName={profile?.department || user?.department || 'شعبة المتابعة اللوجستية'}
-              canEdit={true}
-            />
-          )}
+
       </AnimatePresence>
 
       {/* محادثة المبرمج والدعم الفني المطورة - تأثير النبض والرادار والأمواج المشعة لمختلف الأجهزة */}

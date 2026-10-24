@@ -160,73 +160,210 @@ export function isAfter8AM(dateObj: Date = new Date()): boolean {
 }
 
 /**
+ * تطبيع النصوص العربية للمقارنة الدقيقة والمطابقة الصارمة
+ */
+export function normalizeArabicText(str: string): string {
+  if (!str) return '';
+  return str
+    .trim()
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670]/g, '') // إزالة التشكيل والتنوين
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/\s+/g, ' ');
+}
+
+/**
+ * فحص صارم وموثوق لتبعية المنتسب إلى شعبة محددة بناءً على حقل الشعبة في سجله
+ */
+export function isStaffInDivision(staffDepartment: string, targetDivisionId: string): boolean {
+  if (!staffDepartment || !targetDivisionId) return false;
+  const norm = normalizeArabicText(staffDepartment);
+
+  switch (targetDivisionId) {
+    case 'admin':
+      return norm.includes('اداره') || norm.includes('ادارة') || norm.includes('حاسب');
+    case 'logistics':
+      return norm.includes('لوجست');
+    case 'tankers':
+      return norm.includes('حوض');
+    case 'private_transport':
+      return norm.includes('نقل') && norm.includes('اهل');
+    case 'central':
+      return (
+        norm.includes('متابعه مركزيه') ||
+        norm.includes('متابعة مركزية') ||
+        (norm.includes('مركز') && !norm.includes('التنسيق')) ||
+        norm.includes('مقر الشركه') ||
+        norm.includes('مقر الشركة')
+      );
+    case 'southern':
+      return norm.includes('جنوب');
+    case 'middle_euphrates':
+      return norm.includes('فرات');
+    case 'western':
+      return norm.includes('غرب') || norm.includes('كركوك') || norm.includes('ديالى');
+    case 'performance':
+      return norm.includes('جود') || norm.includes('تقييم');
+    case 'director_office':
+      return norm.includes('مكتب');
+    default:
+      return false;
+  }
+}
+
+/**
+ * دمج موظفي الملاك المعتمد (STAFF_DATA) مع مستخدمي Firestore (users_login)
+ * بنفس الآلية الدقيقة المعتمدة في جدول الملاك بوحدة الجودة لضمان التطابق الكامل (74 منتسب)
+ */
+export function getCanonicalQualityRoster(firestoreUsers?: any[]): any[] {
+  const usersList = Array.isArray(firestoreUsers) ? firestoreUsers : [];
+  const list: any[] = [];
+  const matchedFirestoreDocIds = new Set<string>();
+  const seenNames = new Set<string>();
+
+  // 1. معالجة سجلات STAFF_DATA الرسمية ودمجها مع Firestore
+  for (const official of STAFF_DATA) {
+    const rawName = (official.name || '').trim();
+    const normName = normalizeArabicText(rawName);
+    if (!normName || seenNames.has(normName)) continue;
+    seenNames.add(normName);
+
+    // البحث في Firestore بالمطابقة
+    const matched = usersList.find((fu: any) => {
+      if (!fu) return false;
+      const docId = fu.id || fu.firestoreDocId;
+      if (docId && matchedFirestoreDocIds.has(docId)) return false;
+      if (fu.username === official.id) return true;
+      const fuNorm = normalizeArabicText(fu.name || fu.displayName || '');
+      return fuNorm === normName;
+    });
+
+    if (matched) {
+      const docId = matched.id || matched.firestoreDocId;
+      if (docId) matchedFirestoreDocIds.add(docId);
+      list.push({
+        ...official,
+        ...matched,
+        employeeId: docId || official.id,
+        name: rawName,
+        jobTitle: matched.jobTitle || official.jobTitle || '',
+        position: matched.position || official.position || '',
+        department: matched.department || official.department || '',
+        unit: matched.unit || official.unit || '',
+        employmentType: matched.employmentType || official.employmentType || 'ملاك',
+        isActive: matched.isActive !== false && official.isActive !== false,
+        employmentStatus: matched.employmentStatus || official.employmentStatus || 'مستمر'
+      });
+    } else {
+      list.push({
+        ...official,
+        employeeId: official.id,
+        name: rawName,
+        jobTitle: official.jobTitle || '',
+        position: official.position || '',
+        department: official.department || '',
+        unit: official.unit || '',
+        employmentType: official.employmentType || 'ملاك',
+        isActive: official.isActive !== false,
+        employmentStatus: official.employmentStatus || 'مستمر'
+      });
+    }
+  }
+
+  // 2. إضافة أي مستخدمين إضافيين مسجلين في users_login تابعين للقسم
+  for (const fu of usersList) {
+    const docId = fu.id || fu.firestoreDocId;
+    if (docId && !matchedFirestoreDocIds.has(docId)) {
+      const rawName = (fu.name || fu.displayName || '').trim();
+      const normName = normalizeArabicText(rawName);
+      if (!normName || seenNames.has(normName)) continue;
+
+      // استبعاد الحسابات الخارجية
+      if (fu.isExternalEntity === true || fu.accountType === 'external') continue;
+
+      seenNames.add(normName);
+      matchedFirestoreDocIds.add(docId);
+      list.push({
+        ...fu,
+        employeeId: docId,
+        name: rawName,
+        jobTitle: fu.jobTitle || fu.position || '',
+        position: fu.position || '',
+        department: fu.department || '',
+        unit: fu.unit || '',
+        employmentType: fu.employmentType || 'ملاك',
+        isActive: fu.isActive !== false,
+        employmentStatus: fu.employmentStatus || 'مستمر'
+      });
+    }
+  }
+
+  return list;
+}
+
+/**
  * البحث عن تعريف الشعبة من خلال المعرف أو الاسم أو المسار
  */
 export function findMorningDivision(identifier: string): MorningDivisionDef | undefined {
   if (!identifier) return undefined;
   const clean = identifier.trim().toLowerCase();
+  const norm = normalizeArabicText(identifier);
+
   return MORNING_STATUS_DIVISIONS.find(d => 
     d.id.toLowerCase() === clean ||
-    d.name === identifier ||
-    d.shortName === identifier ||
+    d.id.toLowerCase() === norm ||
+    normalizeArabicText(d.name) === norm ||
+    normalizeArabicText(d.shortName) === norm ||
     d.path === identifier ||
-    d.aliases.some(a => a.toLowerCase() === clean || a === identifier)
+    d.aliases.some(a => normalizeArabicText(a) === norm || a.toLowerCase() === clean) ||
+    isStaffInDivision(identifier, d.id)
   );
 }
 
 /**
- * جلب كادر الشعبة والوحدات التابعة لها بدقة من Firestore أو الكادر المعتمد
+ * جلب كادر الشعبة الحصري الفعلي المستمر متزامناً مع جدول الملاك في وحدة الجودة
  */
 export function getDefaultStaffForDepartment(
   departmentKeyOrName: string, 
   firestoreStaff?: any[]
 ): MorningStaffRecord[] {
   const divDef = findMorningDivision(departmentKeyOrName);
-  const targetAliases = divDef ? divDef.aliases.map(a => a.toLowerCase()) : [departmentKeyOrName.toLowerCase()];
-  const targetSubUnits = divDef ? divDef.subUnits.map(u => u.toLowerCase()) : [];
-  
-  const source = Array.isArray(firestoreStaff) && firestoreStaff.length > 0 ? firestoreStaff : STAFF_DATA;
+  const targetId = divDef ? divDef.id : departmentKeyOrName;
 
-  // منع التكرار بناء على الاسم ورقم الهوية
-  const seen = new Set<string>();
+  // جلب الكادر الكامل الموحد المطابق لجدول الملاك في وحدة الجودة
+  const fullRoster = getCanonicalQualityRoster(firestoreStaff);
 
-  const filtered = source.filter((s: any) => {
+  // تصفية الكادر: المنتسبون الفعليون المستمرون التابعون حصراً لهذه الشعبة
+  const divisionStaff = fullRoster.filter((s: any) => {
     if (!s) return false;
+    
+    // فحص الفعالية: استبعاد المتقاعدين والمنقولين والمنفصلين وغير الفعالين
     if (s.isActive === false) return false;
     const st = s.employmentStatus;
     if (st === 'متقاعد' || st === 'منقول' || st === 'منفصل' || st === 'مستقيل' || st === 'مفصول' || st === 'إنهاء خدمة') {
       return false;
     }
 
-    const sDept = (s.department || '').trim().toLowerCase();
-    const sUnit = (s.unit || '').trim().toLowerCase();
-
-    // فحص مطابقة الشعبة
-    const deptMatches = targetAliases.some(a => 
-      sDept === a || sDept.includes(a) || a.includes(sDept)
-    );
-
-    // فحص مطابقة الوحدات التابعة للشعبة
-    const unitMatches = targetSubUnits.some(u => 
-      sUnit === u || sUnit.includes(u) || (u.length > 4 && sUnit.includes(u.slice(0, 6)))
-    );
-
-    return deptMatches || unitMatches;
+    // فحص الانتماء الحصري للشعبة بناءً على قسم/شعبة المنتسب فقط
+    return isStaffInDivision(s.department, targetId);
   });
 
   const records: MorningStaffRecord[] = [];
+  const seen = new Set<string>();
 
-  for (const s of filtered) {
+  for (const s of divisionStaff) {
     const rawName = (s.name || s.fullName || '').trim();
     if (!rawName) continue;
-    const key = rawName.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
+    const norm = normalizeArabicText(rawName);
+    if (seen.has(norm)) continue;
+    seen.add(norm);
 
     const empType = s.employmentType === 'عقد' || (s.jobTitle && s.jobTitle.includes('عقد')) ? 'عقد' : 'ملاك';
 
     records.push({
-      employeeId: s.id || s.firestoreDocId || s.uid || rawName,
+      employeeId: s.employeeId || s.id || s.firestoreDocId || s.uid || rawName,
       employeeName: rawName,
       jobTitle: s.jobTitle || s.position || '',
       unit: s.unit || (divDef ? divDef.shortName : ''),
@@ -236,7 +373,7 @@ export function getDefaultStaffForDepartment(
     });
   }
 
-  // ترتيب: الملاك الدائم أولاً، ثم العقود، وترتيب أبجدي
+  // ترتيب: الملاك الدائم أولاً، ثم العقود، وترتيب أبجدي عربي
   records.sort((a, b) => {
     if (a.employmentType === 'ملاك' && b.employmentType !== 'ملاك') return -1;
     if (a.employmentType !== 'ملاك' && b.employmentType === 'ملاك') return 1;
