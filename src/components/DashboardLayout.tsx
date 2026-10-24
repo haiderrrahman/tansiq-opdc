@@ -15,6 +15,7 @@ import { BRANCH_REPORTS, CATEGORY_TITLES } from '@/lib/branchReports';
 import TheatricalMailAlert from '@/components/TheatricalMailAlert';
 import TheatricalCommitteesAlert from '@/components/TheatricalCommitteesAlert';
 import TheatricalProfileAlert from '@/components/TheatricalProfileAlert';
+import TheatricalMorningStatusAlert from '@/components/TheatricalMorningStatusAlert';
 import seedCommitteesRaw from '@/data/committees_2026_seed.json';
 import { compressAvatarFile } from '@/lib/imageCompression';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
@@ -1081,6 +1082,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  <>
                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-cyan-700 border-slate-200 dark:text-cyan-400 dark:border-slate-800`}><Layers className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">شعبة المتابعة اللوجستية</h3></div>
                     <NavItem theme={theme} href="/departments/logistics?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية للشعبة" active={currentTab === 'home'} />
+                    <NavItem theme={theme} href="/departments/logistics?tab=morning_status" icon={<Clock className="w-5 h-5 text-amber-400"/>} label="الموقف الصباحي للشعبة" active={currentTab === 'morning_status'} />
                     {isSupervisory && (
                        <>
                           <NavItem theme={theme} href="/departments/logistics?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
@@ -1131,6 +1133,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  <>
                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 ${divisionConfig.color}`}><MapPin className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">{divisionConfig.title}</h3></div>
                     <NavItem theme={theme} href={`${divisionConfig.path}?tab=home`} icon={<Home className="w-5 h-5"/>} label="الرئيسية للشعبة" active={currentTab === 'home'} />
+                    <NavItem theme={theme} href={`${divisionConfig.path}?tab=morning_status`} icon={<Clock className="w-5 h-5 text-amber-400"/>} label="الموقف الصباحي للشعبة" active={currentTab === 'morning_status'} />
                     {isSupervisory && (
                        <>
                           <NavItem theme={theme} href={`${divisionConfig.path}?tab=staff_mail`} icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
@@ -1277,6 +1280,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  <>
                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-yellow-700 border-slate-200 dark:text-yellow-400 dark:border-slate-800`}><TrendingUp className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">وحدة الجودة وتقييم الأداء المؤسسي</h3></div>
                     <NavItem theme={theme} href="/departments/performance?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home'} />
+                    <NavItem theme={theme} href="/departments/performance?tab=morning_status" icon={<Clock className="w-5 h-5 text-amber-400"/>} label="الموقف الصباحي للوحدة" active={currentTab === 'morning_status'} />
                     {canView('performance_org_chart') && <NavItem theme={theme} href="/departments/performance?tab=org_chart" icon={<Network className="w-5 h-5 text-violet-400"/>} label="هيكلية القسم" active={currentTab === 'org_chart'} />}
                     {canView('performance_staff_directory') && <NavItem theme={theme} href="/departments/performance?tab=staff_directory" icon={<Table2 className="w-5 h-5 text-orange-400"/>} label="جدول ملاك ومنتسبي القسم" active={currentTab === 'staff_directory'} />}
                     {canView('performance_division_heads_evaluations') && <NavItem theme={theme} href="/departments/performance?tab=division_heads_evaluations" icon={<Award className="w-5 h-5 text-amber-400"/>} label="تقييم مسؤولي الشعب والوكلاء" active={currentTab === 'division_heads_evaluations'} />}
@@ -1313,6 +1317,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                        </div>
                     </div>
                     <NavItem theme={theme} href="/departments/office-unit?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home'} />
+                    <NavItem theme={theme} href="/departments/office-unit?tab=morning_status" icon={<Clock className="w-5 h-5 text-amber-400"/>} label="الموقف الصباحي للوحدة" active={currentTab === 'morning_status'} />
                     <NavItem theme={theme} href="/departments/office-unit?tab=office_mail" icon={<Mail className="w-5 h-5 text-rose-400"/>} label="إدارة وأعمال الوحدة" active={currentTab === 'office_mail'} />
                     {isSupervisory && (
                        <>
@@ -1332,6 +1337,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  <>
                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-purple-700 border-slate-200 dark:text-purple-400 dark:border-slate-800`}><FileSignature className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">شعبة متابعة النقل الأهلي</h3></div>
                     <NavItem theme={theme} href="/departments/private-transport?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية للشعبة" active={currentTab === 'home'} />
+                    <NavItem theme={theme} href="/departments/private-transport?tab=morning_status" icon={<Clock className="w-5 h-5 text-amber-400"/>} label="الموقف الصباحي للشعبة" active={currentTab === 'morning_status'} />
                     
                     {/* وحدة الاعتمادية */}
                     {(canView('private_transport_reliability') || canView('private_transport_accreditation_stations') || canView('private_transport_drivers')) && (
@@ -1413,6 +1419,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  <>
                      <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-slate-600 border-slate-200 dark:text-slate-400 dark:border-slate-800`}><Cpu className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">شعبة الإدارة والحاسبة</h3></div>
                      <NavItem theme={theme} href="/departments/admin?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home'} />
+                     <NavItem theme={theme} href="/departments/admin?tab=morning_status" icon={<Clock className="w-5 h-5 text-amber-400"/>} label="الموقف الصباحي للشعبة" active={currentTab === 'morning_status'} />
                      
                      {/* وحدة البصمة */}
                      {(['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole) || canView('u_fingerprint')) && (
@@ -1471,6 +1478,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  <>
                      <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-rose-700 border-slate-200 dark:text-rose-400 dark:border-slate-800`}><Truck className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">شعبة متابعة الحوضيات</h3></div>
                      <NavItem theme={theme} href="/departments/tankers?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية للشعبة" active={currentTab === 'home'} />
+                     <NavItem theme={theme} href="/departments/tankers?tab=morning_status" icon={<Clock className="w-5 h-5 text-amber-400"/>} label="الموقف الصباحي للشعبة" active={currentTab === 'morning_status'} />
                      
                      {/* وحدات الشعبة */}
                      {canView('u_tankers_baghdad') && <NavItem theme={theme} href="/departments/tankers?tab=baghdad" icon={<Truck className="w-5 h-5 text-slate-400"/>} label="وحدة متابعة الحوضيات / بغداد" active={currentTab === 'baghdad'} />}
@@ -1825,6 +1833,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       <TheatricalMailAlert />
       <TheatricalCommitteesAlert />
       <TheatricalProfileAlert />
+      <TheatricalMorningStatusAlert />
 
       <AnimatePresence>
          {toastNotif && (

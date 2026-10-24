@@ -21,6 +21,8 @@ import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
 import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
 import { isSupervisoryRole, isSameDepartment } from '@/lib/departments';
 
+import DivisionMorningStatusSection from '@/components/DivisionMorningStatusSection';
+
 // استدعاء مكونات اللوجستية
 import CommitteesTab from './components/CommitteesTab';
 import GeneratorsTab from './components/GeneratorsTab';
@@ -232,6 +234,17 @@ function LogisticsContent() {
       countLabel: 'مقترح'
     },
     { 
+      id: 'morning_status', 
+      perm: 'always_true', 
+      title: 'الموقف الصباحي للشعبة', 
+      desc: 'حضور وغياب وإجازات واستئذانات كادر الشعبة والوحدات التابعة', 
+      icon: <Clock className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>, 
+      bg: theme === 'dark' ? 'bg-amber-500/20' : 'bg-amber-50', 
+      borderC: theme === 'dark' ? 'border-amber-500/50' : 'border-amber-200',
+      count: 'يومي',
+      countLabel: 'موقف معتمد'
+    },
+    { 
       id: 'stationery', 
       perm: 'logistics_stationery', 
       title: 'احتياجات الشعبة', 
@@ -371,6 +384,17 @@ function LogisticsContent() {
         {/* عرض المحتوى */}
         {unauthorizedTab && <div className={`rounded-3xl p-8 text-center font-black border ${theme === 'dark' ? 'bg-rose-500/10 border-rose-500/30 text-rose-200' : 'bg-rose-50 border-rose-200 text-rose-700'}`}>ليست لديك صلاحية لفتح هذه الواجهة.</div>}
         
+        {/* الموقف الصباحي للشعبة */}
+        {!unauthorizedTab && activeTab === 'morning_status' && (
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+                <DivisionMorningStatusSection 
+                    departmentId="logistics" 
+                    departmentName="شعبة المتابعة اللوجستية" 
+                    onBack={() => router.push('?tab=home')} 
+                />
+            </div>
+        )}
+
         {/* بريد موظفي الشعبة المحال (قاعدة إشراف مسؤول الشعبة) */}
         {!unauthorizedTab && activeTab === 'staff_mail' && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">

@@ -18,6 +18,7 @@ import StaffTable from '@/components/StaffTable';
 import EmployeeProfileTabs from '@/components/EmployeeProfileTabs';
 import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
 import CentralMorningStatusDashboard from '@/components/CentralMorningStatusDashboard';
+import DivisionMorningStatusSection from '@/components/DivisionMorningStatusSection';
 import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
 import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
 import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
@@ -125,6 +126,16 @@ function AdminContent() {
   const [mailPartyInput, setMailPartyInput] = useState('');
   const [viewMailModal, setViewMailModal] = useState<any>(null);
   const [showScannerModal, setShowScannerModal] = useState(false);
+  const [morningViewMode, setMorningViewMode] = useState<'division' | 'central'>('division');
+
+  useEffect(() => {
+    const mode = searchParams.get('mode');
+    if (mode === 'central') {
+      setMorningViewMode('central');
+    } else if (mode === 'division') {
+      setMorningViewMode('division');
+    }
+  }, [searchParams]);
 
   const [dbUserData, setDbUserData] = useState<any>(null);
 
@@ -572,6 +583,8 @@ function AdminContent() {
                   <div>
                       <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700 mt-8">إدارة وأعمال الشعبة والخدمات المركزية</h3>
                       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6 justify-center">
+                         {/* الموقف الصباحي لكادر شعبة الإدارة والوحدات التابعة لها */}
+                         <HomeCard id="morning_status" title="الموقف الصباحي للشعبة" icon={<Sun className="w-10 h-10 sm:w-12 sm:h-12 text-amber-400"/>} bg="bg-amber-500/20" borderC="border-amber-500/50" />
                          {isSupervisory && (
                             <>
                                {/* بريد موظفي الشعبة المحال */}
@@ -604,7 +617,6 @@ function AdminContent() {
             )}
 
             
-            
 
             {activeTab === 'fingerprint' && (
                 <div className="space-y-6 animate-in fade-in duration-300">
@@ -616,7 +628,7 @@ function AdminContent() {
                         📋 بيانات البصمة تُدخل مركزياً من جهاز البصمة وتتوزع تلقائياً على ملف كل موظف في الشعبة
                     </p>
                     <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6 justify-center">
-                        <HomeCard id="morning_status" title="الموقف الصباحي لكافة الشعب" icon={<Sun className="w-10 h-10 sm:w-12 sm:h-12 text-amber-400"/>} bg="bg-amber-500/20" borderC="border-amber-500/50" />
+                        <HomeCard id="morning_status" href="/departments/admin?tab=morning_status&mode=central" title="الموقف الصباحي لكافة الشعب" icon={<Sun className="w-10 h-10 sm:w-12 sm:h-12 text-amber-400"/>} bg="bg-amber-500/20" borderC="border-amber-500/50" />
                         {(isDeptManager || canView('fp_attendance')) && <HomeCard id="attendance" title="حضور الموظفين" icon={<CheckCircle className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />}
                         {(isDeptManager || canView('fp_missions')) && <HomeCard id="missions" title="الايفادات" icon={<Plane className="w-10 h-10 sm:w-12 sm:h-12 text-cyan-400"/>} bg="bg-cyan-500/20" borderC="border-cyan-500/50" />}
                         {(isDeptManager || canView('fp_leaves')) && <HomeCard id="leaves" title="الاجازات" icon={<Calendar className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />}
@@ -631,7 +643,59 @@ function AdminContent() {
             )}
 
             {activeTab === 'morning_status' && (
-                <CentralMorningStatusDashboard onBack={() => router.push('/departments/admin?tab=fingerprint')} />
+                <div className="space-y-6 animate-in fade-in duration-300">
+                    {/* Header switcher between Division staff status and Central aggregated status */}
+                    <div className="flex flex-wrap items-center justify-between gap-4 bg-slate-900/60 border border-slate-700/70 p-3 sm:p-4 rounded-2xl backdrop-blur-md">
+                        <div className="flex items-center gap-3">
+                            <Sun className="w-7 h-7 text-amber-400 animate-pulse" />
+                            <div>
+                                <h3 className="text-base sm:text-lg font-black text-slate-800 dark:text-white">
+                                    {morningViewMode === 'division' ? 'الموقف الصباحي لكادر شعبة الإدارة والحاسبة' : 'لوحة الموقف الصباحي المركزي لكافة الشعب والوحدات'}
+                                </h3>
+                                <p className="text-xs font-bold text-slate-400">
+                                    {morningViewMode === 'division' ? 'تثبيت حضور وغياب وإجازات منتسبي شعبة الإدارة والحاسبة ووحداتها وإرساله لوحدة البصمة' : 'متابعة وتدقيق مواقف الشعب الـ 8 والوحدتين واعتماد التقرير الموحد للقسم'}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 bg-slate-800/90 p-1.5 rounded-xl border border-slate-700">
+                            <button
+                                type="button"
+                                onClick={() => setMorningViewMode('division')}
+                                className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5 ${
+                                    morningViewMode === 'division'
+                                        ? 'bg-amber-500 text-slate-950 font-black shadow-lg shadow-amber-500/20'
+                                        : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
+                                }`}
+                            >
+                                <span>🏢</span>
+                                <span>موقف كادر شعبة الإدارة</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setMorningViewMode('central')}
+                                className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5 ${
+                                    morningViewMode === 'central'
+                                        ? 'bg-amber-500 text-slate-950 font-black shadow-lg shadow-amber-500/20'
+                                        : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
+                                }`}
+                            >
+                                <span>📊</span>
+                                <span>الموقف المركزي لكافة الشعب</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    {morningViewMode === 'division' ? (
+                        <DivisionMorningStatusSection
+                            divisionId="admin"
+                            divisionName="شعبة الإدارة والحاسبة"
+                            onBack={() => router.push('/departments/admin')}
+                        />
+                    ) : (
+                        <CentralMorningStatusDashboard onBack={() => router.push('/departments/admin?tab=fingerprint')} />
+                    )}
+                </div>
             )}
 
 
@@ -1745,9 +1809,9 @@ function BasicModal({ title, icon, onClose, onSubmit, btnColor, children }: any)
    )
 }
 
-function HomeCard({ id, title, icon, bg, borderC }: any) {
+function HomeCard({ id, title, icon, bg, borderC, href }: any) {
   return (
-    <Link href={`/departments/admin?tab=${id}`}>
+    <Link href={href || `/departments/admin?tab=${id}`}>
       <div className={`group relative ${bg} backdrop-blur-xl p-5 sm:p-6 rounded-[2rem] border ${borderC} shadow-[0_8px_30px_rgb(0,0,0,0.2)] transition-all duration-300 hover:-translate-y-2 hover:shadow-[0_15px_40px_rgba(6,182,212,0.15)] overflow-hidden text-center flex flex-col items-center h-full`}>
          <div className={`absolute top-0 right-0 w-32 h-32 opacity-0 group-hover:opacity-30 rounded-full blur-3xl transition-opacity duration-500 -translate-y-1/2 translate-x-1/2 bg-white dark:bg-slate-900`}></div>
          <div className="relative z-10 flex flex-col items-center space-y-4">

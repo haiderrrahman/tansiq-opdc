@@ -28,6 +28,7 @@ import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
 import { isSupervisoryRole } from '@/lib/departments';
 import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
 import RegionalTankersWorkspace, { SectorKey, matchesSector } from './components/RegionalTankersWorkspace';
+import DivisionMorningStatusSection from '@/components/DivisionMorningStatusSection';
 
 const formatDateSafe = (date: any) => { 
   if (!date) return '-'; 
@@ -547,6 +548,17 @@ function TankersContent() {
                             />
                          )}
 
+                         <HomeCard 
+                            id="morning_status" 
+                            title="الموقف الصباحي للشعبة" 
+                            desc="حضور وغياب وإجازات واستئذانات كادر الشعبة والوحدات التابعة" 
+                            icon={<Clock className="w-8 h-8 sm:w-10 sm:h-10 text-amber-400"/>} 
+                            bg="bg-gradient-to-br from-amber-500/15 via-amber-500/5 to-transparent bg-white dark:bg-slate-900/80" 
+                            borderC="border-amber-500/40 hover:border-amber-500" 
+                            count="يومي"
+                            countLabel="موقف معتمد"
+                         />
+
                          {canViewTab('tankers_stationery') && (
                             <HomeCard 
                                id="stationery" 
@@ -648,6 +660,15 @@ function TankersContent() {
                      )}
                   </div>
                </div>
+            )}
+
+            {/* تبويب الموقف الصباحي للشعبة */}
+            {activeTab === 'morning_status' && (
+               <DivisionMorningStatusSection 
+                  departmentId="tankers" 
+                  departmentName="شعبة متابعة الحوضيات" 
+                  onBack={() => router.push('/departments/tankers?tab=home')} 
+               />
             )}
 
             {/* تبويب دردشة المشرفين */}

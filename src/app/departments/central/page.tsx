@@ -37,6 +37,7 @@ import { isSupervisoryRole, isExternalInquiryUser } from '@/lib/departments';
 import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
 import { db } from '@/lib/firebase';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
+import DivisionMorningStatusSection from '@/components/DivisionMorningStatusSection';
 
 function CentralContent() {
   const { user, profile, loading } = useAuth() as any;
@@ -259,7 +260,17 @@ function CentralContent() {
                 <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 justify-center items-stretch">
                   {isSupervisory && (
                     <>
-                      <HomeCard href="/departments/central?tab=staff_mail" theme={theme} badge="المراسلات" count={counts.staffMail} countLabel="كتاب محال" title="بريد موظفي الشعبة المحال" desc="متابعة لحظية لقراءة وإنجاز كتب أفراد الشعبة" icon={<Mail className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} />
+                      <HomeCard 
+                      href="/departments/central?tab=morning_status" 
+                      theme={theme} 
+                      badge="موقف يومي" 
+                      count="يومي" 
+                      countLabel="موقف معتمد" 
+                      title="الموقف الصباحي للشعبة" 
+                      desc="حضور وغياب وإجازات واستئذانات كادر الشعبة والوحدات التابعة" 
+                      icon={<Clock className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} 
+                    />
+                    <HomeCard href="/departments/central?tab=staff_mail" theme={theme} badge="المراسلات" count={counts.staffMail} countLabel="كتاب محال" title="بريد موظفي الشعبة المحال" desc="متابعة لحظية لقراءة وإنجاز كتب أفراد الشعبة" icon={<Mail className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} />
                       <HomeCard href="/departments/central?tab=staff_evaluations" theme={theme} badge="تقييم الأداء" count={counts.staffEvaluations} countLabel="تقييم أداء" title="تقييم موظفي الشعبة" desc="استمارة تقييم الحافز وتقييم الأداء والعمل الدوري" icon={<Award className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>} />
                       <HomeCard href="/departments/central?tab=staff_activity_log" theme={theme} badge="سجل النشاط" count={counts.staffActivity} countLabel="حركة يومية" title="سجل حركات موظفي الشعبة" desc="متابعة العمليات والحركات اليومية لكادر الشعبة" icon={<Activity className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} />
                     </>
@@ -277,6 +288,16 @@ function CentralContent() {
           </div> : <div className="text-center text-slate-400 font-black p-10">لا توجد صلاحية لعرض هذه الشعبة</div>}
         </div>}
         
+        {!unauthorizedTab && activeTab === 'morning_status' && (
+          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <DivisionMorningStatusSection 
+              departmentId="central" 
+              departmentName="شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد" 
+              onBack={() => router.push('/departments/central?tab=home')} 
+            />
+          </div>
+        )}
+
         {/* بريد موظفي الشعبة المحال */}
         {!unauthorizedTab && activeTab === 'staff_mail' && isSupervisory && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">

@@ -22,6 +22,7 @@ import EmployeeProfileTabs from '@/components/EmployeeProfileTabs';
 import { exportReportXlsx, exportBlankExcelTemplate, parseExcelFileForFields, type XlsxField } from '@/lib/xlsxReports';
 import { isSupervisoryRole } from '@/lib/departments';
 import { logActivity } from '@/lib/activityLog';
+import DivisionMorningStatusSection from '@/components/DivisionMorningStatusSection';
 
 const fmt = (d: any) => { if (!d) return '-'; const x = d.toDate ? d.toDate() : new Date(d); return isNaN(x.getTime()) ? '-' : x.toLocaleDateString('ar-IQ'); };
 const num = (v: any) => { const n = Number(String(v || '').replace(/,/g, '')); return Number.isFinite(n) ? n : 0; };
@@ -573,6 +574,15 @@ function PrivateTransportContent() {
   return (
     <DashboardLayout>
       <div className="max-w-[1600px] mx-auto space-y-6 pb-20 animate-in fade-in duration-200">
+        {!unauthorizedTab && activeTab === 'morning_status' && (
+          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <DivisionMorningStatusSection 
+              departmentId="private_transport" 
+              departmentName="شعبة متابعة النقل الأهلي" 
+              onBack={() => router.push('/departments/private-transport?tab=home')} 
+            />
+          </div>
+        )}
         {!unauthorizedTab && activeTab === 'staff_mail' && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
                 <DivisionStaffForwardedMailTab departmentName="شعبة متابعة النقل الأهلي" />
@@ -729,6 +739,17 @@ function PrivateTransportContent() {
                         />
                       </>
                     )}
+
+                    <HomeCard 
+                      href="/departments/private-transport?tab=morning_status" 
+                      theme={theme} 
+                      badge="موقف يومي" 
+                      count="يومي" 
+                      countLabel="موقف معتمد" 
+                      title="الموقف الصباحي للشعبة" 
+                      desc="حضور وغياب وإجازات واستئذانات كادر الشعبة والوحدات التابعة" 
+                      icon={<Clock className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400" />} 
+                    />
 
                     {canViewTab('private_transport_stationery') && (
                       <HomeCard 

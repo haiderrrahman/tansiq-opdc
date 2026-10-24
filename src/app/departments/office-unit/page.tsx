@@ -6,7 +6,7 @@ import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { 
   Building2, Mail, Send, Award, PenTool, Lightbulb, 
-  ArrowRight, Sparkles, Activity, Archive
+  ArrowRight, Sparkles, Activity, Archive, Clock
 } from 'lucide-react';
 import BranchMailbox from '@/components/BranchMailbox';
 import BranchMailSystem from '@/components/BranchMailSystem';
@@ -16,6 +16,7 @@ import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab'
 import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
 import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
 import { isSupervisoryRole } from '@/lib/departments';
+import DivisionMorningStatusSection from '@/components/DivisionMorningStatusSection';
 
 function OfficeUnitContent() {
   const { user, profile, loading } = useAuth() as any;
@@ -136,6 +137,18 @@ function OfficeUnitContent() {
                   btnColor="bg-indigo-500 text-white shadow-indigo-500/30"
                 />
 
+                {/* الموقف الصباحي لوحدة المكتب */}
+                <UnitCard 
+                  href="/departments/office-unit?tab=morning_status"
+                  icon={<Clock className="w-10 h-10 sm:w-12 sm:h-12 text-amber-400" />}
+                  title="الموقف الصباحي لوحدة المكتب"
+                  desc="حضور وغياب وإجازات واستئذانات كادر وحدة المكتب ومكتب مدير القسم"
+                  btnLabel="الموقف الصباحي"
+                  bg="bg-amber-500/15"
+                  borderC="border-amber-500/40 hover:border-amber-400"
+                  btnColor="bg-amber-500 text-slate-950 shadow-amber-500/30"
+                />
+
                 {/* 5. البريد الوارد والصادر للوحدة */}
                 <UnitCard 
                   href="/departments/office-unit?tab=archive"
@@ -180,6 +193,17 @@ function OfficeUnitContent() {
         {isTabUnauthorized && (
           <div className="rounded-3xl p-8 text-center font-black border bg-rose-50 border-rose-200 text-rose-700 dark:bg-rose-500/10 dark:border-rose-500/30 dark:text-rose-200 mt-6">
             ليست لديك صلاحية للوصول إلى هذا التبويب.
+          </div>
+        )}
+
+        {/* الموقف الصباحي لوحدة المكتب */}
+        {activeTab === 'morning_status' && (
+          <div className="space-y-6 animate-in fade-in duration-300 mt-6">
+            <DivisionMorningStatusSection 
+              departmentId="director_office" 
+              departmentName="وحدة المكتب" 
+              onBack={() => router.push('/departments/office-unit?tab=home')} 
+            />
           </div>
         )}
 
