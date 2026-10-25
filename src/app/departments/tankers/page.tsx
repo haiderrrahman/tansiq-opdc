@@ -380,7 +380,7 @@ function TankersContent() {
 
             {/* التبويب الرئيسي: البطاقات والأيقونات مع تفعيل العدادات الحية */}
             {activeTab === 'home' && (
-               <div className="space-y-8 animate-in fade-in duration-300">
+               <div className="space-y-8">
                   {hasAnyUnit && (
                   <div>
                       <div className="flex items-center justify-between mb-4 border-b pb-2 dark:border-slate-700">
@@ -578,7 +578,7 @@ function TankersContent() {
 
             {/* مجلد نظام الحوضيات الداخلي */}
             {activeTab === 'tankers_system_folder' && (
-               <div className="space-y-8 animate-in fade-in duration-300">
+               <div className="space-y-8">
                   <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-700">
                      <button onClick={() => router.push('?tab=home')} className="px-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition font-bold text-xs border border-slate-300 dark:border-slate-600">
                         ← عودة للصفحة الرئيسية للشعبة
@@ -673,7 +673,7 @@ function TankersContent() {
 
             {/* تبويب دردشة المشرفين */}
             {activeTab === 'chat' && canViewTab('tankers_chat') && (
-               <div className="flex flex-col h-[65vh] animate-in fade-in duration-300">
+               <div className="flex flex-col h-[65vh]">
                   <div className="flex justify-between items-center mb-6 pb-4 border-b border-slate-200/50 dark:border-slate-700/50">
                      <div className="flex items-center gap-3">
                         <Link href="/departments/tankers?tab=tankers_system_folder" className="p-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl transition">
@@ -734,7 +734,7 @@ function TankersContent() {
 
             {/* تبويب التصحيحات */}
             {activeTab === 'corrections' && canViewTab('tankers_corrections') && (
-               <div className="space-y-6 animate-in fade-in duration-300">
+               <div className="space-y-6">
                   <div className="flex justify-between items-center pb-4 border-b border-slate-200/50 dark:border-slate-700/50">
                      <div className="flex items-center gap-3">
                         <Link href="/departments/tankers?tab=tankers_system_folder" className="p-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl transition">

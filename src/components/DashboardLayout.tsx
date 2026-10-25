@@ -949,7 +949,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       )}
 
       {(!isHomePage || isMobileMenuOpen || (isLandscape && isSidebarOpen)) && (
-        <aside className={`fixed ${isLargeScreen ? 'relative' : ''} inset-y-0 right-0 flex-shrink-0 flex flex-col shadow-[10px_0_40px_rgba(0,0,0,0.05)] transition-all duration-300 z-50 ${isLargeScreen ? 'z-20' : ''} h-full print:hidden bg-white/80 backdrop-blur-xl border-l border-slate-200 dark:bg-slate-900/95 dark:border-slate-800
+        <aside className={`fixed ${isLargeScreen ? 'relative' : ''} inset-y-0 right-0 flex-shrink-0 flex flex-col shadow-[10px_0_40px_rgba(0,0,0,0.05)] ${isLargeScreen ? '' : 'transition-all duration-300'} z-50 ${isLargeScreen ? 'z-20' : ''} h-full print:hidden bg-white/80 backdrop-blur-xl border-l border-slate-200 dark:bg-slate-900/95 dark:border-slate-800
             ${isLargeScreen
               ? (!isHomePage && isSidebarOpen ? "translate-x-0 w-72 opacity-100 pointer-events-auto overflow-visible" : "translate-x-full w-0 opacity-0 pointer-events-none overflow-hidden")
               : (isMobileMenuOpen || (isLandscape && isSidebarOpen) ? "translate-x-0 w-72 opacity-100 pointer-events-auto overflow-visible" : "translate-x-full w-0 opacity-0 pointer-events-none overflow-hidden")
@@ -1681,7 +1681,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
            </div>
         </header>
 
-        <main className={`flex-1 overflow-y-auto min-h-0 pt-6 sm:pt-8 md:pt-10 px-3 sm:px-6 md:px-8 ${isDesktopView ? 'pb-8 md:pb-12' : 'pb-32 md:pb-20'} w-full relative custom-scrollbar bg-transparent print:p-0 print:overflow-visible print:block scroll-smooth`}>
+        <main className={`flex-1 overflow-y-auto min-h-0 pt-6 sm:pt-8 md:pt-10 px-3 sm:px-6 md:px-8 ${isDesktopView ? 'pb-8 md:pb-12' : 'pb-32 md:pb-20'} w-full relative custom-scrollbar bg-transparent print:p-0 print:overflow-visible print:block`}>
            {children}
         </main>
 

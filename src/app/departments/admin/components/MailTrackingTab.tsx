@@ -149,7 +149,7 @@ export default function MailTrackingTab({ mail }: MailTrackingTabProps) {
     }, [booksAnalysis, searchQuery, statusFilter, deptFilter, bookTypeFilter]);
 
     return (
-        <div className="space-y-6 animate-in fade-in duration-300 font-sans" dir="rtl">
+        <div className="space-y-6 font-sans" dir="rtl">
             {/* بطاقات الإحصائيات الدقيقة والحقيقية */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 {/* 1. إجمالي الكتب الرسمية */}

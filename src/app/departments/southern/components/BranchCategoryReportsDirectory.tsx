@@ -342,7 +342,7 @@ export default function BranchCategoryReportsDirectory({
   }
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-300">
+    <div className="space-y-6">
       
       {/* 1. الشريط العلوي: العنوان الرئيسي وأداة اختيار الفترة المحددة */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-5 rounded-3xl bg-white/70 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 shadow-xl backdrop-blur-xl">

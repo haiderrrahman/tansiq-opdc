@@ -284,7 +284,7 @@ function LogisticsContent() {
 
   return (
     <DashboardLayout>
-      <div className="max-w-[1600px] mx-auto space-y-6 pb-20 animate-in fade-in duration-500">
+      <div className="max-w-[1600px] mx-auto space-y-6 pb-20">
         
         {/* الترويسة الرئيسية */}
         {activeTab === 'home' && (

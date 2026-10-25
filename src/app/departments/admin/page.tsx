@@ -462,7 +462,7 @@ function AdminContent() {
     );
 
     return (
-      <div className="space-y-6 animate-in fade-in duration-300">
+      <div className="space-y-6">
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6 pb-4 border-b border-slate-200/50 dark:border-slate-700/50">
               <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><Mail className="w-5 h-5 text-rose-400"/> {title}</h3>
               <div className="flex items-center gap-4 w-full sm:w-auto">
@@ -544,7 +544,7 @@ function AdminContent() {
         <div className="bg-slate-50/60 dark:bg-slate-800/60 backdrop-blur-2xl rounded-[2.5rem] border border-slate-300/60 dark:border-slate-600/60 p-6 sm:p-10 shadow-[0_8px_30px_rgb(0,0,0,0.4)] min-h-[60vh] relative z-10 flex flex-col">
             
             {activeTab === 'home' && (
-               <div className="space-y-8 animate-in fade-in duration-300">
+               <div className="space-y-8">
                   {/* وحدات الشعبة */}
                   <div className="mb-8">
                       <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700">وحدات الشعبة</h3>
@@ -620,7 +620,7 @@ function AdminContent() {
             
 
             {activeTab === 'fingerprint' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
+                <div className="space-y-6">
                     <div className="flex items-center gap-3 mb-6">
                         <Fingerprint className="w-8 h-8 text-violet-600 dark:text-violet-400" />
                         <h2 className="text-2xl font-black text-slate-800 dark:text-white">وحدة البصمة</h2>
@@ -644,7 +644,7 @@ function AdminContent() {
             )}
 
             {activeTab === 'morning_status' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
+                <div className="space-y-6">
                     {/* Header switcher between Division staff status and Central aggregated status */}
                     <div className="flex flex-wrap items-center justify-between gap-4 bg-slate-900/60 border border-slate-700/70 p-3 sm:p-4 rounded-2xl backdrop-blur-md">
                         <div className="flex items-center gap-3">
@@ -701,7 +701,7 @@ function AdminContent() {
 
 
             {activeTab === 'staff_table' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
+                <div className="space-y-6">
                     <div className="flex items-center gap-3 mb-6">
                         <Table2 className="w-8 h-8 text-indigo-600 dark:text-indigo-400" />
                         <h2 className="text-2xl font-black text-slate-800 dark:text-white">
@@ -713,19 +713,19 @@ function AdminContent() {
             )}
 
             {activeTab === 'admin_forwarded_mail' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
+                <div className="space-y-6">
                     <BranchMailbox departmentName="الإدارة والحاسبة" />
                 </div>
             )}
 
             {activeTab === 'incoming_mail' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
+                <div className="space-y-6">
                     <BranchMailSystem departmentName="الإدارة والحاسبة" mode="incoming" allowAddIncoming={true} />
                 </div>
             )}
 
             {activeTab === 'outgoing_mail' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
+                <div className="space-y-6">
                     <BranchMailSystem departmentName="الإدارة والحاسبة" mode="outgoing" />
                 </div>
             )}
@@ -737,7 +737,7 @@ function AdminContent() {
 
             {/* وحدة الإبراق — مصدر البريد الخارجي الوارد وجهة الصادر الخارجي */}
             {activeTab === 'papers_unit' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
+                <div className="space-y-6">
                     <div className="flex items-center gap-3 mb-4">
                         <Radio className="w-8 h-8 text-amber-500 dark:text-amber-400" />
                         <h2 className="text-2xl font-black text-slate-800 dark:text-white">وحدة الإبراق</h2>
@@ -770,7 +770,7 @@ function AdminContent() {
 
             {activeTab === 'staff_mail' && (
                 isSupervisory ? (
-                    <div className="space-y-6 animate-in fade-in duration-300">
+                    <div className="space-y-6">
                         <div className="flex items-center gap-4 mb-4">
                             <button onClick={() => router.push('/departments/admin?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لشعبة الإدارة والحاسبة</button>
                         </div>
@@ -785,7 +785,7 @@ function AdminContent() {
 
             {activeTab === 'staff_evaluations' && (
                 isSupervisory ? (
-                    <div className="space-y-6 animate-in fade-in duration-300">
+                    <div className="space-y-6">
                         <div className="flex items-center gap-4 mb-4">
                             <button onClick={() => router.push('/departments/admin?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لشعبة الإدارة والحاسبة</button>
                         </div>
@@ -800,7 +800,7 @@ function AdminContent() {
 
             {activeTab === 'staff_activity_log' && (
                 isSupervisory ? (
-                    <div className="space-y-6 animate-in fade-in duration-300">
+                    <div className="space-y-6">
                         <div className="flex items-center gap-4 mb-4">
                             <button onClick={() => router.push('/departments/admin?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لشعبة الإدارة والحاسبة</button>
                         </div>
@@ -819,7 +819,7 @@ function AdminContent() {
             )}
 
             {activeTab === 'attendance' && (
-                <div className="space-y-4 animate-in fade-in duration-300">
+                <div className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-4 bg-slate-900/60 border border-slate-700/70 p-3 sm:p-4 rounded-2xl backdrop-blur-md no-print">
                         <div className="flex items-center gap-3">
                             <CheckCircle className="w-7 h-7 text-emerald-400" />
@@ -1470,7 +1470,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
     };
 
     return (
-        <div className="space-y-6 animate-in fade-in duration-300 w-full">
+        <div className="space-y-6 w-full">
             <div className="flex flex-col md:flex-row justify-between md:items-center gap-4 mb-6 pb-4 border-b border-slate-200/50 dark:border-slate-700/50">
                 <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><Search className="w-5 h-5 text-indigo-400"/> متابعة الاستعلامات</h3>
                 <div className="flex gap-2 flex-wrap">
@@ -1895,7 +1895,7 @@ function MailTrackingDashboard({ mail }: { mail: any[] }) {
     const pendingForwards = totalForwards - completedForwards;
 
     return (
-        <div className="space-y-6 animate-in fade-in duration-300 w-full">
+        <div className="space-y-6 w-full">
             <div className="flex flex-col sm:flex-row justify-between items-center gap-4 mb-6 pb-4 border-b border-slate-200/50 dark:border-slate-700/50">
                 <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3"><Clock className="w-6 h-6 text-indigo-400"/> لوحة متابعة إنجاز البريد</h3>
             </div>

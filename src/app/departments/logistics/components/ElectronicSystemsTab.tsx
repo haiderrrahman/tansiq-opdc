@@ -468,7 +468,7 @@ export default function ElectronicSystemsTab({ dbUser, user, theme }: any) {
     };
 
     return (
-        <div className="space-y-6 animate-in fade-in duration-300">
+        <div className="space-y-6">
             {/* ── TOP HERO BANNER (Vibrant High-Tech Telemetry Theme) ── */}
             <div className="relative overflow-hidden rounded-3xl p-6 sm:p-8 bg-gradient-to-br from-cyan-950/80 via-[#0a1829] to-[#050b14] border border-cyan-500/30 shadow-2xl text-white">
                 <div className="absolute top-0 right-0 w-96 h-96 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none -translate-y-1/2 translate-x-1/2"></div>

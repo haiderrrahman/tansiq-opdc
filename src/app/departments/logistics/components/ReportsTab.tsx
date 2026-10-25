@@ -377,7 +377,7 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-300">
+    <div className="space-y-6">
       <datalist id={`subj-${type}`}>{uniqueSubjects.map((n: any, i: number) => <option key={i} value={String(n)} />)}</datalist>
       <datalist id={`src-${type}`}>{uniqueSources.map((n: any, i: number) => <option key={i} value={String(n)} />)}</datalist>
 

@@ -475,7 +475,7 @@ export default function ArchivesTab({ dbUser, departmentName = "شعبة الم�
   );
 
   return (
-    <div className="space-y-4 animate-in fade-in duration-300" dir="rtl">
+    <div className="space-y-4" dir="rtl">
 
       <div className={`flex w-full sm:w-auto rounded-xl p-1 border ${theme === 'dark' ? 'bg-slate-900/80 border-slate-700' : 'bg-slate-100 border-slate-200'}`}>
         {[

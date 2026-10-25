@@ -81,7 +81,7 @@ function DepartmentFollowupContent() {
 
   return (
     <DashboardLayout>
-      <div className="max-w-[1600px] mx-auto space-y-6 pb-20 animate-in fade-in duration-200">
+      <div className="max-w-[1600px] mx-auto space-y-6 pb-20">
         
         {/* الترويسة القيادية لمكتب مدير القسم */}
         {activeTab === 'home' && (
@@ -316,7 +316,7 @@ function DepartmentFollowupContent() {
 
         {/* 1. بريد وتهميش مدير القسم */}
         {activeTab === 'manager_mail' && canView('manager_mail') && (
-            <div className="space-y-6 animate-in fade-in duration-300 mt-6">
+            <div className="space-y-6 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
                      <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
@@ -334,7 +334,7 @@ function DepartmentFollowupContent() {
 
         {/* 2. البريد الصادر وتوقيع مدير القسم ومتابعة الخروج من القسم */}
         {activeTab === 'manager_outgoing' && canView('manager_mail') && (
-            <div className="space-y-6 animate-in fade-in duration-300 mt-6">
+            <div className="space-y-6 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
                      <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
@@ -352,7 +352,7 @@ function DepartmentFollowupContent() {
 
         {/* سجل العمليات والحركات المركزي لكافة الموظفين والمسؤولين */}
         {activeTab === 'operations_log' && (
-            <div className="space-y-6 animate-in fade-in duration-300 mt-6">
+            <div className="space-y-6 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
                      <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
@@ -370,7 +370,7 @@ function DepartmentFollowupContent() {
 
         {/* 2. متابعة إنجاز البريد المركزي */}
         {activeTab === 'mail_tracking' && canView('mail_tracking') && (
-            <div className="space-y-6 animate-in fade-in duration-300 mt-6">
+            <div className="space-y-6 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
                      <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
@@ -388,7 +388,7 @@ function DepartmentFollowupContent() {
 
         {/* 3. تقييم مسؤولي الشعب والوكلاء */}
         {activeTab === 'evaluations' && canView('evaluations') && (
-            <div className="space-y-6 animate-in fade-in duration-300 mt-6">
+            <div className="space-y-6 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
                      <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
@@ -406,7 +406,7 @@ function DepartmentFollowupContent() {
 
         {/* 4. بريد موظفي مدير القسم المحال */}
         {!isTabUnauthorized && isSupervisory && activeTab === 'staff_mail' && (
-            <div className="space-y-6 animate-in fade-in duration-300 mt-6">
+            <div className="space-y-6 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
                      <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
@@ -424,7 +424,7 @@ function DepartmentFollowupContent() {
 
         {/* 5. تقييم موظفي مدير القسم */}
         {!isTabUnauthorized && isSupervisory && activeTab === 'staff_evaluations' && (
-            <div className="space-y-6 animate-in fade-in duration-300 mt-6">
+            <div className="space-y-6 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
                      <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
@@ -442,7 +442,7 @@ function DepartmentFollowupContent() {
 
         {/* 6. احتياجات مدير القسم */}
         {activeTab === 'stationery' && canView('stationery') && (
-            <div className="space-y-6 animate-in fade-in duration-300 mt-6">
+            <div className="space-y-6 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
                      <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
@@ -460,7 +460,7 @@ function DepartmentFollowupContent() {
 
         {/* 7. اقتراحات الموظفين للاطلاع */}
         {activeTab === 'suggestions' && (
-            <div className="space-y-6 animate-in fade-in duration-300 mt-6">
+            <div className="space-y-6 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
                      <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
@@ -478,12 +478,12 @@ function DepartmentFollowupContent() {
 
         {/* دعم البريد الصادر والوارد القديم لو تم استدعاؤه */}
         {activeTab === 'incoming_mail' && (
-            <div className="space-y-6 animate-in fade-in duration-300">
+            <div className="space-y-6">
                 <BranchMailSystem departmentName="مكتب مدير القسم" mode="incoming" />
             </div>
         )}
         {activeTab === 'outgoing_mail' && (
-            <div className="space-y-6 animate-in fade-in duration-300">
+            <div className="space-y-6">
                 <BranchMailSystem departmentName="مكتب مدير القسم" mode="outgoing" />
             </div>
         )}
@@ -491,7 +491,7 @@ function DepartmentFollowupContent() {
             <CentralArchiveUnitTab departmentName="مكتب مدير القسم" />
         )}
         {activeTab === 'papers_unit' && (
-            <div className="space-y-6 animate-in fade-in duration-300">
+            <div className="space-y-6">
                 <div className="flex items-center gap-3 mb-4">
                     <Radio className="w-8 h-8 text-sky-500 dark:text-sky-400" />
                     <h2 className="text-2xl font-black text-slate-800 dark:text-white">وحدة الإبراق</h2>

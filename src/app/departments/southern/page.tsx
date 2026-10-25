@@ -159,7 +159,7 @@ function SouthernContent() {
 
   return (
     <DashboardLayout>
-      <div className="max-w-[1600px] mx-auto space-y-6 pb-20 animate-in fade-in duration-200">
+      <div className="max-w-[1600px] mx-auto space-y-6 pb-20">
         {unauthorizedTab && (
           <div className="rounded-3xl p-8 text-center font-black border bg-rose-500/10 border-rose-500/30 text-rose-200">
             ليست لديك صلاحية لفتح هذه الواجهة.
@@ -297,7 +297,7 @@ function SouthernContent() {
         )}
 
         {!unauthorizedTab && ['u_depots_south', 'u_tech_south'].includes(activeTab) && canViewTab(activeTab) && (
-            <div className="rounded-3xl p-6 sm:p-8 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 space-y-6 animate-in fade-in duration-300">
+            <div className="rounded-3xl p-6 sm:p-8 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 space-y-6">
                 <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-700">
                     <div className="flex items-center gap-3">
                         <div className="h-12 w-12 rounded-2xl bg-emerald-500/20 border border-emerald-500/50 flex items-center justify-center">

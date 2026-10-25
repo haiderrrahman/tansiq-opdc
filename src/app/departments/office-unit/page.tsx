@@ -56,7 +56,7 @@ function OfficeUnitContent() {
 
   return (
     <DashboardLayout>
-      <div className="max-w-[1600px] mx-auto space-y-6 pb-20 animate-in fade-in duration-200">
+      <div className="max-w-[1600px] mx-auto space-y-6 pb-20">
         
         {/* الترويسة الرئيسية لوحدة المكتب */}
         {activeTab === 'home' && (
@@ -198,7 +198,7 @@ function OfficeUnitContent() {
 
         {/* الموقف الصباحي لوحدة المكتب */}
         {activeTab === 'morning_status' && (
-          <div className="space-y-6 animate-in fade-in duration-300 mt-6">
+          <div className="space-y-6 mt-6">
             <DivisionMorningStatusSection 
               departmentId="director_office" 
               departmentName="وحدة المكتب" 
@@ -209,7 +209,7 @@ function OfficeUnitContent() {
 
         {/* 1. إدارة وأعمال الوحدة */}
         {activeTab === 'office_mail' && (
-          <div className="space-y-6 animate-in fade-in duration-300 mt-6">
+          <div className="space-y-6 mt-6">
             <div className="flex items-center gap-4 mb-6">
               <button onClick={() => router.push('/departments/office-unit?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
                 <ArrowRight className="w-4 h-4" /> العودة لوحدة المكتب
@@ -227,7 +227,7 @@ function OfficeUnitContent() {
 
         {/* 2. بريد موظفي وحدة المكتب المحال */}
         {!isTabUnauthorized && isSupervisory && activeTab === 'staff_mail' && (
-          <div className="space-y-6 animate-in fade-in duration-300 mt-6">
+          <div className="space-y-6 mt-6">
             <div className="flex items-center gap-4 mb-6">
               <button onClick={() => router.push('/departments/office-unit?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
                 <ArrowRight className="w-4 h-4" /> العودة لوحدة المكتب
@@ -245,7 +245,7 @@ function OfficeUnitContent() {
 
         {/* 3. تقييم موظفي وحدة المكتب */}
         {!isTabUnauthorized && isSupervisory && activeTab === 'staff_evaluations' && (
-          <div className="space-y-6 animate-in fade-in duration-300 mt-6">
+          <div className="space-y-6 mt-6">
             <div className="flex items-center gap-4 mb-6">
               <button onClick={() => router.push('/departments/office-unit?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
                 <ArrowRight className="w-4 h-4" /> العودة لوحدة المكتب
@@ -263,7 +263,7 @@ function OfficeUnitContent() {
 
         {/* 4. سجل حركات موظفي وحدة المكتب */}
         {activeTab === 'activity_logs' && (
-          <div className="space-y-6 animate-in fade-in duration-300 mt-6">
+          <div className="space-y-6 mt-6">
             <div className="flex items-center gap-4 mb-6">
               <button onClick={() => router.push('/departments/office-unit?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
                 <ArrowRight className="w-4 h-4" /> العودة لوحدة المكتب
@@ -281,7 +281,7 @@ function OfficeUnitContent() {
 
         {/* 5. البريد الوارد والصادر للوحدة */}
         {activeTab === 'archive' && (
-          <div className="space-y-6 animate-in fade-in duration-300 mt-6">
+          <div className="space-y-6 mt-6">
             <div className="flex items-center gap-4 mb-6">
               <button onClick={() => router.push('/departments/office-unit?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
                 <ArrowRight className="w-4 h-4" /> العودة لوحدة المكتب
@@ -299,7 +299,7 @@ function OfficeUnitContent() {
 
         {/* 6. احتياجات وحدة المكتب */}
         {activeTab === 'stationery' && (
-          <div className="space-y-6 animate-in fade-in duration-300 mt-6">
+          <div className="space-y-6 mt-6">
             <div className="flex items-center gap-4 mb-6">
               <button onClick={() => router.push('/departments/office-unit?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
                 <ArrowRight className="w-4 h-4" /> العودة لوحدة المكتب
@@ -317,7 +317,7 @@ function OfficeUnitContent() {
 
         {/* 7. اقتراحات الموظفين */}
         {activeTab === 'suggestions' && (
-          <div className="space-y-6 animate-in fade-in duration-300 mt-6">
+          <div className="space-y-6 mt-6">
             <div className="flex items-center gap-4 mb-6">
               <button onClick={() => router.push('/departments/office-unit?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
                 <ArrowRight className="w-4 h-4" /> العودة لوحدة المكتب

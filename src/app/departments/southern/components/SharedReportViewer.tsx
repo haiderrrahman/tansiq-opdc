@@ -1211,7 +1211,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   const inputClass = 'w-full bg-slate-950/70 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-cyan-400';
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200" dir="rtl">
+    <div className="space-y-6" dir="rtl">
       {toast && <div className={`fixed top-4 left-1/2 -translate-x-1/2 z-[300] px-6 py-3 rounded-xl shadow-2xl font-bold flex items-center gap-3 ${toast.type === 'success' ? 'bg-emerald-500 text-white' : 'bg-rose-500 text-white'}`}>{toast.type === 'success' ? <CheckCircle2 className="w-5 h-5"/> : <AlertCircle className="w-5 h-5"/>}{toast.message}</div>}
 
       <div className="no-print bg-white/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-[2rem] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">

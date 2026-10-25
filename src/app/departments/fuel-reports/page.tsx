@@ -510,7 +510,7 @@ function FuelReportsContent() {
 
           {/* 1. Main Home Dashboard */}
           {!activeReport && currentTab === 'home' && (
-            <div className="space-y-8 animate-in fade-in duration-300">
+            <div className="space-y-8">
               {/* National Pulse Cards */}
               <NationalPulseCards
                 records={records}
@@ -559,7 +559,7 @@ function FuelReportsContent() {
 
           {/* 2. Analytical Insights Tab */}
           {!activeReport && currentTab === 'ai_insights' && (
-            <div className="animate-in fade-in duration-300">
+            <div>
               <CrossDivisionMatrix
                 records={records}
                 selectedMonth={selectedMonth}
@@ -571,7 +571,7 @@ function FuelReportsContent() {
 
           {/* 3. Unified Monthly Report View */}
           {activeTotal && !isWeeklyReport(activeTotal.report) && (
-            <div className="animate-in fade-in duration-300">
+            <div>
               <UnifiedGlassDashboard
                 item={activeTotal}
                 periodText={periodText}
@@ -584,7 +584,7 @@ function FuelReportsContent() {
 
           {/* 4. Unified Weekly Fuel Report View */}
           {activeTotal && isWeeklyReport(activeTotal.report) && (
-            <div className="space-y-6 animate-in fade-in duration-300">
+            <div className="space-y-6">
               <div className="flex justify-center gap-3 no-print">
                 <button
                   type="button"
@@ -1781,7 +1781,7 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
   };
 
   return (
-    <div className="space-y-8 animate-in fade-in zoom-in-95 duration-500">
+    <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-4 no-print bg-slate-900/40 p-4 rounded-3xl border border-slate-700/50 shadow-lg">
         <div className="flex flex-wrap gap-2">
           {PRODUCT_GROUPS.map((g, i) => (

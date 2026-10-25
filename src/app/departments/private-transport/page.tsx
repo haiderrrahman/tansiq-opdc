@@ -573,7 +573,7 @@ function PrivateTransportContent() {
 
   return (
     <DashboardLayout>
-      <div className="max-w-[1600px] mx-auto space-y-6 pb-20 animate-in fade-in duration-200">
+      <div className="max-w-[1600px] mx-auto space-y-6 pb-20">
         {!unauthorizedTab && activeTab === 'morning_status' && (
           <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
             <DivisionMorningStatusSection 
@@ -773,7 +773,7 @@ function PrivateTransportContent() {
 
         {/* 1. واجهة وحدة الاعتمادية (تضم موقف اعتماد الحوضيات واعتماد المحطات الأهلية والسواق) */}
         {activeTab === 'unit_accreditation' && (
-          <div className="space-y-6 animate-in fade-in duration-300">
+          <div className="space-y-6">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-700">
               <div className="flex items-center gap-4">
                 <div className="h-14 w-14 rounded-2xl bg-emerald-500/20 border border-emerald-500/50 flex items-center justify-center">
@@ -834,7 +834,7 @@ function PrivateTransportContent() {
 
         {/* 2. واجهة وحدة المنع (تضم موقف المنع ورفع المنع) */}
         {activeTab === 'unit_bans' && (
-          <div className="space-y-6 animate-in fade-in duration-300">
+          <div className="space-y-6">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-700">
               <div className="flex items-center gap-4">
                 <div className="h-14 w-14 rounded-2xl bg-rose-500/20 border border-rose-500/50 flex items-center justify-center">
@@ -869,7 +869,7 @@ function PrivateTransportContent() {
 
         {/* 3. واجهة وحدة الإدارة (تضم البريد الوارد والبريد الصادر وإدارة الأرشفة) */}
         {activeTab === 'unit_admin' && (
-          <div className="space-y-6 animate-in fade-in duration-300">
+          <div className="space-y-6">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-700">
               <div className="flex items-center gap-4">
                 <div className="h-14 w-14 rounded-2xl bg-blue-500/20 border border-blue-500/50 flex items-center justify-center">
@@ -930,7 +930,7 @@ function PrivateTransportContent() {
 
         {/* 4. واجهة وحدة متابعة مواقع التحميل والتفريغ (تضم الحوادث والمعوقات) */}
         {activeTab === 'unit_loading_sites' && (
-          <div className="space-y-6 animate-in fade-in duration-300">
+          <div className="space-y-6">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-700">
               <div className="flex items-center gap-4">
                 <div className="h-14 w-14 rounded-2xl bg-amber-500/20 border border-amber-500/50 flex items-center justify-center">
@@ -1100,7 +1100,7 @@ function PrivateTransportContent() {
         )}
 
         {activeTab === 'reliability' && canViewTab('private_transport_reliability') && (
-          <div className="space-y-6 animate-in fade-in duration-300">
+          <div className="space-y-6">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-700">
               <div className="flex items-center gap-4">
                 <div className="h-14 w-14 rounded-2xl bg-emerald-500/20 border border-emerald-500/50 flex items-center justify-center">
@@ -1218,7 +1218,7 @@ function PrivateTransportContent() {
         )}
 
         {activeTab === 'accreditation_stations' && canViewTab('private_transport_accreditation_stations') && (
-          <div className="space-y-6 animate-in fade-in duration-300">
+          <div className="space-y-6">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-700">
               <div className="flex items-center gap-4">
                 <div className="h-14 w-14 rounded-2xl bg-indigo-500/20 border border-indigo-500/50 flex items-center justify-center">

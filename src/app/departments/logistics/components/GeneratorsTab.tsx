@@ -293,7 +293,7 @@ export default function GeneratorsTab({ dbUser }: any) {
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-300">
+    <div className="space-y-6">
       {/* ترويسة الصفحة مع زر العودة والعدادات */}
       <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-amber-500/30 bg-gradient-to-r from-amber-600/10 via-slate-800/20 to-emerald-600/10 shadow-lg backdrop-blur-xl">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">

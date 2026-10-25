@@ -782,7 +782,7 @@ export default function RegionalTankersWorkspace({
     }[themeColor];
 
     return (
-        <div className="space-y-6 animate-in fade-in duration-300">
+        <div className="space-y-6">
             {/* ── الرأس التعريفي وشريط التنقل ── */}
             <div className={`p-6 sm:p-8 rounded-[2rem] bg-gradient-to-br ${colorTokens.bgGlow} bg-white dark:bg-[#0a0f1c]/90 border ${colorTokens.border} shadow-xl relative overflow-hidden backdrop-blur-xl`}>
                 <div className="absolute top-0 left-0 w-96 h-96 bg-white/5 dark:bg-slate-800/10 rounded-full blur-3xl pointer-events-none -translate-x-1/2 -translate-y-1/2"></div>

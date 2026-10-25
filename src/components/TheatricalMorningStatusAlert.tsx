@@ -49,6 +49,9 @@ export default function TheatricalMorningStatusAlert() {
   useEffect(() => {
     if (!user) return;
 
+    // عدم إطلاق التنبيه التلقائي إذا كان المستخدم يتصفح داخل إحدى صفحات الشعب لتجنب إبطاء أو حجب الدخول
+    if (pathname && pathname.includes('/departments/')) return;
+
     // 1. التحقق من يوم العمل (أحد إلى خميس - عدا الجمعة والسبت)
     const isWorkday = isOfficialWorkday();
     if (!isWorkday) return;
@@ -76,7 +79,7 @@ export default function TheatricalMorningStatusAlert() {
         soundEffects.playTheatricalChime();
       } catch (e) {}
     }
-  }, [user, todayDate, statuses, userDivision]);
+  }, [user, todayDate, statuses, userDivision, pathname]);
 
   // الاستماع للحدث اليدوي لفتح التنبيه
   useEffect(() => {
