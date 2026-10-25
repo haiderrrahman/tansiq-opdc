@@ -62,109 +62,11 @@ const QUALITY_FIELDS: XlsxField[] = [
   { name: 'qualityNotes', label: 'ملاحظات الجودة والتحسين', aliases: ['الملاحظات', 'ملاحظات'] },
 ];
 
-const calculateStaffRosterCount = (dbUsers: any[]) => {
-  if (!Array.isArray(dbUsers) || dbUsers.length === 0) return 74;
-  const matchedFirestoreDocIds = new Set<string>();
-  const seenKeys = new Set<string>();
-  let totalCount = 0;
-
-  for (const official of STAFF_DATA) {
-    const offKey = normalizeArabic(cleanPersonName(official.name));
-    if (offKey && seenKeys.has(offKey)) continue;
-
-    const matched = dbUsers.find((fu: any) => {
-      if (!fu || matchedFirestoreDocIds.has(fu.id)) return false;
-      if (fu.username === official.id) return true;
-      return isNameMatch(fu.name || fu.displayName || '', official.name);
-    });
-    if (offKey) seenKeys.add(offKey);
-
-    if (matched) {
-      matchedFirestoreDocIds.add(matched.id);
-      const mKey = normalizeArabic(cleanPersonName(matched.name || matched.displayName || ''));
-      if (mKey) seenKeys.add(mKey);
-    }
-    totalCount++;
-  }
-
-  for (const fu of dbUsers) {
-    if (!matchedFirestoreDocIds.has(fu.id)) {
-      const key = normalizeArabic(cleanPersonName(fu.name || fu.displayName || ''));
-      if (key && seenKeys.has(key)) {
-        matchedFirestoreDocIds.add(fu.id);
-        continue;
-      }
-      const isExternal = fu.isExternalEntity === true || fu.accountType === 'external' || isExternalEntityUser(fu);
-      const isCoord = !isExternal && (
-        fu.accountType === 'internal' || 
-        isCoordinationDepartment(fu.department || fu.workplace) || 
-        isCoordinationStaff(fu)
-      );
-      if (isCoord) {
-        if (key) seenKeys.add(key);
-        matchedFirestoreDocIds.add(fu.id);
-        totalCount++;
-      }
-    }
-  }
-  return totalCount >= 74 ? totalCount : 74;
-};
-
-const calculateActiveStaffCount = (dbUsers: any[]) => {
-  if (!Array.isArray(dbUsers) || dbUsers.length === 0) return 70;
-  const matchedFirestoreDocIds = new Set<string>();
-  const seenKeys = new Set<string>();
-  let activeCount = 0;
-
-  for (const official of STAFF_DATA) {
-    const offKey = normalizeArabic(cleanPersonName(official.name));
-    if (offKey && seenKeys.has(offKey)) continue;
-
-    const matched = dbUsers.find((fu: any) => {
-      if (!fu || matchedFirestoreDocIds.has(fu.id)) return false;
-      if (fu.username === official.id) return true;
-      return isNameMatch(fu.name || fu.displayName || '', official.name);
-    });
-    if (offKey) seenKeys.add(offKey);
-
-    if (matched) {
-      matchedFirestoreDocIds.add(matched.id);
-      const mKey = normalizeArabic(cleanPersonName(matched.name || matched.displayName || ''));
-      if (mKey) seenKeys.add(mKey);
-      const isOutOfCadre = (matched as any).isActive === false || 
-        ['متقاعد', 'منقول', 'منفصل', 'مستقيل', 'إنهاء خدمة', 'مفصول'].includes((matched as any).employmentStatus);
-      if (!isOutOfCadre) activeCount++;
-    } else {
-      const isOutOfCadre = (official as any).isActive === false || 
-        ['متقاعد', 'منقول', 'منفصل', 'مستقيل', 'إنهاء خدمة', 'مفصول'].includes((official as any).employmentStatus);
-      if (!isOutOfCadre) activeCount++;
-    }
-  }
-
-  for (const fu of dbUsers) {
-    if (!matchedFirestoreDocIds.has(fu.id)) {
-      const key = normalizeArabic(cleanPersonName(fu.name || fu.displayName || ''));
-      if (key && seenKeys.has(key)) {
-        matchedFirestoreDocIds.add(fu.id);
-        continue;
-      }
-      const isExternal = fu.isExternalEntity === true || fu.accountType === 'external' || isExternalEntityUser(fu);
-      const isCoord = !isExternal && (
-        fu.accountType === 'internal' || 
-        isCoordinationDepartment(fu.department || fu.workplace) || 
-        isCoordinationStaff(fu)
-      );
-      const isOutOfCadre = fu.isActive === false || 
-        ['متقاعد', 'منقول', 'منفصل', 'مستقيل', 'إنهاء خدمة', 'مفصول'].includes(fu.employmentStatus);
-      if (isCoord && !isOutOfCadre) {
-        if (key) seenKeys.add(key);
-        matchedFirestoreDocIds.add(fu.id);
-        activeCount++;
-      }
-    }
-  }
-  return activeCount > 0 ? activeCount : 70;
-};
+import { 
+  getActiveQualityStaffCount, 
+  readStaffCache, 
+  writeStaffCache 
+} from '@/lib/qualityRoster';
 
 function PerformanceContent() {
   const { user, loading, profile } = useAuth() as any;
@@ -182,16 +84,9 @@ function PerformanceContent() {
     let initialStaff = 70;
     if (typeof window !== 'undefined') {
       try {
-        localStorage.removeItem('opdc_staff_cache');
-        localStorage.removeItem('opdc_staff_cache_v2');
-        localStorage.removeItem('opdc_staff_cache_v3');
-        const cached = localStorage.getItem('opdc_staff_cache_v4');
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          const list = Array.isArray(parsed) ? parsed : parsed?.users;
-          if (Array.isArray(list) && list.length >= 70) {
-            initialStaff = calculateActiveStaffCount(list);
-          }
+        const cached = readStaffCache();
+        if (Array.isArray(cached) && cached.length >= 70) {
+          initialStaff = getActiveQualityStaffCount(cached);
         }
       } catch (e) {}
     }
@@ -220,26 +115,20 @@ function PerformanceContent() {
     // 1. الموظفين المستمرين (الملاك الفعلي المعتمد 70 منتسباً مستمراً)
     const syncStaffCountFallback = async () => {
       try {
-        let dbUsers: any[] = [];
-        const cached = localStorage.getItem('opdc_staff_cache_v4');
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          dbUsers = Array.isArray(parsed) ? parsed : parsed?.users;
-        } else if (auth.currentUser) {
-          const token = await auth.currentUser.getIdToken();
-          const res = await fetch('/api/staff/sync', { headers: { Authorization: `Bearer ${token}` } });
-          const d = await res.json().catch(() => null);
-          if (d?.users && Array.isArray(d.users)) {
-            dbUsers = d.users;
-            try { 
-              if (d.users.length >= 70) {
-                localStorage.setItem('opdc_staff_cache_v4', JSON.stringify(d.users)); 
-              }
-            } catch (e) {}
+        let dbUsers = readStaffCache();
+        if (!dbUsers || dbUsers.length < 70) {
+          if (auth.currentUser) {
+            const token = await auth.currentUser.getIdToken();
+            const res = await fetch('/api/staff/sync', { headers: { Authorization: `Bearer ${token}` } });
+            const d = await res.json().catch(() => null);
+            if (d?.users && Array.isArray(d.users) && d.users.length >= 70) {
+              dbUsers = d.users;
+              writeStaffCache(dbUsers);
+            }
           }
         }
         if (Array.isArray(dbUsers) && dbUsers.length >= 70) {
-          const count = calculateActiveStaffCount(dbUsers);
+          const count = getActiveQualityStaffCount(dbUsers);
           setCounts(prev => ({ ...prev, staff: count }));
         }
       } catch (e) {}
@@ -247,13 +136,9 @@ function PerformanceContent() {
 
     const handleCacheUpdated = () => {
       try {
-        const cached = localStorage.getItem('opdc_staff_cache_v4');
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          const list = Array.isArray(parsed) ? parsed : parsed?.users;
-          if (Array.isArray(list) && list.length >= 70) {
-            setCounts(prev => ({ ...prev, staff: calculateActiveStaffCount(list) }));
-          }
+        const list = readStaffCache();
+        if (Array.isArray(list) && list.length >= 70) {
+          setCounts(prev => ({ ...prev, staff: getActiveQualityStaffCount(list) }));
         }
       } catch (e) {}
     };
@@ -265,9 +150,9 @@ function PerformanceContent() {
         return; // تجاهل كاش المتصفح الناقص
       }
       if (dbUsers.length >= 70) {
-        try { localStorage.setItem('opdc_staff_cache_v4', JSON.stringify(dbUsers)); } catch (e) {}
+        writeStaffCache(dbUsers);
       }
-      const activeRosterCount = calculateActiveStaffCount(dbUsers);
+      const activeRosterCount = getActiveQualityStaffCount(dbUsers);
       setCounts(prev => ({ ...prev, staff: activeRosterCount }));
     }, () => {
       syncStaffCountFallback();

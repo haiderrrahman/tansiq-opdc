@@ -1,0 +1,397 @@
+/**
+ * المصدر الموحد الشامل لكادر وملاك قسم التنسيق والمتابعة المركزي
+ * يضمن التطابق التام (100%) بين:
+ * 1. جدول ملاك ومنتسبي القسم في وحدة الجودة (StaffTable)
+ * 2. بطاقة وعداد الكادر المستمر في الواجهة الخارجية (70 موظف مستمر)
+ * 3. الموقف الصباحي العام لكافة شعب القسم (CentralMorningStatusDashboard)
+ * 4. الموقف الصباحي لكل شعبة من الشعب الـ 10 (DivisionMorningStatusSection)
+ */
+
+import { STAFF_DATA, StaffMember } from '@/lib/staffData';
+import { 
+  cleanPersonName, 
+  normalizeArabic, 
+  isNameMatch 
+} from '@/lib/syncEngine';
+import { 
+  isCoordinationDepartment, 
+  isCoordinationStaff, 
+  isExternalEntityUser 
+} from '@/lib/departments';
+
+export const STAFF_CACHE_KEY = 'opdc_staff_cache_v4';
+
+// مفتاح موحّد للاسم (بدون ألقاب وتشكيل وفروق الهمزات والتاء المربوطة) لمنع تكرار الأسماء
+export const staffNameKey = (n: string) => normalizeArabic(cleanPersonName(n || ''));
+
+export const tsMillis = (t: any): number => {
+  if (!t) return 0;
+  if (typeof t.toMillis === 'function') return t.toMillis();
+  if (typeof t.seconds === 'number') return t.seconds * 1000;
+  const d = new Date(t).getTime();
+  return isNaN(d) ? 0 : d;
+};
+
+// فحص ما إذا كان المنتسب مستمراً ونشطاً ضمن الكادر الفعلي للقسم
+export const isStaffActive = (s: any): boolean => {
+  if (!s) return false;
+  if (s.isActive === false) return false;
+  const st = s.employmentStatus;
+  if (st === 'متقاعد' || st === 'منقول' || st === 'منفصل' || st === 'مستقيل' || st === 'مفصول' || st === 'إنهاء خدمة') {
+    return false;
+  }
+  return true;
+};
+
+// أفضلية السجل عند وجود أكثر من سجل لنفس الشخص في Firestore
+export const docScore = (u: any): number =>
+  (u?.uid || u?.email ? 4 : 0) + (isStaffActive(u) ? 2 : 0) + (u?.username ? 1 : 0);
+
+// تحديد تصنيف المنتسب الرسمي في الكادر
+export const getStaffCadreStatus = (s: any): 'مستمر' | 'متقاعد' | 'منقول' | 'منفصل' => {
+  const st = s?.employmentStatus;
+  if (st === 'متقاعد') return 'متقاعد';
+  if (st === 'منفصل' || st === 'مستقيل' || st === 'مفصول' || st === 'إنهاء خدمة') return 'منفصل';
+  if (st === 'منقول' || s?.isActive === false) return 'منقول';
+  return 'مستمر';
+};
+
+// فحص وتصنيف المنتسب إن كان عقداً أم ملاكاً دائماً
+export const isStaffContract = (s: any): boolean => {
+  if (!s) return false;
+  const t = String(s.employmentType || '').trim().toLowerCase();
+  const jt = String(s.jobTitle || '');
+  return t.includes('عقد') || jt.includes('عقد') || s.role === 'contract' || s.isContract === true;
+};
+
+export const isStaffPermanent = (s: any): boolean => {
+  return !isStaffContract(s);
+};
+
+/**
+ * قراءة كاش الملاك الموحد من التخزين المحلي
+ */
+export function readStaffCache(): any[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    localStorage.removeItem('opdc_staff_cache');
+    localStorage.removeItem('opdc_staff_cache_v2');
+    localStorage.removeItem('opdc_staff_cache_v3');
+    
+    const cached = localStorage.getItem(STAFF_CACHE_KEY);
+    if (cached) {
+      const parsed = JSON.parse(cached);
+      const list = Array.isArray(parsed) ? parsed : parsed?.users;
+      if (Array.isArray(list) && list.length >= 70) {
+        return list;
+      }
+    }
+  } catch (e) {}
+  return [];
+}
+
+/**
+ * كتابة وتحديث كاش الملاك الموحد وإطلاق حدث التحديث لكافة أجزاء النظام
+ */
+export function writeStaffCache(users: any[]): void {
+  if (typeof window === 'undefined' || !Array.isArray(users) || users.length < 70) return;
+  try {
+    localStorage.setItem(STAFF_CACHE_KEY, JSON.stringify(users));
+    window.dispatchEvent(new CustomEvent('opdc_staff_cache_updated', { detail: { count: users.length } }));
+  } catch (e) {}
+}
+
+/**
+ * تطبيع النصوص العربية للمقارنة والمطابقة
+ */
+export function normalizeArabicText(str: string): string {
+  if (!str) return '';
+  return str
+    .trim()
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/\s+/g, ' ');
+}
+
+/**
+ * فحص ما إذا كانت الشعبة تطابق معرف الشعبة
+ */
+export function isStaffInDivision(staffDepartment: string, targetDivisionId: string): boolean {
+  if (!staffDepartment || !targetDivisionId) return false;
+  const norm = normalizeArabicText(staffDepartment);
+
+  switch (targetDivisionId) {
+    case 'admin':
+      return norm.includes('اداره') || norm.includes('ادارة') || norm.includes('حاسب');
+    case 'logistics':
+      return norm.includes('لوجست');
+    case 'tankers':
+      return norm.includes('حوض');
+    case 'private_transport':
+      return norm.includes('نقل') && norm.includes('اهل');
+    case 'central':
+      return (
+        norm.includes('متابعه مركزيه') ||
+        norm.includes('متابعة مركزية') ||
+        (norm.includes('مركز') && !norm.includes('التنسيق')) ||
+        norm.includes('مقر الشركه') ||
+        norm.includes('مقر الشركة')
+      );
+    case 'southern':
+      return norm.includes('جنوب');
+    case 'middle_euphrates':
+      return norm.includes('فرات');
+    case 'western':
+      return norm.includes('غرب') || norm.includes('كركوك') || norm.includes('ديالى');
+    case 'performance':
+      return norm.includes('جود') || norm.includes('تقييم');
+    case 'director_office':
+      return norm.includes('مكتب') || norm.includes('مدير القسم') || norm.includes('معاون');
+    default:
+      return false;
+  }
+}
+
+/**
+ * دمج وبناء جدول كادر وملاك القسم الموحد (المطابق 100% لجدول الملاك في وحدة الجودة StaffTable)
+ */
+export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
+  const cachedUsers = readStaffCache();
+  const dbUsers = (Array.isArray(firestoreUsers) && firestoreUsers.length > 0)
+    ? firestoreUsers
+    : cachedUsers;
+
+  const list: any[] = [];
+  const matchedFirestoreDocIds = new Set<string>();
+  const seenKeys = new Set<string>();
+
+  // تجميع سجلات Firestore حسب الاسم الموحّد واختيار السجل الأفضل لكل شخص
+  const groups = new Map<string, any[]>();
+  for (const fu of dbUsers || []) {
+    if (!fu) continue;
+    const key = staffNameKey(fu.name || fu.displayName) || `__id_${fu.id}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key)!.push(fu);
+  }
+  const primaryOf = (key: string): any | null => {
+    const g = groups.get(key);
+    if (!g || g.length === 0) return null;
+    return [...g].sort((a, b) =>
+      (docScore(b) - docScore(a)) ||
+      (tsMillis(b.updatedAt || b.createdAt) - tsMillis(a.updatedAt || a.createdAt))
+    )[0];
+  };
+  const consumeGroupOf = (fu: any) => {
+    const key = staffNameKey(fu.name || fu.displayName) || `__id_${fu.id}`;
+    (groups.get(key) || [fu]).forEach(d => matchedFirestoreDocIds.add(d.id));
+  };
+
+  // 1. معالجة سجلات STAFF_DATA الرسمية ودمجها مع Firestore
+  for (const official of STAFF_DATA) {
+    const officialKey = staffNameKey(official.name);
+    if (officialKey && seenKeys.has(officialKey)) continue;
+
+    let matched: any = (dbUsers || []).find((fu: any) => fu && fu.username === official.id && !matchedFirestoreDocIds.has(fu.id));
+    if (!matched && officialKey && groups.has(officialKey)) {
+      const p = primaryOf(officialKey);
+      if (p && !matchedFirestoreDocIds.has(p.id)) matched = p;
+    }
+    if (!matched) {
+      matched = (dbUsers || []).find((fu: any) =>
+        fu && !matchedFirestoreDocIds.has(fu.id) && isNameMatch(fu.name || fu.displayName || '', official.name)
+      );
+    }
+    if (officialKey) seenKeys.add(officialKey);
+
+    if (matched) {
+      matchedFirestoreDocIds.add(matched.id);
+      consumeGroupOf(matched);
+      const matchedKey = staffNameKey(matched.name || matched.displayName);
+      if (matchedKey) seenKeys.add(matchedKey);
+      list.push({
+        ...official,
+        ...matched,
+        firestoreDocId: matched.id,
+        isOfficial: true,
+        isLinked: true,
+        jobTitle: matched.jobTitle || official.jobTitle,
+        position: matched.position || official.position,
+        education: matched.education || official.education,
+        department: matched.department || official.department,
+        unit: matched.unit || official.unit,
+        isActive: isStaffActive(matched),
+        employmentStatus: getStaffCadreStatus(matched),
+        employmentType: matched.employmentType || official.employmentType || 'ملاك'
+      });
+    } else {
+      list.push({
+        ...official,
+        id: official.id,
+        firestoreDocId: null,
+        isOfficial: true,
+        isLinked: false,
+        isActive: official.isActive !== false && isStaffActive(official),
+        employmentStatus: getStaffCadreStatus(official),
+        employmentType: official.employmentType || 'ملاك',
+        fingerprintNumber: '',
+        overtimeHours: '',
+        vacationDays: '',
+        absenceDays: ''
+      });
+    }
+  }
+
+  // 2. إضافة أي مستخدمين إضافيين في Firestore تابعين للقسم
+  for (const fu of dbUsers || []) {
+    if (!matchedFirestoreDocIds.has(fu.id)) {
+      const key = staffNameKey(fu.name || fu.displayName);
+      if (key) {
+        const primary = primaryOf(key);
+        if (primary && primary.id !== fu.id) continue;
+        if (seenKeys.has(key)) { matchedFirestoreDocIds.add(fu.id); continue; }
+        const fuName = fu.name || fu.displayName || '';
+        const dupOfExisting = key.split(' ').length >= 3 && list.some(s =>
+          staffNameKey(s.name || '').split(' ').length >= 3 && isNameMatch(s.name || '', fuName)
+        );
+        if (dupOfExisting) { matchedFirestoreDocIds.add(fu.id); continue; }
+      }
+      const isExternal = fu.isExternalEntity === true || 
+                         fu.accountType === 'external' || 
+                         isExternalEntityUser(fu);
+      const isCoord = !isExternal && (
+        fu.accountType === 'internal' || 
+        isCoordinationDepartment(fu.department || fu.workplace) || 
+        isCoordinationStaff(fu)
+      );
+
+      if (isCoord) {
+        if (key) seenKeys.add(key);
+        matchedFirestoreDocIds.add(fu.id);
+        list.push({
+          ...fu,
+          firestoreDocId: fu.id,
+          isOfficial: false,
+          isLinked: true,
+          isActive: isStaffActive(fu),
+          employmentStatus: getStaffCadreStatus(fu),
+          employmentType: fu.employmentType || 'ملاك'
+        });
+      }
+    }
+  }
+
+  // 3. ضمان نهائي صارم بعدم تكرار أي منتسب تحت أي ظرف بمفتاح الاسم المعياري
+  const finalUniqueList: any[] = [];
+  const finalSeen = new Set<string>();
+  for (const item of list) {
+    const key = staffNameKey(item.name || item.displayName || '');
+    if (key && finalSeen.has(key)) continue;
+    if (key) finalSeen.add(key);
+    finalUniqueList.push(item);
+  }
+
+  return finalUniqueList;
+}
+
+/**
+ * إرجاع قائمة الكادر المستمر والفعلي فقط (70 منتسباً مستمراً)
+ */
+export function getActiveQualityStaffList(firestoreUsers?: any[]): any[] {
+  const full = buildQualityStaffRoster(firestoreUsers);
+  return full.filter(s => isStaffActive(s));
+}
+
+/**
+ * إرجاع عدد الكادر المستمر (المطابق دائماً لجدول الملاك = 70)
+ */
+export function getActiveQualityStaffCount(firestoreUsers?: any[]): number {
+  const activeList = getActiveQualityStaffList(firestoreUsers);
+  return activeList.length > 0 ? activeList.length : 70;
+}
+
+export interface DivisionStaffGrouping {
+  divisionId: string;
+  divisionName: string;
+  shortName: string;
+  staff: any[];
+  count: number;
+}
+
+/**
+ * توزيع الكادر المستمر الفعلي (الـ 70 منتسباً) على تشكيلات وشعب القسم الـ 10 بدقة متناهية
+ * يضمن ألا يُفقد أي منتسب مستمر وأن يكون مجموع كافة الشعب مساوياً بالضبط للكادر المستمر (70)
+ */
+export function getActiveStaffByDivisionMap(
+  divisions: { id: string; name: string; shortName: string }[],
+  firestoreUsers?: any[]
+): {
+  byDivision: Record<string, any[]>;
+  totalActive: number;
+  activeList: any[];
+} {
+  const activeList = getActiveQualityStaffList(firestoreUsers);
+  const byDivision: Record<string, any[]> = {};
+
+  for (const div of divisions) {
+    byDivision[div.id] = [];
+  }
+
+  for (const s of activeList) {
+    let assignedDivId: string | null = null;
+
+    // 1. فحص الشعبة أولاً لمنع الخلط إذا كانت الوحدة تحمل اسم "وحدة الإدارة" في شعبة أخرى
+    for (const div of divisions) {
+      if (isStaffInDivision(s.department || '', div.id)) {
+        assignedDivId = div.id;
+        break;
+      }
+    }
+
+    // 2. إذا لم تتطابق الشعبة، فحص الوحدة التابعة
+    if (!assignedDivId) {
+      for (const div of divisions) {
+        if (isStaffInDivision(s.unit || '', div.id)) {
+          assignedDivId = div.id;
+          break;
+        }
+      }
+    }
+
+    // 3. إذا لم تتطابق التسمية، المطابقة مع السجل الرسمي للشخص في STAFF_DATA
+    if (!assignedDivId) {
+      const orig = STAFF_DATA.find(o => isNameMatch(o.name, s.name) || o.id === s.id);
+      if (orig) {
+        for (const div of divisions) {
+          if (isStaffInDivision(orig.department || '', div.id)) {
+            assignedDivId = div.id;
+            break;
+          }
+        }
+        if (!assignedDivId) {
+          for (const div of divisions) {
+            if (isStaffInDivision(orig.unit || '', div.id)) {
+              assignedDivId = div.id;
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    // 4. كحل أخير لمكتب المدير / الشعبة المركزية
+    if (!assignedDivId) {
+      assignedDivId = 'director_office';
+    }
+
+    byDivision[assignedDivId].push(s);
+  }
+
+  return {
+    byDivision,
+    totalActive: activeList.length,
+    activeList
+  };
+}

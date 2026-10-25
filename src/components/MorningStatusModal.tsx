@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
   X, CheckCircle2, Clock, Calendar, AlertTriangle, Printer, 
-  Send, Save, RefreshCw, Sun, UserCheck, Plane, FileText, UserX, Plus, Sparkles 
+  Send, Save, RefreshCw, Sun, UserCheck, Plane, FileText, UserX, Plus, Sparkles, Eye 
 } from 'lucide-react';
 import { 
   MorningAttendanceStatus, 
@@ -262,14 +262,22 @@ export default function MorningStatusModal({
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleSetAllPresent}
-              className="text-xs font-bold px-3 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 transition-all flex items-center gap-1.5"
-            >
-              <UserCheck className="w-3.5 h-3.5" />
-              تعيين الكل حضور
-            </button>
+            {!canEdit && (
+              <span className="text-xs px-2.5 py-1 rounded-xl bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30 font-black flex items-center gap-1.5 shadow-sm">
+                <Eye className="w-3.5 h-3.5 text-blue-500" />
+                <span>وضع العرض والمطالعة فقط</span>
+              </span>
+            )}
+            {canEdit && (
+              <button
+                type="button"
+                onClick={handleSetAllPresent}
+                className="text-xs font-bold px-3 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 transition-all flex items-center gap-1.5"
+              >
+                <UserCheck className="w-3.5 h-3.5" />
+                تعيين الكل حضور
+              </button>
+            )}
           </div>
         </div>
 
@@ -470,7 +478,11 @@ export default function MorningStatusModal({
         <div className="px-6 py-4 bg-slate-50 dark:bg-slate-950/80 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4 shrink-0">
           <div className="text-xs text-slate-500 dark:text-slate-400 font-semibold flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
-            <span>يتم إرسال الموقف تلقائياً للوحة المركزية لوحدة البصمة في شعبة الإدارة.</span>
+            <span>
+              {canEdit
+                ? 'يتم إرسال الموقف تلقائياً للوحة المركزية لوحدة البصمة في شعبة الإدارة.'
+                : `الموقف الصباحي معتمد ومُرسل لوحدة البصمة من قِبل كادر ${departmentName} • وضع العرض والمطالعة فقط.`}
+            </span>
           </div>
 
           <div className="flex items-center gap-2">
@@ -479,7 +491,7 @@ export default function MorningStatusModal({
               onClick={onClose}
               className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs transition-colors"
             >
-              إلغاء
+              {canEdit ? 'إلغاء' : 'إغلاق'}
             </button>
             {canEdit && (
               <button

@@ -19,11 +19,13 @@ import {
   listenDailyMorningStatus,
   getDefaultStaffForDepartment,
   normalizeArabicText,
-  readStaffCache
+  readStaffCache,
+  canUserManageMorningStatus
 } from '@/lib/morningStatus';
 import MorningStatusModal from './MorningStatusModal';
 import { exportReportXlsx, XlsxField } from '@/lib/xlsxReports';
 import { globalShowAlert } from '@/components/UIProvider';
+import { useAuth } from '@/modules/auth/AuthContext';
 
 function formatTimestampTime(ts: any): string {
   if (!ts) return '';
@@ -67,6 +69,9 @@ export default function CentralMorningStatusDashboard({
 }: {
   onBack?: () => void;
 }) {
+  const { user, profile } = useAuth() as any;
+  const effectiveUser = useMemo(() => profile || user || {}, [profile, user]);
+
   const [selectedDate, setSelectedDate] = useState<string>(getTodayDateString());
   const [statusesMap, setStatusesMap] = useState<Record<string, DivisionMorningStatus>>({});
   const [firestoreUsers, setFirestoreUsers] = useState<any[]>(() => readStaffCache());
@@ -735,8 +740,17 @@ export default function CentralMorningStatusDashboard({
                       onClick={() => setActiveModalDept({ id: div.id, name: div.name })}
                       className="text-xs font-bold px-2.5 py-1 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 transition-all flex items-center gap-1 shrink-0 cursor-pointer"
                     >
-                      <Edit3 className="w-3 h-3" />
-                      <span>{isSubmitted ? 'تعديل' : 'إدخال'}</span>
+                      {canUserManageMorningStatus(effectiveUser, div.id).canEdit ? (
+                        <>
+                          <Edit3 className="w-3 h-3" />
+                          <span>{isSubmitted ? 'تعديل' : 'إدخال'}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Eye className="w-3 h-3" />
+                          <span>عرض الموقف</span>
+                        </>
+                      )}
                     </button>
                   </div>
                 </div>
@@ -1134,9 +1148,13 @@ export default function CentralMorningStatusDashboard({
                             type="button"
                             onClick={() => setActiveModalDept({ id: item.departmentId, name: item.departmentName })}
                             className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors"
-                            title={`فتح / تعديل موقف ${item.departmentShortName}`}
+                            title={canUserManageMorningStatus(effectiveUser, item.departmentId).canEdit ? `تعديل موقف ${item.departmentShortName}` : `عرض موقف ${item.departmentShortName} (مطالعة فقط)`}
                           >
-                            <Edit3 className="w-3.5 h-3.5" />
+                            {canUserManageMorningStatus(effectiveUser, item.departmentId).canEdit ? (
+                              <Edit3 className="w-3.5 h-3.5" />
+                            ) : (
+                              <Eye className="w-3.5 h-3.5" />
+                            )}
                           </button>
                         </td>
                       </tr>
@@ -1335,9 +1353,13 @@ export default function CentralMorningStatusDashboard({
                           type="button"
                           onClick={() => setActiveModalDept({ id: div.id, name: div.name })}
                           className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
-                          title="فتح / تعديل الموقف"
+                          title={canUserManageMorningStatus(effectiveUser, div.id).canEdit ? 'تعديل الموقف' : 'عرض الموقف (مطالعة فقط)'}
                         >
-                          <Edit3 className="w-3.5 h-3.5" />
+                          {canUserManageMorningStatus(effectiveUser, div.id).canEdit ? (
+                            <Edit3 className="w-3.5 h-3.5" />
+                          ) : (
+                            <Eye className="w-3.5 h-3.5" />
+                          )}
                         </button>
                       </td>
                     </tr>
@@ -1381,14 +1403,14 @@ export default function CentralMorningStatusDashboard({
         </div>
       )}
 
-      {/* النافذة المنبثقة لإدخال أو تعديل موقف شعبة محددة */}
+      {/* النافذة المنبثقة لمطالعة أو تعديل موقف شعبة محددة */}
       {activeModalDept && (
         <MorningStatusModal
           isOpen={true}
           onClose={() => setActiveModalDept(null)}
           departmentId={activeModalDept.id}
           departmentName={activeModalDept.name}
-          canEdit={true}
+          canEdit={canUserManageMorningStatus(effectiveUser, activeModalDept.id).canEdit}
         />
       )}
 

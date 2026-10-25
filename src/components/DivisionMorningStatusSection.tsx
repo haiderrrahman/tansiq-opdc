@@ -559,7 +559,7 @@ export default function DivisionMorningStatusSection({
         ) : (
           <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-500/10 border border-blue-500/30 text-blue-300 text-xs font-bold shadow-sm">
             <Eye className="w-4 h-4 text-blue-400 shrink-0" />
-            <span>صلاحية عرض فقط • (للتعديل والاعتماد يتطلب صلاحية إضافة للموقف الصباحي)</span>
+            <span>صلاحية عرض ومطالعة فقط • (إرسال وتعديل الموقف محصور حصراً بكادر ومنتسبي الشعبة)</span>
           </div>
         )}
       </div>
