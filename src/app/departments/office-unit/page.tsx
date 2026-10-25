@@ -45,7 +45,7 @@ function OfficeUnitContent() {
 
   const isTabUnauthorized = activeTab !== 'home' && (
     (['staff_mail', 'staff_evaluations'].includes(activeTab) && !isSupervisory) ||
-    (!['staff_mail', 'staff_evaluations', 'suggestions', 'activity_logs', 'office_mail', 'archive', 'stationery'].includes(activeTab) && !canView(activeTab))
+    (!['staff_mail', 'staff_evaluations', 'suggestions', 'activity_logs', 'office_mail', 'archive', 'stationery', 'morning_status'].includes(activeTab) && !canView(activeTab))
   );
 
   if (loading) return (

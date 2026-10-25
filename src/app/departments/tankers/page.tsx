@@ -74,7 +74,7 @@ function TankersContent() {
   if (['staff_mail', 'staff_evaluations', 'staff_activity_log', 'suggestions'].includes(activeTab) && !isSupervisory) {
     unauthorizedTab = true;
   }
-  if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'suggestions', 'tankers_system_folder', 'archive'].includes(activeTab)) {
+  if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'suggestions', 'tankers_system_folder', 'archive', 'morning_status'].includes(activeTab)) {
     if (tabPermMap[activeTab] && !canViewTab(tabPermMap[activeTab])) {
       unauthorizedTab = true;
     }
@@ -276,6 +276,17 @@ function TankersContent() {
           <div className="rounded-3xl p-8 text-center font-black border bg-rose-500/10 border-rose-500/30 text-rose-200">
             ليست لديك صلاحية لفتح هذه الواجهة.
           </div>
+        )}
+
+        {/* الموقف الصباحي لكادر شعبة متابعة الحوضيات */}
+        {!unauthorizedTab && activeTab === 'morning_status' && (
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+                <DivisionMorningStatusSection 
+                   departmentId="tankers" 
+                   departmentName="شعبة متابعة الحوضيات" 
+                   onBack={() => router.push('/departments/tankers?tab=home')} 
+                />
+            </div>
         )}
 
         {/* بريد موظفي الشعبة المحال */}
@@ -662,14 +673,7 @@ function TankersContent() {
                </div>
             )}
 
-            {/* تبويب الموقف الصباحي للشعبة */}
-            {activeTab === 'morning_status' && (
-               <DivisionMorningStatusSection 
-                  departmentId="tankers" 
-                  departmentName="شعبة متابعة الحوضيات" 
-                  onBack={() => router.push('/departments/tankers?tab=home')} 
-               />
-            )}
+
 
             {/* تبويب دردشة المشرفين */}
             {activeTab === 'chat' && canViewTab('tankers_chat') && (
@@ -876,9 +880,9 @@ function TankersContent() {
 }
 
 // ── مكون البطاقة المصغرة مع تفعيل العداد والسمات الجمالية ──
-function HomeCard({ id, title, icon, bg, borderC, badge, badgeColor, desc, count, countLabel }: any) {
+function HomeCard({ id, href, title, icon, bg, borderC, badge, badgeColor, desc, count, countLabel }: any) {
   return (
-    <Link href={`?tab=${id}`} className="block h-full group">
+    <Link href={href || `?tab=${id}`} className="block h-full group">
       <div className={`relative p-5 sm:p-6 rounded-[2rem] border shadow-md transition-all duration-300 hover:-translate-y-2 hover:shadow-2xl overflow-hidden text-center flex flex-col items-center justify-between h-full ${bg} ${borderC}`}>
          
          <div className="absolute top-0 right-0 w-32 h-32 opacity-0 group-hover:opacity-30 rounded-full blur-3xl transition-opacity duration-500 -translate-y-1/2 translate-x-1/2 bg-white dark:bg-slate-900 pointer-events-none"></div>

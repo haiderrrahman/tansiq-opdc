@@ -88,6 +88,14 @@ export default function CentralMorningStatusDashboard({
   // حالة النافذة المنبثقة للتعديل أو الإدخال لشعبة معينة
   const [activeModalDept, setActiveModalDept] = useState<{ id: string; name: string } | null>(null);
 
+  // حالة نافذة التبويب الجانبية للمطالعة بصف المكان (Side Tab Drawer)
+  const [activeSidePanelDept, setActiveSidePanelDept] = useState<{
+    id: string;
+    name: string;
+    highlightStaffName?: string;
+  } | null>(null);
+  const [sidePanelSearch, setSidePanelSearch] = useState<string>('');
+
   // 1. الاستماع المباشر لمستخدمي النظام والملاك لضمان التطابق مع وحدة الجودة (72+ منتسب)
   useEffect(() => {
     const unsub = onSnapshot(collection(db, 'users_login'), (snapshot) => {
@@ -305,6 +313,50 @@ export default function CentralMorningStatusDashboard({
       return true;
     });
   }, [unifiedCadre, divisionFilter, statusFilter, searchQuery]);
+
+  // 6. بيانات الشعبة المعروضة في نافذة التبويب الجانبية بصف المكان
+  const currentSideDept = useMemo(() => {
+    if (!activeSidePanelDept) return null;
+    const div = MORNING_STATUS_DIVISIONS.find(d => d.id === activeSidePanelDept.id);
+    const st = statusesMap[activeSidePanelDept.id];
+    const defaultStaff = getDefaultStaffForDepartment(activeSidePanelDept.id, firestoreUsers);
+
+    // إذا كانت الشعبة أرسلت الموقف، نأخذ سجلاتها الرسمية؛ وإلا نعتمد قائمة كادر الجودة الافتراضية
+    const staffRecords: MorningStaffRecord[] = (st && Array.isArray(st.records) && st.records.length > 0)
+      ? st.records
+      : defaultStaff;
+
+    return {
+      div,
+      status: st,
+      isSubmitted: !!st,
+      staffRecords,
+      totalStaff: st?.totalStaff ?? staffRecords.length,
+      presentCount: st?.presentCount ?? (st ? staffRecords.filter(r => r.status === 'حضور').length : staffRecords.length),
+      leaveCount: st?.leaveCount ?? 0,
+      sickLeaveCount: st?.sickLeaveCount ?? 0,
+      timeOffCount: st?.timeOffCount ?? 0,
+      absenceCount: st?.absenceCount ?? 0,
+      missionsCount: st?.missionsCount ?? 0,
+      submittedBy: st?.submittedBy,
+      dataEntryBy: st?.dataEntryBy,
+      submittedAt: st?.submittedAt,
+      generalNotes: st?.generalNotes
+    };
+  }, [activeSidePanelDept, statusesMap, firestoreUsers]);
+
+  const filteredSideStaff = useMemo(() => {
+    if (!currentSideDept) return [];
+    if (!sidePanelSearch.trim()) return currentSideDept.staffRecords;
+    const q = sidePanelSearch.toLowerCase();
+    return currentSideDept.staffRecords.filter(r => 
+      (r.employeeName && r.employeeName.toLowerCase().includes(q)) ||
+      (r.jobTitle && r.jobTitle.toLowerCase().includes(q)) ||
+      (r.unit && r.unit.toLowerCase().includes(q)) ||
+      (r.status && r.status.includes(q)) ||
+      (r.notes && r.notes.toLowerCase().includes(q))
+    );
+  }, [currentSideDept, sidePanelSearch]);
 
   // تفريغ الفلاتر
   const handleResetFilters = () => {
@@ -649,14 +701,17 @@ export default function CentralMorningStatusDashboard({
             const st = statusesMap[div.id];
             const isSubmitted = !!st;
             const staffCount = getDefaultStaffForDepartment(div.id, firestoreUsers).length;
+            const isSelectedSide = activeSidePanelDept?.id === div.id;
 
             return (
               <div 
                 key={div.id}
                 className={`p-3.5 rounded-2xl border transition-all flex flex-col justify-between gap-3 ${
-                  isSubmitted 
-                    ? 'bg-white dark:bg-slate-800/90 border-emerald-500/30 shadow-sm'
-                    : 'bg-slate-50 dark:bg-slate-900/60 border-amber-500/25 opacity-90'
+                  isSelectedSide
+                    ? 'bg-amber-500/10 dark:bg-amber-950/40 border-amber-500 ring-2 ring-amber-500 shadow-md shadow-amber-500/20'
+                    : isSubmitted 
+                    ? 'bg-white dark:bg-slate-800/90 border-emerald-500/30 shadow-sm hover:border-emerald-500/60'
+                    : 'bg-slate-50 dark:bg-slate-900/60 border-amber-500/25 opacity-90 hover:opacity-100'
                 }`}
               >
                 <div>
@@ -731,27 +786,37 @@ export default function CentralMorningStatusDashboard({
                     </div>
                   )}
 
-                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                  <div className="flex items-center justify-between gap-1.5 pt-0.5">
                     <span className="text-[10px] text-slate-400">
                       {isSubmitted ? `كادر: ${staffCount}` : 'غير معتمد'}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => setActiveModalDept({ id: div.id, name: div.name })}
-                      className="text-xs font-bold px-2.5 py-1 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 transition-all flex items-center gap-1 shrink-0 cursor-pointer"
-                    >
-                      {canUserManageMorningStatus(effectiveUser, div.id).canEdit ? (
-                        <>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setActiveSidePanelDept({ id: div.id, name: div.name })}
+                        className={`text-xs font-bold px-2.5 py-1 rounded-xl transition-all flex items-center gap-1 shrink-0 cursor-pointer ${
+                          isSelectedSide
+                            ? 'bg-amber-500 text-slate-950 font-black shadow-xs'
+                            : 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30'
+                        }`}
+                        title="عرض الموقف في نافذة التبويب الجانبية بصف المكان"
+                      >
+                        <Eye className="w-3 h-3" />
+                        <span>عرض</span>
+                      </button>
+
+                      {canUserManageMorningStatus(effectiveUser, div.id).canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveModalDept({ id: div.id, name: div.name })}
+                          className="text-xs font-bold px-2 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-all flex items-center gap-1 shrink-0 cursor-pointer"
+                          title="تعديل أو إدخال الموقف رسمياً"
+                        >
                           <Edit3 className="w-3 h-3" />
                           <span>{isSubmitted ? 'تعديل' : 'إدخال'}</span>
-                        </>
-                      ) : (
-                        <>
-                          <Eye className="w-3 h-3" />
-                          <span>عرض الموقف</span>
-                        </>
+                        </button>
                       )}
-                    </button>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1028,16 +1093,19 @@ export default function CentralMorningStatusDashboard({
                     const isMission = item.status === 'إيفاد';
                     const isPresent = item.status === 'حضور';
                     const isPending = item.status === 'بانتظار الإرسال';
+                    const isSelectedInSide = activeSidePanelDept?.id === item.departmentId;
 
                     return (
                       <tr 
                         key={`${item.departmentId}_${item.employeeId}_${idx}`} 
-                        className={`hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors ${
-                          isAbsence 
-                            ? 'bg-red-50/40 dark:bg-red-950/20' 
+                        className={`transition-colors ${
+                          isSelectedInSide
+                            ? 'bg-amber-100/70 dark:bg-amber-950/40 ring-1 ring-amber-400'
+                            : isAbsence 
+                            ? 'bg-red-50/40 dark:bg-red-950/20 hover:bg-red-50/60' 
                             : isSick 
-                            ? 'bg-purple-50/30 dark:bg-purple-950/15'
-                            : ''
+                            ? 'bg-purple-50/30 dark:bg-purple-950/15 hover:bg-purple-50/50'
+                            : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
                         }`}
                       >
                         <td className="p-3 text-center text-slate-400 font-mono">{idx + 1}</td>
@@ -1144,18 +1212,26 @@ export default function CentralMorningStatusDashboard({
                           )}
                         </td>
                         <td className="p-3 text-center no-print">
-                          <button
-                            type="button"
-                            onClick={() => setActiveModalDept({ id: item.departmentId, name: item.departmentName })}
-                            className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors"
-                            title={canUserManageMorningStatus(effectiveUser, item.departmentId).canEdit ? `تعديل موقف ${item.departmentShortName}` : `عرض موقف ${item.departmentShortName} (مطالعة فقط)`}
-                          >
-                            {canUserManageMorningStatus(effectiveUser, item.departmentId).canEdit ? (
-                              <Edit3 className="w-3.5 h-3.5" />
-                            ) : (
+                          <div className="flex items-center justify-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setActiveSidePanelDept({ id: item.departmentId, name: item.departmentName, highlightStaffName: item.employeeName })}
+                              className="p-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30 transition-colors cursor-pointer"
+                              title={`عرض موقف ${item.departmentShortName} بالتبويب الجانبي بصف الجدول`}
+                            >
                               <Eye className="w-3.5 h-3.5" />
+                            </button>
+                            {canUserManageMorningStatus(effectiveUser, item.departmentId).canEdit && (
+                              <button
+                                type="button"
+                                onClick={() => setActiveModalDept({ id: item.departmentId, name: item.departmentName })}
+                                className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+                                title={`تعديل موقف ${item.departmentShortName}`}
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
                             )}
-                          </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -1261,19 +1337,26 @@ export default function CentralMorningStatusDashboard({
                   const st = statusesMap[div.id];
                   const divStaffCount = getDefaultStaffForDepartment(div.id, firestoreUsers).length;
                   const notPresent = (st?.records || []).filter(r => r.status !== 'حضور');
+                  const isSelectedRow = activeSidePanelDept?.id === div.id;
 
                   return (
-                    <tr key={div.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors">
+                    <tr 
+                      key={div.id} 
+                      className={`transition-colors ${
+                        isSelectedRow 
+                          ? 'bg-amber-100/70 dark:bg-amber-950/40 ring-1 ring-amber-400' 
+                          : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                      }`}
+                    >
                       <td className="p-3 text-center text-slate-400 font-mono">{idx + 1}</td>
                       <td className="p-3 font-black text-slate-900 dark:text-white">
                         <button
                           type="button"
                           onClick={() => {
-                            setActiveViewTab('cadre');
-                            setDivisionFilter(div.id);
+                            setActiveSidePanelDept({ id: div.id, name: div.name });
                           }}
                           className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors text-right cursor-pointer"
-                          title="عرض كادر هذه الشعبة بالتفصيل"
+                          title="عرض كادر وموقف هذه الشعبة بالتبويب الجانبي"
                         >
                           {div.name}
                         </button>
@@ -1349,18 +1432,26 @@ export default function CentralMorningStatusDashboard({
                         )}
                       </td>
                       <td className="p-3 text-center no-print">
-                        <button
-                          type="button"
-                          onClick={() => setActiveModalDept({ id: div.id, name: div.name })}
-                          className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
-                          title={canUserManageMorningStatus(effectiveUser, div.id).canEdit ? 'تعديل الموقف' : 'عرض الموقف (مطالعة فقط)'}
-                        >
-                          {canUserManageMorningStatus(effectiveUser, div.id).canEdit ? (
-                            <Edit3 className="w-3.5 h-3.5" />
-                          ) : (
+                        <div className="flex items-center justify-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setActiveSidePanelDept({ id: div.id, name: div.name })}
+                            className="p-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30 transition-colors cursor-pointer"
+                            title={`عرض موقف ${div.name} بالتبويب الجانبي بصف الجدول`}
+                          >
                             <Eye className="w-3.5 h-3.5" />
+                          </button>
+                          {canUserManageMorningStatus(effectiveUser, div.id).canEdit && (
+                            <button
+                              type="button"
+                              onClick={() => setActiveModalDept({ id: div.id, name: div.name })}
+                              className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+                              title={`تعديل موقف ${div.name}`}
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
                           )}
-                        </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -1401,6 +1492,356 @@ export default function CentralMorningStatusDashboard({
           </div>
 
         </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* نافذة تبويب جانبية متصلة تفاعلية بصف المكان (Side Tab Drawer) */}
+      {/* تفتح مباشرة بجانب المكان الذي تم النقر عليه دون القفز للأسفل */}
+      {/* ============================================================== */}
+      {activeSidePanelDept && currentSideDept && (
+        <>
+          {/* خلفية شبه شفافة تفاعلية للإغلاق السريع */}
+          <div 
+            onClick={() => setActiveSidePanelDept(null)}
+            className="fixed inset-0 bg-slate-950/40 backdrop-blur-xs z-[290] transition-opacity duration-200 no-print"
+          />
+
+          {/* التبويب الجانبي المتصل (في RTL: مثبت على اليسار ليبقى المحتوى والبطاقات ظاهرة بجانبه على اليمين) */}
+          <aside 
+            className="fixed inset-y-0 left-0 w-full sm:max-w-xl md:max-w-2xl bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 shadow-2xl z-[300] flex flex-col animate-in slide-in-from-left duration-200 no-print"
+            dir="rtl"
+          >
+            {/* ترويسة التبويب الجانبي */}
+            <div className="p-4 sm:p-5 bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-amber-500/15 border-b border-amber-500/25 shrink-0">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-500 shadow-sm shrink-0">
+                    <Sun className="w-5 h-5 animate-spin" style={{ animationDuration: '20s' }} />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs font-bold text-amber-600 dark:text-amber-400">
+                        نافذة تبويب بصف المكان 👁️
+                      </span>
+                      {currentSideDept.isSubmitted ? (
+                        <span className="text-[11px] px-2.5 py-0.5 rounded-full font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 flex items-center gap-1 shadow-xs">
+                          <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                          معتمد ومُرسل لوحدة البصمة
+                        </span>
+                      ) : (
+                        <span className="text-[11px] px-2.5 py-0.5 rounded-full font-black bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300 dark:border-amber-700 flex items-center gap-1 shadow-xs">
+                          <Clock className="w-3 h-3 text-amber-600" />
+                          بانتظار الإرسال اليومي
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="text-base sm:text-lg font-black text-slate-800 dark:text-white mt-1">
+                      {activeSidePanelDept.name}
+                    </h3>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const printWindow = window.open('', '_blank');
+                      if (printWindow) {
+                        printWindow.document.write(`
+                          <!DOCTYPE html>
+                          <html dir="rtl" lang="ar">
+                          <head>
+                            <title>موقف ${activeSidePanelDept.name} - ${selectedDate}</title>
+                            <style>
+                              body { font-family: sans-serif; padding: 24px; direction: rtl; text-align: right; }
+                              table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 12px; }
+                              th, td { border: 1px solid #999; padding: 6px 10px; text-align: right; }
+                              th { background: #f0f0f0; }
+                              .header { text-align: center; margin-bottom: 20px; }
+                              .stats { display: flex; justify-content: space-around; margin: 15px 0; font-weight: bold; }
+                            </style>
+                          </head>
+                          <body>
+                            <div class="header">
+                              <h2>جمهورية العراق - وزارة النفط</h2>
+                              <h3>شركة توزيع المنتجات النفطية - قسم التنسيق والمتابعة المركزي</h3>
+                              <h4>الموقف الصباحي لشعبة (${activeSidePanelDept.name}) - ليوم (${selectedDate})</h4>
+                              <p>المرسل: ${currentSideDept.submittedBy || 'مسؤول الشعبة'} | مدخل البيانات: ${currentSideDept.dataEntryBy || '—'}</p>
+                            </div>
+                            <div class="stats">
+                              <span>الكادر الكلي: ${currentSideDept.totalStaff}</span>
+                              <span>الحضور: ${currentSideDept.presentCount}</span>
+                              <span>الإجازات: ${currentSideDept.leaveCount}</span>
+                              <span>المرضيات: ${currentSideDept.sickLeaveCount}</span>
+                              <span>الزمنيات: ${currentSideDept.timeOffCount}</span>
+                              <span>الغيابات: ${currentSideDept.absenceCount}</span>
+                              <span>الإيفادات: ${currentSideDept.missionsCount}</span>
+                            </div>
+                            <table>
+                              <thead>
+                                <tr>
+                                  <th style="width: 30px; text-align: center;">ت</th>
+                                  <th>اسم الموظف</th>
+                                  <th>الوحدة / العنوان</th>
+                                  <th>التعيين</th>
+                                  <th style="text-align: center;">الحالة</th>
+                                  <th>الملاحظات</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                ${currentSideDept.staffRecords.map((r, i) => `
+                                  <tr>
+                                    <td style="text-align: center;">${i + 1}</td>
+                                    <td><strong>${r.employeeName}</strong></td>
+                                    <td>${r.unit || r.jobTitle || '—'}</td>
+                                    <td>${r.employmentType || 'ملاك'}</td>
+                                    <td style="text-align: center;">${r.status}</td>
+                                    <td>${r.notes || '—'}</td>
+                                  </tr>
+                                `).join('')}
+                              </tbody>
+                            </table>
+                            ${currentSideDept.generalNotes ? `<div style="margin-top: 15px;"><p><strong>ملاحظات عامة:</strong> ${currentSideDept.generalNotes}</p></div>` : ''}
+                            <script>
+                              window.onload = function() { window.print(); }
+                            </script>
+                          </body>
+                          </html>
+                        `);
+                        printWindow.document.close();
+                      }
+                    }}
+                    className="p-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors shadow-xs cursor-pointer"
+                    title="طباعة موقف هذه الشعبة A4"
+                  >
+                    <Printer className="w-4 h-4 text-slate-600 dark:text-slate-300" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveSidePanelDept(null)}
+                    className="p-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/50 dark:hover:text-rose-400 text-slate-500 transition-colors shadow-xs cursor-pointer"
+                    title="إغلاق التبويب الجانبي"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* بيانات الإرسال والتدقيق الدقيقة */}
+              {currentSideDept.isSubmitted && (
+                <div className="mt-3 p-2.5 rounded-xl bg-white/70 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 text-[11px] grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <div>
+                    <span className="text-slate-400 font-normal">المرسل / المعتمد:</span>{' '}
+                    <span className="font-black text-slate-800 dark:text-white">
+                      {currentSideDept.submittedBy || 'مسؤول الشعبة'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 font-normal">مدخل البيانات:</span>{' '}
+                    <span className="font-bold text-slate-700 dark:text-slate-200">
+                      {currentSideDept.dataEntryBy || currentSideDept.submittedBy || '—'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 font-normal">توقيت الإرسال:</span>{' '}
+                    <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
+                      {formatTimestampTime(currentSideDept.submittedAt) || 'اليوم'}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* شريط الإحصائيات الفورية للشعبة */}
+            <div className="p-3 bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 shrink-0">
+              <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5 text-center">
+                <div className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400 font-bold">الكادر</div>
+                  <div className="text-sm font-black text-slate-800 dark:text-white">{currentSideDept.totalStaff}</div>
+                </div>
+                <div className="p-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25">
+                  <div className="text-[10px] text-emerald-700 dark:text-emerald-300 font-bold">حضور</div>
+                  <div className="text-sm font-black text-emerald-600 dark:text-emerald-400">{currentSideDept.presentCount}</div>
+                </div>
+                <div className="p-1.5 rounded-lg bg-amber-500/10 border border-amber-500/25">
+                  <div className="text-[10px] text-amber-700 dark:text-amber-300 font-bold">إجازة</div>
+                  <div className="text-sm font-black text-amber-600 dark:text-amber-400">{currentSideDept.leaveCount}</div>
+                </div>
+                <div className="p-1.5 rounded-lg bg-purple-500/10 border border-purple-500/25">
+                  <div className="text-[10px] text-purple-700 dark:text-purple-300 font-bold">مرضية</div>
+                  <div className="text-sm font-black text-purple-600 dark:text-purple-400">{currentSideDept.sickLeaveCount}</div>
+                </div>
+                <div className="p-1.5 rounded-lg bg-lime-500/10 border border-lime-500/25">
+                  <div className="text-[10px] text-lime-700 dark:text-lime-300 font-bold">زمنية</div>
+                  <div className="text-sm font-black text-lime-600 dark:text-lime-400">{currentSideDept.timeOffCount}</div>
+                </div>
+                <div className="p-1.5 rounded-lg bg-red-500/10 border border-red-500/25">
+                  <div className="text-[10px] text-red-700 dark:text-red-300 font-bold">غياب</div>
+                  <div className="text-sm font-black text-red-600 dark:text-red-400">{currentSideDept.absenceCount}</div>
+                </div>
+                <div className="p-1.5 rounded-lg bg-cyan-500/10 border border-cyan-500/25 col-span-2 sm:col-span-1">
+                  <div className="text-[10px] text-cyan-700 dark:text-cyan-300 font-bold">إيفاد</div>
+                  <div className="text-sm font-black text-cyan-600 dark:text-cyan-400">{currentSideDept.missionsCount}</div>
+                </div>
+              </div>
+            </div>
+
+            {/* شريط البحث السريع في كادر الشعبة */}
+            <div className="p-3 border-b border-slate-200 dark:border-slate-800 shrink-0">
+              <div className="relative">
+                <Search className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={sidePanelSearch}
+                  onChange={e => setSidePanelSearch(e.target.value)}
+                  placeholder="بحث باسم الموظف، العنوان، الوحدة، أو الحالة..."
+                  className="w-full bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl pr-9 pl-3 py-1.5 text-xs text-slate-800 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
+                />
+                {sidePanelSearch && (
+                  <button
+                    onClick={() => setSidePanelSearch('')}
+                    className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* قائمة كادر الشعبة ومواقفهم التفصيلية */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-2 custom-scrollbar">
+              {filteredSideStaff.length === 0 ? (
+                <div className="text-center py-12 text-slate-400 text-xs font-bold">
+                  لا توجد نتائج مطابقة لبحثك في كادر هذه الشعبة
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                  {filteredSideStaff.map((rec, idx) => {
+                    const isHighlighted = activeSidePanelDept.highlightStaffName && 
+                      (rec.employeeName.includes(activeSidePanelDept.highlightStaffName) || 
+                       activeSidePanelDept.highlightStaffName.includes(rec.employeeName));
+
+                    return (
+                      <div
+                        key={rec.employeeId || idx}
+                        className={`py-2.5 px-3 rounded-xl transition-all flex items-start justify-between gap-3 ${
+                          isHighlighted
+                            ? 'bg-amber-100/90 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 ring-2 ring-amber-400'
+                            : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                        }`}
+                      >
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <span className="text-[11px] font-mono text-slate-400 shrink-0 mt-0.5">
+                            {idx + 1}.
+                          </span>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-xs font-black text-slate-900 dark:text-white">
+                                {rec.employeeName}
+                              </span>
+                              {isHighlighted && (
+                                <span className="text-[9px] px-1.5 py-0.2 rounded bg-amber-500 text-slate-950 font-black">
+                                  تم النقر عليه
+                                </span>
+                              )}
+                              {rec.employmentType && (
+                                <span className={`text-[9px] px-1.5 py-0.2 rounded-full font-bold border ${
+                                  rec.employmentType === 'عقد'
+                                    ? 'bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200'
+                                    : 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-200'
+                                }`}>
+                                  {rec.employmentType}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2 mt-0.5 truncate">
+                              <span>{rec.jobTitle || 'موظف'}</span>
+                              {rec.unit && (
+                                <>
+                                  <span>•</span>
+                                  <span className="text-amber-600 dark:text-amber-400 font-semibold">{rec.unit}</span>
+                                </>
+                              )}
+                            </div>
+                            {rec.notes && (
+                              <div className="text-[10px] text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/80 px-2 py-0.5 rounded-md mt-1 inline-block border border-slate-200 dark:border-slate-700">
+                                📝 {rec.notes}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* شارة الحالة الملونة */}
+                        <div className="shrink-0">
+                          <span className={`text-[11px] font-black px-2.5 py-1 rounded-xl border flex items-center gap-1 shadow-2xs ${
+                            rec.status === 'حضور'
+                              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
+                              : rec.status === 'إجازة'
+                              ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300 border-amber-300 dark:border-amber-700'
+                              : rec.status === 'مرضية'
+                              ? 'bg-purple-50 text-purple-700 dark:bg-purple-950/70 dark:text-purple-300 border-purple-300 dark:border-purple-700'
+                              : rec.status === 'زمنية'
+                              ? 'bg-lime-50 text-lime-700 dark:bg-lime-950/70 dark:text-lime-300 border-lime-300 dark:border-lime-700'
+                              : rec.status === 'غياب'
+                              ? 'bg-red-50 text-red-700 dark:bg-red-950/70 dark:text-red-300 border-red-300 dark:border-red-700'
+                              : 'bg-cyan-50 text-cyan-700 dark:bg-cyan-950/70 dark:text-cyan-300 border-cyan-300 dark:border-cyan-700'
+                          }`}>
+                            <span>{rec.status === 'حضور' ? '🟢' : rec.status === 'إجازة' ? '🟡' : rec.status === 'مرضية' ? '🟣' : rec.status === 'زمنية' ? '🔵' : rec.status === 'غياب' ? '🔴' : '🩵'}</span>
+                            <span>{rec.status}</span>
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* ملاحظات عامة إن وجدت */}
+              {currentSideDept.generalNotes && (
+                <div className="mt-4 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs">
+                  <span className="font-bold text-slate-500 dark:text-slate-400 block mb-1">
+                    📌 ملاحظات الشعبة العامة المرفقة مع الموقف:
+                  </span>
+                  <p className="text-slate-800 dark:text-slate-200 leading-relaxed font-semibold">
+                    {currentSideDept.generalNotes}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {/* شريط الإجراءات السفلي للتبويب الجانبي */}
+            <div className="p-4 bg-slate-50 dark:bg-slate-950/80 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+              <span className="text-[11px] text-slate-400 font-bold">
+                {currentSideDept.staffRecords.length} موظف مسجل
+              </span>
+
+              <div className="flex items-center gap-2">
+                {canUserManageMorningStatus(effectiveUser, activeSidePanelDept.id).canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveModalDept({ id: activeSidePanelDept.id, name: activeSidePanelDept.name });
+                      setActiveSidePanelDept(null);
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs shadow-md shadow-amber-500/20 flex items-center gap-1.5 transition-all cursor-pointer"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>تعديل الموقف رسمياً</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setActiveSidePanelDept(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs transition-colors cursor-pointer"
+                >
+                  إغلاق التبويب
+                </button>
+              </div>
+            </div>
+          </aside>
+        </>
       )}
 
       {/* النافذة المنبثقة لمطالعة أو تعديل موقف شعبة محددة */}

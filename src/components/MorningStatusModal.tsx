@@ -97,6 +97,17 @@ export default function MorningStatusModal({
     };
   }, [isOpen, selectedDate, resolvedDeptId, departmentName, effectiveUser?.name, effectiveUser?.displayName]);
 
+  // قفل تمرير الصفحة عند فتح النافذة لمنع أي قفزات غير مرغوبة
+  useEffect(() => {
+    if (isOpen) {
+      const prevOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      return () => {
+        document.body.style.overflow = prevOverflow;
+      };
+    }
+  }, [isOpen]);
+
   // حساب الإحصائيات الفورية
   const stats = useMemo(() => {
     const total = records.length;
@@ -190,7 +201,7 @@ export default function MorningStatusModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/80 backdrop-blur-md overflow-y-auto" dir="rtl">
+    <div className="fixed inset-0 z-[350] flex items-center justify-center p-3 sm:p-6 bg-slate-950/80 backdrop-blur-md overflow-y-auto" dir="rtl">
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-5xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
         
         {/* الترويسة العلوية */}

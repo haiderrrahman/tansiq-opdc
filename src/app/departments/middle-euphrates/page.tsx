@@ -197,19 +197,20 @@ function MiddleEuphratesContent() {
                   </span>
                 </div>
                 <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 justify-center items-stretch">
+                  {/* الموقف الصباحي للشعبة - متاح لكافة كادر الشعبة */}
+                  <HomeCard 
+                    href="/departments/middle-euphrates?tab=morning_status" 
+                    theme={theme} 
+                    badge="موقف يومي" 
+                    count="يومي" 
+                    countLabel="موقف معتمد" 
+                    title="الموقف الصباحي للشعبة" 
+                    desc="حضور وغياب وإجازات واستئذانات كادر الشعبة والوحدات التابعة" 
+                    icon={<Clock className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} 
+                  />
                   {isSupervisory && (
                     <>
-                      <HomeCard 
-                      href="/departments/middle-euphrates?tab=morning_status" 
-                      theme={theme} 
-                      badge="موقف يومي" 
-                      count="يومي" 
-                      countLabel="موقف معتمد" 
-                      title="الموقف الصباحي للشعبة" 
-                      desc="حضور وغياب وإجازات واستئذانات كادر الشعبة والوحدات التابعة" 
-                      icon={<Clock className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} 
-                    />
-                    <HomeCard href="/departments/middle-euphrates?tab=staff_mail" theme={theme} badge="المراسلات" count={counts.staffMail} countLabel="كتاب محال" title="بريد موظفي الشعبة المحال" desc="متابعة لحظية لقراءة وإنجاز كتب أفراد الشعبة" icon={<Mail className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} />
+                      <HomeCard href="/departments/middle-euphrates?tab=staff_mail" theme={theme} badge="المراسلات" count={counts.staffMail} countLabel="كتاب محال" title="بريد موظفي الشعبة المحال" desc="متابعة لحظية لقراءة وإنجاز كتب أفراد الشعبة" icon={<Mail className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} />
                       <HomeCard href="/departments/middle-euphrates?tab=staff_evaluations" theme={theme} badge="تقييم الأداء" count={counts.staffEvaluations} countLabel="تقييم أداء" title="تقييم موظفي الشعبة" desc="استمارة تقييم الحافز وتقييم الأداء والعمل الدوري" icon={<Award className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>} />
                       <HomeCard href="/departments/middle-euphrates?tab=staff_activity_log" theme={theme} badge="سجل النشاط" count={counts.staffActivity} countLabel="حركة يومية" title="سجل حركات موظفي الشعبة" desc="متابعة العمليات والحركات اليومية لكادر الشعبة" icon={<Activity className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} />
                     </>
