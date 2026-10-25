@@ -111,7 +111,7 @@ const calculateStaffRosterCount = (dbUsers: any[]) => {
 };
 
 const calculateActiveStaffCount = (dbUsers: any[]) => {
-  if (!Array.isArray(dbUsers) || dbUsers.length === 0) return 71;
+  if (!Array.isArray(dbUsers) || dbUsers.length === 0) return 70;
   const matchedFirestoreDocIds = new Set<string>();
   const seenKeys = new Set<string>();
   let activeCount = 0;
@@ -135,7 +135,9 @@ const calculateActiveStaffCount = (dbUsers: any[]) => {
         ['متقاعد', 'منقول', 'منفصل', 'مستقيل', 'إنهاء خدمة', 'مفصول'].includes((matched as any).employmentStatus);
       if (!isOutOfCadre) activeCount++;
     } else {
-      activeCount++;
+      const isOutOfCadre = (official as any).isActive === false || 
+        ['متقاعد', 'منقول', 'منفصل', 'مستقيل', 'إنهاء خدمة', 'مفصول'].includes((official as any).employmentStatus);
+      if (!isOutOfCadre) activeCount++;
     }
   }
 
@@ -161,7 +163,7 @@ const calculateActiveStaffCount = (dbUsers: any[]) => {
       }
     }
   }
-  return activeCount > 0 ? activeCount : 71;
+  return activeCount > 0 ? activeCount : 70;
 };
 
 function PerformanceContent() {
@@ -177,7 +179,7 @@ function PerformanceContent() {
   const [perfArchiveTab, setPerfArchiveTab] = useState<'incoming' | 'outgoing'>('incoming');
 
   const [counts, setCounts] = useState(() => {
-    let initialStaff = 74;
+    let initialStaff = 70;
     if (typeof window !== 'undefined') {
       try {
         localStorage.removeItem('opdc_staff_cache');
@@ -187,8 +189,8 @@ function PerformanceContent() {
         if (cached) {
           const parsed = JSON.parse(cached);
           const list = Array.isArray(parsed) ? parsed : parsed?.users;
-          if (Array.isArray(list) && list.length >= 74) {
-            initialStaff = calculateStaffRosterCount(list);
+          if (Array.isArray(list) && list.length >= 70) {
+            initialStaff = calculateActiveStaffCount(list);
           }
         }
       } catch (e) {}
@@ -215,7 +217,7 @@ function PerformanceContent() {
     const u1 = onSnapshot(query(collection(db, 'performance_spss_files'), orderBy('timestamp', 'desc')), s => setSpssRows(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => setSpssRows([]));
     const u2 = onSnapshot(query(collection(db, 'performance_quality_evaluations'), orderBy('timestamp', 'desc')), s => setQualityRows(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => setQualityRows([]));
     
-    // 1. الموظفين (الملاك الرسمي المعتمد 74 سجلاً)
+    // 1. الموظفين المستمرين (الملاك الفعلي المعتمد 70 منتسباً مستمراً)
     const syncStaffCountFallback = async () => {
       try {
         let dbUsers: any[] = [];
@@ -230,14 +232,14 @@ function PerformanceContent() {
           if (d?.users && Array.isArray(d.users)) {
             dbUsers = d.users;
             try { 
-              if (d.users.length >= 74) {
+              if (d.users.length >= 70) {
                 localStorage.setItem('opdc_staff_cache_v4', JSON.stringify(d.users)); 
               }
             } catch (e) {}
           }
         }
-        if (Array.isArray(dbUsers) && dbUsers.length >= 74) {
-          const count = calculateStaffRosterCount(dbUsers);
+        if (Array.isArray(dbUsers) && dbUsers.length >= 70) {
+          const count = calculateActiveStaffCount(dbUsers);
           setCounts(prev => ({ ...prev, staff: count }));
         }
       } catch (e) {}
@@ -249,8 +251,8 @@ function PerformanceContent() {
         if (cached) {
           const parsed = JSON.parse(cached);
           const list = Array.isArray(parsed) ? parsed : parsed?.users;
-          if (Array.isArray(list) && list.length >= 74) {
-            setCounts(prev => ({ ...prev, staff: calculateStaffRosterCount(list) }));
+          if (Array.isArray(list) && list.length >= 70) {
+            setCounts(prev => ({ ...prev, staff: calculateActiveStaffCount(list) }));
           }
         }
       } catch (e) {}
@@ -259,14 +261,14 @@ function PerformanceContent() {
 
     const uStaff = onSnapshot(collection(db, 'users_login'), (s) => {
       const dbUsers: any[] = s.docs.map(d => ({ id: d.id, ...d.data() }));
-      if (s.metadata.fromCache && dbUsers.length < 74) {
+      if (s.metadata.fromCache && dbUsers.length < 70) {
         return; // تجاهل كاش المتصفح الناقص
       }
-      if (dbUsers.length >= 74) {
+      if (dbUsers.length >= 70) {
         try { localStorage.setItem('opdc_staff_cache_v4', JSON.stringify(dbUsers)); } catch (e) {}
       }
-      const rosterCount = calculateStaffRosterCount(dbUsers);
-      setCounts(prev => ({ ...prev, staff: rosterCount }));
+      const activeRosterCount = calculateActiveStaffCount(dbUsers);
+      setCounts(prev => ({ ...prev, staff: activeRosterCount }));
     }, () => {
       syncStaffCountFallback();
     });
@@ -706,7 +708,7 @@ function PerformanceContent() {
                       <h3 className={`text-xl font-black mb-4 border-b pb-2 ${theme === 'dark' ? 'text-white border-slate-700' : 'text-slate-800'}`}>الأنشطة والمهام المركزية للوحدة</h3>
                       <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-3 sm:gap-6 justify-center">
                           {canViewTab('performance_org_chart') && <HomeCard id="org_chart" theme={theme} title="مخطط هيكلية القسم" count={1} countLabel="مخطط معتمد" icon={<Network className="w-8 h-8 sm:w-12 sm:h-12 text-violet-400"/>} desc="هيكلية قسم التنسيق والمتابعة المركزي والشعب والوحدات" bg={theme === 'dark' ? 'bg-violet-500/20' : 'bg-violet-50'} borderC={theme === 'dark' ? 'border-violet-500/50' : 'border-violet-200'} />}
-                          {canViewTab('performance_staff_directory') && <HomeCard id="staff_directory" theme={theme} title="جدول ملاك ومنتسبي القسم" count={counts.staff} countLabel="موظف ومنتسب" icon={<Table2 className="w-8 h-8 sm:w-12 sm:h-12 text-orange-400"/>} desc="أسماء وعناوين ومواقع عمل كافة كوادر ومنتسبي القسم" bg={theme === 'dark' ? 'bg-orange-500/20' : 'bg-orange-50'} borderC={theme === 'dark' ? 'border-orange-500/50' : 'border-orange-200'} />}
+                          {canViewTab('performance_staff_directory') && <HomeCard id="staff_directory" theme={theme} title="جدول ملاك ومنتسبي القسم" count={counts.staff} countLabel="موظف مستمر" icon={<Table2 className="w-8 h-8 sm:w-12 sm:h-12 text-orange-400"/>} desc="أسماء وعناوين ومواقع عمل كافة كوادر ومنتسبي القسم المستمرين فعلياً" bg={theme === 'dark' ? 'bg-orange-500/20' : 'bg-orange-50'} borderC={theme === 'dark' ? 'border-orange-500/50' : 'border-orange-200'} />}
                           {canViewTab('performance_spss_file') && <HomeCard id="spss" theme={theme} title="ملف SPSS الإحصائي" count={spssRows.length} countLabel="متغير إحصائي" icon={<BarChart3 className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} desc="المتغيرات والنتائج الإحصائية ونماذج Excel و CSV" bg={theme === 'dark' ? 'bg-cyan-500/20' : 'bg-cyan-50'} borderC={theme === 'dark' ? 'border-cyan-500/50' : 'border-cyan-200'} />}
                           {canViewTab('performance_quality') && <HomeCard id="quality" theme={theme} title="تقييم الأداء والجودة" count={qualityRows.length} countLabel="مؤشر جودة" icon={<ClipboardCheck className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>} desc="مؤشرات، أهداف، تحقق، أوزان ودرجات وتقييم نوعي" bg={theme === 'dark' ? 'bg-emerald-500/20' : 'bg-emerald-50'} borderC={theme === 'dark' ? 'border-emerald-500/50' : 'border-emerald-200'} />}
                           {canViewTab('performance_committees') && <HomeCard id="committees" theme={theme} title="لجان موظفي القسم" count={counts.committees} countLabel="لجنة مسجلة" icon={<Users className="w-8 h-8 sm:w-12 sm:h-12 text-teal-400"/>} desc="متابعة وإحصاء اللجان الخاصة بموظفي القسم وتكليفاتهم وملاحظاتها" bg={theme === 'dark' ? 'bg-teal-500/20' : 'bg-teal-50'} borderC={theme === 'dark' ? 'border-teal-500/50' : 'border-teal-200'} />}

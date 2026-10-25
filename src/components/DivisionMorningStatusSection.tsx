@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
-import { db } from '@/lib/firebase';
+import { db, auth } from '@/lib/firebase';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { soundEffects } from '@/lib/soundEffects';
 import { exportReportXlsx, XlsxField } from '@/lib/xlsxReports';
@@ -16,12 +16,14 @@ import {
   MorningAttendanceStatus,
   findMorningDivision,
   normalizeArabicText,
-  canUserManageMorningStatus
+  canUserManageMorningStatus,
+  readStaffCache
 } from '@/lib/morningStatus';
 import { 
   Clock, Users, CheckCircle2, AlertTriangle, Printer, FileSpreadsheet, 
   Save, RefreshCw, Search, ArrowRight, Sparkles, Building2, UserCheck, 
-  Calendar, ShieldCheck, Check, Plane, X, AlertCircle, FileText, Filter, Eye
+  Calendar, ShieldCheck, Check, Plane, X, AlertCircle, FileText, Filter, Eye,
+  Send, Edit
 } from 'lucide-react';
 import { globalShowAlert } from '@/components/UIProvider';
 
@@ -58,7 +60,7 @@ export default function DivisionMorningStatusSection({
 
   const [theme, setTheme] = useState('dark');
   const [selectedDate, setSelectedDate] = useState<string>(getTodayDateString());
-  const [firestoreUsers, setFirestoreUsers] = useState<any[]>([]);
+  const [firestoreUsers, setFirestoreUsers] = useState<any[]>(() => readStaffCache());
   const [savedStatus, setSavedStatus] = useState<DivisionMorningStatus | null>(null);
   const [records, setRecords] = useState<MorningStaffRecord[]>([]);
   const [generalNotes, setGeneralNotes] = useState<string>('');
@@ -80,15 +82,45 @@ export default function DivisionMorningStatusSection({
     return () => window.removeEventListener('themeChange', handleTheme);
   }, []);
 
-  // جلب موظفي النظام من users_login للمطابقة اللحظية مع جدول الملاك في وحدة الجودة
+  // جلب موظفي النظام من users_login وكاش الملاك للمطابقة اللحظية مع جدول الملاك في وحدة الجودة
   useEffect(() => {
+    // 1. مزامنة فورية مع حدث تحديث كاش جدول الملاك في وحدة الجودة
+    const handleCacheUpdated = () => {
+      const cached = readStaffCache();
+      if (cached && cached.length >= 70) {
+        setFirestoreUsers(cached);
+      }
+    };
+    window.addEventListener('opdc_staff_cache_updated', handleCacheUpdated);
+
+    // 2. محاولة جلب من api إذا كان الكاش غير مكتمل
+    if (readStaffCache().length === 0 && auth.currentUser) {
+      auth.currentUser.getIdToken().then(token => {
+        fetch('/api/staff/sync', { headers: { Authorization: `Bearer ${token}` } })
+          .then(r => r.json())
+          .then(data => {
+            if (data?.users && Array.isArray(data.users) && data.users.length >= 70) {
+              setFirestoreUsers(data.users);
+            }
+          })
+          .catch(() => {});
+      }).catch(() => {});
+    }
+
+    // 3. الاستماع الحي لمجموعة users_login
     const unsub = onSnapshot(collection(db, 'users_login'), (snap) => {
       const list = snap.docs.map(d => ({ firestoreDocId: d.id, id: d.id, ...d.data() }));
-      setFirestoreUsers(list);
+      if (list.length >= 70) {
+        setFirestoreUsers(list);
+      }
     }, (err) => {
       console.warn('Error loading users_login:', err);
     });
-    return () => unsub();
+
+    return () => {
+      window.removeEventListener('opdc_staff_cache_updated', handleCacheUpdated);
+      unsub();
+    };
   }, []);
 
   // الاستماع اللحظي لحالة الموقف الصباحي للشعبة في التاريخ المحدد
@@ -222,7 +254,7 @@ export default function DivisionMorningStatusSection({
     globalShowAlert('تم تحديد جميع منتسبي الشعبة كـ "حضور" بنجاح', 'success');
   };
 
-  // حفظ واعتماد الموقف الصباحي
+  // حفظ واعتماد الموقف الصباحي أو تعديله
   const handleSaveAndSubmit = async () => {
     if (records.length === 0) {
       globalShowAlert('لا يوجد موظفون لحفظ الموقف الصباحي', 'warning');
@@ -231,7 +263,8 @@ export default function DivisionMorningStatusSection({
 
     setSaving(true);
     try {
-      await saveDivisionMorningStatus({
+      const isAlreadySubmitted = Boolean(savedStatus);
+      const res = await saveDivisionMorningStatus({
         date: selectedDate,
         departmentId,
         departmentName,
@@ -243,7 +276,7 @@ export default function DivisionMorningStatusSection({
         absenceCount: stats.absence,
         missionsCount: stats.missions,
         records,
-        generalNotes,
+        generalNotes: generalNotes || '',
         submittedBy: senderName.trim() || effectiveUser?.name || effectiveUser?.displayName || 'مسؤول الشعبة',
         submittedByUid: effectiveUser?.uid || '',
         dataEntryBy: dataEntryName.trim() || effectiveUser?.name || effectiveUser?.displayName || 'مدخل البيانات',
@@ -254,11 +287,16 @@ export default function DivisionMorningStatusSection({
       try {
         soundEffects.playTheatricalChime();
       } catch (e) {}
-      globalShowAlert('تم اعتماد وإرسال الموقف الصباحي للشعبة بنجاح إلى وحدة البصمة', 'success');
+
+      if (isAlreadySubmitted || !res.isNewSubmission) {
+        globalShowAlert('تم حفظ وتعديل الموقف الصباحي بنجاح وتحديث السجل المعتمد لدى وحدة البصمة', 'success');
+      } else {
+        globalShowAlert('تم اعتماد وإرسال الموقف الصباحي للشعبة بنجاح إلى وحدة البصمة', 'success');
+      }
       setTimeout(() => setSaveSuccess(false), 4000);
     } catch (err: any) {
       console.error('Error saving morning status:', err);
-      globalShowAlert(`حدث خطأ أثناء الحفظ: ${err?.message || 'تأكد من الاتصال بالإنترنت'}`, 'error');
+      globalShowAlert(`حدث خطأ أثناء الحفظ: ${err?.message || 'تأكد من الاتصال بالإنترنت والصلاحيات'}`, 'error');
     } finally {
       setSaving(false);
     }
@@ -390,14 +428,14 @@ export default function DivisionMorningStatusSection({
             <div className="px-3.5 py-2 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-black flex items-center gap-1.5 shadow-sm">
               <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
               <span>
-                معتمد ومُرسل (المرسل: {savedStatus.submittedBy}
-                {savedStatus.dataEntryBy ? ` | إدخال: ${savedStatus.dataEntryBy}` : ''})
+                معتمد ومُرسل لهذا اليوم (المرسل: {savedStatus.submittedBy}
+                {savedStatus.lastModifiedBy ? ` • آخر تعديل: ${savedStatus.lastModifiedBy}` : (savedStatus.dataEntryBy ? ` | إدخال: ${savedStatus.dataEntryBy}` : '')})
               </span>
             </div>
           ) : (
-            <div className="px-3.5 py-2 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-400 text-xs font-black flex items-center gap-1.5 animate-pulse">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>بانتظار الإدخال والاعتماد</span>
+            <div className="px-3.5 py-2 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-400 text-xs font-black flex items-center gap-1.5 animate-pulse">
+              <Clock className="w-4 h-4 shrink-0" />
+              <span>بانتظار الإدخال والاعتماد الأول</span>
             </div>
           )}
         </div>
@@ -494,16 +532,28 @@ export default function DivisionMorningStatusSection({
             <button
               onClick={handleSaveAndSubmit}
               disabled={saving}
-              className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 via-amber-600 to-amber-700 hover:from-amber-600 hover:to-amber-800 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-xl shadow-amber-500/25 transition-all disabled:opacity-50 cursor-pointer"
+              className={`px-6 py-2.5 rounded-xl font-black text-sm flex items-center justify-center gap-2 shadow-xl transition-all disabled:opacity-50 cursor-pointer ${
+                savedStatus
+                  ? 'bg-gradient-to-r from-amber-500 via-amber-600 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-slate-950 shadow-amber-500/25'
+                  : 'bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 hover:from-emerald-500 hover:to-teal-500 text-white shadow-emerald-600/25'
+              }`}
             >
               {saving ? (
                 <RefreshCw className="w-4 h-4 animate-spin" />
               ) : saveSuccess ? (
                 <Check className="w-4 h-4" />
-              ) : (
+              ) : savedStatus ? (
                 <Save className="w-4 h-4" />
+              ) : (
+                <Send className="w-4 h-4" />
               )}
-              <span>{saving ? 'جاري الاعتماد والإرسال...' : 'حفظ واعتماد الموقف وإرساله لوحدة البصمة'}</span>
+              <span>
+                {saving
+                  ? (savedStatus ? 'جاري حفظ التعديل...' : 'جاري الاعتماد والإرسال...')
+                  : saveSuccess
+                  ? (savedStatus ? 'تم حفظ التعديل بنجاح' : 'تم الإرسال والاعتماد بنجاح')
+                  : (savedStatus ? 'تعديل وحفظ الموقف الصباحي' : 'حفظ واعتماد الموقف وإرساله لوحدة البصمة')}
+              </span>
             </button>
           </div>
         ) : (
@@ -513,6 +563,29 @@ export default function DivisionMorningStatusSection({
           </div>
         )}
       </div>
+
+      {/* تنبيه حالة الاعتماد ومنع الإرسال المكرر */}
+      {savedStatus && (
+        <div className={`p-3.5 px-4 rounded-2xl border flex items-center justify-between gap-3 flex-wrap transition-all ${
+          isDark ? 'bg-emerald-950/20 border-emerald-500/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+        }`}>
+          <div className="flex items-center gap-2.5">
+            <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+            <div className="text-xs">
+              <span className="font-black">موقف الشعبة مُرسل لهذا اليوم: </span>
+              <span className="font-medium opacity-90">
+                تم اعتماد وإرسال الموقف بنجاح لوحدة البصمة. النظام لا يرسل مرة ثانية، وفي حال وجود أي تعديل أو مستجد في دوام منتسبي الشعبة يمكنك تعديل الحالة وحفظ التعديلات مباشرة.
+              </span>
+            </div>
+          </div>
+          <div className="text-[11px] font-bold text-emerald-400 flex items-center gap-2">
+            <span>المرسل: <strong>{savedStatus.submittedBy}</strong></span>
+            {savedStatus.lastModifiedBy && (
+              <span>• آخر تعديل بواسطة: <strong>{savedStatus.lastModifiedBy}</strong></span>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* حقول تحديد وتعديل اسم مدخل البيانات ومرسل الموقف */}
       {canEdit && (

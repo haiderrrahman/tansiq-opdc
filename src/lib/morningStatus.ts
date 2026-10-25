@@ -5,6 +5,7 @@ import {
 } from 'firebase/firestore';
 import { OFFICIAL_DEPARTMENTS, normalizeDepartmentName } from './departments';
 import { STAFF_DATA, StaffMember } from './staffData';
+import { cleanPersonName, normalizeArabic, isNameMatch } from '@/lib/syncEngine';
 
 export type MorningAttendanceStatus = 'حضور' | 'إجازة' | 'مرضية' | 'زمنية' | 'غياب' | 'إيفاد';
 
@@ -38,6 +39,11 @@ export interface DivisionMorningStatus {
   dataEntryByUid?: string;
   submittedAt?: any;
   updatedAt?: any;
+  lastModifiedBy?: string;
+  lastModifiedByUid?: string;
+  lastModifiedAt?: any;
+  isModified?: boolean;
+  modificationCount?: number;
 }
 
 export interface MorningDivisionDef {
@@ -235,7 +241,7 @@ export function readStaffCache(): any[] {
 
 /**
  * دمج موظفي الملاك المعتمد (STAFF_DATA) مع مستخدمي Firestore (users_login)
- * بنفس الآلية الدقيقة المعتمدة في جدول الملاك بوحدة الجودة لضمان التطابق الكامل (الكادر الفعلي 70 منتسباً)
+ * بنفس الآلية الدقيقة المعتمدة في جدول الملاك بوحدة الجودة لضمان التطابق الكامل (الكادر الفعلي 70 منتسباً مستمراً)
  */
 export function getCanonicalQualityRoster(firestoreUsers?: any[]): any[] {
   const cachedUsers = readStaffCache();
@@ -253,19 +259,23 @@ export function getCanonicalQualityRoster(firestoreUsers?: any[]): any[] {
     if (!normName || seenNames.has(normName)) continue;
     seenNames.add(normName);
 
-    // البحث في Firestore بالمطابقة
+    // البحث في Firestore بالمطابقة الذكية والأسماء
     const matched = usersList.find((fu: any) => {
       if (!fu) return false;
       const docId = fu.id || fu.firestoreDocId;
       if (docId && matchedFirestoreDocIds.has(docId)) return false;
       if (fu.username === official.id) return true;
-      const fuNorm = normalizeArabicText(fu.name || fu.displayName || '');
-      return fuNorm === normName;
+      const fuName = fu.name || fu.displayName || '';
+      return normalizeArabicText(fuName) === normName || isNameMatch(fuName, rawName);
     });
 
     if (matched) {
       const docId = matched.id || matched.firestoreDocId;
       if (docId) matchedFirestoreDocIds.add(docId);
+      const isOutOfCadre = (matched as any).isActive === false || 
+        (official as any).isActive === false ||
+        ['متقاعد', 'منقول', 'منفصل', 'مستقيل', 'إنهاء خدمة', 'مفصول'].includes((matched as any).employmentStatus) ||
+        ['متقاعد', 'منقول', 'منفصل', 'مستقيل', 'إنهاء خدمة', 'مفصول'].includes((official as any).employmentStatus);
       list.push({
         ...official,
         ...matched,
@@ -276,10 +286,12 @@ export function getCanonicalQualityRoster(firestoreUsers?: any[]): any[] {
         department: matched.department || official.department || '',
         unit: matched.unit || official.unit || '',
         employmentType: matched.employmentType || official.employmentType || 'ملاك',
-        isActive: matched.isActive !== false && official.isActive !== false,
-        employmentStatus: matched.employmentStatus || official.employmentStatus || 'مستمر'
+        isActive: !isOutOfCadre,
+        employmentStatus: matched.employmentStatus || (isOutOfCadre ? (matched.employmentStatus || official.employmentStatus) : 'مستمر')
       });
     } else {
+      const isOutOfCadre = (official as any).isActive === false || 
+        ['متقاعد', 'منقول', 'منفصل', 'مستقيل', 'إنهاء خدمة', 'مفصول'].includes((official as any).employmentStatus);
       list.push({
         ...official,
         employeeId: official.id,
@@ -289,8 +301,8 @@ export function getCanonicalQualityRoster(firestoreUsers?: any[]): any[] {
         department: official.department || '',
         unit: official.unit || '',
         employmentType: official.employmentType || 'ملاك',
-        isActive: official.isActive !== false,
-        employmentStatus: official.employmentStatus || 'مستمر'
+        isActive: !isOutOfCadre,
+        employmentStatus: official.employmentStatus || (isOutOfCadre ? official.employmentStatus : 'مستمر')
       });
     }
   }
@@ -308,6 +320,8 @@ export function getCanonicalQualityRoster(firestoreUsers?: any[]): any[] {
 
       seenNames.add(normName);
       matchedFirestoreDocIds.add(docId);
+      const isOutOfCadre = fu.isActive === false || 
+        ['متقاعد', 'منقول', 'منفصل', 'مستقيل', 'إنهاء خدمة', 'مفصول'].includes(fu.employmentStatus);
       list.push({
         ...fu,
         employeeId: docId,
@@ -317,8 +331,8 @@ export function getCanonicalQualityRoster(firestoreUsers?: any[]): any[] {
         department: fu.department || '',
         unit: fu.unit || '',
         employmentType: fu.employmentType || 'ملاك',
-        isActive: fu.isActive !== false,
-        employmentStatus: fu.employmentStatus || 'مستمر'
+        isActive: !isOutOfCadre,
+        employmentStatus: fu.employmentStatus || (isOutOfCadre ? fu.employmentStatus : 'مستمر')
       });
     }
   }
@@ -408,16 +422,26 @@ export function getDefaultStaffForDepartment(
 
 /**
  * حفظ أو تحديث الموقف الصباحي لشعبة معينة في تاريخ محدد
+ * يتم إرساله مرة واحدة في اليوم وفي حال وجود تعديل يتم تحديث الموقف المحفوظ دون تكرار
  */
 export async function saveDivisionMorningStatus(
   statusData: Omit<DivisionMorningStatus, 'id'>,
   userProfile?: any
-): Promise<string> {
+): Promise<{ docId: string; isNewSubmission: boolean }> {
   const docId = `${statusData.date}_${statusData.departmentId}`;
   const ref = doc(db, 'daily_morning_status', docId);
 
-  // حساب الأعداد بدقة من السجلات
-  const records = statusData.records || [];
+  // حساب الأعداد بدقة من السجلات مع تعقيم وتنظيف الحقول لمنع أخطاء undefined في Firestore
+  const records: MorningStaffRecord[] = (statusData.records || []).map(r => ({
+    employeeId: String(r.employeeId || '').trim(),
+    employeeName: String(r.employeeName || '').trim(),
+    jobTitle: String(r.jobTitle || '').trim(),
+    unit: String(r.unit || '').trim(),
+    employmentType: String(r.employmentType || 'ملاك').trim(),
+    status: (r.status as MorningAttendanceStatus) || 'حضور',
+    notes: String(r.notes || '').trim()
+  }));
+
   const presentCount = records.filter(r => r.status === 'حضور').length;
   const leaveCount = records.filter(r => r.status === 'إجازة').length;
   const sickLeaveCount = records.filter(r => r.status === 'مرضية').length;
@@ -425,33 +449,69 @@ export async function saveDivisionMorningStatus(
   const absenceCount = records.filter(r => r.status === 'غياب').length;
   const missionsCount = records.filter(r => r.status === 'إيفاد').length;
 
-  const payload: DivisionMorningStatus = {
+  const existingSnap = await getDoc(ref);
+  const exists = existingSnap.exists();
+  const existingData = exists ? existingSnap.data() : null;
+
+  const actorName = String(userProfile?.name || userProfile?.displayName || userProfile?.username || '').trim();
+  const actorUid = String(userProfile?.uid || userProfile?.id || '').trim();
+
+  // تجميع الحقول بأمان تام بدون أي قيمة undefined
+  const rawPayload: any = {
     id: docId,
-    ...statusData,
+    date: statusData.date,
+    departmentId: statusData.departmentId,
+    departmentName: statusData.departmentName,
     totalStaff: records.length,
     presentCount,
     leaveCount,
     sickLeaveCount,
     timeOffCount,
     absenceCount,
-    submittedBy: (statusData.submittedBy && statusData.submittedBy.trim()) 
-      ? statusData.submittedBy.trim() 
-      : (userProfile?.name || userProfile?.displayName || 'مسؤول الشعبة'),
-    submittedByUid: statusData.submittedByUid || userProfile?.uid || '',
-    dataEntryBy: (statusData.dataEntryBy && statusData.dataEntryBy.trim()) 
-      ? statusData.dataEntryBy.trim() 
-      : (userProfile?.name || userProfile?.displayName || 'مدخل البيانات'),
-    dataEntryByUid: statusData.dataEntryByUid || userProfile?.uid || '',
-    updatedAt: serverTimestamp(),
+    missionsCount,
+    records,
+    generalNotes: String(statusData.generalNotes || '').trim(),
   };
 
-  const existing = await getDoc(ref);
-  if (!existing.exists()) {
-    payload.submittedAt = serverTimestamp();
+  if (!exists) {
+    // إرسال جديد لأول مرة لهذا اليوم
+    rawPayload.submittedBy = (statusData.submittedBy && statusData.submittedBy.trim()) 
+      ? statusData.submittedBy.trim() 
+      : (actorName || 'مسؤول الشعبة');
+    rawPayload.submittedByUid = statusData.submittedByUid || actorUid;
+    rawPayload.dataEntryBy = (statusData.dataEntryBy && statusData.dataEntryBy.trim()) 
+      ? statusData.dataEntryBy.trim() 
+      : (actorName || 'مدخل البيانات');
+    rawPayload.dataEntryByUid = statusData.dataEntryByUid || actorUid;
+    rawPayload.isSubmitted = true;
+    rawPayload.isModified = false;
+  } else {
+    // تعديل موقف مرسل سابقاً: الحفاظ على بيانات ووقت الإرسال الأصلي
+    rawPayload.submittedBy = existingData?.submittedBy || statusData.submittedBy || actorName || 'مسؤول الشعبة';
+    rawPayload.submittedByUid = existingData?.submittedByUid || statusData.submittedByUid || actorUid;
+    rawPayload.dataEntryBy = (statusData.dataEntryBy && statusData.dataEntryBy.trim())
+      ? statusData.dataEntryBy.trim()
+      : (actorName || existingData?.dataEntryBy || 'مدخل البيانات');
+    rawPayload.dataEntryByUid = statusData.dataEntryByUid || actorUid || existingData?.dataEntryByUid || '';
+    rawPayload.lastModifiedBy = actorName || (statusData.dataEntryBy ? statusData.dataEntryBy.trim() : 'موظف الشعبة');
+    rawPayload.lastModifiedByUid = actorUid;
+    rawPayload.isModified = true;
+    rawPayload.modificationCount = (Number(existingData?.modificationCount) || 0) + 1;
   }
 
-  await setDoc(ref, payload, { merge: true });
-  return docId;
+  // تنظيف أي حقل قد يحتوي على undefined لضمان عدم حدوث خطأ Unsupported field value: undefined
+  const cleanPayload = JSON.parse(JSON.stringify(rawPayload));
+
+  // إضافة الحقول اللحظية (serverTimestamp)
+  cleanPayload.updatedAt = serverTimestamp();
+  if (!exists) {
+    cleanPayload.submittedAt = serverTimestamp();
+  } else {
+    cleanPayload.lastModifiedAt = serverTimestamp();
+  }
+
+  await setDoc(ref, cleanPayload, { merge: true });
+  return { docId, isNewSubmission: !exists };
 }
 
 /**
@@ -546,8 +606,55 @@ export function getDivisionMorningStatusPermissionKey(divisionId: string): strin
 }
 
 /**
+ * فحص ما إذا كان المستخدم ينتمي إلى شعبة معينة بناءً على جميع المعايير الممكنة
+ * (القسم، مكان العمل، الوحدة، جدول الملاك الرسمي، وتطابق الاسم)
+ */
+export function isUserInDivision(user: any, targetDivisionId: string): boolean {
+  if (!user || !targetDivisionId) return false;
+
+  // 1. فحص الحقول النصية في ملف المستخدم
+  const fields = [
+    user.department,
+    user.division,
+    user.workplace,
+    user.unit,
+    user.section,
+    user.branch,
+    user.departmentName,
+  ];
+
+  for (const f of fields) {
+    if (!f) continue;
+    if (typeof f === 'string' && isStaffInDivision(f, targetDivisionId)) {
+      return true;
+    }
+    if (Array.isArray(f)) {
+      if (f.some(item => typeof item === 'string' && isStaffInDivision(item, targetDivisionId))) {
+        return true;
+      }
+    }
+  }
+
+  // 2. مطابقة اسم المستخدم أو معرفه مع كادر الشعبة الرسمي المعتمد
+  const userNameNorm = normalizeArabicText(user.name || user.displayName || '');
+  const username = String(user.username || '').toLowerCase().trim();
+  const userId = String(user.id || user.uid || user.employeeId || '').trim();
+
+  const divisionStaff = getDefaultStaffForDepartment(targetDivisionId);
+  const matched = divisionStaff.some(s => {
+    const sNameNorm = normalizeArabicText(s.employeeName);
+    if (userNameNorm && sNameNorm === userNameNorm) return true;
+    const sId = String(s.employeeId || '').toLowerCase().trim();
+    if (sId && (sId === username || sId === userId)) return true;
+    return false;
+  });
+
+  return matched;
+}
+
+/**
  * فحص صلاحية المستخدم للموقف الصباحي (عرض فقط أم عرض وإضافة)
- * وكل من لديه صلاحية إضافة في الشعبة يمنح صلاحية إضافة للموقف الصباحي تلقائياً
+ * جميع أفراد ومنتسبي الشعبة يمنحون تلقائياً صلاحية العرض والإضافة والإرسال والتعديل لموقف شعبتهم
  */
 export function canUserManageMorningStatus(
   user: any,
@@ -566,23 +673,23 @@ export function canUserManageMorningStatus(
   const perms = (user.permissions && typeof user.permissions === 'object') ? user.permissions : {};
   const explicit = perms[permKey];
 
-  // 2. إذا كانت الصلاحية محددة صراحة للموقف الصباحي
-  if (explicit === 'edit') {
-    return { canView: true, canEdit: true };
-  }
-  if (explicit === 'view') {
-    return { canView: true, canEdit: false };
-  }
+  // 2. إذا كانت الصلاحية محددة صراحة كـ none
   if (explicit === 'none') {
     return { canView: false, canEdit: false };
   }
 
-  // 3. فحص ما إذا كان لدى المستخدم أي صلاحية إضافة في شعبته أو بصورة عامة
-  // "وكل واحد عنده صلاحية اضافة يضاف الموقف الصباحي ضمن الصلاحيات وعنده عرض واضافة ضمن الصفحة مالته"
-  const isStaffOfDiv = isStaffInDivision(user.department, divisionId);
-  const isLeader = ['branch_manager', 'deputy_branch_manager', 'unit_manager'].includes(role);
+  // 3. إذا كانت الصلاحية محددة صراحة للموقف الصباحي
+  if (explicit === 'edit') {
+    return { canView: true, canEdit: true };
+  }
 
-  // البحث عن أي صلاحية 'edit' متعلقة بهذه الشعبة
+  // 4. "خلي ارسال الموظف الصباحي لجميع افراد الشعبة الموجود ضمنه"
+  // أي موظف أو منتسب ينتمي إلى هذه الشعبة يُمنح صلاحية العرض والإضافة والإرسال والتعديل لموقف شعبته تلقائياً
+  if (isUserInDivision(user, divisionId)) {
+    return { canView: true, canEdit: true };
+  }
+
+  // 5. فحص ما إذا كان لدى المستخدم أي صلاحية إضافة متعلقة بهذه الشعبة
   const hasEditInDivision = Object.entries(perms).some(([k, v]) => {
     if (v !== 'edit') return false;
     if (k.startsWith(divisionId)) return true;
@@ -599,22 +706,25 @@ export function canUserManageMorningStatus(
     return false;
   });
 
-  const hasAnyEdit = Object.values(perms).some(v => v === 'edit');
-
-  if (hasEditInDivision || (isStaffOfDiv && hasAnyEdit) || (isLeader && isStaffOfDiv)) {
+  if (hasEditInDivision) {
     return { canView: true, canEdit: true };
   }
 
-  // 4. فحص العرض
+  // 6. صلاحية العرض الصريحة
+  if (explicit === 'view') {
+    return { canView: true, canEdit: false };
+  }
+
   const hasViewInDivision = Object.entries(perms).some(([k, v]) => {
     if (v !== 'view' && v !== 'edit') return false;
     return k.startsWith(divisionId) || (divisionId === 'admin' && (k.startsWith('admin_') || k.startsWith('fp_') || k.startsWith('u_')));
   });
 
-  if (hasViewInDivision || isStaffOfDiv) {
+  if (hasViewInDivision) {
     return { canView: true, canEdit: false };
   }
 
   return { canView: false, canEdit: false };
 }
+
 
