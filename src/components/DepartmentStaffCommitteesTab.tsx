@@ -8,6 +8,7 @@ import {
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { STAFF_DATA } from '@/lib/staffData';
+import { readStaffCache, buildQualityStaffRoster, isStaffActive } from '@/lib/qualityRoster';
 import * as XLSX from 'xlsx';
 import { exportReportXlsx, exportBlankExcelTemplate, type XlsxField } from '@/lib/xlsxReports';
 import { compressDocumentScan } from '@/lib/imageCompression';
@@ -166,13 +167,24 @@ export default function DepartmentStaffCommitteesTab({ dbUser, user }: { dbUser?
     return { totalAssignments, uniqueEmployeesCount, permanentCount, temporaryCount, activeCount, topEmp };
   }, [records]);
 
+  // Active staff from canonical roster cache
+  const activeStaffList = useMemo(() => {
+    const cached = readStaffCache();
+    if (cached && cached.length > 0) {
+      const canonical = buildQualityStaffRoster(cached);
+      const filtered = canonical.filter(s => isStaffActive(s) && s.employmentStatus === 'مستمر');
+      if (filtered.length > 0) return [...filtered].sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+    }
+    return [...STAFF_DATA].sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  }, []);
+
   // Department list for filters
   const departmentsList = useMemo(() => {
     const set = new Set<string>();
-    STAFF_DATA.forEach(s => { if (s.department) set.add(s.department); });
+    activeStaffList.forEach(s => { if (s.department) set.add(s.department); });
     records.forEach(r => { if (r.department) set.add(r.department); });
     return Array.from(set);
-  }, [records]);
+  }, [records, activeStaffList]);
 
   // Scanner Integration
   const handleScanDocument = async () => {
@@ -267,7 +279,7 @@ export default function DepartmentStaffCommitteesTab({ dbUser, user }: { dbUser?
 
   // Select employee from autocomplete
   const handleSelectStaff = (eName: string) => {
-    const staff = STAFF_DATA.find(s => s.name === eName);
+    const staff = activeStaffList.find(s => s.name === eName);
     if (staff) {
       setFormData(prev => ({
         ...prev,
@@ -1021,8 +1033,8 @@ export default function DepartmentStaffCommitteesTab({ dbUser, user }: { dbUser?
                     className="h-11 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-teal-500"
                   >
                     <option value="">-- اختر من كادر وموظفي القسم --</option>
-                    {STAFF_DATA.map((s, i) => (
-                      <option key={i} value={s.name}>{s.name} ({s.department})</option>
+                    {activeStaffList.map((s, i) => (
+                      <option key={s.id || i} value={s.name}>{s.name} ({s.department})</option>
                     ))}
                   </select>
 

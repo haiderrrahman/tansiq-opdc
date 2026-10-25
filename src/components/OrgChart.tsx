@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { 
   Building, GitBranch, Users, Download, ZoomIn, ZoomOut, RotateCcw, 
   Search, ShieldCheck, Printer, Check, Monitor, Target, Truck, Car, MapPin, Package, 
@@ -15,6 +15,7 @@ import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { isSupervisoryRole, DIVISION_HEADS } from '@/lib/departments';
 import { STAFF_DATA } from '@/lib/staffData';
+import { readStaffCache, buildQualityStaffRoster, isStaffActive } from '@/lib/qualityRoster';
 import { syncOrgChartChange, runFullSystemSync } from '@/lib/syncEngine';
 
 export interface UnitItem {
@@ -499,6 +500,18 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
   const [zoomLevel, setZoomLevel] = useState(1);
   const [searchTerm, setSearchTerm] = useState('');
   const [isExporting, setIsExporting] = useState(false);
+
+  const unifiedStaffList = useMemo(() => {
+    const cached = readStaffCache();
+    if (cached && cached.length > 0) {
+      const canonical = buildQualityStaffRoster(cached);
+      const filtered = canonical.filter(s => isStaffActive(s) && s.employmentStatus === 'مستمر');
+      if (filtered.length > 0) {
+        return [...filtered].sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+      }
+    }
+    return [...STAFF_DATA].sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  }, []);
 
   // Dynamic Chart Data state (stored in Firestore)
   const [chartData, setChartData] = useState<OrgChartData>(OFFICIAL_CHART_DATA);
@@ -1923,7 +1936,7 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 transition"
                 />
                 <datalist id="orgchart-staff-datalist">
-                  {[...STAFF_DATA].sort((a, b) => a.name.localeCompare(b.name, 'ar')).map(st => (
+                  {unifiedStaffList.map(st => (
                     <option key={st.id} value={`السيد/ة ${st.name}`}>{st.name} — {st.jobTitle} ({st.department})</option>
                   ))}
                 </datalist>

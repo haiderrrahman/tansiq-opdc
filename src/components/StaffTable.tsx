@@ -224,6 +224,9 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
   const [dispatchOrderNumber, setDispatchOrderNumber] = useState('');
   const [dispatchRoleInCommittee, setDispatchRoleInCommittee] = useState('عضو');
   const [dispatchCommitteeType, setDispatchCommitteeType] = useState('دائمة');
+  const [dispatchNewJobTitle, setDispatchNewJobTitle] = useState('');
+  const [dispatchNewGrade, setDispatchNewGrade] = useState('');
+  const [dispatchNewStage, setDispatchNewStage] = useState('');
   const [sendingDispatch, setSendingDispatch] = useState(false);
   const [dispatchAttachment, setDispatchAttachment] = useState<string | null>(null);
   const [dispatchAttachmentName, setDispatchAttachmentName] = useState<string>('');
@@ -882,6 +885,9 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
     setDispatchOrderNumber('');
     setDispatchRoleInCommittee('عضو');
     setDispatchCommitteeType('دائمة');
+    setDispatchNewJobTitle(member?.jobTitle || '');
+    setDispatchNewGrade(member?.grade || '');
+    setDispatchNewStage(member?.stage || '');
     setDispatchAttachment(null);
     setDispatchAttachmentName('');
   };
@@ -926,6 +932,17 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
         );
         globalShowAlert(`تم تكليف المنتسب "${dispatchStaff.name}" باللجنة وإرسالها لملفه الشخصي بنجاح!`, 'success');
       } else {
+        // إذا كان الإجراء تغيير عنوان أو علاوة وترفيع، نزامن مباشرة مع جدول الملاك
+        if (dispatchType === 'bonuses_title' && (dispatchNewJobTitle.trim() || dispatchNewGrade.trim() || dispatchNewStage.trim())) {
+          await syncStaffMemberChange({
+            ...dispatchStaff,
+            jobTitle: dispatchNewJobTitle.trim() || dispatchStaff.jobTitle,
+            grade: dispatchNewGrade.trim() || dispatchStaff.grade,
+            stage: dispatchNewStage.trim() || dispatchStaff.stage,
+          }, dispatchStaff, profile || user);
+          await fetchStaffFromServer();
+        }
+
         // Add to central_employee_records (courses or bonuses_title)
         const allTargets = Array.from(new Set([
           dispatchStaff.firestoreDocId,
@@ -934,7 +951,7 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
           dispatchStaff.name
         ].filter(Boolean) as string[]));
 
-        await addDoc(collection(db, 'central_employee_records'), {
+        const recordPayload: any = {
           type: dispatchType,
           title: dispatchTitle.trim(),
           details: dispatchDetails.trim(),
@@ -946,20 +963,32 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
           attachmentName: dispatchAttachmentName || '',
           attachmentType: dispatchAttachmentType,
           timestamp: serverTimestamp()
-        });
+        };
+
+        if (dispatchType === 'bonuses_title') {
+          if (dispatchNewJobTitle.trim()) recordPayload.newJobTitle = dispatchNewJobTitle.trim();
+          if (dispatchNewGrade.trim()) recordPayload.newGrade = dispatchNewGrade.trim();
+          if (dispatchNewStage.trim()) recordPayload.newStage = dispatchNewStage.trim();
+        }
+
+        await addDoc(collection(db, 'central_employee_records'), recordPayload);
+
         const typeLabel = dispatchType === 'courses' ? 'الدورة التدريبية' : 'العلاوة وتغيير العنوان';
         await logActivity(
           profile || user,
           dispatchType === 'courses' ? 'إرسال دورة للملف الشخصي' : 'إرسال علاوة وترقية للملف الشخصي',
-          `تم إرسال ${typeLabel} (${dispatchTitle.trim()}) للمنتسب (${dispatchStaff.name}) لملفه الشخصي`,
+          `تم إرسال ${typeLabel} (${dispatchTitle.trim()}) للمنتسب (${dispatchStaff.name}) لملفه الشخصي${dispatchType === 'bonuses_title' && dispatchNewJobTitle.trim() ? ` [تم تحديث العنوان في جدول الملاك إلى: ${dispatchNewJobTitle.trim()}]` : ''}`,
           { employeeName: dispatchStaff.name, title: dispatchTitle.trim(), type: dispatchType }
         );
-        globalShowAlert(`تم إرسال ${typeLabel} للمنتسب "${dispatchStaff.name}" وإيداعها في ملفه الشخصي بنجاح!`, 'success');
+        globalShowAlert(`تم إرسال ${typeLabel} للمنتسب "${dispatchStaff.name}" وتحديث بياناته في جدول الملاك بنجاح!`, 'success');
       }
 
       setDispatchStaff(null);
       setDispatchAttachment(null);
       setDispatchAttachmentName('');
+      setDispatchNewJobTitle('');
+      setDispatchNewGrade('');
+      setDispatchNewStage('');
     } catch (err: any) {
       console.error(err);
       globalShowAlert('فشل الإرسال: ' + (err?.message || ''), 'error');
@@ -2000,6 +2029,50 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
                       <option value="تحقيقية">لجنة تحقيقية</option>
                       <option value="فنية">لجنة فنية</option>
                     </select>
+                  </div>
+                </div>
+              )}
+
+              {/* Bonus / Title Change specific fields */}
+              {dispatchType === 'bonuses_title' && (
+                <div className="p-3 rounded-xl bg-pink-50/70 dark:bg-pink-950/30 border border-pink-200 dark:border-pink-800/60 space-y-2.5">
+                  <div className="flex items-center gap-1.5 text-xs font-black text-pink-700 dark:text-pink-300">
+                    <Award className="w-3.5 h-3.5" />
+                    <span>تحديث العنوان الوظيفي والدرجة والمرحلة في جدول الملاك مباشرة</span>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      العنوان الوظيفي الجديد (لتحديثه فورياً في جدول الملاك)
+                    </label>
+                    <input
+                      type="text"
+                      value={dispatchNewJobTitle}
+                      onChange={e => setDispatchNewJobTitle(e.target.value)}
+                      placeholder="مثال: رئيس ملاحظين / معاون مدير"
+                      className="w-full bg-white dark:bg-slate-900 border border-pink-200 dark:border-pink-800 rounded-xl px-3 py-1.5 text-xs font-bold focus:outline-none focus:border-pink-500"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">الدرجة الوظيفية الجديدة</label>
+                      <input
+                        type="text"
+                        value={dispatchNewGrade}
+                        onChange={e => setDispatchNewGrade(e.target.value)}
+                        placeholder="مثال: الدرجة الرابعة"
+                        className="w-full bg-white dark:bg-slate-900 border border-pink-200 dark:border-pink-800 rounded-xl px-3 py-1.5 text-xs font-bold focus:outline-none focus:border-pink-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">المرحلة الجديدة</label>
+                      <input
+                        type="text"
+                        value={dispatchNewStage}
+                        onChange={e => setDispatchNewStage(e.target.value)}
+                        placeholder="مثال: المرحلة 1"
+                        className="w-full bg-white dark:bg-slate-900 border border-pink-200 dark:border-pink-800 rounded-xl px-3 py-1.5 text-xs font-bold focus:outline-none focus:border-pink-500"
+                      />
+                    </div>
                   </div>
                 </div>
               )}

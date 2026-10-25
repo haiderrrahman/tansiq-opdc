@@ -16,6 +16,8 @@ import { normalizeDepartmentName, OFFICIAL_DEPARTMENTS } from '@/lib/departments
 import { compressDocumentScan } from '@/lib/imageCompression';
 import { STAFF_DATA } from '@/lib/staffData';
 import { logActivity } from '@/lib/activityLog';
+import { buildQualityStaffRoster, isStaffActive, readStaffCache } from '@/lib/qualityRoster';
+import { syncStaffMemberChange } from '@/lib/syncEngine';
 
 const tabsConfig: any = {
     'instructions_circulars': { title: 'التعليمات والتعاميم المركزية', icon: <BookOpen className="w-6 h-6 text-blue-400"/>, bg: 'blue' },
@@ -52,6 +54,18 @@ export default function CentralEmployeeRecordManager({
     // Form state for central records
     const [selectedEmployees, setSelectedEmployees] = useState<string[]>([]);
     const [selectAll, setSelectAll] = useState(false);
+
+    // حقول خاصة بتغيير العنوان الوظيفي والعلاوات والترفيعات (ربط مباشر مع جدول الملاك)
+    const [bonusActionType, setBonusActionType] = useState<'تغيير عنوان وظيفي' | 'علاوة سنوية وترفيع' | 'تعديل درجة ومرحلة' | 'أخرى'>('تغيير عنوان وظيفي');
+    const [newJobTitle, setNewJobTitle] = useState('');
+    const [newGrade, setNewGrade] = useState('');
+    const [newStage, setNewStage] = useState('');
+    const [nextPromotionDate, setNextPromotionDate] = useState('');
+
+    // حقول تفصيلية خاصة بالدورات التدريبية
+    const [courseLocation, setCourseLocation] = useState('');
+    const [courseDuration, setCourseDuration] = useState('');
+    const [targetAudience, setTargetAudience] = useState('');
 
     // Suggestions Workflow States
     const [forwardingSuggestion, setForwardingSuggestion] = useState<any | null>(null);
@@ -209,28 +223,22 @@ export default function CentralEmployeeRecordManager({
     const isAdminBranchUser = userDept.includes('الإدارة') || isLeadership;
 
     useEffect(() => {
-        // Fetch Employees & Merge with official Staff Roster
+        // Initial instant load from staff cache if available
+        const cached = readStaffCache();
+        if (cached && cached.length > 0) {
+            const canonicalCached = buildQualityStaffRoster(cached);
+            const activeCached = canonicalCached.filter(emp => isStaffActive(emp) && emp.employmentStatus === 'مستمر');
+            activeCached.sort((a, b) => (a.department || '').localeCompare(b.department || '') || (a.name || '').localeCompare(b.name || ''));
+            setEmployees(activeCached);
+        }
+
+        // Live subscribe to users_login and maintain 100% synchronization with official StaffTable roster
         const unsubEmps = onSnapshot(query(collection(db, 'users_login')), (snap) => {
             const dbUsers: any[] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-            const merged: any[] = [...dbUsers];
-            const existingNames = new Set(dbUsers.map(u => (u.name || '').trim()));
-            const existingIds = new Set(dbUsers.map(u => u.id));
-            
-            STAFF_DATA.forEach(staff => {
-                if (!existingIds.has(staff.id) && !existingNames.has(staff.name.trim())) {
-                    merged.push({
-                        id: staff.id,
-                        name: staff.name,
-                        jobTitle: staff.jobTitle,
-                        department: staff.department,
-                        unit: staff.unit,
-                        education: staff.education,
-                        role: staff.role
-                    });
-                }
-            });
-            merged.sort((a, b) => (a.department || '').localeCompare(b.department || '') || (a.name || '').localeCompare(b.name || ''));
-            setEmployees(merged);
+            const canonicalRoster = buildQualityStaffRoster(dbUsers);
+            const activeRoster = canonicalRoster.filter(emp => isStaffActive(emp) && emp.employmentStatus === 'مستمر');
+            activeRoster.sort((a, b) => (a.department || '').localeCompare(b.department || '') || (a.name || '').localeCompare(b.name || ''));
+            setEmployees(activeRoster);
         });
 
         const isEmployeeSubmittableTab = ['suggestions', 'leaves', 'work_duties', 'sick_leaves'].includes(activeTab);
@@ -320,13 +328,43 @@ export default function CentralEmployeeRecordManager({
             return;
         }
 
-        const selectedNames = employees
-            .filter(emp => selectedEmployees.includes(emp.id))
+        const selectedEmployeesList = employees.filter(emp => 
+            selectedEmployees.includes(emp.id) || 
+            (emp.firestoreDocId && selectedEmployees.includes(emp.firestoreDocId))
+        );
+        const selectedNames = selectedEmployeesList
             .map(emp => (emp.name || emp.displayName || '').trim())
             .filter(Boolean);
 
+        // توسيع المعرفات المستهدفة لضمان ظهور السجل في الملف الشخصي بكافة طرق تسجيل الدخول
+        const allTargetIds = new Set<string>();
+        selectedEmployeesList.forEach(emp => {
+            if (emp.id) allTargetIds.add(emp.id);
+            if (emp.firestoreDocId) allTargetIds.add(emp.firestoreDocId);
+            if (emp.username) allTargetIds.add(emp.username);
+            if (emp.uid) allTargetIds.add(emp.uid);
+            if (emp.name) allTargetIds.add(emp.name.trim());
+        });
+
+        // إذا كان السجل هو تغيير عنوان أو علاوة وترفيع، يتم تحديث جدول الملاك الرسمي للمنتسب تلقائياً
+        if (activeTab === 'bonuses_title' && (newJobTitle.trim() || newGrade.trim() || newStage.trim() || nextPromotionDate)) {
+            for (const emp of selectedEmployeesList) {
+                try {
+                    await syncStaffMemberChange({
+                        ...emp,
+                        jobTitle: newJobTitle.trim() || emp.jobTitle,
+                        grade: newGrade.trim() || emp.grade,
+                        stage: newStage.trim() || emp.stage,
+                        bonusDate: nextPromotionDate || emp.bonusDate,
+                    }, emp, profile || user);
+                } catch (syncErr) {
+                    console.warn('Failed to sync updated title to staff table for:', emp.name, syncErr);
+                }
+            }
+        }
+
         try {
-            await addDoc(collection(db, 'central_employee_records'), {
+            const recordDocPayload: any = {
                 type: activeTab,
                 title,
                 details,
@@ -334,19 +372,35 @@ export default function CentralEmployeeRecordManager({
                 attachment: centralAttachment || null,
                 attachmentName: centralAttachmentName || '',
                 attachmentType: centralAttachmentType,
-                targetEmployees: selectedEmployees,
+                targetEmployees: Array.from(allTargetIds),
                 targetEmployeeNames: selectedNames,
-                addedBy: profile?.name || user?.email || 'الإدارة',
+                addedBy: profile?.name || user?.displayName || user?.email || 'الإدارة',
                 timestamp: serverTimestamp()
-            });
+            };
+
+            if (activeTab === 'bonuses_title') {
+                recordDocPayload.bonusActionType = bonusActionType;
+                if (newJobTitle.trim()) recordDocPayload.newJobTitle = newJobTitle.trim();
+                if (newGrade.trim()) recordDocPayload.newGrade = newGrade.trim();
+                if (newStage.trim()) recordDocPayload.newStage = newStage.trim();
+                if (nextPromotionDate) recordDocPayload.nextPromotionDate = nextPromotionDate;
+            }
+
+            if (activeTab === 'courses') {
+                if (courseLocation.trim()) recordDocPayload.courseLocation = courseLocation.trim();
+                if (courseDuration.trim()) recordDocPayload.courseDuration = courseDuration.trim();
+                if (targetAudience.trim()) recordDocPayload.targetAudience = targetAudience.trim();
+            }
+
+            await addDoc(collection(db, 'central_employee_records'), recordDocPayload);
 
             const tabTitle = tabsConfig[activeTab]?.title || activeTab;
             await logActivity(
                 profile || user,
                 `إضافة ${tabTitle} للموظف`,
-                `تمت إضافة ${tabTitle} (${title}) برقم أمر (${orderNumber.trim() || '-'}) ${centralAttachment ? `مع إرفاق ملف (${centralAttachmentName || 'مرفق'})` : ''} وتوزيعها لـ (${selectedNames.length}) منتسب: ${selectedNames.slice(0, 3).join('، ')}${selectedNames.length > 3 ? '...' : ''}`,
+                `تمت إضافة ${tabTitle} (${title}) برقم أمر (${orderNumber.trim() || '-'}) ${centralAttachment ? `مع إرفاق ملف (${centralAttachmentName || 'مرفق'})` : ''} وتوزيعها لـ (${selectedNames.length}) منتسب: ${selectedNames.slice(0, 3).join('، ')}${selectedNames.length > 3 ? '...' : ''}${activeTab === 'bonuses_title' && newJobTitle.trim() ? ` [تم تحديث العنوان في جدول الملاك إلى: ${newJobTitle.trim()}]` : ''}`,
                 {
-                    targetEmployees: selectedEmployees,
+                    targetEmployees: Array.from(allTargetIds),
                     targetEmployeeNames: selectedNames,
                     employeeNames: selectedNames,
                     recordType: activeTab,
@@ -358,12 +412,25 @@ export default function CentralEmployeeRecordManager({
                 }
             );
 
-            globalShowAlert('تم إضافة السجل وتوزيعه بنجاح!', 'success');
+            globalShowAlert(
+                activeTab === 'bonuses_title' && newJobTitle.trim()
+                    ? `تم إضافة السجل وتحديث العنوان الوظيفي للمنتسب (${newJobTitle.trim()}) في جدول الملاك والملف الشخصي بنجاح!`
+                    : 'تم إضافة السجل وتوزيعه بنجاح!',
+                'success'
+            );
             setShowAddModal(false);
             setSelectedEmployees([]);
             setSelectAll(false);
             setCentralAttachment(null);
             setCentralAttachmentName('');
+            setNewJobTitle('');
+            setNewGrade('');
+            setNewStage('');
+            setNextPromotionDate('');
+            setBonusActionType('تغيير عنوان وظيفي');
+            setCourseLocation('');
+            setCourseDuration('');
+            setTargetAudience('');
         } catch (error) {
             console.error(error);
             globalShowAlert('حدث خطأ أثناء الحفظ', 'error');
@@ -636,20 +703,79 @@ export default function CentralEmployeeRecordManager({
                                     {/* تفاصيل السجل */}
                                     <p className="text-sm text-slate-600 dark:text-slate-400 whitespace-pre-wrap leading-relaxed">{record.details}</p>
 
-                                    {/* شارة المنتسبين المستهدفين للعلاوات وتغيير العنوان */}
-                                    {record.targetEmployeeNames && record.targetEmployeeNames.length > 0 && activeTab === 'bonuses_title' && (
-                                        <div className="mt-2.5 p-2 rounded-xl bg-pink-50/70 dark:bg-pink-950/30 border border-pink-200/60 dark:border-pink-800/60 text-xs flex flex-wrap items-center gap-1.5">
-                                            <span className="font-bold text-pink-700 dark:text-pink-300 flex items-center gap-1">
-                                                <Award className="w-3.5 h-3.5" />
-                                                <span>المشمولون بالعلاوة / تغيير العنوان:</span>
-                                            </span>
-                                            <div className="flex flex-wrap gap-1">
-                                                {record.targetEmployeeNames.map((name: string, i: number) => (
-                                                    <span key={i} className="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 text-pink-800 dark:text-pink-200 border border-pink-300 dark:border-pink-700 text-[11px] font-black shadow-xs">
-                                                        {name}
+                                    {/* شارة المنتسبين المستهدفين وتفاصيل العلاوات وتغيير العنوان */}
+                                    {activeTab === 'bonuses_title' && (
+                                        <div className="mt-2.5 p-3 rounded-xl bg-pink-50/70 dark:bg-pink-950/30 border border-pink-200/60 dark:border-pink-800/60 text-xs space-y-2">
+                                            {record.targetEmployeeNames && record.targetEmployeeNames.length > 0 && (
+                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                    <span className="font-bold text-pink-700 dark:text-pink-300 flex items-center gap-1">
+                                                        <Award className="w-3.5 h-3.5" />
+                                                        <span>المشمولون بالعلاوة / تغيير العنوان:</span>
                                                     </span>
-                                                ))}
-                                            </div>
+                                                    <div className="flex flex-wrap gap-1">
+                                                        {record.targetEmployeeNames.map((name: string, i: number) => (
+                                                            <span key={i} className="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 text-pink-800 dark:text-pink-200 border border-pink-300 dark:border-pink-700 text-[11px] font-black shadow-xs">
+                                                                {name}
+                                                            </span>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            )}
+                                            {(record.newJobTitle || record.newGrade || record.newStage) && (
+                                                <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-pink-200/50 dark:border-pink-800/40">
+                                                    {record.newJobTitle && (
+                                                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/30 text-[11px] font-black">
+                                                            <Check className="w-3 h-3" />
+                                                            العنوان المعتمد بجدول الملاك: {record.newJobTitle}
+                                                        </span>
+                                                    )}
+                                                    {record.newGrade && (
+                                                        <span className="px-2 py-0.5 rounded-lg bg-white dark:bg-slate-800 text-pink-700 dark:text-pink-300 border border-pink-300 dark:border-pink-700 text-[11px] font-bold">
+                                                            {record.newGrade} {record.newStage ? `- ${record.newStage}` : ''}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    {/* بطاقة معلومات الدورة التدريبية وموقعها وفئتها */}
+                                    {activeTab === 'courses' && (record.courseLocation || record.courseDuration || record.targetAudience) && (
+                                        <div className="mt-2.5 p-2.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/60 dark:border-indigo-800/60 text-xs flex flex-wrap items-center gap-3">
+                                            {record.courseLocation && (
+                                                <span className="font-bold text-indigo-700 dark:text-indigo-300">📍 المكان: {record.courseLocation}</span>
+                                            )}
+                                            {record.courseDuration && (
+                                                <span className="font-bold text-indigo-700 dark:text-indigo-300">⏱️ المدة: {record.courseDuration}</span>
+                                            )}
+                                            {record.targetAudience && (
+                                                <span className="font-bold text-slate-600 dark:text-slate-400">🎯 الفئة المستهدفة: {record.targetAudience}</span>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    {/* شارة المستهدفين للتعليمات والتعاميم والزمنيات */}
+                                    {['instructions_circulars', 'time_offs', 'attendance'].includes(activeTab) && (
+                                        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-xs">
+                                            {record.targetEmployeeNames && record.targetEmployeeNames.length > 0 ? (
+                                                <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center gap-1.5">
+                                                    <span className="font-bold text-slate-600 dark:text-slate-400">
+                                                        {activeTab === 'time_offs' ? 'الموظف / المنتسب المشمول:' : 'المستهدفون من الملاك:'}
+                                                    </span>
+                                                    <div className="flex flex-wrap gap-1">
+                                                        {record.targetEmployeeNames.map((name: string, i: number) => (
+                                                            <span key={i} className="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-[11px] font-black">
+                                                                {name}
+                                                            </span>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            ) : activeTab === 'instructions_circulars' ? (
+                                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30 text-[11px] font-black">
+                                                    <BookOpen className="w-3.5 h-3.5" />
+                                                    تعميم عام موجه لكافة ملاك ومنتسبي القسم
+                                                </span>
+                                            ) : null}
                                         </div>
                                     )}
 
@@ -1371,9 +1497,117 @@ export default function CentralEmployeeRecordManager({
                     onSubmit={handleAddRecord} 
                     btnColor={config.bg}
                 >
-                    <input name="title" required placeholder="العنوان / الموضوع" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-3" />
+                    <input name="title" required placeholder={activeTab === 'bonuses_title' ? 'موضوع الأمر (مثال: ترقية وتغيير عنوان وظيفي إلى رئيس ملاحظين)' : activeTab === 'courses' ? 'اسم وموضوع الدورة التدريبية' : 'العنوان / الموضوع'} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-3" />
                     <input name="orderNumber" placeholder="رقم وتاريخ الأمر الإداري / المرجع (اختياري)" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-3" />
-                    <textarea name="details" required rows={4} placeholder="التفاصيل والتوجيهات..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none mb-4"></textarea>
+                    <textarea name="details" required rows={3} placeholder={activeTab === 'bonuses_title' ? 'نص وتفاصيل الأمر والترقية وملاحظات العلاوة...' : 'التفاصيل والتوجيهات...'} className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none mb-3"></textarea>
+
+                    {/* حقول ربط جدول الملاك عند إضافة علاوة أو تغيير عنوان وظيفي */}
+                    {activeTab === 'bonuses_title' && (
+                        <div className="p-3.5 mb-3 rounded-2xl bg-pink-50/70 dark:bg-pink-950/30 border border-pink-200 dark:border-pink-800/60 space-y-3">
+                            <div className="flex items-center gap-2 text-xs font-black text-pink-700 dark:text-pink-300">
+                                <TrendingUp className="w-4 h-4" />
+                                <span>تحديث العنوان الوظيفي والدرجة (ربط ومزامنة مباشرة مع جدول الملاك)</span>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                <div>
+                                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">نوع الإجراء</label>
+                                    <select
+                                        value={bonusActionType}
+                                        onChange={(e: any) => setBonusActionType(e.target.value)}
+                                        className="w-full h-10 rounded-xl border border-pink-200 dark:border-pink-900 bg-white dark:bg-slate-900 px-3 text-xs font-bold text-slate-800 dark:text-white focus:outline-none"
+                                    >
+                                        <option value="تغيير عنوان وظيفي">تغيير عنوان وظيفي</option>
+                                        <option value="علاوة سنوية وترفيع">علاوة سنوية وترفيع درجة</option>
+                                        <option value="تعديل درجة ومرحلة">تعديل درجة ومرحلة</option>
+                                        <option value="أخرى">أخرى</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                                        العنوان الوظيفي الجديد (لتحديثه بجدول الملاك)
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={newJobTitle}
+                                        onChange={(e) => setNewJobTitle(e.target.value)}
+                                        placeholder="مثال: رئيس ملاحظين / معاون مدير"
+                                        className="w-full h-10 rounded-xl border border-pink-200 dark:border-pink-900 bg-white dark:bg-slate-900 px-3 text-xs font-bold text-slate-800 dark:text-white focus:outline-none"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">الدرجة الوظيفية الجديدة</label>
+                                    <input
+                                        type="text"
+                                        value={newGrade}
+                                        onChange={(e) => setNewGrade(e.target.value)}
+                                        placeholder="مثال: الدرجة الرابعة"
+                                        className="w-full h-10 rounded-xl border border-pink-200 dark:border-pink-900 bg-white dark:bg-slate-900 px-3 text-xs font-bold text-slate-800 dark:text-white focus:outline-none"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">المرحلة الجديدة</label>
+                                    <input
+                                        type="text"
+                                        value={newStage}
+                                        onChange={(e) => setNewStage(e.target.value)}
+                                        placeholder="مثال: المرحلة 1"
+                                        className="w-full h-10 rounded-xl border border-pink-200 dark:border-pink-900 bg-white dark:bg-slate-900 px-3 text-xs font-bold text-slate-800 dark:text-white focus:outline-none"
+                                    />
+                                </div>
+                            </div>
+                            <div>
+                                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">تاريخ الاستحقاق القادم (اختياري)</label>
+                                <input
+                                    type="date"
+                                    value={nextPromotionDate}
+                                    onChange={(e) => setNextPromotionDate(e.target.value)}
+                                    className="w-full h-10 rounded-xl border border-pink-200 dark:border-pink-900 bg-white dark:bg-slate-900 px-3 text-xs font-bold text-slate-800 dark:text-white focus:outline-none"
+                                />
+                            </div>
+                        </div>
+                    )}
+
+                    {/* حقول تفصيلية خاصة بالدورات التدريبية */}
+                    {activeTab === 'courses' && (
+                        <div className="p-3.5 mb-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 space-y-3">
+                            <div className="flex items-center gap-2 text-xs font-black text-indigo-700 dark:text-indigo-300">
+                                <GraduationCap className="w-4 h-4" />
+                                <span>بيانات ومعلومات الدورة التدريبية</span>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                <div>
+                                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">مكان / جهة الانعقاد</label>
+                                    <input
+                                        type="text"
+                                        value={courseLocation}
+                                        onChange={(e) => setCourseLocation(e.target.value)}
+                                        placeholder="مثال: مركز التدريب والتطوير النفطي / أونلاين"
+                                        className="w-full h-10 rounded-xl border border-indigo-200 dark:border-indigo-900 bg-white dark:bg-slate-900 px-3 text-xs font-bold text-slate-800 dark:text-white focus:outline-none"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">مدة الدورة</label>
+                                    <input
+                                        type="text"
+                                        value={courseDuration}
+                                        onChange={(e) => setCourseDuration(e.target.value)}
+                                        placeholder="مثال: 5 أيام / أسبوعين"
+                                        className="w-full h-10 rounded-xl border border-indigo-200 dark:border-indigo-900 bg-white dark:bg-slate-900 px-3 text-xs font-bold text-slate-800 dark:text-white focus:outline-none"
+                                    />
+                                </div>
+                            </div>
+                            <div>
+                                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">الفئة المستهدفة / شروط الترشيح</label>
+                                <input
+                                    type="text"
+                                    value={targetAudience}
+                                    onChange={(e) => setTargetAudience(e.target.value)}
+                                    placeholder="مثال: الكادر الإداري المستحق للترفيع إلى الدرجة الرابعة"
+                                    className="w-full h-10 rounded-xl border border-indigo-200 dark:border-indigo-900 bg-white dark:bg-slate-900 px-3 text-xs font-bold text-slate-800 dark:text-white focus:outline-none"
+                                />
+                            </div>
+                        </div>
+                    )}
                     
                     {/* إرفاق كتاب رسمي أو أمر إداري أو وثيقة */}
                     <div className="mb-4 space-y-2">

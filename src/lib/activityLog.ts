@@ -25,7 +25,17 @@ export async function logActivity(user: ActivityUser | null | undefined, action:
     let jobTitle = extra.jobTitle || user.jobTitle || (user as any)?.position || '';
 
     if ((!dept || dept === 'عام') && userName) {
-      const staffMember = STAFF_DATA.find(s => s.name === userName || s.id === user.uid);
+      let roster = STAFF_DATA;
+      try {
+        if (typeof window !== 'undefined') {
+          const cached = localStorage.getItem('opdc_staff_cache_v4');
+          if (cached) {
+            const parsed = JSON.parse(cached);
+            if (Array.isArray(parsed) && parsed.length > 0) roster = parsed;
+          }
+        }
+      } catch {}
+      const staffMember = roster.find(s => s.name === userName || s.id === user.uid);
       if (staffMember) {
         dept = staffMember.department;
         role = role || staffMember.role;

@@ -15,6 +15,8 @@ import { compressAvatarFile, compressDocumentScan } from '@/lib/imageCompression
 import { normalizeDepartmentName } from '@/lib/departments';
 import { openSystemHelp } from '@/lib/systemGuides';
 import { logActivity } from '@/lib/activityLog';
+import { readStaffCache, buildQualityStaffRoster } from '@/lib/qualityRoster';
+import { STAFF_DATA } from '@/lib/staffData';
 
 const compressImage = async (file: File): Promise<string> => {
     return compressAvatarFile(file);
@@ -52,13 +54,35 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
 
     useEffect(() => {
         if (!employeeId) return;
+
+        // 1. استرجاع فوري من كاش الملاك الموحد لضمان عرض العنوان والدرجة والشعبة دون تأخير
+        const cached = readStaffCache();
+        const foundInCache = cached.find((s: any) => 
+            s.id === employeeId || 
+            s.firestoreDocId === employeeId || 
+            s.username === employeeId ||
+            (s.name && (s.name === profile?.name || s.name === user?.displayName))
+        );
+        if (foundInCache) {
+            setEmployeeUserData((prev: any) => ({ ...foundInCache, ...(prev || {}) }));
+        } else {
+            const foundInOfficial = STAFF_DATA.find((s: any) => 
+                s.id === employeeId || 
+                (s.name && (s.name === profile?.name || s.name === user?.displayName))
+            );
+            if (foundInOfficial) {
+                setEmployeeUserData((prev: any) => ({ ...foundInOfficial, ...(prev || {}) }));
+            }
+        }
+
+        // 2. مزامنة حية من Firestore users_login
         const unsub = onSnapshot(doc(db, 'users_login', employeeId), (snap) => {
             if (snap.exists()) {
-                setEmployeeUserData(snap.data());
+                setEmployeeUserData((prev: any) => ({ ...(prev || {}), ...snap.data() }));
             }
         });
         return () => unsub();
-    }, [employeeId]);
+    }, [employeeId, profile?.name, user?.displayName]);
 
     // حالات استمارات المعلومات وإرفاق صور الهوية الواردة من الإدارة
     const [formSubmissions, setFormSubmissions] = useState<Record<string, any>>({});

@@ -76,6 +76,7 @@ import {
 import { isProgrammerRole } from '@/lib/departments';
 import { compressDocumentScan } from '@/lib/imageCompression';
 import { STAFF_DATA } from '@/lib/staffData';
+import { readStaffCache } from '@/lib/qualityRoster';
 import { 
   generateProgrammerQuickReplies, 
   SYSTEM_GUIDE_TOPICS, 
@@ -323,7 +324,8 @@ export function resolveEmployeeInfo(thread: any, fallbackUser?: any) {
   const name = thread?.employeeName || fallbackUser?.name || fallbackUser?.displayName || 'الموظف';
   const username = thread?.employeeUsername || fallbackUser?.username || '';
 
-  const matched = STAFF_DATA.find(s => 
+  const roster = (readStaffCache() && readStaffCache()!.length > 0) ? readStaffCache()! : STAFF_DATA;
+  const matched = roster.find(s => 
     (name && s.name.trim() === name.trim()) ||
     (username && s.id === username)
   );
@@ -609,12 +611,14 @@ export default function DeveloperSupportChat({
     if (!isProgrammer) return [];
     const map = new Map<string, any>();
 
+    const roster = (readStaffCache() && readStaffCache()!.length > 0) ? readStaffCache()! : STAFF_DATA;
+
     // 1. إضافة جميع الحسابات المفعلة من users_login أولاً لضمان UID الحقيقي
     systemUsers.forEach(u => {
       const isProg = u.role === 'programmer' || isProgrammerRole(u.name) || isProgrammerRole(u.username);
       if (isProg) return;
 
-      const matchedStaff = STAFF_DATA.find(s => 
+      const matchedStaff = roster.find(s => 
         (u.name && s.name.trim() === u.name.trim()) || 
         (u.username && s.id === u.username)
       );
@@ -632,8 +636,8 @@ export default function DeveloperSupportChat({
       });
     });
 
-    // 2. إضافة باقي كوادر القسم من STAFF_DATA الذين لم يسجلوا بعد
-    STAFF_DATA.forEach(s => {
+    // 2. إضافة باقي كوادر القسم من سجل الملاك الذين لم يسجلوا بعد
+    roster.forEach(s => {
       const isProg = isProgrammerRole(s.name) || isProgrammerRole(s.id);
       if (isProg) return;
 

@@ -6,6 +6,7 @@ import { collection, onSnapshot, query, orderBy, doc, updateDoc, addDoc, deleteD
 import { Mail, Eye, X, CheckCircle, Clock, Download, FileText, Send, AlertTriangle, BookOpen, User, Sparkles, Building2, Search, Check, Trash2 } from 'lucide-react';
 import { STAFF_DATA } from '@/lib/staffData';
 import { OFFICIAL_DEPARTMENTS, isExecutiveMarginRole, isProgrammerRole } from '@/lib/departments';
+import { readStaffCache, buildQualityStaffRoster, isStaffActive } from '@/lib/qualityRoster';
 import { soundEffects } from '@/lib/soundEffects';
 import { AnimatePresence } from 'motion/react';
 import { useAuth } from '@/modules/auth/AuthContext';
@@ -16,6 +17,16 @@ import { logActivity } from '@/lib/activityLog';
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 
 export default function BranchMailbox({ departmentName, theme = 'dark' }: { departmentName: string, theme?: string }) {
+    const activeStaffRoster = useMemo(() => {
+        const cached = readStaffCache();
+        if (cached && cached.length > 0) {
+            const canonical = buildQualityStaffRoster(cached);
+            const filtered = canonical.filter(s => isStaffActive(s) && s.employmentStatus === 'مستمر');
+            if (filtered.length > 0) return filtered;
+        }
+        return STAFF_DATA;
+    }, []);
+
     const [mail, setMail] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [viewMail, setViewMail] = useState<any>(null);
@@ -249,7 +260,7 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
             }
 
             if (referralTargetType === 'employee') {
-                const emp = STAFF_DATA.find(s => s.id === selectedEmployeeId || s.name === selectedEmployeeId);
+                const emp = activeStaffRoster.find(s => s.id === selectedEmployeeId || s.name === selectedEmployeeId);
                 if (emp) {
                     updatePayload.targetEmployeeId = emp.id;
                     updatePayload.targetEmployeeName = emp.name;
@@ -1047,7 +1058,7 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                     </div>
 
                     <div className="max-h-52 overflow-y-auto custom-scrollbar border border-indigo-200 dark:border-slate-700 rounded-2xl divide-y divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-900">
-                        {STAFF_DATA
+                        {activeStaffRoster
                             .filter(s => 
                                 !employeeSearchTerm || 
                                 s.name.includes(employeeSearchTerm) || 
@@ -1084,7 +1095,7 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                     </div>
 
                     {selectedEmployeeId && (() => {
-                        const sel = STAFF_DATA.find(s => s.id === selectedEmployeeId);
+                        const sel = activeStaffRoster.find(s => s.id === selectedEmployeeId);
                         return sel ? (
                             <div className="p-3 bg-indigo-500/10 border border-indigo-500/30 rounded-xl text-xs flex items-center justify-between">
                                 <span className="font-bold text-indigo-700 dark:text-indigo-300">

@@ -15,6 +15,10 @@ export interface StaffMember {
   statusOrderNumber?: string;
   statusDate?: string;
   statusNotes?: string;
+  grade?: string;
+  stage?: string;
+  bonusDate?: string;
+  neededCourses?: string;
 }
 
 export const STAFF_DATA: StaffMember[] = [

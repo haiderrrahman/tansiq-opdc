@@ -16,6 +16,7 @@ import {
   EXTERNAL_HEADQUARTERS_COMMISSIONS, getEntityNoun
 } from '@/lib/departments';
 import { STAFF_DATA } from '@/lib/staffData';
+import { readStaffCache, buildQualityStaffRoster, isStaffActive } from '@/lib/qualityRoster';
 import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
 import { AnimatePresence } from 'motion/react';
@@ -75,6 +76,17 @@ export default function DepartmentActivityLogsTab({
   const isCentralDirector = isDirectorView || departmentName === 'مكتب مدير القسم';
   const entityNoun = getEntityNoun(departmentName);
 
+  // Canonical staff roster from unified cache (fallback to STAFF_DATA)
+  const canonicalStaffList = useMemo(() => {
+    const cached = readStaffCache();
+    if (cached && cached.length > 0) {
+      const canonical = buildQualityStaffRoster(cached);
+      const filtered = canonical.filter(s => isStaffActive(s) && s.employmentStatus === 'مستمر');
+      if (filtered.length > 0) return filtered;
+    }
+    return STAFF_DATA;
+  }, []);
+
   // 1. Fetch Realtime Users to verify internal vs external account types
   useEffect(() => {
     const unsubUsers = onSnapshot(collection(db, 'users_login'), (snapshot) => {
@@ -124,10 +136,10 @@ export default function DepartmentActivityLogsTab({
     if (userDoc?.isExternalEntity === true || log.isExternalEntity === true) return false;
     if (userDoc?.accountType === 'internal' || log.accountType === 'internal') return true;
 
-    // 2. فحص سجل الملاك الرسمي للقسم (STAFF_DATA) بالاسم أو المعرف
+    // 2. فحص سجل الملاك الرسمي للقسم (الملاك الموحد) بالاسم أو المعرف
     const uName = (log.userName || log.name || userDoc?.name || '').trim();
     const uId = log.uid || log.userId || userDoc?.id || '';
-    const inStaffData = STAFF_DATA.some(s => 
+    const inStaffData = canonicalStaffList.some(s => 
       s.name === uName || 
       s.id === uId || 
       (log.username && s.id === log.username)
@@ -181,9 +193,9 @@ export default function DepartmentActivityLogsTab({
         let itemJobTitle = data.jobTitle || '';
         const userName = data.userName || data.name || data.username || '';
 
-        // If department is missing, resolve it from STAFF_DATA
+        // If department is missing, resolve it from canonical staff roster
         if (!itemDept || itemDept === 'عام') {
-          const match = STAFF_DATA.find(s => s.name === userName || s.id === (data.uid || data.userId));
+          const match = canonicalStaffList.find(s => s.name === userName || s.id === (data.uid || data.userId));
           if (match) {
             itemDept = match.department;
             itemRole = itemRole || match.role;
@@ -209,12 +221,12 @@ export default function DepartmentActivityLogsTab({
     });
 
     return () => unsub();
-  }, []);
+  }, [canonicalStaffList]);
 
   // 3. Available staff for filters (Internal Department Staff only)
   const availableStaff = useMemo(() => {
     if (isCentralDirector) {
-      const list: { id: string; name: string; position?: string; jobTitle?: string; department?: string; role?: string }[] = [...STAFF_DATA];
+      const list: { id: string; name: string; position?: string; jobTitle?: string; department?: string; role?: string }[] = [...canonicalStaffList];
       systemUsers.forEach(u => {
         if (isCoordinationStaff(u) && !list.some(s => s.name === u.name || s.id === u.id)) {
           list.push({

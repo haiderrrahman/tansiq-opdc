@@ -6,6 +6,7 @@ import { collection, query, where, orderBy, onSnapshot, addDoc, doc, deleteDoc, 
 import { useAuth } from '@/modules/auth/AuthContext';
 import { getStaffForDepartment, DIVISION_HEADS, isSupervisoryRole, normalizeDepartmentName, getEntityNoun, isSameDepartment, isProgrammerRole } from '@/lib/departments';
 import { STAFF_DATA } from '@/lib/staffData';
+import { readStaffCache } from '@/lib/qualityRoster';
 import { EVALUATEES_LIST } from '@/components/DivisionHeadsEvaluationTab';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { soundEffects } from '@/lib/soundEffects';
@@ -67,7 +68,8 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
 
         // في حال تم تمرير كائن يحتوي فقط على name أو id، نسترجع بياناته من ملاك الموظفين
         if ((!role || !position) && (normName || st?.id)) {
-            const foundInStaff = STAFF_DATA.find(s => 
+            const roster = (readStaffCache() && readStaffCache()!.length > 0) ? readStaffCache()! : STAFF_DATA;
+            const foundInStaff = roster.find(s => 
                 (st?.id && String(s.id) === String(st.id)) ||
                 (normName && s.name && (s.name.trim() === normName || normName.includes(s.name.trim()) || s.name.trim().includes(normName)))
             );

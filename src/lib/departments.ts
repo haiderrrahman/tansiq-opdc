@@ -109,8 +109,26 @@ export function isSameDepartment(d1: string, d2: string): boolean {
 /**
  * جلب كادر شعبة معينة من بيانات الملاك الرسمية
  */
-export function getStaffForDepartment(deptName: string): StaffMember[] {
+export function getStaffForDepartment(deptName: string): any[] {
     const norm = normalizeDepartmentName(deptName);
+    if (typeof window !== 'undefined') {
+        try {
+            const cached = localStorage.getItem('opdc_staff_cache_v4');
+            if (cached) {
+                const parsed = JSON.parse(cached);
+                const list = Array.isArray(parsed) ? parsed : parsed?.users;
+                if (Array.isArray(list) && list.length >= 70) {
+                    const filtered = list.filter(s => {
+                        const sDept = normalizeDepartmentName(s.department || '');
+                        const st = s.employmentStatus;
+                        const isActive = s.isActive !== false && st !== 'متقاعد' && st !== 'منقول' && st !== 'منفصل' && st !== 'مستقيل' && st !== 'مفصول' && st !== 'إنهاء خدمة';
+                        return isActive && (sDept === norm || sDept.includes(norm) || norm.includes(sDept));
+                    });
+                    if (filtered.length > 0) return filtered;
+                }
+            }
+        } catch {}
+    }
     return STAFF_DATA.filter(s => normalizeDepartmentName(s.department) === norm);
 }
 
