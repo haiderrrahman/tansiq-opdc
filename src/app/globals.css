@@ -320,17 +320,32 @@ table,
    ========================================================================== */
 @media print {
   @page {
-    size: A4 landscape;
-    margin: 8mm;
+    size: A4 portrait;
+    margin: 8mm 10mm;
+    background: #ffffff !important;
   }
 
-  html, body {
+  /* فرض الخلفية البيضاء النقية على كامل شجرة DOM في الطباعة وإزالة سواد النمط الليلي تماماً */
+  html,
+  body,
+  html.dark,
+  html.dark body,
+  [data-theme="dark"],
+  [data-theme="dark"] body,
+  #__next,
+  #root,
+  main,
+  div,
+  section,
+  article {
     background: #ffffff !important;
-    color: #0f172a !important;
-    font-size: 11pt !important;
-    overflow: visible !important;
-    width: 100% !important;
-    height: auto !important;
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+    filter: none !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
   /* إخفاء عناصر التحكم والأزرار وأشرطة التمرير ومحادثة المبرمج أثناء الطباعة */
@@ -356,6 +371,7 @@ table,
   table {
     border-collapse: collapse !important;
     page-break-inside: auto;
+    background-color: #ffffff !important;
   }
 
   tr {
@@ -371,36 +387,32 @@ table,
     display: table-footer-group !important;
   }
 
-  /* إزالة أي سواد أو تظليل داكن في جداول الموقف والتقارير المطبوعة */
-  @page {
-    margin: 8mm;
+  /* ورقة الموقف الصباحي الرسمية: خلفية بيضاء ناصعة وحدود رمادية احترافية متناسقة */
+  #division-morning-status-printable {
+    display: block !important;
+    width: 100% !important;
     background: #ffffff !important;
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
   }
 
-  html,
-  body,
-  html.dark,
-  html.dark body,
-  [data-theme="dark"],
-  #__next,
-  main,
-  #division-morning-status-printable,
   #division-morning-status-printable * {
     background: #ffffff !important;
     background-color: #ffffff !important;
+    color: #000000 !important;
+    border-color: #64748b !important;
+  }
+
+  #division-morning-status-printable th {
+    background: #f1f5f9 !important;
+    background-color: #f1f5f9 !important;
     color: #0f172a !important;
-    box-shadow: none !important;
+    font-weight: 900 !important;
   }
 
-  #division-morning-status-printable table {
-    border-color: #cbd5e1 !important;
-    background-color: #ffffff !important;
-  }
-
-  #division-morning-status-printable th,
   #division-morning-status-printable td {
-    border-color: #cbd5e1 !important;
-    background-color: #ffffff !important;
     color: #0f172a !important;
   }
 }

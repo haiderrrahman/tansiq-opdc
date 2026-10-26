@@ -368,7 +368,7 @@ export default function DivisionMorningStatusSection({
               margin: 8mm 10mm;
               background: #ffffff !important;
             }
-            * {
+            *, *::before, *::after {
               box-sizing: border-box;
               -webkit-print-color-adjust: exact !important;
               print-color-adjust: exact !important;
@@ -379,13 +379,19 @@ export default function DivisionMorningStatusSection({
               background-color: #ffffff !important;
               background: #ffffff !important;
               color: #000000 !important;
-              font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Cairo", "Tahoma", sans-serif;
+              font-family: var(--font-ibm-plex-arabic), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Cairo", "Tahoma", sans-serif;
               direction: rtl;
+              width: 100%;
+              height: auto;
             }
             table {
               border-collapse: collapse;
               width: 100%;
               background-color: #ffffff !important;
+              page-break-inside: auto;
+            }
+            tr {
+              page-break-inside: avoid;
             }
             th, td {
               border: 1px solid #94a3b8 !important;
@@ -396,29 +402,61 @@ export default function DivisionMorningStatusSection({
             th {
               background-color: #f1f5f9 !important;
               font-weight: 900;
+              color: #0f172a !important;
+            }
+            .stat-badge {
+              border: 1px solid #cbd5e1;
+              padding: 3px 4px;
+              background: #ffffff !important;
             }
           </style>
         </head>
-        <body>
-          ${printableElement.innerHTML}
+        <body style="background:#ffffff !important; margin:0; padding:4px;">
+          <div style="background:#ffffff !important;">
+            ${printableElement.innerHTML}
+          </div>
         </body>
       </html>
     `;
 
+    // 1. الخيار الأول: فتح نافذة مخصصة معزولة تماماً تمنع تسرب خلفية النمط الداكن نهائياً
     try {
-      let iframe = document.getElementById('morning-status-print-iframe') as HTMLIFrameElement;
+      const printWindow = window.open('', '_blank', 'width=900,height=1100');
+      if (printWindow) {
+        printWindow.document.open();
+        printWindow.document.write(printContent);
+        printWindow.document.close();
+        setTimeout(() => {
+          printWindow.focus();
+          printWindow.print();
+          setTimeout(() => {
+            printWindow.close();
+          }, 600);
+        }, 350);
+        return;
+      }
+    } catch (e) {
+      console.warn('Window.open print popup notice:', e);
+    }
+
+    // 2. الخيار الثاني: إطار معزول كامل الشاشة بخلفية بيضاء نقية
+    try {
+      let iframe = document.getElementById('morning-status-isolated-frame') as HTMLIFrameElement;
       if (!iframe) {
         iframe = document.createElement('iframe');
-        iframe.id = 'morning-status-print-iframe';
+        iframe.id = 'morning-status-isolated-frame';
         iframe.style.position = 'fixed';
-        iframe.style.right = '0';
-        iframe.style.bottom = '0';
-        iframe.style.width = '0';
-        iframe.style.height = '0';
-        iframe.style.border = '0';
+        iframe.style.top = '0';
+        iframe.style.left = '0';
+        iframe.style.width = '100vw';
+        iframe.style.height = '100vh';
+        iframe.style.zIndex = '999999';
+        iframe.style.background = '#ffffff';
+        iframe.style.border = 'none';
+        iframe.style.display = 'none';
         document.body.appendChild(iframe);
       }
-
+      iframe.style.display = 'block';
       const doc = iframe.contentWindow?.document || iframe.contentDocument;
       if (doc) {
         doc.open();
@@ -427,23 +465,14 @@ export default function DivisionMorningStatusSection({
         setTimeout(() => {
           iframe.contentWindow?.focus();
           iframe.contentWindow?.print();
-        }, 300);
+          setTimeout(() => {
+            iframe.style.display = 'none';
+          }, 1000);
+        }, 350);
         return;
       }
     } catch (e) {
-      console.warn('IFrame printing fallback:', e);
-    }
-
-    const printWindow = window.open('', '_blank', 'width=950,height=1200');
-    if (printWindow) {
-      printWindow.document.write(printContent);
-      printWindow.document.close();
-      setTimeout(() => {
-        printWindow.focus();
-        printWindow.print();
-        printWindow.close();
-      }, 300);
-      return;
+      console.warn('IFrame print notice:', e);
     }
 
     window.print();

@@ -899,10 +899,11 @@ export default function CommitteesTab({
     return map;
   }, [scopedCommittees]);
 
-  // تجميع اللجان التحقيقية الدائمية وقضاياها في تبويبات مستقلة متكاملة
+  // تجميع اللجان التحقيقية الدائمية وقضاياها في تبويبات مستقلة متكاملة (11 لجنة دائمية معتمدة وقضاياها المستقلة)
   const permanentCommitteesList = useMemo(() => {
     const map = new Map<string, {
       key: string;
+      priority: number;
       title: string;
       orderNo: string;
       orderDate: string;
@@ -911,50 +912,81 @@ export default function CommitteesTab({
       cases: CommitteeItem[];
     }>();
 
-    const PERM_DEFS = [
-      { key: 'perm_1', title: 'اللجنة التحقيقية الدائمية الأولى (مقر الشركة)', pattern: /دائمية\s*اولى|دائمية\s*أولى|الدائمية\s*الاولى|الدائمية\s*الأولى/i },
-      { key: 'perm_2', title: 'اللجنة التحقيقية الدائمية الثانية (مقر الشركة)', pattern: /دائمية\s*ثانية|دائمية\s*ثانيه|الدائمية\s*الثانية/i },
-      { key: 'perm_3', title: 'اللجنة التحقيقية الدائمية الثالثة', pattern: /دائمية\s*ثالثة|دائمية\s*ثالثه|الدائمية\s*الثالثة/i },
-      { key: 'perm_transport', title: 'اللجنة التحقيقية الدائمية (هيأة النقل)', pattern: /هيأة\s*النقل|هياة\s*النقل|النقل/i },
-      { key: 'perm_baghdad', title: 'اللجنة التحقيقية الدائمية (توزيع بغداد)', pattern: /توزيع\s*بغداد|بغداد/i },
+    const PERM_DEFS: {
+      key: string;
+      priority: number;
+      sheetName?: string;
+      title: string;
+      pattern?: RegExp;
+    }[] = [
+      // 1. لجان مقر الشركة الدائمية (1، 2، 3)
+      { key: 'perm_hq_1', priority: 1, sheetName: 'دائمية اولى', title: 'اللجنة التحقيقية الدائمية الأولى (مقر الشركة)', pattern: /مقر\s*الشركة.*?اولى|دائمية\s*(اولى|أولى)|الدائمية\s*(الاولى|الأولى)/i },
+      { key: 'perm_hq_2', priority: 2, sheetName: 'دائمية ثانية', title: 'اللجنة التحقيقية الدائمية الثانية (مقر الشركة)', pattern: /مقر\s*الشركة.*?ثاني|دائمية\s*ثاني[ةه]|الدائمية\s*الثاني[ةه]/i },
+      { key: 'perm_hq_3', priority: 3, sheetName: 'دائمية ثالثة', title: 'اللجنة التحقيقية الدائمية الثالثة (مقر الشركة)', pattern: /مقر\s*الشركة.*?ثالث|دائمية\s*ثالث[ةه]|الدائمية\s*الثالث[ةه]/i },
+
+      // 2. لجنة هيأة النقل الدائمية
+      { key: 'perm_transport', priority: 4, sheetName: 'دائمية نقل', title: 'اللجنة التحقيقية الدائمية (هيأة النقل)', pattern: /هيأة\s*النقل|هياة\s*النقل/i },
+
+      // 3. لجان النقوصات الدائمية الأربعة المستقلة
+      { key: 'perm_shortage_basra', priority: 5, sheetName: 'نقوصات البصرة', title: 'اللجنة التحقيقية الدائمية الأولى (نقوصات فرع البصرة)', pattern: /نقوصات.*?البصر[ةه]|البصر[ةه].*?نقوصات/i },
+      { key: 'perm_shortage_other', priority: 6, sheetName: 'نقوصات عدا', title: 'اللجنة التحقيقية الدائمية الثانية (نقوصات عدا فرع البصرة)', pattern: /نقوصات.*?عدا|عدا.*?البصر[ةه]/i },
+      { key: 'perm_shortage_gov', priority: 7, sheetName: 'نقوصات حكومية', title: 'اللجنة التحقيقية الدائمية الثالثة (نقوصات محطات حكومية)', pattern: /نقوصات.*?حكومي|محطات.*?حكومي/i },
+      { key: 'perm_shortage_elec', priority: 8, sheetName: 'نقوصات كهرباء', title: 'اللجنة التحقيقية الدائمية الرابعة (نقوصات محطات الكهرباء)', pattern: /نقوصات.*?كهربا|محطات.*?الكهربا/i },
+
+      // 4. لجان قضايا النزاهة الدائمية المستقلة
+      { key: 'perm_nazaha_1', priority: 9, sheetName: 'اولى نزاهة', title: 'اللجنة التحقيقية الدائمية الأولى (قضايا النزاهة)', pattern: /نزاه[ةه].*?(اولى|أولى|1)|(اولى|أولى|1).*?نزاه[ةه]/i },
+      { key: 'perm_nazaha_2', priority: 10, sheetName: 'ثانية نزاهة', title: 'اللجنة التحقيقية الدائمية الثانية (قضايا النزاهة)', pattern: /نزاه[ةه].*?(ثاني[ةه]|2)|(ثاني[ةه]|2).*?نزاه[ةه]/i },
+      { key: 'perm_nazaha_3', priority: 11, sheetName: 'ثالثة نزاهة', title: 'اللجنة التحقيقية الدائمية الثالثة (قضايا النزاهة)', pattern: /نزاه[ةه].*?(ثالث[ةه]|3)|(ثالث[ةه]|3).*?نزاه[ةه]/i },
+      { key: 'perm_nazaha_4', priority: 12, sheetName: 'رابعة نزاهة', title: 'اللجنة التحقيقية الدائمية الرابعة (قضايا النزاهة)', pattern: /نزاه[ةه].*?(رابع[ةه]|4)|(رابع[ةه]|4).*?نزاه[ةه]/i },
+      { key: 'perm_nazaha_5', priority: 13, sheetName: 'خامسة نزاهة', title: 'اللجنة التحقيقية الدائمية الخامسة (قضايا النزاهة)', pattern: /نزاه[ةه].*?(خامس[ةه]|5)|(خامس[ةه]|5).*?نزاه[ةه]/i },
+      { key: 'perm_nazaha_6', priority: 14, sheetName: 'سادسة نزاهة', title: 'اللجنة التحقيقية الدائمية السادسة (قضايا النزاهة)', pattern: /نزاه[ةه].*?(سادس[ةه]|6)|(سادس[ةه]|6).*?نزاه[ةه]/i },
+
+      // 5. لجان الأجهزة والتوزيع
+      { key: 'perm_gprs', priority: 15, sheetName: 'GPRS', title: 'اللجنة التحقيقية الدائمية (أجهزة التعقب GPRS)', pattern: /GPRS|جي\s*بي\s*ار\s*اس|التعقب/i },
+      { key: 'perm_baghdad', priority: 16, sheetName: 'مركزية بغداد', title: 'اللجنة التحقيقية المركزية الرابعة (توزيع بغداد)', pattern: /مركزية.*?بغداد|توزيع\s*بغداد/i },
     ];
+
+    const permSheetNames = new Set(PERM_DEFS.map(d => d.sheetName).filter(Boolean));
 
     allCommittees.forEach((c) => {
       const typeStr = (c.type || '').trim();
-      const catStr = (c.categoryLabel || c.category || c.sheetName || '').trim();
+      const catStr = (c.categoryLabel || c.category || '').trim();
       const nameStr = (c.name || '').trim();
+      const sheetStr = (c.sheetName || '').trim();
+
       const isPerm =
+        permSheetNames.has(sheetStr) ||
         typeStr === 'دائمية' ||
         typeStr.includes('دائمية') ||
+        typeStr.includes('نزاهة') ||
+        typeStr.includes('نقوصات') ||
+        typeStr.includes('نقل') ||
         nameStr.includes('دائمية') ||
         catStr.includes('دائمية') ||
-        catStr.includes('نقل') ||
-        nameStr.includes('نقل') ||
-        (c.sheetName || '').includes('دائمية') ||
-        (c.sheetName || '').includes('نقل');
+        catStr.includes('نقوصات') ||
+        catStr.includes('نزاهة') ||
+        sheetStr.includes('دائمية') ||
+        sheetStr.includes('نزاهة') ||
+        sheetStr.includes('نقوصات') ||
+        sheetStr.includes('نقل');
 
       if (!isPerm) return;
 
-      const searchTarget = `${c.sheetName || ''} ${c.name || ''} ${c.categoryLabel || ''} ${c.workplace || ''}`;
-      let matchedKey = '';
-      let matchedTitle = '';
+      let matchedDef = PERM_DEFS.find(d => d.sheetName && d.sheetName === sheetStr);
 
-      for (const def of PERM_DEFS) {
-        if (def.pattern.test(searchTarget)) {
-          matchedKey = def.key;
-          matchedTitle = def.title;
-          break;
-        }
+      if (!matchedDef) {
+        const searchTarget = `${sheetStr} ${nameStr} ${catStr} ${c.workplace || ''} ${typeStr}`;
+        matchedDef = PERM_DEFS.find(d => d.pattern && d.pattern.test(searchTarget));
       }
 
-      if (!matchedKey) {
-        matchedKey = c.sheetName || c.name || 'دائمية أخرى';
-        matchedTitle = c.name || c.sheetName || 'لجنة تحقيقية دائمية';
-      }
+      const matchedKey = matchedDef ? matchedDef.key : (sheetStr || nameStr || 'دائمية أخرى');
+      const matchedTitle = matchedDef ? matchedDef.title : (nameStr || sheetStr || 'لجنة تحقيقية دائمية');
+      const matchedPriority = matchedDef ? matchedDef.priority : 99;
 
       if (!map.has(matchedKey)) {
         map.set(matchedKey, {
           key: matchedKey,
+          priority: matchedPriority,
           title: matchedTitle,
           orderNo: c.orderNumber || c.adminOrderNumber || '-',
           orderDate: c.orderDate || c.adminOrderDate || '-',
@@ -964,10 +996,22 @@ export default function CommitteesTab({
         });
       }
 
-      map.get(matchedKey)!.cases.push(c);
+      const entry = map.get(matchedKey)!;
+      if (entry.orderNo === '-' && (c.orderNumber || c.adminOrderNumber)) {
+        entry.orderNo = c.orderNumber || c.adminOrderNumber || '-';
+        entry.orderDate = c.orderDate || c.adminOrderDate || '-';
+      }
+      if ((entry.headName === '-' || !entry.headName) && (c.headName || c.headAndMembers)) {
+        entry.headName = c.headName || (c.headAndMembers ? c.headAndMembers.split('/')[0].trim() : '-');
+      }
+      if ((entry.entity === '-' || !entry.entity) && getSafeWorkplace(c) !== '-') {
+        entry.entity = getSafeWorkplace(c);
+      }
+
+      entry.cases.push(c);
     });
 
-    return Array.from(map.values()).sort((a, b) => b.cases.length - a.cases.length);
+    return Array.from(map.values()).sort((a, b) => (a.priority || 99) - (b.priority || 99));
   }, [allCommittees]);
 
   // إيجاد القضايا المشتقة التابعة للجنة (سواء مخزنة بـ subCases أو مشتقة عبر الأمر)

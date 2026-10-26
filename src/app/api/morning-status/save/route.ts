@@ -103,10 +103,13 @@ export async function POST(req: NextRequest) {
       payload.isSubmitted = true;
       payload.isModified = false;
       payload.submittedAt = FieldValue.serverTimestamp();
-    } else {
-      // تعديل موقف سابق: الحفاظ على بيانات التقديم الأصلي
-      payload.submittedBy = existingData?.submittedBy || authenticHead;
-      payload.submittedByUid = existingData?.submittedByUid || '';
+      // تعديل موقف سابق: اعتماد مسؤول الشعبة/الوحدة الفعلي الحالي
+      const oldHead = existingData?.submittedBy || '';
+      const isOldHeadTransferred = oldHead === 'محمد خالد هلال' || !oldHead;
+      payload.submittedBy = (statusData.submittedBy && statusData.submittedBy.trim() && statusData.submittedBy !== oldHead)
+        ? statusData.submittedBy.trim()
+        : (isOldHeadTransferred ? authenticHead : oldHead);
+      payload.submittedByUid = statusData.submittedByUid || existingData?.submittedByUid || '';
       payload.dataEntryBy = (statusData.dataEntryBy && statusData.dataEntryBy.trim())
         ? statusData.dataEntryBy.trim()
         : (existingData?.dataEntryBy || actorName);
