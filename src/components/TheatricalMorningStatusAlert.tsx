@@ -161,121 +161,134 @@ export default function TheatricalMorningStatusAlert() {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-300">
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-slate-950/80 backdrop-blur-xl animate-in fade-in duration-300">
+      {/* خلفية التوهج الإشعاعي المستقبلي */}
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(14,165,233,0.15),rgba(255,255,255,0))] pointer-events-none" />
+
       <div 
-        className="relative w-full max-w-2xl bg-gradient-to-b from-[#0e1628] to-[#090d18] border-2 border-amber-500/50 shadow-[0_0_60px_rgba(245,158,11,0.25)] rounded-3xl overflow-hidden text-right text-white animate-in zoom-in-95 duration-300"
+        className="relative w-full max-w-2xl bg-gradient-to-b from-[#0b1220] via-[#090e18] to-[#060a12] border border-cyan-500/30 dark:border-cyan-500/30 shadow-[0_0_80px_rgba(6,182,212,0.18)] rounded-[2rem] overflow-hidden text-right text-white animate-in zoom-in-95 duration-300"
         dir="rtl"
       >
-        {/* شريط الإضاءة العلوي النابض */}
-        <div className="h-2 w-full bg-gradient-to-r from-amber-500 via-rose-500 to-amber-500 animate-pulse" />
+        {/* الشعاع اللولبي العلوي فائق الأناقة */}
+        <div className="h-1.5 w-full bg-gradient-to-r from-cyan-500 via-amber-400 to-emerald-400 animate-pulse" />
 
-        {/* زر الإغلاق المؤقت */}
+        {/* زر الإغلاق والتأجيل الأنيق */}
         <button 
           onClick={() => handleSnooze(30)}
-          className="absolute top-4 left-4 p-2 rounded-full bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white transition-colors"
+          className="absolute top-5 left-5 p-2 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white transition-all cursor-pointer shadow-sm"
           title="تذكير بعد 30 دقيقة"
         >
           <X className="w-5 h-5" />
         </button>
 
         <div className="p-6 sm:p-8 space-y-6">
-          {/* الترويسة والأيقونة المسرحية */}
-          <div className="flex items-center gap-4 border-b border-amber-500/20 pb-5">
-            <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-amber-500/20 to-rose-500/20 border-2 border-amber-400/40 flex items-center justify-center shrink-0 shadow-inner shadow-amber-500/20">
-              <Clock className="w-9 h-9 text-amber-400 animate-bounce" />
+          {/* الترويسة الرسمية فائقة الفخامة */}
+          <div className="flex items-start sm:items-center gap-4 border-b border-white/10 pb-6">
+            <div className="relative">
+              <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-cyan-500/20 via-slate-800 to-amber-500/20 border border-cyan-500/40 flex items-center justify-center shrink-0 shadow-lg shadow-cyan-500/10">
+                <Clock className="w-8 h-8 text-cyan-400 animate-pulse" />
+              </div>
+              <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-amber-400 border-2 border-slate-900 animate-ping" />
+              <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-amber-400 border-2 border-slate-900" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                  ⏰ تنبيه إداري إلزامي • من 7:45 إلى 8:15 صباحاً (نصف ساعة)
+
+            <div className="space-y-1.5 flex-1 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="px-3 py-1 rounded-full text-[11px] font-black bg-gradient-to-r from-amber-500/20 to-orange-500/20 text-amber-300 border border-amber-500/40 shadow-sm flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+                  <span>نافذة الموقف الصباحي الإلزامي: 7:45 — 8:15 صباحاً (نصف ساعة)</span>
                 </span>
-                <span className="text-[11px] font-bold text-slate-400">
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-white/5 border border-white/10 text-slate-400">
                   {todayDate}
                 </span>
               </div>
-              <h2 className="text-xl sm:text-2xl font-black text-white mt-1">
+              <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight leading-snug">
                 {isCentralAdmin 
-                  ? 'تنبيه الموقف الصباحي اليومي لكافة الشعب والوحدات'
+                  ? 'منظومة الموقف الصباحي الموحد — قسم التنسيق والمتابعة المركزي'
                   : `تنبيه الموقف الصباحي اليومي — ${userDivision?.name || 'موقف الشعبة'}`
                 }
               </h2>
             </div>
           </div>
 
-          {/* نص التذكير الرسمي */}
-          <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-100 text-sm leading-relaxed space-y-2">
-            <p className="font-bold flex items-start gap-2">
+          {/* الرسالة الإدارية بأسلوب البطاقة التنفيذية الشفافة */}
+          <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-cyan-950/30 via-slate-900/60 to-slate-900/40 border border-cyan-500/20 text-slate-200 text-xs sm:text-sm leading-relaxed space-y-2 backdrop-blur-sm">
+            <p className="font-semibold flex items-start gap-2.5">
               <Sparkles className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
               <span>
                 {isCentralAdmin ? (
-                  <>السادة مسؤولي ومخولي الشعب والوحدات المحترمون: حانت فترة التثبيت الصباحي (من 7:45 إلى 8:15 صباحاً)، يرجى التفضل بالدخول إلى خانة الموقف الصباحي لشعبتكم وتثبيت موقف الحضور والإجازات والغيابات والإيفادات لكادر الشعبة، وإرساله إلكترونياً إلى <strong>شعبة الإدارة - وحدة البصمة</strong> ليتم جمع وتدقيق الموقف الموحد للقسم.</>
+                  <>السادة مسؤولو ومخولو الشعب والتشكيلات المحترمون: حانت فترة التثبيت الصباحي المعتمدة (من 7:45 إلى 8:15 صباحاً)، يرجى سرعة تثبيت موقف الحضور والإجازات والغيابات والإيفادات لشعبتكم، وإرساله فوراً إلى <strong>شعبة الإدارة - وحدة البصمة</strong> لتدقيق واعتماد الموقف الموحد للقسم.</>
                 ) : (
-                  <>السادة منتسبو ومسؤولو <strong>{userDivision?.name || 'الشعبة'}</strong> المحترمون: حانت فترة التثبيت الصباحي (من 7:45 إلى 8:15 صباحاً)، يرجى التفضل بالدخول وتثبيت موقف الحضور والإجازات والغيابات والإيفادات لكادر شعبتكم، وإرساله إلكترونياً إلى <strong>شعبة الإدارة - وحدة البصمة</strong> ليتم جمع وتدقيق الموقف الموحد للقسم.</>
+                  <>السادة منتسبو ومسؤولو <strong>{userDivision?.name || 'التشكيل'}</strong> المحترمون: حانت فترة التثبيت الصباحي المعتمدة (من 7:45 إلى 8:15 صباحاً)، يرجى التفضل بالدخول وتثبيت موقف الحضور والإجازات والغيابات لكادر شعبتكم، وإرساله إلكترونياً إلى <strong>شعبة الإدارة - وحدة البصمة</strong> لإغلاق واعتماد الموقف الصباحي اليومي.</>
                 )}
               </span>
             </p>
           </div>
 
-          {/* حالة الموقف للشعبة التابعة للمستخدم */}
+          {/* بطاقة الشعبة التابعة للمستخدم */}
           {userDivision && (
-            <div className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center shrink-0">
-                  <Building2 className="w-5 h-5 text-cyan-400" />
+            <div className="p-5 rounded-2xl bg-gradient-to-r from-slate-900/90 via-slate-900/70 to-slate-800/80 border border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-inner">
+              <div className="flex items-center gap-3.5 w-full sm:w-auto">
+                <div className="w-12 h-12 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 flex items-center justify-center shrink-0 shadow-sm">
+                  <Building2 className="w-6 h-6" />
                 </div>
                 <div>
-                  <h4 className="text-sm font-black text-white">{userDivision.name}</h4>
-                  <p className="text-xs text-slate-400">
-                    الحالة اليوم: {statuses[userDivision.id] ? (
-                      <span className="text-emerald-400 font-bold inline-flex items-center gap-1">
-                        <CheckCircle2 className="w-3.5 h-3.5" /> تم الإرسال والاعتماد
+                  <h4 className="text-base font-black text-white">{userDivision.name}</h4>
+                  <div className="text-xs text-slate-400 mt-0.5 flex items-center gap-1.5">
+                    <span>حالة الموقف اليوم:</span>
+                    {statuses[userDivision.id] ? (
+                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 inline-flex items-center gap-1">
+                        <CheckCircle2 className="w-3.5 h-3.5" /> معتمد ومُرسل
                       </span>
                     ) : (
-                      <span className="text-rose-400 font-bold inline-flex items-center gap-1">
+                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-rose-500/20 text-rose-300 border border-rose-500/40 inline-flex items-center gap-1 animate-pulse">
                         <AlertTriangle className="w-3.5 h-3.5" /> بانتظار الإدخال والإرسال
                       </span>
                     )}
-                  </p>
+                  </div>
                 </div>
               </div>
 
               <button
                 onClick={() => handleNavigateToDivision(userDivision.path)}
-                className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-amber-500/25 transition-all"
+                className="w-full sm:w-auto px-6 py-3 rounded-2xl bg-gradient-to-r from-amber-500 via-amber-600 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20 hover:shadow-amber-500/40 transition-all cursor-pointer transform hover:-translate-y-0.5"
               >
-                <span>{statuses[userDivision.id] ? `عرض وتعديل موقف ${userDivision.shortName}` : `إدخال موقف ${userDivision.shortName}`}</span>
+                <span>{statuses[userDivision.id] ? `عرض وتعديل موقف ${userDivision.shortName}` : `إدخال موقف ${userDivision.shortName} الآن`}</span>
                 <ArrowLeft className="w-4 h-4" />
               </button>
             </div>
           )}
 
-          {/* شبكة مختصرة لحالة كافة الشعب والوحدات الـ 10 — تظهر للإدارة المركزية فقط */}
+          {/* شبكة مختصرة لحالة كافة الشعب والوحدات — تظهر للإدارة المركزية */}
           {isCentralAdmin && (
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               <div className="flex items-center justify-between text-xs font-bold text-slate-400 px-1">
-                <span>حالة إرسال الشعب والوحدات لليوم:</span>
-                <span className="text-amber-300 font-black">
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-cyan-400" />
+                  <span>متابعة إرسال الشعب والوحدات لليوم:</span>
+                </span>
+                <span className="text-cyan-300 font-mono font-black">
                   {submittedCount} مكتمل • {pendingCount} متبقي
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1 custom-scrollbar">
                 {MORNING_STATUS_DIVISIONS.map((d) => {
                   const isSent = Boolean(statuses[d.id]);
                   return (
                     <button
                       key={d.id}
                       onClick={() => handleNavigateToDivision(d.path)}
-                      className={`p-2.5 rounded-xl border text-right transition-all flex items-center justify-between gap-2 ${
+                      className={`p-3 rounded-2xl border text-right transition-all flex items-center justify-between gap-2.5 cursor-pointer ${
                         isSent 
-                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20' 
-                          : 'bg-rose-500/10 border-rose-500/30 text-rose-300 hover:bg-rose-500/20'
+                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200 hover:bg-emerald-500/20' 
+                          : 'bg-rose-500/10 border-rose-500/30 text-rose-200 hover:bg-rose-500/20'
                       }`}
                     >
                       <div className="min-w-0">
-                        <p className="text-xs font-bold truncate">{d.shortName}</p>
-                        <p className="text-[10px] opacity-75">
-                          {isSent ? 'تم الاعتماد' : 'لم يُرسل بعد'}
+                        <p className="text-xs font-black truncate text-white">{d.name}</p>
+                        <p className="text-[10px] opacity-80 mt-0.5">
+                          {isSent ? 'تم الإرسال والاعتماد' : 'بانتظار الإرسال'}
                         </p>
                       </div>
                       {isSent ? (
@@ -291,22 +304,20 @@ export default function TheatricalMorningStatusAlert() {
           )}
 
           {/* أزرار الإجراءات السفلية */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-slate-800">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-5 border-t border-white/10">
             <button
               onClick={() => handleSnooze(30)}
-              className="w-full sm:w-auto px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition-colors"
+              className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white text-xs font-bold transition-all cursor-pointer"
             >
               تذكير بعد 30 دقيقة
             </button>
 
-            <div className="flex items-center gap-2 w-full sm:w-auto">
-              <button
-                onClick={() => handleSnooze(180)}
-                className="flex-1 sm:flex-initial px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-slate-300 text-xs font-bold transition-colors"
-              >
-                إغلاق التنبيه لليوم
-              </button>
-            </div>
+            <button
+              onClick={() => handleSnooze(180)}
+              className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-400 hover:text-slate-200 text-xs font-bold transition-all cursor-pointer"
+            >
+              إغلاق التنبيه لليوم
+            </button>
           </div>
         </div>
       </div>

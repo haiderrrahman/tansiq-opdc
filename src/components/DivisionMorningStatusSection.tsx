@@ -475,588 +475,660 @@ export default function DivisionMorningStatusSection({
       <div className="space-y-6 no-print print:hidden">
 
         {/* الترويسة الرئيسية وخيارات التاريخ */}
-        <div className={`p-6 rounded-3xl border shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4 transition-all ${
-          isDark ? 'bg-gradient-to-r from-slate-900/90 to-slate-800/90 border-slate-700/60' : 'bg-white border-slate-200'
+        <div className={`p-6 sm:p-7 rounded-[2rem] border transition-all ${
+          isDark 
+            ? 'bg-gradient-to-br from-[#0c1424] via-[#090e1a] to-[#060a12] border-cyan-500/20 shadow-2xl shadow-cyan-950/20' 
+            : 'bg-white border-slate-200 shadow-md shadow-slate-200/50'
         }`}>
-        <div className="flex items-center gap-4">
-          {onBack && (
-            <button
-              onClick={onBack}
-              className={`p-2.5 rounded-2xl border transition-all ${
-                isDark ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700' : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
-              }`}
-              title="العودة"
-            >
-              <ArrowRight className="w-5 h-5" />
-            </button>
-          )}
+          <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
+            <div className="flex items-center gap-4">
+              {onBack && (
+                <button
+                  onClick={onBack}
+                  className={`p-3 rounded-2xl border transition-all cursor-pointer ${
+                    isDark 
+                      ? 'bg-slate-800/80 border-slate-700 text-slate-200 hover:bg-slate-700 hover:text-white' 
+                      : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200 hover:text-slate-950'
+                  }`}
+                  title="العودة"
+                >
+                  <ArrowRight className="w-5 h-5" />
+                </button>
+              )}
 
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-amber-500/20 to-orange-500/20 border-2 border-amber-500/30 flex items-center justify-center shrink-0">
-            <Clock className="w-8 h-8 text-amber-400" />
-          </div>
+              <div className="relative">
+                <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-tr from-cyan-500/20 via-slate-800/40 to-amber-500/20 border border-cyan-500/30 flex items-center justify-center shrink-0 shadow-lg shadow-cyan-500/10">
+                  <Clock className="w-8 h-8 text-cyan-400" />
+                </div>
+                <span className="absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-slate-900 animate-pulse" />
+              </div>
 
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="px-3 py-1 rounded-full text-xs font-black bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                الموقف الصباحي اليومي
-              </span>
-              <span className={`text-xs font-bold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                {departmentName}
-              </span>
-              {canEdit ? (
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center gap-1">
-                  <Check className="w-3 h-3" />
-                  <span>صلاحية: عرض وإضافة</span>
-                </span>
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="px-3 py-0.5 rounded-full text-xs font-black bg-cyan-500/15 text-cyan-500 dark:text-cyan-300 border border-cyan-500/30">
+                    منظومة الموقف الصباحي اليومي
+                  </span>
+                  <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${
+                    isDark ? 'bg-slate-800/80 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-700 border-slate-200'
+                  }`}>
+                    {departmentName}
+                  </span>
+                  {canEdit ? (
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30 flex items-center gap-1">
+                      <Check className="w-3 h-3" />
+                      <span>صلاحية: تثبيت وتعديل معتمد</span>
+                    </span>
+                  ) : (
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-blue-500/15 text-blue-600 dark:text-blue-300 border border-blue-500/30 flex items-center gap-1">
+                      <Eye className="w-3 h-3" />
+                      <span>صلاحية: مطالعة وتدقيق فقط</span>
+                    </span>
+                  )}
+                </div>
+                <h2 className={`text-xl sm:text-2xl font-black tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                  موقف حضور وغياب منتسبي {departmentName}
+                </h2>
+              </div>
+            </div>
+
+            {/* محدد التاريخ ومؤشر حالة الاعتماد */}
+            <div className="flex items-center gap-3 w-full lg:w-auto justify-start lg:justify-end flex-wrap">
+              <div className={`flex items-center gap-2 px-3.5 py-2.5 rounded-2xl border transition-colors ${
+                isDark ? 'bg-slate-800/80 border-slate-700 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
+              }`}>
+                <Calendar className="w-4 h-4 text-cyan-400 shrink-0" />
+                <label className="text-xs font-bold text-slate-400">تاريخ الموقف:</label>
+                <input 
+                  type="date"
+                  value={selectedDate}
+                  onChange={(e) => setSelectedDate(e.target.value)}
+                  className="text-xs font-black bg-transparent outline-none cursor-pointer"
+                />
+              </div>
+
+              {savedStatus ? (
+                <div className="px-4 py-2.5 rounded-2xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-600 dark:text-emerald-300 text-xs font-black flex items-center gap-2 shadow-sm">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-500 dark:text-emerald-400 shrink-0" />
+                  <span>
+                    معتمد ومُرسل (المعتمد: {savedStatus.submittedBy}
+                    {savedStatus.lastModifiedBy ? ` • آخر تعديل: ${savedStatus.lastModifiedBy}` : (savedStatus.dataEntryBy ? ` | إدخال: ${savedStatus.dataEntryBy}` : '')})
+                  </span>
+                </div>
               ) : (
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-blue-500/20 text-blue-300 border border-blue-500/40 flex items-center gap-1">
-                  <Eye className="w-3 h-3" />
-                  <span>صلاحية: عرض فقط</span>
-                </span>
+                <div className="px-4 py-2.5 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-600 dark:text-amber-300 text-xs font-black flex items-center gap-2 animate-pulse">
+                  <Clock className="w-4 h-4 shrink-0" />
+                  <span>بانتظار الإدخال والاعتماد الصباحي الأول</span>
+                </div>
               )}
             </div>
-            <h2 className={`text-2xl font-black mt-1 ${isDark ? 'text-white' : 'text-slate-800'}`}>
-              موقف حضور وغياب منتسبي الشعبة والوحدات التابعة
-            </h2>
           </div>
         </div>
 
-        {/* محدد التاريخ ومؤشر حالة الاعتماد */}
-        <div className="flex items-center gap-3 w-full md:w-auto justify-end flex-wrap">
-          <div className={`flex items-center gap-2 px-3 py-2 rounded-2xl border ${
-            isDark ? 'bg-slate-800/80 border-slate-700' : 'bg-slate-50 border-slate-200'
+        {/* شريط الإحصائيات الفورية الكبرى المستقبلي */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
+          {/* 1. إجمالي الكادر */}
+          <div className={`p-4 rounded-2xl border text-center transition-all ${
+            isDark 
+              ? 'bg-slate-900/60 border-slate-800 hover:border-slate-700' 
+              : 'bg-white border-slate-200 hover:border-slate-300 shadow-sm'
           }`}>
-            <Calendar className="w-4 h-4 text-amber-400 shrink-0" />
-            <label className="text-xs font-bold text-slate-400">التاريخ:</label>
-            <input 
-              type="date"
-              value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
-              className={`text-xs font-black bg-transparent outline-none cursor-pointer ${
-                isDark ? 'text-white' : 'text-slate-800'
-              }`}
-            />
+            <span className="text-[11px] font-bold text-slate-400 block">إجمالي الكادر</span>
+            <span className={`text-2xl font-black mt-1 block font-mono ${isDark ? 'text-white' : 'text-slate-900'}`}>{stats.total}</span>
+            <span className="text-[10px] text-slate-500 font-bold">منتسب فعلي</span>
           </div>
 
-          {savedStatus ? (
-            <div className="px-3.5 py-2 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-black flex items-center gap-1.5 shadow-sm">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span>
-                معتمد ومُرسل لهذا اليوم (المرسل: {savedStatus.submittedBy}
-                {savedStatus.lastModifiedBy ? ` • آخر تعديل: ${savedStatus.lastModifiedBy}` : (savedStatus.dataEntryBy ? ` | إدخال: ${savedStatus.dataEntryBy}` : '')})
-              </span>
-            </div>
-          ) : (
-            <div className="px-3.5 py-2 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-400 text-xs font-black flex items-center gap-1.5 animate-pulse">
-              <Clock className="w-4 h-4 shrink-0" />
-              <span>بانتظار الإدخال والاعتماد الأول</span>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* شريط الإحصائيات الفورية الكبرى */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
-        <div className={`p-4 rounded-2xl border text-center ${isDark ? 'bg-slate-900/60 border-slate-800' : 'bg-white border-slate-200'}`}>
-          <span className="text-[11px] font-bold text-slate-400 block">إجمالي الكادر</span>
-          <span className={`text-2xl font-black mt-1 block ${isDark ? 'text-white' : 'text-slate-800'}`}>{stats.total}</span>
-          <span className="text-[10px] text-slate-500">منتسب</span>
-        </div>
-
-        <div className="p-4 rounded-2xl border text-center bg-emerald-500/10 border-emerald-500/30">
-          <span className="text-[11px] font-bold text-emerald-400 block">الحضور الفعلي</span>
-          <span className="text-2xl font-black mt-1 block text-emerald-300">{stats.present}</span>
-          <span className="text-[10px] text-emerald-400/80">{stats.attendancePct}% نسبة الحضور</span>
-        </div>
-
-        <div className="p-4 rounded-2xl border text-center bg-blue-500/10 border-blue-500/30">
-          <span className="text-[11px] font-bold text-blue-400 block">الإجازات الاعتيادية</span>
-          <span className="text-2xl font-black mt-1 block text-blue-300">{stats.leaves}</span>
-          <span className="text-[10px] text-blue-400/80">إجازة رسمية</span>
-        </div>
-
-        <div className="p-4 rounded-2xl border text-center bg-purple-500/10 border-purple-500/30">
-          <span className="text-[11px] font-bold text-purple-400 block">الإجازات المرضية</span>
-          <span className="text-2xl font-black mt-1 block text-purple-300">{stats.sick}</span>
-          <span className="text-[10px] text-purple-400/80">تقرير طبي</span>
-        </div>
-
-        <div className="p-4 rounded-2xl border text-center bg-amber-500/10 border-amber-500/30">
-          <span className="text-[11px] font-bold text-amber-400 block">الاستئذان والزمنيات</span>
-          <span className="text-2xl font-black mt-1 block text-amber-300">{stats.timeOff}</span>
-          <span className="text-[10px] text-amber-400/80">زمنية معتمدة</span>
-        </div>
-
-        <div className="p-4 rounded-2xl border text-center bg-cyan-500/10 border-cyan-500/30">
-          <span className="text-[11px] font-bold text-cyan-400 block">الإيفادات الرسمية</span>
-          <span className="text-2xl font-black mt-1 block text-cyan-300">{stats.missions}</span>
-          <span className="text-[10px] text-cyan-400/80">مهمة خارجية</span>
-        </div>
-
-        <div className="p-4 rounded-2xl border text-center bg-rose-500/10 border-rose-500/30">
-          <span className="text-[11px] font-bold text-rose-400 block">الغيابات</span>
-          <span className="text-2xl font-black mt-1 block text-rose-300">{stats.absence}</span>
-          <span className="text-[10px] text-rose-400/80">انقطاع بدون إشعار</span>
-        </div>
-
-        <div className={`p-4 rounded-2xl border text-center ${isDark ? 'bg-indigo-500/10 border-indigo-500/30' : 'bg-indigo-50 border-indigo-200'}`}>
-          <span className="text-[11px] font-bold text-indigo-400 block">معدل الانضباط</span>
-          <span className="text-2xl font-black mt-1 block text-indigo-300">{stats.attendancePct}%</span>
-          <span className="text-[10px] text-indigo-400/80">المؤشر العام</span>
-        </div>
-      </div>
-
-      {/* شريط الإجراءات والتحكم السريع */}
-      <div className={`p-4 rounded-2xl border flex flex-col md:flex-row items-center justify-between gap-3 ${
-        isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-200'
-      }`}>
-        <div className="flex items-center gap-2 w-full md:w-auto flex-wrap">
-          <button
-            onClick={handleMarkAllPresent}
-            disabled={!canEdit || isActionLocked}
-            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-emerald-600/20 transition-all disabled:opacity-50"
-          >
-            <CheckCircle2 className="w-4 h-4" />
-            <span>تحديد الكل حضور بنقرة واحدة</span>
-          </button>
-
-          <button
-            onClick={handleExportExcel}
-            className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all ${
-              isDark ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-emerald-400' : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-emerald-700'
-            }`}
-          >
-            <FileSpreadsheet className="w-4 h-4" />
-            <span>تصدير إكسل</span>
-          </button>
-
-          <button
-            onClick={handlePrint}
-            className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all ${
-              isDark ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200' : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700'
-            }`}
-          >
-            <Printer className="w-4 h-4" />
-            <span>طباعة A4</span>
-          </button>
-        </div>
-
-        {canEdit ? (
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full md:w-auto">
-            {isActionLocked ? (
-              <button
-                type="button"
-                onClick={() => setIsEditing(true)}
-                className="px-6 py-2.5 rounded-xl font-black text-sm flex items-center justify-center gap-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 shadow-lg shadow-amber-500/25 transition-all cursor-pointer"
-              >
-                <Edit3 className="w-4 h-4" />
-                <span>تعديل الموقف الصباحي</span>
-              </button>
-            ) : (
-              <button
-                onClick={handleSaveAndSubmit}
-                disabled={saving}
-                className={`px-6 py-2.5 rounded-xl font-black text-sm flex items-center justify-center gap-2 shadow-xl transition-all disabled:opacity-50 cursor-pointer ${
-                  savedStatus
-                    ? 'bg-gradient-to-r from-amber-500 via-amber-600 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-slate-950 shadow-amber-500/25'
-                    : 'bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 hover:from-emerald-500 hover:to-teal-500 text-white shadow-emerald-600/25'
-                }`}
-              >
-                {saving ? (
-                  <RefreshCw className="w-4 h-4 animate-spin" />
-                ) : saveSuccess ? (
-                  <Check className="w-4 h-4" />
-                ) : savedStatus ? (
-                  <Save className="w-4 h-4" />
-                ) : (
-                  <Send className="w-4 h-4" />
-                )}
-                <span>
-                  {saving
-                    ? (savedStatus ? 'جاري حفظ التعديل...' : 'جاري الاعتماد والإرسال...')
-                    : saveSuccess
-                    ? (savedStatus ? 'تم حفظ التعديل بنجاح' : 'تم الإرسال والاعتماد بنجاح')
-                    : (savedStatus ? 'حفظ وتحديث التعديل المعتمد' : 'حفظ واعتماد الموقف وإرساله لوحدة البصمة')}
-                </span>
-              </button>
-            )}
+          {/* 2. الحضور الفعلي */}
+          <div className={`p-4 rounded-2xl border text-center transition-all ${
+            isDark 
+              ? 'bg-emerald-950/20 border-emerald-500/30 hover:border-emerald-500/50' 
+              : 'bg-emerald-50/80 border-emerald-200 hover:border-emerald-300 shadow-sm'
+          }`}>
+            <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 block">الحضور الفعلي</span>
+            <span className="text-2xl font-black mt-1 block font-mono text-emerald-600 dark:text-emerald-300">{stats.present}</span>
+            <span className="text-[10px] text-emerald-600/90 dark:text-emerald-400/80 font-bold">{stats.attendancePct}% نسبة الحضور</span>
           </div>
-        ) : (
-          <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-500/10 border border-blue-500/30 text-blue-300 text-xs font-bold shadow-sm">
-            <Eye className="w-4 h-4 text-blue-400 shrink-0" />
-            <span>صلاحية عرض ومطالعة فقط • (إرسال وتعديل الموقف محصور حصراً بكادر ومنتسبي الشعبة)</span>
-          </div>
-        )}
-      </div>
 
-      {/* تنبيه حالة الاعتماد والقفل مع إمكانية التعديل */}
-      {savedStatus && (
-        <div className={`p-4 rounded-2xl border flex flex-col sm:flex-row items-center justify-between gap-3 transition-all ${
-          isEditing 
-            ? 'bg-amber-500/10 border-amber-500/30 text-amber-300' 
-            : 'bg-emerald-950/20 border-emerald-500/30 text-emerald-300'
+          {/* 3. الإجازات الاعتيادية */}
+          <div className={`p-4 rounded-2xl border text-center transition-all ${
+            isDark 
+              ? 'bg-blue-950/20 border-blue-500/30 hover:border-blue-500/50' 
+              : 'bg-blue-50/80 border-blue-200 hover:border-blue-300 shadow-sm'
+          }`}>
+            <span className="text-[11px] font-bold text-blue-600 dark:text-blue-400 block">إجازة اعتيادية</span>
+            <span className="text-2xl font-black mt-1 block font-mono text-blue-600 dark:text-blue-300">{stats.leaves}</span>
+            <span className="text-[10px] text-blue-600/90 dark:text-blue-400/80 font-bold">إجازة رسمية</span>
+          </div>
+
+          {/* 4. الإجازات المرضية */}
+          <div className={`p-4 rounded-2xl border text-center transition-all ${
+            isDark 
+              ? 'bg-purple-950/20 border-purple-500/30 hover:border-purple-500/50' 
+              : 'bg-purple-50/80 border-purple-200 hover:border-purple-300 shadow-sm'
+          }`}>
+            <span className="text-[11px] font-bold text-purple-600 dark:text-purple-400 block">إجازة مرضية</span>
+            <span className="text-2xl font-black mt-1 block font-mono text-purple-600 dark:text-purple-300">{stats.sick}</span>
+            <span className="text-[10px] text-purple-600/90 dark:text-purple-400/80 font-bold">تقرير طبي</span>
+          </div>
+
+          {/* 5. الزمنيات والاستئذان */}
+          <div className={`p-4 rounded-2xl border text-center transition-all ${
+            isDark 
+              ? 'bg-amber-950/20 border-amber-500/30 hover:border-amber-500/50' 
+              : 'bg-amber-50/80 border-amber-200 hover:border-amber-300 shadow-sm'
+          }`}>
+            <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400 block">الاستئذان والزمنيات</span>
+            <span className="text-2xl font-black mt-1 block font-mono text-amber-600 dark:text-amber-300">{stats.timeOff}</span>
+            <span className="text-[10px] text-amber-600/90 dark:text-amber-400/80 font-bold">زمنية معتمدة</span>
+          </div>
+
+          {/* 6. الإيفادات */}
+          <div className={`p-4 rounded-2xl border text-center transition-all ${
+            isDark 
+              ? 'bg-cyan-950/20 border-cyan-500/30 hover:border-cyan-500/50' 
+              : 'bg-cyan-50/80 border-cyan-200 hover:border-cyan-300 shadow-sm'
+          }`}>
+            <span className="text-[11px] font-bold text-cyan-600 dark:text-cyan-400 block">الإيفادات الرسمية</span>
+            <span className="text-2xl font-black mt-1 block font-mono text-cyan-600 dark:text-cyan-300">{stats.missions}</span>
+            <span className="text-[10px] text-cyan-600/90 dark:text-cyan-400/80 font-bold">مهمة خارجية</span>
+          </div>
+
+          {/* 7. الغيابات */}
+          <div className={`p-4 rounded-2xl border text-center transition-all ${
+            isDark 
+              ? 'bg-rose-950/20 border-rose-500/30 hover:border-rose-500/50' 
+              : 'bg-rose-50/80 border-rose-200 hover:border-rose-300 shadow-sm'
+          }`}>
+            <span className="text-[11px] font-bold text-rose-600 dark:text-rose-400 block">الغيابات</span>
+            <span className="text-2xl font-black mt-1 block font-mono text-rose-600 dark:text-rose-300">{stats.absence}</span>
+            <span className="text-[10px] text-rose-600/90 dark:text-rose-400/80 font-bold">انقطاع بدون إشعار</span>
+          </div>
+
+          {/* 8. معدل الانضباط */}
+          <div className={`p-4 rounded-2xl border text-center transition-all ${
+            isDark 
+              ? 'bg-indigo-950/20 border-indigo-500/30 hover:border-indigo-500/50' 
+              : 'bg-indigo-50/80 border-indigo-200 hover:border-indigo-300 shadow-sm'
+          }`}>
+            <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 block">معدل الانضباط</span>
+            <span className="text-2xl font-black mt-1 block font-mono text-indigo-600 dark:text-indigo-300">{stats.attendancePct}%</span>
+            <span className="text-[10px] text-indigo-600/90 dark:text-indigo-400/80 font-bold">المؤشر العام</span>
+          </div>
+        </div>
+
+        {/* شريط الإجراءات والتحكم السريع */}
+        <div className={`p-4 sm:p-5 rounded-2xl border flex flex-col md:flex-row items-center justify-between gap-4 transition-all ${
+          isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-200 shadow-sm'
         }`}>
-          <div className="flex items-center gap-3">
-            {isEditing ? (
-              <div className="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
-                <Edit3 className="w-5 h-5" />
-              </div>
-            ) : (
-              <div className="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
-                <Lock className="w-5 h-5" />
-              </div>
-            )}
-            <div className="text-xs">
-              <span className="font-black block text-sm">
-                {isEditing 
-                  ? 'وضع تعديل الموقف مفعّل: يمكنك تعديل حالات الحضور أو الملاحظات لكادر الشعبة ثم الضغط على "حفظ وتحديث التعديل المعتمد".'
-                  : 'تم اعتماد وإرسال الموقف الصباحي بنجاح إلى وحدة البصمة (الموقف مقفل رسمياً لمنع التغيير غير المقصود).'
-                }
-              </span>
-              <span className="text-[11px] opacity-80 mt-0.5 block">
-                {savedStatus.submittedBy ? `${officialDivisionHeadTitle}: ${savedStatus.submittedBy}` : ''}
-                {savedStatus.dataEntryBy ? ` | مدخل البيانات: ${savedStatus.dataEntryBy}` : ''}
-                {savedStatus.lastModifiedBy ? ` • آخر تعديل بواسطة: ${savedStatus.lastModifiedBy}` : ''}
-              </span>
-            </div>
+          <div className="flex items-center gap-2.5 w-full md:w-auto flex-wrap">
+            <button
+              onClick={handleMarkAllPresent}
+              disabled={!canEdit || isActionLocked}
+              className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs flex items-center gap-2 shadow-md shadow-emerald-950/20 transition-all disabled:opacity-40 cursor-pointer"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              <span>تحديد الكل حضور بنقرة واحدة</span>
+            </button>
+
+            <button
+              onClick={handleExportExcel}
+              className={`px-3.5 py-2.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                isDark 
+                  ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-emerald-400' 
+                  : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-emerald-700'
+              }`}
+            >
+              <FileSpreadsheet className="w-4 h-4 text-emerald-500" />
+              <span>تصدير إكسل</span>
+            </button>
+
+            <button
+              onClick={handlePrint}
+              className={`px-3.5 py-2.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                isDark 
+                  ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200' 
+                  : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700'
+              }`}
+            >
+              <Printer className="w-4 h-4 text-cyan-500" />
+              <span>طباعة A4 رسمية</span>
+            </button>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            {isEditing ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setIsEditing(false);
-                  if (savedStatus.records) {
-                    setRecords(savedStatus.records);
-                  }
-                }}
-                className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition"
-              >
-                إلغاء التعديل والقفل
-              </button>
-            ) : (
-              canEdit && (
+          {canEdit ? (
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full md:w-auto">
+              {isActionLocked ? (
                 <button
                   type="button"
                   onClick={() => setIsEditing(true)}
-                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-md shadow-amber-500/20 transition-all shrink-0"
+                  className="px-6 py-2.5 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 shadow-lg shadow-amber-500/20 transition-all cursor-pointer"
                 >
-                  <Edit3 className="w-3.5 h-3.5" />
-                  <span>تعديل الموقف</span>
+                  <Edit3 className="w-4 h-4" />
+                  <span>تعديل الموقف الصباحي</span>
                 </button>
-              )
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* حقول تحديد اسم مدخل البيانات ومسؤول الشعبة الرسمي الثابت */}
-      {canEdit && (
-        <div className={`p-4 rounded-2xl border ${
-          isDark ? 'bg-slate-900/60 border-slate-800' : 'bg-amber-50/60 border-amber-200'
-        }`}>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className={`block text-xs font-black mb-1.5 flex items-center gap-1.5 ${
-                isDark ? 'text-slate-300' : 'text-slate-700'
-              }`}>
-                <span className="text-amber-500">✍️</span>
-                <span>اسم مدخل البيانات:</span>
-                <span className="text-[10px] text-slate-400 font-normal">(الموظف القائم بإدخال الموقف)</span>
-              </label>
-              <input
-                type="text"
-                value={dataEntryName}
-                disabled={isActionLocked}
-                onChange={e => setDataEntryName(e.target.value)}
-                list="division-staff-names"
-                placeholder="أدخل اسم الموظف مدخل البيانات..."
-                className={`w-full px-3 py-2 rounded-xl text-xs font-bold outline-none border transition-colors ${
-                  isDark ? 'bg-slate-800 border-slate-700 text-white focus:border-amber-500' : 'bg-white border-slate-300 text-slate-800 focus:border-amber-500'
-                } ${isActionLocked ? 'opacity-60 cursor-not-allowed' : ''}`}
-              />
+              ) : (
+                <button
+                  onClick={handleSaveAndSubmit}
+                  disabled={saving}
+                  className={`px-6 py-2.5 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-xl transition-all disabled:opacity-50 cursor-pointer ${
+                    savedStatus
+                      ? 'bg-gradient-to-r from-amber-500 via-amber-600 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 shadow-amber-500/20'
+                      : 'bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 hover:from-emerald-500 hover:to-teal-500 text-white shadow-emerald-600/25'
+                  }`}
+                >
+                  {saving ? (
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                  ) : saveSuccess ? (
+                    <Check className="w-4 h-4" />
+                  ) : savedStatus ? (
+                    <Save className="w-4 h-4" />
+                  ) : (
+                    <Send className="w-4 h-4" />
+                  )}
+                  <span>
+                    {saving
+                      ? (savedStatus ? 'جاري حفظ التعديل...' : 'جاري الاعتماد والإرسال...')
+                      : saveSuccess
+                      ? (savedStatus ? 'تم حفظ التعديل بنجاح' : 'تم الإرسال والاعتماد بنجاح')
+                      : (savedStatus ? 'حفظ وتحديث التعديل المعتمد' : 'حفظ واعتماد الموقف وإرساله لوحدة البصمة')}
+                  </span>
+                </button>
+              )}
             </div>
-
-            <div className={`p-3 rounded-xl border flex items-center justify-between gap-3 ${
-              isDark ? 'bg-slate-800/80 border-slate-700' : 'bg-white border-amber-200'
-            }`}>
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-500 flex items-center justify-center shrink-0">
-                  <ShieldCheck className="w-4 h-4" />
-                </div>
-                <div>
-                  <span className="block text-[10px] font-bold text-slate-400">{officialDivisionHeadTitle} (المسؤول الفعلي المعتمد):</span>
-                  <span className="text-xs font-black text-slate-800 dark:text-white">{officialDivisionHead}</span>
-                </div>
-              </div>
-              <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
-                ثابت رسمياً
-              </span>
+          ) : (
+            <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-500/10 border border-blue-500/30 text-blue-500 dark:text-blue-300 text-xs font-bold shadow-sm">
+              <Eye className="w-4 h-4 text-blue-500 shrink-0" />
+              <span>صلاحية مطالعة فقط • (إرسال وتعديل الموقف محصور حصراً بكادر ومنتسبي الشعبة)</span>
             </div>
-
-            <datalist id="division-staff-names">
-              {records.map((r, i) => (
-                <option key={i} value={r.employeeName} />
-              ))}
-            </datalist>
-          </div>
-        </div>
-      )}
-
-      {/* شريط الفلاتر والبحث في الكادر */}
-      <div className={`p-4 rounded-2xl border space-y-3 ${
-        isDark ? 'bg-slate-900/50 border-slate-800' : 'bg-slate-50 border-slate-200'
-      }`}>
-        <div className="flex flex-col sm:flex-row items-center gap-3">
-          {/* البحث بالاسم */}
-          <div className={`flex items-center gap-2 px-3 py-2 rounded-xl border flex-1 w-full ${
-            isDark ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-300'
-          }`}>
-            <Search className="w-4 h-4 text-slate-400" />
-            <input 
-              type="text"
-              placeholder="ابحث عن اسم الموظف أو العنوان الوظيفي..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-transparent text-xs font-bold outline-none"
-            />
-            {searchQuery && (
-              <button onClick={() => setSearchQuery('')} className="text-slate-400 hover:text-white">
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-
-          {/* فلتر نوع التعيين (ملاك / عقود) */}
-          <div className="flex items-center gap-1 shrink-0 w-full sm:w-auto">
-            <button
-              onClick={() => setCadreFilter('all')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                cadreFilter === 'all'
-                  ? 'bg-amber-500 text-slate-950 font-black'
-                  : isDark ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-white text-slate-700 hover:bg-slate-100'
-              }`}
-            >
-              الكل ({records.length})
-            </button>
-            <button
-              onClick={() => setCadreFilter('ملاك')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                cadreFilter === 'ملاك'
-                  ? 'bg-emerald-600 text-white font-black'
-                  : isDark ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-white text-slate-700 hover:bg-slate-100'
-              }`}
-            >
-              الملاك ({records.filter(r => r.employmentType !== 'عقد').length})
-            </button>
-            <button
-              onClick={() => setCadreFilter('عقد')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                cadreFilter === 'عقد'
-                  ? 'bg-purple-600 text-white font-black'
-                  : isDark ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-white text-slate-700 hover:bg-slate-100'
-              }`}
-            >
-              العقود ({records.filter(r => r.employmentType === 'عقد').length})
-            </button>
-          </div>
-
-          {/* فلتر الوحدة التابعة للشعبة إن وجدت */}
-          {availableUnits.length > 1 && (
-            <select
-              value={selectedUnit}
-              onChange={(e) => setSelectedUnit(e.target.value)}
-              className={`px-3 py-2 rounded-xl text-xs font-bold border outline-none ${
-                isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-800'
-              }`}
-            >
-              <option value="all">كافة الوحدات التابعة للشعبة</option>
-              {availableUnits.map(u => (
-                <option key={u} value={u}>{u}</option>
-              ))}
-            </select>
           )}
         </div>
 
-        {/* فلاتر الحالة السريعة */}
-        <div className="flex items-center gap-1.5 flex-wrap pt-1 text-xs">
-          <span className="text-slate-400 text-[11px] font-bold">فلترة حسب الحالة:</span>
-          {[
-            { key: 'all', label: 'الكل' },
-            { key: 'حضور', label: `حضور (${stats.present})` },
-            { key: 'إجازة', label: `إجازات (${stats.leaves})` },
-            { key: 'مرضية', label: `مرضيات (${stats.sick})` },
-            { key: 'زمنية', label: `زمنيات (${stats.timeOff})` },
-            { key: 'إيفاد', label: `إيفادات (${stats.missions})` },
-            { key: 'غياب', label: `غياب (${stats.absence})` },
-          ].map(f => (
-            <button
-              key={f.key}
-              onClick={() => setStatusFilter(f.key)}
-              className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all ${
-                statusFilter === f.key
-                  ? 'bg-slate-700 text-white border border-slate-500'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* جدول كادر الشعبة وتحديد الحالات */}
-      <div className={`rounded-3xl border shadow-xl overflow-hidden ${
-        isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'
-      }`}>
-        <div className="overflow-x-auto">
-          <table className="w-full text-right text-xs">
-            <thead className={`border-b text-[11px] font-black uppercase ${
-              isDark ? 'bg-slate-800/80 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-700 border-slate-200'
-            }`}>
-              <tr>
-                <th className="py-3 px-4 w-12 text-center">ت</th>
-                <th className="py-3 px-4 min-w-[180px]">اسم الموظف</th>
-                <th className="py-3 px-4 min-w-[130px]">العنوان الوظيفي</th>
-                <th className="py-3 px-4 min-w-[140px]">الوحدة / الموقع الإداري</th>
-                <th className="py-3 px-4 text-center min-w-[100px]">الصفة</th>
-                <th className="py-3 px-4 text-center min-w-[320px]">حالة الدوام لليوم</th>
-                <th className="py-3 px-4 min-w-[200px]">الملاحظات والتفاصيل</th>
-              </tr>
-            </thead>
-            <tbody className={`divide-y ${isDark ? 'divide-slate-800' : 'divide-slate-200'}`}>
-              {filteredRecords.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-400 font-bold">
-                    لا يوجد موظفون مطابقون لشروط البحث والفلترة.
-                  </td>
-                </tr>
+        {/* تنبيه حالة الاعتماد والقفل مع إمكانية التعديل */}
+        {savedStatus && (
+          <div className={`p-4 sm:p-5 rounded-2xl border flex flex-col sm:flex-row items-center justify-between gap-4 transition-all ${
+            isEditing 
+              ? isDark ? 'bg-amber-950/20 border-amber-500/40 text-amber-200' : 'bg-amber-50 border-amber-300 text-amber-900'
+              : isDark ? 'bg-emerald-950/20 border-emerald-500/40 text-emerald-200' : 'bg-emerald-50 border-emerald-300 text-emerald-900'
+          }`}>
+            <div className="flex items-center gap-3.5 w-full sm:w-auto">
+              {isEditing ? (
+                <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-500 flex items-center justify-center shrink-0 shadow-inner">
+                  <Edit3 className="w-5 h-5" />
+                </div>
               ) : (
-                filteredRecords.map((r, idx) => {
-                  const isContract = r.employmentType === 'عقد';
-                  return (
-                    <tr 
-                      key={r.employeeId || r.employeeName}
-                      className={`hover:bg-slate-500/5 transition-colors ${
-                        r.status === 'غياب' ? 'bg-rose-500/5' : r.status !== 'حضور' ? 'bg-amber-500/5' : ''
-                      }`}
-                    >
-                      <td className="py-3 px-4 text-center text-slate-400 font-mono font-bold">
-                        {idx + 1}
-                      </td>
-
-                      <td className="py-3 px-4">
-                        <div className="font-black text-sm text-white flex items-center gap-2">
-                          <UserCheck className="w-4 h-4 text-slate-400 shrink-0" />
-                          <span className={isDark ? 'text-white' : 'text-slate-800'}>{r.employeeName}</span>
-                        </div>
-                      </td>
-
-                      <td className="py-3 px-4 text-slate-300">
-                        {r.jobTitle || '-'}
-                      </td>
-
-                      <td className="py-3 px-4">
-                        <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
-                          isDark ? 'bg-slate-800 text-slate-300 border border-slate-700' : 'bg-slate-100 text-slate-700 border border-slate-200'
-                        }`}>
-                          {r.unit || departmentName}
-                        </span>
-                      </td>
-
-                      <td className="py-3 px-4 text-center">
-                        <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black ${
-                          isContract 
-                            ? 'bg-purple-500/15 text-purple-400 border border-purple-500/30'
-                            : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                        }`}>
-                          {isContract ? 'عقد وزاري' : 'ملاك دائم'}
-                        </span>
-                      </td>
-
-                      {/* أزرار تحديد الحالة التفاعلية */}
-                      <td className="py-3 px-4 text-center">
-                        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-950/40 border border-slate-800">
-                          {[
-                            { key: 'حضور', label: 'حضور', activeColor: 'bg-emerald-600 text-white font-black shadow-sm' },
-                            { key: 'إجازة', label: 'إجازة', activeColor: 'bg-blue-600 text-white font-black shadow-sm' },
-                            { key: 'زمنية', label: 'زمنية', activeColor: 'bg-amber-600 text-white font-black shadow-sm' },
-                            { key: 'مرضية', label: 'مرضية', activeColor: 'bg-purple-600 text-white font-black shadow-sm' },
-                            { key: 'إيفاد', label: 'إيفاد', activeColor: 'bg-cyan-600 text-white font-black shadow-sm' },
-                            { key: 'غياب', label: 'غياب', activeColor: 'bg-rose-600 text-white font-black shadow-sm' },
-                          ].map(s => {
-                            const isSelected = r.status === s.key;
-                            return (
-                              <button
-                                key={s.key}
-                                type="button"
-                                disabled={!canEdit || isActionLocked}
-                                onClick={() => handleStatusChange(idx, s.key as MorningAttendanceStatus)}
-                                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all ${
-                                  isSelected 
-                                    ? s.activeColor 
-                                    : 'text-slate-400 hover:text-white hover:bg-white/5'
-                                } ${isActionLocked ? 'cursor-not-allowed opacity-80' : ''}`}
-                              >
-                                {s.label}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </td>
-
-                      {/* حقل الملاحظات */}
-                      <td className="py-3 px-4">
-                        <input
-                          type="text"
-                          placeholder={
-                            r.status === 'إجازة' ? 'رقم الإجازة أو مدتها...' :
-                            r.status === 'مرضية' ? 'التقرير الطبي / الإحالة...' :
-                            r.status === 'زمنية' ? 'توقيت وسبب الاستئذان...' :
-                            r.status === 'إيفاد' ? 'وجهة الإيفاد ورقم الأمر...' :
-                            r.status === 'غياب' ? 'سبب الغياب / بدون إشعار...' :
-                            'ملاحظات اختيارية...'
-                          }
-                          value={r.notes || ''}
-                          disabled={!canEdit || isActionLocked}
-                          onChange={(e) => handleNotesChange(idx, e.target.value)}
-                          className={`w-full px-2.5 py-1 rounded-lg text-xs outline-none transition-all ${
-                            isDark 
-                              ? 'bg-slate-800/80 border border-slate-700/80 text-white focus:border-amber-500' 
-                              : 'bg-white border border-slate-300 text-slate-800 focus:border-amber-500'
-                          } ${isActionLocked ? 'opacity-60 cursor-not-allowed' : ''}`}
-                        />
-                      </td>
-                    </tr>
-                  );
-                })
+                <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-500 flex items-center justify-center shrink-0 shadow-inner">
+                  <Lock className="w-5 h-5" />
+                </div>
               )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+              <div className="text-xs">
+                <span className="font-black block text-sm sm:text-base leading-snug">
+                  {isEditing 
+                    ? 'وضع تعديل الموقف مفعّل: يمكنك تحديث حالات الحضور أو الملاحظات لكادر الشعبة ثم الضغط على "حفظ وتحديث التعديل المعتمد".'
+                    : 'تم اعتماد وإرسال الموقف الصباحي بنجاح إلى وحدة البصمة (الموقف مقفل رسمياً لحماية وتدقيق البيانات).'
+                  }
+                </span>
+                <span className="text-[11px] opacity-80 mt-1 block">
+                  {savedStatus.submittedBy ? `${officialDivisionHeadTitle}: ${savedStatus.submittedBy}` : ''}
+                  {savedStatus.dataEntryBy ? ` | مدخل البيانات: ${savedStatus.dataEntryBy}` : ''}
+                  {savedStatus.lastModifiedBy ? ` • آخر تعديل بواسطة: ${savedStatus.lastModifiedBy}` : ''}
+                </span>
+              </div>
+            </div>
 
-      {/* الملاحظات العامة للشعبة */}
-      <div className={`p-5 rounded-3xl border ${
-        isDark ? 'bg-slate-900/60 border-slate-800' : 'bg-white border-slate-200'
-      }`}>
-        <label className={`block text-xs font-black mb-2 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-          ملاحظات عامة حول موقف الشعبة (تُرسل مباشرة لوحدة البصمة والإدارة العليا):
-        </label>
-        <textarea
-          rows={2}
-          placeholder="أدخل أي ملاحظات إدارية، أو تعليق حول المهام الخارجية أو صيانة أو ظروف خاصة بالشعبة لليوم..."
-          value={generalNotes}
-          disabled={!canEdit || isActionLocked}
-          onChange={(e) => setGeneralNotes(e.target.value)}
-          className={`w-full p-3 rounded-2xl text-xs font-bold outline-none resize-none transition-all ${
-            isDark 
-              ? 'bg-slate-800/80 border border-slate-700 text-white focus:border-amber-500' 
-              : 'bg-slate-50 border border-slate-300 text-slate-800 focus:border-amber-500'
-          } ${isActionLocked ? 'opacity-60 cursor-not-allowed' : ''}`}
-        />
-      </div>
+            <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto justify-end">
+              {isEditing ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsEditing(false);
+                    if (savedStatus.records) {
+                      setRecords(savedStatus.records);
+                    }
+                  }}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    isDark ? 'bg-slate-800 hover:bg-slate-700 text-slate-300' : 'bg-slate-200 hover:bg-slate-300 text-slate-800'
+                  }`}
+                >
+                  إلغاء التعديل والقفل
+                </button>
+              ) : (
+                canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => setIsEditing(true)}
+                    className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-md shadow-amber-500/20 transition-all cursor-pointer shrink-0"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>تعديل الموقف</span>
+                  </button>
+                )
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* حقول تحديد اسم مدخل البيانات ومسؤول الشعبة الرسمي الثابت */}
+        {canEdit && (
+          <div className={`p-4 sm:p-5 rounded-2xl border transition-all ${
+            isDark ? 'bg-slate-900/60 border-slate-800' : 'bg-slate-50 border-slate-200 shadow-sm'
+          }`}>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className={`block text-xs font-black mb-1.5 flex items-center gap-1.5 ${
+                  isDark ? 'text-slate-300' : 'text-slate-700'
+                }`}>
+                  <span className="text-amber-500">✍️</span>
+                  <span>اسم مدخل البيانات:</span>
+                  <span className="text-[10px] text-slate-400 font-normal">(الموظف القائم بإدخال الموقف)</span>
+                </label>
+                <input
+                  type="text"
+                  value={dataEntryName}
+                  disabled={isActionLocked}
+                  onChange={e => setDataEntryName(e.target.value)}
+                  list="division-staff-names"
+                  placeholder="أدخل اسم الموظف مدخل البيانات..."
+                  className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-bold outline-none border transition-colors ${
+                    isDark 
+                      ? 'bg-slate-800 border-slate-700 text-white focus:border-cyan-500' 
+                      : 'bg-white border-slate-300 text-slate-900 focus:border-cyan-600'
+                  } ${isActionLocked ? 'opacity-60 cursor-not-allowed' : ''}`}
+                />
+              </div>
+
+              <div className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 ${
+                isDark ? 'bg-slate-800/80 border-slate-700' : 'bg-white border-slate-200 shadow-sm'
+              }`}>
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-cyan-500/15 text-cyan-500 flex items-center justify-center shrink-0">
+                    <ShieldCheck className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <span className="block text-[10px] font-bold text-slate-400">{officialDivisionHeadTitle} (المعتمد رسمياً في جدول الملاك):</span>
+                    <span className={`text-sm font-black ${isDark ? 'text-white' : 'text-slate-900'}`}>{officialDivisionHead}</span>
+                  </div>
+                </div>
+                <span className="text-[10px] px-2.5 py-1 rounded-full font-black bg-cyan-500/15 text-cyan-600 dark:text-cyan-300 border border-cyan-500/30">
+                  متزامن مع الملاك
+                </span>
+              </div>
+
+              <datalist id="division-staff-names">
+                {records.map((r, i) => (
+                  <option key={i} value={r.employeeName} />
+                ))}
+              </datalist>
+            </div>
+          </div>
+        )}
+
+        {/* شريط الفلاتر والبحث في الكادر */}
+        <div className={`p-4 sm:p-5 rounded-2xl border space-y-3.5 transition-all ${
+          isDark ? 'bg-slate-900/60 border-slate-800' : 'bg-slate-50 border-slate-200 shadow-sm'
+        }`}>
+          <div className="flex flex-col sm:flex-row items-center gap-3">
+            {/* البحث بالاسم */}
+            <div className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border flex-1 w-full transition-colors ${
+              isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
+            }`}>
+              <Search className="w-4 h-4 text-slate-400 shrink-0" />
+              <input 
+                type="text"
+                placeholder="ابحث عن اسم الموظف أو العنوان الوظيفي..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full bg-transparent text-xs font-bold outline-none"
+              />
+              {searchQuery && (
+                <button onClick={() => setSearchQuery('')} className="text-slate-400 hover:text-white cursor-pointer">
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* فلتر نوع التعيين (ملاك / عقود) */}
+            <div className="flex items-center gap-1.5 shrink-0 w-full sm:w-auto">
+              <button
+                onClick={() => setCadreFilter('all')}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  cadreFilter === 'all'
+                    ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 font-black shadow-sm'
+                    : isDark ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
+                }`}
+              >
+                الكل ({records.length})
+              </button>
+              <button
+                onClick={() => setCadreFilter('ملاك')}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  cadreFilter === 'ملاك'
+                    ? 'bg-emerald-600 text-white font-black shadow-sm'
+                    : isDark ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
+                }`}
+              >
+                الملاك ({records.filter(r => r.employmentType !== 'عقد').length})
+              </button>
+              <button
+                onClick={() => setCadreFilter('عقد')}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  cadreFilter === 'عقد'
+                    ? 'bg-purple-600 text-white font-black shadow-sm'
+                    : isDark ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
+                }`}
+              >
+                العقود ({records.filter(r => r.employmentType === 'عقد').length})
+              </button>
+            </div>
+
+            {/* فلتر الوحدة التابعة للشعبة إن وجدت */}
+            {availableUnits.length > 1 && (
+              <select
+                value={selectedUnit}
+                onChange={(e) => setSelectedUnit(e.target.value)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold border outline-none cursor-pointer ${
+                  isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-800'
+                }`}
+              >
+                <option value="all">كافة الوحدات التابعة للشعبة</option>
+                {availableUnits.map(u => (
+                  <option key={u} value={u}>{u}</option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          {/* فلاتر الحالة السريعة */}
+          <div className="flex items-center gap-1.5 flex-wrap pt-1 text-xs">
+            <span className="text-slate-400 text-[11px] font-bold">تصفية سريعة:</span>
+            {[
+              { key: 'all', label: 'الكل' },
+              { key: 'حضور', label: `حضور (${stats.present})` },
+              { key: 'إجازة', label: `إجازات (${stats.leaves})` },
+              { key: 'مرضية', label: `مرضيات (${stats.sick})` },
+              { key: 'زمنية', label: `زمنيات (${stats.timeOff})` },
+              { key: 'إيفاد', label: `إيفادات (${stats.missions})` },
+              { key: 'غياب', label: `غياب (${stats.absence})` },
+            ].map(f => (
+              <button
+                key={f.key}
+                onClick={() => setStatusFilter(f.key)}
+                className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                  statusFilter === f.key
+                    ? isDark ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40' : 'bg-cyan-600 text-white shadow-sm'
+                    : isDark ? 'text-slate-400 hover:text-white hover:bg-slate-800' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* جدول كادر الشعبة وتثبيت الحالات - فائق الأناقة والسرعة */}
+        <div className={`rounded-3xl border shadow-xl overflow-hidden transition-all ${
+          isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'
+        }`}>
+          <div className="overflow-x-auto">
+            <table className="w-full text-right text-xs">
+              <thead className={`border-b text-[11px] font-black uppercase ${
+                isDark ? 'bg-slate-800/80 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-700 border-slate-200'
+              }`}>
+                <tr>
+                  <th className="py-3.5 px-4 w-12 text-center">ت</th>
+                  <th className="py-3.5 px-4 min-w-[200px]">الموظف والتصنيف</th>
+                  <th className="py-3.5 px-4 min-w-[130px]">العنوان الوظيفي</th>
+                  <th className="py-3.5 px-4 min-w-[140px]">الوحدة / الموقع الإداري</th>
+                  <th className="py-3.5 px-4 text-center min-w-[100px]">الصفة</th>
+                  <th className="py-3.5 px-4 text-center min-w-[340px]">حالة الدوام لليوم (تثبيت فوري)</th>
+                  <th className="py-3.5 px-4 min-w-[200px]">الملاحظات والتفاصيل</th>
+                </tr>
+              </thead>
+              <tbody className={`divide-y ${isDark ? 'divide-slate-800' : 'divide-slate-200'}`}>
+                {filteredRecords.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="py-12 text-center text-slate-400 font-bold">
+                      لا يوجد موظفون مطابقون لشروط البحث والفلترة.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredRecords.map((r, idx) => {
+                    const isContract = r.employmentType === 'عقد';
+                    return (
+                      <tr 
+                        key={r.employeeId || r.employeeName}
+                        className={`transition-colors ${
+                          isDark 
+                            ? (r.status === 'غياب' ? 'bg-rose-950/20' : r.status !== 'حضور' ? 'bg-amber-950/15' : 'hover:bg-slate-800/40')
+                            : (r.status === 'غياب' ? 'bg-rose-50/70' : r.status !== 'حضور' ? 'bg-amber-50/50' : 'hover:bg-slate-50')
+                        }`}
+                      >
+                        <td className="py-3 px-4 text-center text-slate-400 font-mono font-bold">
+                          {idx + 1}
+                        </td>
+
+                        <td className="py-3 px-4">
+                          <div className="flex items-center gap-2.5">
+                            <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
+                              isDark ? 'bg-slate-800 text-cyan-400 border border-slate-700' : 'bg-slate-100 text-slate-700 border border-slate-200'
+                            }`}>
+                              {r.employeeName.slice(0, 1)}
+                            </div>
+                            <div>
+                              <span className={`font-black text-sm block ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                {r.employeeName}
+                              </span>
+                            </div>
+                          </div>
+                        </td>
+
+                        <td className={`py-3 px-4 font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                          {r.jobTitle || '-'}
+                        </td>
+
+                        <td className="py-3 px-4">
+                          <span className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+                            isDark ? 'bg-slate-800/80 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-700 border-slate-200'
+                          }`}>
+                            {r.unit || departmentName}
+                          </span>
+                        </td>
+
+                        <td className="py-3 px-4 text-center">
+                          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black ${
+                            isContract 
+                              ? 'bg-purple-500/15 text-purple-600 dark:text-purple-300 border border-purple-500/30'
+                              : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30'
+                          }`}>
+                            {isContract ? 'عقد وزاري' : 'ملاك دائم'}
+                          </span>
+                        </td>
+
+                        {/* أزرار تحديد الحالة التفاعلية المتطورة */}
+                        <td className="py-3 px-4 text-center">
+                          <div className={`inline-flex items-center gap-1 p-1 rounded-2xl border ${
+                            isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-100 border-slate-200'
+                          }`}>
+                            {[
+                              { key: 'حضور', label: 'حضور', activeColor: 'bg-emerald-600 text-white font-black shadow-md shadow-emerald-600/30' },
+                              { key: 'إجازة', label: 'إجازة', activeColor: 'bg-blue-600 text-white font-black shadow-md shadow-blue-600/30' },
+                              { key: 'زمنية', label: 'زمنية', activeColor: 'bg-amber-600 text-white font-black shadow-md shadow-amber-600/30' },
+                              { key: 'مرضية', label: 'مرضية', activeColor: 'bg-purple-600 text-white font-black shadow-md shadow-purple-600/30' },
+                              { key: 'إيفاد', label: 'إيفاد', activeColor: 'bg-cyan-600 text-white font-black shadow-md shadow-cyan-600/30' },
+                              { key: 'غياب', label: 'غياب', activeColor: 'bg-rose-600 text-white font-black shadow-md shadow-rose-600/30' },
+                            ].map(s => {
+                              const isSelected = r.status === s.key;
+                              return (
+                                <button
+                                  key={s.key}
+                                  type="button"
+                                  disabled={!canEdit || isActionLocked}
+                                  onClick={() => handleStatusChange(idx, s.key as MorningAttendanceStatus)}
+                                  className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
+                                    isSelected 
+                                      ? s.activeColor 
+                                      : isDark 
+                                        ? 'text-slate-400 hover:text-white hover:bg-slate-800/80' 
+                                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200'
+                                  } ${isActionLocked ? 'cursor-not-allowed opacity-80' : ''}`}
+                                >
+                                  {s.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </td>
+
+                        {/* حقل الملاحظات */}
+                        <td className="py-3 px-4">
+                          <input
+                            type="text"
+                            placeholder={
+                              r.status === 'إجازة' ? 'رقم الإجازة أو مدتها...' :
+                              r.status === 'مرضية' ? 'التقرير الطبي / الإحالة...' :
+                              r.status === 'زمنية' ? 'توقيت وسبب الاستئذان...' :
+                              r.status === 'إيفاد' ? 'وجهة الإيفاد ورقم الأمر...' :
+                              r.status === 'غياب' ? 'سبب الغياب / بدون إشعار...' :
+                              'ملاحظات اختيارية...'
+                            }
+                            value={r.notes || ''}
+                            disabled={!canEdit || isActionLocked}
+                            onChange={(e) => handleNotesChange(idx, e.target.value)}
+                            className={`w-full px-3 py-1.5 rounded-xl text-xs font-semibold outline-none border transition-all ${
+                              isDark 
+                                ? 'bg-slate-800/70 border-slate-700/80 text-white focus:border-cyan-500' 
+                                : 'bg-white border-slate-300 text-slate-900 focus:border-cyan-600'
+                            } ${isActionLocked ? 'opacity-60 cursor-not-allowed' : ''}`}
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* الملاحظات العامة للشعبة */}
+        <div className={`p-5 sm:p-6 rounded-[2rem] border transition-all ${
+          isDark ? 'bg-slate-900/60 border-slate-800' : 'bg-white border-slate-200 shadow-sm'
+        }`}>
+          <label className={`block text-xs font-black mb-2 flex items-center gap-2 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+            <Sparkles className="w-4 h-4 text-amber-500" />
+            <span>ملاحظات عامة حول موقف الشعبة (تُرسل مباشرة لوحدة البصمة والإدارة العليا):</span>
+          </label>
+          <textarea
+            rows={2}
+            placeholder="أدخل أي ملاحظات إدارية، أو تعليق حول المهام الخارجية أو صيانة أو ظروف خاصة بالشعبة لليوم..."
+            value={generalNotes}
+            disabled={!canEdit || isActionLocked}
+            onChange={(e) => setGeneralNotes(e.target.value)}
+            className={`w-full p-3.5 rounded-2xl text-xs font-bold outline-none resize-none transition-all ${
+              isDark 
+                ? 'bg-slate-800/80 border border-slate-700 text-white focus:border-cyan-500' 
+                : 'bg-slate-50 border border-slate-300 text-slate-900 focus:border-cyan-600'
+            } ${isActionLocked ? 'opacity-60 cursor-not-allowed' : ''}`}
+          />
+        </div>
       </div>
       {/* نهاية الواجهة التفاعلية للشاشة */}
 
