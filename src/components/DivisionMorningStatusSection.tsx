@@ -19,6 +19,7 @@ import {
   canUserManageMorningStatus,
   readStaffCache
 } from '@/lib/morningStatus';
+import { getOfficialDivisionHead } from '@/lib/departments';
 import { 
   Clock, Users, CheckCircle2, AlertTriangle, Printer, FileSpreadsheet, 
   Save, RefreshCw, Search, ArrowRight, Sparkles, Building2, UserCheck, 
@@ -58,6 +59,11 @@ export default function DivisionMorningStatusSection({
   const canEdit = propCanEdit !== undefined ? propCanEdit : userAccess.canEdit;
   const canView = userAccess.canView;
 
+  // مسؤول الشعبة الثابت المعتمد رسمياً (لا يختاره مدخل البيانات)
+  const officialDivisionHead = useMemo(() => {
+    return getOfficialDivisionHead(departmentId || departmentName);
+  }, [departmentId, departmentName]);
+
   const [theme, setTheme] = useState('dark');
   const [selectedDate, setSelectedDate] = useState<string>(getTodayDateString());
   const [firestoreUsers, setFirestoreUsers] = useState<any[]>(() => readStaffCache());
@@ -70,8 +76,9 @@ export default function DivisionMorningStatusSection({
   const [selectedUnit, setSelectedUnit] = useState<string>('all');
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
-  const [senderName, setSenderName] = useState<string>('');
-  const [dataEntryName, setDataEntryName] = useState<string>('');
+  const [dataEntryName, setDataEntryName] = useState<string>(() => {
+    return effectiveUser?.name || effectiveUser?.displayName || '';
+  });
 
   const printRef = useRef<HTMLDivElement>(null);
 
@@ -131,8 +138,7 @@ export default function DivisionMorningStatusSection({
 
       if (status && status.records && status.records.length > 0) {
         setGeneralNotes(status.generalNotes || '');
-        setSenderName(status.submittedBy || effectiveUser?.name || 'مسؤول الشعبة');
-        setDataEntryName(status.dataEntryBy || status.submittedBy || effectiveUser?.name || '');
+        setDataEntryName(status.dataEntryBy || effectiveUser?.name || effectiveUser?.displayName || '');
         
         // التحقق الصارم من انتماء الأسماء حصراً لكادر هذه الشعبة
         const validNames = new Set(defaultStaff.map(s => normalizeArabicText(s.employeeName)));
@@ -169,13 +175,12 @@ export default function DivisionMorningStatusSection({
         // لا يوجد سجل سابق لهذا اليوم، توليد الكادر الحصري للشعبة
         setRecords(defaultStaff);
         setGeneralNotes('');
-        setSenderName(effectiveUser?.name || effectiveUser?.displayName || 'مسؤول الشعبة');
         setDataEntryName(effectiveUser?.name || effectiveUser?.displayName || '');
       }
     });
 
     return () => unsub();
-  }, [selectedDate, departmentId, firestoreUsers, effectiveUser?.name, effectiveUser?.displayName]);
+  }, [selectedDate, departmentId, firestoreUsers, effectiveUser?.name, effectiveUser?.displayName, officialDivisionHead]);
 
   // قائمة الوحدات التابعة المستخلصة من كادر الشعبة
   const availableUnits = useMemo(() => {
@@ -277,8 +282,8 @@ export default function DivisionMorningStatusSection({
         missionsCount: stats.missions,
         records,
         generalNotes: generalNotes || '',
-        submittedBy: senderName.trim() || effectiveUser?.name || effectiveUser?.displayName || 'مسؤول الشعبة',
-        submittedByUid: effectiveUser?.uid || '',
+        submittedBy: officialDivisionHead,
+        submittedByUid: '',
         dataEntryBy: dataEntryName.trim() || effectiveUser?.name || effectiveUser?.displayName || 'مدخل البيانات',
         dataEntryByUid: effectiveUser?.uid || '',
       }, effectiveUser);
@@ -358,12 +363,15 @@ export default function DivisionMorningStatusSection({
   }
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200" dir="rtl">
+    <div className="space-y-6" dir="rtl">
       
-      {/* الترويسة الرئيسية وخيارات التاريخ */}
-      <div className={`p-6 rounded-3xl border shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4 transition-all ${
-        isDark ? 'bg-gradient-to-r from-slate-900/90 to-slate-800/90 border-slate-700/60' : 'bg-white border-slate-200'
-      }`}>
+      {/* الواجهة التفاعلية للشاشة - مخفية تماماً أثناء الطباعة لضمان طباعة صفحة واحدة رسمية فقط */}
+      <div className="space-y-6 no-print print:hidden">
+
+        {/* الترويسة الرئيسية وخيارات التاريخ */}
+        <div className={`p-6 rounded-3xl border shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4 transition-all ${
+          isDark ? 'bg-gradient-to-r from-slate-900/90 to-slate-800/90 border-slate-700/60' : 'bg-white border-slate-200'
+        }`}>
         <div className="flex items-center gap-4">
           {onBack && (
             <button
@@ -587,7 +595,7 @@ export default function DivisionMorningStatusSection({
         </div>
       )}
 
-      {/* حقول تحديد وتعديل اسم مدخل البيانات ومرسل الموقف */}
+      {/* حقول تحديد اسم مدخل البيانات ومسؤول الشعبة الرسمي الثابت */}
       {canEdit && (
         <div className={`p-4 rounded-2xl border ${
           isDark ? 'bg-slate-900/60 border-slate-800' : 'bg-amber-50/60 border-amber-200'
@@ -599,7 +607,7 @@ export default function DivisionMorningStatusSection({
               }`}>
                 <span className="text-amber-500">✍️</span>
                 <span>اسم مدخل البيانات:</span>
-                <span className="text-[10px] text-slate-400 font-normal">(يمكن التعديل أو الاختيار)</span>
+                <span className="text-[10px] text-slate-400 font-normal">(الموظف القائم بإدخال الموقف)</span>
               </label>
               <input
                 type="text"
@@ -613,24 +621,21 @@ export default function DivisionMorningStatusSection({
               />
             </div>
 
-            <div>
-              <label className={`block text-xs font-black mb-1.5 flex items-center gap-1.5 ${
-                isDark ? 'text-slate-300' : 'text-slate-700'
-              }`}>
-                <span className="text-amber-500">📤</span>
-                <span>اسم مرسل الموقف / المسؤول المعتمد:</span>
-                <span className="text-[10px] text-slate-400 font-normal">(يمكن التعديل أو الاختيار)</span>
-              </label>
-              <input
-                type="text"
-                value={senderName}
-                onChange={e => setSenderName(e.target.value)}
-                list="division-staff-names"
-                placeholder="أدخل اسم مسؤول الشعبة أو المعتمد للإرسال..."
-                className={`w-full px-3 py-2 rounded-xl text-xs font-bold outline-none border transition-colors ${
-                  isDark ? 'bg-slate-800 border-slate-700 text-white focus:border-amber-500' : 'bg-white border-slate-300 text-slate-800 focus:border-amber-500'
-                }`}
-              />
+            <div className={`p-3 rounded-xl border flex items-center justify-between gap-3 ${
+              isDark ? 'bg-slate-800/80 border-slate-700' : 'bg-white border-amber-200'
+            }`}>
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-500 flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-4 h-4" />
+                </div>
+                <div>
+                  <span className="block text-[10px] font-bold text-slate-400">مسؤول الشعبة (المسؤول الفعلي المعتمد):</span>
+                  <span className="text-xs font-black text-slate-800 dark:text-white">{officialDivisionHead}</span>
+                </div>
+              </div>
+              <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+                ثابت رسمياً
+              </span>
             </div>
 
             <datalist id="division-staff-names">
@@ -895,18 +900,25 @@ export default function DivisionMorningStatusSection({
           }`}
         />
       </div>
+      </div>
+      {/* نهاية الواجهة التفاعلية للشاشة */}
 
-      {/* شاشة الطباعة الرسمية المخفية A4 */}
-      <div className="hidden print:block print:w-full print:p-8 bg-white text-black font-sans" dir="rtl" ref={printRef}>
-        <div className="text-center border-b-2 border-black pb-4 mb-6">
-          <p className="text-sm font-bold">جمهورية العراق • وزارة النفط • شركة توزيع المنتجات النفطية</p>
-          <p className="text-sm font-bold">قسم التنسيق والمتابعة المركزي</p>
-          <h1 className="text-xl font-black mt-2">الموقف الصباحي اليومي — {departmentName}</h1>
-          <p className="text-xs font-bold mt-1">تاريخ الموقف: {selectedDate}</p>
+      {/* شاشة الطباعة الرسمية A4 — تظهر حصراً عند الطباعة وتطبع صفحة واحدة معتمدة بدقة */}
+      <div 
+        id="division-morning-status-printable"
+        className="hidden print:block print:w-full bg-white text-black font-sans print:m-0 print:p-2" 
+        dir="rtl" 
+        ref={printRef}
+      >
+        <div className="text-center border-b-2 border-black pb-3 mb-3">
+          <p className="text-xs font-bold text-slate-800">جمهورية العراق • وزارة النفط • شركة توزيع المنتجات النفطية</p>
+          <p className="text-xs font-bold text-slate-800">قسم التنسيق والمتابعة المركزي</p>
+          <h1 className="text-base font-black mt-1">الموقف الصباحي اليومي — {departmentName}</h1>
+          <p className="text-[11px] font-bold mt-0.5">تاريخ الموقف: {selectedDate}</p>
         </div>
 
         {/* ملخص الإحصائيات في الطباعة */}
-        <div className="grid grid-cols-6 gap-2 text-center text-xs border border-black p-2 mb-4">
+        <div className="grid grid-cols-6 gap-1 text-center text-[10px] border border-black p-1.5 mb-2 bg-slate-50">
           <div>إجمالي الكادر: <strong>{stats.total}</strong></div>
           <div>الحضور: <strong>{stats.present} ({stats.attendancePct}%)</strong></div>
           <div>الإجازات: <strong>{stats.leaves}</strong></div>
@@ -916,15 +928,15 @@ export default function DivisionMorningStatusSection({
         </div>
 
         {/* جدول الطباعة */}
-        <table className="w-full text-xs border border-black border-collapse text-right">
+        <table className="w-full text-[10px] border border-black border-collapse text-right">
           <thead>
             <tr className="bg-slate-200 border-b border-black">
-              <th className="border border-black p-1 text-center w-8">ت</th>
+              <th className="border border-black p-1 text-center w-7">ت</th>
               <th className="border border-black p-1">اسم الموظف</th>
               <th className="border border-black p-1">العنوان الوظيفي</th>
               <th className="border border-black p-1">الوحدة التابعة</th>
-              <th className="border border-black p-1 text-center">الصفة</th>
-              <th className="border border-black p-1 text-center">الحالة</th>
+              <th className="border border-black p-1 text-center w-12">الصفة</th>
+              <th className="border border-black p-1 text-center w-12">الحالة</th>
               <th className="border border-black p-1">الملاحظات</th>
             </tr>
           </thead>
@@ -944,16 +956,16 @@ export default function DivisionMorningStatusSection({
         </table>
 
         {generalNotes && (
-          <div className="mt-4 p-2 border border-black text-xs">
+          <div className="mt-2 p-1.5 border border-black text-[10px]">
             <strong>ملاحظات عامة:</strong> {generalNotes}
           </div>
         )}
 
-        <div className="flex justify-between items-center mt-12 text-xs font-bold pt-4 border-t border-black/40">
-          <div>مدخل البيانات: <strong>{savedStatus?.dataEntryBy || dataEntryName || '_________________'}</strong></div>
-          <div>مرسل الموقف / مسؤول الشعبة: <strong>{savedStatus?.submittedBy || senderName || '_________________'}</strong></div>
+        {/* التوقيعات الرسمية المعتمدة (بدون مصادقة مدير القسم) */}
+        <div className="flex justify-between items-center mt-6 text-[11px] font-bold pt-3 border-t border-black/40">
+          <div>مدخل البيانات: <strong>{savedStatus?.dataEntryBy || dataEntryName || effectiveUser?.name || '_________________'}</strong></div>
+          <div>مسؤول الشعبة: <strong>{officialDivisionHead}</strong></div>
           <div>تدقيق ومطابقة وحدة البصمة: _________________</div>
-          <div>مصادقة السيد مدير القسم: _________________</div>
         </div>
       </div>
 

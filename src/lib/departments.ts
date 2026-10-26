@@ -214,6 +214,26 @@ export const DIVISION_HEADS: DivisionHeadInfo[] = [
 ];
 
 /**
+ * استرجاع الاسم الرسمي الثابت لمسؤول الشعبة أو التشكيل بناءً على المعرف أو الاسم
+ */
+export function getOfficialDivisionHead(departmentIdOrName: string): string {
+    if (!departmentIdOrName) return 'مسؤول الشعبة';
+    const norm = normalizeDepartmentName(departmentIdOrName);
+    const id = departmentIdOrName.toLowerCase().trim().replace(/-/g, '_');
+    const found = DIVISION_HEADS.find(d => 
+        d.id.toLowerCase() === id ||
+        d.id.toLowerCase().replace(/_/g, '-') === departmentIdOrName.toLowerCase().trim() ||
+        normalizeDepartmentName(d.department) === norm ||
+        d.department.includes(norm) ||
+        norm.includes(d.department)
+    );
+    if (found && found.head) {
+        return found.head;
+    }
+    return 'مسؤول الشعبة';
+}
+
+/**
  * فحص الصلاحية الإشرافية والقيادية (مسؤول شعبة، وكيل مسؤول شعبة، مدير قسم، وكيل مدير قسم، والمبرمج)
  * تظهر حصراً لمسؤول الشعبة ووكيل مسؤول الشعبة والإدارة العليا، وتُحجب عن الموظفين العاديين ومسؤولي الوحدات
  */

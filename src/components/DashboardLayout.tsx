@@ -930,11 +930,11 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const unreadNotifs = displayNotifs.filter(n => !readNotifs.includes(n.id));
 
   return (
-    <div className={`flex h-screen h-[100dvh] font-sans overflow-hidden relative antialiased transition-colors duration-300 print:h-auto print:overflow-visible print:bg-white bg-slate-50 text-slate-800 dark:bg-[#050810] dark:text-slate-200`} dir="rtl">
+    <div className={`flex h-screen h-[100dvh] font-sans overflow-hidden relative antialiased transition-colors duration-150 print:h-auto print:overflow-visible print:bg-white bg-slate-50 text-slate-800 dark:bg-[#070b14] dark:text-slate-100`} dir="rtl">
       
       <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden print:hidden">
-         <div className="absolute inset-0 opacity-[0.04] dark:opacity-[0.06]" style={{ backgroundImage: 'radial-gradient(#94a3b8 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
-         <div className="absolute inset-0 bg-[radial-gradient(circle_at_15%_10%,rgba(16,185,129,0.06),transparent_40%),radial-gradient(circle_at_85%_85%,rgba(234,179,8,0.06),transparent_45%),radial-gradient(circle_at_80%_25%,rgba(56,189,248,0.06),transparent_35%)] dark:bg-[radial-gradient(circle_at_15%_10%,rgba(16,185,129,0.12),transparent_45%),radial-gradient(circle_at_85%_85%,rgba(234,179,8,0.10),transparent_50%),radial-gradient(circle_at_80%_25%,rgba(56,189,248,0.12),transparent_40%)] pointer-events-none"></div>
+         <div className="absolute inset-0 opacity-[0.03] dark:opacity-[0.05]" style={{ backgroundImage: 'radial-gradient(#94a3b8 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
+         <div className="absolute inset-0 bg-[radial-gradient(circle_at_15%_10%,rgba(16,185,129,0.05),transparent_40%),radial-gradient(circle_at_85%_85%,rgba(234,179,8,0.05),transparent_45%),radial-gradient(circle_at_80%_25%,rgba(56,189,248,0.05),transparent_35%)] dark:bg-[radial-gradient(circle_at_15%_10%,rgba(16,185,129,0.10),transparent_45%),radial-gradient(circle_at_85%_85%,rgba(234,179,8,0.08),transparent_50%),radial-gradient(circle_at_80%_25%,rgba(56,189,248,0.10),transparent_40%)] pointer-events-none"></div>
       </div>
 
       {/* خلفية معتمة عند فتح القائمة الجانبية في الشاشات غير الكبيرة (الموبايل والتابلت بوضعي العرض والطول) */}
@@ -949,13 +949,13 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       )}
 
       {(!isHomePage || isMobileMenuOpen || (isLandscape && isSidebarOpen)) && (
-        <aside className={`fixed ${isLargeScreen ? 'relative' : ''} inset-y-0 right-0 flex-shrink-0 flex flex-col shadow-[10px_0_40px_rgba(0,0,0,0.05)] ${isLargeScreen ? '' : 'transition-all duration-300'} z-50 ${isLargeScreen ? 'z-20' : ''} h-full print:hidden bg-white/80 backdrop-blur-xl border-l border-slate-200 dark:bg-slate-900/95 dark:border-slate-800
+        <aside className={`fixed ${isLargeScreen ? 'relative' : ''} inset-y-0 right-0 flex-shrink-0 flex flex-col shadow-[10px_0_40px_rgba(0,0,0,0.05)] ${isLargeScreen ? '' : 'transition-all duration-150'} z-50 ${isLargeScreen ? 'z-20' : ''} h-full print:hidden bg-white/95 backdrop-blur-xl border-l border-slate-200/90 dark:bg-[#0c1220]/95 dark:border-slate-800/90
             ${isLargeScreen
               ? (!isHomePage && isSidebarOpen ? "translate-x-0 w-72 opacity-100 pointer-events-auto overflow-visible" : "translate-x-full w-0 opacity-0 pointer-events-none overflow-hidden")
               : (isMobileMenuOpen || (isLandscape && isSidebarOpen) ? "translate-x-0 w-72 opacity-100 pointer-events-auto overflow-visible" : "translate-x-full w-0 opacity-0 pointer-events-none overflow-hidden")
             }
         `}>
-           <div className={`flex h-20 items-center justify-between border-b p-4 min-w-[18rem] relative bg-white/50 border-slate-100 dark:bg-[#0a0f1c]/40 dark:border-slate-800`}>
+           <div className={`flex h-20 items-center justify-between border-b p-4 min-w-[18rem] relative bg-white/80 border-slate-200/80 dark:bg-[#0c1220]/80 dark:border-slate-800/80`}>
               {isExternalUser ? (
                  <div className="flex items-center gap-3 w-full px-2">
                     <div className="p-2.5 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
@@ -1540,7 +1540,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       )}
 
       <div className="flex-1 flex flex-col h-screen h-[100dvh] overflow-hidden w-full relative z-10 lg:z-30 print:h-auto print:overflow-visible">
-        <header className="sticky top-0 z-40 pt-[env(safe-area-inset-top,0px)] min-h-[calc(3.5rem+env(safe-area-inset-top,0px))] sm:min-h-[4rem] flex-shrink-0 flex items-center justify-between px-2 sm:px-4 lg:px-6 shadow-sm w-full print:hidden transition-colors duration-200 bg-white/95 border-b border-slate-200/80 dark:bg-slate-900/95 dark:border-slate-800">
+        <header className="sticky top-0 z-40 pt-[env(safe-area-inset-top,0px)] min-h-[calc(3.5rem+env(safe-area-inset-top,0px))] sm:min-h-[4rem] flex-shrink-0 flex items-center justify-between px-2 sm:px-4 lg:px-6 shadow-sm w-full print:hidden transition-colors duration-150 bg-white/95 border-b border-slate-200/90 dark:bg-[#070b14]/95 dark:border-slate-800/90">
            {/* الجهة اليمنى: أزرار التحكم والملف الشخصي والوظائف السريعة */}
            <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
               {/* زر الرجوع للخلف عند التواجد خارج الصفحة الرئيسية */}
@@ -1689,7 +1689,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         {isExternalUser ? (
            <nav 
              aria-label="شريط التنقل السريع لموظفي الجهات الخارجية" 
-             className={`${isDesktopView ? 'hidden' : 'flex'} fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border-t border-slate-200/80 dark:border-slate-800 shadow-[0_-5px_25px_rgba(0,0,0,0.12)] px-2 py-2 items-center justify-around print:hidden gap-1`}
+             className={`${isDesktopView ? 'hidden' : 'flex'} fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#0c1220]/95 backdrop-blur-2xl border-t border-slate-200/90 dark:border-slate-800/90 shadow-[0_-5px_25px_rgba(0,0,0,0.12)] px-2 py-2 items-center justify-around print:hidden gap-1`}
            >
               {/* 1. اللوحة الرئيسية */}
               <Link 
@@ -1747,7 +1747,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         ) : (
            <nav 
              aria-label="شريط التنقل السريع للهواتف" 
-             className={`${isDesktopView ? 'hidden' : 'flex'} fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border-t border-slate-200/80 dark:border-slate-800 shadow-[0_-5px_25px_rgba(0,0,0,0.12)] px-4 py-2 items-center justify-around print:hidden`}
+             className={`${isDesktopView ? 'hidden' : 'flex'} fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#0c1220]/95 backdrop-blur-2xl border-t border-slate-200/90 dark:border-slate-800/90 shadow-[0_-5px_25px_rgba(0,0,0,0.12)] px-4 py-2 items-center justify-around print:hidden`}
            >
               {/* 1. الرئيسية */}
               <Link 

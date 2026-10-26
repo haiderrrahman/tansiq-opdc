@@ -4,6 +4,7 @@ import React, { useState, useEffect, Suspense } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
+import UnifiedHomeCard from '@/components/HomeCard';
 import { db } from '@/lib/firebase';
 import { doc, onSnapshot, collection } from 'firebase/firestore';
 import { 
@@ -560,41 +561,8 @@ function LogisticsContent() {
   );
 }
 
-function HomeCard({ id, title, desc, icon, bg, borderC, theme, count, countLabel }: any) {
-  return (
-    <Link href={`/departments/logistics?tab=${id}`} className="block h-full">
-      <div className={`group relative ${bg} p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border ${borderC} shadow-md transition-all duration-300 hover:-translate-y-2 hover:shadow-2xl overflow-hidden text-center flex flex-col items-center justify-between h-full`}>
-         <div className="absolute top-0 right-0 w-32 h-32 opacity-0 group-hover:opacity-30 rounded-full blur-3xl transition-opacity duration-500 -translate-y-1/2 translate-x-1/2 bg-white dark:bg-slate-900"></div>
-
-         {/* شارة العداد الذكي العلوي */}
-         {count !== undefined && count !== null && (
-           <div className="absolute top-3 left-3 sm:top-4 sm:left-4 z-20">
-             <div className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black shadow-lg backdrop-blur-md border border-white/20 bg-white/90 dark:bg-slate-900/90 text-slate-800 dark:text-white group-hover:scale-105 transition-transform">
-               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-               <span className="text-sm font-black text-cyan-600 dark:text-cyan-400">{count}</span>
-               {countLabel && <span className="text-[10px] text-slate-500 dark:text-slate-400 font-bold">{countLabel}</span>}
-             </div>
-           </div>
-         )}
-
-         <div className="relative z-10 flex flex-col items-center space-y-3 w-full my-auto pt-2">
-            <div className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-110 transition-transform duration-300 ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-700' : 'bg-white border-slate-100'}`}>
-                {icon}
-            </div>
-            <h3 className={`text-sm sm:text-lg font-black leading-snug transition-colors ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>{title}</h3>
-            {desc && <p className={`text-xs font-bold transition-colors line-clamp-2 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>{desc}</p>}
-         </div>
-
-         {/* شريط معلومات وعداد سفلي تفاعلي */}
-         <div className="mt-4 pt-3 w-full border-t border-slate-200/40 dark:border-slate-700/40 flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
-           <span className="group-hover:text-cyan-500 group-hover:translate-x-[-2px] transition-all">فتح الواجهة ←</span>
-           <span className="font-mono font-black text-slate-700 dark:text-slate-300 bg-black/5 dark:bg-white/5 px-2.5 py-0.5 rounded-lg border border-black/5 dark:border-white/5">
-             {count ?? 0} {countLabel || 'سجل'}
-           </span>
-         </div>
-      </div>
-    </Link>
-  );
+function HomeCard(props: any) {
+  return <UnifiedHomeCard {...props} />;
 }
 
 export default function LogisticsPage() {

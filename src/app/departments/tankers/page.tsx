@@ -12,6 +12,7 @@ import React, { useState, useEffect, Suspense, useRef } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
+import UnifiedHomeCard from '@/components/HomeCard';
 
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, addDoc, serverTimestamp, query, orderBy } from 'firebase/firestore';
@@ -241,7 +242,7 @@ function TankersContent() {
       <div className="max-w-screen-xl mx-auto space-y-6 pb-20">
         
         {/* Header الرئيسي */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 relative z-10">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 relative z-10 no-print print:hidden">
            <div className="flex items-center gap-4">
               <div className="h-14 w-14 rounded-2xl bg-white/80 dark:bg-[#0a0f1c]/80 backdrop-blur-md border border-slate-300/60 dark:border-slate-600/60 flex items-center justify-center shadow-xl">
                  <Truck className="w-7 h-7 text-rose-500 drop-shadow-[0_0_10px_rgba(244,63,94,0.5)]" />
@@ -879,59 +880,8 @@ function TankersContent() {
   );
 }
 
-// ── مكون البطاقة المصغرة مع تفعيل العداد والسمات الجمالية ──
-function HomeCard({ id, href, title, icon, bg, borderC, badge, badgeColor, desc, count, countLabel }: any) {
-  return (
-    <Link href={href || `?tab=${id}`} className="block h-full group">
-      <div className={`relative p-5 sm:p-6 rounded-[2rem] border shadow-md transition-all duration-300 hover:-translate-y-2 hover:shadow-2xl overflow-hidden text-center flex flex-col items-center justify-between h-full ${bg} ${borderC}`}>
-         
-         <div className="absolute top-0 right-0 w-32 h-32 opacity-0 group-hover:opacity-30 rounded-full blur-3xl transition-opacity duration-500 -translate-y-1/2 translate-x-1/2 bg-white dark:bg-slate-900 pointer-events-none"></div>
-
-         {/* شارة العداد الذكي العلوي */}
-         {count !== undefined && count !== null && (
-           <div className="absolute top-3 left-3 sm:top-4 sm:left-4 z-20">
-             <div className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black shadow-lg backdrop-blur-md border border-white/20 bg-white/95 dark:bg-slate-900/95 text-slate-800 dark:text-white group-hover:scale-105 transition-transform">
-               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-               <span className="text-sm font-black text-rose-500 dark:text-rose-400 font-mono">{count}</span>
-               {countLabel && <span className="text-[10px] text-slate-500 dark:text-slate-400 font-bold">{countLabel}</span>}
-             </div>
-           </div>
-         )}
-
-         <div className="relative z-10 flex flex-col items-center space-y-3 w-full my-auto pt-3">
-            <div className="p-3.5 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-110 transition-transform duration-300 bg-white/90 dark:bg-[#0a0f1c]/90 border-slate-200 dark:border-slate-700">
-               {icon}
-            </div>
-            
-            <h3 className="text-sm sm:text-base font-black leading-snug text-slate-900 dark:text-white">
-               {title}
-            </h3>
-
-            {desc && (
-               <p className="text-xs font-bold text-slate-500 dark:text-slate-400 line-clamp-2 px-1">
-                  {desc}
-               </p>
-            )}
-
-            {badge && (
-               <span className="px-3 py-1 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] sm:text-xs font-bold rounded-full border border-slate-200 dark:border-slate-700 flex items-center justify-center gap-1.5 shadow-sm mt-1">
-                  {badge}
-               </span>
-            )}
-         </div>
-
-         {/* شريط معلومات وعداد سفلي تفاعلي */}
-         <div className="mt-4 pt-3 w-full border-t border-slate-200/50 dark:border-slate-700/50 flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
-           <span className="group-hover:text-rose-500 group-hover:translate-x-[-2px] transition-all">
-             فتح الواجهة ←
-           </span>
-           <span className="font-mono font-black text-slate-700 dark:text-slate-300 bg-black/5 dark:bg-white/5 px-2.5 py-0.5 rounded-lg border border-black/5 dark:border-white/5">
-             {count ?? 0} {countLabel || 'سجل'}
-           </span>
-         </div>
-      </div>
-    </Link>
-  );
+function HomeCard(props: any) {
+  return <UnifiedHomeCard {...props} />;
 }
 
 export default function TankersPage() {

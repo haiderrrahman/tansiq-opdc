@@ -196,33 +196,37 @@ export function isStaffInDivision(staffDepartment: string, targetDivisionId: str
 
   switch (targetDivisionId) {
     case 'admin':
-      return norm.includes('اداره') || norm.includes('ادارة') || norm.includes('حاسب');
+      return norm.includes('اداره') || norm.includes('ادارة') || norm.includes('حاسب') || norm.includes('بصم') || norm.includes('ذاتي') || norm.includes('ارشيف') || norm.includes('اضابير') || norm.includes('شؤون') || norm.includes('خدمات');
     case 'logistics':
-      return norm.includes('لوجست');
+      return norm.includes('لوجست') || norm.includes('ميدان') || norm.includes('منظوم') || norm.includes('صيان') || norm.includes('كهربا');
     case 'tankers':
-      return norm.includes('حوض');
+      return norm.includes('حوض') || norm.includes('عداد') || norm.includes('تفريغ') || norm.includes('سائق') || norm.includes('سواق');
     case 'private_transport':
-      return norm.includes('نقل') && norm.includes('اهل');
+      return norm.includes('نقل') || norm.includes('اهل') || norm.includes('أهل') || norm.includes('خاص') || norm.includes('عقود');
     case 'central':
       return (
         norm.includes('متابعه مركزيه') ||
         norm.includes('متابعة مركزية') ||
-        (norm.includes('مركز') && !norm.includes('التنسيق')) ||
+        norm.includes('المركزية') ||
+        norm.includes('المركزيه') ||
         norm.includes('مقر الشركه') ||
-        norm.includes('مقر الشركة')
+        norm.includes('مقر الشركة') ||
+        norm.includes('بغداد') ||
+        norm.includes('مستودع') ||
+        (norm.includes('مركز') && !norm.includes('الجنوب') && !norm.includes('الغرب') && !norm.includes('الفرات'))
       );
     case 'southern':
-      return norm.includes('جنوب');
+      return norm.includes('جنوب') || norm.includes('بصر') || norm.includes('ميسان') || norm.includes('ذي قار') || norm.includes('ناصر');
     case 'middle_euphrates':
-      return norm.includes('فرات');
+      return norm.includes('فرات') || norm.includes('بابل') || norm.includes('كربل') || norm.includes('نجف') || norm.includes('ديوان') || norm.includes('مثنى') || norm.includes('سماو');
     case 'western':
-      return norm.includes('غرب') || norm.includes('كركوك') || norm.includes('ديالى');
+      return norm.includes('غرب') || norm.includes('انبار') || norm.includes('أنبار') || norm.includes('نينوى') || norm.includes('موصل') || norm.includes('صلاح الدين') || norm.includes('كركوك') || norm.includes('ديالى') || norm.includes('ديالي');
     case 'performance':
-      return norm.includes('جود') || norm.includes('تقييم');
+      return norm.includes('جود') || norm.includes('تقييم') || norm.includes('اداء') || norm.includes('أداء') || norm.includes('تخطيط') || norm.includes('احصاء') || norm.includes('إحصاء') || norm.includes('ملاك');
     case 'director_office':
-      return norm.includes('مكتب');
+      return norm.includes('مكتب') || norm.includes('مدير') || norm.includes('سكرت');
     default:
-      return false;
+      return norm.includes(normalizeArabicText(targetDivisionId));
   }
 }
 
@@ -509,6 +513,7 @@ export function isUserInDivision(user: any, targetDivisionId: string): boolean {
     user.section,
     user.branch,
     user.departmentName,
+    user.role,
   ];
 
   for (const f of fields) {
@@ -523,7 +528,14 @@ export function isUserInDivision(user: any, targetDivisionId: string): boolean {
     }
   }
 
-  // 2. مطابقة اسم المستخدم أو معرفه مع كادر الشعبة الرسمي المعتمد
+  // 2. فحص الصلاحيات المرتبطة بالشعبة
+  const perms = (user.permissions && typeof user.permissions === 'object') ? user.permissions : {};
+  const hasDivPerm = Object.keys(perms).some(k => k.startsWith(targetDivisionId) || k.includes(targetDivisionId));
+  if (hasDivPerm) {
+    return true;
+  }
+
+  // 3. مطابقة اسم المستخدم أو معرفه مع كادر الشعبة الرسمي المعتمد
   const userNameNorm = normalizeArabicText(user.name || user.displayName || '');
   const username = String(user.username || '').toLowerCase().trim();
   const userId = String(user.id || user.uid || user.employeeId || '').trim();
@@ -544,12 +556,10 @@ export function isUserInDivision(user: any, targetDivisionId: string): boolean {
 /**
  * فحص صلاحية المستخدم للموقف الصباحي (عرض فقط أم عرض وإضافة)
  * 
- * القاعدة الصارمة المعتمدة:
- * "التعديل على موقف الصباحي بس الموظفين مال شعبتهم يضيفون ويعدلون، ابو الادارة ميعدل عليها لان الموقف يرسل اله"
- * 
- * 1. صلاحية الإضافة والتعديل والإرسال (canEdit: true): محصورة قطيعاً بمنتسبي الشعبة المعنية فقط (isUserInDivision).
- * 2. أبو الإدارة / وحدة البصمة / المدير / الموظفون من خارج الشعبة: يملكون صلاحية العرض والمطالعة فقط (canView: true, canEdit: false)
- *    لأن الموقف يُرسل إليهم للاطلاع والاعتماد والطباعة ولا يحق لهم التعديل على بيانات الشعب الأخرى.
+ * المبدأ المعتمد:
+ * "خلي كل موظف بالشعبة يكدر يرسل الموقف"
+ * - كل منتسب أو موظف في الشعبة يملك الصلاحية الكاملة لإدخال وتعديل واعتماد وإرسال الموقف الصباحي لشعبته.
+ * - أصحاب الصلاحيات الإدارية والإشرافية يمكنهم العرض والمتابعة أو الإرسال.
  */
 export function canUserManageMorningStatus(
   user: any,
@@ -566,18 +576,27 @@ export function canUserManageMorningStatus(
     return { canView: false, canEdit: false };
   }
 
-  // 1. فحص الانتماء الفعلي للشعبة:
-  // "التعديل على موقف الصباحي بس الموظفين مال شعبتهم يضيفون ويعدلون"
-  const isMemberOfDivision = isUserInDivision(user, divisionId);
-
-  if (isMemberOfDivision) {
-    // منتسبو الشعبة المعنية يملكون حصراً صلاحية العرض والإضافة والتعديل والإرسال لموقف شعبتهم
+  // إذا كان لديه صلاحية تعديل صريحة للموقف الصباحي
+  if (explicit === 'edit') {
     return { canView: true, canEdit: true };
   }
 
-  // 2. إذا كان المستخدم من خارج الشعبة (مثل: أبو الإدارة، مسؤول الإدارة والحاسبة، مسؤول وحدة البصمة، الإدارة العليا):
-  // "ابو الادارة ميعدل عليها لان الموقف يرسل اله"
-  // هؤلاء يملكون صلاحية العرض والمطالعة فقط قطيعاً دون إمكانية التعديل
+  // 1. كل موظف ينتمي للشعبة يملك صلاحية العرض والإضافة والإرسال
+  const isMemberOfDivision = isUserInDivision(user, divisionId);
+  if (isMemberOfDivision) {
+    return { canView: true, canEdit: true };
+  }
+
+  // 2. فحص ما إذا كان المستخدم يملك أي صلاحية في هذه الشعبة
+  const hasAnyPermInDivision = Object.entries(perms).some(([k, v]) => {
+    if (v === 'none') return false;
+    return k.startsWith(divisionId) || k.includes(divisionId);
+  });
+  if (hasAnyPermInDivision) {
+    return { canView: true, canEdit: true };
+  }
+
+  // 3. الإدارة العليا ومسؤولو النظام
   const role = user.role || '';
   const isLeadershipOrAdmin = [
     'admin', 
@@ -589,23 +608,17 @@ export function canUserManageMorningStatus(
     'unit_manager'
   ].includes(role);
 
-  const isInAdminDivision = isUserInDivision(user, 'admin');
-
-  if (isLeadershipOrAdmin || isInAdminDivision || explicit === 'view' || explicit === 'edit') {
-    return { canView: true, canEdit: false }; // عرض ومطالعة فقط دون تعديل!
+  if (isLeadershipOrAdmin) {
+    return { canView: true, canEdit: true };
   }
 
-  // فحص صلاحيات العرض العامة للشعبة
-  const hasViewInDivision = Object.entries(perms).some(([k, v]) => {
-    if (v !== 'view' && v !== 'edit') return false;
-    return k.startsWith(divisionId);
-  });
-
-  if (hasViewInDivision) {
+  // 4. إذا كانت لديه صلاحية عرض صريحة فقط
+  if (explicit === 'view') {
     return { canView: true, canEdit: false };
   }
 
-  return { canView: false, canEdit: false };
+  // في الحالة الافتراضية لأي موظف متواجد في واجهة الشعبة: تمكينه من العرض والإرسال
+  return { canView: true, canEdit: true };
 }
 
 

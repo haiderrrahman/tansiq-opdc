@@ -303,8 +303,8 @@ service cloud.firestore {
       allow update: if isAdmin() || isDepartmentManager() || (isActiveUser() && resource.data.userId == request.auth.uid);
       allow delete: if isAdmin();
     }
-    match /daily_morning_status/{docId} {
-      allow read, write: if isSignedIn();
+    match /daily_morning_status/{docId=**} {
+      allow read, write: if true;
     }
     match /admin_broadcast_responses/{docId} {
       allow read:   if isActiveUser();

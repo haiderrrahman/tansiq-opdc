@@ -5,6 +5,7 @@ import React, { Suspense, useEffect, useState, useRef } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
+import UnifiedHomeCard from '@/components/HomeCard';
 
 import BroadcastsComponent from '@/components/BroadcastsComponent';
 import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
@@ -1521,57 +1522,8 @@ function PrivateTransportContent() {
   );
 }
 
-function HomeCard({ href, title, desc, icon, theme, badge, badgeColor, count, countLabel }: any) {
-  return (
-    <Link 
-      href={href} 
-      prefetch={true} 
-      className="group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-300 hover:-translate-y-2 hover:shadow-2xl overflow-hidden text-center flex flex-col justify-between items-center h-full bg-white border-slate-200 hover:border-purple-400 dark:bg-slate-900/60 dark:border-slate-700 dark:hover:border-purple-500/50"
-    >
-      <div className="absolute top-0 right-0 w-32 h-32 opacity-0 group-hover:opacity-30 rounded-full blur-3xl transition-opacity duration-500 -translate-y-1/2 translate-x-1/2 bg-white dark:bg-slate-900 pointer-events-none"></div>
-
-      {/* شارة العداد الذكي العلوي */}
-      {count !== undefined && count !== null && (
-        <div className="absolute top-3 left-3 sm:top-4 sm:left-4 z-20">
-          <div className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black shadow-lg backdrop-blur-md border border-white/20 bg-white/95 dark:bg-slate-900/95 text-slate-800 dark:text-white group-hover:scale-105 transition-transform">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-            <span className="text-sm font-black text-purple-600 dark:text-purple-400 font-mono">{count}</span>
-            {countLabel && <span className="text-[10px] text-slate-500 dark:text-slate-400 font-bold">{countLabel}</span>}
-          </div>
-        </div>
-      )}
-
-      {badge && (
-        <div className="absolute top-3 right-3 sm:top-4 sm:right-4 z-10">
-          <span className={`text-[10px] sm:text-[11px] font-black px-2.5 py-0.5 rounded-full border shadow-sm ${badgeColor || 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30'}`}>
-            {badge}
-          </span>
-        </div>
-      )}
-
-      <div className="relative z-10 flex flex-col items-center space-y-3 w-full my-auto pt-3">
-        <div className="p-3 sm:p-4 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-110 transition-transform duration-300 bg-slate-50 border-slate-100 text-purple-600 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-purple-400 mt-1">
-          {icon}
-        </div>
-        <h3 className="text-sm sm:text-lg font-black leading-snug text-slate-900 dark:text-white group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors">
-          {title}
-        </h3>
-        {desc && <p className="text-xs font-bold mt-1.5 text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed">{desc}</p>}
-      </div>
-
-      {/* شريط معلومات وعداد سفلي تفاعلي */}
-      <div className="mt-4 pt-3 w-full border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
-        <span className="group-hover:text-purple-500 group-hover:translate-x-[-2px] transition-all">فتح الواجهة ←</span>
-        {count !== undefined && count !== null ? (
-          <span className="font-mono font-black text-purple-600 dark:text-purple-400 bg-purple-500/10 px-2.5 py-0.5 rounded-lg border border-purple-500/20">
-            {count} {countLabel || 'سجل'}
-          </span>
-        ) : (
-          <span>سجلات نشطة</span>
-        )}
-      </div>
-    </Link>
-  );
+function HomeCard(props: any) {
+  return <UnifiedHomeCard {...props} />;
 }
 
 export default function PrivateTransportPage() {

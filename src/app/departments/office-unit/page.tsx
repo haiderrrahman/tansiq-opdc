@@ -2,6 +2,7 @@
 
 import React, { Suspense, useState, useEffect } from 'react';
 import DashboardLayout from '@/components/DashboardLayout';
+import UnifiedHomeCard from '@/components/HomeCard';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { 
@@ -338,31 +339,8 @@ function OfficeUnitContent() {
   );
 }
 
-function UnitCard({ href, icon, title, desc, btnLabel, bg, borderC, btnColor }: any) {
-  return (
-    <div 
-      className={`relative flex flex-col justify-between p-6 rounded-3xl border transition-all duration-300 shadow-md hover:shadow-xl hover:-translate-y-1 ${bg} ${borderC} group`}
-    >
-      <div className="flex flex-col items-center text-center">
-        <div className="mb-4 p-4 rounded-2xl transition-transform duration-300 group-hover:scale-110 bg-white/10 dark:bg-slate-800/60 shadow-lg">
-          {icon}
-        </div>
-        <h4 className="text-base sm:text-lg font-black mb-2 text-slate-900 dark:text-white group-hover:text-sky-500 dark:group-hover:text-sky-300 transition-colors">
-          {title}
-        </h4>
-        <p className="text-xs font-bold leading-relaxed mb-6 text-slate-600 dark:text-slate-400">
-          {desc}
-        </p>
-      </div>
-      <a 
-        href={href}
-        className={`w-full py-3 px-4 rounded-xl font-black text-xs sm:text-sm text-center shadow-lg transition-transform active:scale-95 flex items-center justify-center gap-2 ${btnColor}`}
-      >
-        <span>{btnLabel}</span>
-        <ArrowRight className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
-      </a>
-    </div>
-  );
+function UnitCard(props: any) {
+  return <UnifiedHomeCard {...props} />;
 }
 
 export default function OfficeUnitPage() {

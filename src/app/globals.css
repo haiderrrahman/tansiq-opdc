@@ -11,11 +11,43 @@
   --sar: env(safe-area-inset-right, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);
+
+  /* نظام الألوان الفاتح الهادئ والمتطور (Calm Future Light Palette) */
+  --bg-app: #f8fafc;
+  --bg-card: #ffffff;
+  --bg-card-subtle: #f1f5f9;
+  --border-card: #e2e8f0;
+  --border-subtle: #edf2f7;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --accent-cyan: #0891b2;
+  --accent-teal: #0d9488;
+  --accent-indigo: #4f46e5;
+  --accent-emerald: #059669;
+  --accent-amber: #d97706;
+}
+
+html.dark {
+  /* نظام الألوان الليلي السيبراني المستقبلي (Cyber Obsidian Dark Palette) */
+  --bg-app: #070b14;
+  --bg-card: #0c1220;
+  --bg-card-subtle: #111a2e;
+  --border-card: #1a2744;
+  --border-subtle: #152037;
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --accent-cyan: #06b6d4;
+  --accent-teal: #14b8a6;
+  --accent-indigo: #6366f1;
+  --accent-emerald: #10b981;
+  --accent-amber: #f59e0b;
 }
 
 /* تصغير وتعديل حجم الخط ليكون ملائماً ومريحاً وأنيقاً لكافة شاشات ومتصفحات النظام */
 html {
-  font-size: 14.5px; /* مقياس أساسي ملائم ومتناسق للنظام بدلاً من 16px الكبير */
+  font-size: 14.5px;
   font-size-adjust: from-font;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
@@ -24,13 +56,27 @@ html {
 
 @media screen and (max-width: 768px) {
   html {
-    font-size: 13.5px; /* مقياس ملائم جداً لشاشات الهواتف والأجهزة اللوحية */
+    font-size: 13.5px;
   }
 }
 
 *, *::before, *::after {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* تسريع الاستجابة والتنقل وإلغاء أي تأخيرات حركية ثقيلة تعطل الانتقال */
+*, *::before, *::after {
+  --tw-duration: 150ms;
+}
+
+.transition-all, .transition-colors, .transition-opacity, .transition-transform {
+  transition-duration: 150ms !important;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+.duration-200, .duration-300, .duration-500, .duration-700, .duration-1000 {
+  transition-duration: 150ms !important;
 }
 
 /* تطبيق الخط العربي مع دعم وتوافقية تامة لكافة المتصفحات */
@@ -53,6 +99,7 @@ button, a, input, select, textarea, [role="button"], .clickable {
   touch-action: manipulation;
 }
 
+/* ضبط خلفية النظام والنص ديناميكياً بدقة تامة في الوضعين الفاتح والليلي */
 html, body {
   margin: 0;
   padding: 0;
@@ -60,14 +107,20 @@ html, body {
   width: 100%;
   max-width: 100vw;
   overflow-x: hidden;
-  background: #050810;
-  color: #e2e8f0;
+  background-color: #f8fafc;
+  color: #0f172a;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11", "kern" 1;
   font-kerning: normal;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+html.dark, html.dark body {
+  background-color: #070b14;
+  color: #f1f5f9;
 }
 
 h1, h2, h3, h4, h5, h6 {
@@ -75,21 +128,15 @@ h1, h2, h3, h4, h5, h6 {
   letter-spacing: -0.015em;
 }
 
-/* ── نمط التدوير والعرض التلقائي (أفقي وعمودي) ── */
-@media screen and (orientation: landscape), (min-width: 1024px) {
-  html, body {
-    height: 100%;
-    min-height: 100%;
-    width: 100%;
-  }
-
-  /* إخفاء شريط التنقل السفلي للهواتف والتابلت في الوضع الأفقي ليتحول تلقائياً إلى متصفح حاسوب */
+/* ── نمط التدوير والعرض التلقائي الموحد (أفقي وعمودي) للهواتف والتابلت والحاسوب ── */
+@media screen and (orientation: landscape) {
+  /* إخفاء شريط التنقل السفلي للهواتف والتابلت في الوضع الأفقي ليتحول تلقائياً إلى متصفح حاسوب واسع */
   nav[aria-label="شريط التنقل السريع للهواتف"],
   nav[aria-label="شريط التنقل السريع لموظفي الجهات الخارجية"] {
     display: none !important;
   }
 
-  /* إعطاء كامل المساحة الأفقية لمحتوى الصفحات والجداول في الوضع الأفقي */
+  /* إعطاء كامل المساحة الرأسية والأفقية لمحتوى الصفحات والجداول في الوضع الأفقي */
   main {
     padding-bottom: 2rem !important;
     width: 100% !important;
@@ -111,18 +158,17 @@ html[data-orientation="landscape"] {
     width: 100% !important;
     max-width: 100% !important;
   }
-
-  /* جعل بطاقات الواجهات تتمدد أفقياً بـ 3 إلى 4 أعمدة كمتصفح حاسوب بدلاً من عمودين ضيقين */
-  .grid.grid-cols-2 {
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)) !important;
-  }
 }
 
-@media screen and (orientation: portrait) {
+@media screen and (orientation: portrait) and (max-width: 1024px) {
   /* التابلت والموبايل في الوضع العمودي: تفعيل نمط الموبايل والشريط السفلي */
   nav[aria-label="شريط التنقل السريع للهواتف"],
   nav[aria-label="شريط التنقل السريع لموظفي الجهات الخارجية"] {
     display: flex !important;
+  }
+
+  main {
+    padding-bottom: 6rem !important;
   }
 }
 

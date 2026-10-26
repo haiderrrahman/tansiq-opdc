@@ -4,6 +4,7 @@ import React, { Suspense, useEffect, useState } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
+import UnifiedHomeCard from '@/components/HomeCard';
 import Link from 'next/link';
 import { 
   Globe, Clock, LayoutDashboard, Mail, Briefcase, 
@@ -518,49 +519,8 @@ function DepartmentFollowupContent() {
   );
 }
 
-function DirectorCard({ href, onClick, icon, title, desc, btnLabel, bg, borderC, btnColor }: any) {
-  const content = (
-    <>
-      <div className="flex flex-col items-center">
-        <div className="mb-4 p-4 rounded-2xl transition-transform duration-300 group-hover:scale-110 bg-white/10 dark:bg-slate-800/60 shadow-lg">
-          {icon}
-        </div>
-        <h4 className="text-base sm:text-lg font-black mb-2 text-slate-900 dark:text-white group-hover:text-blue-500 dark:group-hover:text-blue-300 transition-colors">
-          {title}
-        </h4>
-        <p className="text-xs font-bold leading-relaxed text-slate-600 dark:text-slate-400">
-          {desc}
-        </p>
-      </div>
-
-      <div className="mt-5 pt-3 border-t border-slate-200/50 dark:border-slate-700/50">
-        <div className={`w-full py-2.5 px-4 rounded-xl text-xs sm:text-sm font-black transition-all duration-300 shadow-md flex items-center justify-center gap-2 ${btnColor}`}>
-          <span>{btnLabel}</span>
-          <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
-        </div>
-      </div>
-    </>
-  );
-
-  const className = `group relative overflow-hidden rounded-[2rem] p-5 sm:p-7 flex flex-col justify-between cursor-pointer transition-all duration-300 border ${bg} ${borderC} hover:-translate-y-2 hover:shadow-2xl text-center`;
-
-  if (onClick) {
-    return (
-      <div onClick={onClick} className={className}>
-        {content}
-      </div>
-    );
-  }
-
-  return (
-    <Link 
-      href={href} 
-      prefetch={true} 
-      className={className}
-    >
-      {content}
-    </Link>
-  );
+function DirectorCard(props: any) {
+  return <UnifiedHomeCard {...props} />;
 }
 
 export default function DepartmentFollowupPage() {

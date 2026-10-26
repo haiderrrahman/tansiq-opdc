@@ -30,6 +30,7 @@ import {
 import { STAFF_DATA } from '@/lib/staffData';
 import { logActivity } from '@/lib/activityLog';
 import { syncStaffMemberChange, runFullSystemSync } from '@/lib/syncEngine';
+import { isStaffInDivision } from '@/lib/morningStatus';
 import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
 
@@ -1200,11 +1201,10 @@ function UsersContent() {
 
       divPermMappings.forEach(({ divId, permKey }) => {
         if (userPermissions[permKey] === undefined) {
-          const hasEditInDiv = Object.entries(cleanPermissions).some(([k, v]) => {
-            if (v !== 'edit') return false;
+          const hasDivAccess = Object.entries(cleanPermissions).some(([k]) => {
             return k.startsWith(divId) || (divId === 'admin' && (k.startsWith('admin_') || k.startsWith('fp_') || k.startsWith('u_')));
-          });
-          if (hasEditInDiv) {
+          }) || isStaffInDivision(realWorkplace || '', divId);
+          if (hasDivAccess) {
             cleanPermissions[permKey] = 'edit';
           }
         }

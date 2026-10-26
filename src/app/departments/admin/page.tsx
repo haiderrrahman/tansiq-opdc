@@ -5,6 +5,7 @@ import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
+import UnifiedHomeCard from '@/components/HomeCard';
 import BranchMailbox from '@/components/BranchMailbox';
 import BranchMailSystem from '@/components/BranchMailSystem';
 import BroadcastsComponent from '@/components/BroadcastsComponent';
@@ -536,7 +537,7 @@ function AdminContent() {
     <DashboardLayout>
       <div className="max-w-screen-2xl mx-auto space-y-6 pb-20">
         
-        <div className="flex items-center gap-4 mb-8 relative z-10">
+        <div className="flex items-center gap-4 mb-8 relative z-10 no-print print:hidden">
            <div className="h-14 w-14 rounded-2xl bg-white/80 dark:bg-[#0a0f1c]/80 backdrop-blur-md border border-slate-300/60 dark:border-slate-600/60 flex items-center justify-center shadow-xl"><Cpu className="w-7 h-7 text-slate-600 dark:text-slate-300 drop-shadow-[0_0_10px_rgba(203,213,225,0.5)]" /></div>
            <div><h2 className="text-2xl sm:text-3xl font-black text-slate-800 dark:text-white tracking-tight drop-shadow-md">شعبة الإدارة والحاسبة</h2><p className="text-sm font-bold text-slate-400 mt-1">إدارة الموارد، القرطاسية، التعاميم، والبريد الرسمي</p></div>
         </div>
@@ -1861,18 +1862,8 @@ function BasicModal({ title, icon, onClose, onSubmit, btnColor, children }: any)
    )
 }
 
-function HomeCard({ id, title, icon, bg, borderC, href }: any) {
-  return (
-    <Link href={href || `/departments/admin?tab=${id}`}>
-      <div className={`group relative ${bg} backdrop-blur-xl p-5 sm:p-6 rounded-[2rem] border ${borderC} shadow-[0_8px_30px_rgb(0,0,0,0.2)] transition-all duration-300 hover:-translate-y-2 hover:shadow-[0_15px_40px_rgba(6,182,212,0.15)] overflow-hidden text-center flex flex-col items-center h-full`}>
-         <div className={`absolute top-0 right-0 w-32 h-32 opacity-0 group-hover:opacity-30 rounded-full blur-3xl transition-opacity duration-500 -translate-y-1/2 translate-x-1/2 bg-white dark:bg-slate-900`}></div>
-         <div className="relative z-10 flex flex-col items-center space-y-4">
-            <div className="p-4 rounded-2xl bg-white/80 dark:bg-[#0a0f1c]/80 border border-slate-200 dark:border-slate-700 shadow-xl group-hover:scale-110 transition-transform duration-300">{icon}</div>
-            <h3 className="text-sm sm:text-base font-black text-slate-800 dark:text-white leading-snug drop-shadow-md">{title}</h3>
-         </div>
-      </div>
-    </Link>
-  );
+function HomeCard(props: any) {
+  return <UnifiedHomeCard {...props} />;
 }
 
 export default function AdminPage() {

@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
   X, CheckCircle2, Clock, Calendar, AlertTriangle, Printer, 
-  Send, Save, RefreshCw, Sun, UserCheck, Plane, FileText, UserX, Plus, Sparkles, Eye 
+  Send, Save, RefreshCw, Sun, UserCheck, Plane, FileText, UserX, Plus, Sparkles, Eye, ShieldCheck 
 } from 'lucide-react';
 import { 
   MorningAttendanceStatus, 
@@ -17,7 +17,7 @@ import {
 } from '@/lib/morningStatus';
 import { globalShowAlert } from '@/components/UIProvider';
 import { useAuth } from '@/modules/auth/AuthContext';
-import { normalizeDepartmentName } from '@/lib/departments';
+import { normalizeDepartmentName, getOfficialDivisionHead } from '@/lib/departments';
 import { logActivity } from '@/lib/activityLog';
 
 interface MorningStatusModalProps {
@@ -38,14 +38,18 @@ export default function MorningStatusModal({
   const { user, profile } = useAuth() as any;
   const effectiveUser = profile || user || {};
 
+  // مسؤول الشعبة الثابت المعتمد رسمياً (لا يختاره مدخل البيانات)
+  const officialDivisionHead = useMemo(() => {
+    return getOfficialDivisionHead(departmentId || departmentName);
+  }, [departmentId, departmentName]);
+
   const [selectedDate, setSelectedDate] = useState<string>(getTodayDateString());
   const [records, setRecords] = useState<MorningStaffRecord[]>([]);
   const [generalNotes, setGeneralNotes] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
   const [existingStatus, setExistingStatus] = useState<DivisionMorningStatus | null>(null);
-  const [senderName, setSenderName] = useState<string>('');
-  const [dataEntryName, setDataEntryName] = useState<string>('');
+  const [dataEntryName, setDataEntryName] = useState<string>(() => effectiveUser?.name || effectiveUser?.displayName || '');
 
   // تحديد المعرّف الرسمي للشعبة
   const resolvedDeptId = useMemo(() => {
@@ -73,14 +77,12 @@ export default function MorningStatusModal({
           setExistingStatus(existing);
           setRecords(existing.records);
           setGeneralNotes(existing.generalNotes || '');
-          setSenderName(existing.submittedBy || effectiveUser?.name || 'مسؤول الشعبة');
-          setDataEntryName(existing.dataEntryBy || existing.submittedBy || effectiveUser?.name || '');
+          setDataEntryName(existing.dataEntryBy || effectiveUser?.name || effectiveUser?.displayName || '');
         } else {
           setExistingStatus(null);
           const defaultStaff = getDefaultStaffForDepartment(departmentName);
           setRecords(defaultStaff);
           setGeneralNotes('');
-          setSenderName(effectiveUser?.name || effectiveUser?.displayName || 'مسؤول الشعبة');
           setDataEntryName(effectiveUser?.name || effectiveUser?.displayName || '');
         }
       } catch (err) {
@@ -168,8 +170,8 @@ export default function MorningStatusModal({
           missionsCount: stats.missions,
           records: records,
           generalNotes: generalNotes,
-          submittedBy: senderName.trim() || effectiveUser?.name || effectiveUser?.username || 'مسؤول الشعبة',
-          submittedByUid: effectiveUser?.uid || '',
+          submittedBy: officialDivisionHead,
+          submittedByUid: '',
           dataEntryBy: dataEntryName.trim() || effectiveUser?.name || effectiveUser?.username || 'مدخل البيانات',
           dataEntryByUid: effectiveUser?.uid || '',
         },
@@ -448,27 +450,20 @@ export default function MorningStatusModal({
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
-                  <span className="text-amber-500">📤</span>
-                  <span>اسم مرسل الموقف / المسؤول المعتمد:</span>
-                </label>
-                <input
-                  type="text"
-                  value={senderName}
-                  onChange={e => setSenderName(e.target.value)}
-                  disabled={!canEdit}
-                  list="modal-staff-names"
-                  placeholder="أدخل اسم مسؤول الشعبة أو المعتمد..."
-                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-amber-500"
-                />
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between gap-3 shadow-xs">
+                <div className="flex items-center gap-2">
+                  <div className="w-7 h-7 rounded-lg bg-amber-500/20 text-amber-500 flex items-center justify-center shrink-0">
+                    <ShieldCheck className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <span className="block text-[10px] font-bold text-slate-400">مسؤول الشعبة (المعتمد رسمياً):</span>
+                    <span className="text-xs font-black text-slate-800 dark:text-white">{officialDivisionHead}</span>
+                  </div>
+                </div>
+                <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+                  ثابت
+                </span>
               </div>
-
-              <datalist id="modal-staff-names">
-                {records.map((r, i) => (
-                  <option key={i} value={r.employeeName} />
-                ))}
-              </datalist>
             </div>
 
             <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">
