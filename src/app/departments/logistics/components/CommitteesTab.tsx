@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { db, auth } from '@/lib/firebase';
 import {
   collection,
@@ -80,12 +80,18 @@ import {
   exportComprehensiveCommitteesXlsx,
   exportFinancialAuditXlsx,
   exportOfficialAuditDocx,
+  exportMultiSheetCommitteesXlsx,
+  exportCurrentTabCommitteesXlsx,
+  exportSampleCommitteesXlsx,
   printFinancialAuditReport,
   printComprehensiveCommitteesReport,
   printSmartDashboardReport,
+  printSynchronizedPdfReport,
   parseCommitteesExcelFile,
   normalizeCommitteeStatus,
   detectCommitteeEntity,
+  PERM_COMMITTEE_DEFINITIONS,
+  type PermCommitteeDefinition,
   type CommitteeItem,
   type CommitteeSubCase,
 } from '@/lib/committeesReports';
@@ -95,6 +101,21 @@ import { OPDC_LOGO_DATA_URL } from '@/lib/opdcLogoBase64';
 import seedCommitteesRaw from '@/data/committees_2026_seed.json';
 
 const seedCommittees: CommitteeItem[] = seedCommitteesRaw as CommitteeItem[];
+export const STORAGE_CACHE_KEY = 'opdc_committees_cache_v3';
+export const MONTH_SECTIONS_LIST = [
+  'كانون الثاني',
+  'شباط',
+  'آذار',
+  'نيسان',
+  'أيار',
+  'حزيران',
+  'تموز',
+  'آب',
+  'أيلول',
+  'تشرين الأول',
+  'تشرين الثاني',
+  'كانون الأول',
+];
 
 export const getSafeWorkplace = (c: Partial<CommitteeItem> | null | undefined): string => {
   if (!c) return 'مقر الشركة واللجان المشتركة';
@@ -539,8 +560,32 @@ export default function CommitteesTab({
   dbUser: any;
   DEPARTMENTS?: string[];
 }) {
-  const [firestoreCommittees, setFirestoreCommittees] = useState<CommitteeItem[]>([]);
-  const [useFallbackSeed, setUseFallbackSeed] = useState(true);
+  const [firestoreCommittees, setFirestoreCommittees] = useState<CommitteeItem[]>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const cached = localStorage.getItem(STORAGE_CACHE_KEY);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch (e) {
+        console.warn('Failed to parse localStorage cache for committees:', e);
+      }
+    }
+    return seedCommittees;
+  });
+  const [useFallbackSeed, setUseFallbackSeed] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const cached = localStorage.getItem(STORAGE_CACHE_KEY);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) return false;
+        }
+      } catch (e) {}
+    }
+    return false;
+  });
   const [isSyncingSeed, setIsSyncingSeed] = useState(false);
 
   // الفلاتر والبحث
@@ -556,9 +601,20 @@ export default function CommitteesTab({
   const [onlyIntegrity, setOnlyIntegrity] = useState(false);
   const [onlyDelayed, setOnlyDelayed] = useState(false);
 
-  // نمط العرض: السجل المركزي الموحد (مكان واحد) أو تبويبات اللجان التحقيقية الدائمية وقضاياها
-  const [committeesViewMode, setCommitteesViewMode] = useState<'unified' | 'permanent'>('unified');
+  // نمط العرض: 1- اللجان التحقيقية المؤقتة (الأوامر الإدارية 2026)، 2- اللجان التحقيقية الدائمية (16 لجنة في بغداد)، 3- السجل المركزي الموحد
+  const [committeesViewMode, setCommitteesViewMode] = useState<'investigative' | 'permanent' | 'unified'>('investigative');
   const [selectedPermanentKey, setSelectedPermanentKey] = useState<string>('all');
+  const [selectedMonthSection, setSelectedMonthSection] = useState<string>('all');
+
+  // قائمة التصدير والتدقيق المنبثقة
+  const [showExportDropdown, setShowExportDropdown] = useState(false);
+  const [showAuditDiffModal, setShowAuditDiffModal] = useState(false);
+  const [excelAuditResult, setExcelAuditResult] = useState<any>(null);
+
+  // نوافذ إضافة اللجان الدائمية والقضايا الجديدة
+  const [showAddPermanentModal, setShowAddPermanentModal] = useState(false);
+  const [showAddCaseToPermModal, setShowAddCaseToPermModal] = useState(false);
+  const [targetPermKeyForCase, setTargetPermKeyForCase] = useState<string>('');
 
   useEffect(() => {
     if (urlCategory) {
@@ -718,7 +774,7 @@ export default function CommitteesTab({
   }, [dbUser, user]);
 
   // دالة مطابقة جهة اللجنة مع الهيأة أو الفرع المخصص للمستخدم الخارجي
-  const matchesUserEntity = (itemWorkplace?: string) => {
+  const matchesUserEntity = useCallback((itemWorkplace?: string) => {
     if (!isUserRestrictedToEntity) return true;
     if (!itemWorkplace) return false;
 
@@ -743,7 +799,32 @@ export default function CommitteesTab({
       }
       return false;
     });
-  };
+  }, [isUserRestrictedToEntity, userExternalEntities, userExternalEntity]);
+
+  // دالة فحص إتاحة السجل للمستخدم (سواء كان هو من أدخله أو يتبع فرعه/هيأته)
+  const isItemAccessibleToUser = useCallback((c: Partial<CommitteeItem> | null | undefined): boolean => {
+    if (!isUserRestrictedToEntity) return true;
+    if (!c) return false;
+
+    // 1. إذا كان المستخدم هو من قام بإنشاء أو إدخال السجل بنفسه
+    if (
+      (user?.uid && c.createdBy === user.uid) ||
+      (user?.email && (c.createdBy === user.email || (c as any).userEmail === user.email)) ||
+      (currentDataEntrantName && c.createdByName === currentDataEntrantName)
+    ) {
+      return true;
+    }
+
+    // 2. مطابقة مكان العمل أو الهيأة أو الفرع
+    const wp = getSafeWorkplace(c);
+    if (wp && matchesUserEntity(wp)) return true;
+
+    // 3. مطابقة العنوان الدائمي أو المسمى
+    const permTitle = c.permanentTitle || c.name || '';
+    if (permTitle && matchesUserEntity(permTitle)) return true;
+
+    return false;
+  }, [isUserRestrictedToEntity, user?.uid, user?.email, currentDataEntrantName, matchesUserEntity]);
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
     setToastMessage({ message, type });
@@ -856,8 +937,8 @@ export default function CommitteesTab({
   // البيانات المحصورة وفق الصلاحيات (عزل بيانات الهيآت والأفرع الخارجية)
   const scopedCommittees: CommitteeItem[] = useMemo(() => {
     if (!isUserRestrictedToEntity) return allCommittees;
-    return allCommittees.filter((c) => matchesUserEntity(getSafeWorkplace(c)));
-  }, [allCommittees, isUserRestrictedToEntity, userExternalEntity, userExternalEntities]);
+    return allCommittees.filter((c) => isItemAccessibleToUser(c));
+  }, [allCommittees, isUserRestrictedToEntity, isItemAccessibleToUser]);
 
   // قائمة الهيئات والأفرع الفريدة
   const uniqueEntities = useMemo(() => {
@@ -899,7 +980,31 @@ export default function CommitteesTab({
     return map;
   }, [scopedCommittees]);
 
-  // تجميع اللجان التحقيقية الدائمية وقضاياها في تبويبات مستقلة متكاملة (11 لجنة دائمية معتمدة وقضاياها المستقلة)
+  // اللجان التحقيقية المؤقتة (الأوامر الإدارية لسنة 2026 بفترات محددة)
+  const investigativeCommittees = useMemo(() => {
+    return scopedCommittees.filter((c) => {
+      if (c.isTemporary === true) return true;
+      if (c.permanentKey) return false;
+      const sh = (c.sheetName || '').trim();
+      return sh === 'ورقة1' || sh.includes('الاوامر') || !sh || Boolean(c.monthSection);
+    });
+  }, [scopedCommittees]);
+
+  // إحصائيات الأوامر الإدارية حسب كل شهر / فترة
+  const monthSectionCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    MONTH_SECTIONS_LIST.forEach((m) => { counts[m] = 0; });
+    investigativeCommittees.forEach((c) => {
+      const ms = String(c.monthSection || '').trim();
+      const matched = MONTH_SECTIONS_LIST.find((m) => ms.includes(m));
+      if (matched) {
+        counts[matched] = (counts[matched] || 0) + 1;
+      }
+    });
+    return counts;
+  }, [investigativeCommittees]);
+
+  // تجميع اللجان التحقيقية الدائمية وقضاياها في تبويبات مستقلة متكاملة (16 لجنة دائمية معتمدة ببغداد + اللجان المضافة)
   const permanentCommitteesList = useMemo(() => {
     const map = new Map<string, {
       key: string;
@@ -908,111 +1013,106 @@ export default function CommitteesTab({
       orderNo: string;
       orderDate: string;
       headName: string;
+      members: string;
       entity: string;
       cases: CommitteeItem[];
+      doneCount: number;
+      inProgressCount: number;
+      delayedCount: number;
     }>();
 
-    const PERM_DEFS: {
-      key: string;
-      priority: number;
-      sheetName?: string;
-      title: string;
-      pattern?: RegExp;
-    }[] = [
-      // 1. لجان مقر الشركة الدائمية (1، 2، 3)
-      { key: 'perm_hq_1', priority: 1, sheetName: 'دائمية اولى', title: 'اللجنة التحقيقية الدائمية الأولى (مقر الشركة)', pattern: /مقر\s*الشركة.*?اولى|دائمية\s*(اولى|أولى)|الدائمية\s*(الاولى|الأولى)/i },
-      { key: 'perm_hq_2', priority: 2, sheetName: 'دائمية ثانية', title: 'اللجنة التحقيقية الدائمية الثانية (مقر الشركة)', pattern: /مقر\s*الشركة.*?ثاني|دائمية\s*ثاني[ةه]|الدائمية\s*الثاني[ةه]/i },
-      { key: 'perm_hq_3', priority: 3, sheetName: 'دائمية ثالثة', title: 'اللجنة التحقيقية الدائمية الثالثة (مقر الشركة)', pattern: /مقر\s*الشركة.*?ثالث|دائمية\s*ثالث[ةه]|الدائمية\s*الثالث[ةه]/i },
-
-      // 2. لجنة هيأة النقل الدائمية
-      { key: 'perm_transport', priority: 4, sheetName: 'دائمية نقل', title: 'اللجنة التحقيقية الدائمية (هيأة النقل)', pattern: /هيأة\s*النقل|هياة\s*النقل/i },
-
-      // 3. لجان النقوصات الدائمية الأربعة المستقلة
-      { key: 'perm_shortage_basra', priority: 5, sheetName: 'نقوصات البصرة', title: 'اللجنة التحقيقية الدائمية الأولى (نقوصات فرع البصرة)', pattern: /نقوصات.*?البصر[ةه]|البصر[ةه].*?نقوصات/i },
-      { key: 'perm_shortage_other', priority: 6, sheetName: 'نقوصات عدا', title: 'اللجنة التحقيقية الدائمية الثانية (نقوصات عدا فرع البصرة)', pattern: /نقوصات.*?عدا|عدا.*?البصر[ةه]/i },
-      { key: 'perm_shortage_gov', priority: 7, sheetName: 'نقوصات حكومية', title: 'اللجنة التحقيقية الدائمية الثالثة (نقوصات محطات حكومية)', pattern: /نقوصات.*?حكومي|محطات.*?حكومي/i },
-      { key: 'perm_shortage_elec', priority: 8, sheetName: 'نقوصات كهرباء', title: 'اللجنة التحقيقية الدائمية الرابعة (نقوصات محطات الكهرباء)', pattern: /نقوصات.*?كهربا|محطات.*?الكهربا/i },
-
-      // 4. لجان قضايا النزاهة الدائمية المستقلة
-      { key: 'perm_nazaha_1', priority: 9, sheetName: 'اولى نزاهة', title: 'اللجنة التحقيقية الدائمية الأولى (قضايا النزاهة)', pattern: /نزاه[ةه].*?(اولى|أولى|1)|(اولى|أولى|1).*?نزاه[ةه]/i },
-      { key: 'perm_nazaha_2', priority: 10, sheetName: 'ثانية نزاهة', title: 'اللجنة التحقيقية الدائمية الثانية (قضايا النزاهة)', pattern: /نزاه[ةه].*?(ثاني[ةه]|2)|(ثاني[ةه]|2).*?نزاه[ةه]/i },
-      { key: 'perm_nazaha_3', priority: 11, sheetName: 'ثالثة نزاهة', title: 'اللجنة التحقيقية الدائمية الثالثة (قضايا النزاهة)', pattern: /نزاه[ةه].*?(ثالث[ةه]|3)|(ثالث[ةه]|3).*?نزاه[ةه]/i },
-      { key: 'perm_nazaha_4', priority: 12, sheetName: 'رابعة نزاهة', title: 'اللجنة التحقيقية الدائمية الرابعة (قضايا النزاهة)', pattern: /نزاه[ةه].*?(رابع[ةه]|4)|(رابع[ةه]|4).*?نزاه[ةه]/i },
-      { key: 'perm_nazaha_5', priority: 13, sheetName: 'خامسة نزاهة', title: 'اللجنة التحقيقية الدائمية الخامسة (قضايا النزاهة)', pattern: /نزاه[ةه].*?(خامس[ةه]|5)|(خامس[ةه]|5).*?نزاه[ةه]/i },
-      { key: 'perm_nazaha_6', priority: 14, sheetName: 'سادسة نزاهة', title: 'اللجنة التحقيقية الدائمية السادسة (قضايا النزاهة)', pattern: /نزاه[ةه].*?(سادس[ةه]|6)|(سادس[ةه]|6).*?نزاه[ةه]/i },
-
-      // 5. لجان الأجهزة والتوزيع
-      { key: 'perm_gprs', priority: 15, sheetName: 'GPRS', title: 'اللجنة التحقيقية الدائمية (أجهزة التعقب GPRS)', pattern: /GPRS|جي\s*بي\s*ار\s*اس|التعقب/i },
-      { key: 'perm_baghdad', priority: 16, sheetName: 'مركزية بغداد', title: 'اللجنة التحقيقية المركزية الرابعة (توزيع بغداد)', pattern: /مركزية.*?بغداد|توزيع\s*بغداد/i },
-    ];
-
-    const permSheetNames = new Set(PERM_DEFS.map(d => d.sheetName).filter(Boolean));
-
-    allCommittees.forEach((c) => {
-      const typeStr = (c.type || '').trim();
-      const catStr = (c.categoryLabel || c.category || '').trim();
-      const nameStr = (c.name || '').trim();
-      const sheetStr = (c.sheetName || '').trim();
-
-      const isPerm =
-        permSheetNames.has(sheetStr) ||
-        typeStr === 'دائمية' ||
-        typeStr.includes('دائمية') ||
-        typeStr.includes('نزاهة') ||
-        typeStr.includes('نقوصات') ||
-        typeStr.includes('نقل') ||
-        nameStr.includes('دائمية') ||
-        catStr.includes('دائمية') ||
-        catStr.includes('نقوصات') ||
-        catStr.includes('نزاهة') ||
-        sheetStr.includes('دائمية') ||
-        sheetStr.includes('نزاهة') ||
-        sheetStr.includes('نقوصات') ||
-        sheetStr.includes('نقل');
-
-      if (!isPerm) return;
-
-      let matchedDef = PERM_DEFS.find(d => d.sheetName && d.sheetName === sheetStr);
-
-      if (!matchedDef) {
-        const searchTarget = `${sheetStr} ${nameStr} ${catStr} ${c.workplace || ''} ${typeStr}`;
-        matchedDef = PERM_DEFS.find(d => d.pattern && d.pattern.test(searchTarget));
-      }
-
-      const matchedKey = matchedDef ? matchedDef.key : (sheetStr || nameStr || 'دائمية أخرى');
-      const matchedTitle = matchedDef ? matchedDef.title : (nameStr || sheetStr || 'لجنة تحقيقية دائمية');
-      const matchedPriority = matchedDef ? matchedDef.priority : 99;
-
-      if (!map.has(matchedKey)) {
-        map.set(matchedKey, {
-          key: matchedKey,
-          priority: matchedPriority,
-          title: matchedTitle,
-          orderNo: c.orderNumber || c.adminOrderNumber || '-',
-          orderDate: c.orderDate || c.adminOrderDate || '-',
-          headName: c.headName || (c.headAndMembers ? c.headAndMembers.split('/')[0].trim() : '-'),
-          entity: getSafeWorkplace(c),
-          cases: [],
-        });
-      }
-
-      const entry = map.get(matchedKey)!;
-      if (entry.orderNo === '-' && (c.orderNumber || c.adminOrderNumber)) {
-        entry.orderNo = c.orderNumber || c.adminOrderNumber || '-';
-        entry.orderDate = c.orderDate || c.adminOrderDate || '-';
-      }
-      if ((entry.headName === '-' || !entry.headName) && (c.headName || c.headAndMembers)) {
-        entry.headName = c.headName || (c.headAndMembers ? c.headAndMembers.split('/')[0].trim() : '-');
-      }
-      if ((entry.entity === '-' || !entry.entity) && getSafeWorkplace(c) !== '-') {
-        entry.entity = getSafeWorkplace(c);
-      }
-
-      entry.cases.push(c);
+    // 1. تهيئة اللجان الـ 16 الدائمية المعتمدة رسمياً في بغداد
+    PERM_COMMITTEE_DEFINITIONS.forEach((def) => {
+      map.set(def.key, {
+        key: def.key,
+        priority: def.priority,
+        title: def.title,
+        orderNo: '-',
+        orderDate: '-',
+        headName: '-',
+        members: '-',
+        entity: 'مقر الشركة / بغداد',
+        cases: [],
+        doneCount: 0,
+        inProgressCount: 0,
+        delayedCount: 0,
+      });
     });
 
-    return Array.from(map.values()).sort((a, b) => (a.priority || 99) - (b.priority || 99));
-  }, [allCommittees]);
+    // 2. ربط القضايا الخاصة بكل لجنة دائمية
+    scopedCommittees.forEach((c) => {
+      if (c.isTemporary) return;
+
+      let matchedKey = c.permanentKey;
+      if (!matchedKey) {
+        const sheetStr = (c.sheetName || '').trim();
+        const defBySheet = PERM_COMMITTEE_DEFINITIONS.find((d) => d.sheetName === sheetStr);
+        if (defBySheet) {
+          matchedKey = defBySheet.key;
+        } else {
+          const searchTarget = `${sheetStr} ${c.name || ''} ${c.categoryLabel || ''} ${c.subject || ''} ${c.type || ''}`;
+          const defByPat = PERM_COMMITTEE_DEFINITIONS.find((d) => d.pattern && d.pattern.test(searchTarget));
+          if (defByPat) matchedKey = defByPat.key;
+        }
+      }
+
+      if (matchedKey) {
+        if (!map.has(matchedKey)) {
+          map.set(matchedKey, {
+            key: matchedKey,
+            priority: 90,
+            title: c.permanentTitle || c.name || 'لجنة تحقيقية دائمية جديدة',
+            orderNo: c.orderNumber || c.adminOrderNumber || '-',
+            orderDate: c.orderDate || c.adminOrderDate || '-',
+            headName: c.headName || (c.headAndMembers ? c.headAndMembers.split('/')[0].trim() : '-'),
+            members: c.headAndMembers || '-',
+            entity: getSafeWorkplace(c) || 'مقر الشركة / بغداد',
+            cases: [],
+            doneCount: 0,
+            inProgressCount: 0,
+            delayedCount: 0,
+          });
+        }
+
+        const entry = map.get(matchedKey)!;
+        if (entry.orderNo === '-' && (c.orderNumber || c.adminOrderNumber)) {
+          entry.orderNo = c.orderNumber || c.adminOrderNumber || '-';
+          entry.orderDate = c.orderDate || c.adminOrderDate || '-';
+        }
+        if ((entry.headName === '-' || !entry.headName) && (c.headName || c.headAndMembers)) {
+          entry.headName = c.headName || (c.headAndMembers ? c.headAndMembers.split('/')[0].trim() : '-');
+        }
+        if ((entry.members === '-' || !entry.members) && c.headAndMembers) {
+          entry.members = c.headAndMembers;
+        }
+        if ((entry.entity === '-' || !entry.entity) && getSafeWorkplace(c) !== '-') {
+          entry.entity = getSafeWorkplace(c);
+        }
+
+        entry.cases.push(c);
+
+        const st = normalizeStatus(c.status || c.statusRaw, c);
+        if (st === 'منجز') entry.doneCount++;
+        else if (st === 'متأخر') entry.delayedCount++;
+        else entry.inProgressCount++;
+      }
+    });
+
+    const allList = Array.from(map.values()).sort((a, b) => (a.priority || 99) - (b.priority || 99));
+
+    // إذا كان المستخدم محصوراً بفرع/هيأة، نظهر له فقط اللجان الدائمية التي تتبع فرعه أو تحوي قضاياه أو تم تشكيلها من قبله
+    if (isUserRestrictedToEntity) {
+      return allList.filter((perm) => {
+        if (perm.cases.length > 0) return true;
+        if (matchesUserEntity(perm.title)) return true;
+        if (matchesUserEntity(perm.entity)) return true;
+        if (perm.key.startsWith('perm_custom_')) return true;
+        return false;
+      });
+    }
+
+    return allList;
+  }, [scopedCommittees, isUserRestrictedToEntity, matchesUserEntity]);
 
   // إيجاد القضايا المشتقة التابعة للجنة (سواء مخزنة بـ subCases أو مشتقة عبر الأمر)
   const getSubCasesForCommittee = (item: CommitteeItem) => {
@@ -1452,9 +1552,36 @@ export default function CommitteesTab({
     }
   };
 
-  // تصفية البيانات الذكية
+  // تصفية البيانات الذكية المتزامنة مع التبويب النشط
   const filteredCommittees = useMemo(() => {
-    return safeArray(scopedCommittees).filter((c) => {
+    let baseList = safeArray(scopedCommittees);
+
+    // 1. فلترة حسب التبويب الرئيسي المختار
+    if (committeesViewMode === 'investigative') {
+      baseList = baseList.filter((c) => {
+        if (c.isTemporary === true) return true;
+        if (c.permanentKey) return false;
+        const sh = (c.sheetName || '').trim();
+        return sh === 'ورقة1' || sh.includes('الاوامر') || !sh || Boolean(c.monthSection);
+      });
+      if (selectedMonthSection !== 'all') {
+        baseList = baseList.filter((c) => String(c.monthSection || '').includes(selectedMonthSection));
+      }
+    } else if (committeesViewMode === 'permanent') {
+      baseList = baseList.filter((c) => !c.isTemporary);
+      if (selectedPermanentKey !== 'all') {
+        baseList = baseList.filter((c) => {
+          if (c.permanentKey === selectedPermanentKey) return true;
+          const def = PERM_COMMITTEE_DEFINITIONS.find((d) => d.key === selectedPermanentKey);
+          if (def && (c.sheetName?.trim() === def.sheetName || def.pattern?.test(`${c.sheetName} ${c.name} ${c.subject}`))) {
+            return true;
+          }
+          return false;
+        });
+      }
+    }
+
+    return baseList.filter((c) => {
       // 1. بحث نصي شامل
       const matchesSearch =
         safeStringIncludes(c.seq, searchQuery) ||
@@ -1525,8 +1652,13 @@ export default function CommitteesTab({
       }
 
       // 4. فلتر الجهة / الفرع
-      if (entityFilter !== 'all' && String(c.workplace || '').trim() !== entityFilter) {
-        return false;
+      if (entityFilter !== 'all') {
+        const wp = getSafeWorkplace(c);
+        const normWp = normalizeEntityString(wp);
+        const normEnt = normalizeEntityString(entityFilter);
+        if (wp !== entityFilter && normWp !== normEnt && !normWp.includes(normEnt) && !normEnt.includes(normWp)) {
+          return false;
+        }
       }
 
       // 5. فلتر النوع
@@ -1546,7 +1678,7 @@ export default function CommitteesTab({
 
       return true;
     });
-  }, [scopedCommittees, searchQuery, activeSheetFilter, smartCategory, statusFilter, entityFilter, typeFilter, onlyIntegrity, onlyDelayed]);
+  }, [scopedCommittees, committeesViewMode, selectedMonthSection, selectedPermanentKey, searchQuery, activeSheetFilter, smartCategory, statusFilter, entityFilter, typeFilter, onlyIntegrity, onlyDelayed]);
 
   // إحصائيات عامة ذكية تطابق الأقسام والشيتات المطلوبة
   const stats = useMemo(() => {
@@ -1757,16 +1889,105 @@ export default function CommitteesTab({
     );
   };
 
-  // استيراد ومزامنة شيت إكسل ذكي (Smart Upsert): تحديث السجلات المعدلة وإضافة الجديدة فقط دون مساس أو تكرار
+  // دوال التصدير والطباعة المتزامنة مع التبويب النشط
+  const handleSynchronizedPdfPrint = () => {
+    let itemsToPrint = filteredCommittees;
+    let title = '';
+    let subtitle = '';
+
+    if (committeesViewMode === 'investigative') {
+      title = isUserRestrictedToEntity
+        ? `موقف اللجان التحقيقية المؤقتة - ${userExternalEntity}`
+        : 'موقف اللجان التحقيقية المؤقتة (الأوامر الإدارية لسنة 2026)';
+      subtitle = selectedMonthSection !== 'all'
+        ? `اللجان والأوامر الإدارية الخاصة بشهر: ${selectedMonthSection} (${filteredCommittees.length} أمر إداري)`
+        : isUserRestrictedToEntity
+        ? `إجمالي اللجان التحقيقية الخاصة بـ (${userExternalEntity}) | عدد الأوامر: ${filteredCommittees.length}`
+        : `إجمالي اللجان التحقيقية المؤقتة المعتمدة (${filteredCommittees.length} أمر إداري)`;
+    } else if (committeesViewMode === 'permanent') {
+      if (selectedPermanentKey === 'all') {
+        title = isUserRestrictedToEntity
+          ? `موقف اللجان التحقيقية الدائمية - ${userExternalEntity}`
+          : 'موقف اللجان التحقيقية الدائمية - شركة توزيع المنتجات النفطية';
+        subtitle = isUserRestrictedToEntity
+          ? `اللجان التحقيقية الدائمية الخاصة بـ (${userExternalEntity}) وموقف قضاياها (${filteredCommittees.length} قضية)`
+          : `كافة اللجان التحقيقية الدائمية الـ (16) في بغداد وموقف قضاياها (${filteredCommittees.length} قضية)`;
+      } else {
+        const activePerm = permanentCommitteesList.find((p) => p.key === selectedPermanentKey);
+        title = activePerm
+          ? (isUserRestrictedToEntity ? `موقف قضايا ${activePerm.title} - ${userExternalEntity}` : `موقف قضايا ${activePerm.title}`)
+          : 'موقف اللجنة التحقيقية الدائمية';
+        subtitle = activePerm
+          ? `أمر التشكيل: ${activePerm.orderNo} | رئيس اللجنة: ${activePerm.headName} | عدد القضايا: ${activePerm.cases.length}`
+          : '';
+        if (activePerm) itemsToPrint = activePerm.cases;
+      }
+    } else {
+      title = isUserRestrictedToEntity
+        ? `السجل الموحد للجان والتحقيقات - ${userExternalEntity}`
+        : 'السجل المركزي الموحد للجان التحقيقية والدائمية 2026';
+      subtitle = isUserRestrictedToEntity
+        ? `موقف تفصيلي موحد لكافة اللجان والقضايا الخاصة بـ (${userExternalEntity}) | عدد السجلات: ${filteredCommittees.length}`
+        : `موقف تفصيلي موحد لكافة اللجان والقضايا (${filteredCommittees.length} لجنة وقضية)`;
+    }
+
+    const activePerm = committeesViewMode === 'permanent' && selectedPermanentKey !== 'all'
+      ? permanentCommitteesList.find((p) => p.key === selectedPermanentKey)
+      : undefined;
+
+    printSynchronizedPdfReport(itemsToPrint, {
+      mode: committeesViewMode,
+      title,
+      subtitle,
+      entity: isUserRestrictedToEntity ? userExternalEntity : undefined,
+      filterPeriod: selectedMonthSection !== 'all' ? selectedMonthSection : undefined,
+      permanentData: activePerm ? {
+        title: activePerm.title,
+        headName: activePerm.headName,
+        orderNo: activePerm.orderNo,
+        orderDate: activePerm.orderDate,
+        entity: activePerm.entity,
+        members: activePerm.members,
+      } : undefined,
+    });
+  };
+
+  const handleSynchronizedExcelExport = () => {
+    let itemsToExport = filteredCommittees;
+    let tabTitle = '';
+
+    if (committeesViewMode === 'investigative') {
+      tabTitle = selectedMonthSection !== 'all' ? `لجان مؤقتة - ${selectedMonthSection}` : 'الأوامر الإدارية المؤقتة 2026';
+    } else if (committeesViewMode === 'permanent') {
+      if (selectedPermanentKey === 'all') {
+        tabTitle = 'كافة اللجان الدائمية';
+      } else {
+        const activePerm = permanentCommitteesList.find((p) => p.key === selectedPermanentKey);
+        tabTitle = activePerm?.title || 'اللجنة الدائمية';
+        if (activePerm) itemsToExport = activePerm.cases;
+      }
+    } else {
+      tabTitle = 'السجل المركزي الموحد';
+    }
+
+    if (isUserRestrictedToEntity && userExternalEntity) {
+      tabTitle = `${tabTitle} (${userExternalEntity})`;
+    }
+
+    exportCurrentTabCommitteesXlsx(itemsToExport, tabTitle);
+  };
+
+  // استيراد وفحص وتدقيق شيت إكسل ذكي (Smart Audit & Verification)
   const handleImportExcel = async (file: File) => {
     try {
+      setIsSyncingSeed(true);
       const items = await parseCommitteesExcelFile(file);
       if (!items || !items.length) {
+        setIsSyncingSeed(false);
         return globalShowAlert('لم يتم العثور على سجلات لجان مطابقة في الملف المرفق', 'error');
       }
 
-      setIsSyncingSeed(true);
-      // جلب السجلات الحالية من قاعدة البيانات السحابية
+      // جلب السجلات الحالية من قاعدة البيانات وقائمة الذاكرة
       const oldSnap = await getDocs(collection(db, 'committees'));
       const existingDocs = oldSnap.docs.map((d) => ({
         id: d.id,
@@ -1774,19 +1995,13 @@ export default function CommitteesTab({
         data: d.data() as CommitteeItem,
       }));
 
-      // دوال التنظيف والمطابقة
       const cleanDigits = (val: any) => String(val || '').replace(/\D+/g, '');
       const cleanText = (val: any) =>
         String(val || '')
           .trim()
           .toLowerCase()
           .replace(/[\s\-_/\\,،.]+/g, ' ');
-      const normalizeYear = (val: any) => {
-        const m = String(val || '').match(/(202\d)/);
-        return m ? m[1] : '';
-      };
 
-      // خرائط الفهرسة للمطابقة السريعة والدقيقة
       const byOrderNum = new Map<string, Array<(typeof existingDocs)[0]>>();
       const bySeq = new Map<number, (typeof existingDocs)[0]>();
       const bySubject = new Map<string, Array<(typeof existingDocs)[0]>>();
@@ -1810,215 +2025,432 @@ export default function CommitteesTab({
         }
       }
 
-      // تصنيف العمليات: تحديث - إضافة - مطابقة تماماً (بدون تغيير)
-      const toUpdate: Array<{ ref: any; updates: Record<string, any>; existingSeq: number | string }> = [];
+      const diffList: Array<{
+        seq: number | string;
+        name: string;
+        orderNum: string;
+        subject: string;
+        ref: any;
+        docId: string;
+        changes: Array<{ field: string; label: string; oldVal: string; newVal: string }>;
+        updates: Record<string, any>;
+      }> = [];
+
       const toInsert: CommitteeItem[] = [];
       let unchangedCount = 0;
       const matchedDocIds = new Set<string>();
 
+      const FIELD_LABELS: Record<string, string> = {
+        orderIssued: 'أمر التوصيات',
+        legalRecommendations: 'رفع التوصيات للقانونية',
+        dgApproval: 'المصادقة',
+        followupInquiries: 'إجراءاتنا',
+        headResponse: 'إجابة رئيس اللجنة',
+        status: 'حالة اللجنة',
+        notes: 'ملاحظات',
+        headAndMembers: 'الرئيس والأعضاء',
+        headName: 'اسم رئيس اللجنة',
+        orderNumber: 'رقم الأمر',
+        orderDate: 'تاريخ الأمر',
+        subject: 'الموضوع',
+        name: 'اسم اللجنة',
+        workplace: 'الهيأة / الفرع',
+        monthSection: 'الفترة / الشهر',
+        permanentKey: 'اللجنة الدائمية',
+        permanentTitle: 'اسم اللجنة الدائمية',
+      };
+
       for (const item of items) {
         let matched: (typeof existingDocs)[0] | null = null;
         const impOrderDigits = cleanDigits(item.orderNumber || item.adminOrderNumber || item.adminOrderNumberAndDate);
-        const impYear = normalizeYear(item.orderDate || item.adminOrderDate || item.adminOrderNumberAndDate);
 
-        // 1. المطابقة بأسبقية رقم الأمر الإداري
         if (impOrderDigits && impOrderDigits.length >= 2) {
           const candidates = byOrderNum.get(impOrderDigits);
-          if (candidates && candidates.length > 0) {
-            if (candidates.length === 1) {
-              matched = candidates[0];
-            } else {
-              matched =
-                candidates.find((c) => {
-                  const cYear = normalizeYear(c.data.orderDate || c.data.adminOrderDate);
-                  if (impYear && cYear && impYear === cYear) return true;
-                  if (item.seq && c.data.seq === item.seq) return true;
-                  if (item.subject && cleanText(c.data.subject) === cleanText(item.subject)) return true;
-                  return false;
-                }) || candidates[0];
-            }
-          }
+          if (candidates && candidates.length > 0) matched = candidates[0];
         }
 
-        // 2. المطابقة بالتسلسل (ت) مع تدقيق الاسم أو الموضوع أو عدم وجود رقم أمر مختلف
         if (!matched && item.seq && Number(item.seq) > 0) {
           const candidate = bySeq.get(Number(item.seq));
-          if (candidate) {
-            const candDigits = cleanDigits(candidate.data.orderNumber || candidate.data.adminOrderNumber);
-            const candSubj = cleanText(candidate.data.subject);
-            const impSubj = cleanText(item.subject);
-            if (!impOrderDigits || !candDigits || impOrderDigits === candDigits || (impSubj && candSubj && (impSubj.includes(candSubj) || candSubj.includes(impSubj)))) {
-              matched = candidate;
-            }
-          }
+          if (candidate) matched = candidate;
         }
 
-        // 3. المطابقة بنص الموضوع ورقم كتاب الإحالة
         if (!matched && item.subject) {
           const impSubj = cleanText(item.subject);
           if (impSubj.length >= 8) {
             const candidates = bySubject.get(impSubj);
-            if (candidates && candidates.length > 0) {
-              matched = candidates[0];
-            }
+            if (candidates && candidates.length > 0) matched = candidates[0];
           }
         }
 
         if (matched) {
-          matchedDocIds.add(matched.id);
-          const updates: Record<string, any> = {};
-          let isChanged = false;
+          // فحص أمان الصلاحيات: إذا كان المستخدم محصوراً بفرع، نتأكد أن السجل يخص فرعه أو قام بإدخاله
+          if (isUserRestrictedToEntity && !isItemAccessibleToUser(matched.data)) {
+            // لا يجوز التعديل على سجل لفرع آخر! يتم إدراجه كسجل مستقل لفرع المستخدم
+            toInsert.push({
+              ...item,
+              workplace: userExternalEntity || getSafeWorkplace(item),
+              createdBy: user?.uid || currentDataEntrantName,
+              createdByName: currentDataEntrantName,
+              userEmail: user?.email || '',
+            });
+            continue;
+          }
 
-          const checkField = (field: keyof CommitteeItem, newVal: any) => {
+          matchedDocIds.add(matched.id);
+          const changes: Array<{ field: string; label: string; oldVal: string; newVal: string }> = [];
+          const updates: Record<string, any> = {};
+
+          const checkField = (field: keyof CommitteeItem) => {
+            const newVal = item[field];
             if (newVal === undefined || newVal === null) return;
             const newStr = String(newVal).trim();
-            if (!newStr) return; // لا نحذف حقل موجود بقيمة فارغة من الإكسل
+            if (!newStr) return;
             const oldStr = String((matched!.data as any)[field] || '').trim();
             if (newStr !== oldStr) {
               updates[field] = newStr;
-              isChanged = true;
+              changes.push({
+                field: String(field),
+                label: FIELD_LABELS[String(field)] || String(field),
+                oldVal: oldStr || '—',
+                newVal: newStr,
+              });
             }
           };
 
-          checkField('orderIssued', item.orderIssued);
-          checkField('legalRecommendations', item.legalRecommendations);
-          checkField('dgApproval', item.dgApproval);
-          checkField('followupInquiries', item.followupInquiries);
-          checkField('headResponse', item.headResponse);
-          checkField('status', item.status);
-          checkField('statusRaw', item.statusRaw || item.status);
-          checkField('notes', item.notes);
-          checkField('headAndMembers', item.headAndMembers);
-          checkField('headName', item.headName);
-          checkField('orderNumber', item.orderNumber);
-          checkField('orderDate', item.orderDate);
-          checkField('adminOrderNumber', item.orderNumber || item.adminOrderNumber);
-          checkField('adminOrderDate', item.orderDate || item.adminOrderDate);
-          checkField('subject', item.subject);
-          checkField('name', item.name);
-          checkField('type', item.type);
+          checkField('orderIssued');
+          checkField('legalRecommendations');
+          checkField('dgApproval');
+          checkField('followupInquiries');
+          checkField('headResponse');
+          checkField('status');
+          checkField('notes');
+          checkField('headAndMembers');
+          checkField('headName');
+          checkField('orderNumber');
+          checkField('orderDate');
+          checkField('subject');
+          checkField('monthSection');
+          checkField('permanentKey');
+          checkField('permanentTitle');
+
           const safeItemWp = getSafeWorkplace(item);
-          const safeMatchedWp = getSafeWorkplace(matched!.data);
+          const safeMatchedWp = getSafeWorkplace(matched.data);
           if (safeItemWp && safeItemWp !== safeMatchedWp) {
             updates.workplace = safeItemWp;
-            isChanged = true;
+            changes.push({
+              field: 'workplace',
+              label: 'الهيأة أو الفرع',
+              oldVal: safeMatchedWp || '—',
+              newVal: safeItemWp,
+            });
           }
 
-          if (isChanged) {
-            toUpdate.push({ ref: matched.ref, updates, existingSeq: matched.data.seq || 0 });
+          if (changes.length > 0) {
+            diffList.push({
+              seq: matched.data.seq || item.seq || 0,
+              name: matched.data.name || item.name || matched.data.subject || '',
+              orderNum: matched.data.orderNumber || item.orderNumber || '-',
+              subject: matched.data.subject || item.subject || '',
+              ref: matched.ref,
+              docId: matched.id,
+              changes,
+              updates,
+            });
           } else {
             unchangedCount++;
           }
         } else {
-          toInsert.push(item);
+          toInsert.push({
+            ...item,
+            workplace: isUserRestrictedToEntity ? (userExternalEntity || getSafeWorkplace(item)) : getSafeWorkplace(item),
+            createdBy: user?.uid || currentDataEntrantName,
+            createdByName: currentDataEntrantName,
+            userEmail: user?.email || '',
+          });
         }
       }
 
       setIsSyncingSeed(false);
 
-      const untouchedCount = existingDocs.length - matchedDocIds.size;
+      // فتح نافذة التدقيق الذكية التفصيلية (Smart Audit Modal)
+      setExcelAuditResult({
+        fileName: file.name,
+        totalParsed: items.length,
+        diffList,
+        toInsert,
+        unchangedCount,
+        untouchedCount: existingDocs.length - matchedDocIds.size,
+        maxSeq,
+      });
+      setShowAuditDiffModal(true);
 
-      globalShowConfirm(
-        `نتائج الفحص الذكي لملف Excel (${items.length} لجنة في الملف):\n\n` +
-          `• (${toUpdate.length}) لجنة موجودة مسبقاً طرأت عليها تعديلات وسيتم تحديثها فوراً.\n` +
-          `• (${toInsert.length}) لجنة جديدة لم تكن مسجلة مسبقاً وسيتم إضافتها للنظام.\n` +
-          `• (${unchangedCount}) لجنة متطابقة تماماً بدون أي تغيير (لن يتم تكرارها).\n` +
-          `• (${untouchedCount}) لجنة مسجلة بالنظام لم يشملها الملف وستبقى محفوظة بأمان دون أي مساس.\n\n` +
-          `هل ترغب في تطبيق التحديثات والمزامنة الذكية الآن؟`,
-        async () => {
-          try {
-            setIsSyncingSeed(true);
-            const batches: any[] = [];
-            let currentBatch = writeBatch(db);
-            let opCount = 0;
-
-            // تطبيق التحديثات على السجلات القائمة
-            for (const u of toUpdate) {
-              currentBatch.set(
-                u.ref,
-                {
-                  ...u.updates,
-                  updatedAt: new Date().toISOString(),
-                  lastExcelSyncedAt: serverTimestamp(),
-                  updatedByName: currentDataEntrantName,
-                },
-                { merge: true }
-              );
-              opCount++;
-              if (opCount >= 400) {
-                batches.push(currentBatch.commit());
-                currentBatch = writeBatch(db);
-                opCount = 0;
-              }
-            }
-
-            // إضافة اللجان الجديدة غير الموجودة مسبقاً
-            for (let i = 0; i < toInsert.length; i++) {
-              const item = toInsert[i];
-              const newRef = doc(collection(db, 'committees'));
-              currentBatch.set(newRef, {
-                seq: item.seq || maxSeq + i + 1,
-                name: item.name || item.subject || '',
-                type: item.type || 'تحقيقية',
-                orderNumber: item.orderNumber || item.adminOrderNumber || '',
-                orderDate: item.orderDate || item.adminOrderDate || '',
-                adminOrderNumber: item.orderNumber || item.adminOrderNumber || '',
-                adminOrderDate: item.orderDate || item.adminOrderDate || '',
-                adminOrderNumberAndDate: item.adminOrderNumberAndDate || (item.orderNumber ? `${item.orderNumber} في ${item.orderDate || ''}` : ''),
-                headAndMembers: item.headAndMembers || '',
-                headName: item.headName || '',
-                subject: item.subject || item.name || '',
-                status: item.status || 'مستمر',
-                statusRaw: item.statusRaw || item.status || '',
-                followupInquiries: item.followupInquiries || '',
-                followupList: item.followupList || [],
-                headResponse: item.headResponse || '',
-                responseList: item.responseList || [],
-                legalRecommendations: item.legalRecommendations || '',
-                dgApproval: item.dgApproval || '',
-                orderIssued: item.orderIssued || '',
-                notes: item.notes || '',
-                workplace: getSafeWorkplace(item),
-                monthSection: item.monthSection || '',
-                subCases: item.subCases || [],
-                dataEntryName: item.dataEntryName || currentDataEntrantName,
-                createdByName: item.createdByName || currentDataEntrantName,
-                createdBy: item.createdBy || currentDataEntrantName,
-                createdAt: serverTimestamp(),
-                updatedAt: new Date().toISOString(),
-                importedAt: serverTimestamp(),
-              });
-              opCount++;
-              if (opCount >= 400) {
-                batches.push(currentBatch.commit());
-                currentBatch = writeBatch(db);
-                opCount = 0;
-              }
-            }
-
-            if (opCount > 0) {
-              batches.push(currentBatch.commit());
-            }
-
-            await Promise.all(batches);
-
-            showToast(
-              `اكتملت المزامنة الذكية بنجاح! تم تحديث (${toUpdate.length}) لجنة، وإضافة (${toInsert.length}) لجنة جديدة بدون أي تكرار.`,
-              'success'
-            );
-          } catch (err) {
-            console.error('Error importing excel:', err);
-            globalShowAlert('حدث خطأ أثناء حفظ وتحديث بيانات الإكسل', 'error');
-          } finally {
-            setIsSyncingSeed(false);
-          }
-        }
-      );
     } catch (e: any) {
       console.error(e);
-      globalShowAlert(`تعذر قراءة أو استيراد ملف Excel: ${e?.message || ''}`, 'error');
+      globalShowAlert(`تعذر قراءة أو تدقيق ملف Excel: ${e?.message || ''}`, 'error');
     } finally {
       setIsSyncingSeed(false);
+    }
+  };
+
+  // اعتماد وحفظ تعديلات التدقيق الذكي في Firestore والتخزين المحلي المنيع
+  const handleApplyAuditChanges = async () => {
+    if (!excelAuditResult) return;
+    try {
+      setIsSyncingSeed(true);
+      const { diffList, toInsert, maxSeq } = excelAuditResult;
+
+      const batches: any[] = [];
+      let currentBatch = writeBatch(db);
+      let opCount = 0;
+
+      const updatedMap = new Map<string, CommitteeItem>();
+      allCommittees.forEach((c) => {
+        const k = c.id || `seq_${c.seq}_${c.orderNumber}`;
+        updatedMap.set(k, { ...c });
+      });
+
+      // 1. تطبيق التحديثات
+      for (const item of diffList) {
+        if (item.ref) {
+          currentBatch.set(
+            item.ref,
+            {
+              ...item.updates,
+              updatedAt: new Date().toISOString(),
+              lastExcelSyncedAt: serverTimestamp(),
+              updatedByName: currentDataEntrantName,
+            },
+            { merge: true }
+          );
+          opCount++;
+          if (opCount >= 400) {
+            batches.push(currentBatch.commit());
+            currentBatch = writeBatch(db);
+            opCount = 0;
+          }
+
+          if (item.docId && updatedMap.has(item.docId)) {
+            const existing = updatedMap.get(item.docId)!;
+            updatedMap.set(item.docId, { ...existing, ...item.updates });
+          }
+        }
+      }
+
+      // 2. تطبيق الإضافات
+      for (let i = 0; i < toInsert.length; i++) {
+        const item = toInsert[i];
+        const newRef = doc(collection(db, 'committees'));
+        const newSeq = item.seq || maxSeq + i + 1;
+        const newDocData: CommitteeItem = {
+          ...item,
+          id: newRef.id,
+          seq: newSeq,
+          name: item.name || item.subject || '',
+          type: item.type || 'تحقيقية',
+          orderNumber: item.orderNumber || item.adminOrderNumber || '',
+          orderDate: item.orderDate || item.adminOrderDate || '',
+          adminOrderNumber: item.orderNumber || item.adminOrderNumber || '',
+          adminOrderDate: item.orderDate || item.adminOrderDate || '',
+          adminOrderNumberAndDate: item.adminOrderNumberAndDate || (item.orderNumber ? `${item.orderNumber} في ${item.orderDate || ''}` : ''),
+          headAndMembers: item.headAndMembers || '',
+          headName: item.headName || '',
+          subject: item.subject || item.name || '',
+          status: item.status || 'مستمر',
+          statusRaw: item.statusRaw || item.status || '',
+          followupInquiries: item.followupInquiries || '',
+          followupList: item.followupList || [],
+          headResponse: item.headResponse || '',
+          responseList: item.responseList || [],
+          legalRecommendations: item.legalRecommendations || '',
+          dgApproval: item.dgApproval || '',
+          orderIssued: item.orderIssued || '',
+          notes: item.notes || '',
+          workplace: isUserRestrictedToEntity ? (userExternalEntity || getSafeWorkplace(item)) : getSafeWorkplace(item),
+          monthSection: item.monthSection || '',
+          permanentKey: item.permanentKey || '',
+          permanentTitle: item.permanentTitle || '',
+          isTemporary: Boolean(item.isTemporary),
+          subCases: item.subCases || [],
+          dataEntryName: currentDataEntrantName,
+          createdByName: currentDataEntrantName,
+          createdBy: user?.uid || currentDataEntrantName,
+          userId: user?.uid || '',
+          userEmail: user?.email || '',
+          updatedByName: currentDataEntrantName,
+          updatedAt: new Date().toISOString(),
+          createdAt: serverTimestamp(),
+          importedAt: serverTimestamp(),
+        };
+
+        currentBatch.set(newRef, newDocData);
+        opCount++;
+        if (opCount >= 400) {
+          batches.push(currentBatch.commit());
+          currentBatch = writeBatch(db);
+          opCount = 0;
+        }
+
+        updatedMap.set(newRef.id, newDocData);
+      }
+
+      if (opCount > 0) {
+        batches.push(currentBatch.commit());
+      }
+
+      await Promise.all(batches);
+
+      // حفظ فوري في التخزين المحلي لضمان عدم الاختفاء إطلاقاً عند الرفرش
+      const finalItems = Array.from(updatedMap.values());
+      try {
+        localStorage.setItem(STORAGE_CACHE_KEY, JSON.stringify(finalItems));
+      } catch (e) {
+        console.warn('LocalStorage save error:', e);
+      }
+
+      setFirestoreCommittees(finalItems);
+      setUseFallbackSeed(false);
+      setShowAuditDiffModal(false);
+      setExcelAuditResult(null);
+
+      showToast(
+        `تم تدقيق واعتماد التحديثات بنجاح تام! تم تحديث (${diffList.length}) سجل وإضافة (${toInsert.length}) سجل جديد وحفظها بأمان دائم.`,
+        'success'
+      );
+    } catch (err) {
+      console.error('Error applying audit changes:', err);
+      globalShowAlert('حدث خطأ أثناء حفظ وتطبيق تعديلات الإكسل', 'error');
+    } finally {
+      setIsSyncingSeed(false);
+    }
+  };
+
+  // إنشاء وتشكيل لجنة تحقيقية دائمية جديدة وتخصيص تبويب لها
+  const handleSaveNewPermanentCommittee = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const title = (form.elements.namedItem('permTitle') as HTMLInputElement)?.value?.trim() || '';
+    const orderNo = (form.elements.namedItem('permOrderNo') as HTMLInputElement)?.value?.trim() || '';
+    const orderDate = (form.elements.namedItem('permOrderDate') as HTMLInputElement)?.value?.trim() || '';
+    const headName = (form.elements.namedItem('permHeadName') as HTMLInputElement)?.value?.trim() || '';
+    const members = (form.elements.namedItem('permMembers') as HTMLInputElement)?.value?.trim() || '';
+    const entity = (form.elements.namedItem('permEntity') as HTMLInputElement)?.value?.trim() || 'مقر الشركة / بغداد';
+
+    if (!title) {
+      return globalShowAlert('يرجى إدخال اسم اللجنة الدائمية', 'error');
+    }
+
+    const newKey = `perm_custom_${Date.now()}`;
+    const headAndMembersCombo = `${headName}${members ? ' / ' + members : ''}`;
+
+    const newCommitteeDoc: CommitteeItem = {
+      seq: allCommittees.length + 1,
+      name: title,
+      subject: `تشكيل ${title}`,
+      type: 'دائمية',
+      permanentKey: newKey,
+      permanentTitle: title,
+      isTemporary: false,
+      orderNumber: orderNo,
+      orderDate: orderDate,
+      adminOrderNumber: orderNo,
+      adminOrderDate: orderDate,
+      adminOrderNumberAndDate: orderNo && orderDate ? `${orderNo} في ${orderDate}` : (orderNo || orderDate || ''),
+      headName: headName,
+      headAndMembers: headAndMembersCombo,
+      workplace: isUserRestrictedToEntity ? userExternalEntity : (entity || 'مقر الشركة / بغداد'),
+      status: 'مستمر',
+      statusRaw: 'مستمر',
+      notes: 'لجنة تحقيقية دائمية مضافة للنظام',
+      userId: user?.uid || '',
+      userEmail: user?.email || '',
+      createdByName: currentDataEntrantName,
+      createdBy: user?.uid || currentDataEntrantName,
+      createdAt: serverTimestamp(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    try {
+      const docRef = await addDoc(collection(db, 'committees'), newCommitteeDoc);
+      newCommitteeDoc.id = docRef.id;
+
+      const updated = [...allCommittees, newCommitteeDoc];
+      try {
+        localStorage.setItem(STORAGE_CACHE_KEY, JSON.stringify(updated));
+      } catch (err) {}
+
+      setFirestoreCommittees(updated);
+      setSelectedPermanentKey(newKey);
+      setShowAddPermanentModal(false);
+      showToast(`تم تشكيل وإضافة "${title}" بنجاح، وأصبح لها تبويب خاص وقضاياها المستقلة.`, 'success');
+    } catch (err) {
+      console.error('Error adding permanent committee:', err);
+      globalShowAlert('حدث خطأ أثناء تشكيل اللجنة الدائمية', 'error');
+    }
+  };
+
+  // إضافة قضية جديدة تابعة للجنة دائمية
+  const handleSaveCaseToPermCommittee = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const permKey = (form.elements.namedItem('targetPermKey') as HTMLSelectElement)?.value || targetPermKeyForCase;
+    const targetPerm = permanentCommitteesList.find((p) => p.key === permKey);
+    const caseSubject = (form.elements.namedItem('caseSubject') as HTMLTextAreaElement)?.value?.trim() || '';
+    const caseOrderNo = (form.elements.namedItem('caseOrderNo') as HTMLInputElement)?.value?.trim() || '';
+    const caseOrderDate = (form.elements.namedItem('caseOrderDate') as HTMLInputElement)?.value?.trim() || '';
+    const caseStatus = (form.elements.namedItem('caseStatus') as HTMLSelectElement)?.value || 'مستمر';
+    const headResponse = (form.elements.namedItem('headResponse') as HTMLTextAreaElement)?.value?.trim() || '';
+    const legalRecs = (form.elements.namedItem('legalRecs') as HTMLTextAreaElement)?.value?.trim() || '';
+    const notes = (form.elements.namedItem('notes') as HTMLTextAreaElement)?.value?.trim() || '';
+
+    if (!caseSubject) {
+      return globalShowAlert('يرجى إدخال موضوع القضية والمحور التحقيقي', 'error');
+    }
+
+    const newCaseDoc: CommitteeItem = {
+      seq: allCommittees.length + 1,
+      name: caseSubject,
+      subject: caseSubject,
+      type: 'دائمية',
+      permanentKey: permKey,
+      permanentTitle: targetPerm?.title || 'لجنة تحقيقية دائمية',
+      isTemporary: false,
+      orderNumber: caseOrderNo || targetPerm?.orderNo || '',
+      orderDate: caseOrderDate || targetPerm?.orderDate || '',
+      adminOrderNumber: caseOrderNo || targetPerm?.orderNo || '',
+      adminOrderDate: caseOrderDate || targetPerm?.orderDate || '',
+      adminOrderNumberAndDate: caseOrderNo && caseOrderDate ? `${caseOrderNo} في ${caseOrderDate}` : (caseOrderNo || caseOrderDate || ''),
+      headName: targetPerm?.headName || '',
+      headAndMembers: targetPerm?.members || targetPerm?.headName || '',
+      workplace: isUserRestrictedToEntity ? userExternalEntity : (targetPerm?.entity || 'مقر الشركة / بغداد'),
+      status: caseStatus,
+      statusRaw: caseStatus,
+      headResponse: headResponse,
+      legalRecommendations: legalRecs,
+      notes: notes,
+      userId: user?.uid || '',
+      userEmail: user?.email || '',
+      createdByName: currentDataEntrantName,
+      createdBy: user?.uid || currentDataEntrantName,
+      createdAt: serverTimestamp(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    try {
+      const docRef = await addDoc(collection(db, 'committees'), newCaseDoc);
+      newCaseDoc.id = docRef.id;
+
+      const updated = [...allCommittees, newCaseDoc];
+      try {
+        localStorage.setItem(STORAGE_CACHE_KEY, JSON.stringify(updated));
+      } catch (err) {}
+
+      setFirestoreCommittees(updated);
+      setSelectedPermanentKey(permKey);
+      setShowAddCaseToPermModal(false);
+      showToast(`تمت إضافة القضية بنجاح إلى "${targetPerm?.title || 'اللجنة الدائمية'}" وتحديث الموقف.`, 'success');
+    } catch (err) {
+      console.error('Error adding case to permanent committee:', err);
+      globalShowAlert('حدث خطأ أثناء حفظ القضية للجنة الدائمية', 'error');
     }
   };
 
@@ -2071,91 +2503,200 @@ export default function CommitteesTab({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto justify-start sm:justify-end">
-          {/* تقرير الرقابة المالية الرسمي (8 حقول) */}
+          {/* زر سحب / طباعة PDF المتزامن تماماً مع التبويب النشط */}
           <button
-            onClick={() => setShowAuditModal(true)}
-            className="px-3.5 py-2.5 bg-gradient-to-r from-indigo-600 to-blue-700 hover:from-indigo-500 hover:to-blue-600 text-white rounded-2xl font-black text-xs flex items-center gap-2 shadow-lg shadow-indigo-600/20 transition-all active:scale-95"
-            title="عرض وطباعة تقرير الرقابة المالية الرسمي (8 أعمدة)"
-          >
-            <ShieldAlert className="w-4 h-4 text-cyan-200" />
-            تقرير الرقابة (8 حقول)
-          </button>
-
-          {/* إكسل الرقابة المالية (8 حقول) */}
-          <button
-            onClick={() => exportFinancialAuditXlsx(filteredCommittees)}
-            className="px-3 py-2.5 bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/30 rounded-2xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm"
-            title="تصدير جدول الرقابة المالية بالـ 8 أعمدة الخاصة بديوان الرقابة"
-          >
-            <Download className="w-4 h-4 text-cyan-400" />
-            إكسل الرقابة
-          </button>
-
-          {/* كتاب الرقابة Word (.docx) */}
-          <button
-            onClick={() => exportOfficialAuditDocx(filteredCommittees)}
-            className="px-3 py-2.5 bg-blue-700 hover:bg-blue-600 text-white rounded-2xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-md shadow-blue-700/20"
-            title="تحميل كتاب الرقابة المالية بصيغة Word (.docx)"
-          >
-            <FileText className="w-4 h-4" />
-            كتاب Word
-          </button>
-
-          {/* طباعة شاملة / سحب PDF شامل (يتضمن الأعمدة الـ 14 والقضايا المشتقة والشعار) */}
-          <button
-            onClick={() => printComprehensiveCommitteesReport(filteredCommittees, isUserRestrictedToEntity ? userExternalEntity : '')}
-            className="px-3.5 py-2.5 bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 text-white rounded-2xl font-black text-xs flex items-center gap-1.5 transition-all shadow-md shadow-rose-600/20"
-            title={isUserRestrictedToEntity ? `سحب وطباعة تقرير PDF شامل لإدخالات ${userExternalEntity}` : 'طباعة مطالعة رسمية شاملة موجهة للسيد المدير العام المحترم'}
+            type="button"
+            onClick={handleSynchronizedPdfPrint}
+            className="px-4 py-2.5 bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 text-white rounded-2xl font-black text-xs flex items-center gap-2 transition-all shadow-md shadow-rose-600/25 active:scale-95"
+            title="سحب وطباعة تقرير PDF رسمي متزامن مع التبويب النشط والفلاتر الحالية"
           >
             <Printer className="w-4 h-4 text-rose-100" />
-            {isUserRestrictedToEntity ? `سحب PDF شامل (${filteredCommittees.length})` : 'طباعة شاملة (المدير العام)'}
+            <span>سحب PDF المتزامن ({filteredCommittees.length})</span>
           </button>
 
-          {/* إكسل شامل مطابق لملف "النظام الجديد لمتابعة اللجان.xlsx" (14 عمود + القضايا الفرعية) */}
+          {/* قائمة تصدير Excel المتزامن والشامل مع قائمة منسدلة خيارات متعددة */}
+          <div className="relative">
+            <div className="flex items-center rounded-2xl bg-emerald-600 hover:bg-emerald-500 shadow-md shadow-emerald-600/25 transition-all text-white">
+              <button
+                type="button"
+                onClick={handleSynchronizedExcelExport}
+                className="px-3.5 py-2.5 font-black text-xs flex items-center gap-1.5 transition-all active:scale-95"
+                title="تصدير جدول التبويب الحالي إلى ملف Excel"
+              >
+                <Download className="w-4 h-4" />
+                <span>سحب Excel ({filteredCommittees.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowExportDropdown((prev) => !prev)}
+                className="p-2.5 border-r border-emerald-500/50 hover:bg-emerald-700/40 rounded-l-2xl transition-all"
+                title="خيارات تصدير Excel الإضافية"
+              >
+                <ChevronDown className="w-4 h-4" />
+              </button>
+            </div>
+
+            {showExportDropdown && (
+              <div
+                className="absolute left-0 mt-2 w-80 bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 p-2 z-50 animate-in fade-in space-y-1"
+                onClick={() => setShowExportDropdown(false)}
+              >
+                <button
+                  type="button"
+                  onClick={() => exportMultiSheetCommitteesXlsx(scopedCommittees, isUserRestrictedToEntity ? userExternalEntity : undefined)}
+                  className="w-full text-right p-2.5 rounded-xl hover:bg-emerald-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2.5 transition-colors"
+                >
+                  <span className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                    <Layers className="w-4 h-4" />
+                  </span>
+                  <div>
+                    <div className="font-black">مصنف Excel كامل بجميع الشيتات</div>
+                    <div className="text-[10px] text-slate-400">شيت للأوامر المؤقتة + 16 شيت للجان الدائمية</div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleSynchronizedExcelExport}
+                  className="w-full text-right p-2.5 rounded-xl hover:bg-emerald-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2.5 transition-colors"
+                >
+                  <span className="p-1.5 rounded-lg bg-cyan-500/10 text-cyan-600 dark:text-cyan-400">
+                    <FileDown className="w-4 h-4" />
+                  </span>
+                  <div>
+                    <div className="font-black">تصدير التبويب الحالي فقط ({filteredCommittees.length} سجل)</div>
+                    <div className="text-[10px] text-slate-400">ملف إكسل مخصص حسب الشيت والقضايا النشطة</div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => exportComprehensiveCommitteesXlsx(filteredCommittees, isUserRestrictedToEntity ? userExternalEntity : undefined)}
+                  className="w-full text-right p-2.5 rounded-xl hover:bg-emerald-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2.5 transition-colors"
+                >
+                  <span className="p-1.5 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                    <Download className="w-4 h-4" />
+                  </span>
+                  <div>
+                    <div className="font-black">تصدير جدول الـ 14 حقل الشامل</div>
+                    <div className="text-[10px] text-slate-400">كافة الحقول والملاحظات والقضايا المشتقة</div>
+                  </div>
+                </button>
+
+                <div className="border-t border-slate-200 dark:border-slate-800 my-1" />
+
+                <button
+                  type="button"
+                  onClick={() => exportSampleCommitteesXlsx('blank', isUserRestrictedToEntity ? userExternalEntity : undefined)}
+                  className="w-full text-right p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-2 transition-colors"
+                >
+                  <FileText className="w-4 h-4 text-slate-400" />
+                  <span>تنزيل نموذج إكسل فارغ (جاهز للتعبئة)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => exportSampleCommitteesXlsx('filled', isUserRestrictedToEntity ? userExternalEntity : undefined)}
+                  className="w-full text-right p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-2 transition-colors"
+                >
+                  <FileCheck className="w-4 h-4 text-emerald-500" />
+                  <span>تنزيل نموذج إكسل مملوء بالمعلومات (دليل استرشادي)</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* زر تنزيل نموذج Excel فارغ المباشر */}
           <button
-            onClick={() => exportComprehensiveCommitteesXlsx(filteredCommittees, isUserRestrictedToEntity ? userExternalEntity : '')}
-            className="px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-2xl font-black text-xs flex items-center gap-1.5 transition-all shadow-md shadow-emerald-600/20"
-            title={isUserRestrictedToEntity ? `تصدير جدول Excel شامل ومفصل خاص بـ ${userExternalEntity}` : 'تصدير جدول اللجان الشامل بكافة الحقول الـ 14 المعتمدة'}
+            type="button"
+            onClick={() => exportSampleCommitteesXlsx('blank', isUserRestrictedToEntity ? userExternalEntity : undefined)}
+            className="px-3.5 py-2.5 bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 border border-blue-500/30 rounded-2xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm active:scale-95"
+            title="تنزيل استمارة إكسل فارغة مهيأة للإدخال المباشر وتعبئة لجان وقضايا الفرع"
           >
-            <Download className="w-4 h-4" />
-            {isUserRestrictedToEntity ? `سحب إكسل الهيأة (${filteredCommittees.length})` : 'إكسل شامل (14 حقل)'}
+            <FileText className="w-4 h-4 text-blue-500" />
+            <span>نموذج Excel فارغ</span>
           </button>
 
-          {/* طباعة اللوحة الذكية مع التوزيع الإحصائي */}
-          <button
-            onClick={() => printSmartDashboardReport(filteredCommittees)}
-            className="px-3 py-2.5 bg-purple-600 hover:bg-purple-500 text-white rounded-2xl font-black text-xs flex items-center gap-1.5 transition-all shadow-md shadow-purple-600/20"
-            title="طباعة تقرير اللوحة الذكية والمخططات والتوزيع الإحصائي للجان"
-          >
-            <BarChart3 className="w-4 h-4 text-purple-200" />
-            طباعة اللوحة الذكية
-          </button>
-
-          {/* استيراد إكسل ومزامنة السجلات (خاص بالكادر المركزي والإدارة) */}
-          {!isUserRestrictedToEntity && canEditComms && (
+          {/* استيراد وتدقيق إكسل ذكي (Smart Audit Upload) */}
+          {canEditComms && (
             <button
+              type="button"
               onClick={() => committeesFileRef.current?.click()}
-              className="px-3 py-2.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30 rounded-2xl font-bold text-xs flex items-center gap-1.5 transition-all"
-              title="استيراد وتحديث جدول اللجان من ملف إكسل 2026"
+              className="px-3.5 py-2.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30 rounded-2xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm active:scale-95"
+              title="إرفاق وتدقيق ملف إكسل وتحديث البيانات مع الفحص الذكي للفروقات"
             >
               <Upload className="w-4 h-4" />
-              استيراد إكسل
+              <span>إرفاق وتدقيق إكسل</span>
             </button>
           )}
 
-          {/* زر إضافة لجنة جديدة (متاح للكادر المركزي وللهيآت والأفرع الخارجية المصرح لها) */}
+          {/* تقرير الرقابة المالية الرسمي (8 حقول) */}
+          <button
+            type="button"
+            onClick={() => setShowAuditModal(true)}
+            className="px-3 py-2.5 bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/30 rounded-2xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm"
+            title="عرض ومذكرة الرقابة المالية الرسمية (8 أعمدة)"
+          >
+            <ShieldAlert className="w-4 h-4 text-cyan-400" />
+            <span>الرقابة (8 حقول)</span>
+          </button>
+
+          {/* أزرار الإضافة الذكية المتكيفة مع نمط العرض النشط */}
           {canEditComms && (
-            <button
-              onClick={() => {
-                setEditingItem(null);
-                setShowCommitteeForm(true);
-              }}
-              className="px-4 py-2.5 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white rounded-2xl font-black text-xs flex items-center gap-1.5 shadow-md shadow-cyan-600/20 transition-all active:scale-95"
-              title="إضافة لجنة تحقيقية أو دائمية أو تدقيقية جديدة"
-            >
-              <Plus className="w-4 h-4" />
-              لجنة جديدة
-            </button>
+            <>
+              {committeesViewMode === 'investigative' ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingItem(null);
+                    setShowCommitteeForm(true);
+                  }}
+                  className="px-4 py-2.5 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white rounded-2xl font-black text-xs flex items-center gap-1.5 shadow-md shadow-cyan-600/20 transition-all active:scale-95"
+                  title="إضافة أمر إداري أو لجنة تحقيقية مؤقتة جديدة"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>+ أمر إداري / لجنة مؤقتة</span>
+                </button>
+              ) : committeesViewMode === 'permanent' ? (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const activePerm = permanentCommitteesList.find((p) => p.key === selectedPermanentKey);
+                      setTargetPermKeyForCase(activePerm?.key || 'perm_hq_1');
+                      setShowAddCaseToPermModal(true);
+                    }}
+                    className="px-3.5 py-2.5 bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white rounded-2xl font-black text-xs flex items-center gap-1.5 shadow-md shadow-amber-600/20 transition-all active:scale-95"
+                    title="إضافة قضية أو إحالة جديدة للجنة الدائمية النشطة"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>+ إضافة قضية للجنة</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddPermanentModal(true)}
+                    className="px-3 py-2.5 bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 rounded-2xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm"
+                    title="تشكيل وإضافة لجنة تحقيقية دائمية جديدة وتخصيص تبويب لها"
+                  >
+                    <FolderPlus className="w-4 h-4" />
+                    <span>+ لجنة دائمية جديدة</span>
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingItem(null);
+                    setShowCommitteeForm(true);
+                  }}
+                  className="px-4 py-2.5 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white rounded-2xl font-black text-xs flex items-center gap-1.5 shadow-md shadow-cyan-600/20 transition-all active:scale-95"
+                  title="إضافة لجنة تحقيقية أو دائمية جديدة"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>+ لجنة جديدة</span>
+                </button>
+              )}
+            </>
           )}
         </div>
       </div>
@@ -2181,7 +2722,7 @@ export default function CommitteesTab({
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2 self-end md:self-center shrink-0">
+          <div className="flex flex-wrap items-center gap-2 self-end md:self-center shrink-0">
             {canEditComms && (
               <button
                 type="button"
@@ -2190,6 +2731,7 @@ export default function CommitteesTab({
                   setShowCommitteeForm(true);
                 }}
                 className="px-3.5 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-cyan-600/25 transition-all"
+                title="إدخال أمر إداري أو لجنة تحقيقية جديدة لفرعكم"
               >
                 <Plus className="w-4 h-4" />
                 <span>إدخال لجنة جديدة</span>
@@ -2197,16 +2739,38 @@ export default function CommitteesTab({
             )}
             <button
               type="button"
+              onClick={() => exportSampleCommitteesXlsx('blank', userExternalEntity)}
+              className="px-3.5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-blue-600/25 transition-all"
+              title="تنزيل نموذج إكسل فارغ مهيأ ومخصص لفرعكم لتعبئته وإعادة إرفاقه"
+            >
+              <FileText className="w-4 h-4" />
+              <span>نموذج إكسل فارغ</span>
+            </button>
+            {canEditComms && (
+              <button
+                type="button"
+                onClick={() => committeesFileRef.current?.click()}
+                className="px-3.5 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-amber-600/25 transition-all"
+                title="إرفاق وتدقيق ملف إكسل مملوء باللجان والقضايا الخاصة بفرعكم"
+              >
+                <Upload className="w-4 h-4" />
+                <span>إرفاق وتدقيق إكسل</span>
+              </button>
+            )}
+            <button
+              type="button"
               onClick={() => exportComprehensiveCommitteesXlsx(filteredCommittees, userExternalEntity)}
               className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-emerald-600/25 transition-all"
+              title="سحب وتصدير كافة بيانات اللجان الخاصة بفرعكم إلى إكسل"
             >
               <Download className="w-4 h-4" />
-              <span>سحب Excel</span>
+              <span>سحب Excel ({filteredCommittees.length})</span>
             </button>
             <button
               type="button"
               onClick={() => printComprehensiveCommitteesReport(filteredCommittees, userExternalEntity)}
               className="px-3.5 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-rose-600/25 transition-all"
+              title="سحب وطباعة تقرير رسمي PDF خاص بفرعكم"
             >
               <Printer className="w-4 h-4" />
               <span>سحب PDF</span>
@@ -3369,42 +3933,144 @@ export default function CommitteesTab({
         </div>
       </div>
 
-      {/* ── نمط العرض: السجل المركزي الموحد (مكان واحد) أو تبويبات اللجان التحقيقية الدائمية وقضاياها ── */}
-      <div className="flex flex-col sm:flex-row items-center gap-3 p-2 bg-gradient-to-r from-slate-900/90 via-slate-800/90 to-slate-900/90 rounded-3xl border border-slate-700/70 shadow-xl mb-4 print:hidden">
+      {/* ── شريط التبويبات الرئيسي: 1- اللجان التحقيقية المؤقتة، 2- اللجان التحقيقية الدائمية، 3- السجل المركزي الموحد ── */}
+      <div className="flex flex-col md:flex-row items-center gap-3 p-2 bg-gradient-to-r from-slate-900/95 via-slate-800/95 to-slate-900/95 rounded-3xl border border-slate-700/70 shadow-2xl mb-4 print:hidden">
+        {/* التبويب 1: اللجان التحقيقية المؤقتة (الأوامر الإدارية 2026) */}
         <button
           type="button"
-          onClick={() => setCommitteesViewMode('unified')}
-          className={`flex-1 w-full py-3 px-5 rounded-2xl text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-2.5 shadow-md ${
-            committeesViewMode === 'unified'
+          onClick={() => {
+            setCommitteesViewMode('investigative');
+            setSelectedMonthSection('all');
+          }}
+          className={`flex-1 w-full py-3 px-4 rounded-2xl text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-2 shadow-md ${
+            committeesViewMode === 'investigative'
               ? 'bg-gradient-to-r from-cyan-600 to-blue-600 text-white ring-2 ring-cyan-400/50 shadow-cyan-600/30 scale-[1.01]'
               : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
           }`}
         >
-          <Layers className="w-4 h-4 text-cyan-300" />
-          <span>السجل المركزي الموحد لكافة اللجان (مكان واحد)</span>
+          <Clock className="w-4 h-4 text-cyan-300" />
+          <span>اللجان التحقيقية المؤقتة (الأوامر الإدارية 2026)</span>
           <span className="px-2.5 py-0.5 rounded-full text-[11px] bg-white/20 text-white font-mono font-bold">
-            {allCommittees.length}
+            {investigativeCommittees.length} أمر
           </span>
         </button>
 
+        {/* التبويب 2: اللجان التحقيقية الدائمية (16 لجنة ببغداد) */}
         <button
           type="button"
-          onClick={() => setCommitteesViewMode('permanent')}
-          className={`flex-1 w-full py-3 px-5 rounded-2xl text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-2.5 shadow-md ${
+          onClick={() => {
+            setCommitteesViewMode('permanent');
+            setSelectedPermanentKey('all');
+          }}
+          className={`flex-1 w-full py-3 px-4 rounded-2xl text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-2 shadow-md ${
             committeesViewMode === 'permanent'
               ? 'bg-gradient-to-r from-amber-600 to-orange-600 text-white ring-2 ring-amber-400/50 shadow-amber-600/30 scale-[1.01]'
               : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
           }`}
         >
           <Scale className="w-4 h-4 text-amber-300" />
-          <span>اللجان التحقيقية الدائمية (تبويب لكل لجنة وبداخلها قضاياها)</span>
+          <span>اللجان التحقيقية الدائمية (16 لجنة في بغداد)</span>
           <span className="px-2.5 py-0.5 rounded-full text-[11px] bg-white/20 text-white font-mono font-bold">
-            {permanentCommitteesList.length} لجان دائمية
+            16 لجنة ({permanentCommitteesList.reduce((acc, p) => acc + p.cases.length, 0)} قضية)
+          </span>
+        </button>
+
+        {/* التبويب 3: السجل المركزي الموحد */}
+        <button
+          type="button"
+          onClick={() => setCommitteesViewMode('unified')}
+          className={`flex-1 w-full py-3 px-4 rounded-2xl text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-2 shadow-md ${
+            committeesViewMode === 'unified'
+              ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white ring-2 ring-indigo-400/50 shadow-indigo-600/30 scale-[1.01]'
+              : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
+          }`}
+        >
+          <Layers className="w-4 h-4 text-indigo-300" />
+          <span>السجل المركزي الموحد (كافة اللجان)</span>
+          <span className="px-2.5 py-0.5 rounded-full text-[11px] bg-white/20 text-white font-mono font-bold">
+            {allCommittees.length} سجل
           </span>
         </button>
       </div>
 
-      {committeesViewMode === 'unified' ? (
+      {/* شريط اختيار الفترة والشهر خاص بتبويب اللجان التحقيقية المؤقتة */}
+      {committeesViewMode === 'investigative' && (
+        <div className="bg-gradient-to-r from-cyan-950/40 via-slate-900/60 to-blue-950/40 border border-cyan-500/30 rounded-3xl p-4 sm:p-5 shadow-xl space-y-3 mb-4 print:hidden">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="p-1.5 rounded-xl bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
+                  <Calendar className="w-4 h-4" />
+                </span>
+                <h3 className="text-sm sm:text-base font-black text-white">
+                  فترات وأشهر الأوامر الإدارية لسنة 2026 (لجان مؤقتة بفترات محددة)
+                </h3>
+              </div>
+              <p className="text-xs text-slate-300 font-medium mt-1">
+                اختر الشهر أو الفترة لعرض وتدقيق الأوامر الصادرة، أو اختر &quot;كافة الفترات&quot; لعرض الموقف السنوي الكامل.
+              </p>
+            </div>
+
+            {canEditComms && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingItem(null);
+                  setShowCommitteeForm(true);
+                }}
+                className="px-3.5 py-2 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white rounded-xl text-xs font-black flex items-center gap-1.5 shadow-md shadow-cyan-600/25 transition-all shrink-0 active:scale-95"
+              >
+                <Plus className="w-4 h-4" />
+                <span>+ أمر إداري جديد</span>
+              </button>
+            )}
+          </div>
+
+          {/* أزرار الشهور والفترات */}
+          <div className="flex items-center gap-2 overflow-x-auto custom-scrollbar pb-1 pt-1">
+            <button
+              type="button"
+              onClick={() => setSelectedMonthSection('all')}
+              className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 ${
+                selectedMonthSection === 'all'
+                  ? 'bg-cyan-600 text-white shadow-md shadow-cyan-600/30 ring-2 ring-cyan-400/50'
+                  : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700/80'
+              }`}
+            >
+              <span>كافة الفترات (2026)</span>
+              <span className="px-2 py-0.5 rounded-full text-[10px] bg-white/20 text-white font-mono font-bold">
+                {investigativeCommittees.length}
+              </span>
+            </button>
+
+            {MONTH_SECTIONS_LIST.map((m) => {
+              const count = monthSectionCounts[m] || 0;
+              const isSelected = selectedMonthSection === m;
+              return (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setSelectedMonthSection(isSelected ? 'all' : m)}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 ${
+                    isSelected
+                      ? 'bg-cyan-600 text-white shadow-md shadow-cyan-600/30 ring-2 ring-cyan-400/50 scale-[1.02]'
+                      : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700/80'
+                  }`}
+                >
+                  <span>{m}</span>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
+                    isSelected ? 'bg-white/20 text-white' : count > 0 ? 'bg-cyan-500/20 text-cyan-300' : 'bg-slate-700 text-slate-400'
+                  }`}>
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {committeesViewMode !== 'permanent' ? (
         <>
       {/* ========================================================================= */}
       {/* شريط التحكم الثابت بالجدول: السلايد الأفقي + التكبير/التصغير وملاءمة الشاشة */}
@@ -4248,54 +4914,107 @@ export default function CommitteesTab({
                       key={group.key}
                       className="rounded-3xl border border-amber-500/30 bg-gradient-to-b from-slate-900/40 to-slate-950/40 p-5 shadow-lg space-y-4"
                     >
-                      {/* ترويسة اللجنة الدائمية */}
-                      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-800">
-                        <div>
+                      {/* ترويسة اللجنة الدائمية وبطاقة البيانات التأسيسية */}
+                      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-800">
+                        <div className="space-y-2">
                           <div className="flex items-center gap-2">
                             <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-500/20 text-amber-300 border border-amber-500/40">
                               لجنة تحقيقية دائمية
                             </span>
-                            <h4 className="text-base font-black text-white">{group.title}</h4>
+                            <h4 className="text-base sm:text-lg font-black text-white">{group.title}</h4>
                           </div>
-                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-300 mt-1.5 font-medium">
+
+                          <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-slate-300 font-medium">
                             <div>
                               <span className="text-slate-400">رئيس اللجنة:</span>{' '}
                               <span className="font-bold text-amber-300">{group.headName}</span>
                             </div>
                             <div>
-                              <span className="text-slate-400">مقر الفرع / الهيأة:</span>{' '}
+                              <span className="text-slate-400">أعضاء اللجنة:</span>{' '}
+                              <span className="font-semibold text-slate-200">{group.members}</span>
+                            </div>
+                            <div>
+                              <span className="text-slate-400">مقر العمل:</span>{' '}
                               <span className="font-bold text-cyan-300">{group.entity}</span>
                             </div>
                             <div>
                               <span className="text-slate-400">أمر التشكيل:</span>{' '}
                               <span className="font-mono text-white">{group.orderNo} {group.orderDate !== '-' ? `في ${group.orderDate}` : ''}</span>
                             </div>
-                            <div>
-                              <span className="text-slate-400">عدد القضايا:</span>{' '}
-                              <span className="font-bold text-emerald-400 font-mono">{group.cases.length} قضية</span>
-                            </div>
+                          </div>
+
+                          {/* مؤشرات الإنجاز السريعة للجنة */}
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            <span className="px-2.5 py-1 rounded-xl text-[11px] font-black bg-slate-800 text-slate-200 border border-slate-700">
+                              إجمالي القضايا: <strong className="text-amber-300 font-mono">{group.cases.length}</strong>
+                            </span>
+                            <span className="px-2.5 py-1 rounded-xl text-[11px] font-black bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">
+                              المنجزة: <strong className="font-mono">{group.doneCount}</strong>
+                            </span>
+                            <span className="px-2.5 py-1 rounded-xl text-[11px] font-black bg-amber-500/10 text-amber-300 border border-amber-500/30">
+                              قيد التحقيق: <strong className="font-mono">{group.inProgressCount}</strong>
+                            </span>
+                            {group.delayedCount > 0 && (
+                              <span className="px-2.5 py-1 rounded-xl text-[11px] font-black bg-rose-500/10 text-rose-300 border border-rose-500/30">
+                                متأخرة: <strong className="font-mono">{group.delayedCount}</strong>
+                              </span>
+                            )}
                           </div>
                         </div>
 
-                        {canEditComms && (
+                        {/* أزرار الإجراءات السريعة الخاصة باللجنة */}
+                        <div className="flex flex-wrap items-center gap-2 shrink-0 self-start lg:self-center">
+                          {canEditComms && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setTargetPermKeyForCase(group.key);
+                                setShowAddCaseToPermModal(true);
+                              }}
+                              className="px-3 py-2 rounded-xl bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-amber-600/20 transition-all active:scale-95"
+                              title="إضافة قضية أو إحالة جديدة لهذه اللجنة الدائمية"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                              <span>+ إضافة قضية</span>
+                            </button>
+                          )}
+
                           <button
                             type="button"
                             onClick={() => {
-                              const parentComm = group.cases[0];
-                              if (parentComm) {
-                                setSubCaseModalCommittee(parentComm);
-                                setEditingSubCase(null);
-                              } else {
-                                setEditingItem(null);
-                                setShowCommitteeForm(true);
-                              }
+                              printSynchronizedPdfReport(group.cases, {
+                                mode: 'permanent',
+                                title: `موقف قضايا ${group.title}`,
+                                subtitle: `أمر التشكيل: ${group.orderNo} | رئيس اللجنة: ${group.headName} | عدد القضايا: ${group.cases.length}`,
+                                permanentData: {
+                                  title: group.title,
+                                  headName: group.headName,
+                                  orderNo: group.orderNo,
+                                  orderDate: group.orderDate,
+                                  entity: group.entity,
+                                  members: group.members,
+                                },
+                              });
                             }}
-                            className="px-3.5 py-1.5 rounded-xl bg-cyan-600/20 hover:bg-cyan-600 text-cyan-300 hover:text-white border border-cyan-500/30 text-xs font-black flex items-center gap-1.5 transition-all self-start md:self-center"
+                            className="px-3 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/30 text-xs font-bold flex items-center gap-1.5 transition-all"
+                            title="سحب وطباعة تقرير PDF رسمي لموقف قضايا هذه اللجنة"
                           >
-                            <Plus className="w-3.5 h-3.5" />
-                            <span>إضافة قضية لهذه اللجنة</span>
+                            <Printer className="w-3.5 h-3.5" />
+                            <span>سحب PDF</span>
                           </button>
-                        )}
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              exportCurrentTabCommitteesXlsx(group.cases, group.title);
+                            }}
+                            className="px-3 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-emerald-500/30 text-xs font-bold flex items-center gap-1.5 transition-all"
+                            title="تصدير قضايا هذه اللجنة إلى ملف Excel"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>سحب Excel</span>
+                          </button>
+                        </div>
                       </div>
 
                       {/* جدول القضايا التابعة لهذه اللجنة الدائمية */}
@@ -5258,7 +5977,9 @@ export default function CommitteesTab({
                     subCases: editingItem?.subCases || [],
                     dataEntryName: formEntrant,
                     createdByName: editingItem?.createdByName || formEntrant,
-                    createdBy: editingItem?.createdBy || formEntrant,
+                    createdBy: editingItem?.createdBy || user?.uid || formEntrant,
+                    userId: editingItem?.userId || user?.uid || '',
+                    userEmail: (editingItem as any)?.userEmail || user?.email || '',
                     updatedByName: currentDataEntrantName,
                     updatedAt: new Date().toISOString(),
                   };
@@ -5808,6 +6529,531 @@ export default function CommitteesTab({
                   </button>
                 </div>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================================= */}
+        {/* نافذة التدقيق الذكي لملف الإكسل (Smart Audit & Verification Modal) */}
+        {/* ========================================================================= */}
+        {showAuditDiffModal && excelAuditResult && (
+          <div className="fixed inset-0 z-[280] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in print:hidden">
+            <div className="bg-white dark:bg-[#070b14] border border-slate-200 dark:border-slate-800 rounded-3xl max-w-4xl w-full p-6 shadow-2xl flex flex-col max-h-[92vh] overflow-hidden">
+              {/* ترويسة النافذة */}
+              <div className="flex justify-between items-center pb-4 border-b border-slate-200 dark:border-slate-800 mb-4">
+                <div className="flex items-center gap-3">
+                  <span className="p-3 bg-gradient-to-tr from-amber-600 to-amber-400 text-white rounded-2xl shadow-lg shadow-amber-500/20">
+                    <ShieldCheck className="w-6 h-6" />
+                  </span>
+                  <div>
+                    <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
+                      <span>فحص وتدقيق ملف الإكسل ومطابقة السجلات</span>
+                      <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 font-bold border border-amber-300 dark:border-amber-800">
+                        Smart Audit
+                      </span>
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+                      الملف: <span className="font-bold text-slate-800 dark:text-slate-200">{excelAuditResult.fileName}</span> — مطابقة دقيقة تمنع الكتابة العمياء وتكشف الفروقات
+                    </p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => {
+                    setShowAuditDiffModal(false);
+                    setExcelAuditResult(null);
+                  }}
+                  className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* بطاقات الإحصائيات الأربع */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+                <div className="bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800/80 rounded-2xl p-3 text-center">
+                  <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">إجمالي في الملف</div>
+                  <div className="text-lg font-black text-slate-800 dark:text-white">{excelAuditResult.totalParsed}</div>
+                  <div className="text-[10px] text-slate-400">سجل مقروء أصولياً</div>
+                </div>
+
+                <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-3 text-center">
+                  <div className="text-[11px] font-bold text-amber-700 dark:text-amber-400 mb-1">بحاجة لتحديث (فروقات)</div>
+                  <div className="text-lg font-black text-amber-600 dark:text-amber-400">
+                    {excelAuditResult.diffList?.length || 0}
+                  </div>
+                  <div className="text-[10px] text-amber-600/80 dark:text-amber-400/70">سجل متطابق بتعديلات</div>
+                </div>
+
+                <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-3 text-center">
+                  <div className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 mb-1">سجلات جديدة (إضافة)</div>
+                  <div className="text-lg font-black text-emerald-600 dark:text-emerald-400">
+                    {excelAuditResult.toInsert?.length || 0}
+                  </div>
+                  <div className="text-[10px] text-emerald-600/80 dark:text-emerald-400/70">تضاف للسجل المركزي</div>
+                </div>
+
+                <div className="bg-cyan-500/10 border border-cyan-500/30 rounded-2xl p-3 text-center">
+                  <div className="text-[11px] font-bold text-cyan-700 dark:text-cyan-400 mb-1">متطابقة تماماً</div>
+                  <div className="text-lg font-black text-cyan-600 dark:text-cyan-400">
+                    {excelAuditResult.unchangedCount || 0}
+                  </div>
+                  <div className="text-[10px] text-cyan-600/80 dark:text-cyan-400/70">لا تحتاج لأي تعديل</div>
+                </div>
+              </div>
+
+              {/* تنبيه نطاق الفرع المعتمد لحسابات الفروع */}
+              {isUserRestrictedToEntity && (
+                <div className="mb-3 p-3 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 flex items-center gap-2.5 text-cyan-800 dark:text-cyan-300 text-xs font-bold">
+                  <Building className="w-5 h-5 text-cyan-500 shrink-0" />
+                  <span>
+                    نطاق حساب الفرع المعتمد: <strong className="underline">{userExternalEntity}</strong> — سيتم ترميز وحفظ كافة السجلات المضافة والمحدثة لحساب فرعكم أصولياً مع ضمان عدم المساس أو التداخل مع لجان الفروع الأخرى.
+                  </span>
+                </div>
+              )}
+
+              {/* محتوى التدقيق القابل للتمرير */}
+              <div className="flex-1 overflow-y-auto custom-scrollbar space-y-4 pr-1">
+                {/* 1. قائمة السجلات التي فيها فروقات */}
+                {excelAuditResult.diffList && excelAuditResult.diffList.length > 0 && (
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-2 text-xs font-black text-amber-600 dark:text-amber-400">
+                      <AlertTriangle className="w-4 h-4" />
+                      <span>السجلات الحالية التي سيتم تحديث حقولها وفق ملف الإكسل ({excelAuditResult.diffList.length}):</span>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      {excelAuditResult.diffList.map((diffItem: any, idx: number) => (
+                        <div
+                          key={`diff_${idx}`}
+                          className="p-3.5 bg-slate-50 dark:bg-slate-900/60 rounded-2xl border border-amber-500/30 hover:border-amber-500/60 transition-all space-y-2 text-xs"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
+                            <div className="flex items-center gap-2">
+                              <span className="px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-700 dark:text-amber-300 font-black">
+                                ت: {diffItem.seq}
+                              </span>
+                              <span className="font-bold text-slate-800 dark:text-slate-100">
+                                أمر إداري: {diffItem.orderNum || '—'}
+                              </span>
+                            </div>
+                            <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-xs">
+                              {diffItem.name || diffItem.subject}
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                            {diffItem.changes.map((ch: any, cIdx: number) => (
+                              <div
+                                key={`ch_${cIdx}`}
+                                className="p-2 rounded-xl bg-white dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 flex flex-col gap-1 text-[11px]"
+                              >
+                                <span className="font-bold text-slate-600 dark:text-slate-400">{ch.label}:</span>
+                                <div className="flex items-center gap-2 text-[10px]">
+                                  <span className="line-through text-rose-500/80 bg-rose-50 dark:bg-rose-950/40 px-1.5 py-0.5 rounded truncate max-w-[45%]">
+                                    {String(ch.oldVal || 'فارغ')}
+                                  </span>
+                                  <span className="text-slate-400">←</span>
+                                  <span className="text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-50 dark:bg-emerald-950/40 px-1.5 py-0.5 rounded truncate max-w-[45%]">
+                                    {String(ch.newVal || '—')}
+                                  </span>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* 2. قائمة السجلات الجديدة للإضافة */}
+                {excelAuditResult.toInsert && excelAuditResult.toInsert.length > 0 && (
+                  <div className="space-y-3 pt-2">
+                    <div className="flex items-center gap-2 text-xs font-black text-emerald-600 dark:text-emerald-400">
+                      <FolderPlus className="w-4 h-4" />
+                      <span>سجلات جديدة سيتم إنشاؤها وإضافتها للنظام ({excelAuditResult.toInsert.length}):</span>
+                    </div>
+
+                    <div className="space-y-2">
+                      {excelAuditResult.toInsert.slice(0, 50).map((newItem: any, nIdx: number) => (
+                        <div
+                          key={`ins_${nIdx}`}
+                          className="p-3 bg-emerald-500/5 dark:bg-emerald-950/20 rounded-xl border border-emerald-500/20 flex flex-wrap items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <span className="px-2 py-0.5 rounded bg-emerald-600 text-white font-bold text-[10px]">
+                              جديد
+                            </span>
+                            <span className="font-bold text-slate-800 dark:text-slate-200">
+                              أمر إداري: {newItem.orderNumber || newItem.adminOrderNumber || '—'}
+                            </span>
+                            {newItem.orderDate && (
+                              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                                في {newItem.orderDate}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] font-medium text-slate-600 dark:text-slate-300 max-w-sm truncate">
+                            {newItem.name || newItem.subject || '—'}
+                          </div>
+                          <div className="text-[10px] px-2 py-0.5 rounded-lg bg-slate-200 dark:bg-slate-800 font-bold text-slate-700 dark:text-slate-300">
+                            {newItem.permanentTitle || newItem.monthSection || 'لجنة تحقيقية'}
+                          </div>
+                        </div>
+                      ))}
+                      {excelAuditResult.toInsert.length > 50 && (
+                        <div className="text-center text-xs font-bold text-slate-400 py-1">
+                          والمزيد من السجلات الجديدة ({excelAuditResult.toInsert.length - 50} سجل إضافي)...
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* حالة عدم وجود أي تغييرات */}
+                {(!excelAuditResult.diffList || excelAuditResult.diffList.length === 0) &&
+                  (!excelAuditResult.toInsert || excelAuditResult.toInsert.length === 0) && (
+                    <div className="p-8 text-center bg-cyan-50 dark:bg-cyan-950/20 rounded-2xl border border-cyan-200 dark:border-cyan-800 space-y-2">
+                      <CheckCircle2 className="w-10 h-10 text-cyan-600 dark:text-cyan-400 mx-auto" />
+                      <h4 className="text-sm font-black text-cyan-900 dark:text-cyan-200">
+                        بيانات الملف متطابقة بالكامل مع النظام
+                      </h4>
+                      <p className="text-xs text-slate-600 dark:text-slate-400">
+                        تمت مطابقة جميع سجلات الملف ولم يتم العثور على أي فروقات أو سجلات جديدة بحاجة للإضافة.
+                      </p>
+                    </div>
+                  )}
+              </div>
+
+              {/* أزرار الإجراءات في أسفل النافذة */}
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-200 dark:border-slate-800 mt-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAuditDiffModal(false);
+                    setExcelAuditResult(null);
+                  }}
+                  className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs transition-colors"
+                >
+                  إلغاء الأمر
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleApplyAuditChanges}
+                  disabled={
+                    isSyncingSeed ||
+                    ((!excelAuditResult.diffList || excelAuditResult.diffList.length === 0) &&
+                      (!excelAuditResult.toInsert || excelAuditResult.toInsert.length === 0))
+                  }
+                  className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs flex items-center gap-2 shadow-lg shadow-emerald-600/30 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {isSyncingSeed ? (
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="w-4 h-4" />
+                  )}
+                  <span>
+                    اعتماد وتطبيق التحديثات وحفظها في النظام (
+                    {(excelAuditResult.diffList?.length || 0) + (excelAuditResult.toInsert?.length || 0)} عملية)
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================================= */}
+        {/* نافذة تشكيل وإضافة لجنة دائمية جديدة (New Permanent Committee Modal) */}
+        {/* ========================================================================= */}
+        {showAddPermanentModal && (
+          <div className="fixed inset-0 z-[280] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in print:hidden">
+            <div className="bg-white dark:bg-[#070b14] border border-slate-200 dark:border-slate-800 rounded-3xl max-w-xl w-full p-6 shadow-2xl flex flex-col max-h-[92vh] overflow-hidden">
+              <div className="flex justify-between items-center pb-3 border-b border-slate-200 dark:border-slate-800 mb-4">
+                <div className="flex items-center gap-3">
+                  <span className="p-3 bg-gradient-to-tr from-cyan-600 to-blue-600 text-white rounded-2xl shadow-lg shadow-cyan-600/20">
+                    <Building className="w-6 h-6" />
+                  </span>
+                  <div>
+                    <h3 className="text-base font-black text-slate-900 dark:text-white">
+                      تشكيل وإضافة لجنة تحقيقية دائمية جديدة
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      إنشاء تبويب مستقل وخاص باللجنة وقضاياها التابعة
+                    </p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setShowAddPermanentModal(false)}
+                  className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveNewPermanentCommittee} className="flex-1 overflow-y-auto custom-scrollbar space-y-4 pr-1">
+                <div>
+                  <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1.5">
+                    عنوان أو اسم اللجنة الدائمية <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    name="permTitle"
+                    required
+                    placeholder="مثال: دائمية سابعة نزاهة أو لجنة خاصة بالتحقيقات المالية..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1.5">
+                      رقم الأمر الإداري بتشكيلها
+                    </label>
+                    <input
+                      type="text"
+                      name="permOrderNo"
+                      placeholder="مثال: 450"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1.5">
+                      تاريخ الأمر الإداري
+                    </label>
+                    <input
+                      type="text"
+                      name="permOrderDate"
+                      placeholder="مثال: 2026/02/10"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1.5">
+                    رئيس اللجنة الدائمية
+                  </label>
+                  <input
+                    type="text"
+                    name="permHeadName"
+                    placeholder="اسم رئيس اللجنة الدائمية"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1.5">
+                    أعضاء اللجنة والتشكيل
+                  </label>
+                  <input
+                    type="text"
+                    name="permMembers"
+                    placeholder="أسماء الأعضاء والصفات التشكيلية..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1.5">
+                    الهيأة أو الجهة المعنية (المقر)
+                  </label>
+                  <input
+                    type="text"
+                    name="permEntity"
+                    defaultValue={isUserRestrictedToEntity ? userExternalEntity : 'مقر الشركة / بغداد'}
+                    readOnly={isUserRestrictedToEntity}
+                    placeholder="مقر الشركة / هيأة النقل / فرع البصرة..."
+                    className={`w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 ${
+                      isUserRestrictedToEntity
+                        ? 'bg-slate-200/60 dark:bg-slate-800/60 text-slate-500 cursor-not-allowed font-black'
+                        : 'bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100'
+                    } text-xs font-bold focus:outline-none focus:ring-2 focus:ring-cyan-500`}
+                  />
+                  {isUserRestrictedToEntity && (
+                    <p className="text-[10px] text-cyan-600 dark:text-cyan-400 mt-1 font-bold">
+                      تم تثبيت الجهة تلقائياً بحسب حسابكم ({userExternalEntity}) لتوثيق اللجنة ضمن فرعكم أصولياً.
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => setShowAddPermanentModal(false)}
+                    className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs"
+                  >
+                    إلغاء
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-black text-xs shadow-md shadow-cyan-600/30 flex items-center gap-1.5"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>تشكيل اللجنة وإنشاء التبويب</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================================= */}
+        {/* نافذة إضافة قضية / محور تحقيقي إلى لجنة دائمية (Add Case to Perm Modal) */}
+        {/* ========================================================================= */}
+        {showAddCaseToPermModal && (
+          <div className="fixed inset-0 z-[280] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in print:hidden">
+            <div className="bg-white dark:bg-[#070b14] border border-slate-200 dark:border-slate-800 rounded-3xl max-w-2xl w-full p-6 shadow-2xl flex flex-col max-h-[92vh] overflow-hidden">
+              <div className="flex justify-between items-center pb-3 border-b border-slate-200 dark:border-slate-800 mb-4">
+                <div className="flex items-center gap-3">
+                  <span className="p-3 bg-gradient-to-tr from-emerald-600 to-teal-600 text-white rounded-2xl shadow-lg shadow-emerald-600/20">
+                    <Scale className="w-6 h-6" />
+                  </span>
+                  <div>
+                    <h3 className="text-base font-black text-slate-900 dark:text-white">
+                      إضافة قضية / محور تحقيقي للجنة دائمية
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      تسجيل قضية جديدة وربطها باللجنة الدائمية المختارة ومتابعة إجراءاتها
+                    </p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setShowAddCaseToPermModal(false)}
+                  className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveCaseToPermCommittee} className="flex-1 overflow-y-auto custom-scrollbar space-y-4 pr-1">
+                <div>
+                  <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1.5">
+                    اللجنة التحقيقية الدائمية المعنية <span className="text-rose-500">*</span>
+                  </label>
+                  <select
+                    name="targetPermKey"
+                    defaultValue={targetPermKeyForCase || selectedPermanentKey}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  >
+                    {permanentCommitteesList.map((perm) => (
+                      <option key={perm.key} value={perm.key}>
+                        {perm.title} ({perm.cases.length} قضية مسجلة)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1.5">
+                    موضوع القضية والمحور التحقيقي <span className="text-rose-500">*</span>
+                  </label>
+                  <textarea
+                    name="caseSubject"
+                    required
+                    rows={3}
+                    placeholder="تفاصيل موضوع القضية والمحور التحقيقي..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1.5">
+                      رقم الأمر / كتاب الإحالة
+                    </label>
+                    <input
+                      type="text"
+                      name="caseOrderNo"
+                      placeholder="مثال: 120"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1.5">
+                      تاريخ الإحالة / الأمر
+                    </label>
+                    <input
+                      type="text"
+                      name="caseOrderDate"
+                      placeholder="مثال: 2026/02/15"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1.5">
+                      الموقف الحالي
+                    </label>
+                    <select
+                      name="caseStatus"
+                      defaultValue="مستمر"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    >
+                      <option value="مستمر">مستمر</option>
+                      <option value="منجز">منجز</option>
+                      <option value="متوقف">متوقف</option>
+                      <option value="محال">محال</option>
+                      <option value="ملغى">ملغى</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1.5">
+                    إجابة رئيس اللجنة الدائمية والموقف الفعلي
+                  </label>
+                  <textarea
+                    name="headResponse"
+                    rows={2}
+                    placeholder="آخر إجابة أو كتاب ورد من رئيس اللجنة..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1.5">
+                    التوصيات والإجراءات القانونية
+                  </label>
+                  <textarea
+                    name="legalRecs"
+                    rows={2}
+                    placeholder="التوصيات المتخذة أصولياً..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1.5">
+                    ملاحظات المتابعة والتنسيق
+                  </label>
+                  <textarea
+                    name="notes"
+                    rows={2}
+                    placeholder="أي ملاحظات إضافية للمتابعة اللوجستية..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => setShowAddCaseToPermModal(false)}
+                    className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs"
+                  >
+                    إلغاء
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs shadow-md shadow-emerald-600/30 flex items-center gap-1.5"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>حفظ القضية وربطها باللجنة</span>
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         )}
