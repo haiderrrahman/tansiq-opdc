@@ -19,12 +19,12 @@ import {
   canUserManageMorningStatus,
   readStaffCache
 } from '@/lib/morningStatus';
-import { getOfficialDivisionHead } from '@/lib/departments';
+import { getOfficialDivisionHead, resolveDynamicDivisionHead, getDivisionHeadTitle } from '@/lib/departments';
 import { 
   Clock, Users, CheckCircle2, AlertTriangle, Printer, FileSpreadsheet, 
   Save, RefreshCw, Search, ArrowRight, Sparkles, Building2, UserCheck, 
   Calendar, ShieldCheck, Check, Plane, X, AlertCircle, FileText, Filter, Eye,
-  Send, Edit
+  Send, Edit, Lock, Unlock, Edit3
 } from 'lucide-react';
 import { globalShowAlert } from '@/components/UIProvider';
 
@@ -59,16 +59,20 @@ export default function DivisionMorningStatusSection({
   const canEdit = propCanEdit !== undefined ? propCanEdit : userAccess.canEdit;
   const canView = userAccess.canView;
 
-  // مسؤول الشعبة الثابت المعتمد رسمياً (لا يختاره مدخل البيانات)
-  const officialDivisionHead = useMemo(() => {
-    return getOfficialDivisionHead(departmentId || departmentName);
-  }, [departmentId, departmentName]);
-
   const [theme, setTheme] = useState('dark');
   const [selectedDate, setSelectedDate] = useState<string>(getTodayDateString());
   const [firestoreUsers, setFirestoreUsers] = useState<any[]>(() => readStaffCache());
   const [savedStatus, setSavedStatus] = useState<DivisionMorningStatus | null>(null);
+  const [isEditing, setIsEditing] = useState(false);
   const [records, setRecords] = useState<MorningStaffRecord[]>([]);
+
+  // مسؤول الشعبة أو الوحدة المعتمد رسمياً متزامناً لحظياً مع جدول الملاك ومستبعداً أي منقول
+  const { headName: officialDivisionHead, headTitle: officialDivisionHeadTitle } = useMemo(() => {
+    return resolveDynamicDivisionHead(departmentId || departmentName, firestoreUsers);
+  }, [departmentId, departmentName, firestoreUsers]);
+
+  // حالة قفل الموقف (مقفل بعد الإرسال ما لم يتم تفعيل وضع التعديل)
+  const isActionLocked = Boolean(savedStatus?.isSubmitted) && !isEditing;
   const [generalNotes, setGeneralNotes] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -94,19 +98,19 @@ export default function DivisionMorningStatusSection({
     // 1. مزامنة فورية مع حدث تحديث كاش جدول الملاك في وحدة الجودة
     const handleCacheUpdated = () => {
       const cached = readStaffCache();
-      if (cached && cached.length >= 70) {
+      if (cached && cached.length > 0) {
         setFirestoreUsers(cached);
       }
     };
     window.addEventListener('opdc_staff_cache_updated', handleCacheUpdated);
 
     // 2. محاولة جلب من api إذا كان الكاش غير مكتمل
-    if (readStaffCache().length === 0 && auth.currentUser) {
+    if (auth.currentUser) {
       auth.currentUser.getIdToken().then(token => {
         fetch('/api/staff/sync', { headers: { Authorization: `Bearer ${token}` } })
           .then(r => r.json())
           .then(data => {
-            if (data?.users && Array.isArray(data.users) && data.users.length >= 70) {
+            if (data?.users && Array.isArray(data.users) && data.users.length > 0) {
               setFirestoreUsers(data.users);
             }
           })
@@ -117,7 +121,7 @@ export default function DivisionMorningStatusSection({
     // 3. الاستماع الحي لمجموعة users_login
     const unsub = onSnapshot(collection(db, 'users_login'), (snap) => {
       const list = snap.docs.map(d => ({ firestoreDocId: d.id, id: d.id, ...d.data() }));
-      if (list.length >= 70) {
+      if (list && list.length > 0) {
         setFirestoreUsers(list);
       }
     }, (err) => {
@@ -134,6 +138,11 @@ export default function DivisionMorningStatusSection({
   useEffect(() => {
     const unsub = listenDivisionMorningStatus(selectedDate, departmentId, (status) => {
       setSavedStatus(status);
+      if (status && (status.isSubmitted || (status.records && status.records.length > 0))) {
+        setIsEditing(false); // مقفل تلقائياً بعد الإرسال
+      } else {
+        setIsEditing(true); // مفتوح للإدخال إذا لم يُرسل بعد
+      }
       const defaultStaff = getDefaultStaffForDepartment(departmentId, firestoreUsers);
 
       if (status && status.records && status.records.length > 0) {
@@ -289,6 +298,7 @@ export default function DivisionMorningStatusSection({
       }, effectiveUser);
 
       setSaveSuccess(true);
+      setIsEditing(false);
       try {
         soundEffects.playTheatricalChime();
       } catch (e) {}
@@ -296,7 +306,7 @@ export default function DivisionMorningStatusSection({
       if (isAlreadySubmitted || !res.isNewSubmission) {
         globalShowAlert('تم حفظ وتعديل الموقف الصباحي بنجاح وتحديث السجل المعتمد لدى وحدة البصمة', 'success');
       } else {
-        globalShowAlert('تم اعتماد وإرسال الموقف الصباحي للشعبة بنجاح إلى وحدة البصمة', 'success');
+        globalShowAlert('تم اعتماد وإرسال الموقف الصباحي للشعبة بنجاح إلى وحدة البصمة (الموقف مقفل الآن)', 'success');
       }
       setTimeout(() => setSaveSuccess(false), 4000);
     } catch (err: any) {
@@ -338,8 +348,104 @@ export default function DivisionMorningStatusSection({
     });
   };
 
-  // طباعة ورقة الموقف الرسمية
+  // طباعة ورقة الموقف الرسمية بدقة متناهية وبدون أي سواد أو تظليل نهائياً
   const handlePrint = () => {
+    const printableElement = document.getElementById('division-morning-status-printable');
+    if (!printableElement) {
+      window.print();
+      return;
+    }
+
+    const printContent = `
+      <!DOCTYPE html>
+      <html dir="rtl" lang="ar">
+        <head>
+          <meta charset="utf-8">
+          <title>الموقف الصباحي الرسمي - ${departmentName} - ${selectedDate}</title>
+          <style>
+            @page {
+              size: A4 portrait;
+              margin: 8mm 10mm;
+              background: #ffffff !important;
+            }
+            * {
+              box-sizing: border-box;
+              -webkit-print-color-adjust: exact !important;
+              print-color-adjust: exact !important;
+            }
+            html, body {
+              margin: 0;
+              padding: 0;
+              background-color: #ffffff !important;
+              background: #ffffff !important;
+              color: #000000 !important;
+              font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Cairo", "Tahoma", sans-serif;
+              direction: rtl;
+            }
+            table {
+              border-collapse: collapse;
+              width: 100%;
+              background-color: #ffffff !important;
+            }
+            th, td {
+              border: 1px solid #94a3b8 !important;
+              padding: 5px 6px;
+              background-color: #ffffff !important;
+              color: #000000 !important;
+            }
+            th {
+              background-color: #f1f5f9 !important;
+              font-weight: 900;
+            }
+          </style>
+        </head>
+        <body>
+          ${printableElement.innerHTML}
+        </body>
+      </html>
+    `;
+
+    try {
+      let iframe = document.getElementById('morning-status-print-iframe') as HTMLIFrameElement;
+      if (!iframe) {
+        iframe = document.createElement('iframe');
+        iframe.id = 'morning-status-print-iframe';
+        iframe.style.position = 'fixed';
+        iframe.style.right = '0';
+        iframe.style.bottom = '0';
+        iframe.style.width = '0';
+        iframe.style.height = '0';
+        iframe.style.border = '0';
+        document.body.appendChild(iframe);
+      }
+
+      const doc = iframe.contentWindow?.document || iframe.contentDocument;
+      if (doc) {
+        doc.open();
+        doc.write(printContent);
+        doc.close();
+        setTimeout(() => {
+          iframe.contentWindow?.focus();
+          iframe.contentWindow?.print();
+        }, 300);
+        return;
+      }
+    } catch (e) {
+      console.warn('IFrame printing fallback:', e);
+    }
+
+    const printWindow = window.open('', '_blank', 'width=950,height=1200');
+    if (printWindow) {
+      printWindow.document.write(printContent);
+      printWindow.document.close();
+      setTimeout(() => {
+        printWindow.focus();
+        printWindow.print();
+        printWindow.close();
+      }, 300);
+      return;
+    }
+
     window.print();
   };
 
@@ -507,7 +613,7 @@ export default function DivisionMorningStatusSection({
         <div className="flex items-center gap-2 w-full md:w-auto flex-wrap">
           <button
             onClick={handleMarkAllPresent}
-            disabled={!canEdit}
+            disabled={!canEdit || isActionLocked}
             className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-emerald-600/20 transition-all disabled:opacity-50"
           >
             <CheckCircle2 className="w-4 h-4" />
@@ -537,32 +643,43 @@ export default function DivisionMorningStatusSection({
 
         {canEdit ? (
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full md:w-auto">
-            <button
-              onClick={handleSaveAndSubmit}
-              disabled={saving}
-              className={`px-6 py-2.5 rounded-xl font-black text-sm flex items-center justify-center gap-2 shadow-xl transition-all disabled:opacity-50 cursor-pointer ${
-                savedStatus
-                  ? 'bg-gradient-to-r from-amber-500 via-amber-600 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-slate-950 shadow-amber-500/25'
-                  : 'bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 hover:from-emerald-500 hover:to-teal-500 text-white shadow-emerald-600/25'
-              }`}
-            >
-              {saving ? (
-                <RefreshCw className="w-4 h-4 animate-spin" />
-              ) : saveSuccess ? (
-                <Check className="w-4 h-4" />
-              ) : savedStatus ? (
-                <Save className="w-4 h-4" />
-              ) : (
-                <Send className="w-4 h-4" />
-              )}
-              <span>
-                {saving
-                  ? (savedStatus ? 'جاري حفظ التعديل...' : 'جاري الاعتماد والإرسال...')
-                  : saveSuccess
-                  ? (savedStatus ? 'تم حفظ التعديل بنجاح' : 'تم الإرسال والاعتماد بنجاح')
-                  : (savedStatus ? 'تعديل وحفظ الموقف الصباحي' : 'حفظ واعتماد الموقف وإرساله لوحدة البصمة')}
-              </span>
-            </button>
+            {isActionLocked ? (
+              <button
+                type="button"
+                onClick={() => setIsEditing(true)}
+                className="px-6 py-2.5 rounded-xl font-black text-sm flex items-center justify-center gap-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 shadow-lg shadow-amber-500/25 transition-all cursor-pointer"
+              >
+                <Edit3 className="w-4 h-4" />
+                <span>تعديل الموقف الصباحي</span>
+              </button>
+            ) : (
+              <button
+                onClick={handleSaveAndSubmit}
+                disabled={saving}
+                className={`px-6 py-2.5 rounded-xl font-black text-sm flex items-center justify-center gap-2 shadow-xl transition-all disabled:opacity-50 cursor-pointer ${
+                  savedStatus
+                    ? 'bg-gradient-to-r from-amber-500 via-amber-600 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-slate-950 shadow-amber-500/25'
+                    : 'bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 hover:from-emerald-500 hover:to-teal-500 text-white shadow-emerald-600/25'
+                }`}
+              >
+                {saving ? (
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                ) : saveSuccess ? (
+                  <Check className="w-4 h-4" />
+                ) : savedStatus ? (
+                  <Save className="w-4 h-4" />
+                ) : (
+                  <Send className="w-4 h-4" />
+                )}
+                <span>
+                  {saving
+                    ? (savedStatus ? 'جاري حفظ التعديل...' : 'جاري الاعتماد والإرسال...')
+                    : saveSuccess
+                    ? (savedStatus ? 'تم حفظ التعديل بنجاح' : 'تم الإرسال والاعتماد بنجاح')
+                    : (savedStatus ? 'حفظ وتحديث التعديل المعتمد' : 'حفظ واعتماد الموقف وإرساله لوحدة البصمة')}
+                </span>
+              </button>
+            )}
           </div>
         ) : (
           <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-500/10 border border-blue-500/30 text-blue-300 text-xs font-bold shadow-sm">
@@ -572,24 +689,63 @@ export default function DivisionMorningStatusSection({
         )}
       </div>
 
-      {/* تنبيه حالة الاعتماد ومنع الإرسال المكرر */}
+      {/* تنبيه حالة الاعتماد والقفل مع إمكانية التعديل */}
       {savedStatus && (
-        <div className={`p-3.5 px-4 rounded-2xl border flex items-center justify-between gap-3 flex-wrap transition-all ${
-          isDark ? 'bg-emerald-950/20 border-emerald-500/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+        <div className={`p-4 rounded-2xl border flex flex-col sm:flex-row items-center justify-between gap-3 transition-all ${
+          isEditing 
+            ? 'bg-amber-500/10 border-amber-500/30 text-amber-300' 
+            : 'bg-emerald-950/20 border-emerald-500/30 text-emerald-300'
         }`}>
-          <div className="flex items-center gap-2.5">
-            <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+          <div className="flex items-center gap-3">
+            {isEditing ? (
+              <div className="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
+                <Edit3 className="w-5 h-5" />
+              </div>
+            ) : (
+              <div className="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+                <Lock className="w-5 h-5" />
+              </div>
+            )}
             <div className="text-xs">
-              <span className="font-black">موقف الشعبة مُرسل لهذا اليوم: </span>
-              <span className="font-medium opacity-90">
-                تم اعتماد وإرسال الموقف بنجاح لوحدة البصمة. النظام لا يرسل مرة ثانية، وفي حال وجود أي تعديل أو مستجد في دوام منتسبي الشعبة يمكنك تعديل الحالة وحفظ التعديلات مباشرة.
+              <span className="font-black block text-sm">
+                {isEditing 
+                  ? 'وضع تعديل الموقف مفعّل: يمكنك تعديل حالات الحضور أو الملاحظات لكادر الشعبة ثم الضغط على "حفظ وتحديث التعديل المعتمد".'
+                  : 'تم اعتماد وإرسال الموقف الصباحي بنجاح إلى وحدة البصمة (الموقف مقفل رسمياً لمنع التغيير غير المقصود).'
+                }
+              </span>
+              <span className="text-[11px] opacity-80 mt-0.5 block">
+                {savedStatus.submittedBy ? `${officialDivisionHeadTitle}: ${savedStatus.submittedBy}` : ''}
+                {savedStatus.dataEntryBy ? ` | مدخل البيانات: ${savedStatus.dataEntryBy}` : ''}
+                {savedStatus.lastModifiedBy ? ` • آخر تعديل بواسطة: ${savedStatus.lastModifiedBy}` : ''}
               </span>
             </div>
           </div>
-          <div className="text-[11px] font-bold text-emerald-400 flex items-center gap-2">
-            <span>المرسل: <strong>{savedStatus.submittedBy}</strong></span>
-            {savedStatus.lastModifiedBy && (
-              <span>• آخر تعديل بواسطة: <strong>{savedStatus.lastModifiedBy}</strong></span>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {isEditing ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsEditing(false);
+                  if (savedStatus.records) {
+                    setRecords(savedStatus.records);
+                  }
+                }}
+                className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition"
+              >
+                إلغاء التعديل والقفل
+              </button>
+            ) : (
+              canEdit && (
+                <button
+                  type="button"
+                  onClick={() => setIsEditing(true)}
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-md shadow-amber-500/20 transition-all shrink-0"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  <span>تعديل الموقف</span>
+                </button>
+              )
             )}
           </div>
         </div>
@@ -612,12 +768,13 @@ export default function DivisionMorningStatusSection({
               <input
                 type="text"
                 value={dataEntryName}
+                disabled={isActionLocked}
                 onChange={e => setDataEntryName(e.target.value)}
                 list="division-staff-names"
                 placeholder="أدخل اسم الموظف مدخل البيانات..."
                 className={`w-full px-3 py-2 rounded-xl text-xs font-bold outline-none border transition-colors ${
                   isDark ? 'bg-slate-800 border-slate-700 text-white focus:border-amber-500' : 'bg-white border-slate-300 text-slate-800 focus:border-amber-500'
-                }`}
+                } ${isActionLocked ? 'opacity-60 cursor-not-allowed' : ''}`}
               />
             </div>
 
@@ -629,7 +786,7 @@ export default function DivisionMorningStatusSection({
                   <ShieldCheck className="w-4 h-4" />
                 </div>
                 <div>
-                  <span className="block text-[10px] font-bold text-slate-400">مسؤول الشعبة (المسؤول الفعلي المعتمد):</span>
+                  <span className="block text-[10px] font-bold text-slate-400">{officialDivisionHeadTitle} (المسؤول الفعلي المعتمد):</span>
                   <span className="text-xs font-black text-slate-800 dark:text-white">{officialDivisionHead}</span>
                 </div>
               </div>
@@ -834,13 +991,13 @@ export default function DivisionMorningStatusSection({
                               <button
                                 key={s.key}
                                 type="button"
-                                disabled={!canEdit}
+                                disabled={!canEdit || isActionLocked}
                                 onClick={() => handleStatusChange(idx, s.key as MorningAttendanceStatus)}
                                 className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all ${
                                   isSelected 
                                     ? s.activeColor 
                                     : 'text-slate-400 hover:text-white hover:bg-white/5'
-                                }`}
+                                } ${isActionLocked ? 'cursor-not-allowed opacity-80' : ''}`}
                               >
                                 {s.label}
                               </button>
@@ -862,13 +1019,13 @@ export default function DivisionMorningStatusSection({
                             'ملاحظات اختيارية...'
                           }
                           value={r.notes || ''}
-                          disabled={!canEdit}
+                          disabled={!canEdit || isActionLocked}
                           onChange={(e) => handleNotesChange(idx, e.target.value)}
                           className={`w-full px-2.5 py-1 rounded-lg text-xs outline-none transition-all ${
                             isDark 
                               ? 'bg-slate-800/80 border border-slate-700/80 text-white focus:border-amber-500' 
                               : 'bg-white border border-slate-300 text-slate-800 focus:border-amber-500'
-                          }`}
+                          } ${isActionLocked ? 'opacity-60 cursor-not-allowed' : ''}`}
                         />
                       </td>
                     </tr>
@@ -891,13 +1048,13 @@ export default function DivisionMorningStatusSection({
           rows={2}
           placeholder="أدخل أي ملاحظات إدارية، أو تعليق حول المهام الخارجية أو صيانة أو ظروف خاصة بالشعبة لليوم..."
           value={generalNotes}
-          disabled={!canEdit}
+          disabled={!canEdit || isActionLocked}
           onChange={(e) => setGeneralNotes(e.target.value)}
           className={`w-full p-3 rounded-2xl text-xs font-bold outline-none resize-none transition-all ${
             isDark 
               ? 'bg-slate-800/80 border border-slate-700 text-white focus:border-amber-500' 
               : 'bg-slate-50 border border-slate-300 text-slate-800 focus:border-amber-500'
-          }`}
+          } ${isActionLocked ? 'opacity-60 cursor-not-allowed' : ''}`}
         />
       </div>
       </div>
@@ -964,7 +1121,7 @@ export default function DivisionMorningStatusSection({
         {/* التوقيعات الرسمية المعتمدة (بدون مصادقة مدير القسم) */}
         <div className="flex justify-between items-center mt-6 text-[11px] font-bold pt-3 border-t border-slate-300">
           <div>مدخل البيانات: <strong>{savedStatus?.dataEntryBy || dataEntryName || effectiveUser?.name || '_________________'}</strong></div>
-          <div>مسؤول الشعبة: <strong>{officialDivisionHead}</strong></div>
+          <div>{officialDivisionHeadTitle}: <strong>{officialDivisionHead}</strong></div>
           <div>تدقيق ومطابقة وحدة البصمة: _________________</div>
         </div>
       </div>

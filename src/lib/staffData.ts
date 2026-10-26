@@ -11,6 +11,9 @@ export interface StaffMember {
   employmentType?: string;
   isActive?: boolean;
   employmentStatus?: 'مستمر' | 'متقاعد' | 'منقول' | 'منفصل' | string;
+  isTransferred?: boolean;
+  notes?: string;
+  status?: string;
   statusReason?: string;
   statusOrderNumber?: string;
   statusDate?: string;
@@ -110,8 +113,8 @@ export const STAFF_DATA: StaffMember[] = [
   { id: "omar_qahtan", name: "عمر قحطان رشيد", jobTitle: "معاون رئيس حرفيين", position: "", education: "ابتدائية", department: "شعبة المتابعة اللوجستية", unit: "", role: "employee" },
 
   // 10. وحدة الجودة وتقييم الأداء المؤسسي
-  { id: "mohammed_khalid", name: "محمد خالد هلال", jobTitle: "مهندس اقدم", position: "مسؤول وحدة الجودة وتقييم الاداء المؤسسي", education: "بكالوريوس", department: "وحدة الجودة وتقييم الأداء المؤسسي", unit: "", role: "unit_manager" },
-  { id: "bushra_tahir", name: "بشرى طاهر عبدالله", jobTitle: "مدير", position: "", education: "بكالوريوس", department: "وحدة الجودة وتقييم الأداء المؤسسي", unit: "", role: "employee" },
+  { id: "mohammed_khalid", name: "محمد خالد هلال", jobTitle: "مهندس اقدم", position: "مسؤول وحدة سابق (منقول)", education: "بكالوريوس", department: "وحدة الجودة وتقييم الأداء المؤسسي", unit: "", role: "employee", isActive: false, employmentStatus: "منقول", isTransferred: true, status: "transferred", notes: "منقول خارج القسم" },
+  { id: "bushra_tahir", name: "بشرى طاهر عبدالله", jobTitle: "مدير", position: "مسؤول وحدة الجودة وتقييم الاداء المؤسسي", education: "بكالوريوس", department: "وحدة الجودة وتقييم الأداء المؤسسي", unit: "", role: "unit_manager" },
   { 
     id: "ohoud_hafidh", 
     name: "عهود حافظ عباس", 

@@ -8,6 +8,7 @@ import {
   getTodayDateString, 
   isOfficialWorkday, 
   isAfter8AM, 
+  isWithinMorningAlertWindow,
   MORNING_STATUS_DIVISIONS, 
   listenDailyMorningStatus,
   findMorningDivision,
@@ -28,7 +29,7 @@ export default function TheatricalMorningStatusAlert() {
   const [soundEnabled, setSoundEnabled] = useState(true);
 
   const todayDate = useMemo(() => getTodayDateString(), []);
-  const effectiveUser = profile || user || {};
+  const effectiveUser = useMemo(() => profile || user || {}, [profile, user]);
 
   // تحديد الشعبة أو التشكيل التابع للمستخدم الحالي بدقة
   const userDivision = useMemo(() => {
@@ -104,9 +105,9 @@ export default function TheatricalMorningStatusAlert() {
     const isWorkday = isOfficialWorkday();
     if (!isWorkday) return;
 
-    // 2. التحقق من أن الساعة 8:00 صباحاً أو بعدها (خلال فترة الدوام الصباحي حتى الواحدة ظهراً)
-    const isMorningTime = isAfter8AM() && new Date().getHours() < 14;
-    if (!isMorningTime) return;
+    // 2. التحقق من نافذة التنبيه الصباحي الإلزامي: من 7:45 إلى 8:15 صباحاً يومياً (مدة نصف ساعة)
+    const isInAlertWindow = isWithinMorningAlertWindow();
+    if (!isInAlertWindow) return;
 
     // 3. التحقق من الإغفاء / التأجيل المؤقت (Snooze)
     const snoozeKey = `opdc_morning_alert_snooze_${todayDate}`;
@@ -186,7 +187,7 @@ export default function TheatricalMorningStatusAlert() {
             <div>
               <div className="flex items-center gap-2">
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                  ⏰ تنبيه إداري إلزامي • الساعة 8:00 صباحاً
+                  ⏰ تنبيه إداري إلزامي • من 7:45 إلى 8:15 صباحاً (نصف ساعة)
                 </span>
                 <span className="text-[11px] font-bold text-slate-400">
                   {todayDate}
@@ -207,9 +208,9 @@ export default function TheatricalMorningStatusAlert() {
               <Sparkles className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
               <span>
                 {isCentralAdmin ? (
-                  <>السادة مسؤولي ومخولي الشعب والوحدات المحترمون: حانت الساعة الثامنة صباحاً، يرجى التفضل بالدخول إلى خانة الموقف الصباحي لشعبتكم وتثبيت موقف الحضور والإجازات والغيابات والإيفادات لكادر الشعبة، وإرساله إلكترونياً إلى <strong>شعبة الإدارة - وحدة البصمة</strong> ليتم جمع وتدقيق الموقف الموحد للقسم.</>
+                  <>السادة مسؤولي ومخولي الشعب والوحدات المحترمون: حانت فترة التثبيت الصباحي (من 7:45 إلى 8:15 صباحاً)، يرجى التفضل بالدخول إلى خانة الموقف الصباحي لشعبتكم وتثبيت موقف الحضور والإجازات والغيابات والإيفادات لكادر الشعبة، وإرساله إلكترونياً إلى <strong>شعبة الإدارة - وحدة البصمة</strong> ليتم جمع وتدقيق الموقف الموحد للقسم.</>
                 ) : (
-                  <>السادة منتسبو ومسؤولو <strong>{userDivision?.name || 'الشعبة'}</strong> المحترمون: حانت الساعة الثامنة صباحاً، يرجى التفضل بالدخول وتثبيت موقف الحضور والإجازات والغيابات والإيفادات لكادر شعبتكم، وإرساله إلكترونياً إلى <strong>شعبة الإدارة - وحدة البصمة</strong> ليتم جمع وتدقيق الموقف الموحد للقسم.</>
+                  <>السادة منتسبو ومسؤولو <strong>{userDivision?.name || 'الشعبة'}</strong> المحترمون: حانت فترة التثبيت الصباحي (من 7:45 إلى 8:15 صباحاً)، يرجى التفضل بالدخول وتثبيت موقف الحضور والإجازات والغيابات والإيفادات لكادر شعبتكم، وإرساله إلكترونياً إلى <strong>شعبة الإدارة - وحدة البصمة</strong> ليتم جمع وتدقيق الموقف الموحد للقسم.</>
                 )}
               </span>
             </p>

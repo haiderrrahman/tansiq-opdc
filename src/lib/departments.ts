@@ -200,7 +200,7 @@ export const DIVISION_HEADS: DivisionHeadInfo[] = [
     {
         id: 'performance',
         department: 'وحدة تقييم الأداء',
-        head: 'محمد خالد هلال',
+        head: 'بشرى طاهر عبدالله',
         deputy: 'وكيل مسؤول الوحدة',
         headTitle: 'مسؤول وحدة تقييم الأداء'
     },
@@ -214,9 +214,104 @@ export const DIVISION_HEADS: DivisionHeadInfo[] = [
 ];
 
 /**
- * استرجاع الاسم الرسمي الثابت لمسؤول الشعبة أو التشكيل بناءً على المعرف أو الاسم
+ * تحديد مسمى رئاسة التشكيل (مسؤول الشعبة / مسؤول الوحدة / مدير القسم)
  */
-export function getOfficialDivisionHead(departmentIdOrName: string): string {
+export function getDivisionHeadTitle(departmentIdOrName: string): string {
+    if (!departmentIdOrName) return 'مسؤول الشعبة';
+    const norm = normalizeDepartmentName(departmentIdOrName);
+    if (departmentIdOrName === 'director_office' || norm.includes('مكتب مدير') || norm.includes('مكتب المدير')) {
+        return 'مدير القسم';
+    }
+    if (norm.includes('وحدة') || departmentIdOrName === 'performance' || departmentIdOrName === 'office_unit' || departmentIdOrName === 'office-unit') {
+        return 'مسؤول الوحدة';
+    }
+    return 'مسؤول الشعبة';
+}
+
+/**
+ * استرجاع المسؤول الفعلي للشعبة أو الوحدة متزامناً لحظياً مع جدول الملاك
+ * يستبعد تلقائياً أي موظف منقول ويحدد المسؤول الفعلي المباشر
+ */
+export function resolveDynamicDivisionHead(
+    departmentIdOrName: string,
+    staffList?: any[]
+): { headName: string; headTitle: string } {
+    const headTitle = getDivisionHeadTitle(departmentIdOrName);
+    if (!departmentIdOrName) {
+        return { headName: 'مسؤول التشكيل', headTitle };
+    }
+
+    const normTarget = normalizeDepartmentName(departmentIdOrName);
+    const id = departmentIdOrName.toLowerCase().trim().replace(/-/g, '_');
+
+    // 1. إذا توفرت قائمة الموظفين (من users_login أو جدول الملاك)
+    if (staffList && Array.isArray(staffList) && staffList.length > 0) {
+        // فلترة أعضاء هذا التشكيل الحصريين المستمرين فقط
+        const activeMembers = staffList.filter((s: any) => {
+            if (!s) return false;
+            // استبعاد الموظفين المنقولين أو المتوفين أو المتقاعدين
+            if (s.isTransferred === true || s.status === 'transferred' || s.status === 'inactive' || s.status === 'retired') return false;
+            const note = String(s.notes || s.transferNote || s.jobStatus || '').toLowerCase();
+            if (note.includes('منقول') || note.includes('نقل خارج') || note.includes('انفكاك')) return false;
+
+            const sDept = normalizeDepartmentName(s.department || s.division || s.workplace || '');
+            const sUnit = normalizeDepartmentName(s.unit || '');
+
+            return sDept === normTarget || sDept.includes(normTarget) || normTarget.includes(sDept) ||
+                   (headTitle === 'مسؤول الوحدة' && (sUnit === normTarget || sUnit.includes(normTarget) || normTarget.includes(sUnit)));
+        });
+
+        if (activeMembers.length > 0) {
+            // البحث أولاً عن شخص يحمل مسمى مدير أو مسؤول
+            const explicitLeader = activeMembers.find((s: any) => {
+                const pos = String(s.position || '').toLowerCase();
+                const title = String(s.jobTitle || '').toLowerCase();
+                const role = String(s.role || '').toLowerCase();
+                return (
+                    pos.includes('مسؤول') || pos.includes('مدير') || pos.includes('رئيس') ||
+                    title.includes('مدير') || title.includes('مسؤول') ||
+                    role === 'unit_manager' || role === 'branch_manager' || role === 'division_head'
+                );
+            });
+
+            if (explicitLeader) {
+                const cleanName = String(explicitLeader.name || explicitLeader.fullName || '').trim();
+                if (cleanName) {
+                    return { headName: cleanName, headTitle };
+                }
+            }
+
+            // فحص ما إذا كان الاسم الافتراضي ما زال ضمن الكادر الفعلي المستمر (ولم يُنقل)
+            const staticHead = getRawStaticDivisionHead(departmentIdOrName);
+            const isStaticStillInUnit = activeMembers.some((s: any) => {
+                const sName = String(s.name || s.fullName || '').trim();
+                return sName && (sName === staticHead || sName.includes(staticHead) || staticHead.includes(sName));
+            });
+
+            if (isStaticStillInUnit) {
+                return { headName: staticHead, headTitle };
+            }
+
+            // إذا كان المسؤول القديم منقولاً، اختيار أول عضو مستمر في الكادر
+            const seniorMember = activeMembers[0];
+            const fallbackName = String(seniorMember.name || seniorMember.fullName || '').trim();
+            if (fallbackName) {
+                return { headName: fallbackName, headTitle };
+            }
+        }
+    }
+
+    // الاعتماد على الاسم المعتمد الافتراضي في حال لم يُحمّل الكادر بعد
+    return {
+        headName: getRawStaticDivisionHead(departmentIdOrName),
+        headTitle
+    };
+}
+
+/**
+ * الحصول على الاسم الثابت التاريخي غير الديناميكي
+ */
+function getRawStaticDivisionHead(departmentIdOrName: string): string {
     if (!departmentIdOrName) return 'مسؤول الشعبة';
     const norm = normalizeDepartmentName(departmentIdOrName);
     const id = departmentIdOrName.toLowerCase().trim().replace(/-/g, '_');
@@ -230,7 +325,14 @@ export function getOfficialDivisionHead(departmentIdOrName: string): string {
     if (found && found.head) {
         return found.head;
     }
-    return 'مسؤول الشعبة';
+    return getDivisionHeadTitle(departmentIdOrName);
+}
+
+/**
+ * استرجاع الاسم الرسمي لمسؤول الشعبة أو التشكيل بناءً على المعرف أو الاسم مع دعم تزامن الكادر
+ */
+export function getOfficialDivisionHead(departmentIdOrName: string, staffList?: any[]): string {
+    return resolveDynamicDivisionHead(departmentIdOrName, staffList).headName;
 }
 
 /**

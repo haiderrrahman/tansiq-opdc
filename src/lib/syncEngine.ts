@@ -119,7 +119,7 @@ export const DIVISION_MAPPINGS: DivisionMapping[] = [
     portalCardId: 'performance',
     officialDeptName: 'وحدة الجودة وتقييم الأداء المؤسسي',
     aliases: ['وحدة تقييم الأداء', 'وحدة الجودة وتقييم الأداء المؤسسي', 'الجودة وتقييم الأداء', 'تقييم الأداء', 'الجودة'],
-    defaultHead: 'السيد محمد خالد هلال'
+    defaultHead: 'السيدة بشرى طاهر عبدالله'
   },
   {
     key: 'office-unit',

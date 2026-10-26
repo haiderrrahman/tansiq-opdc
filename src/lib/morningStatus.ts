@@ -47,6 +47,7 @@ export interface DivisionMorningStatus {
   lastModifiedBy?: string;
   lastModifiedByUid?: string;
   lastModifiedAt?: any;
+  isSubmitted?: boolean;
   isModified?: boolean;
   modificationCount?: number;
 }
@@ -170,6 +171,21 @@ export function isOfficialWorkday(dateObj: Date = new Date()): boolean {
 export function isAfter8AM(dateObj: Date = new Date()): boolean {
   const hours = dateObj.getHours();
   return hours >= 8;
+}
+
+/**
+ * فحص ما إذا كان التوقيت الحالي يقع ضمن نافذة التنبيه الصباحي الإلزامي:
+ * من الساعة 7:45 صباحاً إلى الساعة 8:15 صباحاً يومياً (مدة نصف ساعة)
+ */
+export function isWithinMorningAlertWindow(dateObj: Date = new Date()): boolean {
+  const hours = dateObj.getHours();
+  const minutes = dateObj.getMinutes();
+  const totalMinutes = hours * 60 + minutes;
+
+  const startMinutes = 7 * 60 + 45; // 7:45 AM (465 دقيقة)
+  const endMinutes = 8 * 60 + 15;   // 8:15 AM (495 دقيقة)
+
+  return totalMinutes >= startMinutes && totalMinutes <= endMinutes;
 }
 
 /**
@@ -414,6 +430,11 @@ export async function saveDivisionMorningStatus(
       if (res.ok) {
         const data = await res.json();
         if (data && data.success) {
+          if (typeof window !== 'undefined') {
+            try {
+              localStorage.setItem(`opdc_morning_status_${docId}`, JSON.stringify(cleanPayload));
+            } catch (e) {}
+          }
           return { docId, isNewSubmission: Boolean(data.isNewSubmission) };
         }
       } else {
@@ -448,16 +469,56 @@ export async function saveDivisionMorningStatus(
   cleanPayload.updatedAt = serverTimestamp();
 
   await setDoc(ref, cleanPayload, { merge: true });
+
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.setItem(`opdc_morning_status_${docId}`, JSON.stringify(cleanPayload));
+    } catch (e) {}
+  }
+
   return { docId, isNewSubmission: !exists };
 }
 
 /**
  * الاستماع اللحظي لكافة المواقف الصباحية في تاريخ محدد
+ * مع طبقة استرجاع سريعة ومزامنة تضمن بقاء المواقف ظاهرة ومحتفظة حتى عند تحديث الصفحة
  */
 export function listenDailyMorningStatus(
   date: string,
   callback: (statuses: Record<string, DivisionMorningStatus>) => void
 ) {
+  const storageKey = `opdc_daily_morning_statuses_${date}`;
+
+  // 1. استرجاع فوري من الذاكرة المحلية
+  if (typeof window !== 'undefined') {
+    try {
+      const cached = localStorage.getItem(storageKey);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed && typeof parsed === 'object') {
+          callback(parsed);
+        }
+      }
+    } catch (e) {}
+
+    // 2. جلب مباشر من الخادم عبر API
+    fetch(`/api/morning-status/save?date=${date}`)
+      .then(r => r.json())
+      .then(res => {
+        if (res && res.success && Array.isArray(res.data) && res.data.length > 0) {
+          const map: Record<string, DivisionMorningStatus> = {};
+          res.data.forEach((item: any) => {
+            if (item.departmentId) {
+              map[item.departmentId] = item;
+            }
+          });
+          localStorage.setItem(storageKey, JSON.stringify(map));
+          callback(map);
+        }
+      })
+      .catch(() => {});
+  }
+
   const colRef = collection(db, 'daily_morning_status');
   const q = query(colRef, where('date', '==', date));
 
@@ -472,15 +533,18 @@ export function listenDailyMorningStatus(
         };
       }
     });
+    if (typeof window !== 'undefined' && Object.keys(map).length > 0) {
+      localStorage.setItem(storageKey, JSON.stringify(map));
+    }
     callback(map);
   }, (err) => {
-    console.error('Error listening to morning status:', err);
-    callback({});
+    console.warn('listenDailyMorningStatus snapshot notice:', err?.message);
   });
 }
 
 /**
  * الاستماع اللحظي لموقف شعبة محددة في تاريخ معين
+ * مع حفظ واسترجاع فوري من الذاكرة المحلية ومسار الخادم لمنع فقدان الموقف إطلاقاً عند الـ Refresh
  */
 export function listenDivisionMorningStatus(
   date: string,
@@ -488,20 +552,52 @@ export function listenDivisionMorningStatus(
   callback: (status: DivisionMorningStatus | null) => void
 ) {
   const docId = `${date}_${departmentId}`;
+  const storageKey = `opdc_morning_status_${docId}`;
+
+  // 1. استرجاع فوري من الذاكرة المحلية لمنع أي فقدان للموقف عند إعادة تحميل الصفحة
+  if (typeof window !== 'undefined') {
+    try {
+      const cached = localStorage.getItem(storageKey);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed && (parsed.departmentId === departmentId || parsed.id === docId)) {
+          callback(parsed);
+        }
+      }
+    } catch (e) {}
+
+    // 2. جلب موثوق ومباشر من الخادم (Firebase Admin DB)
+    fetch(`/api/morning-status/save?date=${date}&departmentId=${departmentId}`)
+      .then(r => r.json())
+      .then(res => {
+        if (res && res.success && res.data) {
+          localStorage.setItem(storageKey, JSON.stringify(res.data));
+          callback(res.data);
+        }
+      })
+      .catch(() => {});
+  }
+
   const ref = doc(db, 'daily_morning_status', docId);
 
   return onSnapshot(ref, (docSnap) => {
     if (docSnap.exists()) {
-      callback({
+      const liveData = {
         ...docSnap.data() as DivisionMorningStatus,
         id: docSnap.id
-      });
+      };
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(storageKey, JSON.stringify(liveData));
+      }
+      callback(liveData);
     } else {
-      callback(null);
+      if (typeof window !== 'undefined' && !localStorage.getItem(storageKey)) {
+        callback(null);
+      }
     }
   }, (err) => {
-    console.error(`Error listening to division ${departmentId} status:`, err);
-    callback(null);
+    console.warn(`Firestore onSnapshot division ${departmentId} notice:`, err?.message);
+    // لا نقوم بتصفير الموقف في حال حدوث خطأ اتصال للحفاظ على بيانات الموقف المعتمدة
   });
 }
 

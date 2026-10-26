@@ -356,20 +356,36 @@ table,
   }
 
   /* إزالة أي سواد أو تظليل داكن في جداول الموقف والتقارير المطبوعة */
+  @page {
+    margin: 8mm;
+    background: #ffffff !important;
+  }
+
+  html,
+  body,
+  html.dark,
+  html.dark body,
+  [data-theme="dark"],
+  #__next,
+  main,
   #division-morning-status-printable,
   #division-morning-status-printable * {
+    background: #ffffff !important;
     background-color: #ffffff !important;
     color: #0f172a !important;
+    box-shadow: none !important;
   }
 
   #division-morning-status-printable table {
     border-color: #cbd5e1 !important;
+    background-color: #ffffff !important;
   }
 
   #division-morning-status-printable th,
   #division-morning-status-printable td {
     border-color: #cbd5e1 !important;
     background-color: #ffffff !important;
+    color: #0f172a !important;
   }
 }
 

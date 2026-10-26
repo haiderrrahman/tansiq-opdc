@@ -223,7 +223,7 @@ export const getVerticalUnits = (data?: Partial<OrgChartData> | null): VerticalU
   if (data?.verticalUnits && Array.isArray(data.verticalUnits) && data.verticalUnits.length > 0) {
     return data.verticalUnits.map(v => ({
       ...v,
-      head: v.head || (v.id === 'indep_quality' || v.name.includes('الجودة') ? 'السيد محمد خالد هلال' : 'السيد علي صباح حسن (مدير القسم)'),
+      head: v.head || (v.id === 'indep_quality' || v.name.includes('الجودة') ? 'السيدة بشرى طاهر عبدالله' : 'السيد علي صباح حسن (مدير القسم)'),
       description: v.description || (v.id === 'indep_quality' || v.name.includes('الجودة')
         ? 'متابعة وتطبيق معايير الجودة الشاملة وتقييم الأداء المؤسسي وإعداد التقارير الإحصائية والتحليلية ومؤشرات كفاءة العمل لكافة تشكيلات القسم.'
         : 'تنظيم وإدارة أعمال مكتب مدير القسم، استقبال ومتابعة البريد السري والمذكرات الرسمية، وتنظيم المواعيد والاجتماعات والتنسيق المباشر مع الشعب والجهات العليا.')
@@ -235,7 +235,7 @@ export const getVerticalUnits = (data?: Partial<OrgChartData> | null): VerticalU
         id: data.verticalUnit.id || 'indep_quality',
         name: data.verticalUnit.name,
         type: data.verticalUnit.type || 'وحدة رأسية مرتبطة بالقسم مباشرة',
-        head: data.verticalUnit.head || 'السيد محمد خالد هلال',
+        head: data.verticalUnit.head || 'السيدة بشرى طاهر عبدالله',
         description: data.verticalUnit.description || 'متابعة وتطبيق معايير الجودة الشاملة وتقييم الأداء المؤسسي وإعداد التقارير الإحصائية والتحليلية ومؤشرات كفاءة العمل لكافة تشكيلات القسم.'
       }
     ];
@@ -245,7 +245,7 @@ export const getVerticalUnits = (data?: Partial<OrgChartData> | null): VerticalU
       id: "indep_quality",
       name: "وحدة الجودة وتقييم الأداء المؤسسي",
       type: "وحدة رأسية مرتبطة بالقسم مباشرة",
-      head: "السيد محمد خالد هلال",
+      head: "السيدة بشرى طاهر عبدالله",
       description: "متابعة وتطبيق معايير الجودة الشاملة وتقييم الأداء المؤسسي وإعداد التقارير الإحصائية والتحليلية ومؤشرات كفاءة العمل لكافة تشكيلات القسم."
     },
     {
@@ -307,7 +307,7 @@ export const OFFICIAL_CHART_DATA: OrgChartData = ensureDetails({
     id: "indep_quality",
     name: "وحدة الجودة وتقييم الأداء المؤسسي",
     type: "وحدة رأسية مرتبطة بالقسم مباشرة",
-    head: "السيد محمد خالد هلال",
+    head: "السيدة بشرى طاهر عبدالله",
     description: "متابعة وتطبيق معايير الجودة الشاملة وتقييم الأداء المؤسسي وإعداد التقارير الإحصائية والتحليلية ومؤشرات كفاءة العمل لكافة تشكيلات القسم."
   },
   verticalUnits: [
@@ -315,7 +315,7 @@ export const OFFICIAL_CHART_DATA: OrgChartData = ensureDetails({
       id: "indep_quality",
       name: "وحدة الجودة وتقييم الأداء المؤسسي",
       type: "وحدة رأسية مرتبطة بالقسم مباشرة",
-      head: "السيد محمد خالد هلال",
+      head: "السيدة بشرى طاهر عبدالله",
       description: "متابعة وتطبيق معايير الجودة الشاملة وتقييم الأداء المؤسسي وإعداد التقارير الإحصائية والتحليلية ومؤشرات كفاءة العمل لكافة تشكيلات القسم."
     },
     {

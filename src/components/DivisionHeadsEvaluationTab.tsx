@@ -96,8 +96,8 @@ export const DIVISION_CONFIGS: DivisionTargetConfig[] = [
         aliases: ['المنطقة الغربية', 'الغربية', 'الغربية وكركوك', 'شعبة متابعة المنطقة الغربية']
     },
     {
-        id: 'mohammed_khalid',
-        defaultName: 'محمد خالد هلال',
+        id: 'bushra_tahir',
+        defaultName: 'بشرى طاهر عبدالله',
         defaultPosition: 'مسؤول وحدة الجودة وتقييم الأداء المؤسسي',
         department: 'وحدة الجودة وتقييم الأداء المؤسسي',
         type: 'unit_head',
