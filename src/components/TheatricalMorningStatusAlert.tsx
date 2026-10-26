@@ -10,7 +10,8 @@ import {
   isAfter8AM, 
   MORNING_STATUS_DIVISIONS, 
   listenDailyMorningStatus,
-  findMorningDivision
+  findMorningDivision,
+  isUserInDivision
 } from '@/lib/morningStatus';
 import { 
   Clock, BellRing, CheckCircle2, AlertTriangle, ArrowLeft, 
@@ -28,13 +29,55 @@ export default function TheatricalMorningStatusAlert() {
 
   const todayDate = useMemo(() => getTodayDateString(), []);
   const effectiveUser = profile || user || {};
-  const userDept = effectiveUser?.department || '';
-  const userRole = effectiveUser?.role || '';
 
-  // تحديد الشعبة التابعة للمستخدم الحالي
+  // تحديد الشعبة أو التشكيل التابع للمستخدم الحالي بدقة
   const userDivision = useMemo(() => {
-    return findMorningDivision(userDept) || MORNING_STATUS_DIVISIONS.find(d => d.id === 'logistics');
-  }, [userDept]);
+    const fieldsToTry = [
+      effectiveUser?.department,
+      effectiveUser?.unit,
+      effectiveUser?.workplace,
+      effectiveUser?.division,
+      effectiveUser?.section,
+      effectiveUser?.departmentName,
+    ];
+    for (const f of fieldsToTry) {
+      if (f) {
+        const found = findMorningDivision(f);
+        if (found) return found;
+      }
+    }
+
+    for (const div of MORNING_STATUS_DIVISIONS) {
+      if (isUserInDivision(effectiveUser, div.id)) {
+        return div;
+      }
+    }
+
+    return undefined;
+  }, [effectiveUser]);
+
+  // التحقق من الصلاحية الإدارية المركزية (مدير النظام، المبرمج، مدير القسم، معاونو المدير، أو وحدة البصمة)
+  const isCentralAdmin = useMemo(() => {
+    const role = effectiveUser?.role || '';
+    const unit = effectiveUser?.unit || '';
+    const perms = (effectiveUser?.permissions && typeof effectiveUser?.permissions === 'object') 
+      ? effectiveUser.permissions 
+      : {};
+
+    return (
+      role === 'admin' ||
+      effectiveUser?.isProgrammer === true ||
+      role === 'department_manager' ||
+      role === 'director' ||
+      role === 'deputy_manager_1' ||
+      role === 'deputy_manager_2' ||
+      unit.includes('بصمة') ||
+      perms.u_fingerprint === 'edit' ||
+      perms.fingerprint === 'edit' ||
+      perms.admin_morning_status_all === 'view' ||
+      perms.admin_morning_status_all === 'edit'
+    );
+  }, [effectiveUser]);
 
   // الاستماع اللحظي لمواقف اليوم
   useEffect(() => {
@@ -44,6 +87,11 @@ export default function TheatricalMorningStatusAlert() {
     });
     return () => unsub();
   }, [user, todayDate]);
+
+  // إحصائية سريعة لعدد الشعب التي أرسلت ولم ترسل
+  const submittedCount = Object.keys(statuses).length;
+  const totalDivisions = MORNING_STATUS_DIVISIONS.length;
+  const pendingCount = totalDivisions - submittedCount;
 
   // التحقق من شروط ظهور التنبيه المسرحي الساعة 8:00 صباحاً عدا الجمعة والسبت
   useEffect(() => {
@@ -71,15 +119,19 @@ export default function TheatricalMorningStatusAlert() {
     const targetDeptId = userDivision?.id;
     const isSubmitted = targetDeptId ? Boolean(statuses[targetDeptId]) : false;
 
-    // إذا لم ترسل شعبته بعد
-    if (!isSubmitted) {
-      // إطلاق التنبيه المسرحي مع الصوت
+    // إذا كان المستخدم موظفاً في شعبة: التنبيه يظهر فقط إذا لم ترسل شعبته بعد
+    // إذا كان إدارة مركزية: التنبيه يظهر إذا كان هناك أي شعبة لم ترسل بعد
+    const shouldTrigger = isCentralAdmin 
+      ? (pendingCount > 0)
+      : (targetDeptId ? !isSubmitted : false);
+
+    if (shouldTrigger) {
       setIsOpen(true);
       try {
         soundEffects.playTheatricalChime();
       } catch (e) {}
     }
-  }, [user, todayDate, statuses, userDivision, pathname]);
+  }, [user, todayDate, statuses, userDivision, pathname, isCentralAdmin, pendingCount]);
 
   // الاستماع للحدث اليدوي لفتح التنبيه
   useEffect(() => {
@@ -106,11 +158,6 @@ export default function TheatricalMorningStatusAlert() {
   };
 
   if (!isOpen) return null;
-
-  // إحصائية سريعة لعدد الشعب التي أرسلت ولم ترسل
-  const submittedCount = Object.keys(statuses).length;
-  const totalDivisions = MORNING_STATUS_DIVISIONS.length;
-  const pendingCount = totalDivisions - submittedCount;
 
   return (
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-300">
@@ -146,7 +193,10 @@ export default function TheatricalMorningStatusAlert() {
                 </span>
               </div>
               <h2 className="text-xl sm:text-2xl font-black text-white mt-1">
-                تنبيه الموقف الصباحي اليومي لكافة الشعب والوحدات
+                {isCentralAdmin 
+                  ? 'تنبيه الموقف الصباحي اليومي لكافة الشعب والوحدات'
+                  : `تنبيه الموقف الصباحي اليومي — ${userDivision?.name || 'موقف الشعبة'}`
+                }
               </h2>
             </div>
           </div>
@@ -156,7 +206,11 @@ export default function TheatricalMorningStatusAlert() {
             <p className="font-bold flex items-start gap-2">
               <Sparkles className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
               <span>
-                السادة مسؤولي ومخولي الشعب والوحدات المحترمون: حانت الساعة الثامنة صباحاً، يرجى التفضل بالدخول إلى خانة الموقف الصباحي لشعبتكم وتثبيت موقف الحضور والإجازات والغيابات والإيفادات لكادر الشعبة، وإرساله إلكترونياً إلى <strong>شعبة الإدارة - وحدة البصمة</strong> ليتم جمع وتدقيق الموقف الموحد للقسم.
+                {isCentralAdmin ? (
+                  <>السادة مسؤولي ومخولي الشعب والوحدات المحترمون: حانت الساعة الثامنة صباحاً، يرجى التفضل بالدخول إلى خانة الموقف الصباحي لشعبتكم وتثبيت موقف الحضور والإجازات والغيابات والإيفادات لكادر الشعبة، وإرساله إلكترونياً إلى <strong>شعبة الإدارة - وحدة البصمة</strong> ليتم جمع وتدقيق الموقف الموحد للقسم.</>
+                ) : (
+                  <>السادة منتسبو ومسؤولو <strong>{userDivision?.name || 'الشعبة'}</strong> المحترمون: حانت الساعة الثامنة صباحاً، يرجى التفضل بالدخول وتثبيت موقف الحضور والإجازات والغيابات والإيفادات لكادر شعبتكم، وإرساله إلكترونياً إلى <strong>شعبة الإدارة - وحدة البصمة</strong> ليتم جمع وتدقيق الموقف الموحد للقسم.</>
+                )}
               </span>
             </p>
           </div>
@@ -165,7 +219,9 @@ export default function TheatricalMorningStatusAlert() {
           {userDivision && (
             <div className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
               <div className="flex items-center gap-3">
-                <Building2 className="w-6 h-6 text-cyan-400" />
+                <div className="w-10 h-10 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center shrink-0">
+                  <Building2 className="w-5 h-5 text-cyan-400" />
+                </div>
                 <div>
                   <h4 className="text-sm font-black text-white">{userDivision.name}</h4>
                   <p className="text-xs text-slate-400">
@@ -186,50 +242,52 @@ export default function TheatricalMorningStatusAlert() {
                 onClick={() => handleNavigateToDivision(userDivision.path)}
                 className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-amber-500/25 transition-all"
               >
-                <span>إدخال موقف {userDivision.shortName}</span>
+                <span>{statuses[userDivision.id] ? `عرض وتعديل موقف ${userDivision.shortName}` : `إدخال موقف ${userDivision.shortName}`}</span>
                 <ArrowLeft className="w-4 h-4" />
               </button>
             </div>
           )}
 
-          {/* شبكة مختصرة لحالة كافة الشعب والوحدات الـ 10 */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs font-bold text-slate-400 px-1">
-              <span>حالة إرسال الشعب والوحدات لليوم:</span>
-              <span className="text-amber-300 font-black">
-                {submittedCount} مكتمل • {pendingCount} متبقي
-              </span>
-            </div>
+          {/* شبكة مختصرة لحالة كافة الشعب والوحدات الـ 10 — تظهر للإدارة المركزية فقط */}
+          {isCentralAdmin && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs font-bold text-slate-400 px-1">
+                <span>حالة إرسال الشعب والوحدات لليوم:</span>
+                <span className="text-amber-300 font-black">
+                  {submittedCount} مكتمل • {pendingCount} متبقي
+                </span>
+              </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1">
-              {MORNING_STATUS_DIVISIONS.map((d) => {
-                const isSent = Boolean(statuses[d.id]);
-                return (
-                  <button
-                    key={d.id}
-                    onClick={() => handleNavigateToDivision(d.path)}
-                    className={`p-2.5 rounded-xl border text-right transition-all flex items-center justify-between gap-2 ${
-                      isSent 
-                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20' 
-                        : 'bg-rose-500/10 border-rose-500/30 text-rose-300 hover:bg-rose-500/20'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold truncate">{d.shortName}</p>
-                      <p className="text-[10px] opacity-75">
-                        {isSent ? 'تم الاعتماد' : 'لم يُرسل بعد'}
-                      </p>
-                    </div>
-                    {isSent ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                    ) : (
-                      <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 animate-pulse" />
-                    )}
-                  </button>
-                );
-              })}
+              <div className="grid grid-cols-2 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1">
+                {MORNING_STATUS_DIVISIONS.map((d) => {
+                  const isSent = Boolean(statuses[d.id]);
+                  return (
+                    <button
+                      key={d.id}
+                      onClick={() => handleNavigateToDivision(d.path)}
+                      className={`p-2.5 rounded-xl border text-right transition-all flex items-center justify-between gap-2 ${
+                        isSent 
+                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20' 
+                          : 'bg-rose-500/10 border-rose-500/30 text-rose-300 hover:bg-rose-500/20'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold truncate">{d.shortName}</p>
+                        <p className="text-[10px] opacity-75">
+                          {isSent ? 'تم الاعتماد' : 'لم يُرسل بعد'}
+                        </p>
+                      </div>
+                      {isSent ? (
+                        <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                      ) : (
+                        <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 animate-pulse" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* أزرار الإجراءات السفلية */}
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-slate-800">
