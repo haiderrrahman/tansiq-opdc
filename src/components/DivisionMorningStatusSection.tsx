@@ -910,15 +910,15 @@ export default function DivisionMorningStatusSection({
         dir="rtl" 
         ref={printRef}
       >
-        <div className="text-center border-b-2 border-black pb-3 mb-3">
+        <div className="text-center border-b border-slate-300 pb-3 mb-3">
           <p className="text-xs font-bold text-slate-800">جمهورية العراق • وزارة النفط • شركة توزيع المنتجات النفطية</p>
           <p className="text-xs font-bold text-slate-800">قسم التنسيق والمتابعة المركزي</p>
-          <h1 className="text-base font-black mt-1">الموقف الصباحي اليومي — {departmentName}</h1>
-          <p className="text-[11px] font-bold mt-0.5">تاريخ الموقف: {selectedDate}</p>
+          <h1 className="text-base font-black mt-1 text-slate-900">الموقف الصباحي اليومي — {departmentName}</h1>
+          <p className="text-[11px] font-bold mt-0.5 text-slate-600">تاريخ الموقف: {selectedDate}</p>
         </div>
 
         {/* ملخص الإحصائيات في الطباعة */}
-        <div className="grid grid-cols-6 gap-1 text-center text-[10px] border border-black p-1.5 mb-2 bg-slate-50">
+        <div className="grid grid-cols-6 gap-1 text-center text-[10px] border border-slate-300 p-1.5 mb-2 bg-white">
           <div>إجمالي الكادر: <strong>{stats.total}</strong></div>
           <div>الحضور: <strong>{stats.present} ({stats.attendancePct}%)</strong></div>
           <div>الإجازات: <strong>{stats.leaves}</strong></div>
@@ -928,41 +928,41 @@ export default function DivisionMorningStatusSection({
         </div>
 
         {/* جدول الطباعة */}
-        <table className="w-full text-[10px] border border-black border-collapse text-right">
+        <table className="w-full text-[10px] border border-slate-300 border-collapse text-right bg-white">
           <thead>
-            <tr className="bg-slate-200 border-b border-black">
-              <th className="border border-black p-1 text-center w-7">ت</th>
-              <th className="border border-black p-1">اسم الموظف</th>
-              <th className="border border-black p-1">العنوان الوظيفي</th>
-              <th className="border border-black p-1">الوحدة التابعة</th>
-              <th className="border border-black p-1 text-center w-12">الصفة</th>
-              <th className="border border-black p-1 text-center w-12">الحالة</th>
-              <th className="border border-black p-1">الملاحظات</th>
+            <tr className="bg-white border-b-2 border-slate-400 text-slate-900">
+              <th className="border border-slate-300 p-1 text-center w-7 font-black">ت</th>
+              <th className="border border-slate-300 p-1 font-black">اسم الموظف</th>
+              <th className="border border-slate-300 p-1 font-black">العنوان الوظيفي</th>
+              <th className="border border-slate-300 p-1 font-black">الوحدة التابعة</th>
+              <th className="border border-slate-300 p-1 text-center w-12 font-black">الصفة</th>
+              <th className="border border-slate-300 p-1 text-center w-12 font-black">الحالة</th>
+              <th className="border border-slate-300 p-1 font-black">الملاحظات</th>
             </tr>
           </thead>
           <tbody>
             {records.map((r, i) => (
-              <tr key={i} className="border-b border-black">
-                <td className="border border-black p-1 text-center">{i + 1}</td>
-                <td className="border border-black p-1 font-bold">{r.employeeName}</td>
-                <td className="border border-black p-1">{r.jobTitle || '-'}</td>
-                <td className="border border-black p-1">{r.unit || '-'}</td>
-                <td className="border border-black p-1 text-center">{r.employmentType === 'عقد' ? 'عقد' : 'ملاك'}</td>
-                <td className="border border-black p-1 text-center font-bold">{r.status}</td>
-                <td className="border border-black p-1">{r.notes || '-'}</td>
+              <tr key={i} className="border-b border-slate-200">
+                <td className="border border-slate-300 p-1 text-center">{i + 1}</td>
+                <td className="border border-slate-300 p-1 font-bold text-slate-900">{r.employeeName}</td>
+                <td className="border border-slate-300 p-1 text-slate-800">{r.jobTitle || '-'}</td>
+                <td className="border border-slate-300 p-1 text-slate-800">{r.unit || '-'}</td>
+                <td className="border border-slate-300 p-1 text-center text-slate-800">{r.employmentType === 'عقد' ? 'عقد' : 'ملاك'}</td>
+                <td className="border border-slate-300 p-1 text-center font-bold text-slate-900">{r.status}</td>
+                <td className="border border-slate-300 p-1 text-slate-700">{r.notes || '-'}</td>
               </tr>
             ))}
           </tbody>
         </table>
 
         {generalNotes && (
-          <div className="mt-2 p-1.5 border border-black text-[10px]">
+          <div className="mt-2 p-1.5 border border-slate-300 text-[10px] bg-white">
             <strong>ملاحظات عامة:</strong> {generalNotes}
           </div>
         )}
 
         {/* التوقيعات الرسمية المعتمدة (بدون مصادقة مدير القسم) */}
-        <div className="flex justify-between items-center mt-6 text-[11px] font-bold pt-3 border-t border-black/40">
+        <div className="flex justify-between items-center mt-6 text-[11px] font-bold pt-3 border-t border-slate-300">
           <div>مدخل البيانات: <strong>{savedStatus?.dataEntryBy || dataEntryName || effectiveUser?.name || '_________________'}</strong></div>
           <div>مسؤول الشعبة: <strong>{officialDivisionHead}</strong></div>
           <div>تدقيق ومطابقة وحدة البصمة: _________________</div>

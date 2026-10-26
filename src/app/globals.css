@@ -354,5 +354,22 @@ table,
   tfoot {
     display: table-footer-group !important;
   }
+
+  /* إزالة أي سواد أو تظليل داكن في جداول الموقف والتقارير المطبوعة */
+  #division-morning-status-printable,
+  #division-morning-status-printable * {
+    background-color: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  #division-morning-status-printable table {
+    border-color: #cbd5e1 !important;
+  }
+
+  #division-morning-status-printable th,
+  #division-morning-status-printable td {
+    border-color: #cbd5e1 !important;
+    background-color: #ffffff !important;
+  }
 }
 
