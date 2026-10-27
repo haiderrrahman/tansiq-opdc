@@ -114,7 +114,7 @@ export const STAFF_DATA: StaffMember[] = [
 
   // 10. وحدة الجودة وتقييم الأداء المؤسسي
   { id: "mohammed_khalid", name: "محمد خالد هلال", jobTitle: "مهندس اقدم", position: "مسؤول وحدة سابق (منقول)", education: "بكالوريوس", department: "وحدة الجودة وتقييم الأداء المؤسسي", unit: "", role: "employee", isActive: false, employmentStatus: "منقول", isTransferred: true, status: "transferred", notes: "منقول خارج القسم" },
-  { id: "bushra_tahir", name: "بشرى طاهر عبدالله", jobTitle: "مدير", position: "مسؤول وحدة الجودة وتقييم الاداء المؤسسي", education: "بكالوريوس", department: "وحدة الجودة وتقييم الأداء المؤسسي", unit: "", role: "unit_manager" },
+  { id: "bushra_tahir", name: "بشرى طاهر عبدالله", jobTitle: "مدير", position: "", education: "بكالوريوس", department: "وحدة الجودة وتقييم الأداء المؤسسي", unit: "", role: "employee" },
   { 
     id: "ohoud_hafidh", 
     name: "عهود حافظ عباس", 

@@ -388,6 +388,8 @@ export async function saveDivisionMorningStatus(
   const actorUid = String(userProfile?.uid || userProfile?.id || auth.currentUser?.uid || '').trim();
   const authenticHead = getOfficialDivisionHead(statusData.departmentId || statusData.departmentName);
 
+  const nowIso = new Date().toISOString();
+
   // تجميع الحقول بأمان تام بدون أي قيمة undefined
   const rawPayload: any = {
     id: docId,
@@ -411,6 +413,8 @@ export async function saveDivisionMorningStatus(
       ? statusData.dataEntryBy.trim() 
       : (actorName || 'مدخل البيانات'),
     dataEntryByUid: statusData.dataEntryByUid || actorUid,
+    isSubmitted: true,
+    submittedAt: statusData.submittedAt || nowIso,
   };
 
   const cleanPayload = JSON.parse(JSON.stringify(rawPayload));

@@ -64,6 +64,10 @@ export default function DivisionMorningStatusSection({
   const [firestoreUsers, setFirestoreUsers] = useState<any[]>(() => readStaffCache());
   const [savedStatus, setSavedStatus] = useState<DivisionMorningStatus | null>(null);
   const [isEditing, setIsEditing] = useState(false);
+  const isEditingRef = useRef(isEditing);
+  useEffect(() => {
+    isEditingRef.current = isEditing;
+  }, [isEditing]);
   const [records, setRecords] = useState<MorningStaffRecord[]>(() => {
     return getDefaultStaffForDepartment(departmentId, readStaffCache());
   });
@@ -177,6 +181,12 @@ export default function DivisionMorningStatusSection({
 
     const unsub = listenDivisionMorningStatus(selectedDate, departmentId, (status) => {
       setSavedStatus(status);
+
+      // إذا كان المستخدم حالياً في وضع التعديل الفعلي، نحافظ على تعديلاته الحالية ولا نلغي وضعه حتى يضغط حفظ التعديل
+      if (isEditingRef.current) {
+        return;
+      }
+
       if (status && (status.isSubmitted || (status.records && status.records.length > 0))) {
         setIsEditing(false); // مقفل تلقائياً بعد الإرسال
       } else {
@@ -382,6 +392,7 @@ export default function DivisionMorningStatusSection({
       };
       setSavedStatus(updatedStatus);
       setSaveSuccess(true);
+      isEditingRef.current = false;
       setIsEditing(false);
       try {
         soundEffects.playTheatricalChime();
@@ -839,10 +850,10 @@ export default function DivisionMorningStatusSection({
                   )}
                   <span>
                     {saving
-                      ? (savedStatus ? 'جاري حفظ التعديل...' : 'جاري الاعتماد والإرسال...')
+                      ? (savedStatus ? 'جاري حفظ التعديل وإرساله...' : 'جاري الاعتماد والإرسال...')
                       : saveSuccess
-                      ? (savedStatus ? 'تم حفظ التعديل بنجاح' : 'تم الإرسال والاعتماد بنجاح')
-                      : (savedStatus ? 'حفظ وتحديث التعديل المعتمد' : 'حفظ واعتماد الموقف وإرساله لوحدة البصمة')}
+                      ? (savedStatus ? 'تم حفظ التعديل وإرساله بنجاح' : 'تم الإرسال والاعتماد بنجاح')
+                      : (savedStatus ? 'حفظ التعديل وإرسال الموقف لوحدة البصمة' : 'حفظ واعتماد الموقف وإرساله لوحدة البصمة')}
                   </span>
                 </button>
               )}

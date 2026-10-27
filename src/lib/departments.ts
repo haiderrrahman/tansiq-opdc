@@ -73,7 +73,7 @@ export const OFFICIAL_DEPARTMENTS: DepartmentInfo[] = [
     {
         id: 'performance',
         name: 'وحدة الجودة وتقييم الأداء المؤسسي',
-        aliases: ['وحدة تقييم الأداء', 'وحدة الجودة وتقييم الأداء المؤسسي', 'الجودة وتقييم الأداء', 'تقييم الأداء'],
+        aliases: ['وحدة تقييم الأداء', 'وحدة الجودة وتقييم الأداء المؤسسي', 'الجودة وتقييم الأداء', 'تقييم الأداء', 'performance', 'وحدة الجودة', 'الجودة'],
         headTitle: 'مسؤول وحدة الجودة وتقييم الأداء المؤسسي'
     },
     {
@@ -85,17 +85,41 @@ export const OFFICIAL_DEPARTMENTS: DepartmentInfo[] = [
 ];
 
 /**
+ * استخراج معرف الشعبة الموحد (admin, logistics, tankers, private_transport, central, southern, middle_euphrates, western, performance, director_office)
+ */
+export function getDepartmentId(deptNameOrId: string): string {
+    if (!deptNameOrId) return '';
+    const clean = deptNameOrId.trim().toLowerCase();
+    const cleanUnder = clean.replace(/-/g, '_');
+    for (const d of OFFICIAL_DEPARTMENTS) {
+        if (
+            d.id.toLowerCase() === cleanUnder ||
+            d.name.toLowerCase() === clean ||
+            d.aliases.some(alias => alias.toLowerCase() === clean || clean.includes(alias.toLowerCase()))
+        ) {
+            return d.id;
+        }
+    }
+    return cleanUnder;
+}
+
+/**
  * توحيد اسم الشعبة / القسم
  */
 export function normalizeDepartmentName(deptName: string): string {
     if (!deptName) return '';
-    const clean = deptName.trim();
+    const clean = deptName.trim().toLowerCase();
+    const cleanUnder = clean.replace(/-/g, '_');
     for (const d of OFFICIAL_DEPARTMENTS) {
-        if (d.aliases.some(alias => alias.toLowerCase() === clean.toLowerCase() || clean.includes(alias))) {
+        if (
+            d.id.toLowerCase() === cleanUnder ||
+            d.name.toLowerCase() === clean ||
+            d.aliases.some(alias => alias.toLowerCase() === clean || clean.includes(alias.toLowerCase()))
+        ) {
             return d.name;
         }
     }
-    return clean;
+    return deptName.trim();
 }
 
 /**
@@ -199,10 +223,10 @@ export const DIVISION_HEADS: DivisionHeadInfo[] = [
     },
     {
         id: 'performance',
-        department: 'وحدة تقييم الأداء',
-        head: 'بشرى طاهر عبدالله',
+        department: 'وحدة الجودة وتقييم الأداء المؤسسي',
+        head: 'بدون مسؤول',
         deputy: 'وكيل مسؤول الوحدة',
-        headTitle: 'مسؤول وحدة تقييم الأداء'
+        headTitle: 'مسؤول وحدة الجودة وتقييم الأداء المؤسسي'
     },
     {
         id: 'director_office',
@@ -229,6 +253,38 @@ export function getDivisionHeadTitle(departmentIdOrName: string): string {
 }
 
 /**
+ * التحقق الذاتي من انتماء الموظف لتشكيل محدد (دون أي تبعيات دائرية)
+ */
+function matchesFormation(text: string, targetId: string): boolean {
+    if (!text || !targetId) return false;
+    const norm = text.replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase().trim();
+    switch (targetId) {
+        case 'admin':
+            return norm.includes('اداره') || norm.includes('ادارة') || norm.includes('حاسب') || norm.includes('بصم') || norm.includes('ذاتي') || norm.includes('ارشيف') || norm.includes('اضابير') || norm.includes('شؤون') || norm.includes('خدمات');
+        case 'logistics':
+            return norm.includes('لوجست') || norm.includes('ميدان') || norm.includes('منظوم') || norm.includes('صيان') || norm.includes('كهربا');
+        case 'tankers':
+            return norm.includes('حوض') || norm.includes('عداد') || norm.includes('تفريغ') || norm.includes('سائق') || norm.includes('سواق');
+        case 'private_transport':
+            return norm.includes('نقل') || norm.includes('اهل') || norm.includes('أهل') || norm.includes('خاص') || norm.includes('عقود');
+        case 'central':
+            return norm.includes('متابعه مركزيه') || norm.includes('متابعة مركزية') || norm.includes('المركزية') || norm.includes('المركزيه') || norm.includes('مقر الشركه') || norm.includes('مقر الشركة') || norm.includes('بغداد') || (norm.includes('مركز') && !norm.includes('الجنوب') && !norm.includes('الغرب') && !norm.includes('الفرات'));
+        case 'southern':
+            return norm.includes('جنوب') || norm.includes('بصر') || norm.includes('ميسان') || norm.includes('ذي قار') || norm.includes('ناصر');
+        case 'middle_euphrates':
+            return norm.includes('فرات') || norm.includes('بابل') || norm.includes('كربل') || norm.includes('نجف') || norm.includes('ديوان') || norm.includes('مثنى') || norm.includes('سماو');
+        case 'western':
+            return norm.includes('غرب') || norm.includes('انبار') || norm.includes('أنبار') || norm.includes('نينوى') || norm.includes('موصل') || norm.includes('صلاح الدين') || norm.includes('كركوك') || norm.includes('ديالى');
+        case 'performance':
+            return norm.includes('جود') || norm.includes('تقييم') || norm.includes('اداء') || norm.includes('أداء') || norm.includes('تخطيط') || norm.includes('احصاء') || norm.includes('إحصاء') || norm.includes('ملاك');
+        case 'director_office':
+            return norm.includes('مكتب') || norm.includes('مدير') || norm.includes('سكرت');
+        default:
+            return norm.includes(targetId);
+    }
+}
+
+/**
  * استرجاع المسؤول الفعلي للشعبة أو الوحدة متزامناً لحظياً مع جدول الملاك
  * يستبعد تلقائياً أي موظف منقول ويحدد المسؤول الفعلي المباشر
  */
@@ -242,35 +298,59 @@ export function resolveDynamicDivisionHead(
     }
 
     const normTarget = normalizeDepartmentName(departmentIdOrName);
-    const id = departmentIdOrName.toLowerCase().trim().replace(/-/g, '_');
+    const targetDeptId = getDepartmentId(departmentIdOrName);
 
     // 1. إذا توفرت قائمة الموظفين (من users_login أو جدول الملاك)
     if (staffList && Array.isArray(staffList) && staffList.length > 0) {
-        // فلترة أعضاء هذا التشكيل الحصريين المستمرين فقط
+        // فلترة أعضاء هذا التشكيل الحصريين المستمرين فقط دون مطابقة السلاسل الفارغة
         const activeMembers = staffList.filter((s: any) => {
             if (!s) return false;
             // استبعاد الموظفين المنقولين أو المتوفين أو المتقاعدين
             if (s.isTransferred === true || s.status === 'transferred' || s.status === 'inactive' || s.status === 'retired') return false;
-            const note = String(s.notes || s.transferNote || s.jobStatus || '').toLowerCase();
+            const note = String(s.notes || s.transferNote || s.jobStatus || s.position || '').toLowerCase();
             if (note.includes('منقول') || note.includes('نقل خارج') || note.includes('انفكاك')) return false;
 
-            const sDept = normalizeDepartmentName(s.department || s.division || s.workplace || '');
-            const sUnit = normalizeDepartmentName(s.unit || '');
+            const sDept = String(s.department || s.division || s.workplace || '').trim();
+            const sUnit = String(s.unit || '').trim();
 
-            return sDept === normTarget || sDept.includes(normTarget) || normTarget.includes(sDept) ||
-                   (headTitle === 'مسؤول الوحدة' && (sUnit === normTarget || sUnit.includes(normTarget) || normTarget.includes(sUnit)));
+            if (targetDeptId && matchesFormation(sDept, targetDeptId)) return true;
+            if (targetDeptId && sUnit && matchesFormation(sUnit, targetDeptId)) return true;
+
+            const normDept = normalizeDepartmentName(sDept);
+            const normUnit = sUnit ? normalizeDepartmentName(sUnit) : '';
+
+            if (normDept && (normDept === normTarget || normDept.includes(normTarget) || normTarget.includes(normDept))) return true;
+            if (normUnit && (normUnit === normTarget || normUnit.includes(normTarget) || normTarget.includes(normUnit))) return true;
+
+            return false;
         });
 
         if (activeMembers.length > 0) {
-            // البحث أولاً عن شخص يحمل مسمى مدير أو مسؤول
+            // البحث عن موظف يحمل مسمى صريح لمسؤول الشعبة أو مسؤول الوحدة في هذا التشكيل
             const explicitLeader = activeMembers.find((s: any) => {
-                const pos = String(s.position || '').toLowerCase();
-                const title = String(s.jobTitle || '').toLowerCase();
-                const role = String(s.role || '').toLowerCase();
+                const pos = String(s.position || '').trim();
+                const title = String(s.jobTitle || '').trim();
+                const role = String(s.role || '').toLowerCase().trim();
+
+                if (headTitle === 'مسؤول الوحدة' || targetDeptId === 'performance') {
+                    // لمسؤول الوحدة: يجب أن يكون المسمى صريحاً كمسؤول وحدة
+                    return (
+                        role === 'unit_manager' ||
+                        pos.includes('مسؤول وحدة') ||
+                        pos.includes('مسؤول الوحدة') ||
+                        title.includes('مسؤول وحدة') ||
+                        title.includes('مسؤول الوحدة')
+                    );
+                }
+
+                // لمسؤول الشعبة: مسؤول شعبة معتمد
                 return (
-                    pos.includes('مسؤول') || pos.includes('مدير') || pos.includes('رئيس') ||
-                    title.includes('مدير') || title.includes('مسؤول') ||
-                    role === 'unit_manager' || role === 'branch_manager' || role === 'division_head'
+                    role === 'branch_manager' ||
+                    role === 'division_head' ||
+                    pos.includes('مسؤول شعبة') ||
+                    pos.includes('مسؤول الشعبة') ||
+                    title.includes('مسؤول شعبة') ||
+                    title.includes('مسؤول الشعبة')
                 );
             });
 
@@ -281,29 +361,30 @@ export function resolveDynamicDivisionHead(
                 }
             }
 
-            // فحص ما إذا كان الاسم الافتراضي ما زال ضمن الكادر الفعلي المستمر (ولم يُنقل)
-            const staticHead = getRawStaticDivisionHead(departmentIdOrName);
-            const isStaticStillInUnit = activeMembers.some((s: any) => {
-                const sName = String(s.name || s.fullName || '').trim();
-                return sName && (sName === staticHead || sName.includes(staticHead) || staticHead.includes(sName));
-            });
-
-            if (isStaticStillInUnit) {
-                return { headName: staticHead, headTitle };
+            // إذا كان التشكيل وحدة الجودة وتقييم الأداء أو وحدة بدون مسؤول معين حالياً في الملاك
+            if (targetDeptId === 'performance' || normTarget.includes('تقييم الأداء') || normTarget.includes('الجودة')) {
+                return { headName: 'بدون مسؤول', headTitle };
             }
 
-            // إذا كان المسؤول القديم منقولاً، اختيار أول عضو مستمر في الكادر
-            const seniorMember = activeMembers[0];
-            const fallbackName = String(seniorMember.name || seniorMember.fullName || '').trim();
-            if (fallbackName) {
-                return { headName: fallbackName, headTitle };
+            // فحص ما إذا كان الاسم الافتراضي المعتمد للشعبة ما زال ضمن الكادر الفعلي المستمر
+            const staticHead = getRawStaticDivisionHead(departmentIdOrName);
+            if (staticHead && staticHead !== 'بدون مسؤول') {
+                const isStaticStillInUnit = activeMembers.some((s: any) => {
+                    const sName = String(s.name || s.fullName || '').trim();
+                    return sName && (sName === staticHead || sName.includes(staticHead) || staticHead.includes(sName));
+                });
+
+                if (isStaticStillInUnit) {
+                    return { headName: staticHead, headTitle };
+                }
             }
         }
     }
 
     // الاعتماد على الاسم المعتمد الافتراضي في حال لم يُحمّل الكادر بعد
+    const defaultStatic = getRawStaticDivisionHead(departmentIdOrName);
     return {
-        headName: getRawStaticDivisionHead(departmentIdOrName),
+        headName: defaultStatic || (targetDeptId === 'performance' ? 'بدون مسؤول' : 'مسؤول الشعبة'),
         headTitle
     };
 }

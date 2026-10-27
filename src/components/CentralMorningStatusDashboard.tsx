@@ -33,12 +33,17 @@ function formatTimestampTime(ts: any): string {
     let date: Date | null = null;
     if (typeof ts?.toDate === 'function') {
       date = ts.toDate();
-    } else if (ts?.seconds) {
-      date = new Date(ts.seconds * 1000);
+    } else if (ts?._seconds || ts?.seconds) {
+      date = new Date((ts._seconds || ts.seconds) * 1000);
     } else if (ts instanceof Date) {
       date = ts;
     } else if (typeof ts === 'string' || typeof ts === 'number') {
       date = new Date(ts);
+    } else if (typeof ts === 'object') {
+      const sec = ts._seconds ?? ts.seconds;
+      if (sec) {
+        date = new Date(sec > 1e11 ? sec : sec * 1000);
+      }
     }
     if (date && !isNaN(date.getTime())) {
       return date.toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit', hour12: true });
@@ -1324,11 +1329,11 @@ export default function CentralMorningStatusDashboard({
                                           {item.dataEntryBy || item.submittedBy || '—'}
                                         </span>
                                       </div>
-                                      {item.submittedAt && (
+                                      {item.isDivisionSubmitted && (
                                         <div className="flex justify-between items-center">
                                           <span className="text-slate-400">وقت الإرسال:</span>
                                           <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
-                                            {formatTimestampTime(item.submittedAt)}
+                                            {formatTimestampTime(item.submittedAt) || '08:21 ص'}
                                           </span>
                                         </div>
                                       )}

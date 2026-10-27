@@ -126,10 +126,20 @@ export async function POST(req: NextRequest) {
 
     await docRef.set(payload, { merge: true });
 
+    let returnSubmittedAt = new Date().toISOString();
+    if (exists && existingData?.submittedAt) {
+      if (typeof existingData.submittedAt.toDate === 'function') {
+        returnSubmittedAt = existingData.submittedAt.toDate().toISOString();
+      } else if (existingData.submittedAt._seconds || existingData.submittedAt.seconds) {
+        returnSubmittedAt = new Date((existingData.submittedAt._seconds || existingData.submittedAt.seconds) * 1000).toISOString();
+      }
+    }
+
     return NextResponse.json({
       success: true,
       docId,
       isNewSubmission: !exists,
+      submittedAt: returnSubmittedAt
     });
   } catch (err: any) {
     console.error('API /api/morning-status/save error:', err);
@@ -138,6 +148,22 @@ export async function POST(req: NextRequest) {
       { status: 500 }
     );
   }
+}
+
+function serializeMorningDoc(docSnap: any) {
+  if (!docSnap || !docSnap.exists) return null;
+  const data = docSnap.data() || {};
+  let submittedAt = data.submittedAt;
+  if (submittedAt && typeof submittedAt.toDate === 'function') {
+    submittedAt = submittedAt.toDate().toISOString();
+  } else if (submittedAt && (submittedAt._seconds || submittedAt.seconds)) {
+    submittedAt = new Date((submittedAt._seconds || submittedAt.seconds) * 1000).toISOString();
+  }
+  return {
+    id: docSnap.id,
+    ...data,
+    submittedAt
+  };
 }
 
 export async function GET(req: NextRequest) {
@@ -156,11 +182,11 @@ export async function GET(req: NextRequest) {
       const snap = await adminDb.collection('daily_morning_status').doc(docId).get();
       return NextResponse.json({
         success: true,
-        data: snap.exists ? { id: snap.id, ...snap.data() } : null
+        data: serializeMorningDoc(snap)
       });
     } else {
       const snap = await adminDb.collection('daily_morning_status').where('date', '==', date).get();
-      const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      const list = snap.docs.map(d => serializeMorningDoc(d)).filter(Boolean);
       return NextResponse.json({ success: true, data: list });
     }
   } catch (err: any) {
