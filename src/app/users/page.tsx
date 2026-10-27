@@ -25,7 +25,7 @@ import {
   isExternalInquiryUser, isExternalEntityUser, isCoordinationStaff, getUserExternalEntity, 
   getUserExternalEntities, isCoordinationDepartment, getMatchedExternalEntity, 
   PROVINCIAL_BRANCHES, getDivisionForBranch, extractBranchFromWorkplace,
-  getExactCoordinationDivision 
+  getExactCoordinationDivision, isProgrammerRole
 } from '@/lib/departments';
 import { STAFF_DATA } from '@/lib/staffData';
 import { logActivity } from '@/lib/activityLog';
@@ -551,10 +551,12 @@ function UsersContent() {
     return () => unsub();
   }, [user?.uid]);
 
+  const isProgrammer = isProgrammerRole(dbUserData || profile || user);
   const isAdmin = 
     dbUserData?.role === 'admin' ||
     profile?.role === 'admin' || 
-    user?.role === 'admin';
+    user?.role === 'admin' ||
+    isProgrammer;
 
   // تهيئة نموذج التعديل أو الإضافة
   useEffect(() => {

@@ -249,9 +249,10 @@ export default function Home() {
     };
   }, []);
 
-  const isAdmin = profile?.role === 'admin';
-  const isTopDirectorOrAdmin = ['admin', 'department_manager', 'director'].includes(profile?.role);
-  const canEditPortalCards = Boolean(isProgrammerRole(profile) || isProgrammerRole(user) || profile?.isProgrammer === true);
+  const isProgrammer = Boolean(isProgrammerRole(profile) || isProgrammerRole(user) || profile?.isProgrammer === true);
+  const isAdmin = profile?.role === 'admin' || isProgrammer;
+  const isTopDirectorOrAdmin = ['admin', 'department_manager', 'director'].includes(profile?.role) || isProgrammer || isAdmin;
+  const canEditPortalCards = isProgrammer || isAdmin;
 
   const perms = useMemo(() => profile?.permissions || {}, [profile?.permissions]);
   const userDept = profile?.department || '';
@@ -569,7 +570,7 @@ export default function Home() {
     }
   };
 
-  const isExternal = isExternalInquiryUser(profile || user);
+  const isExternal = !isProgrammer && isExternalInquiryUser(profile || user);
   const userEntity = getUserExternalEntity(profile || user);
 
   if (loading || !user) {

@@ -66,7 +66,9 @@ const QUALITY_FIELDS: XlsxField[] = [
 import { 
   getActiveQualityStaffCount, 
   readStaffCache, 
-  writeStaffCache 
+  writeStaffCache,
+  readActiveStaffCount,
+  writeActiveStaffCount
 } from '@/lib/qualityRoster';
 
 function PerformanceContent() {
@@ -82,12 +84,17 @@ function PerformanceContent() {
   const [perfArchiveTab, setPerfArchiveTab] = useState<'incoming' | 'outgoing'>('incoming');
 
   const [counts, setCounts] = useState(() => {
-    let initialStaff = 71;
+    let initialStaff = 70;
     if (typeof window !== 'undefined') {
       try {
-        const cached = readStaffCache();
-        if (Array.isArray(cached) && cached.length >= 60) {
-          initialStaff = getActiveQualityStaffCount(cached);
+        const activeCount = readActiveStaffCount();
+        if (activeCount > 0) {
+          initialStaff = activeCount;
+        } else {
+          const cached = readStaffCache();
+          if (Array.isArray(cached) && cached.length >= 50) {
+            initialStaff = getActiveQualityStaffCount(cached);
+          }
         }
       } catch (e) {}
     }
@@ -113,32 +120,41 @@ function PerformanceContent() {
     const u1 = onSnapshot(query(collection(db, 'performance_spss_files'), orderBy('timestamp', 'desc')), s => setSpssRows(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => setSpssRows([]));
     const u2 = onSnapshot(query(collection(db, 'performance_quality_evaluations'), orderBy('timestamp', 'desc')), s => setQualityRows(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => setQualityRows([]));
     
-    // 1. الموظفين المستمرين (الملاك الفعلي المعتمد 71 منتسباً مستمراً)
+    // 1. الموظفين المستمرين (الملاك الفعلي المعتمد 70 منتسباً مستمراً)
     const syncStaffCountFallback = async () => {
       try {
         let dbUsers = readStaffCache();
-        if (!dbUsers || dbUsers.length < 60) {
+        if (!dbUsers || dbUsers.length < 50) {
           if (auth.currentUser) {
             const token = await auth.currentUser.getIdToken();
             const res = await fetch('/api/staff/sync', { headers: { Authorization: `Bearer ${token}` } });
             const d = await res.json().catch(() => null);
-            if (d?.users && Array.isArray(d.users) && d.users.length >= 60) {
+            if (d?.users && Array.isArray(d.users) && d.users.length >= 50) {
               dbUsers = d.users;
               writeStaffCache(dbUsers);
             }
           }
         }
-        if (Array.isArray(dbUsers) && dbUsers.length >= 60) {
+        if (Array.isArray(dbUsers) && dbUsers.length >= 50) {
           const count = getActiveQualityStaffCount(dbUsers);
           setCounts(prev => ({ ...prev, staff: count }));
         }
       } catch (e) {}
     };
 
-    const handleCacheUpdated = () => {
+    const handleCacheUpdated = (e?: any) => {
       try {
+        if (e?.detail?.count && typeof e.detail.count === 'number') {
+          setCounts(prev => ({ ...prev, staff: e.detail.count }));
+          return;
+        }
+        const activeCount = readActiveStaffCount();
+        if (activeCount > 0) {
+          setCounts(prev => ({ ...prev, staff: activeCount }));
+          return;
+        }
         const list = readStaffCache();
-        if (Array.isArray(list) && list.length >= 60) {
+        if (Array.isArray(list) && list.length >= 50) {
           setCounts(prev => ({ ...prev, staff: getActiveQualityStaffCount(list) }));
         }
       } catch (e) {}
@@ -147,13 +163,13 @@ function PerformanceContent() {
 
     const uStaff = onSnapshot(collection(db, 'users_login'), (s) => {
       const dbUsers: any[] = s.docs.map(d => ({ id: d.id, ...d.data() }));
-      if (s.metadata.fromCache && dbUsers.length < 60) {
+      if (s.metadata.fromCache && dbUsers.length < 50) {
         return; // تجاهل كاش المتصفح الناقص
       }
-      if (dbUsers.length >= 60) {
-        writeStaffCache(dbUsers);
-      }
       const activeRosterCount = getActiveQualityStaffCount(dbUsers);
+      if (dbUsers.length >= 50) {
+        writeStaffCache(dbUsers, activeRosterCount);
+      }
       setCounts(prev => ({ ...prev, staff: activeRosterCount }));
     }, () => {
       syncStaffCountFallback();

@@ -19,7 +19,27 @@ import {
   isExternalEntityUser 
 } from '@/lib/departments';
 
-export const STAFF_CACHE_KEY = 'opdc_staff_cache_v4';
+export const STAFF_CACHE_KEY = 'opdc_staff_cache_v6';
+export const ACTIVE_STAFF_COUNT_KEY = 'opdc_active_staff_count_v6';
+
+export function readActiveStaffCount(): number {
+  if (typeof window === 'undefined') return 70;
+  try {
+    const c = localStorage.getItem(ACTIVE_STAFF_COUNT_KEY);
+    if (c) {
+      const n = parseInt(c, 10);
+      if (!isNaN(n) && n > 0) return n;
+    }
+  } catch {}
+  return 70;
+}
+
+export function writeActiveStaffCount(count: number): void {
+  if (typeof window === 'undefined' || !count || count <= 0) return;
+  try {
+    localStorage.setItem(ACTIVE_STAFF_COUNT_KEY, String(count));
+  } catch {}
+}
 
 // مفتاح موحّد للاسم (بدون ألقاب وتشكيل وفروق الهمزات والتاء المربوطة) لمنع تكرار الأسماء
 export const staffNameKey = (n: string) => normalizeArabic(cleanPersonName(n || ''));
@@ -143,13 +163,15 @@ export function readStaffCache(): any[] {
     localStorage.removeItem('opdc_staff_cache');
     localStorage.removeItem('opdc_staff_cache_v2');
     localStorage.removeItem('opdc_staff_cache_v3');
+    localStorage.removeItem('opdc_staff_cache_v4');
+    localStorage.removeItem('opdc_staff_cache_v5');
     
     const cached = localStorage.getItem(STAFF_CACHE_KEY);
     if (cached) {
       const parsed = JSON.parse(cached);
       const list = Array.isArray(parsed) ? parsed : parsed?.users;
-      if (Array.isArray(list) && list.length >= 60) {
-        return list;
+      if (Array.isArray(list) && list.length >= 50) {
+        return list.filter((u: any) => u && u.name !== 'ميس هاشم كمر');
       }
     }
   } catch (e) {}
@@ -159,11 +181,15 @@ export function readStaffCache(): any[] {
 /**
  * كتابة وتحديث كاش الملاك الموحد وإطلاق حدث التحديث لكافة أجزاء النظام
  */
-export function writeStaffCache(users: any[]): void {
-  if (typeof window === 'undefined' || !Array.isArray(users) || users.length < 60) return;
+export function writeStaffCache(users: any[], activeCount?: number): void {
+  if (typeof window === 'undefined' || !Array.isArray(users) || users.length < 50) return;
   try {
     localStorage.setItem(STAFF_CACHE_KEY, JSON.stringify(users));
-    window.dispatchEvent(new CustomEvent('opdc_staff_cache_updated', { detail: { count: users.length } }));
+    const effectiveCount = (typeof activeCount === 'number' && activeCount > 0)
+      ? activeCount
+      : (users.filter(u => isStaffInTotalCadre(u)).length || users.length);
+    writeActiveStaffCount(effectiveCount);
+    window.dispatchEvent(new CustomEvent('opdc_staff_cache_updated', { detail: { count: effectiveCount, users } }));
   } catch (e) {}
 }
 
@@ -259,10 +285,17 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
   const deletedNames = new Set(readDeletedStaffNames().map(staffNameKey));
 
   for (const official of STAFF_DATA) {
+    if (official.name === 'ميس هاشم كمر') continue;
     const officialKey = staffNameKey(official.name);
     if (officialKey && (seenKeys.has(officialKey) || deletedNames.has(officialKey))) continue;
 
-    let matched: any = (dbUsers || []).find((fu: any) => fu && fu.username === official.id && !matchedFirestoreDocIds.has(fu.id));
+    let matched: any = (dbUsers || []).find((fu: any) => 
+      fu && !matchedFirestoreDocIds.has(fu.id) && (
+        fu.id === official.id || 
+        fu.username === official.id || 
+        fu.officialId === official.id
+      )
+    );
     if (!matched && officialKey && groups.has(officialKey)) {
       const p = primaryOf(officialKey);
       if (p && !matchedFirestoreDocIds.has(p.id)) matched = p;
@@ -288,7 +321,7 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
         ? (matched.employmentStatus === 'مستمر' && matched.isActive === true)
         : (isStaffActive(matched) && isStaffActive(official));
 
-      list.push({
+      const staffItem = {
         ...official,
         ...matched,
         firestoreDocId: matched.id,
@@ -306,9 +339,13 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
         isActive: effActive,
         employmentStatus: effStatus,
         employmentType: matched.employmentType || official.employmentType || 'ملاك'
-      });
+      };
+
+      if (isStaffInTotalCadre(staffItem)) {
+        list.push(staffItem);
+      }
     } else {
-      list.push({
+      const staffItem = {
         ...official,
         id: official.id,
         firestoreDocId: null,
@@ -325,7 +362,11 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
         overtimeHours: '',
         vacationDays: '',
         absenceDays: ''
-      });
+      };
+
+      if (isStaffInTotalCadre(staffItem)) {
+        list.push(staffItem);
+      }
     }
   }
 
@@ -333,6 +374,7 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
   for (const fu of dbUsers || []) {
     if (fu?.isDeleted === true) continue;
     if (!matchedFirestoreDocIds.has(fu.id)) {
+      if (fu?.name === 'ميس هاشم كمر' || fu?.displayName === 'ميس هاشم كمر') continue;
       const key = staffNameKey(fu.name || fu.displayName);
       if (key && deletedNames.has(key)) continue;
       if (key) {
@@ -357,7 +399,7 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
       if (isCoord) {
         if (key) seenKeys.add(key);
         matchedFirestoreDocIds.add(fu.id);
-        list.push({
+        const staffItem = {
           ...fu,
           firestoreDocId: fu.id,
           isOfficial: false,
@@ -369,15 +411,20 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
           isActive: isStaffActive(fu),
           employmentStatus: getStaffCadreStatus(fu),
           employmentType: fu.employmentType || 'ملاك'
-        });
+        };
+
+        if (isStaffInTotalCadre(staffItem)) {
+          list.push(staffItem);
+        }
       }
     }
   }
 
-  // 3. ضمان نهائي صارم بعدم تكرار أي منتسب تحت أي ظرف بمفتاح الاسم المعياري
+  // 3. ضمان نهائي صارم بعدم تكرار أي منتسب واستبعاد غير المشمولين بالكادر
   const finalUniqueList: any[] = [];
   const finalSeen = new Set<string>();
   for (const item of list) {
+    if (!isStaffInTotalCadre(item)) continue;
     const key = staffNameKey(item.name || item.displayName || '');
     if (key && (finalSeen.has(key) || deletedNames.has(key))) continue;
     if (key) finalSeen.add(key);
@@ -388,20 +435,23 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
 }
 
 /**
- * إرجاع قائمة الكادر المستمر والفعلي فقط (71 منتسباً مستمراً)
- * يشمل الملاك الدائم (66) والعقود الوزارية (5)، ويستبعد تماماً المتقاعدين والمنقولين والمنفصلين
+ * إرجاع قائمة الكادر المستمر والفعلي فقط
+ * يشمل الملاك الدائم والعقود الوزارية، ويستبعد تماماً المتقاعدين والمنقولين والمنفصلين
  */
 export function getActiveQualityStaffList(firestoreUsers?: any[]): any[] {
-  const full = buildQualityStaffRoster(firestoreUsers);
-  return full.filter(s => isStaffInTotalCadre(s));
+  return buildQualityStaffRoster(firestoreUsers);
 }
 
 /**
- * إرجاع عدد الكادر المستمر (المطابق دائماً لجدول الملاك = 71)
+ * إرجاع عدد الكادر المستمر الفعلي للقسم
  */
 export function getActiveQualityStaffCount(firestoreUsers?: any[]): number {
   const activeList = getActiveQualityStaffList(firestoreUsers);
-  return activeList.length > 0 ? activeList.length : 71;
+  if (activeList.length > 0) {
+    writeActiveStaffCount(activeList.length);
+    return activeList.length;
+  }
+  return readActiveStaffCount();
 }
 
 export interface DivisionStaffGrouping {

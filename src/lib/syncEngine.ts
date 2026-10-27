@@ -291,7 +291,7 @@ export async function syncStaffMemberChange(
     );
 
     const calculatedRole = isTransferred
-      ? 'employee'
+      ? 'disabled'
       : isBranchManager 
         ? 'branch_manager' 
         : isUnitManager 
@@ -359,6 +359,7 @@ export async function syncStaffMemberChange(
       employmentType: staffMember.employmentType || 'ملاك',
       isActive: !isOutOfCadre,
       employmentStatus: status || (isOutOfCadre ? 'منقول' : 'مستمر'),
+      accountStatus: isTransferred ? 'حساب معطل' : (staffMember.accountStatus || 'نشط'),
       statusReason: staffMember.statusReason || '',
       statusOrderNumber: staffMember.statusOrderNumber || '',
       statusDate: staffMember.statusDate || '',
@@ -380,8 +381,13 @@ export async function syncStaffMemberChange(
       userPayload.createdAt = serverTimestamp();
     }
 
-    // If transferring department or role changed, merge new permissions
-    if (!previousData || previousData.department !== staffMember.department || previousData.role !== calculatedRole) {
+    // إيقاف وتعطيل الصلاحيات بالكامل عند النقل أو الخروج من الكادر
+    if (isTransferred) {
+      userPayload.permissions = {};
+      userPayload.role = 'disabled';
+      userPayload.accountStatus = 'حساب معطل';
+      userPayload.disabledAt = serverTimestamp();
+    } else if (!previousData || previousData.department !== staffMember.department || previousData.role !== calculatedRole) {
       userPayload.permissions = permissionsObj;
     }
 

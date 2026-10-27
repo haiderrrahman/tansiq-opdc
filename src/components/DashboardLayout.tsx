@@ -156,7 +156,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const currentRole = dbUserData?.role || profile?.role || user?.role;
   const isSupervisory = isSupervisoryRole(currentRole);
   const isProgrammer = isProgrammerRole(dbUserData || profile || user || currentRole);
-  const isExternalUser = isExternalInquiryUser(dbUserData || profile || user);
+  const isExternalUser = !isProgrammer && isExternalInquiryUser(dbUserData || profile || user);
   const userExternalEntity = getUserExternalEntity(dbUserData || profile || user);
   const externalNavCards = isExternalUser ? getExternalUserCards(dbUserData || profile || user) : [];
 
@@ -922,7 +922,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
   // دالة فحص الصلاحيات المحدثة لضمان عرض الأقسام بشكل صحيح
   const canView = (module: string) => {
-     if (['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole)) return true;
+     if (['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole) || isProgrammer) return true;
      const perms = dbUserData?.permissions || profile?.permissions || {};
      return perms[module] === 'view' || perms[module] === 'edit';
   };

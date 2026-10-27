@@ -1056,6 +1056,7 @@ export function getMatchedExternalEntity(str?: string): { matched: boolean; enti
  */
 export function isExternalEntityUser(user: any): boolean {
     if (!user) return false;
+    if (isProgrammerRole(user)) return false;
 
     // 1. إذا كان نوع الحساب محدداً بصراحة كداخلي أو خارجي
     if (user.accountType === 'internal') return false;
