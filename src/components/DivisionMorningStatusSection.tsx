@@ -64,7 +64,9 @@ export default function DivisionMorningStatusSection({
   const [firestoreUsers, setFirestoreUsers] = useState<any[]>(() => readStaffCache());
   const [savedStatus, setSavedStatus] = useState<DivisionMorningStatus | null>(null);
   const [isEditing, setIsEditing] = useState(false);
-  const [records, setRecords] = useState<MorningStaffRecord[]>([]);
+  const [records, setRecords] = useState<MorningStaffRecord[]>(() => {
+    return getDefaultStaffForDepartment(departmentId, readStaffCache());
+  });
 
   // مسؤول الشعبة أو الوحدة المعتمد رسمياً متزامناً لحظياً مع جدول الملاك ومستبعداً أي منقول
   const { headName: officialDivisionHead, headTitle: officialDivisionHeadTitle } = useMemo(() => {
@@ -83,6 +85,13 @@ export default function DivisionMorningStatusSection({
   const [dataEntryName, setDataEntryName] = useState<string>(() => {
     return effectiveUser?.name || effectiveUser?.displayName || '';
   });
+
+  // مزامنة اسم مدخل البيانات تلقائياً بمجرد اكتمال تحميل المستخدم
+  useEffect(() => {
+    if (!dataEntryName && (effectiveUser?.name || effectiveUser?.displayName)) {
+      setDataEntryName(effectiveUser?.name || effectiveUser?.displayName || '');
+    }
+  }, [effectiveUser?.name, effectiveUser?.displayName, dataEntryName]);
 
   const printRef = useRef<HTMLDivElement>(null);
 
@@ -136,6 +145,12 @@ export default function DivisionMorningStatusSection({
 
   // الاستماع اللحظي لحالة الموقف الصباحي للشعبة في التاريخ المحدد
   useEffect(() => {
+    // 1. ضمان وجود كادر الشعبة فوراً منذ اللحظة الأولى
+    const initialStaff = getDefaultStaffForDepartment(departmentId, firestoreUsers);
+    if (initialStaff.length > 0) {
+      setRecords(prev => prev.length === 0 ? initialStaff : prev);
+    }
+
     const unsub = listenDivisionMorningStatus(selectedDate, departmentId, (status) => {
       setSavedStatus(status);
       if (status && (status.isSubmitted || (status.records && status.records.length > 0))) {
@@ -149,26 +164,26 @@ export default function DivisionMorningStatusSection({
         setGeneralNotes(status.generalNotes || '');
         setDataEntryName(status.dataEntryBy || effectiveUser?.name || effectiveUser?.displayName || '');
         
-        // التحقق الصارم من انتماء الأسماء حصراً لكادر هذه الشعبة
-        const validNames = new Set(defaultStaff.map(s => normalizeArabicText(s.employeeName)));
+        // دمج الكادر المحفوظ مع الكادر الافتراضي للشعبة
         const map = new Map<string, MorningStaffRecord>();
         
         // تثبيت كادر الشعبة الافتراضي أولاً
         defaultStaff.forEach(s => map.set(normalizeArabicText(s.employeeName), s));
         
-        // استعادة الحالات اليومية المحفوظة فقط لمن ينتمي فعلياً لشعبة هذه الواجهة
+        // استعادة الحالات اليومية المحفوظة
         status.records.forEach(r => {
           const norm = normalizeArabicText(r.employeeName);
-          if (validNames.has(norm)) {
-            const def = map.get(norm);
+          const def = map.get(norm);
+          if (def) {
             map.set(norm, {
               ...def,
               ...r,
-              // الحفاظ على العنوان والوحدة والصفة المحدثة
               unit: def?.unit || r.unit,
               jobTitle: def?.jobTitle || r.jobTitle,
               employmentType: def?.employmentType || r.employmentType
             });
+          } else {
+            map.set(norm, r);
           }
         });
 
@@ -179,10 +194,11 @@ export default function DivisionMorningStatusSection({
           return a.employeeName.localeCompare(b.employeeName, 'ar');
         });
 
-        setRecords(sorted);
+        setRecords(sorted.length > 0 ? sorted : defaultStaff);
       } else {
         // لا يوجد سجل سابق لهذا اليوم، توليد الكادر الحصري للشعبة
-        setRecords(defaultStaff);
+        const currentStaff = defaultStaff.length > 0 ? defaultStaff : getDefaultStaffForDepartment(departmentId);
+        setRecords(currentStaff);
         setGeneralNotes('');
         setDataEntryName(effectiveUser?.name || effectiveUser?.displayName || '');
       }

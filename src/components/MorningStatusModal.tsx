@@ -44,7 +44,7 @@ export default function MorningStatusModal({
   }, [departmentId, departmentName]);
 
   const [selectedDate, setSelectedDate] = useState<string>(getTodayDateString());
-  const [records, setRecords] = useState<MorningStaffRecord[]>([]);
+  const [records, setRecords] = useState<MorningStaffRecord[]>(() => getDefaultStaffForDepartment(departmentId || departmentName));
   const [generalNotes, setGeneralNotes] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);

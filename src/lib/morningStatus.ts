@@ -318,6 +318,33 @@ export function getDefaultStaffForDepartment(
     });
   }
 
+  // ضمان عدم فراغ القائمة نهائياً تحت أي ظرف (خطة أمان 100% مستندة إلى سجلات STAFF_DATA الرسمية)
+  if (records.length === 0) {
+    const fallbackList = STAFF_DATA.filter(s => {
+      if (s.isActive === false || s.employmentStatus === 'منقول' || s.employmentStatus === 'متقاعد' || s.employmentStatus === 'منفصل') return false;
+      return isStaffInDivision(s.department || '', targetId) || isStaffInDivision(s.unit || '', targetId);
+    });
+
+    for (const s of fallbackList) {
+      const rawName = (s.name || '').trim();
+      if (!rawName) continue;
+      const norm = normalizeArabicText(rawName);
+      if (seen.has(norm)) continue;
+      seen.add(norm);
+
+      const empType = s.employmentType === 'عقد' || (s.jobTitle && s.jobTitle.includes('عقد')) ? 'عقد' : 'ملاك';
+      records.push({
+        employeeId: s.id || rawName,
+        employeeName: rawName,
+        jobTitle: s.jobTitle || s.position || '',
+        unit: s.unit || (divDef ? divDef.shortName : ''),
+        employmentType: empType,
+        status: 'حضور',
+        notes: ''
+      });
+    }
+  }
+
   // ترتيب: الملاك الدائم أولاً، ثم العقود، وترتيب أبجدي عربي
   records.sort((a, b) => {
     if (a.employmentType === 'ملاك' && b.employmentType !== 'ملاك') return -1;
@@ -514,9 +541,13 @@ export function listenDailyMorningStatus(
           });
           localStorage.setItem(storageKey, JSON.stringify(map));
           callback(map);
+        } else if (res && res.success) {
+          callback({});
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        callback({});
+      });
   }
 
   const colRef = collection(db, 'daily_morning_status');
@@ -539,6 +570,7 @@ export function listenDailyMorningStatus(
     callback(map);
   }, (err) => {
     console.warn('listenDailyMorningStatus snapshot notice:', err?.message);
+    callback({});
   });
 }
 
@@ -573,9 +605,15 @@ export function listenDivisionMorningStatus(
         if (res && res.success && res.data) {
           localStorage.setItem(storageKey, JSON.stringify(res.data));
           callback(res.data);
+        } else if (res && res.success && !res.data) {
+          // لم يُحفظ موقف بعد لهذا اليوم، إشعار فوري لتهيئة كادر الشعبة
+          callback(null);
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        // في حال تعذر اتصال API، إشعار فوري لتهيئة الكادر الافتراضي
+        callback(null);
+      });
   }
 
   const ref = doc(db, 'daily_morning_status', docId);
@@ -597,7 +635,9 @@ export function listenDivisionMorningStatus(
     }
   }, (err) => {
     console.warn(`Firestore onSnapshot division ${departmentId} notice:`, err?.message);
-    // لا نقوم بتصفير الموقف في حال حدوث خطأ اتصال للحفاظ على بيانات الموقف المعتمدة
+    // ✅ في حال رفض قواعد Firestore الاتصال المباشر (Missing permissions)،
+    // استدعاء callback(null) فوراً ليتم ملء كادر الشعبة الافتراضي بدلاً من البقاء فارغاً
+    callback(null);
   });
 }
 
