@@ -2421,6 +2421,7 @@ export default function CommitteesTab({
     const caseOrderNo = (form.elements.namedItem('caseOrderNo') as HTMLInputElement)?.value?.trim() || '';
     const caseOrderDate = (form.elements.namedItem('caseOrderDate') as HTMLInputElement)?.value?.trim() || '';
     const caseStatus = (form.elements.namedItem('caseStatus') as HTMLSelectElement)?.value || 'مستمر';
+    const followupInquiries = (form.elements.namedItem('followupInquiries') as HTMLTextAreaElement)?.value?.trim() || '';
     const headResponse = (form.elements.namedItem('headResponse') as HTMLTextAreaElement)?.value?.trim() || '';
     const legalRecs = (form.elements.namedItem('legalRecs') as HTMLTextAreaElement)?.value?.trim() || '';
     const notes = (form.elements.namedItem('notes') as HTMLTextAreaElement)?.value?.trim() || '';
@@ -2447,6 +2448,7 @@ export default function CommitteesTab({
       workplace: isUserRestrictedToEntity ? userExternalEntity : (targetPerm?.entity || 'مقر الشركة / بغداد'),
       status: caseStatus,
       statusRaw: caseStatus,
+      followupInquiries: followupInquiries,
       headResponse: headResponse,
       legalRecommendations: legalRecs,
       notes: notes,
@@ -5049,6 +5051,7 @@ export default function CommitteesTab({
                               <th className="py-2.5 px-3 font-black min-w-[280px]">موضوع القضية والمحور التحقيقي</th>
                               <th className="py-2.5 px-3 font-black text-center min-w-[130px]">الأمر / الإحالة</th>
                               <th className="py-2.5 px-3 font-black text-center min-w-[110px]">موقف التحقيق</th>
+                              <th className="py-2.5 px-3 font-black min-w-[200px]">إجراءاتنا</th>
                               <th className="py-2.5 px-3 font-black min-w-[220px]">إجابة رئيس اللجنة</th>
                               <th className="py-2.5 px-3 font-black min-w-[200px]">التوصيات والمصادقة</th>
                               <th className="py-2.5 px-3 font-black text-center min-w-[150px]">الإجراءات</th>
@@ -5088,6 +5091,9 @@ export default function CommitteesTab({
                                     }`}>
                                       {cItem.status || 'مستمر'}
                                     </span>
+                                  </td>
+                                  <td className="py-2.5 px-3">
+                                    <div className="text-slate-300 line-clamp-2">{cItem.followupInquiries || '-'}</div>
                                   </td>
                                   <td className="py-2.5 px-3">
                                     {isNonResp ? (
@@ -7022,6 +7028,18 @@ export default function CommitteesTab({
                       <option value="ملغى">ملغى</option>
                     </select>
                   </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1.5">
+                    إجراءاتنا (مذكرات واستفسارات المتابعة)
+                  </label>
+                  <textarea
+                    name="followupInquiries"
+                    rows={2}
+                    placeholder="أي كتب أو مذكرات أو استفسارات تم توجيهها من قِبل المتابعة..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
+                  />
                 </div>
 
                 <div>
