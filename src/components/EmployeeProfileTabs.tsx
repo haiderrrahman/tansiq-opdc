@@ -7,16 +7,17 @@ import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, where,
 import { updatePassword, updateProfile } from 'firebase/auth';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
-import { BookOpen, ClipboardList, Users, Send, GraduationCap, TrendingUp, Plane, Calendar, Clock, Plus, Trash2, ArrowRight, CheckCircle, Briefcase, X, Lightbulb, Key, UserCircle, UploadCloud, Lock, Check, Award, CheckCircle2, ShieldCheck, Building2, HelpCircle, Paperclip, FileText, Eye, Download, AlertCircle, Activity, Filter, FileSpreadsheet, PenTool, LogIn, LogOut, Camera } from 'lucide-react';
+import { BookOpen, ClipboardList, Users, Send, GraduationCap, TrendingUp, Plane, Calendar, Clock, Plus, Trash2, ArrowRight, CheckCircle, Briefcase, X, Lightbulb, Key, UserCircle, UploadCloud, Lock, Check, Award, CheckCircle2, ShieldCheck, Building2, HelpCircle, Paperclip, FileText, Eye, Download, AlertCircle, Activity, Filter, FileSpreadsheet, PenTool, LogIn, LogOut, Camera, Printer } from 'lucide-react';
 import BasicModal from './BasicModal';
 import HomeCard from './HomeCard';
 import EmployeeForwardedMailTab from './EmployeeForwardedMailTab';
 import { compressAvatarFile, compressDocumentScan } from '@/lib/imageCompression';
-import { normalizeDepartmentName } from '@/lib/departments';
+import { normalizeDepartmentName, getOfficialDivisionHead } from '@/lib/departments';
 import { openSystemHelp } from '@/lib/systemGuides';
 import { logActivity } from '@/lib/activityLog';
 import { readStaffCache, buildQualityStaffRoster } from '@/lib/qualityRoster';
 import { STAFF_DATA } from '@/lib/staffData';
+import { printOfficialLeaveForm, getArabicDayName, formatLeaveDateArabic } from '@/lib/officialDocumentTemplates';
 
 const compressImage = async (file: File): Promise<string> => {
     return compressAvatarFile(file);
@@ -31,6 +32,38 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
     const [records, setRecords] = useState<any[]>([]);
     const [staffCommittees, setStaffCommittees] = useState<any[]>([]);
     const [showAddModal, setShowAddModal] = useState(false);
+
+    // Leave form specific states matching IMG_6566.HEIC
+    const [leaveStartDate, setLeaveStartDate] = useState('');
+    const [leaveEndDate, setLeaveEndDate] = useState('');
+    const [leaveDaysCount, setLeaveDaysCount] = useState('1');
+    const [leaveCircumstances, setLeaveCircumstances] = useState<'عائلية' | 'خاصة' | 'عائلية / خاصة'>('عائلية');
+    const [leaveAlternateEmp, setLeaveAlternateEmp] = useState('');
+
+    const handleLeaveStartDateChange = (val: string) => {
+        setLeaveStartDate(val);
+        if (!leaveEndDate || leaveEndDate < val) {
+            setLeaveEndDate(val);
+            setLeaveDaysCount('1');
+        } else {
+            try {
+                const diffTime = Math.abs(new Date(leaveEndDate).getTime() - new Date(val).getTime());
+                const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
+                setLeaveDaysCount(String(Math.max(1, diffDays)));
+            } catch {}
+        }
+    };
+
+    const handleLeaveEndDateChange = (val: string) => {
+        setLeaveEndDate(val);
+        if (leaveStartDate && val >= leaveStartDate) {
+            try {
+                const diffTime = Math.abs(new Date(val).getTime() - new Date(leaveStartDate).getTime());
+                const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
+                setLeaveDaysCount(String(Math.max(1, diffDays)));
+            } catch {}
+        }
+    };
 
     // Suggestion attachment states
     const [suggestionAttachment, setSuggestionAttachment] = useState<string | null>(null);
@@ -588,6 +621,8 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         let startDate = '';
         let endDate = '';
         let daysCount = '';
+        let circumstances = '';
+        let alternateEmployee = '';
         let dutyLocation = '';
         let dutyDate = '';
         let hospitalClinic = '';
@@ -597,6 +632,8 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             startDate = (form.elements.namedItem('startDate') as HTMLInputElement)?.value || '';
             endDate = (form.elements.namedItem('endDate') as HTMLInputElement)?.value || '';
             daysCount = (form.elements.namedItem('daysCount') as HTMLInputElement)?.value || '1';
+            circumstances = (form.elements.namedItem('circumstances') as HTMLSelectElement | HTMLInputElement)?.value || leaveCircumstances || 'عائلية / خاصة';
+            alternateEmployee = (form.elements.namedItem('alternateEmployee') as HTMLInputElement)?.value || leaveAlternateEmp || '';
             details = (form.elements.namedItem('details') as HTMLTextAreaElement)?.value || '';
             title = `طلب إجازة (${leaveType}) - ${daysCount} يوم`;
         } else if (activeTab === 'work_duties') {
@@ -695,6 +732,10 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 startDate: isLeave || isSick ? startDate : null,
                 endDate: isLeave ? endDate : null,
                 daysCount: isLeave || isSick ? daysCount : null,
+                circumstances: isLeave ? circumstances : null,
+                alternateEmployee: isLeave ? alternateEmployee : null,
+                startDayName: isLeave ? getArabicDayName(startDate) : null,
+                endDayName: isLeave ? getArabicDayName(endDate || startDate) : null,
                 dutyLocation: isDuty ? dutyLocation : null,
                 dutyDate: isDuty ? dutyDate : null,
                 hospitalClinic: isSick ? hospitalClinic : null,
@@ -2215,12 +2256,55 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                         </div>
                                         <p className="text-sm text-slate-600 dark:text-slate-400 whitespace-pre-wrap">{record.details}</p>
 
-                                        {/* بطاقة معلومات الإجازة */}
+                                        {/* بطاقة معلومات الإجازة واستمارة النموذج الرسمي */}
                                         {record.leaveType && (
-                                            <div className="mt-2.5 p-2.5 rounded-xl bg-rose-50/60 dark:bg-rose-950/30 border border-rose-200/60 dark:border-rose-800/60 text-xs flex flex-wrap items-center gap-3">
-                                                <span className="font-black text-rose-700 dark:text-rose-300">نوع الإجازة: {record.leaveType}</span>
-                                                {record.startDate && <span className="font-bold text-slate-700 dark:text-slate-300">من: {record.startDate} إلى {record.endDate || '—'}</span>}
-                                                {record.daysCount && <span className="font-black text-rose-600 dark:text-rose-400">({record.daysCount} يوم)</span>}
+                                            <div className="mt-3 p-3.5 rounded-2xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200/80 dark:border-rose-800/60 text-xs space-y-2.5">
+                                                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rose-200/60 dark:border-rose-800/40 pb-2">
+                                                    <div className="flex flex-wrap items-center gap-3">
+                                                        <span className="font-black text-rose-700 dark:text-rose-300">نوع الإجازة: {record.leaveType}</span>
+                                                        {record.startDate && (
+                                                            <span className="font-bold text-slate-700 dark:text-slate-300">
+                                                                من: {record.startDate} {record.startDayName ? `(${record.startDayName})` : ''} إلى: {record.endDate || record.startDate} {record.endDayName ? `(${record.endDayName})` : ''}
+                                                            </span>
+                                                        )}
+                                                        {record.daysCount && <span className="font-black text-rose-600 dark:text-rose-400">({record.daysCount} يوم)</span>}
+                                                    </div>
+
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            const empDept = record.department || employeeUserData?.department || profile?.department || user?.department || 'قسم التنسيق والمتابعة المركزي';
+                                                            const empName = record.employeeName || employeeUserData?.name || profile?.name || user?.displayName || 'الموظف';
+                                                            printOfficialLeaveForm({
+                                                                departmentName: empDept,
+                                                                employeeName: empName,
+                                                                jobTitle: employeeUserData?.jobTitle || profile?.jobTitle || employeeUserData?.position || profile?.position || 'موظف',
+                                                                daysCount: record.daysCount || '1',
+                                                                startDate: record.startDate || '',
+                                                                endDate: record.endDate || record.startDate || '',
+                                                                startDayName: record.startDayName || (record.startDate ? getArabicDayName(record.startDate) : ''),
+                                                                endDayName: record.endDayName || (record.endDate ? getArabicDayName(record.endDate) : ''),
+                                                                circumstances: record.circumstances || 'عائلية / خاصة',
+                                                                alternateEmployee: record.alternateEmployee || '',
+                                                                divisionHeadName: record.divisionHeadName || getOfficialDivisionHead(empDept),
+                                                            });
+                                                        }}
+                                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs transition shadow-sm cursor-pointer"
+                                                        title="طباعة نموذج الإجازة الاعتيادية الرسمي المعتمد A4"
+                                                    >
+                                                        <Printer className="w-3.5 h-3.5" />
+                                                        <span>طباعة استمارة الإجازة الرسمية</span>
+                                                    </button>
+                                                </div>
+
+                                                <div className="flex flex-wrap items-center gap-4 text-[11px] font-bold text-slate-600 dark:text-slate-400">
+                                                    {record.alternateEmployee && (
+                                                        <div>الموظف البديل المكلف: <span className="font-black text-slate-800 dark:text-white">{record.alternateEmployee}</span></div>
+                                                    )}
+                                                    {record.circumstances && (
+                                                        <div>نوع الظروف: <span className="font-black text-slate-800 dark:text-white">{record.circumstances}</span></div>
+                                                    )}
+                                                </div>
                                             </div>
                                         )}
 
@@ -2393,7 +2477,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                 required
                                                 className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none"
                                             >
-                                                <option value="إجازة اعتيادية">إجازة اعتيادية</option>
+                                                <option value="إجازة اعتيادية">إجازة اعتيادية (نموذج القسم المعتمد)</option>
                                                 <option value="إجازة اضطرارية">إجازة اضطرارية</option>
                                                 <option value="إجازة براتب تام">إجازة براتب تام</option>
                                                 <option value="إجازة بدون راتب">إجازة بدون راتب</option>
@@ -2406,24 +2490,42 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
 
                                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                             <div>
-                                                <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
-                                                    تاريخ البدء *
-                                                </label>
+                                                <div className="flex items-center justify-between mb-1">
+                                                    <label className="text-xs font-black text-slate-700 dark:text-slate-300">
+                                                        تاريخ البدء *
+                                                    </label>
+                                                    {leaveStartDate && (
+                                                        <span className="text-[10px] font-black text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-1.5 py-0.5 rounded">
+                                                            {getArabicDayName(leaveStartDate)}
+                                                        </span>
+                                                    )}
+                                                </div>
                                                 <input 
                                                     name="startDate" 
                                                     type="date" 
                                                     required 
+                                                    value={leaveStartDate}
+                                                    onChange={(e) => handleLeaveStartDateChange(e.target.value)}
                                                     className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" 
                                                 />
                                             </div>
                                             <div>
-                                                <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
-                                                    تاريخ الانتهاء *
-                                                </label>
+                                                <div className="flex items-center justify-between mb-1">
+                                                    <label className="text-xs font-black text-slate-700 dark:text-slate-300">
+                                                        تاريخ الانتهاء *
+                                                    </label>
+                                                    {leaveEndDate && (
+                                                        <span className="text-[10px] font-black text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-1.5 py-0.5 rounded">
+                                                            {getArabicDayName(leaveEndDate)}
+                                                        </span>
+                                                    )}
+                                                </div>
                                                 <input 
                                                     name="endDate" 
                                                     type="date" 
                                                     required 
+                                                    value={leaveEndDate}
+                                                    onChange={(e) => handleLeaveEndDateChange(e.target.value)}
                                                     className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" 
                                                 />
                                             </div>
@@ -2435,23 +2537,116 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                     name="daysCount" 
                                                     type="number" 
                                                     min="1" 
-                                                    defaultValue="1" 
+                                                    value={leaveDaysCount}
+                                                    onChange={(e) => setLeaveDaysCount(e.target.value)}
                                                     required 
                                                     className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" 
                                                 />
                                             </div>
                                         </div>
 
+                                        {/* حقول نموذج IMG_6566.HEIC المعتمد */}
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                            <div>
+                                                <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                                                    وذلك بسبب ظروف :- (وفق النموذج الرسمي) *
+                                                </label>
+                                                <select
+                                                    name="circumstances"
+                                                    value={leaveCircumstances}
+                                                    onChange={(e: any) => setLeaveCircumstances(e.target.value)}
+                                                    className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none"
+                                                >
+                                                    <option value="عائلية">ظروف عائلية</option>
+                                                    <option value="خاصة">ظروف خاصة</option>
+                                                    <option value="عائلية / خاصة">ظروف عائلية / خاصة</option>
+                                                </select>
+                                            </div>
+
+                                            <div>
+                                                <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                                                    تواجد الموظف البديل خلال أيام الإجازة
+                                                </label>
+                                                <input
+                                                    name="alternateEmployee"
+                                                    value={leaveAlternateEmp}
+                                                    onChange={(e) => setLeaveAlternateEmp(e.target.value)}
+                                                    placeholder="اسم الموظف البديل المكلف بالتغطية..."
+                                                    className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none"
+                                                />
+                                            </div>
+                                        </div>
+
                                         <div>
                                             <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
-                                                أسباب الإجازة وملاحظات الموظف
+                                                أسباب وملاحظات إضافية (اختياري)
                                             </label>
                                             <textarea 
                                                 name="details" 
-                                                rows={3} 
+                                                rows={2} 
                                                 placeholder="اكتب أسباب طلب الإجازة أو أي ملاحظات للمسؤول والإدارة..." 
-                                                className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none"
+                                                className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none"
                                             />
+                                        </div>
+
+                                        {/* بطاقة المعاينة والطباعة الرسمية لاستمارة الإجازة المطابقة 100% لـ IMG_6566.HEIC */}
+                                        <div className="p-4 rounded-2xl bg-amber-500/10 border-2 border-dashed border-amber-500/30 space-y-3">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <span className="text-xs font-black text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                                                    <span>معاينة حية لاستمارة الإجازة المعتمدة (IMG_6566.HEIC)</span>
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => printOfficialLeaveForm({
+                                                        departmentName: employeeUserData?.department || profile?.department || user?.department || 'قسم التنسيق والمتابعة المركزي',
+                                                        leaveType: 'إجازة اعتيادية',
+                                                        daysCount: leaveDaysCount || '1',
+                                                        startDate: leaveStartDate || '',
+                                                        endDate: leaveEndDate || leaveStartDate || '',
+                                                        circumstances: leaveCircumstances || 'عائلية / خاصة',
+                                                        alternateEmployee: leaveAlternateEmp || '',
+                                                        employeeName: employeeUserData?.name || profile?.name || user?.displayName || 'الموظف',
+                                                        jobTitle: employeeUserData?.jobTitle || employeeUserData?.position || profile?.jobTitle || profile?.position || 'موظف',
+                                                        notes: ''
+                                                    })}
+                                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs transition-colors shadow-sm cursor-pointer"
+                                                >
+                                                    <Printer className="w-3.5 h-3.5" />
+                                                    <span>طباعة الاستمارة الرسمية A4 مباشرة</span>
+                                                </button>
+                                            </div>
+
+                                            <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-bold leading-relaxed space-y-2 text-slate-800 dark:text-slate-200 shadow-sm">
+                                                <div className="flex justify-between items-start border-b border-slate-200 dark:border-slate-800 pb-2">
+                                                    <div>
+                                                        <div className="font-black text-slate-900 dark:text-white">قسم التنسيق والمتابعة المركزي</div>
+                                                        <div className="text-[11px] text-slate-500 font-bold">{employeeUserData?.department || profile?.department || 'شعبة ............'}</div>
+                                                    </div>
+                                                    <div className="font-black underline text-sm text-slate-900 dark:text-white">م/ أجازة اعتيادية</div>
+                                                </div>
+
+                                                <p className="text-justify text-xs pt-1">
+                                                    ارجوا منحي أجازة اعتيادية لمدة ( <span className="font-black text-rose-600 dark:text-rose-400">{leaveDaysCount || '1'}</span> ) اعتبارا من يوم ( <span className="font-black text-slate-900 dark:text-white">{getArabicDayName(leaveStartDate) || '.......'}</span> ) المصادف <span className="font-black text-slate-900 dark:text-white">{formatLeaveDateArabic(leaveStartDate) || '  /  / 2026'}</span> ولغاية يوم ( <span className="font-black text-slate-900 dark:text-white">{getArabicDayName(leaveEndDate) || '.......'}</span> ) المصادف <span className="font-black text-slate-900 dark:text-white">{formatLeaveDateArabic(leaveEndDate) || '  /  / 2026'}</span> وذلك بسبب ظروف :- <span className="font-black text-amber-600 dark:text-amber-400">{leaveCircumstances}</span>
+                                                </p>
+
+                                                <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-200 dark:border-slate-800 text-[11px]">
+                                                    <div className="border border-slate-400 dark:border-slate-600 p-2.5 rounded-lg space-y-1">
+                                                        <div className="underline font-black text-[10px]">تواجد الموظف البديل خلال أيام الإجازة</div>
+                                                        <div>الموظف البديل : <span className="font-black text-slate-900 dark:text-white">{leaveAlternateEmp || '........................'}</span></div>
+                                                        <div>التوقيع : ........................</div>
+                                                    </div>
+                                                    <div className="p-2 space-y-1">
+                                                        <div>التوقيع : ........................</div>
+                                                        <div>الاسم : <span className="font-black text-slate-900 dark:text-white">{employeeUserData?.name || profile?.name || 'الموظف'}</span></div>
+                                                        <div>العنوان الوظيفي : <span className="font-bold text-slate-600 dark:text-slate-400">{employeeUserData?.jobTitle || employeeUserData?.position || profile?.jobTitle || 'موظف'}</span></div>
+                                                    </div>
+                                                </div>
+
+                                                <div className="flex justify-between items-center pt-2 border-t border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                                                    <div>مسؤول الشعبة : ........................</div>
+                                                    <div>مدير القسم : علي صباح حسن</div>
+                                                </div>
+                                            </div>
                                         </div>
                                     </>
                                 ) : activeTab === 'work_duties' ? (

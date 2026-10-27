@@ -1,7 +1,7 @@
 import { db, auth } from '@/lib/firebase';
 import { 
   collection, doc, setDoc, getDoc, getDocs, query, where, 
-  onSnapshot, serverTimestamp, Timestamp 
+  onSnapshot, serverTimestamp, Timestamp, addDoc 
 } from 'firebase/firestore';
 import { OFFICIAL_DEPARTMENTS, normalizeDepartmentName, getOfficialDivisionHead } from './departments';
 import { STAFF_DATA, StaffMember } from './staffData';
@@ -512,6 +512,55 @@ export async function saveDivisionMorningStatus(
   cleanPayload.updatedAt = serverTimestamp();
 
   await setDoc(ref, cleanPayload, { merge: true });
+
+  try {
+    const isNew = !exists;
+    const modCount = cleanPayload.modificationCount || 1;
+    const deptName = statusData.departmentName || statusData.departmentId;
+    const actionTitle = isNew ? 'إرسال الموقف الصباحي للشعبة' : 'تعديل الموقف الصباحي للشعبة';
+    const statsSummary = `الكادر: ${records.length} موظفاً (حضور: ${presentCount}، إجازات: ${leaveCount}، مرضية: ${sickLeaveCount}، زمنية: ${timeOffCount}، غياب: ${absenceCount}، إيفاد: ${missionsCount})`;
+    const notesSummary = statusData.generalNotes ? ` - ملاحظات: ${statusData.generalNotes}` : '';
+    const detailsText = isNew
+      ? `تم اعتماد وإرسال الموقف الصباحي لشعبة (${deptName}) لتاريخ (${statusData.date}). مدخل البيانات: (${actorName})، مسؤول الشعبة المعتمد: (${cleanPayload.submittedBy}) - ${statsSummary}${notesSummary}`
+      : `تم حفظ وتعديل الموقف الصباحي لشعبة (${deptName}) لتاريخ (${statusData.date}) [تعديل رقم ${modCount}]. المعدل: (${actorName})، مسؤول الشعبة المعتمد: (${cleanPayload.submittedBy}) - ${statsSummary}${notesSummary}`;
+
+    await addDoc(collection(db, 'activity_logs'), {
+      uid: actorUid,
+      userId: actorUid,
+      userName: actorName,
+      name: actorName,
+      username: userProfile?.username || '',
+      email: userProfile?.email || auth.currentUser?.email || '',
+      role: userProfile?.role || 'employee',
+      department: deptName,
+      jobTitle: userProfile?.jobTitle || '',
+      accountType: 'internal',
+      action: actionTitle,
+      activity: actionTitle,
+      details: detailsText,
+      category: 'مواقف صباحية',
+      type: 'morning_status',
+      morningStatusDate: statusData.date,
+      departmentId: statusData.departmentId,
+      departmentName: deptName,
+      dataEntryBy: actorName,
+      submittedBy: cleanPayload.submittedBy,
+      lastModifiedBy: isNew ? '' : actorName,
+      totalStaff: records.length,
+      presentCount,
+      leaveCount,
+      sickLeaveCount,
+      timeOffCount,
+      absenceCount,
+      missionsCount,
+      isModified: !isNew,
+      modificationCount: isNew ? 0 : modCount,
+      timestamp: serverTimestamp(),
+      createdAt: new Date().toISOString()
+    });
+  } catch (logErr) {
+    console.warn('Logging morning status fallback failed:', logErr);
+  }
 
   if (typeof window !== 'undefined') {
     try {

@@ -967,7 +967,7 @@ function UsersContent() {
     const userMatched = allRecentLogs.filter(l => matchLogToUser(l, viewingLogsUser));
     setUserLogs(userMatched);
     const todayCount = userMatched.filter(isLogToday).length;
-    setLogsTimeFilter(todayCount > 0 ? 'today' : 'all');
+    setLogsTimeFilter('today');
     setLogsSearchQuery('');
     setLogsLoading(false);
   }, [viewingLogsUser, allRecentLogs]);

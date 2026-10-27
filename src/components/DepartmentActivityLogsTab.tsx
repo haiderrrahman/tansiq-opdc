@@ -59,7 +59,7 @@ export default function DepartmentActivityLogsTab({
   const [selectedDept, setSelectedDept] = useState<string>('all');
   const [selectedRole, setSelectedRole] = useState<string>('all');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
-  const [dateFilter, setDateFilter] = useState<'all' | 'today' | '3days' | '7days' | 'month' | 'custom'>('all');
+  const [dateFilter, setDateFilter] = useState<'all' | 'today' | '3days' | '7days' | 'month' | 'custom'>('today');
   const [customStartDate, setCustomStartDate] = useState<string>('');
   const [customEndDate, setCustomEndDate] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -341,15 +341,15 @@ export default function DepartmentActivityLogsTab({
         } else if (selectedCategory === 'committees') {
           if (!act.includes('لجنة') && !act.includes('لجان') && !act.includes('قضية')) return false;
         } else if (selectedCategory === 'positions') {
-          if (!act.includes('موقف') && !act.includes('حوضيات') && !act.includes('سائق') && !act.includes('حوادث') && !act.includes('حظر') && !act.includes('مواقع')) return false;
+          if (!act.includes('موقف') && !act.includes('حوضيات') && !act.includes('سائق') && !act.includes('حوادث') && !act.includes('حظر') && !act.includes('مواقع') && !act.includes('صباحي') && log.category !== 'مواقف صباحية' && log.type !== 'morning_status') return false;
         } else if (selectedCategory === 'signatures') {
           if (!act.includes('توقيع') && !act.includes('مصادقة') && !act.includes('هامش') && !act.includes('تهميش')) return false;
         } else if (selectedCategory === 'issuance') {
           if (!act.includes('صادر') && !act.includes('تصدير') && !act.includes('رقم الصادر')) return false;
         } else if (selectedCategory === 'data_add') {
-          if (!act.includes('إضافة') && !act.includes('اضافة') && !act.includes('معاملة جديدة') && !act.includes('إدخال') && !act.includes('طلب إجازة') && !act.includes('تسجيل واجب')) return false;
+          if (!act.includes('إضافة') && !act.includes('اضافة') && !act.includes('معاملة جديدة') && !act.includes('إدخال') && !act.includes('طلب إجازة') && !act.includes('تسجيل واجب') && !act.includes('إرسال الموقف') && !act.includes('ارسال الموقف')) return false;
         } else if (selectedCategory === 'data_edit') {
-          if (!act.includes('تعديل') && !act.includes('تحديث')) return false;
+          if (!act.includes('تعديل') && !act.includes('تحديث') && !act.includes('تعديلات')) return false;
         } else if (selectedCategory === 'data_delete') {
           if (!act.includes('حذف')) return false;
         } else if (selectedCategory === 'auth') {
@@ -660,11 +660,11 @@ export default function DepartmentActivityLogsTab({
           {/* Quick Date Filters */}
           <div className="flex flex-wrap items-center gap-1.5">
             {[
-              { id: 'all', label: 'كافة الفترات' },
-              { id: 'today', label: 'اليوم' },
+              { id: 'today', label: 'اليوم (الافتراضي)' },
               { id: '3days', label: 'آخر 3 أيام' },
               { id: '7days', label: 'آخر أسبوع' },
               { id: 'month', label: 'هذا الشهر' },
+              { id: 'all', label: 'كافة الفترات' },
               { id: 'custom', label: 'مخصص' }
             ].map(tab => (
               <button
@@ -980,6 +980,61 @@ export default function DepartmentActivityLogsTab({
                               </div>
                             </div>
 
+                            {/* بطاقة تفاصيل الموقف الصباحي للشعبة في حال كان الإجراء يخص الموقف */}
+                            {(log.type === 'morning_status' || log.morningStatusDate || (log.action && log.action.includes('الموقف الصباحي'))) && (
+                              <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/20 pb-2">
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-base">☀️</span>
+                                    <span className="font-black text-slate-800 dark:text-white text-xs sm:text-sm">تفاصيل الموقف الصباحي المعتمد للشعبة</span>
+                                    <span className={`text-[10px] font-black px-2 py-0.5 rounded-md border ${
+                                      log.isModified 
+                                        ? 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-900/40 dark:text-amber-300 dark:border-amber-700' 
+                                        : 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-900/40 dark:text-emerald-300 dark:border-emerald-700'
+                                    }`}>
+                                      {log.isModified ? `تعديل الموقف (تعديل رقم ${log.modificationCount || 1})` : 'إرسال الموقف الأصلي المعتمد'}
+                                    </span>
+                                  </div>
+                                  {log.morningStatusDate && (
+                                    <span className="font-mono text-xs font-black text-amber-700 dark:text-amber-400">تاريخ الموقف: {log.morningStatusDate}</span>
+                                  )}
+                                </div>
+
+                                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2 text-center text-xs">
+                                  <div className="p-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                                    <span className="text-[10px] text-slate-400 block font-bold">إجمالي الكادر</span>
+                                    <span className="font-black text-slate-800 dark:text-white text-sm">{log.totalStaff || '-'}</span>
+                                  </div>
+                                  <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800">
+                                    <span className="text-[10px] text-emerald-600 dark:text-emerald-400 block font-bold">الحضور</span>
+                                    <span className="font-black text-emerald-700 dark:text-emerald-300 text-sm">{log.presentCount ?? 0}</span>
+                                  </div>
+                                  <div className="p-2 rounded-xl bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800">
+                                    <span className="text-[10px] text-blue-600 dark:text-blue-400 block font-bold">إجازات</span>
+                                    <span className="font-black text-blue-700 dark:text-blue-300 text-sm">{log.leaveCount ?? 0}</span>
+                                  </div>
+                                  <div className="p-2 rounded-xl bg-pink-50 dark:bg-pink-950/30 border border-pink-200 dark:border-pink-800">
+                                    <span className="text-[10px] text-pink-600 dark:text-pink-400 block font-bold">مرضيات</span>
+                                    <span className="font-black text-pink-700 dark:text-pink-300 text-sm">{log.sickLeaveCount ?? 0}</span>
+                                  </div>
+                                  <div className="p-2 rounded-xl bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800">
+                                    <span className="text-[10px] text-purple-600 dark:text-purple-400 block font-bold">زمنيات</span>
+                                    <span className="font-black text-purple-700 dark:text-purple-300 text-sm">{log.timeOffCount ?? 0}</span>
+                                  </div>
+                                  <div className="p-2 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800">
+                                    <span className="text-[10px] text-rose-600 dark:text-rose-400 block font-bold">غياب / إيفاد</span>
+                                    <span className="font-black text-rose-700 dark:text-rose-300 text-sm">{(log.absenceCount ?? 0) + (log.missionsCount ?? 0)}</span>
+                                  </div>
+                                </div>
+
+                                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-slate-600 dark:text-slate-300 pt-1">
+                                  <div>مدخل البيانات: <span className="font-black text-slate-800 dark:text-white">{log.dataEntryBy || log.userName || '-'}</span></div>
+                                  <div>مسؤول الشعبة المعتمد: <span className="font-black text-slate-800 dark:text-white">{log.submittedBy || '-'}</span></div>
+                                  {log.lastModifiedBy && <div>آخر تعديل بواسطة: <span className="font-black text-slate-800 dark:text-white">{log.lastModifiedBy}</span></div>}
+                                </div>
+                              </div>
+                            )}
+
                             {/* نص تفاصيل الإجراء بالكامل */}
                             <div>
                               <span className="text-xs font-black text-slate-600 dark:text-slate-300 block mb-1.5">نص وتفاصيل الإجراء بالكامل:</span>
@@ -1133,6 +1188,61 @@ export default function DepartmentActivityLogsTab({
                   </span>
                 </div>
               </div>
+
+              {/* بطاقة تفاصيل الموقف الصباحي للشعبة في حال كان الإجراء يخص الموقف */}
+              {(detailModalLog.type === 'morning_status' || detailModalLog.morningStatusDate || (detailModalLog.action && detailModalLog.action.includes('الموقف الصباحي'))) && (
+                <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/20 pb-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-base">☀️</span>
+                      <span className="font-black text-slate-800 dark:text-white text-xs sm:text-sm">تفاصيل الموقف الصباحي المعتمد للشعبة</span>
+                      <span className={`text-[10px] font-black px-2 py-0.5 rounded-md border ${
+                        detailModalLog.isModified 
+                          ? 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-900/40 dark:text-amber-300 dark:border-amber-700' 
+                          : 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-900/40 dark:text-emerald-300 dark:border-emerald-700'
+                      }`}>
+                        {detailModalLog.isModified ? `تعديل الموقف (تعديل رقم ${detailModalLog.modificationCount || 1})` : 'إرسال الموقف الأصلي المعتمد'}
+                      </span>
+                    </div>
+                    {detailModalLog.morningStatusDate && (
+                      <span className="font-mono text-xs font-black text-amber-700 dark:text-amber-400">تاريخ الموقف: {detailModalLog.morningStatusDate}</span>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2 text-center text-xs">
+                    <div className="p-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                      <span className="text-[10px] text-slate-400 block font-bold">إجمالي الكادر</span>
+                      <span className="font-black text-slate-800 dark:text-white text-sm">{detailModalLog.totalStaff || '-'}</span>
+                    </div>
+                    <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800">
+                      <span className="text-[10px] text-emerald-600 dark:text-emerald-400 block font-bold">الحضور</span>
+                      <span className="font-black text-emerald-700 dark:text-emerald-300 text-sm">{detailModalLog.presentCount ?? 0}</span>
+                    </div>
+                    <div className="p-2 rounded-xl bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800">
+                      <span className="text-[10px] text-blue-600 dark:text-blue-400 block font-bold">إجازات</span>
+                      <span className="font-black text-blue-700 dark:text-blue-300 text-sm">{detailModalLog.leaveCount ?? 0}</span>
+                    </div>
+                    <div className="p-2 rounded-xl bg-pink-50 dark:bg-pink-950/30 border border-pink-200 dark:border-pink-800">
+                      <span className="text-[10px] text-pink-600 dark:text-pink-400 block font-bold">مرضيات</span>
+                      <span className="font-black text-pink-700 dark:text-pink-300 text-sm">{detailModalLog.sickLeaveCount ?? 0}</span>
+                    </div>
+                    <div className="p-2 rounded-xl bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800">
+                      <span className="text-[10px] text-purple-600 dark:text-purple-400 block font-bold">زمنيات</span>
+                      <span className="font-black text-purple-700 dark:text-purple-300 text-sm">{detailModalLog.timeOffCount ?? 0}</span>
+                    </div>
+                    <div className="p-2 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800">
+                      <span className="text-[10px] text-rose-600 dark:text-rose-400 block font-bold">غياب / إيفاد</span>
+                      <span className="font-black text-rose-700 dark:text-rose-300 text-sm">{(detailModalLog.absenceCount ?? 0) + (detailModalLog.missionsCount ?? 0)}</span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-slate-600 dark:text-slate-300 pt-1">
+                    <div>مدخل البيانات: <span className="font-black text-slate-800 dark:text-white">{detailModalLog.dataEntryBy || detailModalLog.userName || '-'}</span></div>
+                    <div>مسؤول الشعبة المعتمد: <span className="font-black text-slate-800 dark:text-white">{detailModalLog.submittedBy || '-'}</span></div>
+                    {detailModalLog.lastModifiedBy && <div>آخر تعديل بواسطة: <span className="font-black text-slate-800 dark:text-white">{detailModalLog.lastModifiedBy}</span></div>}
+                  </div>
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-black text-slate-600 dark:text-slate-300 mb-1.5">تفاصيل الإجراء:</label>

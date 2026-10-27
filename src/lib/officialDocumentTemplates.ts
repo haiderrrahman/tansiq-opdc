@@ -1,7 +1,7 @@
 import { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, AlignmentType, WidthType, BorderStyle, HeadingLevel, Header, Footer } from 'docx';
 import { saveAs } from 'file-saver';
 import JSZip from 'jszip';
-import { DIVISION_HEADS, normalizeDepartmentName } from './departments';
+import { DIVISION_HEADS, normalizeDepartmentName, getOfficialDivisionHead } from './departments';
 
 export type OfficialDocType = 
   | 'dept_memo'        // مذكرة صادرة من القسم للهيئات والأقسام (بتوقيع مدير القسم)
@@ -963,4 +963,318 @@ export function printOfficialDocumentDirect(data: OfficialDocumentData) {
   printWindow.setTimeout(() => {
     printWindow.print();
   }, 350);
+}
+
+export interface OfficialLeaveFormData {
+  departmentName?: string;
+  leaveType?: string;
+  employeeName: string;
+  jobTitle?: string;
+  daysCount: string | number;
+  startDate: string; // YYYY-MM-DD
+  endDate?: string;   // YYYY-MM-DD
+  startDayName?: string;
+  endDayName?: string;
+  circumstances?: 'عائلية' | 'خاصة' | 'عائلية وخاصة' | 'عائلية / خاصة' | string;
+  alternateEmployee?: string;
+  divisionHeadName?: string;
+  departmentManagerName?: string;
+  notes?: string;
+}
+
+export function getArabicDayName(dateStr: string): string {
+  if (!dateStr) return '';
+  try {
+    const d = new Date(dateStr + 'T00:00:00');
+    return new Intl.DateTimeFormat('ar-IQ', { weekday: 'long' }).format(d);
+  } catch {
+    return '';
+  }
+}
+
+export function formatLeaveDateArabic(dateStr: string): string {
+  if (!dateStr) return '  /  / 2026';
+  try {
+    const parts = dateStr.split('-');
+    if (parts.length === 3) {
+      const [y, m, d] = parts;
+      return `${parseInt(d, 10)} / ${parseInt(m, 10)} / ${y}`;
+    }
+  } catch {}
+  return dateStr;
+}
+
+/**
+ * طباعة استمارة الإجازة الاعتيادية الرسمية المعتمدة
+ * مطابقة 100% للنموذج الورقي الرسمي المعتمد في شركة توزيع المنتجات النفطية (IMG_6566.HEIC)
+ */
+export function printOfficialLeaveForm(data: OfficialLeaveFormData) {
+  const printWindow = window.open('', '', 'width=950,height=1100');
+  if (!printWindow) return;
+
+  const rawDept = data.departmentName || '';
+  const cleanDept = rawDept ? rawDept.replace(/^(شعبة|قسم)\s+/, '') : '................................';
+  const startDay = data.startDayName || getArabicDayName(data.startDate);
+  const endDay = data.endDayName || getArabicDayName(data.endDate || data.startDate);
+  const startDateFmt = formatLeaveDateArabic(data.startDate);
+  const endDateFmt = formatLeaveDateArabic(data.endDate || data.startDate);
+  const circ = (data.circumstances || 'عائلية / خاصة').trim();
+  const isFamily = circ.includes('عائلية');
+  const isPrivate = circ.includes('خاصة');
+  const divisionHead = data.divisionHeadName || getOfficialDivisionHead(data.departmentName || '');
+  const deptManager = data.departmentManagerName || 'علي صباح حسن';
+
+  const html = `
+    <!DOCTYPE html>
+    <html dir="rtl" lang="ar">
+    <head>
+      <meta charset="utf-8">
+      <title>استمارة إجازة اعتيادية - ${data.employeeName}</title>
+      <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap');
+        @page {
+          size: A4 portrait;
+          margin: 25mm 22mm 20mm 22mm;
+        }
+        * {
+          box-sizing: border-box;
+          font-family: 'Cairo', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        }
+        body {
+          margin: 0;
+          padding: 30px 40px;
+          color: #000000;
+          background: #ffffff;
+          line-height: 1.8;
+          font-size: 15pt;
+          direction: rtl;
+          text-align: right;
+        }
+        .no-print {
+          margin-bottom: 25px;
+          padding: 12px 18px;
+          background: #f1f5f9;
+          border-radius: 12px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          border: 1px solid #cbd5e1;
+        }
+        .btn-print {
+          background: #1e3a8a;
+          color: #ffffff;
+          border: none;
+          padding: 10px 24px;
+          border-radius: 8px;
+          font-size: 14pt;
+          font-weight: 700;
+          cursor: pointer;
+        }
+        @media print {
+          .no-print { display: none !important; }
+          body { padding: 0 !important; }
+        }
+        .header-dept {
+          text-align: right;
+          font-size: 16pt;
+          font-weight: 800;
+          line-height: 1.6;
+          margin-bottom: 45px;
+        }
+        .subject-title {
+          text-align: center;
+          font-size: 19pt;
+          font-weight: 900;
+          margin-bottom: 40px;
+          text-decoration: underline;
+          text-underline-offset: 8px;
+        }
+        .body-text {
+          font-size: 15.5pt;
+          font-weight: 600;
+          line-height: 2.4;
+          margin-bottom: 45px;
+          text-align: justify;
+        }
+        .val-fill {
+          font-weight: 900;
+          padding: 0 4px;
+        }
+        .circ-box {
+          display: inline-flex;
+          align-items: center;
+          gap: 16px;
+        }
+        .circ-item {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+        }
+        .circ-check {
+          display: inline-block;
+          width: 17px;
+          height: 17px;
+          border: 1.5px solid #000;
+          text-align: center;
+          line-height: 15px;
+          font-size: 13pt;
+          font-weight: 900;
+        }
+        .middle-section {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          margin-top: 30px;
+          margin-bottom: 60px;
+        }
+        .alternate-card {
+          width: 48%;
+          border: 1.8px solid #000000;
+          padding: 16px 20px;
+          font-size: 14.5pt;
+          line-height: 2.2;
+        }
+        .alternate-header {
+          font-weight: 800;
+          text-decoration: underline;
+          text-underline-offset: 6px;
+          margin-bottom: 10px;
+        }
+        .requester-card {
+          width: 46%;
+          font-size: 14.5pt;
+          line-height: 2.3;
+          padding-top: 10px;
+        }
+        .field-row {
+          display: flex;
+          align-items: baseline;
+          gap: 8px;
+        }
+        .field-label {
+          font-weight: 700;
+          white-space: nowrap;
+        }
+        .field-dots {
+          border-bottom: 1.5px dotted #333;
+          flex-grow: 1;
+          min-height: 18px;
+        }
+        .signatures-section {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          margin-top: 60px;
+          padding: 0 30px;
+        }
+        .sig-col {
+          text-align: center;
+          width: 250px;
+        }
+        .sig-title {
+          font-size: 16.5pt;
+          font-weight: 900;
+          text-decoration: underline;
+          text-underline-offset: 7px;
+          margin-bottom: 50px;
+        }
+        .sig-name {
+          font-size: 14.5pt;
+          font-weight: 800;
+        }
+      </style>
+    </head>
+    <body>
+      <div class="no-print">
+        <span style="font-weight: 800; font-size: 13pt;">نموذج طلب إجازة اعتيادية معتمد - قسم التنسيق والمتابعة المركزي</span>
+        <button class="btn-print" onclick="window.print()">طباعة الاستمارة</button>
+      </div>
+
+      <!-- ترويسة الشعبة -->
+      <div class="header-dept">
+        <div>قسم التنسيق والمتابعة المركزي</div>
+        <div>شعبة ${cleanDept}</div>
+      </div>
+
+      <!-- عنوان الموضوع -->
+      <div class="subject-title">
+        م/ أجازة اعتيادية
+      </div>
+
+      <!-- متن الطلب -->
+      <div class="body-text">
+        ارجوا منحي أجازة اعتيادية لمدة ( <span class="val-fill">${data.daysCount || '       '}</span> ) اعتبارا من يوم ( <span class="val-fill">${startDay || '       '}</span> ) المصادف <span class="val-fill">${startDateFmt}</span>
+        ولغاية يوم ( <span class="val-fill">${endDay || '       '}</span> ) المصادف <span class="val-fill">${endDateFmt}</span> وذلك بسبب ظروف :- 
+        <span class="circ-box">
+          <span class="circ-item">
+            <span class="circ-check">${isFamily ? '✓' : '&nbsp;'}</span>
+            <span>عائلية</span>
+          </span>
+          <span class="circ-item">
+            <span class="circ-check">${isPrivate ? '✓' : '&nbsp;'}</span>
+            <span>خاصة</span>
+          </span>
+        </span>
+      </div>
+
+      <!-- الجزء الأوسط: الموظف البديل يميناً، والموظف طالب الإجازة يساراً -->
+      <div class="middle-section">
+        <!-- مربع تواجد الموظف البديل خلال أيام الإجازة -->
+        <div class="alternate-card">
+          <div class="alternate-header">تواجد الموظف البديل خلال أيام الإجازة</div>
+          <div class="field-row">
+            <span class="field-label">الموظف البديل :</span>
+            <span class="val-fill">${data.alternateEmployee || ''}</span>
+            ${!data.alternateEmployee ? '<span class="field-dots"></span>' : ''}
+          </div>
+          <div class="field-row">
+            <span class="field-label">التوقيع :</span>
+            <span class="field-dots"></span>
+          </div>
+        </div>
+
+        <!-- بيانات الموظف طالب الإجازة -->
+        <div class="requester-card">
+          <div class="field-row">
+            <span class="field-label">التوقيع :</span>
+            <span class="field-dots"></span>
+          </div>
+          <div class="field-row">
+            <span class="field-label">الاسم :</span>
+            <span class="val-fill">${data.employeeName}</span>
+          </div>
+          <div class="field-row">
+            <span class="field-label">العنوان الوظيفي :</span>
+            <span class="val-fill">${data.jobTitle || ''}</span>
+            ${!data.jobTitle ? '<span class="field-dots"></span>' : ''}
+          </div>
+        </div>
+      </div>
+
+      <!-- التواقيع والمصادقات -->
+      <div class="signatures-section">
+        <div class="sig-col">
+          <div class="sig-title">مسؤول الشعبة</div>
+          <div class="sig-name">${divisionHead || ''}</div>
+        </div>
+        <div class="sig-col">
+          <div class="sig-title">مدير القسم</div>
+          <div class="sig-name">${deptManager}</div>
+        </div>
+      </div>
+
+      <script>
+        window.onload = function() {
+          setTimeout(function() {
+            window.print();
+          }, 450);
+        };
+      </script>
+    </body>
+    </html>
+  `;
+
+  printWindow.document.open();
+  printWindow.document.write(html);
+  printWindow.document.close();
 }

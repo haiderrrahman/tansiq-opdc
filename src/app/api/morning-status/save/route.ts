@@ -126,6 +126,58 @@ export async function POST(req: NextRequest) {
 
     await docRef.set(payload, { merge: true });
 
+    // تسجيل العملية في سجل العمليات والحركات المركزي للشعبة والقسم
+    try {
+      const isNew = !exists;
+      const modCount = payload.modificationCount || 1;
+      const deptName = statusData.departmentName || statusData.departmentId;
+      const actionTitle = isNew ? 'إرسال الموقف الصباحي للشعبة' : 'تعديل الموقف الصباحي للشعبة';
+      
+      const statsSummary = `الكادر: ${records.length} موظفاً (حضور: ${presentCount}، إجازات: ${leaveCount}، مرضية: ${sickLeaveCount}، زمنية: ${timeOffCount}، غياب: ${absenceCount}، إيفاد: ${missionsCount})`;
+      const notesSummary = statusData.generalNotes ? ` - ملاحظات: ${statusData.generalNotes}` : '';
+      
+      const detailsText = isNew
+        ? `تم اعتماد وإرسال الموقف الصباحي لشعبة (${deptName}) لتاريخ (${statusData.date}). مدخل البيانات: (${actorName})، مسؤول الشعبة المعتمد: (${payload.submittedBy}) - ${statsSummary}${notesSummary}`
+        : `تم حفظ وتعديل الموقف الصباحي لشعبة (${deptName}) لتاريخ (${statusData.date}) [تعديل رقم ${modCount}]. المعدل: (${actorName})، مسؤول الشعبة المعتمد: (${payload.submittedBy}) - ${statsSummary}${notesSummary}`;
+
+      await adminDb.collection('activity_logs').add({
+        uid: actorUid,
+        userId: actorUid,
+        userName: actorName,
+        name: actorName,
+        username: userProfile?.username || (callerEmail ? callerEmail.split('@')[0] : ''),
+        email: callerEmail || userProfile?.email || '',
+        role: userProfile?.role || 'employee',
+        department: deptName,
+        jobTitle: userProfile?.jobTitle || '',
+        accountType: 'internal',
+        action: actionTitle,
+        activity: actionTitle,
+        details: detailsText,
+        category: 'مواقف صباحية',
+        type: 'morning_status',
+        morningStatusDate: statusData.date,
+        departmentId: statusData.departmentId,
+        departmentName: deptName,
+        dataEntryBy: actorName,
+        submittedBy: payload.submittedBy,
+        lastModifiedBy: isNew ? '' : actorName,
+        totalStaff: records.length,
+        presentCount,
+        leaveCount,
+        sickLeaveCount,
+        timeOffCount,
+        absenceCount,
+        missionsCount,
+        isModified: !isNew,
+        modificationCount: isNew ? 0 : modCount,
+        timestamp: FieldValue.serverTimestamp(),
+        createdAt: new Date().toISOString()
+      });
+    } catch (logErr: any) {
+      console.warn('Logging morning status to activity_logs failed:', logErr?.message);
+    }
+
     let returnSubmittedAt = new Date().toISOString();
     if (exists && existingData?.submittedAt) {
       if (typeof existingData.submittedAt.toDate === 'function') {

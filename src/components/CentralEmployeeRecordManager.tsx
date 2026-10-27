@@ -18,6 +18,7 @@ import { STAFF_DATA } from '@/lib/staffData';
 import { logActivity } from '@/lib/activityLog';
 import { buildQualityStaffRoster, isStaffActive, readStaffCache } from '@/lib/qualityRoster';
 import { syncStaffMemberChange } from '@/lib/syncEngine';
+import { printOfficialLeaveForm, getArabicDayName } from '@/lib/officialDocumentTemplates';
 
 const tabsConfig: any = {
     'instructions_circulars': { title: 'التعليمات والتعاميم المركزية', icon: <BookOpen className="w-6 h-6 text-blue-400"/>, bg: 'blue' },
@@ -785,10 +786,50 @@ export default function CentralEmployeeRecordManager({
 
                                     {/* بطاقة معلومات الإجازة */}
                                     {record.leaveType && (
-                                        <div className="mt-2.5 p-2.5 rounded-xl bg-rose-50/60 dark:bg-rose-950/30 border border-rose-200/60 dark:border-rose-800/60 text-xs flex flex-wrap items-center gap-3">
-                                            <span className="font-black text-rose-700 dark:text-rose-300">نوع الإجازة: {record.leaveType}</span>
-                                            {record.startDate && <span className="font-bold text-slate-700 dark:text-slate-300">من: {record.startDate} إلى {record.endDate || '—'}</span>}
-                                            {record.daysCount && <span className="font-black text-rose-600 dark:text-rose-400">({record.daysCount} يوم)</span>}
+                                        <div className="mt-2.5 p-3 rounded-2xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200/70 dark:border-rose-800/60 text-xs space-y-2">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <div className="flex flex-wrap items-center gap-3">
+                                                    <span className="font-black text-rose-700 dark:text-rose-300">نوع الإجازة: {record.leaveType}</span>
+                                                    {record.startDate && (
+                                                        <span className="font-bold text-slate-700 dark:text-slate-300">
+                                                            من: {record.startDate} {record.startDayName ? `(${record.startDayName})` : (record.startDate ? `(${getArabicDayName(record.startDate)})` : '')} إلى: {record.endDate || '—'} {record.endDayName ? `(${record.endDayName})` : (record.endDate ? `(${getArabicDayName(record.endDate)})` : '')}
+                                                        </span>
+                                                    )}
+                                                    {record.daysCount && <span className="font-black text-rose-600 dark:text-rose-400 bg-rose-100 dark:bg-rose-900/50 px-2 py-0.5 rounded-lg">({record.daysCount} يوم)</span>}
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => printOfficialLeaveForm({
+                                                        departmentName: record.departmentName || record.department || departmentName || 'قسم التنسيق والمتابعة المركزي',
+                                                        leaveType: record.leaveType || 'إجازة اعتيادية',
+                                                        daysCount: record.daysCount || '1',
+                                                        startDate: record.startDate || '',
+                                                        endDate: record.endDate || record.startDate || '',
+                                                        startDayName: record.startDayName || (record.startDate ? getArabicDayName(record.startDate) : ''),
+                                                        endDayName: record.endDayName || (record.endDate ? getArabicDayName(record.endDate) : ''),
+                                                        circumstances: record.circumstances || 'عائلية / خاصة',
+                                                        alternateEmployee: record.alternateEmployee || '',
+                                                        employeeName: record.employeeName || 'الموظف',
+                                                        jobTitle: record.jobTitle || 'موظف',
+                                                        notes: record.details || ''
+                                                    })}
+                                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-900/30 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-700/60 font-black text-xs transition-all shadow-sm cursor-pointer"
+                                                    title="طباعة استمارة الإجازة الرسمية A4 المعتمدة"
+                                                >
+                                                    <Printer className="w-3.5 h-3.5 text-rose-500" />
+                                                    <span>طباعة استمارة الإجازة الرسمية A4</span>
+                                                </button>
+                                            </div>
+                                            {(record.circumstances || record.alternateEmployee) && (
+                                                <div className="flex flex-wrap items-center gap-4 pt-1.5 border-t border-rose-200/50 dark:border-rose-800/40 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                                                    {record.circumstances && (
+                                                        <span>ظروف الإجازة: <strong className="text-slate-800 dark:text-white">{record.circumstances}</strong></span>
+                                                    )}
+                                                    {record.alternateEmployee && (
+                                                        <span>الموظف البديل المكلف: <strong className="text-slate-800 dark:text-white">{record.alternateEmployee}</strong></span>
+                                                    )}
+                                                </div>
+                                            )}
                                         </div>
                                     )}
 
