@@ -449,10 +449,11 @@ export default function CentralEmployeeRecordManager({
         setSubmittingAction(true);
         try {
             const targetCollection = forwardingSuggestion.isCentral ? 'central_employee_records' : 'employee_records';
+            const isLeave = forwardingSuggestion.type === 'leaves';
             await updateDoc(doc(db, targetCollection, forwardingSuggestion.id), {
                 stage: 'director_review',
                 status: 'forwarded_to_director',
-                statusLabel: 'محال لمدير القسم بتوصية مسؤول الشعبة',
+                statusLabel: isLeave ? 'موافقة مسؤول الشعبة/الوكيل (تمت) - محال للإدارة ووحدة البصمة ومدير القسم للموافقة الكلية' : 'محال لمدير القسم بتوصية مسؤول الشعبة',
                 branchHeadNotes: branchRecommendationText.trim(),
                 branchHeadName: profile?.name || user?.displayName || 'مسؤول الشعبة',
                 forwardedToDirector: true,
@@ -460,7 +461,7 @@ export default function CentralEmployeeRecordManager({
                 visibleToAdmin: true
             });
 
-            globalShowAlert('تمت إحالة المقترح بنجاح إلى مدير القسم مع إشعار شعبة الإدارة', 'success');
+            globalShowAlert(isLeave ? 'تمت موافقة مسؤول الشعبة/الوكيل بنجاح وإحالة الإجازة للإدارة ووحدة البصمة ومدير القسم' : 'تمت إحالة المقترح بنجاح إلى مدير القسم مع إشعار شعبة الإدارة', 'success');
             setForwardingSuggestion(null);
             setBranchRecommendationText('');
         } catch (error) {
@@ -483,17 +484,20 @@ export default function CentralEmployeeRecordManager({
         setSubmittingAction(true);
         try {
             const targetCollection = directingSuggestion.isCentral ? 'central_employee_records' : 'employee_records';
+            const isLeave = directingSuggestion.type === 'leaves';
             await updateDoc(doc(db, targetCollection, directingSuggestion.id), {
                 stage: 'completed',
                 status: 'approved',
-                statusLabel: 'معتمد وموجه من مدير القسم',
+                statusLabel: isLeave ? 'إجازة معتمدة ومصادق عليها كلياً' : 'معتمد وموجه من مدير القسم',
                 directorNotes: directorDirectiveText.trim(),
                 decidedBy: profile?.name || 'مدير قسم التنسيق والمتابعة المركزي',
                 decidedAt: serverTimestamp(),
+                approvedAt: serverTimestamp(),
+                approvedBy: profile?.name || 'مدير قسم التنسيق والمتابعة المركزي',
                 visibleToAdmin: true
             });
 
-            globalShowAlert('تم تسجيل توجيه مدير القسم بنجاح وإعلام الموظف وشعبة الإدارة', 'success');
+            globalShowAlert(isLeave ? 'تمت الموافقة الكلية والمصادقة النهائية على الإجازة وحفظها بملف الموظف والموقف الصباحي' : 'تم تسجيل توجيه مدير القسم بنجاح وإعلام الموظف وشعبة الإدارة', 'success');
             setDirectingSuggestion(null);
             setDirectorDirectiveText('');
         } catch (error) {

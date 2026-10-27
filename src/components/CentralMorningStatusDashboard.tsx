@@ -764,13 +764,13 @@ export default function CentralMorningStatusDashboard({
                   {isSubmitted ? (
                     <div className="space-y-0.5 text-[10px] bg-slate-50/70 dark:bg-slate-900/60 p-1.5 rounded-lg border border-slate-100 dark:border-slate-800">
                       <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-                        <span className="font-semibold text-slate-400">المرسل:</span>
+                        <span className="font-semibold text-slate-400">المسؤول:</span>
                         <span className="font-black text-slate-700 dark:text-slate-200 truncate max-w-[110px]" title={st?.submittedBy}>
                           {st?.submittedBy || 'مسؤول الشعبة'}
                         </span>
                       </div>
                       <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-                        <span className="font-semibold text-slate-400">المدخل:</span>
+                        <span className="font-semibold text-slate-400">المرسل / المدخل:</span>
                         <span className="font-bold text-slate-600 dark:text-slate-300 truncate max-w-[110px]" title={st?.dataEntryBy || st?.submittedBy}>
                           {st?.dataEntryBy || st?.submittedBy || '—'}
                         </span>
@@ -1189,12 +1189,12 @@ export default function CentralMorningStatusDashboard({
                                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 font-bold border border-emerald-200 dark:border-emerald-800">
                                   معتمد ✓
                                 </span>
-                                <span className="text-[9px] text-slate-500 dark:text-slate-400 font-bold truncate max-w-[110px]" title={`المرسل: ${item.submittedBy || 'مسؤول الشعبة'}${item.dataEntryBy ? ` | إدخال: ${item.dataEntryBy}` : ''}`}>
+                                <span className="text-[9px] text-slate-500 dark:text-slate-400 font-bold truncate max-w-[110px]" title={`المسؤول: ${item.submittedBy || 'مسؤول الشعبة'}${item.dataEntryBy ? ` | المرسل / المدخل: ${item.dataEntryBy}` : ''}`}>
                                   {item.submittedBy || 'معتمد'}
                                 </span>
                                 {item.dataEntryBy && item.dataEntryBy !== item.submittedBy && (
-                                  <span className="text-[8px] text-slate-400 truncate max-w-[100px]" title={`مدخل البيانات: ${item.dataEntryBy}`}>
-                                    إدخال: {item.dataEntryBy}
+                                  <span className="text-[8px] text-slate-400 truncate max-w-[100px]" title={`المرسل / المدخل: ${item.dataEntryBy}`}>
+                                    إرسال: {item.dataEntryBy}
                                   </span>
                                 )}
                               </div>
@@ -1313,13 +1313,13 @@ export default function CentralMorningStatusDashboard({
                                         </span>
                                       </div>
                                       <div className="flex justify-between items-center">
-                                        <span className="text-slate-400">المرسل / المعتمد:</span>
+                                        <span className="text-slate-400">المسؤول:</span>
                                         <span className="font-bold text-slate-800 dark:text-white">
                                           {item.submittedBy || 'مسؤول الشعبة'}
                                         </span>
                                       </div>
                                       <div className="flex justify-between items-center">
-                                        <span className="text-slate-400">مدخل البيانات:</span>
+                                        <span className="text-slate-400">المرسل / المدخل:</span>
                                         <span className="font-bold text-slate-800 dark:text-white">
                                           {item.dataEntryBy || item.submittedBy || '—'}
                                         </span>
@@ -1573,11 +1573,11 @@ export default function CentralMorningStatusDashboard({
                               معتمد ✓
                             </span>
                             <span className="text-[9px] font-bold text-slate-700 dark:text-slate-200 truncate max-w-[110px]" title={st.submittedBy}>
-                              المرسل: {st.submittedBy || 'مسؤول الشعبة'}
+                              المسؤول: {st.submittedBy || 'مسؤول الشعبة'}
                             </span>
                             {st.dataEntryBy && st.dataEntryBy !== st.submittedBy && (
                               <span className="text-[8px] text-slate-400 truncate max-w-[100px]" title={st.dataEntryBy}>
-                                إدخال: {st.dataEntryBy}
+                                إرسال: {st.dataEntryBy}
                               </span>
                             )}
                           </div>
@@ -1712,7 +1712,7 @@ export default function CentralMorningStatusDashboard({
                               <h2>جمهورية العراق - وزارة النفط</h2>
                               <h3>شركة توزيع المنتجات النفطية - قسم التنسيق والمتابعة المركزي</h3>
                               <h4>الموقف الصباحي لشعبة (${activeSidePanelDept.name}) - ليوم (${selectedDate})</h4>
-                              <p>المرسل: ${currentSideDept.submittedBy || 'مسؤول الشعبة'} | مدخل البيانات: ${currentSideDept.dataEntryBy || '—'}</p>
+                              <p>المسؤول: ${currentSideDept.submittedBy || 'مسؤول الشعبة'} | المرسل / المدخل: ${currentSideDept.dataEntryBy || '—'}</p>
                             </div>
                             <div class="stats">
                               <span>الكادر الكلي: ${currentSideDept.totalStaff}</span>
@@ -1778,13 +1778,13 @@ export default function CentralMorningStatusDashboard({
               {currentSideDept.isSubmitted && (
                 <div className="mt-3 p-2.5 rounded-xl bg-white/70 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 text-[11px] grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <div>
-                    <span className="text-slate-400 font-normal">المرسل / المعتمد:</span>{' '}
+                    <span className="text-slate-400 font-normal">المسؤول:</span>{' '}
                     <span className="font-black text-slate-800 dark:text-white">
                       {currentSideDept.submittedBy || 'مسؤول الشعبة'}
                     </span>
                   </div>
                   <div>
-                    <span className="text-slate-400 font-normal">مدخل البيانات:</span>{' '}
+                    <span className="text-slate-400 font-normal">المرسل / المدخل:</span>{' '}
                     <span className="font-bold text-slate-700 dark:text-slate-200">
                       {currentSideDept.dataEntryBy || currentSideDept.submittedBy || '—'}
                     </span>

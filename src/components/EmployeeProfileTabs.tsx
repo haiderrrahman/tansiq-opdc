@@ -639,9 +639,44 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             const isSick = activeTab === 'sick_leaves';
             const isSug = activeTab === 'suggestions';
 
+            // هل الموظف صاحب الإجازة مسؤول شعبة؟
+            const empTargetRole = employeeUserData?.role || profile?.role || 'employee';
+            const empTargetPos = (employeeUserData?.position || profile?.position || '') + ' ' + (employeeUserData?.jobTitle || profile?.jobTitle || '');
+            const isApplicantDivisionHead = 
+                empTargetRole === 'branch_manager' || 
+                empTargetPos.includes('مسؤول شعبة') || 
+                empTargetPos.includes('مسؤول الشعبة') ||
+                empTargetPos.includes('مدير شعبة');
+
+            // هل القائم بالإرسال مسؤول شعبة أو وكيل يرسل نيابة عن الموظف؟
+            const isSubmittedBySupervisor = 
+                (user?.uid !== employeeId) && 
+                (profile?.role === 'branch_manager' || profile?.role === 'deputy_branch_manager' || (profile?.position && (profile.position.includes('مسؤول') || profile.position.includes('وكيل'))));
+
+            let leaveStage: string | null = (isSug || isLeave) ? 'branch_review' : null;
+            let leaveStatus = (isSug || isLeave) ? 'pending_branch' : (isDuty || isSick) ? 'pending_review' : 'active';
+            let leaveStatusLabel = isSug ? 'بانتظار مراجعة وتوجيه مسؤول الشعبة' :
+                                   isLeave ? 'بانتظار موافقة مسؤول الشعبة أو الوكيل' :
+                                   isDuty ? 'بانتظار تدقيق ورقة الواجب' :
+                                   isSick ? 'بانتظار تدقيق التقرير الطبي' : '';
+
+            if (isLeave) {
+                if (isApplicantDivisionHead) {
+                    // إجازة مسؤول الشعبة بموافقة مدير القسم حصراً
+                    leaveStage = 'director_review';
+                    leaveStatus = 'pending_director';
+                    leaveStatusLabel = 'بانتظار موافقة مدير القسم حصراً (إجازة مسؤول شعبة)';
+                } else if (isSubmittedBySupervisor) {
+                    // مرسلة من قبل مسؤول الشعبة أو الوكيل -> موافقة الشعبة تمت ومحالة للإدارة والبصمة والمدير
+                    leaveStage = 'director_review';
+                    leaveStatus = 'pending_director';
+                    leaveStatusLabel = 'موافقة مسؤول الشعبة/الوكيل (تمت) - محال للإدارة ووحدة البصمة ومدير القسم للموافقة الكلية';
+                }
+            }
+
             await addDoc(collection(db, 'employee_records'), {
                 employeeId,
-                employeeName: profile?.name || user?.displayName || user?.name || employeeUserData?.name || 'موظف',
+                employeeName: employeeUserData?.name || profile?.name || user?.displayName || user?.name || 'موظف',
                 userEmail: user?.email || '',
                 type: activeTab,
                 title,
@@ -664,15 +699,14 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 dutyDate: isDuty ? dutyDate : null,
                 hospitalClinic: isSick ? hospitalClinic : null,
 
-                stage: (isSug || isLeave) ? 'branch_review' : null,
-                status: (isSug || isLeave) ? 'pending_branch' : (isDuty || isSick) ? 'pending_review' : 'active',
-                statusLabel: isSug ? 'بانتظار مراجعة وتوجيه مسؤول الشعبة' :
-                             isLeave ? 'بانتظار موافقة مسؤول الشعبة' :
-                             isDuty ? 'بانتظار تدقيق ورقة الواجب' :
-                             isSick ? 'بانتظار تدقيق التقرير الطبي' : '',
+                stage: leaveStage,
+                status: leaveStatus,
+                statusLabel: leaveStatusLabel,
+                isDivisionHeadLeave: isApplicantDivisionHead,
+                submittedBySupervisor: isSubmittedBySupervisor,
                 visibleToAdmin: isSug || isLeave || isDuty || isSick,
-                forwardedToDirector: false,
-                branchHeadNotes: '',
+                forwardedToDirector: leaveStage === 'director_review',
+                branchHeadNotes: isSubmittedBySupervisor ? `تم التقديم والاعتماد من قبل مسؤول الشعبة/الوكيل (${profile?.name || 'المسؤول'})` : '',
                 directorNotes: ''
             });
             setShowAddModal(false);
@@ -680,7 +714,11 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             setSuggestionAttachmentName('');
             globalShowAlert(
                 isSug ? 'تم إرسال المقترح بنجاح إلى مسؤول الشعبة مع إشعار شعبة الإدارة بالموضوع' :
-                isLeave ? 'تم إرسال طلب الإجازة إلى مسؤول شعبتك للموافقة تمهيداً لإحالته للإدارة ومدير القسم' :
+                isLeave ? (
+                    isApplicantDivisionHead ? 'تم إرسال طلب الإجازة بنجاح إلى مدير القسم حصراً للمصادقة الكلية' :
+                    isSubmittedBySupervisor ? 'تم إرسال الإجازة من قبل المسؤول/الوكيل بنجاح وإحالتها للإدارة ووحدة البصمة ومدير القسم للموافقة الكلية' :
+                    'تم إرسال طلب الإجازة إلى مسؤول الشعبة أو الوكيل للموافقة تمهيداً للإدارة ووحدة البصمة ومدير القسم'
+                ) :
                 isDuty ? 'تم تسجيل واجب العمل مع ورقة أمر الواجب المرفقة بنجاح' :
                 isSick ? 'تم تسجيل الإجازة المرضية مع التقرير الطبي بنجاح' :
                 'تمت الإضافة بنجاح', 
@@ -2337,7 +2375,13 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                 {activeTab === 'leaves' ? (
                                     <>
                                         <div className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-xs font-bold text-rose-700 dark:text-rose-300">
-                                            مسار الطلب: يُرسل طلب الإجازة أولاً إلى مسؤول شعبتك للموافقة والتوصية، ثم يُحال رسمياً إلى شعبة الإدارة ومدير القسم للمصادقة النهائية.
+                                            {(employeeUserData?.role === 'branch_manager' || (employeeUserData?.position || '').includes('مسؤول شعبة')) ? (
+                                                <span>مسار الطلب: إجازة مسؤول الشعبة تكون بموافقة مدير القسم حصراً.</span>
+                                            ) : (user?.uid !== employeeId && (profile?.role === 'branch_manager' || profile?.role === 'deputy_branch_manager')) ? (
+                                                <span>مرسل الطلب: مسؤول الشعبة / الوكيل نيابة عن الموظف (تمت موافقة الشعبة وتُحال مباشرة للإدارة ووحدة البصمة ومدير القسم للموافقة الكلية).</span>
+                                            ) : (
+                                                <span>مسار الطلب: يُرسل طلب الإجازة أولاً إلى مسؤول الشعبة أو الوكيل للموافقة، ثم إلى شعبة الإدارة ووحدة البصمة، وتُرفع إلى مدير القسم للموافقة الكلية والنهائية، وتُدرج نسخة منها تلقائياً في الموقف الصباحي اليومي.</span>
+                                            )}
                                         </div>
 
                                         <div>

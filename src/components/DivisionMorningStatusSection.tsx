@@ -143,6 +143,30 @@ export default function DivisionMorningStatusSection({
     };
   }, []);
 
+  // استماع للإجازات المصادق عليها لهذا التاريخ لدمجها تلقائياً بالموقف الصباحي
+  const [approvedLeaves, setApprovedLeaves] = useState<any[]>([]);
+
+  useEffect(() => {
+    const unsub = onSnapshot(collection(db, 'employee_records'), (snap) => {
+      const leaves: any[] = [];
+      snap.forEach(d => {
+        const data = d.data();
+        if (data.type === 'leaves' || data.type === 'sick_leaves') {
+          const isApproved = data.status === 'approved' || data.stage === 'completed';
+          if (isApproved && data.startDate) {
+            const start = data.startDate;
+            const end = data.endDate || data.startDate;
+            if (selectedDate >= start && selectedDate <= end) {
+              leaves.push({ id: d.id, ...data });
+            }
+          }
+        }
+      });
+      setApprovedLeaves(leaves);
+    }, (err) => console.warn('Leaves sync error:', err));
+    return () => unsub();
+  }, [selectedDate]);
+
   // الاستماع اللحظي لحالة الموقف الصباحي للشعبة في التاريخ المحدد
   useEffect(() => {
     // 1. ضمان وجود كادر الشعبة فوراً منذ اللحظة الأولى
@@ -196,16 +220,34 @@ export default function DivisionMorningStatusSection({
 
         setRecords(sorted.length > 0 ? sorted : defaultStaff);
       } else {
-        // لا يوجد سجل سابق لهذا اليوم، توليد الكادر الحصري للشعبة
+        // لا يوجد سجل سابق لهذا اليوم، توليد الكادر الحصري للشعبة مع دمج الإجازات المعتمدة تلقائياً
         const currentStaff = defaultStaff.length > 0 ? defaultStaff : getDefaultStaffForDepartment(departmentId);
-        setRecords(currentStaff);
+        const staffWithApprovedLeaves = currentStaff.map(s => {
+          const normName = normalizeArabicText(s.employeeName);
+          const matchedLeave = approvedLeaves.find(l => {
+            const lName = normalizeArabicText(l.employeeName || '');
+            return (l.employeeId && l.employeeId === s.employeeId) ||
+                   (lName && (lName === normName || normName.includes(lName) || lName.includes(normName)));
+          });
+          if (matchedLeave) {
+            const isSick = matchedLeave.type === 'sick_leaves';
+            return {
+              ...s,
+              status: (isSick ? 'مرضية' : 'إجازة') as MorningAttendanceStatus,
+              notes: s.notes || (isSick ? `إجازة مرضية مصادق عليها (${matchedLeave.hospitalClinic || 'تقرير طبي'})` : `إجازة مصادق عليها (${matchedLeave.leaveType || 'رسمية'})`)
+            };
+          }
+          return s;
+        });
+
+        setRecords(staffWithApprovedLeaves);
         setGeneralNotes('');
         setDataEntryName(effectiveUser?.name || effectiveUser?.displayName || '');
       }
     });
 
     return () => unsub();
-  }, [selectedDate, departmentId, firestoreUsers, effectiveUser?.name, effectiveUser?.displayName, officialDivisionHead]);
+  }, [selectedDate, departmentId, firestoreUsers, effectiveUser?.name, effectiveUser?.displayName, officialDivisionHead, approvedLeaves]);
 
   // قائمة الوحدات التابعة المستخلصة من كادر الشعبة
   const availableUnits = useMemo(() => {
