@@ -415,6 +415,18 @@ export async function saveDivisionMorningStatus(
 
   const cleanPayload = JSON.parse(JSON.stringify(rawPayload));
 
+  // حفظ فوري في الذاكرة المحلية (Optimistic Cache) لضمان السرعة الفائقة 0ms
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.setItem(`opdc_morning_status_${docId}`, JSON.stringify(cleanPayload));
+      const dailyKey = `opdc_daily_morning_statuses_${statusData.date}`;
+      const dailyCached = localStorage.getItem(dailyKey);
+      const map = dailyCached ? JSON.parse(dailyCached) : {};
+      map[statusData.departmentId] = cleanPayload;
+      localStorage.setItem(dailyKey, JSON.stringify(map));
+    } catch (e) {}
+  }
+
   // 1. المسار الأساسي: الحفظ عبر مسار الخادم API بواسطة Firebase Admin SDK
   // هذا يضمن تمكين كافة الموظفين العاديين وتجاوز أي قيود في قواعد Firestore في البيئة السحابية (Missing or insufficient permissions)
   if (typeof window !== 'undefined') {
@@ -635,8 +647,18 @@ export function listenDivisionMorningStatus(
     }
   }, (err) => {
     console.warn(`Firestore onSnapshot division ${departmentId} notice:`, err?.message);
-    // ✅ في حال رفض قواعد Firestore الاتصال المباشر (Missing permissions)،
-    // استدعاء callback(null) فوراً ليتم ملء كادر الشعبة الافتراضي بدلاً من البقاء فارغاً
+    if (typeof window !== 'undefined') {
+      const cached = localStorage.getItem(storageKey);
+      if (cached) {
+        try {
+          const parsed = JSON.parse(cached);
+          if (parsed && typeof parsed === 'object') {
+            callback(parsed);
+            return;
+          }
+        } catch (e) {}
+      }
+    }
     callback(null);
   });
 }

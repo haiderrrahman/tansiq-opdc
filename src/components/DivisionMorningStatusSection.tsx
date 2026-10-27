@@ -313,6 +313,32 @@ export default function DivisionMorningStatusSection({
         dataEntryByUid: effectiveUser?.uid || '',
       }, effectiveUser);
 
+      const nowIso = new Date().toISOString();
+      const updatedStatus: DivisionMorningStatus = {
+        id: `${selectedDate}_${departmentId}`,
+        date: selectedDate,
+        departmentId,
+        departmentName,
+        totalStaff: stats.total,
+        presentCount: stats.present,
+        leaveCount: stats.leaves,
+        sickLeaveCount: stats.sick,
+        timeOffCount: stats.timeOff,
+        absenceCount: stats.absence,
+        missionsCount: stats.missions,
+        records,
+        generalNotes: generalNotes || '',
+        submittedBy: officialDivisionHead,
+        submittedByUid: '',
+        dataEntryBy: dataEntryName.trim() || effectiveUser?.name || effectiveUser?.displayName || 'مدخل البيانات',
+        dataEntryByUid: effectiveUser?.uid || '',
+        isSubmitted: true,
+        submittedAt: savedStatus?.submittedAt || nowIso,
+        lastModifiedAt: nowIso,
+        lastModifiedBy: effectiveUser?.name || effectiveUser?.displayName || 'موظف الشعبة',
+        isModified: isAlreadySubmitted || !res.isNewSubmission,
+      };
+      setSavedStatus(updatedStatus);
       setSaveSuccess(true);
       setIsEditing(false);
       try {

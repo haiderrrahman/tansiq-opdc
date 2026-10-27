@@ -103,6 +103,7 @@ export async function POST(req: NextRequest) {
       payload.isSubmitted = true;
       payload.isModified = false;
       payload.submittedAt = FieldValue.serverTimestamp();
+    } else {
       // تعديل موقف سابق: اعتماد مسؤول الشعبة/الوحدة الفعلي الحالي
       const oldHead = existingData?.submittedBy || '';
       const isOldHeadTransferred = oldHead === 'محمد خالد هلال' || !oldHead;
@@ -117,6 +118,7 @@ export async function POST(req: NextRequest) {
       payload.submittedAt = existingData?.submittedAt || FieldValue.serverTimestamp();
       payload.lastModifiedBy = actorName;
       payload.lastModifiedByUid = actorUid;
+      payload.isSubmitted = true;
       payload.isModified = true;
       payload.modificationCount = (Number(existingData?.modificationCount) || 0) + 1;
       payload.lastModifiedAt = FieldValue.serverTimestamp();

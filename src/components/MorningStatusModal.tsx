@@ -178,12 +178,16 @@ export default function MorningStatusModal({
         effectiveUser
       );
 
-      await logActivity(
-        effectiveUser,
-        'إرسال الموقف الصباحي',
-        `تم حفظ وإرسال الموقف الصباحي لشعبة (${departmentName}) لتاريخ (${selectedDate}) بالحضور (${stats.present}) والإجازات (${stats.leave}) والغيابات (${stats.absence})`,
-        { date: selectedDate, department: departmentName, stats }
-      );
+      try {
+        await logActivity(
+          effectiveUser,
+          'إرسال الموقف الصباحي',
+          `تم حفظ وإرسال الموقف الصباحي لشعبة (${departmentName}) لتاريخ (${selectedDate}) بالحضور (${stats.present}) والإجازات (${stats.leave}) والغيابات (${stats.absence})`,
+          { date: selectedDate, department: departmentName, stats }
+        );
+      } catch (logErr) {
+        console.warn('Morning status activity log warning:', logErr);
+      }
 
       globalShowAlert(`تم إرسال الموقف الصباحي لشعبة ${departmentName} بنجاح إلى وحدة البصمة في شعبة الإدارة`, 'success');
       onClose();
