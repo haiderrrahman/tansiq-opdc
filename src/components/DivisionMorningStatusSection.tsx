@@ -625,7 +625,7 @@ export default function DivisionMorningStatusSection({
   }
 
   return (
-    <div className="space-y-6" dir="rtl">
+    <div className="space-y-6 pb-28" dir="rtl">
       
       {/* الواجهة التفاعلية للشاشة - مخفية تماماً أثناء الطباعة لضمان طباعة صفحة واحدة رسمية فقط */}
       <div className="space-y-6 no-print print:hidden">
@@ -979,12 +979,24 @@ export default function DivisionMorningStatusSection({
           }`}>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className={`block text-xs font-black mb-1.5 flex items-center gap-1.5 ${
+                <label className={`block text-xs font-black mb-1.5 flex items-center justify-between gap-1.5 ${
                   isDark ? 'text-slate-300' : 'text-slate-700'
                 }`}>
-                  <span className="text-amber-500">✍️</span>
-                  <span>اسم مدخل البيانات:</span>
-                  <span className="text-[10px] text-slate-400 font-normal">(الموظف القائم بإدخال الموقف)</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-amber-500">✍️</span>
+                    <span>اسم مدخل البيانات:</span>
+                    <span className="text-[10px] text-slate-400 font-normal">(الموظف القائم بإدخال الموقف)</span>
+                  </div>
+                  {effectiveUser?.name && (
+                    <button
+                      type="button"
+                      onClick={() => setDataEntryName(effectiveUser.name)}
+                      className="text-[11px] text-cyan-600 dark:text-cyan-400 hover:underline font-bold cursor-pointer"
+                      title="تعيين اسمي الحالي كمدخل للبيانات"
+                    >
+                      تعيين اسمي ({effectiveUser.name})
+                    </button>
+                  )}
                 </label>
                 <input
                   type="text"
@@ -1019,6 +1031,9 @@ export default function DivisionMorningStatusSection({
               </div>
 
               <datalist id="division-staff-names">
+                {effectiveUser?.name && (
+                  <option value={effectiveUser.name} label="اسمي الحالي" />
+                )}
                 {records.map((r, i) => (
                   <option key={i} value={r.employeeName} />
                 ))}
@@ -1129,6 +1144,104 @@ export default function DivisionMorningStatusSection({
           </div>
         </div>
 
+        {/* شريط الإجراءات السريعة وحالة الدوام مع زر الإرسال المباشر */}
+        <div className={`p-3.5 sm:p-4 rounded-2xl border flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 shadow-md transition-all ${
+          isDark 
+            ? 'bg-gradient-to-r from-slate-900/90 via-slate-850/90 to-slate-900/90 border-slate-700/80' 
+            : 'bg-gradient-to-r from-cyan-50/80 via-white to-slate-50 border-cyan-200/80'
+        }`}>
+          {/* الجانب الأيمن: حالة الدوام وتحديد الكل حضور */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30 text-xs font-black">
+              <Users className="w-3.5 h-3.5" />
+              <span>حالة الدوام ({stats.total} منتسب):</span>
+            </div>
+
+            {canEdit && !isActionLocked && (
+              <button
+                type="button"
+                onClick={handleMarkAllPresent}
+                className="px-3 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 shadow-xs transition-all cursor-pointer active:scale-95"
+                title="تحديد جميع موظفي الشعبة كـ 'حضور' بضغطة واحدة"
+              >
+                <UserCheck className="w-3.5 h-3.5" />
+                <span>تحديد الكل حضور (تسجيل سريع)</span>
+              </button>
+            )}
+
+            <div className="flex items-center gap-1.5 text-[11px] font-bold">
+              <span className="px-2 py-1 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                حضور: <strong>{stats.present}</strong>
+              </span>
+              {stats.leaves > 0 && (
+                <span className="px-2 py-1 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
+                  إجازة: <strong>{stats.leaves}</strong>
+                </span>
+              )}
+              {stats.sick > 0 && (
+                <span className="px-2 py-1 rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
+                  مرضية: <strong>{stats.sick}</strong>
+                </span>
+              )}
+              {stats.timeOff > 0 && (
+                <span className="px-2 py-1 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                  زمنية: <strong>{stats.timeOff}</strong>
+                </span>
+              )}
+              {stats.absence > 0 && (
+                <span className="px-2 py-1 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
+                  غياب: <strong>{stats.absence}</strong>
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* الجانب الأيسر: زر الإرسال المباشر ملاصق لعمود حالة الدوام */}
+          {canEdit && (
+            <div className="flex items-center gap-2 shrink-0">
+              {isActionLocked ? (
+                <button
+                  type="button"
+                  onClick={() => setIsEditing(true)}
+                  className="px-4 py-2 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 shadow-md shadow-amber-500/20 transition-all cursor-pointer"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  <span>تعديل الموقف</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleSaveAndSubmit}
+                  disabled={saving}
+                  className={`px-5 py-2 rounded-xl font-black text-xs flex items-center justify-center gap-2 shadow-lg transition-all disabled:opacity-50 cursor-pointer active:scale-95 ${
+                    savedStatus
+                      ? 'bg-gradient-to-r from-amber-500 via-amber-600 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 shadow-amber-500/20'
+                      : 'bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 hover:from-emerald-500 hover:to-teal-500 text-white shadow-emerald-600/30'
+                  }`}
+                  title="إرسال الموقف الصباحي للشعبة مباشرة لوحدة البصمة"
+                >
+                  {saving ? (
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  ) : saveSuccess ? (
+                    <Check className="w-3.5 h-3.5" />
+                  ) : savedStatus ? (
+                    <Save className="w-3.5 h-3.5" />
+                  ) : (
+                    <Send className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {saving
+                      ? (savedStatus ? 'جاري حفظ التعديل...' : 'جاري الاعتماد والإرسال...')
+                      : saveSuccess
+                      ? 'تم الحفظ والإرسال بنجاح'
+                      : (savedStatus ? 'حفظ التعديل وإرسال الموقف' : 'حفظ واعتماد وإرسال الموقف')}
+                  </span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
         {/* جدول كادر الشعبة وتثبيت الحالات - فائق الأناقة والسرعة */}
         <div className={`rounded-3xl border shadow-xl overflow-hidden transition-all ${
           isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'
@@ -1144,7 +1257,21 @@ export default function DivisionMorningStatusSection({
                   <th className="py-3.5 px-4 min-w-[130px]">العنوان الوظيفي</th>
                   <th className="py-3.5 px-4 min-w-[140px]">الوحدة / الموقع الإداري</th>
                   <th className="py-3.5 px-4 text-center min-w-[100px]">الصفة</th>
-                  <th className="py-3.5 px-4 text-center min-w-[340px]">حالة الدوام لليوم (تثبيت فوري)</th>
+                  <th className="py-3.5 px-4 text-center min-w-[340px]">
+                    <div className="flex items-center justify-center gap-2">
+                      <span>حالة الدوام لليوم (تثبيت فوري)</span>
+                      {canEdit && !isActionLocked && (
+                        <button
+                          type="button"
+                          onClick={handleMarkAllPresent}
+                          className="px-2 py-0.5 rounded-lg text-[10px] font-black bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-500/30 transition-all cursor-pointer"
+                          title="تحديد الكل حضور سريع"
+                        >
+                          تحديد الكل حضور
+                        </button>
+                      )}
+                    </div>
+                  </th>
                   <th className="py-3.5 px-4 min-w-[200px]">الملاحظات والتفاصيل</th>
                 </tr>
               </thead>
@@ -1295,6 +1422,180 @@ export default function DivisionMorningStatusSection({
             } ${isActionLocked ? 'opacity-60 cursor-not-allowed' : ''}`}
           />
         </div>
+
+        {/* لوحة الإرسال والاعتماد السفلية الكبرى - بالأسفل ليتم الإرسال فوراً وبسرعة */}
+        <div className={`p-5 sm:p-6 rounded-[2rem] border shadow-2xl transition-all ${
+          isDark 
+            ? 'bg-gradient-to-b from-slate-900/95 to-slate-950/95 border-slate-700/80 shadow-slate-950/80' 
+            : 'bg-gradient-to-b from-slate-50 to-white border-slate-200/90 shadow-slate-300/40'
+        }`}>
+          <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-5">
+            {/* ملخص السجل وهوية المدخل والمسؤول */}
+            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
+              <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 shadow-inner ${
+                savedStatus && !isEditing
+                  ? 'bg-emerald-500/20 text-emerald-500 border border-emerald-500/30'
+                  : 'bg-cyan-500/20 text-cyan-500 border border-cyan-500/30'
+              }`}>
+                {savedStatus && !isEditing ? (
+                  <CheckCircle2 className="w-6 h-6" />
+                ) : (
+                  <Send className="w-6 h-6" />
+                )}
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={`text-base font-black ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                    {savedStatus && !isEditing
+                      ? 'الموقف الصباحي معتمد ومُرسل لوحدة البصمة بنجاح'
+                      : (isEditing ? 'تعديل وتحديث الموقف الصباحي للشعبة' : 'إرسال واعتماد الموقف الصباحي للشعبة')}
+                  </span>
+                  <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black ${
+                    savedStatus && !isEditing
+                      ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30'
+                      : 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30'
+                  }`}>
+                    {savedStatus && !isEditing ? 'معتمد رسمياً' : (isEditing ? 'وضع التعديل' : 'جاهز للإرسال السريع')}
+                  </span>
+                </div>
+
+                <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+                  مدخل البيانات: <strong className="text-slate-800 dark:text-slate-200">{dataEntryName || effectiveUser?.name || 'موظف الشعبة'}</strong> •{' '}
+                  {officialDivisionHeadTitle}: <strong className="text-slate-800 dark:text-slate-200">{officialDivisionHead}</strong> •{' '}
+                  نسبة الحضور: <strong className="text-emerald-600 dark:text-emerald-400">{stats.attendancePct}% ({stats.present} من أصل {stats.total})</strong>
+                </p>
+              </div>
+            </div>
+
+            {/* أزرار الإجراءات بالأسفل */}
+            <div className="flex flex-wrap items-center gap-3 justify-end">
+              <button
+                type="button"
+                onClick={handlePrint}
+                className={`px-4 py-3 rounded-2xl border text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+                  isDark 
+                    ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200' 
+                    : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700'
+                }`}
+              >
+                <Printer className="w-4 h-4 text-cyan-500" />
+                <span>طباعة A4 رسمية</span>
+              </button>
+
+              {canEdit ? (
+                isActionLocked ? (
+                  <button
+                    type="button"
+                    onClick={() => setIsEditing(true)}
+                    className="px-6 py-3 rounded-2xl font-black text-sm flex items-center gap-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 shadow-xl shadow-amber-500/25 transition-all cursor-pointer active:scale-95"
+                  >
+                    <Edit3 className="w-4 h-4" />
+                    <span>تعديل الموقف الصباحي</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleSaveAndSubmit}
+                    disabled={saving}
+                    className={`px-8 py-3.5 rounded-2xl font-black text-sm flex items-center gap-2.5 shadow-2xl transition-all disabled:opacity-50 cursor-pointer active:scale-95 ${
+                      savedStatus
+                        ? 'bg-gradient-to-r from-amber-500 via-amber-600 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 shadow-amber-500/30 ring-2 ring-amber-400/40'
+                        : 'bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 hover:from-emerald-500 hover:to-teal-500 text-white shadow-emerald-600/35 ring-2 ring-emerald-500/30'
+                    }`}
+                  >
+                    {saving ? (
+                      <RefreshCw className="w-5 h-5 animate-spin" />
+                    ) : saveSuccess ? (
+                      <Check className="w-5 h-5" />
+                    ) : savedStatus ? (
+                      <Save className="w-5 h-5" />
+                    ) : (
+                      <Send className="w-5 h-5" />
+                    )}
+                    <span>
+                      {saving
+                        ? (savedStatus ? 'جاري حفظ التعديل وإرساله...' : 'جاري الاعتماد والإرسال...')
+                        : saveSuccess
+                        ? 'تم حفظ وإرسال الموقف بنجاح ✓'
+                        : (savedStatus ? 'حفظ التعديل وإرسال الموقف لوحدة البصمة' : 'حفظ واعتماد وإرسال الموقف لوحدة البصمة')}
+                    </span>
+                  </button>
+                )
+              ) : (
+                <div className="flex items-center gap-2 px-4 py-3 rounded-2xl bg-blue-500/10 border border-blue-500/30 text-blue-500 dark:text-blue-300 text-xs font-bold shadow-xs">
+                  <Eye className="w-4 h-4 text-blue-500 shrink-0" />
+                  <span>مطالعة فقط (الإرسال محصور بكادر الشعبة أو الوحدة المركزية)</span>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* شريط الإرسال الذكي العائم المثبت أسفل الشاشة (Sticky Bottom Floating Bar) */}
+        {canEdit && (
+          <div className="fixed bottom-4 sm:bottom-6 left-4 right-4 sm:left-auto sm:right-6 sm:w-auto z-40 print:hidden pointer-events-auto">
+            <div className={`p-2 sm:p-2.5 rounded-2xl border shadow-2xl backdrop-blur-xl flex items-center justify-between sm:justify-start gap-3 transition-all ${
+              isDark 
+                ? 'bg-slate-950/90 border-cyan-500/40 shadow-cyan-950/50' 
+                : 'bg-white/95 border-cyan-500/30 shadow-slate-400/50'
+            }`}>
+              {/* إحصائية الحضور السريعة */}
+              <div className="flex items-center gap-2 px-2.5 py-1">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+                <span className={`text-xs font-black hidden sm:inline ${isDark ? 'text-white' : 'text-slate-800'}`}>
+                  الموقف:
+                </span>
+                <span className="text-xs font-black text-emerald-600 dark:text-emerald-400">
+                  {stats.present}/{stats.total} حضور
+                </span>
+              </div>
+
+              <div className="h-5 w-px bg-slate-700/50 hidden sm:block" />
+
+              {/* الزر العائم للإرسال أو التعديل */}
+              {isActionLocked ? (
+                <button
+                  type="button"
+                  onClick={() => setIsEditing(true)}
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-md shadow-amber-500/20 transition-all cursor-pointer active:scale-95"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  <span>تعديل الموقف الصباحي</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleSaveAndSubmit}
+                  disabled={saving}
+                  className={`px-4 sm:px-5 py-2 rounded-xl font-black text-xs flex items-center gap-1.5 shadow-lg transition-all disabled:opacity-50 cursor-pointer active:scale-95 ${
+                    savedStatus
+                      ? 'bg-gradient-to-r from-amber-500 via-amber-600 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 shadow-amber-500/30'
+                      : 'bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 hover:from-emerald-500 hover:to-teal-500 text-white shadow-emerald-600/30'
+                  }`}
+                  title="إرسال الموقف الصباحي الآن"
+                >
+                  {saving ? (
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  ) : saveSuccess ? (
+                    <Check className="w-3.5 h-3.5" />
+                  ) : savedStatus ? (
+                    <Save className="w-3.5 h-3.5" />
+                  ) : (
+                    <Send className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {saving
+                      ? 'جاري الإرسال...'
+                      : saveSuccess
+                      ? 'تم الإرسال بنجاح'
+                      : (savedStatus ? 'حفظ وإرسال التعديل' : 'إرسال الموقف الصباحي')}
+                  </span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
       {/* نهاية الواجهة التفاعلية للشاشة */}
 

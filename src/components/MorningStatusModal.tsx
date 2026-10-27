@@ -14,7 +14,8 @@ import {
   saveDivisionMorningStatus, 
   getDivisionMorningStatus,
   MORNING_STATUS_DIVISIONS,
-  normalizeArabicText
+  normalizeArabicText,
+  canUserManageMorningStatus
 } from '@/lib/morningStatus';
 import { globalShowAlert } from '@/components/UIProvider';
 import { useAuth } from '@/modules/auth/AuthContext';
@@ -34,10 +35,10 @@ export default function MorningStatusModal({
   onClose,
   departmentId,
   departmentName,
-  canEdit = true
+  canEdit: explicitCanEdit
 }: MorningStatusModalProps) {
   const { user, profile } = useAuth() as any;
-  const effectiveUser = profile || user || {};
+  const effectiveUser = useMemo(() => profile || user || {}, [profile, user]);
 
   // مسؤول الشعبة الثابت المعتمد رسمياً (لا يختاره مدخل البيانات)
   const officialDivisionHead = useMemo(() => {
@@ -61,6 +62,12 @@ export default function MorningStatusModal({
     );
     return found ? found.id : 'general_dept';
   }, [departmentId, departmentName]);
+
+  const { canEdit: permissionCanEdit } = useMemo(() => {
+    return canUserManageMorningStatus(effectiveUser, resolvedDeptId);
+  }, [effectiveUser, resolvedDeptId]);
+
+  const canEdit = explicitCanEdit !== undefined ? explicitCanEdit : permissionCanEdit;
 
   // جلب أو تهيئة بيانات الموقف الصباحي للشعبة في التاريخ المختار
   useEffect(() => {
@@ -360,6 +367,34 @@ export default function MorningStatusModal({
           </div>
         </div>
 
+        {/* شريط الإجراءات السريعة فوق الجدول يم حالة الدوام */}
+        {canEdit && (
+          <div className="px-6 pt-3 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setRecords(prev => prev.map(r => ({ ...r, status: 'حضور' })))}
+                className="px-3 py-1.5 rounded-xl text-xs font-black bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 transition-all cursor-pointer flex items-center gap-1.5"
+                title="تحديد جميع منتسبي الشعبة كـ 'حضور' بنقرة واحدة"
+              >
+                <UserCheck className="w-3.5 h-3.5" />
+                <span>تحديد الكل حضور (تسجيل سريع)</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleSaveAndSubmit}
+              disabled={saving || loading || records.length === 0}
+              className="px-4 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs shadow-md shadow-emerald-600/25 flex items-center gap-1.5 transition-all disabled:opacity-50 cursor-pointer"
+              title="إرسال الموقف الصباحي فوراً"
+            >
+              {saving ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+              <span>إرسال فوري للموقف</span>
+            </button>
+          </div>
+        )}
+
         {/* محتوى جدول الموظفين */}
         <div className="flex-1 overflow-y-auto p-6 space-y-4 custom-scrollbar">
           {loading ? (
@@ -382,7 +417,21 @@ export default function MorningStatusModal({
                     <th className="p-3">اسم الموظف</th>
                     <th className="p-3">العنوان / الوحدة</th>
                     <th className="p-3 text-center">نوع التعيين</th>
-                    <th className="p-3 text-center w-56">حالة الموقف الصباحي</th>
+                    <th className="p-3 text-center w-56">
+                      <div className="flex items-center justify-center gap-1.5">
+                        <span>حالة الموقف الصباحي</span>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => setRecords(prev => prev.map(r => ({ ...r, status: 'حضور' })))}
+                            className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-bold hover:bg-emerald-500/30"
+                            title="تحديد الكل حضور سريع"
+                          >
+                            الكل حضور
+                          </button>
+                        )}
+                      </div>
+                    </th>
                     <th className="p-3">الملاحظات والتفاصيل</th>
                   </tr>
                 </thead>
@@ -459,9 +508,21 @@ export default function MorningStatusModal({
             {/* بيانات مدخل البيانات ومرسل الموقف */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4 p-3 rounded-2xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-800/40">
               <div>
-                <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
-                  <span className="text-amber-500">✍️</span>
-                  <span>اسم مدخل البيانات:</span>
+                <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1 flex items-center justify-between gap-1.5">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-amber-500">✍️</span>
+                    <span>اسم مدخل البيانات:</span>
+                  </div>
+                  {effectiveUser?.name && (
+                    <button
+                      type="button"
+                      onClick={() => setDataEntryName(effectiveUser.name)}
+                      className="text-[11px] text-cyan-600 dark:text-cyan-400 hover:underline font-bold cursor-pointer"
+                      title="تعيين اسمي الحالي كمدخل للبيانات"
+                    >
+                      تعيين اسمي ({effectiveUser.name})
+                    </button>
+                  )}
                 </label>
                 <input
                   type="text"

@@ -810,12 +810,78 @@ export function isUserInDivision(user: any, targetDivisionId: string): boolean {
 }
 
 /**
+ * فحص ما إذا كان المستخدم ينتمي للوحدة المركزية أو قسم التنسيق والمتابعة المركزي
+ * أو يملك صلاحية المتابعة المركزية
+ */
+export function isCentralUnitStaff(user: any): boolean {
+  if (!user) return false;
+
+  const role = String(user.role || '').toLowerCase();
+  if (
+    user.isProgrammer === true ||
+    role === 'director' ||
+    role === 'department_manager' ||
+    role === 'admin' ||
+    role === 'central_coordinator' ||
+    role.includes('coordinator') ||
+    role.includes('central')
+  ) {
+    return true;
+  }
+
+  // فحص الصلاحيات المرتبطة بالمتابعة المركزية
+  const perms = (user.permissions && typeof user.permissions === 'object') ? user.permissions : {};
+  if (
+    perms['central_follow_up'] ||
+    perms['central_positions'] ||
+    perms['central_admin'] ||
+    Object.keys(perms).some(k => k.startsWith('central_') || k.includes('central'))
+  ) {
+    return true;
+  }
+
+  const fields = [
+    user.department,
+    user.division,
+    user.unit,
+    user.workplace,
+    user.section,
+    user.departmentName,
+    user.position,
+    user.jobTitle,
+  ];
+
+  for (const f of fields) {
+    if (!f) continue;
+    const str = typeof f === 'string' ? f : Array.isArray(f) ? f.join(' ') : String(f);
+    const norm = normalizeArabicText(str);
+    if (
+      norm.includes('مركز') || // مركزي / مركزية / المتابعة المركزية / الوحدة المركزية
+      norm.includes('تنسيق') || // التنسيق والمتابعة / قسم التنسيق والمتابعة
+      norm.includes('مكتب المدير') ||
+      norm.includes('مكتب مدير القسم')
+    ) {
+      return true;
+    }
+  }
+
+  // فحص الانتماء لشعبة المتابعة المركزية أو وحدة المكتب
+  if (isUserInDivision(user, 'central') || isUserInDivision(user, 'director_office')) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
  * فحص صلاحية المستخدم للموقف الصباحي (عرض فقط أم عرض وإضافة)
  * 
  * المبدأ المعتمد:
- * "خلي كل موظف بالشعبة يكدر يرسل الموقف"
+ * "ضمن الموقف الصباحي في كل الصفحات لازم يكون الادخال من قبل موظفي الشعبة أو الوحدة المركزية"
  * - كل منتسب أو موظف في الشعبة يملك الصلاحية الكاملة لإدخال وتعديل واعتماد وإرسال الموقف الصباحي لشعبته.
- * - أصحاب الصلاحيات الإدارية والإشرافية يمكنهم العرض والمتابعة أو الإرسال.
+ * - موظفو الوحدة المركزية وشعبة المتابعة المركزية وقسم التنسيق والمتابعة يملكون صلاحية الإدخال والتعديل لكافة الشعب.
+ * - أصحاب الصلاحيات الإدارية والإشرافية (المدير، المبرمج، مدير القسم) يملكون الصلاحية الكاملة.
+ * - وحدة البصمة استعراض ومراقبة وتصدير فقط بدون تعديل.
  */
 export function canUserManageMorningStatus(
   user: any,
@@ -850,21 +916,20 @@ export function canUserManageMorningStatus(
     return { canView: true, canEdit: true };
   }
 
-  // 2. كل موظف ينتمي للشعبة يملك صلاحية التعديل والإرسال لشعبته حصراً
+  // 2. كل موظف ينتمي للشعبة يملك صلاحية التعديل والإرسال لشعبته
   const isMemberOfDivision = isUserInDivision(user, divisionId);
   if (isMemberOfDivision) {
     return { canView: true, canEdit: true };
   }
 
-  // 3. الإدارة العليا والمبرمج (للمطالعة المركزية والإشراف)
-  const role = user.role || '';
-  const isProgrammerOrDirector = user.isProgrammer === true || role === 'director' || role === 'department_manager';
-  if (isProgrammerOrDirector) {
+  // 3. موظفو الوحدة المركزية وشعبة المتابعة المركزية وقسم التنسيق والمتابعة والإدارة العليا
+  if (isCentralUnitStaff(user)) {
     return { canView: true, canEdit: true };
   }
 
   // في الحالة الافتراضية لأي مستخدم آخر أو من خارج الشعبة: عرض ومتابعة فقط بدون تعديل
   return { canView: true, canEdit: false };
 }
+
 
 

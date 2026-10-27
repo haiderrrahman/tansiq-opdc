@@ -1790,6 +1790,21 @@ export default function CentralMorningStatusDashboard({
                     <Printer className="w-4 h-4 text-slate-600 dark:text-slate-300" />
                   </button>
 
+                  {(() => {
+                    const matchedDiv = MORNING_STATUS_DIVISIONS.find(d => d.id === activeSidePanelDept.id);
+                    if (!matchedDiv?.path) return null;
+                    return (
+                      <a
+                        href={`${matchedDiv.path}?tab=morning_status`}
+                        className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-cyan-600/20 transition-all cursor-pointer"
+                        title="الانتقال إلى صفحة الشعبة لإدخال أو تعديل الموقف الصباحي"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>إدخال / تعديل الموقف</span>
+                      </a>
+                    );
+                  })()}
+
                   <button
                     type="button"
                     onClick={() => setActiveSidePanelDept(null)}
