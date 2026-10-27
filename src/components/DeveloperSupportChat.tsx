@@ -1120,16 +1120,22 @@ export default function DeveloperSupportChat({
   const autoScrollTimeoutRef = useRef<any>(null);
   const [showScrollBottomBtn, setShowScrollBottomBtn] = useState<boolean>(false);
   const prevThreadIdRef = useRef<string>('');
+  const initialScrollDoneRef = useRef<Record<string, boolean>>({});
+  const isTriggeringGuideRef = useRef<boolean>(false);
 
   const scrollToBottom = useCallback((behavior: ScrollBehavior = 'smooth') => {
     isAutoScrollingRef.current = true;
     if (autoScrollTimeoutRef.current) clearTimeout(autoScrollTimeoutRef.current);
 
     if (chatContainerRef.current) {
-      chatContainerRef.current.scrollTo({
-        top: chatContainerRef.current.scrollHeight,
-        behavior
-      });
+      if (behavior === 'auto') {
+        chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
+      } else {
+        chatContainerRef.current.scrollTo({
+          top: chatContainerRef.current.scrollHeight,
+          behavior
+        });
+      }
     } else if (messagesEndRef.current) {
       messagesEndRef.current.scrollIntoView({ behavior });
     }
@@ -1138,7 +1144,7 @@ export default function DeveloperSupportChat({
 
     autoScrollTimeoutRef.current = setTimeout(() => {
       isAutoScrollingRef.current = false;
-    }, 400);
+    }, 250);
   }, []);
 
   const handleChatScroll = useCallback(() => {
@@ -1146,8 +1152,8 @@ export default function DeveloperSupportChat({
     const el = chatContainerRef.current;
     if (!el) return;
     const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-    // مسافة أمان مريحة (140 بكسل) لمنع أي قفزات أو اهتزاز أثناء قراءة الرسائل
-    const isUp = distanceFromBottom > 140;
+    // مسافة أمان (50 بكسل) لمعرفة إذا كان المستخدم قد صعد للأعلى لقراءة الرسائل القديمة
+    const isUp = distanceFromBottom > 50;
     isUserScrolledUpRef.current = isUp;
     setShowScrollBottomBtn(isUp);
   }, []);
@@ -1597,44 +1603,62 @@ export default function DeveloperSupportChat({
   }, [messages, selectedEmployeeId, user, isProgrammer]);
 
   // إدارة التمرير التلقائي الذكي بنمط الواتساب:
-  // 1. عند فتح المحادثة أو التبديل بين الموظفين: التمرير الفوري للأسفل
-  // 2. عند وصول رسائل جديدة: التمرير للأسفل فقط إذا كان المستخدم في أسفل المحادثة، 
-  //    أما إذا صعد لقراءة الرسائل القديمة فيتم تثبيت موقعه لمنعه من الهبوط المفاجئ
+  // 1. عند فتح المحادثة أو التبديل بين الموظفين: التمركز الفوري المباشر عند آخر رسالة (0ms وبدون حركة انزلاقية)
+  // 2. إذا صعد لقراءة الرسائل القديمة فيتم تثبيت موقعه بدقة مطلقة
+  // 3. التمرير السلس للأسفل فقط إذا كان المستخدم جالساً في أسفل المحادثة ووصلت رسالة جديدة أثناء جلوسه
   useEffect(() => {
     if (!isOpen || isMinimized) return;
 
     const currentTid = isProgrammer ? selectedEmployeeId : user?.uid;
+    if (!currentTid) return;
+
     const isThreadSwitched = currentTid !== prevThreadIdRef.current;
 
     if (isThreadSwitched) {
-      prevThreadIdRef.current = currentTid || '';
+      prevThreadIdRef.current = currentTid;
       isUserScrolledUpRef.current = false;
       setShowScrollBottomBtn(false);
-      // التمرير الفوري لأسفل عند فتح أو تغيير المحادثة
-      const timer = setTimeout(() => {
-        scrollToBottom('auto');
-      }, 60);
-      return () => clearTimeout(timer);
+      initialScrollDoneRef.current[currentTid] = false;
+      prevMessagesCountRef.current = messages.length;
+      // تمرير فوري مباشر لآخر رسالة بدون أي حركة انزلاقية
+      if (chatContainerRef.current) {
+        chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
+      }
+      return;
+    }
+
+    // إذا لم يكتمل التمرير المبدئي بعد ووصلت الرسائل، نقفز فورياً لآخر رسالة
+    if (!initialScrollDoneRef.current[currentTid] && messages.length > 0) {
+      if (chatContainerRef.current) {
+        chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
+        initialScrollDoneRef.current[currentTid] = true;
+      }
+      prevMessagesCountRef.current = messages.length;
+      return;
     }
 
     // إذا كان المستخدم قد صعد للأعلى لقراءة الرسائل القديمة، لا تقم بإنزاله إطلاقاً!
     if (isUserScrolledUpRef.current) {
+      prevMessagesCountRef.current = messages.length;
       return;
     }
 
-    // إذا كان المستخدم في الأسفل ووصلت رسائل جديدة، مرر بنعومة لأسفل
+    // إذا كان المستخدم في الأسفل ووصلت رسائل جديدة أثناء جلوسه في الأسفل، مرر بنعومة لأسفل
     const prevCount = prevMessagesCountRef.current;
     prevMessagesCountRef.current = messages.length;
 
-    if (messages.length > prevCount) {
+    if (messages.length > prevCount && prevCount > 0) {
       const timer = setTimeout(() => {
-        if (!isUserScrolledUpRef.current) {
-          scrollToBottom('smooth');
+        if (!isUserScrolledUpRef.current && chatContainerRef.current) {
+          chatContainerRef.current.scrollTo({
+            top: chatContainerRef.current.scrollHeight,
+            behavior: 'smooth'
+          });
         }
-      }, 60);
+      }, 50);
       return () => clearTimeout(timer);
     }
-  }, [messages.length, isOpen, isMinimized, selectedEmployeeId, user?.uid, isProgrammer, scrollToBottom]);
+  }, [messages.length, isOpen, isMinimized, selectedEmployeeId, user?.uid, isProgrammer]);
 
   // Handle image attachment
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1824,54 +1848,47 @@ export default function DeveloperSupportChat({
 
   // Trigger interactive AI system guide topic directly into chat
   const handleTriggerGuideTopic = async (topicId: string) => {
+    if (isTriggeringGuideRef.current) return;
     const targetThreadId = isProgrammer ? selectedEmployeeId : user?.uid;
     if (!targetThreadId) return;
 
-    const curThread = isProgrammer 
-      ? allThreads.find(t => t.id === targetThreadId) 
-      : employeeThread;
-    const emp = resolveEmployeeInfo(curThread, profile || user);
-    const guideRes = getPredefinedGuideAnswer(topicId, { employeeName: emp.name, employeeWorkplace: emp.workplace });
-
-    const guideMsgPayload: any = {
-      id: `guide_${Date.now()}`,
-      senderId: 'ai_assistant',
-      senderName: 'المساعد الذكي لنظام التنسيق والمتابعة',
-      senderRole: 'assistant',
-      text: guideRes.answer,
-      createdAt: new Date().toISOString(),
-      read: false,
-      suggestedActions: guideRes.suggestedActions || [],
-      suggestedSteps: guideRes.suggestedSteps || []
-    };
-
-    setMessages(prev => mergeAndSortMessages(prev, [guideMsgPayload]));
-    playWhatsAppTone('received');
-
-    // حفظ دليل المساعدة عبر الخادم الآمن لتفادي مشاكل الصلاحيات
-    await fetch('/api/dev-chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'ai_response',
-        threadId: targetThreadId,
-        aiMsgPayload: guideMsgPayload
-      })
-    }).catch(() => {});
-
+    isTriggeringGuideRef.current = true;
     try {
-      await setDoc(doc(db, 'developer_chats', targetThreadId), {
-        messages: arrayUnion(cleanFirestoreData(guideMsgPayload)),
-        lastMessage: `🤖 ${guideRes.answer.substring(0, 45)}...`,
-        lastSenderRole: 'assistant',
-        updatedAt: serverTimestamp()
-      }, { merge: true });
+      const curThread = isProgrammer 
+        ? allThreads.find(t => t.id === targetThreadId) 
+        : employeeThread;
+      const emp = resolveEmployeeInfo(curThread, profile || user);
+      const guideRes = getPredefinedGuideAnswer(topicId, { employeeName: emp.name, employeeWorkplace: emp.workplace });
 
-      try {
-        await addDoc(collection(db, 'developer_chats', targetThreadId, 'messages'), cleanFirestoreData(guideMsgPayload));
-      } catch {}
-    } catch (e) {
-      console.warn('Guide client save notice:', e);
+      const guideMsgPayload: any = {
+        id: `guide_${topicId}_${Date.now()}`,
+        senderId: 'ai_assistant',
+        senderName: 'المساعد الذكي لنظام التنسيق والمتابعة',
+        senderRole: 'assistant',
+        text: guideRes.answer,
+        createdAt: new Date().toISOString(),
+        read: false,
+        suggestedActions: guideRes.suggestedActions || [],
+        suggestedSteps: guideRes.suggestedSteps || []
+      };
+
+      setMessages(prev => mergeAndSortMessages(prev, [guideMsgPayload]));
+      playWhatsAppTone('received');
+
+      // حفظ دليل المساعدة عبر الخادم الآمن لتفادي مشاكل الصلاحيات والتكرار
+      await fetch('/api/dev-chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'ai_response',
+          threadId: targetThreadId,
+          aiMsgPayload: guideMsgPayload
+        })
+      }).catch(() => {});
+    } finally {
+      setTimeout(() => {
+        isTriggeringGuideRef.current = false;
+      }, 1500);
     }
   };
 

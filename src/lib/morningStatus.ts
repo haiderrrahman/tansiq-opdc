@@ -321,7 +321,7 @@ export function getDefaultStaffForDepartment(
   // ضمان عدم فراغ القائمة نهائياً تحت أي ظرف (خطة أمان 100% مستندة إلى سجلات STAFF_DATA الرسمية)
   if (records.length === 0) {
     const fallbackList = STAFF_DATA.filter(s => {
-      if (s.isActive === false || s.employmentStatus === 'منقول' || s.employmentStatus === 'متقاعد' || s.employmentStatus === 'منفصل') return false;
+      if (s.isActive === false || s.employmentStatus === 'منقول' || s.employmentStatus === 'متقاعد' || s.employmentStatus === 'منفصل' || s.employmentStatus === 'منسب' || s.employmentStatus === 'مستقيل' || s.employmentStatus === 'مفصول' || s.employmentStatus === 'إنهاء خدمة') return false;
       return isStaffInDivision(s.department || '', targetId) || isStaffInDivision(s.unit || '', targetId);
     });
 

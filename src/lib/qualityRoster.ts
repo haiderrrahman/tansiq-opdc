@@ -37,7 +37,7 @@ export const isStaffActive = (s: any): boolean => {
   if (!s) return false;
   if (s.isActive === false) return false;
   const st = s.employmentStatus;
-  if (st === 'متقاعد' || st === 'منقول' || st === 'منفصل' || st === 'مستقيل' || st === 'مفصول' || st === 'إنهاء خدمة') {
+  if (st === 'متقاعد' || st === 'منقول' || st === 'منسب' || st === 'منفصل' || st === 'مستقيل' || st === 'مفصول' || st === 'إنهاء خدمة') {
     return false;
   }
   return true;
@@ -47,9 +47,63 @@ export const isStaffActive = (s: any): boolean => {
 export const docScore = (u: any): number =>
   (u?.uid || u?.email ? 4 : 0) + (isStaffActive(u) ? 2 : 0) + (u?.username ? 1 : 0);
 
+// فحص ما إذا كان المنتسب منسباً (إلى خارج القسم أو من جهة أخرى)
+export const isStaffDeputedOutside = (s: any): boolean => {
+  if (!s) return false;
+  const pos = String(s.position || '');
+  const notes = String(s.statusNotes || '') + ' ' + String(s.notes || '');
+  const status = String(s.employmentStatus || '');
+  return status === 'منسب' || pos.includes('منسب') || notes.includes('منسب');
+};
+
+// فحص ما إذا كان المنتسب مجازاً (إجازات طويلة، خمس سنوات، أمومة، مرضية)
+export const isStaffLongLeave = (s: any): boolean => {
+  if (!s) return false;
+  const pos = String(s.position || '');
+  const notes = String(s.statusNotes || '') + ' ' + String(s.notes || '');
+  const status = String(s.employmentStatus || '');
+  return (
+    status === 'مجاز' ||
+    pos.includes('اجاز') ||
+    pos.includes('إجازة') ||
+    notes.includes('اجاز') ||
+    notes.includes('إجازة') ||
+    (Number(s.vacationDays) > 0)
+  );
+};
+
+// فحص ما إذا كان المنتسب ينتمي للكادر الكلي للقسم
+// يشمل: المستمرين، المنسبين من القسم إلى خارجه، والمجازين إجازات طويلة
+// ويستبعد: المتقاعدين، المنفصلين، والمنقولين خارج ملاك القسم نهائياً
+export const isStaffInTotalCadre = (s: any): boolean => {
+  if (!s) return false;
+  const status = String(s.employmentStatus || '');
+  
+  // 1. المستبعدون قطعياً: المحالون للتقاعد، والمنفصلون عن الخدمة
+  if (status === 'متقاعد' || status === 'منفصل' || status === 'مستقيل' || status === 'مفصول' || status === 'إنهاء خدمة') {
+    return false;
+  }
+
+  // 2. المشمولون ضمن الكادر الكلي: المنسبون خارج القسم والمجازون إجازات طويلة
+  if (isStaffLongLeave(s) || isStaffDeputedOutside(s)) {
+    return true;
+  }
+
+  // 3. المنقولون خارج ملاك القسم نهائياً
+  const pos = String(s.position || '');
+  const notes = String(s.statusNotes || '') + ' ' + String(s.notes || '');
+  if (status === 'منقول' || pos.includes('منقول') || notes.includes('منقول') || s.isTransferred === true) {
+    return false;
+  }
+
+  // 4. الكادر الفعلي المستمر
+  return s.isActive !== false;
+};
+
 // تحديد تصنيف المنتسب الرسمي في الكادر
-export const getStaffCadreStatus = (s: any): 'مستمر' | 'متقاعد' | 'منقول' | 'منفصل' => {
+export const getStaffCadreStatus = (s: any): 'مستمر' | 'متقاعد' | 'منقول' | 'منسب' | 'منفصل' => {
   const st = s?.employmentStatus;
+  if (st === 'منسب') return 'منسب';
   if (st === 'متقاعد') return 'متقاعد';
   if (st === 'منفصل' || st === 'مستقيل' || st === 'مفصول' || st === 'إنهاء خدمة') return 'منفصل';
   if (st === 'منقول' || s?.isActive === false) return 'منقول';
@@ -211,6 +265,14 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
       consumeGroupOf(matched);
       const matchedKey = staffNameKey(matched.name || matched.displayName);
       if (matchedKey) seenKeys.add(matchedKey);
+      const effStatus = (matched.employmentStatus && matched.employmentStatus !== 'مستمر')
+        ? getStaffCadreStatus(matched)
+        : (official.employmentStatus || getStaffCadreStatus(matched));
+
+      const effActive = (official.isActive === false || official.employmentStatus === 'منقول')
+        ? (matched.employmentStatus === 'مستمر' && matched.isActive === true)
+        : (isStaffActive(matched) && isStaffActive(official));
+
       list.push({
         ...official,
         ...matched,
@@ -226,8 +288,8 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
         stage: matched.stage || matched.jobStage || official.stage || '',
         bonusDate: matched.bonusDate || matched.nextPromotionDate || '',
         neededCourses: matched.neededCourses || '',
-        isActive: isStaffActive(matched),
-        employmentStatus: getStaffCadreStatus(matched),
+        isActive: effActive,
+        employmentStatus: effStatus,
         employmentType: matched.employmentType || official.employmentType || 'ملاك'
       });
     } else {

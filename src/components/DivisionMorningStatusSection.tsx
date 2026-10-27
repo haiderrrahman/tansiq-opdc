@@ -171,6 +171,39 @@ export default function DivisionMorningStatusSection({
     return () => unsub();
   }, [selectedDate]);
 
+  // 1. مزامنة فورية تلقائية لكادر الموقف الصباحي مع أي تعديل يطرأ على جدول الملاك (نقل، تعديل اسم، منصب، وحدة، صفة)
+  useEffect(() => {
+    const defaultStaff = getDefaultStaffForDepartment(departmentId, firestoreUsers);
+    if (defaultStaff.length === 0) return;
+
+    setRecords(prev => {
+      if (prev.length === 0) return defaultStaff;
+
+      const map = new Map<string, MorningStaffRecord>();
+      // تثبيت كادر الشعبة المعتمد من جدول الملاك كمرجعية حصرية
+      defaultStaff.forEach(s => map.set(normalizeArabicText(s.employeeName), { ...s }));
+
+      // مطابقة حالات الدوام والملاحظات السابقة للموظفين المستمرين فقط
+      prev.forEach(r => {
+        const norm = normalizeArabicText(r.employeeName);
+        const def = map.get(norm);
+        if (def) {
+          map.set(norm, {
+            ...def,
+            status: r.status,
+            notes: (r.notes !== undefined && r.notes !== null) ? r.notes : (def.notes || '')
+          });
+        }
+      });
+
+      return Array.from(map.values()).sort((a, b) => {
+        if (a.employmentType === 'ملاك' && b.employmentType !== 'ملاك') return -1;
+        if (a.employmentType !== 'ملاك' && b.employmentType === 'ملاك') return 1;
+        return a.employeeName.localeCompare(b.employeeName, 'ar');
+      });
+    });
+  }, [firestoreUsers, departmentId]);
+
   // الاستماع اللحظي لحالة الموقف الصباحي للشعبة في التاريخ المحدد
   useEffect(() => {
     // 1. ضمان وجود كادر الشعبة فوراً منذ اللحظة الأولى
@@ -198,27 +231,26 @@ export default function DivisionMorningStatusSection({
         setGeneralNotes(status.generalNotes || '');
         setDataEntryName(status.dataEntryBy || effectiveUser?.name || effectiveUser?.displayName || '');
         
-        // دمج الكادر المحفوظ مع الكادر الافتراضي للشعبة
+        // دمج الكادر المحفوظ مع الكادر الافتراضي المعتمد للشعبة من جدول الملاك
         const map = new Map<string, MorningStaffRecord>();
         
-        // تثبيت كادر الشعبة الافتراضي أولاً
-        defaultStaff.forEach(s => map.set(normalizeArabicText(s.employeeName), s));
+        // تثبيت كادر الشعبة الفعلي من جدول الملاك أولاً (المصدر الحصري للأسماء والتفاصيل والعدد)
+        defaultStaff.forEach(s => map.set(normalizeArabicText(s.employeeName), { ...s }));
         
-        // استعادة الحالات اليومية المحفوظة
+        // استعادة حالات الدوام والملاحظات اليومية المحفوظة مع استبعاد أي منقول أو خارج من الملاك
         status.records.forEach(r => {
           const norm = normalizeArabicText(r.employeeName);
           const def = map.get(norm);
           if (def) {
+            // نأخذ تفاصيل الاسم والعنوان والوحدة والتصنيف حصراً من جدول الملاك المعتمد
+            // ونحافظ تماماً على حالة الدوام اليومية والملاحظات التي أدخلها كادر الشعبة
             map.set(norm, {
               ...def,
-              ...r,
-              unit: def?.unit || r.unit,
-              jobTitle: def?.jobTitle || r.jobTitle,
-              employmentType: def?.employmentType || r.employmentType
+              status: (r.status as MorningAttendanceStatus) || def.status || 'حضور',
+              notes: (r.notes !== undefined && r.notes !== null) ? r.notes : (def.notes || '')
             });
-          } else {
-            map.set(norm, r);
           }
+          // إذا لم يكن الموظف ضمن defaultStaff (مثل الموظف المنقول أو المتقاعد أو الملغى)، لا يُعاد للموقف نهائياً
         });
 
         // ترتيب: ملاك دائم أولاً ثم عقود، وأبجدياً
@@ -904,8 +936,18 @@ export default function DivisionMorningStatusSection({
                   type="button"
                   onClick={() => {
                     setIsEditing(false);
-                    if (savedStatus.records) {
-                      setRecords(savedStatus.records);
+                    if (savedStatus?.records) {
+                      const defaultStaff = getDefaultStaffForDepartment(departmentId, firestoreUsers);
+                      const map = new Map<string, MorningStaffRecord>();
+                      defaultStaff.forEach(s => map.set(normalizeArabicText(s.employeeName), { ...s }));
+                      savedStatus.records.forEach(r => {
+                        const norm = normalizeArabicText(r.employeeName);
+                        const def = map.get(norm);
+                        if (def) {
+                          map.set(norm, { ...def, status: r.status, notes: r.notes || '' });
+                        }
+                      });
+                      setRecords(Array.from(map.values()));
                     }
                   }}
                   className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${

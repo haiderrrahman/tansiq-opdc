@@ -13,7 +13,8 @@ import {
   getDefaultStaffForDepartment, 
   saveDivisionMorningStatus, 
   getDivisionMorningStatus,
-  MORNING_STATUS_DIVISIONS
+  MORNING_STATUS_DIVISIONS,
+  normalizeArabicText
 } from '@/lib/morningStatus';
 import { globalShowAlert } from '@/components/UIProvider';
 import { useAuth } from '@/modules/auth/AuthContext';
@@ -75,7 +76,26 @@ export default function MorningStatusModal({
 
         if (existing && existing.records && existing.records.length > 0) {
           setExistingStatus(existing);
-          setRecords(existing.records);
+          const defaultStaff = getDefaultStaffForDepartment(departmentName);
+          const map = new Map<string, MorningStaffRecord>();
+          defaultStaff.forEach(s => map.set(normalizeArabicText(s.employeeName), { ...s }));
+          existing.records.forEach(r => {
+            const norm = normalizeArabicText(r.employeeName);
+            const def = map.get(norm);
+            if (def) {
+              map.set(norm, {
+                ...def,
+                status: r.status,
+                notes: (r.notes !== undefined && r.notes !== null) ? r.notes : (def.notes || '')
+              });
+            }
+          });
+          const sorted = Array.from(map.values()).sort((a, b) => {
+            if (a.employmentType === 'ملاك' && b.employmentType !== 'ملاك') return -1;
+            if (a.employmentType !== 'ملاك' && b.employmentType === 'ملاك') return 1;
+            return a.employeeName.localeCompare(b.employeeName, 'ar');
+          });
+          setRecords(sorted.length > 0 ? sorted : defaultStaff);
           setGeneralNotes(existing.generalNotes || '');
           setDataEntryName(existing.dataEntryBy || effectiveUser?.name || effectiveUser?.displayName || '');
         } else {

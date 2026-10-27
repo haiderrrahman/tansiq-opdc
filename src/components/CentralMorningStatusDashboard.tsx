@@ -22,6 +22,7 @@ import {
   readStaffCache,
   canUserManageMorningStatus
 } from '@/lib/morningStatus';
+import { getActiveQualityStaffList } from '@/lib/qualityRoster';
 // MorningStatusModal removed: CentralMorningStatusDashboard is strictly view-only for Fingerprint Unit monitoring
 import { exportReportXlsx, XlsxField } from '@/lib/xlsxReports';
 import { globalShowAlert } from '@/components/UIProvider';
@@ -161,9 +162,9 @@ export default function CentralMorningStatusDashboard({
             departmentId: div.id,
             departmentName: div.name,
             departmentShortName: div.shortName,
-            unit: rec?.unit || def.unit || div.shortName,
-            jobTitle: rec?.jobTitle || def.jobTitle || '',
-            employmentType: rec?.employmentType || def.employmentType || 'ملاك',
+            unit: def.unit || rec?.unit || div.shortName,
+            jobTitle: def.jobTitle || rec?.jobTitle || '',
+            employmentType: def.employmentType || rec?.employmentType || 'ملاك',
             status: rec?.status || 'حضور',
             notes: rec?.notes || '',
             isDivisionSubmitted: true,
@@ -173,24 +174,28 @@ export default function CentralMorningStatusDashboard({
           });
         });
 
-        // ثانياً: أي موظف أضيف للموقف ولم يكن مسجلاً بالافتراضي
+        // ثانياً: أي موظف أضيف للموقف وكان نشطاً ومستمراً فقط ضمن جدول الملاك
         st.records.forEach((r) => {
           const norm = normalizeArabicText(r.employeeName);
           if (norm && !processedNormNames.has(norm)) {
-            // استبعاد من خرج من الكادر الفعلي (كالمنقولين أو إجازات الـ 5 سنوات) لضمان دقة الكادر 70
-            const isOutOfCadre = norm.includes('نور الله') || norm.includes('منال فلاح');
+            // التحقق الصارم من أن الموظف مستمر ونشط ضمن الكادر الفعلي وليس منقولاً أو متقاعداً
+            const isOutOfCadre = norm.includes('مرتضى') || norm.includes('نور الله') || norm.includes('منال فلاح');
             if (isOutOfCadre) return;
+            const activeMatch = getActiveQualityStaffList(firestoreUsers).find(s => 
+              normalizeArabicText(s.name || s.displayName || '') === norm
+            );
+            if (!activeMatch) return;
 
             processedNormNames.add(norm);
             list.push({
               employeeId: r.employeeId || r.employeeName,
-              employeeName: r.employeeName,
+              employeeName: activeMatch.name || r.employeeName,
               departmentId: div.id,
               departmentName: div.name,
               departmentShortName: div.shortName,
-              unit: r.unit || div.shortName,
-              jobTitle: r.jobTitle || '',
-              employmentType: r.employmentType || 'ملاك',
+              unit: activeMatch.unit || r.unit || div.shortName,
+              jobTitle: activeMatch.jobTitle || r.jobTitle || '',
+              employmentType: activeMatch.employmentType || r.employmentType || 'ملاك',
               status: r.status || 'حضور',
               notes: r.notes || '',
               isDivisionSubmitted: true,
@@ -328,24 +333,33 @@ export default function CentralMorningStatusDashboard({
     const div = MORNING_STATUS_DIVISIONS.find(d => d.id === activeSidePanelDept.id);
     const st = statusesMap[activeSidePanelDept.id];
     const defaultStaff = getDefaultStaffForDepartment(activeSidePanelDept.id, firestoreUsers);
+    // ربط سجلات الموقف الصباحي حصراً بكادر الشعبة الفعلي المستمر من جدول الملاك
+    const staffRecords: MorningStaffRecord[] = defaultStaff.map(def => {
+      const norm = normalizeArabicText(def.employeeName);
+      const rec = (st && Array.isArray(st.records))
+        ? st.records.find(r => normalizeArabicText(r.employeeName) === norm || r.employeeId === def.employeeId)
+        : null;
+      return {
+        ...def,
+        status: rec?.status || 'حضور',
+        notes: rec?.notes || def.notes || ''
+      };
+    });
 
-    // إذا كانت الشعبة أرسلت الموقف، نأخذ سجلاتها الرسمية؛ وإلا نعتمد قائمة كادر الجودة الافتراضية
-    const staffRecords: MorningStaffRecord[] = (st && Array.isArray(st.records) && st.records.length > 0)
-      ? st.records
-      : defaultStaff;
+    const activePresent = staffRecords.filter(r => r.status === 'حضور').length;
 
     return {
       div,
       status: st,
       isSubmitted: !!st,
       staffRecords,
-      totalStaff: st?.totalStaff ?? staffRecords.length,
-      presentCount: st?.presentCount ?? (st ? staffRecords.filter(r => r.status === 'حضور').length : staffRecords.length),
-      leaveCount: st?.leaveCount ?? 0,
-      sickLeaveCount: st?.sickLeaveCount ?? 0,
-      timeOffCount: st?.timeOffCount ?? 0,
-      absenceCount: st?.absenceCount ?? 0,
-      missionsCount: st?.missionsCount ?? 0,
+      totalStaff: defaultStaff.length,
+      presentCount: st ? activePresent : staffRecords.length,
+      leaveCount: staffRecords.filter(r => r.status === 'إجازة').length,
+      sickLeaveCount: staffRecords.filter(r => r.status === 'مرضية').length,
+      timeOffCount: staffRecords.filter(r => r.status === 'زمنية').length,
+      absenceCount: staffRecords.filter(r => r.status === 'غياب').length,
+      missionsCount: staffRecords.filter(r => r.status === 'إيفاد').length,
       submittedBy: st?.submittedBy,
       dataEntryBy: st?.dataEntryBy,
       submittedAt: st?.submittedAt,
@@ -434,7 +448,7 @@ export default function CentralMorningStatusDashboard({
             seq: idx + 1,
             departmentName: div.name,
             statusSubmitted: st ? 'تم الإرسال' : 'بانتظار الإرسال',
-            totalStaff: st?.totalStaff || getDefaultStaffForDepartment(div.id, firestoreUsers).length,
+            totalStaff: getDefaultStaffForDepartment(div.id, firestoreUsers).length,
             presentCount: st?.presentCount || 0,
             leaveCount: (st?.leaveCount || 0) + (st?.sickLeaveCount || 0),
             timeOffCount: st?.timeOffCount || 0,
@@ -1496,7 +1510,8 @@ export default function CentralMorningStatusDashboard({
               <tbody className="divide-y divide-slate-200 dark:divide-slate-700 font-bold text-slate-700 dark:text-slate-300">
                 {MORNING_STATUS_DIVISIONS.map((div, idx) => {
                   const st = statusesMap[div.id];
-                  const divStaffCount = getDefaultStaffForDepartment(div.id, firestoreUsers).length;
+                  const divDefaultStaff = getDefaultStaffForDepartment(div.id, firestoreUsers);
+                  const divStaffCount = divDefaultStaff.length;
                   const notPresent = (st?.records || []).filter(r => r.status !== 'حضور');
                   const isSelectedRow = activeSidePanelDept?.id === div.id;
 
@@ -1523,10 +1538,17 @@ export default function CentralMorningStatusDashboard({
                         </button>
                       </td>
                       <td className="p-3 text-center font-black">
-                        {st?.totalStaff || divStaffCount}
+                        {divStaffCount}
                       </td>
                       <td className="p-3 text-center font-black text-emerald-600 dark:text-emerald-400">
-                        {st?.presentCount ?? '—'}
+                        {st ? (() => {
+                          const activeRecs = divDefaultStaff.map(def => {
+                            const norm = normalizeArabicText(def.employeeName);
+                            const rec = st?.records?.find(r => normalizeArabicText(r.employeeName) === norm || r.employeeId === def.employeeId);
+                            return rec || { ...def, status: 'حضور' as MorningAttendanceStatus };
+                          });
+                          return activeRecs.filter(r => r.status === 'حضور').length;
+                        })() : '—'}
                       </td>
                       <td className="p-3 text-center font-black text-amber-600 dark:text-amber-400">
                         {st?.leaveCount ?? '—'}

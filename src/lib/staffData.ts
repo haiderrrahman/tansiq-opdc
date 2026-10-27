@@ -44,10 +44,10 @@ export const STAFF_DATA: StaffMember[] = [
   { id: "ashour_hathia", name: "عاشور حذية مصحب", jobTitle: "رئيس حرفيين اقدم اول", position: "", education: "ابتدائية", department: "الإدارة والحاسبة", unit: "", role: "employee" },
   { id: "rabah_ghayib", name: "رباح غايب فياض", jobTitle: "رئيس سواق اقدم", position: "", education: "ابتدائية", department: "الإدارة والحاسبة", unit: "", role: "employee" },
   { id: "wathiq_abduladhim", name: "واثق عبد العظيم بداي", jobTitle: "مهندس اقدم", position: "اجازة امومة", education: "بكالوريوس", department: "الإدارة والحاسبة", unit: "", role: "employee" },
-  { id: "noorallah_ahmed", name: "نور الله احمد يونس", jobTitle: "رئيس ملاحظين", position: "اجازة خمس سنوات (خارج الملاك)", education: "اعدادية", department: "الإدارة والحاسبة", unit: "", role: "employee", isActive: false, employmentStatus: "منقول", statusNotes: "إجازة 5 سنوات خارج الملاك الفعلي" },
+  { id: "noorallah_ahmed", name: "نور الله احمد يونس", jobTitle: "رئيس ملاحظين", position: "اجازة خمس سنوات (خارج الملاك)", education: "اعدادية", department: "الإدارة والحاسبة", unit: "", role: "employee", isActive: true, employmentStatus: "مجاز", statusNotes: "إجازة 5 سنوات خارج الملاك الفعلي" },
   { id: "oday_hamoud", name: "عدي حمود حسن", jobTitle: "رئيس سواق اقدم", position: "اجازة مرضية ستة اشهر", education: "دون الابتدائية", department: "الإدارة والحاسبة", unit: "", role: "employee" },
   { id: "arkan_abdulhassan", name: "اركان عبد الحسن كرم", jobTitle: "رئيس مبرمجين اقدم اول", position: "منسب الى قسم التصاريح الامنية", education: "بكالوريوس", department: "الإدارة والحاسبة", unit: "", role: "employee" },
-  { id: "manal_falah", name: "منال فلاح محمد", jobTitle: "مدير", position: "منسب الى شركة الخطوط (خارج الملاك)", education: "اعدادية", department: "الإدارة والحاسبة", unit: "", role: "employee", isActive: false, employmentStatus: "منقول", statusNotes: "منسب خارج الشركة - الخطوط الجوية العراقية" },
+  { id: "manal_falah", name: "منال فلاح محمد", jobTitle: "مدير", position: "منسب الى شركة الخطوط (خارج الملاك)", education: "اعدادية", department: "الإدارة والحاسبة", unit: "", role: "employee", isActive: true, employmentStatus: "منسب", statusNotes: "منسب خارج الشركة - الخطوط الجوية العراقية" },
   { id: "qasim_yahya", name: "قاسم يحيى كاظم", jobTitle: "معاون رئيس حرفيين", position: "منسب الى قسم التصاريح الامنية", education: "متوسطة", department: "الإدارة والحاسبة", unit: "", role: "employee" },
   { id: "sajjad_mohammed", name: "سجاد محمد عبدالاله", jobTitle: "معاون رئيس حرفيين", position: "منسب الى قسم التصاريح الامنية", education: "متوسطة", department: "الإدارة والحاسبة", unit: "", role: "employee" },
 
@@ -56,7 +56,7 @@ export const STAFF_DATA: StaffMember[] = [
   { id: "ban_waleed", name: "بان وليد غني", jobTitle: "رئيس فيزياويين", position: "وكيل مسؤول الشعبة / مسؤول وحدة متابعة المستودعات", education: "بكالوريوس", department: "شعبة متابعة المنطقة الجنوبية وفرع واسط", unit: "وحدة متابعة المستودعات", role: "deputy_branch_manager" },
   { id: "luay_shayie", name: "لؤي شايع شبرم", jobTitle: "رئيس مهندسين", position: "مسؤول وحدة المتابعة الفنية للمنطقة الجنوبية وفرع واسط", education: "بكالوريوس", department: "شعبة متابعة المنطقة الجنوبية وفرع واسط", unit: "وحدة المتابعة الفنية", role: "unit_manager" },
   { id: "hameed_obaid", name: "حميد عبيد حمود", jobTitle: "مدير اقدم", position: "", education: "دبلوم", department: "شعبة متابعة المنطقة الجنوبية وفرع واسط", unit: "", role: "employee" },
-  { id: "murtadha_niema", name: "مرتضى نعمه ناصر", jobTitle: "رئيس فيزياويين اقدم", position: "", education: "بكالوريوس", department: "شعبة متابعة المنطقة الجنوبية وفرع واسط", unit: "", role: "employee" },
+  { id: "murtadha_niema", name: "مرتضى نعمه ناصر", jobTitle: "رئيس فيزياويين اقدم", position: "منقول خارج ملاك الشعبة", education: "بكالوريوس", department: "شعبة متابعة المنطقة الجنوبية وفرع واسط", unit: "", role: "employee", isActive: false, employmentStatus: "منقول", statusNotes: "منقول خارج ملاك الشعبة" },
   { id: "ahmed_sami", name: "احمد سامي دويج", jobTitle: "مهندس اقدم", position: "", education: "بكالوريوس", department: "شعبة متابعة المنطقة الجنوبية وفرع واسط", unit: "", role: "employee" },
 
   // 4. شعبة متابعة فروع الفرات الاوسط
