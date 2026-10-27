@@ -22,7 +22,7 @@ import {
   readStaffCache,
   canUserManageMorningStatus
 } from '@/lib/morningStatus';
-import MorningStatusModal from './MorningStatusModal';
+// MorningStatusModal removed: CentralMorningStatusDashboard is strictly view-only for Fingerprint Unit monitoring
 import { exportReportXlsx, XlsxField } from '@/lib/xlsxReports';
 import { globalShowAlert } from '@/components/UIProvider';
 import { useAuth } from '@/modules/auth/AuthContext';
@@ -84,9 +84,6 @@ export default function CentralMorningStatusDashboard({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [divisionFilter, setDivisionFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
-
-  // حالة النافذة المنبثقة للتعديل أو الإدخال لشعبة معينة
-  const [activeModalDept, setActiveModalDept] = useState<{ id: string; name: string } | null>(null);
 
   // حالة نافذة التبويب الجانبية للمطالعة بصف المكان (Side Tab Drawer)
   const [activeSidePanelDept, setActiveSidePanelDept] = useState<{
@@ -805,18 +802,7 @@ export default function CentralMorningStatusDashboard({
                         <span>عرض</span>
                       </button>
 
-                      {canUserManageMorningStatus(effectiveUser, div.id).canEdit && (
-                        <button
-                          type="button"
-                          onClick={() => setActiveModalDept({ id: div.id, name: div.name })}
-                          className="text-xs font-bold px-2 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-all flex items-center gap-1 shrink-0 cursor-pointer"
-                          title="تعديل أو إدخال الموقف رسمياً"
-                        >
-                          <Edit3 className="w-3 h-3" />
-                          <span>{isSubmitted ? 'تعديل' : 'إدخال'}</span>
-                        </button>
-                      )}
-                    </div>
+                      </div>
                   </div>
                 </div>
               </div>
@@ -1221,16 +1207,6 @@ export default function CentralMorningStatusDashboard({
                             >
                               <Eye className="w-3.5 h-3.5" />
                             </button>
-                            {canUserManageMorningStatus(effectiveUser, item.departmentId).canEdit && (
-                              <button
-                                type="button"
-                                onClick={() => setActiveModalDept({ id: item.departmentId, name: item.departmentName })}
-                                className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
-                                title={`تعديل موقف ${item.departmentShortName}`}
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
                           </div>
                         </td>
                       </tr>
@@ -1441,16 +1417,6 @@ export default function CentralMorningStatusDashboard({
                           >
                             <Eye className="w-3.5 h-3.5" />
                           </button>
-                          {canUserManageMorningStatus(effectiveUser, div.id).canEdit && (
-                            <button
-                              type="button"
-                              onClick={() => setActiveModalDept({ id: div.id, name: div.name })}
-                              className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
-                              title={`تعديل موقف ${div.name}`}
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
                         </div>
                       </td>
                     </tr>
@@ -1817,19 +1783,6 @@ export default function CentralMorningStatusDashboard({
               </span>
 
               <div className="flex items-center gap-2">
-                {canUserManageMorningStatus(effectiveUser, activeSidePanelDept.id).canEdit && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveModalDept({ id: activeSidePanelDept.id, name: activeSidePanelDept.name });
-                      setActiveSidePanelDept(null);
-                    }}
-                    className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs shadow-md shadow-amber-500/20 flex items-center gap-1.5 transition-all cursor-pointer"
-                  >
-                    <Edit3 className="w-3.5 h-3.5" />
-                    <span>تعديل الموقف رسمياً</span>
-                  </button>
-                )}
 
                 <button
                   type="button"
@@ -1842,17 +1795,6 @@ export default function CentralMorningStatusDashboard({
             </div>
           </aside>
         </>
-      )}
-
-      {/* النافذة المنبثقة لمطالعة أو تعديل موقف شعبة محددة */}
-      {activeModalDept && (
-        <MorningStatusModal
-          isOpen={true}
-          onClose={() => setActiveModalDept(null)}
-          departmentId={activeModalDept.id}
-          departmentName={activeModalDept.name}
-          canEdit={canUserManageMorningStatus(effectiveUser, activeModalDept.id).canEdit}
-        />
       )}
 
     </div>

@@ -770,6 +770,14 @@ export function canUserManageMorningStatus(
 ): { canView: boolean; canEdit: boolean } {
   if (!user) return { canView: false, canEdit: false };
 
+  // 1. فحص صريح لوحدة البصمة: استعراض ومراقبة وتصدير فقط، لا تملك أي صلاحية تعديل على الموقف الصباحي
+  const userUnitNorm = normalizeArabicText(user.unit || '');
+  const userDeptNorm = normalizeArabicText(user.department || '');
+  const isFingerprintStaff = userUnitNorm.includes('بصم') || (userDeptNorm.includes('اداره') && userUnitNorm.includes('بصم'));
+  if (isFingerprintStaff) {
+    return { canView: true, canEdit: false };
+  }
+
   const permKey = getDivisionMorningStatusPermissionKey(divisionId);
   const perms = (user.permissions && typeof user.permissions === 'object') ? user.permissions : {};
   const explicit = perms[permKey];
@@ -779,49 +787,31 @@ export function canUserManageMorningStatus(
     return { canView: false, canEdit: false };
   }
 
+  // إذا كانت لديه صلاحية عرض صريحة فقط
+  if (explicit === 'view') {
+    return { canView: true, canEdit: false };
+  }
+
   // إذا كان لديه صلاحية تعديل صريحة للموقف الصباحي
   if (explicit === 'edit') {
     return { canView: true, canEdit: true };
   }
 
-  // 1. كل موظف ينتمي للشعبة يملك صلاحية العرض والإضافة والإرسال
+  // 2. كل موظف ينتمي للشعبة يملك صلاحية التعديل والإرسال لشعبته حصراً
   const isMemberOfDivision = isUserInDivision(user, divisionId);
   if (isMemberOfDivision) {
     return { canView: true, canEdit: true };
   }
 
-  // 2. فحص ما إذا كان المستخدم يملك أي صلاحية في هذه الشعبة
-  const hasAnyPermInDivision = Object.entries(perms).some(([k, v]) => {
-    if (v === 'none') return false;
-    return k.startsWith(divisionId) || k.includes(divisionId);
-  });
-  if (hasAnyPermInDivision) {
-    return { canView: true, canEdit: true };
-  }
-
-  // 3. الإدارة العليا ومسؤولو النظام
+  // 3. الإدارة العليا والمبرمج (للمطالعة المركزية والإشراف)
   const role = user.role || '';
-  const isLeadershipOrAdmin = [
-    'admin', 
-    'department_manager', 
-    'deputy_manager_1', 
-    'deputy_manager_2', 
-    'director',
-    'branch_manager',
-    'unit_manager'
-  ].includes(role);
-
-  if (isLeadershipOrAdmin) {
+  const isProgrammerOrDirector = user.isProgrammer === true || role === 'director' || role === 'department_manager';
+  if (isProgrammerOrDirector) {
     return { canView: true, canEdit: true };
   }
 
-  // 4. إذا كانت لديه صلاحية عرض صريحة فقط
-  if (explicit === 'view') {
-    return { canView: true, canEdit: false };
-  }
-
-  // في الحالة الافتراضية لأي موظف متواجد في واجهة الشعبة: تمكينه من العرض والإرسال
-  return { canView: true, canEdit: true };
+  // في الحالة الافتراضية لأي مستخدم آخر أو من خارج الشعبة: عرض ومتابعة فقط بدون تعديل
+  return { canView: true, canEdit: false };
 }
 
 
