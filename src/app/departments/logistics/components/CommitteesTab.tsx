@@ -117,6 +117,103 @@ export const MONTH_SECTIONS_LIST = [
   'كانون الأول',
 ];
 
+/**
+ * دالة ذكية وشاملة لاستخراج السنة والشهر بدقة من أي حقل أو صيغة تاريخ في سجل اللجنة
+ * تدعم كافة الصيغ (DD/MM/YYYY, YYYY/MM/DD, DD/MM/YY, إلخ) والسنوات الحالية والمستقبلية والسابقة
+ */
+export function extractCommitteeYearAndMonth(c: Partial<CommitteeItem> | null | undefined): {
+  year: string;
+  monthName: string;
+  monthIndex: number;
+} {
+  if (!c) {
+    return { year: '', monthName: '', monthIndex: 0 };
+  }
+
+  // 1. إذا كانت السنة مسجلة صراحة
+  let detectedYear = c.orderYear && /^\d{4}$/.test(String(c.orderYear).trim())
+    ? String(c.orderYear).trim()
+    : '';
+
+  let detectedMonthIndex = 0;
+  let detectedMonthName = c.orderMonth && MONTH_SECTIONS_LIST.includes(String(c.orderMonth).trim())
+    ? String(c.orderMonth).trim()
+    : '';
+
+  if (detectedMonthName) {
+    detectedMonthIndex = MONTH_SECTIONS_LIST.indexOf(detectedMonthName) + 1;
+  }
+
+  // 2. تحليل تاريخ الأمر من الحقول المختلفة
+  const rawDate = String(c.orderDate || c.adminOrderDate || '').trim() ||
+    (c.adminOrderNumberAndDate && c.adminOrderNumberAndDate.includes('في')
+      ? c.adminOrderNumberAndDate.split('في')[1].trim()
+      : '');
+
+  if (rawDate) {
+    const cleanDate = rawDate.replace(/[^\d/.-]/g, '');
+    const parts = cleanDate.split(/[-/.]/).filter(Boolean);
+    if (parts.length >= 3) {
+      if (parts[0].length === 4) {
+        // YYYY-MM-DD
+        if (!detectedYear) detectedYear = parts[0];
+        const m = parseInt(parts[1], 10);
+        if (!detectedMonthIndex && m >= 1 && m <= 12) detectedMonthIndex = m;
+      } else if (parts[2].length === 4) {
+        // DD/MM/YYYY
+        if (!detectedYear) detectedYear = parts[2];
+        const m = parseInt(parts[1], 10);
+        if (!detectedMonthIndex && m >= 1 && m <= 12) detectedMonthIndex = m;
+      } else if (parts[2].length === 2) {
+        // DD/MM/YY e.g. 4/1/26 -> 2026
+        const yNum = parseInt(parts[2], 10);
+        if (!detectedYear) {
+          detectedYear = yNum < 50 ? `20${parts[2].padStart(2, '0')}` : `19${parts[2]}`;
+        }
+        const m = parseInt(parts[1], 10);
+        if (!detectedMonthIndex && m >= 1 && m <= 12) detectedMonthIndex = m;
+      }
+    }
+  }
+
+  // 3. احتياط: البحث عن سنة بأربعة أرقام في نص الفترة أو الموضوع أو تاريخ الأمر
+  if (!detectedYear) {
+    const blob = `${c.monthSection || ''} ${c.orderDate || ''} ${c.adminOrderDate || ''} ${c.adminOrderNumberAndDate || ''} ${c.subject || ''} ${c.name || ''}`;
+    const yMatch = blob.match(/\b(20\d{2})\b/);
+    if (yMatch) {
+      detectedYear = yMatch[1];
+    }
+  }
+
+  // إذا لم يُعثر على سنة، نعتمد سنة 2026 كافتراضي للسجلات المستوردة السابقة
+  if (!detectedYear) {
+    detectedYear = '2026';
+  }
+
+  // 4. استخراج اسم الشهر العربي
+  if (detectedMonthIndex >= 1 && detectedMonthIndex <= 12 && !detectedMonthName) {
+    detectedMonthName = MONTH_SECTIONS_LIST[detectedMonthIndex - 1];
+  } else if (!detectedMonthName) {
+    const ms = `${c.monthSection || ''} ${c.subject || ''} ${c.name || ''}`;
+    const matched = MONTH_SECTIONS_LIST.find((m) => {
+      if (ms.includes(m)) return true;
+      if (m === 'آذار' && ms.includes('اذار')) return true;
+      if (m === 'أيار' && ms.includes('ايار')) return true;
+      return false;
+    });
+    if (matched) {
+      detectedMonthName = matched;
+      detectedMonthIndex = MONTH_SECTIONS_LIST.indexOf(matched) + 1;
+    }
+  }
+
+  return {
+    year: detectedYear,
+    monthName: detectedMonthName,
+    monthIndex: detectedMonthIndex,
+  };
+}
+
 export const getSafeWorkplace = (c: Partial<CommitteeItem> | null | undefined): string => {
   if (!c) return 'مقر الشركة واللجان المشتركة';
   const wp = String(c.workplace || '').trim();
@@ -601,9 +698,10 @@ export default function CommitteesTab({
   const [onlyIntegrity, setOnlyIntegrity] = useState(false);
   const [onlyDelayed, setOnlyDelayed] = useState(false);
 
-  // نمط العرض: 1- اللجان التحقيقية المؤقتة (الأوامر الإدارية 2026)، 2- اللجان التحقيقية الدائمية (16 لجنة في بغداد)، 3- السجل المركزي الموحد
+  // نمط العرض: 1- اللجان التحقيقية المؤقتة (الأوامر الإدارية)، 2- اللجان التحقيقية الدائمية (16 لجنة في بغداد)، 3- السجل المركزي الموحد
   const [committeesViewMode, setCommitteesViewMode] = useState<'investigative' | 'permanent' | 'unified'>('investigative');
   const [selectedPermanentKey, setSelectedPermanentKey] = useState<string>('all');
+  const [selectedYear, setSelectedYear] = useState<string>('all');
   const [selectedMonthSection, setSelectedMonthSection] = useState<string>('all');
 
   // قائمة التصدير والتدقيق المنبثقة
@@ -632,7 +730,7 @@ export default function CommitteesTab({
     const workplace = item.workplace || 'مقر عمله';
     const subject = item.subject || item.name || 'أعمال وموضوع اللجنة';
 
-    return `وزارة النفط\nشركة توزيع المنتجات النفطية\nقسم التنسيق والمتابعة المركزي\nشعبة المتابعة اللوجستية / وحدة اللجان\n\nالعدد: م.ل /                    \nالتاريخ:    /    / 2026\n\nإلى / السيد رئيس اللجنة المحترم (${headName} / ${workplace})\nم / متابعة دورية لأعمال اللجنة (كل 10 أيام)\n\nتحية طيبة...\nإشارةً إلى الأمر الإداري الخاص بتشكيل لجنتكم الموقرة ${orderInfo}، وموضوعها:\n(${subject}).\n\nبالنظر لمرور مدة (10 أيام) على متابعة أعمال اللجنة دون استكمال الإجراءات وحسم الموضوع، ولمقتضيات العمل الرقابي وضرورة الالتزام بالتوقيتات المحددة في إنجاز اللجان التحقيقية والدائمية؛\nيرجى التفضل ببيان الموقف النهائي لما توصلت إليه أعمال لجنتكم، وموافاتنا بتقرير الإنجاز النهائي أو الأسباب والمعوقات الموجبة لتأخير الحسم بالسرعة الممكنة ليتسنى لنا عرض الموقف أمام أنظار الإدارة العليا لاتخاذ التوجيه اللازم أصولياً.\n\nشاكرين تعاونكم... مع التقدير.\n\n\n\nمسؤول وحدة اللجان التحقيقية\nشعبة المتابعة اللوجستية\nقسم التنسيق والمتابعة المركزي`;
+    return `وزارة النفط\nشركة توزيع المنتجات النفطية\nقسم التنسيق والمتابعة المركزي\nشعبة المتابعة اللوجستية / وحدة اللجان\n\nالعدد: م.ل /                    \nالتاريخ:    /    / ${new Date().getFullYear()}\n\nإلى / السيد رئيس اللجنة المحترم (${headName} / ${workplace})\nم / متابعة دورية لأعمال اللجنة (كل 10 أيام)\n\nتحية طيبة...\nإشارةً إلى الأمر الإداري الخاص بتشكيل لجنتكم الموقرة ${orderInfo}، وموضوعها:\n(${subject}).\n\nبالنظر لمرور مدة (10 أيام) على متابعة أعمال اللجنة دون استكمال الإجراءات وحسم الموضوع، ولمقتضيات العمل الرقابي وضرورة الالتزام بالتوقيتات المحددة في إنجاز اللجان التحقيقية والدائمية؛\nيرجى التفضل ببيان الموقف النهائي لما توصلت إليه أعمال لجنتكم، وموافاتنا بتقرير الإنجاز النهائي أو الأسباب والمعوقات الموجبة لتأخير الحسم بالسرعة الممكنة ليتسنى لنا عرض الموقف أمام أنظار الإدارة العليا لاتخاذ التوجيه اللازم أصولياً.\n\nشاكرين تعاونكم... مع التقدير.\n\n\n\nمسؤول وحدة اللجان التحقيقية\nشعبة المتابعة اللوجستية\nقسم التنسيق والمتابعة المركزي`;
   };
 
   const handleCopyOfficialLetter = (item: CommitteeItem) => {
@@ -1010,24 +1108,67 @@ export default function CommitteesTab({
     return false;
   }, []);
 
-  // اللجان التحقيقية المؤقتة (الأوامر الإدارية لسنة 2026 بفترات محددة - مستبعداً اللجان الدائمية كلياً)
+  // اللجان التحقيقية المؤقتة (الأوامر الإدارية لكافة السنوات - مستبعداً اللجان الدائمية كلياً)
   const investigativeCommittees = useMemo(() => {
     return scopedCommittees.filter((c) => !isPermanentCommitteeItem(c));
   }, [scopedCommittees, isPermanentCommitteeItem]);
 
-  // إحصائيات الأوامر الإدارية حسب كل شهر / فترة
-  const monthSectionCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    MONTH_SECTIONS_LIST.forEach((m) => { counts[m] = 0; });
+  // قائمة السنوات المتاحة المستخرجة ديناميكياً من الأوامر واللجان + السنوات الحالية والمستقبلية
+  const availableYears = useMemo(() => {
+    const set = new Set<string>();
+    const curYear = new Date().getFullYear();
+    set.add(String(curYear));
+    set.add(String(curYear - 1));
+    set.add(String(curYear + 1));
+
     investigativeCommittees.forEach((c) => {
-      const ms = String(c.monthSection || '').trim();
-      const matched = MONTH_SECTIONS_LIST.find((m) => ms.includes(m));
-      if (matched) {
-        counts[matched] = (counts[matched] || 0) + 1;
+      const { year } = extractCommitteeYearAndMonth(c);
+      if (year && /^\d{4}$/.test(year)) {
+        set.add(year);
+      }
+    });
+
+    return Array.from(set).sort((a, b) => Number(b) - Number(a));
+  }, [investigativeCommittees]);
+
+  // إحصائيات الأوامر الإدارية حسب كل سنة
+  const yearCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    investigativeCommittees.forEach((c) => {
+      const { year } = extractCommitteeYearAndMonth(c);
+      if (year) {
+        counts[year] = (counts[year] || 0) + 1;
       }
     });
     return counts;
   }, [investigativeCommittees]);
+
+  // الأوامر المندرجة تحت السنة المختارة
+  const investigativeInSelectedYear = useMemo(() => {
+    if (selectedYear === 'all') return investigativeCommittees;
+    return investigativeCommittees.filter((c) => {
+      const { year } = extractCommitteeYearAndMonth(c);
+      return year === selectedYear;
+    });
+  }, [investigativeCommittees, selectedYear]);
+
+  // إحصائيات الأوامر الإدارية حسب كل شهر للسنة المحددة
+  const monthSectionCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    MONTH_SECTIONS_LIST.forEach((m) => { counts[m] = 0; });
+    investigativeInSelectedYear.forEach((c) => {
+      const { monthName } = extractCommitteeYearAndMonth(c);
+      if (monthName && counts[monthName] !== undefined) {
+        counts[monthName] += 1;
+      }
+    });
+    return counts;
+  }, [investigativeInSelectedYear]);
+
+  // الأشهر التي تحتوي على أوامر فعلية فقط (لاستبعاد أزرار الصفر من الواجهة تلبية لطلب المستخدم)
+  const activeMonthsWithOrders = useMemo(() => {
+    return MONTH_SECTIONS_LIST.filter((m) => (monthSectionCounts[m] || 0) > 0);
+  }, [monthSectionCounts]);
 
   // تجميع اللجان التحقيقية الدائمية وقضاياها في تبويبات مستقلة متكاملة (16 لجنة دائمية معتمدة ببغداد + اللجان المضافة)
   const permanentCommitteesList = useMemo(() => {
@@ -1584,8 +1725,22 @@ export default function CommitteesTab({
     // 1. فلترة حسب التبويب الرئيسي المختار
     if (committeesViewMode === 'investigative') {
       baseList = baseList.filter((c) => !isPermanentCommitteeItem(c));
+
+      // فلترة السنة ديناميكياً
+      if (selectedYear !== 'all') {
+        baseList = baseList.filter((c) => {
+          const { year } = extractCommitteeYearAndMonth(c);
+          return year === selectedYear;
+        });
+      }
+
+      // فلترة الشهر / الفترة ديناميكياً
       if (selectedMonthSection !== 'all') {
-        baseList = baseList.filter((c) => String(c.monthSection || '').includes(selectedMonthSection));
+        baseList = baseList.filter((c) => {
+          const { monthName } = extractCommitteeYearAndMonth(c);
+          if (monthName === selectedMonthSection) return true;
+          return String(c.monthSection || '').includes(selectedMonthSection);
+        });
       }
     } else if (committeesViewMode === 'permanent') {
       baseList = baseList.filter((c) => isPermanentCommitteeItem(c));
@@ -1698,7 +1853,7 @@ export default function CommitteesTab({
 
       return true;
     });
-  }, [scopedCommittees, committeesViewMode, selectedMonthSection, selectedPermanentKey, searchQuery, activeSheetFilter, smartCategory, statusFilter, entityFilter, typeFilter, onlyIntegrity, onlyDelayed, isPermanentCommitteeItem]);
+  }, [scopedCommittees, committeesViewMode, selectedYear, selectedMonthSection, selectedPermanentKey, searchQuery, activeSheetFilter, smartCategory, statusFilter, entityFilter, typeFilter, onlyIntegrity, onlyDelayed, isPermanentCommitteeItem]);
 
   // إحصائيات عامة ذكية تطابق الأقسام والشيتات المطلوبة
   const stats = useMemo(() => {
@@ -1921,7 +2076,9 @@ export default function CommitteesTab({
     if (committeesViewMode === 'investigative') {
       title = isUserRestrictedToEntity
         ? `موقف اللجان التحقيقية المؤقتة - ${userExternalEntity}`
-        : 'موقف اللجان التحقيقية المؤقتة (الأوامر الإدارية لسنة 2026)';
+        : selectedYear !== 'all'
+        ? `موقف اللجان التحقيقية المؤقتة (الأوامر الإدارية لسنة ${selectedYear})`
+        : 'موقف اللجان التحقيقية المؤقتة (الأوامر الإدارية لكافة السنوات)';
       subtitle = selectedMonthSection !== 'all'
         ? `اللجان والأوامر الإدارية الخاصة بشهر: ${selectedMonthSection} (${filteredCommittees.length} أمر إداري)`
         : isUserRestrictedToEntity
@@ -1948,7 +2105,7 @@ export default function CommitteesTab({
     } else {
       title = isUserRestrictedToEntity
         ? `السجل الموحد للجان والتحقيقات - ${userExternalEntity}`
-        : 'السجل المركزي الموحد للجان التحقيقية والدائمية 2026';
+        : 'السجل المركزي الموحد للجان التحقيقية والدائمية';
       subtitle = isUserRestrictedToEntity
         ? `موقف تفصيلي موحد لكافة اللجان والقضايا الخاصة بـ (${userExternalEntity}) | عدد السجلات: ${filteredCommittees.length}`
         : `موقف تفصيلي موحد لكافة اللجان والقضايا (${filteredCommittees.length} لجنة وقضية)`;
@@ -1980,7 +2137,11 @@ export default function CommitteesTab({
     let tabTitle = '';
 
     if (committeesViewMode === 'investigative') {
-      tabTitle = selectedMonthSection !== 'all' ? `لجان مؤقتة - ${selectedMonthSection}` : 'الأوامر الإدارية المؤقتة 2026';
+      tabTitle = selectedMonthSection !== 'all'
+        ? `لجان مؤقتة - ${selectedMonthSection}`
+        : selectedYear !== 'all'
+        ? `الأوامر الإدارية المؤقتة ${selectedYear}`
+        : 'الأوامر الإدارية المؤقتة';
     } else if (committeesViewMode === 'permanent') {
       if (selectedPermanentKey === 'all') {
         tabTitle = 'كافة اللجان الدائمية';
@@ -2264,6 +2425,7 @@ export default function CommitteesTab({
         const item = toInsert[i];
         const newRef = doc(collection(db, 'committees'));
         const newSeq = item.seq || maxSeq + i + 1;
+        const { year: extYr, monthName: extMn } = extractCommitteeYearAndMonth(item);
         const newDocData: CommitteeItem = {
           ...item,
           id: newRef.id,
@@ -2272,6 +2434,8 @@ export default function CommitteesTab({
           type: item.type || 'تحقيقية',
           orderNumber: item.orderNumber || item.adminOrderNumber || '',
           orderDate: item.orderDate || item.adminOrderDate || '',
+          orderYear: item.orderYear || extYr || String(new Date().getFullYear()),
+          orderMonth: item.orderMonth || extMn || '',
           adminOrderNumber: item.orderNumber || item.adminOrderNumber || '',
           adminOrderDate: item.orderDate || item.adminOrderDate || '',
           adminOrderNumberAndDate: item.adminOrderNumberAndDate || (item.orderNumber ? `${item.orderNumber} في ${item.orderDate || ''}` : ''),
@@ -2289,7 +2453,7 @@ export default function CommitteesTab({
           orderIssued: item.orderIssued || '',
           notes: item.notes || '',
           workplace: isUserRestrictedToEntity ? (userExternalEntity || getSafeWorkplace(item)) : getSafeWorkplace(item),
-          monthSection: item.monthSection || '',
+          monthSection: item.monthSection || (extMn ? `شهر ${extMn}` : ''),
           permanentKey: item.permanentKey || '',
           permanentTitle: item.permanentTitle || '',
           isTemporary: Boolean(item.isTemporary),
@@ -2814,8 +2978,8 @@ export default function CommitteesTab({
             <div>قسم التنسيق والمتابعة المركزي</div>
           </div>
           <div className="text-center text-slate-900">
-            <h2 className="text-base font-black">لوحة متابعة اللجان التحقيقية والقضايا الإدارية الذكية 2026</h2>
-            <p className="text-[11px] font-bold text-slate-600">التقرير الإحصائي والتحليلي المعتمد لعام 2026</p>
+            <h2 className="text-base font-black">لوحة متابعة اللجان التحقيقية والقضايا الإدارية الذكية</h2>
+            <p className="text-[11px] font-bold text-slate-600">التقرير الإحصائي والتحليلي المعتمد</p>
           </div>
           <div className="text-left text-xs font-bold text-slate-900">
             <div>تاريخ الطباعة: {new Date().toLocaleDateString('ar-IQ')}</div>
@@ -2830,7 +2994,7 @@ export default function CommitteesTab({
               لوحة متابعة اللجان التحقيقية والقضايا الإدارية الذكية
               {useFallbackSeed && (
                 <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-500 border border-cyan-500/30">
-                  سجلات 2026 المعتمدة ({allCommittees.length} لجنة)
+                  سجلات اللجان المعتمدة ({allCommittees.length} لجنة)
                 </span>
               )}
             </h3>
@@ -3960,7 +4124,7 @@ export default function CommitteesTab({
 
       {/* ── شريط التبويبات الرئيسي: 1- اللجان التحقيقية المؤقتة، 2- اللجان التحقيقية الدائمية، 3- السجل المركزي الموحد ── */}
       <div className="flex flex-col md:flex-row items-center gap-3 p-2 bg-gradient-to-r from-slate-900/95 via-slate-800/95 to-slate-900/95 rounded-3xl border border-slate-700/70 shadow-2xl mb-4 print:hidden">
-        {/* التبويب 1: اللجان التحقيقية المؤقتة (الأوامر الإدارية 2026) */}
+        {/* التبويب 1: اللجان التحقيقية المؤقتة (الأوامر الإدارية) */}
         <button
           type="button"
           onClick={() => {
@@ -3974,7 +4138,7 @@ export default function CommitteesTab({
           }`}
         >
           <Clock className="w-4 h-4 text-cyan-300" />
-          <span>اللجان التحقيقية المؤقتة (الأوامر الإدارية 2026)</span>
+          <span>اللجان التحقيقية المؤقتة (الأوامر الإدارية)</span>
           <span className="px-2.5 py-0.5 rounded-full text-[11px] bg-white/20 text-white font-mono font-bold">
             {investigativeCommittees.length} أمر
           </span>
@@ -4018,9 +4182,9 @@ export default function CommitteesTab({
         </button>
       </div>
 
-      {/* شريط اختيار الفترة والشهر خاص بتبويب اللجان التحقيقية المؤقتة */}
+      {/* شريط اختيار السنة والفترة خاص بتبويب اللجان التحقيقية المؤقتة */}
       {committeesViewMode === 'investigative' && (
-        <div className="bg-gradient-to-r from-cyan-950/40 via-slate-900/60 to-blue-950/40 border border-cyan-500/30 rounded-3xl p-4 sm:p-5 shadow-xl space-y-3 mb-4 print:hidden">
+        <div className="bg-gradient-to-r from-cyan-950/40 via-slate-900/60 to-blue-950/40 border border-cyan-500/30 rounded-3xl p-4 sm:p-5 shadow-xl space-y-4 mb-4 print:hidden">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
@@ -4028,11 +4192,13 @@ export default function CommitteesTab({
                   <Calendar className="w-4 h-4" />
                 </span>
                 <h3 className="text-sm sm:text-base font-black text-white">
-                  فترات وأشهر الأوامر الإدارية لسنة 2026 (لجان مؤقتة بفترات محددة)
+                  الأوامر الإدارية واللجان التحقيقية المؤقتة
+                  {selectedYear !== 'all' ? ` — سنة ${selectedYear}` : ' — كافة السنوات'}
+                  {selectedMonthSection !== 'all' ? ` (${selectedMonthSection})` : ''}
                 </h3>
               </div>
               <p className="text-xs text-slate-300 font-medium mt-1">
-                اختر الشهر أو الفترة لعرض وتدقيق الأوامر الصادرة، أو اختر &quot;كافة الفترات&quot; لعرض الموقف السنوي الكامل.
+                تصفية ومتابعة الأوامر الإدارية حسب السنة والشهر لكافة السنوات مع إمكانية إضافة ومتابعة أي سنة وشهر مستقبلاً دائماً.
               </p>
             </div>
 
@@ -4043,7 +4209,7 @@ export default function CommitteesTab({
                   setEditingItem(null);
                   setShowCommitteeForm(true);
                 }}
-                className="px-3.5 py-2 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white rounded-xl text-xs font-black flex items-center gap-1.5 shadow-md shadow-cyan-600/25 transition-all shrink-0 active:scale-95"
+                className="px-4 py-2.5 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white rounded-xl text-xs font-black flex items-center gap-2 shadow-md shadow-cyan-600/25 transition-all shrink-0 active:scale-95"
               >
                 <Plus className="w-4 h-4" />
                 <span>+ أمر إداري جديد</span>
@@ -4051,46 +4217,115 @@ export default function CommitteesTab({
             )}
           </div>
 
-          {/* أزرار الشهور والفترات */}
-          <div className="flex items-center gap-2 overflow-x-auto custom-scrollbar pb-1 pt-1">
-            <button
-              type="button"
-              onClick={() => setSelectedMonthSection('all')}
-              className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 ${
-                selectedMonthSection === 'all'
-                  ? 'bg-cyan-600 text-white shadow-md shadow-cyan-600/30 ring-2 ring-cyan-400/50'
-                  : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700/80'
-              }`}
-            >
-              <span>كافة الفترات (2026)</span>
-              <span className="px-2 py-0.5 rounded-full text-[10px] bg-white/20 text-white font-mono font-bold">
-                {investigativeCommittees.length}
-              </span>
-            </button>
+          {/* أشرطة التصفية الذكية للسنة والشهر */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-3 border-t border-cyan-500/20">
+            {/* 1. أزرار اختيار السنة ديناميكياً */}
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs font-bold text-cyan-300 whitespace-nowrap">السنة:</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedYear('all');
+                  setSelectedMonthSection('all');
+                }}
+                className={`px-3 py-1.5 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 ${
+                  selectedYear === 'all'
+                    ? 'bg-cyan-600 text-white shadow-md shadow-cyan-600/30 ring-2 ring-cyan-400/50'
+                    : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700/80'
+                }`}
+              >
+                <span>كافة السنوات</span>
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-white/20 text-white font-mono font-bold">
+                  {investigativeCommittees.length}
+                </span>
+              </button>
 
-            {MONTH_SECTIONS_LIST.map((m) => {
-              const count = monthSectionCounts[m] || 0;
-              const isSelected = selectedMonthSection === m;
-              return (
+              {availableYears.map((yr) => {
+                const count = yearCounts[yr] || 0;
+                const isSelected = selectedYear === yr;
+                return (
+                  <button
+                    key={yr}
+                    type="button"
+                    onClick={() => {
+                      setSelectedYear(yr);
+                      setSelectedMonthSection('all');
+                    }}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 ${
+                      isSelected
+                        ? 'bg-cyan-600 text-white shadow-md shadow-cyan-600/30 ring-2 ring-cyan-400/50 scale-[1.02]'
+                        : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700/80'
+                    }`}
+                  >
+                    <span>{yr}</span>
+                    <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold ${
+                      isSelected ? 'bg-white/20 text-white' : count > 0 ? 'bg-cyan-500/20 text-cyan-300' : 'bg-slate-700 text-slate-400'
+                    }`}>
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* 2. تصفية الشهر / الفترة ديناميكياً */}
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs font-bold text-cyan-300 whitespace-nowrap">الشهر / الفترة:</span>
+
+              {/* أزرار الأشهر التي تحتوي على أوامر فعلية فقط (لاستبعاد الأشهر الفارغة) */}
+              {activeMonthsWithOrders.length > 0 && (
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {activeMonthsWithOrders.map((m) => {
+                    const count = monthSectionCounts[m] || 0;
+                    const isSelected = selectedMonthSection === m;
+                    return (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setSelectedMonthSection(isSelected ? 'all' : m)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1 ${
+                          isSelected
+                            ? 'bg-blue-600 text-white ring-2 ring-blue-400/50 shadow'
+                            : 'bg-slate-800/70 text-slate-300 hover:bg-slate-700'
+                        }`}
+                      >
+                        <span>{m}</span>
+                        <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-white/20 text-white font-bold">
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* قائمة منسدلة لاختيار أي شهر من أشهر السنة بكل مرونة */}
+              <select
+                value={selectedMonthSection}
+                onChange={(e) => setSelectedMonthSection(e.target.value)}
+                className="bg-slate-800/90 text-slate-200 border border-slate-700 text-xs font-bold rounded-xl px-3 py-1.5 outline-none focus:ring-2 focus:ring-cyan-500 cursor-pointer"
+              >
+                <option value="all">كافة الأشهر ({investigativeInSelectedYear.length})</option>
+                {MONTH_SECTIONS_LIST.map((m) => {
+                  const c = monthSectionCounts[m] || 0;
+                  return (
+                    <option key={m} value={m}>
+                      {m} {c > 0 ? `(${c} أمر)` : ''}
+                    </option>
+                  );
+                })}
+              </select>
+
+              {selectedMonthSection !== 'all' && (
                 <button
-                  key={m}
                   type="button"
-                  onClick={() => setSelectedMonthSection(isSelected ? 'all' : m)}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 ${
-                    isSelected
-                      ? 'bg-cyan-600 text-white shadow-md shadow-cyan-600/30 ring-2 ring-cyan-400/50 scale-[1.02]'
-                      : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700/80'
-                  }`}
+                  onClick={() => setSelectedMonthSection('all')}
+                  className="px-2 py-1 rounded-lg text-[11px] font-bold text-rose-300 bg-rose-500/20 hover:bg-rose-500/30 transition-colors"
                 >
-                  <span>{m}</span>
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
-                    isSelected ? 'bg-white/20 text-white' : count > 0 ? 'bg-cyan-500/20 text-cyan-300' : 'bg-slate-700 text-slate-400'
-                  }`}>
-                    {count}
-                  </span>
+                  إلغاء تصفية الشهر ✕
                 </button>
-              );
-            })}
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -5233,7 +5468,7 @@ export default function CommitteesTab({
 
                   <div className="w-[35%] text-left font-black text-xs sm:text-sm text-slate-900 leading-relaxed">
                     <div>العدد: </div>
-                    <div>التاريخ: &nbsp;&nbsp;&nbsp;&nbsp; / &nbsp;&nbsp;&nbsp;&nbsp; / 2026</div>
+                    <div>التاريخ: &nbsp;&nbsp;&nbsp;&nbsp; / &nbsp;&nbsp;&nbsp;&nbsp; / {new Date().getFullYear()}</div>
                   </div>
                 </div>
 
@@ -5244,7 +5479,7 @@ export default function CommitteesTab({
 
                 <div className="text-center font-black text-sm sm:text-base text-slate-900 mb-4">
                   <span className="border-b-2 border-slate-900 pb-1 px-4 inline-block">
-                    م/ موقف اللجان التحقيقية والقضايا الإدارية (2026)
+                    م/ موقف اللجان التحقيقية والقضايا الإدارية
                   </span>
                 </div>
 
@@ -5253,7 +5488,7 @@ export default function CommitteesTab({
                 </div>
 
                 <div className="text-xs sm:text-sm font-semibold leading-relaxed text-justify text-slate-900 mb-3">
-                  نرفق لسيادتكم خلاصة مؤشرات موقف اللجان التحقيقية والدائمية ولجان النزاهة والقضايا الإدارية في شركتنا لعام 2026 وموقف إنجازها، والمبينة تفاصيلها في الجدول أدناه:
+                  نرفق لسيادتكم خلاصة مؤشرات موقف اللجان التحقيقية والدائمية ولجان النزاهة والقضايا الإدارية في شركتنا وموقف إنجازها، والمبينة تفاصيلها في الجدول أدناه:
                 </div>
 
                 {/* شريط الإحصائيات الموجز */}
@@ -5334,7 +5569,7 @@ export default function CommitteesTab({
                 </div>
 
                 <div className="pt-3 border-t-2 border-black flex justify-between items-center text-[10px] sm:text-[11px] font-bold text-slate-700">
-                  <div>Doc. No. IMS/04/F2 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Revision No.: 01 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Revision Date : 2026</div>
+                  <div>Doc. No. IMS/04/F2 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Revision No.: 01 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Revision Date : {new Date().getFullYear()}</div>
                   <div>شعبة المتابعة اللوجستية / قسم التنسيق والمتابعة المركزي</div>
                 </div>
               </div>
@@ -5982,6 +6217,16 @@ export default function CommitteesTab({
                   const orderDt = form.orderDate?.value?.trim() || '';
                   const combo = orderNum && orderDt ? `${orderNum} في ${orderDt}` : (orderNum || orderDt || '');
 
+                  const { year: extYear, monthName: extMonth } = extractCommitteeYearAndMonth({
+                    orderDate: orderDt,
+                    adminOrderDate: orderDt,
+                    adminOrderNumberAndDate: combo,
+                  });
+
+                  const formYear = form.orderYear?.value?.trim() || extYear || (selectedYear !== 'all' ? selectedYear : String(new Date().getFullYear()));
+                  const formMonth = form.orderMonth?.value?.trim() || extMonth || '';
+                  const formMonthSection = formMonth ? `شهر ${formMonth}` : (editingItem?.monthSection || (extMonth ? `شهر ${extMonth}` : ''));
+
                   const formEntrant = form.dataEntryName?.value?.trim() || currentDataEntrantName;
 
                   const payload = {
@@ -5989,6 +6234,9 @@ export default function CommitteesTab({
                     name: form.name.value,
                     orderNumber: orderNum,
                     orderDate: orderDt,
+                    orderYear: formYear,
+                    orderMonth: formMonth,
+                    monthSection: formMonthSection,
                     adminOrderNumberAndDate: combo,
                     headAndMembers: form.headAndMembers.value,
                     type: form.type.value,
@@ -6120,7 +6368,7 @@ export default function CommitteesTab({
                           ? editingItem.adminOrderNumberAndDate.split('في')[1].trim()
                           : editingItem?.adminOrderDate || '')
                       }
-                      placeholder="مثال: 4/1/2026"
+                      placeholder="مثال: 4/1/2026 أو 15/5/2027"
                       className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500 font-mono"
                     />
                   </div>
@@ -6190,6 +6438,38 @@ export default function CommitteesTab({
                       <option value="منجز">منجز</option>
                       <option value="متأخر">متأخر</option>
                       <option value="ملغاة">ملغاة</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* الصف المخصص: تحديد السنة والشهر للأمر الإداري (تلقائي من التاريخ أو اختياري لأي سنة وشهر) */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-3 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-200/80 dark:border-slate-700/60">
+                  <div>
+                    <label className="text-xs text-slate-500 dark:text-slate-400 font-bold block mb-1">
+                      السنة الإدارية <span className="text-[11px] text-cyan-600 dark:text-cyan-400 font-normal">(تُستخرج تلقائياً من التاريخ أو أدخل أي سنة)</span>
+                    </label>
+                    <input
+                      type="text"
+                      name="orderYear"
+                      defaultValue={editingItem?.orderYear || (editingItem ? extractCommitteeYearAndMonth(editingItem).year : (selectedYear !== 'all' ? selectedYear : ''))}
+                      placeholder={`مثال: ${new Date().getFullYear()} أو ${new Date().getFullYear() + 1}`}
+                      className="w-full h-10 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-xs font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500 font-mono"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs text-slate-500 dark:text-slate-400 font-bold block mb-1">
+                      الشهر / الفترة <span className="text-[11px] text-cyan-600 dark:text-cyan-400 font-normal">(يُستخرج تلقائياً من التاريخ أو اختر الشهر يدوياً)</span>
+                    </label>
+                    <select
+                      name="orderMonth"
+                      defaultValue={editingItem?.orderMonth || (editingItem ? extractCommitteeYearAndMonth(editingItem).monthName : (selectedMonthSection !== 'all' ? selectedMonthSection : ''))}
+                      className="w-full h-10 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-xs font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
+                    >
+                      <option value="">تحديد تلقائي من تاريخ الأمر</option>
+                      {MONTH_SECTIONS_LIST.map((m) => (
+                        <option key={m} value={m}>{m}</option>
+                      ))}
                     </select>
                   </div>
                 </div>
