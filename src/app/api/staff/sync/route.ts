@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { FieldValue } from 'firebase-admin/firestore';
 import { getAdminAuth, getAdminDb } from '@/lib/firebaseAdmin';
+import { isProgrammerRole } from '@/lib/departments';
 
 export const runtime = 'nodejs';
 
 /**
- * مسار خادم احتياطي لحفظ سجلات جدول الملاك (إضافة / تعديل / إطفاء / تصنيف الخروج من الكادر).
- * يُستخدم تلقائياً عندما ترفض قواعد Firestore الكتابة المباشرة من المتصفح،
- * ويتحقق بنفسه من صلاحية المستخدم على جدول الملاك قبل الحفظ عبر Admin SDK.
+ * مسار خادم موثوق لحفظ سجلات جدول الملاك (إضافة / تعديل / إطفاء / تصنيف الخروج من الكادر).
+ * يتحقق من صلاحية المستخدم (المبرمج، الإدارة، مسؤولو الشعب، وحدة الجودة)
+ * ويكتب باستخدام Admin SDK مع مزامنة الهيكلية وبطاقات الواجهة فورياً.
  */
 
 const STAFF_EDIT_PERM_KEYS = [
@@ -27,15 +28,17 @@ const PROTECTED_FIELDS = ['isProgrammer', 'uid', 'email', 'createdAt'];
 
 function canManageStaff(profile: any): boolean {
   if (!profile || profile.isActive === false) return false;
+  if (isProgrammerRole(profile)) return true;
   if (profile.isProgrammer === true) return true;
   if (LEADERSHIP_ROLES.includes(profile.role)) return true;
+  if (profile.role === 'branch_manager' || profile.role === 'deputy_branch_manager') return true;
 
   const perms = profile.permissions || {};
   if (STAFF_EDIT_PERM_KEYS.some(k => perms[k] === 'edit' || perms[k] === 'manager')) return true;
 
   const name = String(profile.name || profile.displayName || '');
   const username = String(profile.username || '').toLowerCase();
-  if (name.includes('عهود') || username.includes('ohoud') || username.includes('ohood')) return true;
+  if (name.includes('عهود') || username.includes('ohoud') || username.includes('ohood') || name.includes('حيدر رحمن') || username.includes('haider')) return true;
 
   const dept = String(profile.department || profile.workplace || '');
   return dept.includes('جودة') || dept.includes('تقييم') || dept.includes('أداء') || dept.includes('اداء');
@@ -107,7 +110,7 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     const action = body.action || 'upsert';
-    const isActorAdmin = actor?.role === 'admin' || actor?.isProgrammer === true;
+    const isActorAdmin = actor?.role === 'admin' || actor?.isProgrammer === true || isProgrammerRole(actor);
 
     if (action === 'delete') {
       if (!canManageStaff(actor)) {
@@ -180,6 +183,67 @@ export async function POST(req: NextRequest) {
       },
       { merge: true }
     );
+
+    // 4. تزامن تلقائي وفوري وموثوق مع بطاقات الواجهة والهيكلية التنظيمية
+    try {
+      const rawName = String(payload.name || '').trim();
+      const cleanName = rawName.replace(/^(السيد|السيدة|المهندس|المهندسة|معاون رئيس مهندسين|رئيس مهندسين|مشاور قانوني|مدير|رئيس ملاحظين|مبرمج|معاون مدير|دكتور|د\.|أ\.)\s+/gi, '').replace(/^مسؤول\s+(الشعبة|الوحدة):\s*/gi, '').trim();
+      const femaleNames = ['زينب', 'خنساء', 'سليمة', 'مروة', 'علياء', 'بان', 'وركاء', 'رشا', 'انتصار', 'ميس', 'حنان', 'بشرى', 'عهود', 'زهراء', 'فاطمة', 'نور', 'مريم', 'هدى'];
+      const prefix = femaleNames.includes(cleanName.split(' ')[0] || '') ? 'السيدة' : 'السيد';
+      const politeName = `${prefix} ${cleanName}`;
+
+      const pos = String(payload.position || '');
+      const role = String(payload.role || '');
+      const dept = String(payload.department || '');
+      const normDept = normalize(dept);
+      const isOut = payload.isActive === false || role === 'disabled' || payload.employmentStatus === 'منقول' || payload.employmentStatus === 'متقاعد';
+
+      const divEntry = [
+        { id: 'admin', branchId: 'branch_admin', match: normDept.includes('اداره') || normDept.includes('ادارة') || normDept.includes('حاسب') },
+        { id: 'central', branchId: 'branch_central', match: normDept.includes('مركز') && !normDept.includes('تنسيق') },
+        { id: 'tankers', branchId: 'branch_tankers', match: normDept.includes('حوض') },
+        { id: 'private-transport', branchId: 'branch_private_trans', match: normDept.includes('نقل') && normDept.includes('اهل') },
+        { id: 'middle-euphrates', branchId: 'branch_middle_euph', match: normDept.includes('فرات') },
+        { id: 'western', branchId: 'branch_western', match: normDept.includes('غرب') || normDept.includes('كركوك') || normDept.includes('ديالى') },
+        { id: 'southern', branchId: 'branch_southern', match: normDept.includes('جنوب') },
+        { id: 'logistics', branchId: 'branch_logistics', match: normDept.includes('لوجست') },
+        { id: 'performance', branchId: 'indep_quality', match: normDept.includes('جود') || normDept.includes('تقييم') },
+        { id: 'office-unit', branchId: 'indep_office', match: normDept.includes('مكتب') },
+      ].find(e => e.match);
+
+      const isBranchHead = !isOut && (role === 'branch_manager' || pos.includes('مسؤول شعبة') || pos.includes('مسؤول الشعبة') || (divEntry && pos.includes('مسؤول') && !pos.includes('وحدة')));
+
+      if (divEntry && isBranchHead) {
+        // 1. تحديث بطاقة الشعبة في الواجهة الرئيسية فورياً
+        const portalRef = adminDb.collection('system_settings').doc('main_portal_divisions');
+        await portalRef.set({
+          [divEntry.id]: {
+            subtitle: `مسؤول الشعبة: ${politeName}`,
+            updatedAt: new Date().toISOString(),
+            updatedBy: actor?.name || 'تزامن الملاك التلقائي'
+          }
+        }, { merge: true });
+
+        // 2. تحديث الهيكلية التنظيمية في وحدة الجودة
+        const orgRef = adminDb.collection('system_settings').doc('org_chart');
+        const orgSnap = await orgRef.get();
+        if (orgSnap.exists) {
+          const orgData = orgSnap.data() || {};
+          if (Array.isArray(orgData.branches)) {
+            const updatedBranches = orgData.branches.map((b: any) => {
+              if (b.id === divEntry.branchId) {
+                return { ...b, head: politeName };
+              }
+              return b;
+            });
+            await orgRef.set({ branches: updatedBranches, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+            await adminDb.collection('performance_org_chart').doc('structure').set({ data: { branches: updatedBranches } }, { merge: true }).catch(() => {});
+          }
+        }
+      }
+    } catch (syncErr) {
+      console.warn('Server sync to portal/org_chart warning:', syncErr);
+    }
 
     return NextResponse.json({ success: true, docId });
   } catch (err: any) {

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminAuth, getAdminDb } from '@/lib/firebaseAdmin';
+import { isProgrammerRole } from '@/lib/departments';
 
 export const runtime = 'nodejs';
 
@@ -33,7 +34,7 @@ export async function POST(req: NextRequest) {
     const profile = snap.data() || {};
 
     const role = profile.role || '';
-    const isProgrammer = profile.isProgrammer === true;
+    const isProgrammer = profile.isProgrammer === true || isProgrammerRole(profile);
     const isLeader = [
       'admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2',
       'director', 'branch_manager'

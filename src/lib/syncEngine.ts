@@ -272,8 +272,9 @@ export async function syncStaffMemberChange(
     const deptMapping = findDivisionMapping(staffMember.department);
     const officialDept = deptMapping?.officialDeptName || staffMember.department;
     const status = staffMember.employmentStatus;
+    // المنتسب المنسب يبقى ضمن كادر القسم الفعلي، فقط المتقاعد والمنقول والمنفصل/المستقيل يخرج
     const isOutOfCadre = staffMember.isActive === false || 
-      status === 'متقاعد' || status === 'منقول' || status === 'منسب' || status === 'منفصل' || status === 'مستقيل' || status === 'إنهاء خدمة' || status === 'مفصول';
+      status === 'متقاعد' || status === 'منقول' || status === 'منفصل' || status === 'مستقيل' || status === 'إنهاء خدمة' || status === 'مفصول';
     const isTransferred = isOutOfCadre;
 
     // Check if employee is designated as branch manager
@@ -282,7 +283,8 @@ export async function syncStaffMemberChange(
       staffMember.role === 'branch_manager' || 
       pos.includes('مسؤول شعبة') || 
       pos.includes('مسؤول الشعبة') ||
-      (deptMapping && pos.includes(deptMapping.officialDeptName) && pos.includes('مسؤول'))
+      (deptMapping && pos.includes(deptMapping.officialDeptName) && pos.includes('مسؤول')) ||
+      (pos.startsWith('مسؤول') && !pos.includes('وحدة') && !pos.includes('قسم'))
     );
 
     const isUnitManager = !isTransferred && (
@@ -316,7 +318,7 @@ export async function syncStaffMemberChange(
     }
 
     // 2. Save / Update in Firestore `users_login`
-    let targetDocId = staffMember.firestoreDocId;
+    let targetDocId = staffMember.firestoreDocId || (staffMember.id && !staffMember.id.startsWith('staff-') && !staffMember.id.startsWith('user_') ? staffMember.id : null);
     let lookupDeniedByRules = false;
     let isNewDoc = false;
     if (!targetDocId) {
@@ -326,7 +328,8 @@ export async function syncStaffMemberChange(
         const exactKey = normalizeArabic(cleanName);
         const found = usersSnap.docs.find(d => {
           const u = d.data();
-          if (staffMember.id && (u.username === staffMember.id || d.id === staffMember.id)) return true;
+          if (staffMember.id && (u.username === staffMember.id || d.id === staffMember.id || u.officialId === staffMember.id)) return true;
+          if (staffMember.officialId && (u.officialId === staffMember.officialId || u.username === staffMember.officialId || d.id === staffMember.officialId)) return true;
           // عند الإضافة الجديدة نطابق الاسم تماماً فقط حتى لا يُستبدل سجل شخص آخر يشابهه بالاسم
           if (!previousData) return normalizeArabic(cleanPersonName(u.name || u.displayName || '')) === exactKey;
           return isNameMatch(u.name || u.displayName, rawName);
@@ -407,8 +410,8 @@ export async function syncStaffMemberChange(
       try {
         await setDoc(doc(db, 'users_login', targetDocId), userPayload, { merge: true });
       } catch (writeErr) {
-        if (!isPermissionDenied(writeErr)) throw writeErr;
-        // قواعد Firestore رفضت الكتابة المباشرة → الحفظ عبر الخادم بعد التحقق من الصلاحية
+        console.warn('Direct Firestore write failed, falling back to server sync:', writeErr);
+        // قواعد Firestore رفضت الكتابة المباشرة أو حدث خطأ → الحفظ عبر الخادم بعد التحقق من الصلاحية
         targetDocId = await saveStaffViaServer({
           action: 'upsert',
           docId: targetDocId,
@@ -552,25 +555,43 @@ export async function syncStaffMemberChange(
 
         // Save updated OrgChart if changed
         if (orgChartModified && orgChartData) {
-          await setDoc(orgChartDocRef, {
-            ...orgChartData,
-            updatedAt: serverTimestamp(),
-            updatedBy: actor?.name || actor?.displayName || 'تزامن الملاك التلقائي'
-          }, { merge: true });
-
-          // Mirror to legacy
           try {
-            await setDoc(doc(db, 'performance_org_chart', 'structure'), {
-              data: orgChartData,
-              updatedAt: new Date().toISOString(),
-              updatedBy: actor?.name || 'تزامن الملاك التلقائي'
+            await setDoc(orgChartDocRef, {
+              ...orgChartData,
+              updatedAt: serverTimestamp(),
+              updatedBy: actor?.name || actor?.displayName || 'تزامن الملاك التلقائي'
             }, { merge: true });
-          } catch {}
+
+            // Mirror to legacy
+            try {
+              await setDoc(doc(db, 'performance_org_chart', 'structure'), {
+                data: orgChartData,
+                updatedAt: new Date().toISOString(),
+                updatedBy: actor?.name || 'تزامن الملاك التلقائي'
+              }, { merge: true });
+            } catch {}
+          } catch (orgChartWriteErr) {
+            console.warn('Direct orgChart write failed, trying /api/org-chart:', orgChartWriteErr);
+            await fetch('/api/org-chart', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ chartData: orgChartData }),
+            }).catch(() => null);
+          }
         }
 
         // Save updated Homepage Cards if changed
         if (portalModified) {
-          await setDoc(mainPortalDocRef, portalOverrides, { merge: true });
+          try {
+            await setDoc(mainPortalDocRef, portalOverrides, { merge: true });
+          } catch (portalWriteErr) {
+            console.warn('Direct portal write failed, trying /api/main-portal-divisions:', portalWriteErr);
+            await fetch('/api/main-portal-divisions', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ overrides: portalOverrides }),
+            }).catch(() => null);
+          }
         }
       } catch (orgErr) {
         console.warn('Non-fatal sync to org chart / homepage cards error:', orgErr);

@@ -13,7 +13,7 @@ import {
   UserX, UserCheck, Key, Send, Award, FileSpreadsheet, Sparkles, 
   RefreshCw, ExternalLink, ShieldCheck, CheckCircle2, X, Download, User,
   Printer, FileText, Paperclip, CheckCircle, ArrowRightLeft, Sliders,
-  UserMinus, Building2, Calendar, LogOut, ShieldAlert
+  UserMinus, Building2, Calendar, LogOut, ShieldAlert, Loader2
 } from 'lucide-react';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { exportReportXlsx, type XlsxField } from '@/lib/xlsxReports';
@@ -174,6 +174,7 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
   // Modals
   const [showModal, setShowModal] = useState(false);
   const [editingStaff, setEditingStaff] = useState<any>(null);
+  const [savingStaff, setSavingStaff] = useState(false);
 
   // نافذة تصنيف الخروج من الكادر (تقاعد / نقل / انفصال)
   const [statusModalStaff, setStatusModalStaff] = useState<any | null>(null);
@@ -615,69 +616,77 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
     }
 
     const isOut = formData.employmentStatus !== 'مستمر' || formData.isActive === false;
-    const targetDocId = editingStaff?.firestoreDocId || editingStaff?.id || null;
+    const targetDocId = editingStaff?.firestoreDocId || (editingStaff?.id && !editingStaff.id.startsWith('staff-') && !editingStaff.id.startsWith('user_') ? editingStaff.id : null);
     const targetId = editingStaff?.id || targetDocId;
 
     const updatedMember = {
       ...(editingStaff || {}),
       ...formData,
+      officialId: editingStaff?.officialId || editingStaff?.id || '',
       isActive: !isOut,
       employmentStatus: formData.employmentStatus || (isOut ? 'منقول' : 'مستمر'),
       firestoreDocId: targetDocId,
       id: targetId,
     };
 
-    // 1. التحديث الفوري فائق السرعة للواجهة (Optimistic UI Update) بدون أي تأخير على الإطلاق
-    setFirestoreUsers(prev => {
-      const copy = [...prev];
-      const matchIdx = copy.findIndex(u => 
-        (targetDocId && u.id === targetDocId) ||
-        (targetId && (u.id === targetId || u.username === targetId)) ||
-        (editingStaff?.name && (u.name === editingStaff.name || u.displayName === editingStaff.name))
+    setSavingStaff(true);
+    try {
+      // 1. التحديث الفوري فائق السرعة للواجهة وحفظ الكاش المحلي
+      setFirestoreUsers(prev => {
+        const copy = [...prev];
+        const matchIdx = copy.findIndex(u => 
+          (targetDocId && (u.id === targetDocId || u.firestoreDocId === targetDocId)) ||
+          (targetId && (u.id === targetId || u.username === targetId)) ||
+          (editingStaff?.name && isNameMatch(u.name || u.displayName || '', editingStaff.name))
+        );
+        if (matchIdx >= 0) {
+          copy[matchIdx] = { ...copy[matchIdx], ...updatedMember };
+        } else {
+          copy.push({ ...updatedMember, id: targetDocId || targetId || `user_${Date.now()}` });
+        }
+        writeStaffCache(copy);
+        return copy;
+      });
+
+      // إشعار فوري لجميع الأجزاء التي تستمع لتحديث كاش الملاك
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('opdc_staff_cache_updated', { detail: updatedMember }));
+      }
+
+      // 2. المزامنة المباشرة مع فايربيس وقواعد البيانات والمخطط التنظيمي وبطاقات الواجهة
+      await syncStaffMemberChange(
+        updatedMember,
+        editingStaff,
+        profile || user
       );
-      if (matchIdx >= 0) {
-        copy[matchIdx] = { ...copy[matchIdx], ...updatedMember };
-      } else {
-        copy.push({ ...updatedMember, id: targetDocId || targetId || `user_${Date.now()}` });
-      }
-      return copy;
-    });
 
-    // إغلاق النافذة فوراً وإشعار المستخدم بالحفظ الفوري
-    setShowModal(false);
-    globalShowAlert('تم حفظ بيانات المنتسب وتحديث السجل فوراً!', 'success');
+      await logActivity(
+        profile || user,
+        editingStaff ? 'تعديل بيانات موظف' : 'إضافة موظف للملاك',
+        `تم ${editingStaff ? 'تعديل بيانات' : 'إضافة'} الموظف (${formData.name}) - الشعبة: (${formData.department})، العنوان: (${formData.jobTitle || '-'}), المنصب: (${formData.position || '-'}), الحالة: (${formData.employmentStatus || 'مستمر'})`,
+        {
+          employeeName: formData.name,
+          targetEmployeeName: formData.name,
+          employeeId: targetDocId || targetId || '',
+          targetEmployeeId: targetDocId || targetId || '',
+          department: formData.department,
+          jobTitle: formData.jobTitle,
+          status: formData.employmentStatus,
+          category: 'data_edit'
+        }
+      );
 
-    // 2. المزامنة في الخلفية عبر سيرفر فايربيس بدون تجميد أو تأخير الواجهة
-    (async () => {
-      try {
-        await syncStaffMemberChange(
-          updatedMember,
-          editingStaff,
-          profile || user
-        );
+      // تحديث هادئ لقائمة الموظفين
+      fetchStaffFromServer().catch(() => {});
 
-        await logActivity(
-          profile || user,
-          editingStaff ? 'تعديل بيانات موظف' : 'إضافة موظف للملاك',
-          `تم ${editingStaff ? 'تعديل بيانات' : 'إضافة'} الموظف (${formData.name}) - الشعبة: (${formData.department})، العنوان: (${formData.jobTitle || '-'}), المنصب: (${formData.position || '-'}), الحالة: (${formData.employmentStatus || 'مستمر'})`,
-          {
-            employeeName: formData.name,
-            targetEmployeeName: formData.name,
-            employeeId: targetDocId || targetId || '',
-            targetEmployeeId: targetDocId || targetId || '',
-            department: formData.department,
-            jobTitle: formData.jobTitle,
-            status: formData.employmentStatus,
-            category: 'data_edit'
-          }
-        );
-
-        // تحديث هادئ في الخلفية
-        fetchStaffFromServer().catch(() => {});
-      } catch (err: any) {
-        console.error('Background staff sync error:', err);
-      }
-    })();
+      setShowModal(false);
+      globalShowAlert('تم حفظ وتعديل بيانات المنتسب بنجاح ومزامنتها مع الهيكلية والواجهة!', 'success');
+    } catch (err: any) {
+      console.error('Error saving staff member:', err);
+      globalShowAlert(`حدث خطأ أثناء حفظ التعديلات: ${err?.message || 'يرجى المحاولة مجدداً'}`, 'error');
+    } finally {
+      setSavingStaff(false);
+    }
   };
 
   const handleDelete = (member: any) => {
@@ -1663,11 +1672,27 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
               </div>
 
               <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-slate-200 dark:border-slate-800">
-                <button type="button" onClick={() => setShowModal(false)} className="px-6 py-2 rounded-xl font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                <button 
+                  type="button" 
+                  disabled={savingStaff}
+                  onClick={() => setShowModal(false)} 
+                  className="px-6 py-2 rounded-xl font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 transition-colors"
+                >
                   إلغاء
                 </button>
-                <button type="submit" className="px-6 py-2 rounded-xl font-black bg-indigo-600 text-white hover:bg-indigo-500 transition-colors shadow-lg shadow-indigo-500/20">
-                  حفظ البيانات
+                <button 
+                  type="submit" 
+                  disabled={savingStaff}
+                  className="px-6 py-2 rounded-xl font-black bg-indigo-600 text-white hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-lg shadow-indigo-500/20 flex items-center gap-2"
+                >
+                  {savingStaff ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>جاري الحفظ والمزامنة...</span>
+                    </>
+                  ) : (
+                    <span>{editingStaff ? 'حفظ التعديلات' : 'إضافة الموظف'}</span>
+                  )}
                 </button>
               </div>
             </form>

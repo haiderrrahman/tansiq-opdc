@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminAuth, getAdminDb } from '@/lib/firebaseAdmin';
+import { isProgrammerRole } from '@/lib/departments';
 
 export const runtime = 'nodejs';
 
@@ -41,7 +42,7 @@ export async function POST(req: NextRequest) {
 
     const role = profile.role || '';
     const dept = String(profile.department || '');
-    const isProgrammer = profile.isProgrammer === true;
+    const isProgrammer = profile.isProgrammer === true || isProgrammerRole(profile);
     const isQuality = dept.includes('جودة') || dept.includes('تقييم الأداء') || dept.includes('تقييم الاداء');
     const isLeader = [
       'admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2',
