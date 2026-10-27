@@ -93,7 +93,7 @@ export const STAFF_DATA: StaffMember[] = [
   { id: "bahaa_qasim", name: "بهاء قاسم سعيد", jobTitle: "مهندس", position: "", education: "بكالوريوس", department: "شعبة متابعة النقل الأهلي", unit: "", role: "employee" },
   { id: "qasim_ali", name: "قاسم علي حسن", jobTitle: "مستشار قانوني مساعد", position: "", education: "بكالوريوس", department: "شعبة متابعة النقل الأهلي", unit: "", role: "employee" },
   { id: "asaad_abdulKhadim", name: "اسعد عبد الكاظم سلطان", jobTitle: "موظف عقد", position: "مسؤول وحدة الاحصائية", education: "بكالوريوس", department: "شعبة متابعة النقل الأهلي", unit: "وحدة الاحصائية", role: "unit_manager" },
-  { id: "mais_hashim", name: "ميس هاشم كمر", jobTitle: "موظفة عقد", position: "", education: "اعدادية", department: "شعبة متابعة النقل الأهلي", unit: "", role: "employee" },
+  { id: "mais_hashim", name: "ميس هاشم كاظم", jobTitle: "موظفة عقد", position: "", education: "اعدادية", department: "شعبة متابعة النقل الأهلي", unit: "", role: "employee" },
   { id: "jaafar_adil", name: "جعفر عادل فرمان", jobTitle: "موظف عقد", position: "", education: "ماجستير", department: "شعبة متابعة النقل الأهلي", unit: "", role: "employee" },
   { id: "zainab_taha", name: "زينب طه جبر", jobTitle: "موظفة عقد", position: "", education: "دبلوم", department: "شعبة متابعة النقل الأهلي", unit: "", role: "employee" },
 

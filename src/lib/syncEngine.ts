@@ -273,7 +273,7 @@ export async function syncStaffMemberChange(
     const officialDept = deptMapping?.officialDeptName || staffMember.department;
     const status = staffMember.employmentStatus;
     const isOutOfCadre = staffMember.isActive === false || 
-      status === 'متقاعد' || status === 'منقول' || status === 'منفصل' || status === 'مستقيل' || status === 'إنهاء خدمة' || status === 'مفصول';
+      status === 'متقاعد' || status === 'منقول' || status === 'منسب' || status === 'منفصل' || status === 'مستقيل' || status === 'إنهاء خدمة' || status === 'مفصول';
     const isTransferred = isOutOfCadre;
 
     // Check if employee is designated as branch manager
@@ -346,6 +346,8 @@ export async function syncStaffMemberChange(
     }
 
     const userPayload: Record<string, any> = {
+      username: staffMember.id || staffMember.username || targetDocId,
+      officialId: staffMember.id || '',
       name: rawName,
       jobTitle: staffMember.jobTitle || '',
       position: staffMember.position || '',

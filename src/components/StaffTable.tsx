@@ -58,15 +58,16 @@ export const isStaffActive = (s: any) => {
   if (!s) return false;
   if (s.isActive === false) return false;
   const st = s.employmentStatus;
-  if (st === 'متقاعد' || st === 'منقول' || st === 'منفصل' || st === 'مستقيل' || st === 'مفصول' || st === 'إنهاء خدمة') {
+  if (st === 'متقاعد' || st === 'منقول' || st === 'منسب' || st === 'منفصل' || st === 'مستقيل' || st === 'مفصول' || st === 'إنهاء خدمة') {
     return false;
   }
   return true;
 };
 
 // تحديد تصنيف المنتسب الرسمي في الكادر
-export const getStaffCadreStatus = (s: any): 'مستمر' | 'متقاعد' | 'منقول' | 'منفصل' => {
+export const getStaffCadreStatus = (s: any): 'مستمر' | 'متقاعد' | 'منقول' | 'منسب' | 'منفصل' => {
   const st = s?.employmentStatus;
+  if (st === 'منسب') return 'منسب';
   if (st === 'متقاعد') return 'متقاعد';
   if (st === 'منفصل' || st === 'مستقيل' || st === 'مفصول' || st === 'إنهاء خدمة') return 'منفصل';
   if (st === 'منقول' || s?.isActive === false) return 'منقول';
@@ -158,15 +159,16 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
   // المخولون بالحذف أو الإلغاء والإخراج من الكادر: المبرمج، إدارة القسم، مسؤول الجودة، وعهود
   const canDeleteStaff = canDelete || isProgrammer || isOhood || hasStaffEditPermission;
 
-  const STAFF_CACHE_KEY = 'opdc_staff_cache_v4';
+  const STAFF_CACHE_KEY = 'opdc_staff_cache_v5';
 
   const readStaffCache = () => {
     if (typeof window === 'undefined') return [];
     try {
-      // تنظيف المفاتيح القديمة المسببة لقفزات الأرقام
+      // تنظيف المفاتيح القديمة المسببة لقفزات الأرقام أو التكرار
       localStorage.removeItem('opdc_staff_cache');
       localStorage.removeItem('opdc_staff_cache_v2');
       localStorage.removeItem('opdc_staff_cache_v3');
+      localStorage.removeItem('opdc_staff_cache_v4');
       
       const cached = localStorage.getItem(STAFF_CACHE_KEY);
       if (cached) {
@@ -174,7 +176,8 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
         const list = Array.isArray(parsed) ? parsed : parsed?.users;
         // لا نعتمد الكاش إلا إذا كان مكتملاً ومطابقاً لبيانات الكادر الكاملة (74 فأكثر)
         if (Array.isArray(list) && list.length >= 74) {
-          return list;
+          // تنقية قطعية من أي أسماء مكررة سابقة
+          return list.filter((u: any) => u && u.name !== 'ميس هاشم كمر');
         }
       }
     } catch (e) {}
@@ -424,10 +427,17 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
 
     for (const official of STAFF_DATA) {
       const officialKey = staffNameKey(official.name);
-      if (officialKey && seenKeys.has(officialKey)) continue; // منع تكرار الاسم داخل القائمة الرسمية نفسها
+      // منع ظهور الاسم المكرر القديم نهائياً
+      if (official.name === 'ميس هاشم كمر') continue;
 
-      // البحث بالترتيب: المعرف الرسمي ← الاسم المطابق تماماً ← الاسم الثلاثي المتطابق
-      let matched: any = firestoreUsers.find((fu: any) => fu && fu.username === official.id && !matchedFirestoreDocIds.has(fu.id));
+      // البحث بالترتيب: المعرف في فايربيس (id أو username أو officialId) ← الاسم المطابق تماماً ← الاسم الثلاثي المتطابق
+      let matched: any = firestoreUsers.find((fu: any) => 
+        fu && !matchedFirestoreDocIds.has(fu.id) && (
+          fu.id === official.id || 
+          fu.username === official.id || 
+          fu.officialId === official.id
+        )
+      );
       if (!matched && officialKey && groups.has(officialKey)) {
         const p = primaryOf(officialKey);
         if (p && !matchedFirestoreDocIds.has(p.id)) matched = p;
@@ -447,6 +457,7 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
         list.push({
           ...official,
           ...matched,
+          name: matched.name || official.name,
           firestoreDocId: matched.id,
           isOfficial: true,
           isLinked: true,
@@ -481,6 +492,7 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
     // Include any additional users in firestoreUsers who belong strictly to Coordination Department (قسم التنسيق والمتابعة المركزي)
     for (const fu of firestoreUsers) {
       if (!matchedFirestoreDocIds.has(fu.id)) {
+        if (fu?.name === 'ميس هاشم كمر' || fu?.displayName === 'ميس هاشم كمر') continue;
         const key = staffNameKey(fu.name || fu.displayName);
         // اعتماد سجل واحد فقط لكل اسم (الأفضل)، وتجاهل الأسماء الموجودة مسبقاً بالجدول
         if (key) {
@@ -559,7 +571,7 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
         const pos = String(s.position || '');
         const notes = String(s.statusNotes || '');
         const status = String(s.employmentStatus || '');
-        matchesActive = s.isActive !== false && (
+        matchesActive = (
           status === 'منسب' ||
           pos.includes('منسب') ||
           notes.includes('منسب')
@@ -582,9 +594,9 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
       return matchesSearch && matchesDept && matchesActive;
     });
 
-    // فرز الكادر: الملاك الدائم أولاً، ثم العقود، ثم الخارجون من الكادر أسفل الجدول (منقول ← متقاعد ← منفصل)
+    // فرز الكادر: الملاك الدائم أولاً، ثم العقود، ثم الخارجون من الكادر أسفل الجدول (منسب ← منقول ← متقاعد ← منفصل)
     // وداخل كل فئة تُرتّب الأسماء أبجدياً
-    const rank: Record<string, number> = { 'مستمر': 0, 'منقول': 1, 'متقاعد': 2, 'منفصل': 3 };
+    const rank: Record<string, number> = { 'مستمر': 0, 'منسب': 1, 'منقول': 2, 'متقاعد': 3, 'منفصل': 4 };
     const collator = new Intl.Collator('ar', { sensitivity: 'base' });
     return [...list].sort((a, b) => {
       const isAActive = isStaffActive(a);
@@ -626,7 +638,6 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
   }, [mergedStaff]);
   const deputedCount = useMemo(() => {
     return mergedStaff.filter(s => {
-      if (s.isActive === false) return false;
       const pos = String(s.position || '');
       const notes = String(s.statusNotes || '');
       const status = String(s.employmentStatus || '');
@@ -799,44 +810,71 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
       globalShowAlert('عذراً، ليست لديك صلاحية لإضافة أو تعديل سجلات الموظفين', 'error');
       return;
     }
-    try {
-      const isOut = formData.employmentStatus !== 'مستمر' || formData.isActive === false;
-      await syncStaffMemberChange(
-        {
-          ...editingStaff,
-          ...formData,
-          isActive: !isOut,
-          employmentStatus: formData.employmentStatus || (isOut ? 'منقول' : 'مستمر'),
-          firestoreDocId: editingStaff?.firestoreDocId || null,
-          id: editingStaff?.id || null,
-        },
-        editingStaff,
-        profile || user
-      );
 
-      await logActivity(
-        profile || user,
-        editingStaff ? 'تعديل بيانات موظف' : 'إضافة موظف للملاك',
-        `تم ${editingStaff ? 'تعديل بيانات' : 'إضافة'} الموظف (${formData.name}) - الشعبة: (${formData.department})، العنوان: (${formData.jobTitle || '-'}), المنصب: (${formData.position || '-'}), الحالة: (${formData.employmentStatus || 'مستمر'})`,
-        {
-          employeeName: formData.name,
-          targetEmployeeName: formData.name,
-          employeeId: editingStaff?.firestoreDocId || editingStaff?.id || '',
-          targetEmployeeId: editingStaff?.firestoreDocId || editingStaff?.id || '',
-          department: formData.department,
-          jobTitle: formData.jobTitle,
-          status: formData.employmentStatus,
-          category: 'data_edit'
-        }
-      );
+    const isOut = formData.employmentStatus !== 'مستمر' || formData.isActive === false;
+    const targetDocId = editingStaff?.firestoreDocId || editingStaff?.id || null;
+    const targetId = editingStaff?.id || targetDocId;
 
-      await fetchStaffFromServer();
-      globalShowAlert('تم حفظ بيانات المنتسب ومزامنتها لحظياً مع الهيكلية والواجهة والصلاحيات بنجاح!', 'success');
-      setShowModal(false);
-    } catch (err: any) {
-      console.error(err);
-      globalShowAlert('حدث خطأ أثناء الحفظ والتزامن: ' + (err?.message || ''), 'error');
-    }
+    const updatedMember = {
+      ...(editingStaff || {}),
+      ...formData,
+      isActive: !isOut,
+      employmentStatus: formData.employmentStatus || (isOut ? 'منقول' : 'مستمر'),
+      firestoreDocId: targetDocId,
+      id: targetId,
+    };
+
+    // 1. التحديث الفوري فائق السرعة للواجهة (Optimistic UI Update) بدون أي تأخير على الإطلاق
+    setFirestoreUsers(prev => {
+      const copy = [...prev];
+      const matchIdx = copy.findIndex(u => 
+        (targetDocId && u.id === targetDocId) ||
+        (targetId && (u.id === targetId || u.username === targetId)) ||
+        (editingStaff?.name && (u.name === editingStaff.name || u.displayName === editingStaff.name))
+      );
+      if (matchIdx >= 0) {
+        copy[matchIdx] = { ...copy[matchIdx], ...updatedMember };
+      } else {
+        copy.push({ ...updatedMember, id: targetDocId || targetId || `user_${Date.now()}` });
+      }
+      return copy;
+    });
+
+    // إغلاق النافذة فوراً وإشعار المستخدم بالحفظ الفوري
+    setShowModal(false);
+    globalShowAlert('تم حفظ بيانات المنتسب وتحديث السجل فوراً!', 'success');
+
+    // 2. المزامنة في الخلفية عبر سيرفر فايربيس بدون تجميد أو تأخير الواجهة
+    (async () => {
+      try {
+        await syncStaffMemberChange(
+          updatedMember,
+          editingStaff,
+          profile || user
+        );
+
+        await logActivity(
+          profile || user,
+          editingStaff ? 'تعديل بيانات موظف' : 'إضافة موظف للملاك',
+          `تم ${editingStaff ? 'تعديل بيانات' : 'إضافة'} الموظف (${formData.name}) - الشعبة: (${formData.department})، العنوان: (${formData.jobTitle || '-'}), المنصب: (${formData.position || '-'}), الحالة: (${formData.employmentStatus || 'مستمر'})`,
+          {
+            employeeName: formData.name,
+            targetEmployeeName: formData.name,
+            employeeId: targetDocId || targetId || '',
+            targetEmployeeId: targetDocId || targetId || '',
+            department: formData.department,
+            jobTitle: formData.jobTitle,
+            status: formData.employmentStatus,
+            category: 'data_edit'
+          }
+        );
+
+        // تحديث هادئ في الخلفية
+        fetchStaffFromServer().catch(() => {});
+      } catch (err: any) {
+        console.error('Background staff sync error:', err);
+      }
+    })();
   };
 
   const handleDelete = (member: any) => {
@@ -878,8 +916,9 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
 
   // Quick Dispatch (Send Course / Bonus & Title Change / Committee)
   const handleOpenDispatch = (member: any, defaultAction: 'courses' | 'bonuses_title' | 'committees' = 'courses') => {
+    const isContract = isStaffContract(member);
     setDispatchStaff(member);
-    setDispatchType(defaultAction);
+    setDispatchType(isContract ? 'committees' : defaultAction);
     setDispatchTitle('');
     setDispatchDetails('');
     setDispatchOrderNumber('');
@@ -1431,6 +1470,8 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
                               <span>•</span>
                               <span className="text-amber-600 dark:text-amber-400">نقل خارج القسم ({movedCount})</span>
                               <span>•</span>
+                              <span className="text-blue-600 dark:text-blue-400">تنسيب خارج القسم ({deputedCount})</span>
+                              <span>•</span>
                               <span className="text-rose-600 dark:text-rose-400">انفصال واستقالة ({separatedCount})</span>
                             </div>
                           </td>
@@ -1449,13 +1490,15 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
                         <td className="p-4 text-center text-slate-400 font-bold">
                           {isOutOfCadre ? (
                             <span className={`text-[11px] px-2 py-0.5 rounded-md font-black border ${
-                              cadreStatus === 'متقاعد'
+                              cadreStatus === 'منسب'
+                                ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border-blue-200 dark:border-blue-800'
+                                : cadreStatus === 'متقاعد'
                                 ? 'bg-purple-100 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border-purple-200 dark:border-purple-800'
                                 : cadreStatus === 'منفصل'
                                 ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border-rose-200 dark:border-rose-800'
                                 : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800'
                             }`}>
-                              {cadreStatus === 'متقاعد' ? 'متقاعد' : cadreStatus === 'منفصل' ? 'منفصل' : 'منقول'}
+                              {cadreStatus === 'منسب' ? 'منسب' : cadreStatus === 'متقاعد' ? 'متقاعد' : cadreStatus === 'منفصل' ? 'منفصل' : 'منقول'}
                             </span>
                           ) : (
                             idx + 1
@@ -1489,6 +1532,18 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
                             {staffMember.statusOrderNumber && (
                               <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 font-mono" title={`أمر رقم ${staffMember.statusOrderNumber}${staffMember.statusDate ? ` في ${staffMember.statusDate}` : ''}`}>
                                 أمر {staffMember.statusOrderNumber}
+                              </span>
+                            )}
+                            {isOutOfCadre && staffMember.statusNotes && (
+                              <span 
+                                className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${
+                                  cadreStatus === 'منسب'
+                                    ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/80 dark:text-blue-300 border-blue-200 dark:border-blue-800'
+                                    : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                                }`}
+                                title={cadreStatus === 'منسب' ? `الجهة المنسب إليها: ${staffMember.statusNotes}` : staffMember.statusNotes}
+                              >
+                                {cadreStatus === 'منسب' ? `منسب إلى: ${staffMember.statusNotes}` : staffMember.statusNotes}
                               </span>
                             )}
                             {staffMember.isOfficial && (
@@ -1596,27 +1651,31 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
                         {/* إرسال التكليفات والدورات والعلاوات */}
                         <td className="p-4 text-center">
                           <div className="flex items-center justify-center gap-1.5 flex-wrap">
-                            {/* إرسال دورة */}
-                            <button
-                              type="button"
-                              onClick={() => handleOpenDispatch(staffMember, 'courses')}
-                              className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-500/10 dark:hover:bg-indigo-500/20 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 text-xs font-black transition-all flex items-center gap-1"
-                              title="إرسال دورة تدريبية للمنتسب"
-                            >
-                              <GraduationCap className="w-3.5 h-3.5" />
-                              <span>دورة</span>
-                            </button>
+                            {/* إرسال دورة - للملاك الدائم فقط (العقود ليس لديهم دورات) */}
+                            {!isContract && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenDispatch(staffMember, 'courses')}
+                                className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-500/10 dark:hover:bg-indigo-500/20 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 text-xs font-black transition-all flex items-center gap-1"
+                                title="إرسال دورة تدريبية للمنتسب"
+                              >
+                                <GraduationCap className="w-3.5 h-3.5" />
+                                <span>دورة</span>
+                              </button>
+                            )}
 
-                            {/* إرسال علاوة وتغيير عنوان */}
-                            <button
-                              type="button"
-                              onClick={() => handleOpenDispatch(staffMember, 'bonuses_title')}
-                              className="px-2.5 py-1 rounded-lg bg-pink-50 hover:bg-pink-100 text-pink-700 dark:bg-pink-500/10 dark:hover:bg-pink-500/20 dark:text-pink-300 border border-pink-200 dark:border-pink-500/30 text-xs font-black transition-all flex items-center gap-1"
-                              title="إرسال علاوة أو تغيير عنوان وظيفي"
-                            >
-                              <Award className="w-3.5 h-3.5" />
-                              <span>علاوة</span>
-                            </button>
+                            {/* إرسال علاوة وتغيير عنوان - للملاك الدائم فقط (العقود ليس لديهم علاوات) */}
+                            {!isContract && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenDispatch(staffMember, 'bonuses_title')}
+                                className="px-2.5 py-1 rounded-lg bg-pink-50 hover:bg-pink-100 text-pink-700 dark:bg-pink-500/10 dark:hover:bg-pink-500/20 dark:text-pink-300 border border-pink-200 dark:border-pink-500/30 text-xs font-black transition-all flex items-center gap-1"
+                                title="إرسال علاوة أو تغيير عنوان وظيفي"
+                              >
+                                <Award className="w-3.5 h-3.5" />
+                                <span>علاوة</span>
+                              </button>
+                            )}
 
                             {/* تكليف بلجنة */}
                             <button
@@ -1850,7 +1909,7 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
                       <span>حالة المنتسب في كادر القسم:</span>
                     </h4>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      حدد إذا كان الموظف مستمراً بالخدمة أو محالاً للتقاعد أو منقولاً أو منفصلاً
+                      حدد إذا كان الموظف مستمراً بالخدمة، أو منسباً لجهة أخرى، أو محالاً للتقاعد أو منقولاً
                     </p>
                   </div>
                   <select
@@ -1866,8 +1925,9 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
                     className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl px-4 py-2 text-sm font-black text-indigo-600 dark:text-indigo-400 focus:outline-none focus:border-indigo-500"
                   >
                     <option value="مستمر">🟢 مستمر بالخدمة (ضمن الكادر الفعلي)</option>
+                    <option value="منسب">🔵 منسب إلى (خارج الكادر - اذكر الجهة)</option>
                     <option value="متقاعد">🟣 محال إلى التقاعد (خارج الكادر)</option>
-                    <option value="منقول">🔵 منقول خارج ملاك القسم (خارج الكادر)</option>
+                    <option value="منقول">🟠 منقول خارج ملاك القسم (خارج الكادر)</option>
                     <option value="منفصل">🔴 منفصل أو مستقيل (خارج الكادر)</option>
                   </select>
                 </div>
@@ -1875,7 +1935,13 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
                 {formData.employmentStatus && formData.employmentStatus !== 'مستمر' && (
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-slate-200 dark:border-slate-700">
                     <div>
-                      <label className="block text-xs text-slate-500 font-bold mb-1">رقم أمر الانفكاك / القرار</label>
+                      <label className="block text-xs text-slate-500 font-bold mb-1">
+                        {formData.employmentStatus === 'منسب'
+                          ? 'رقم أمر التنسيب'
+                          : formData.employmentStatus === 'متقاعد'
+                          ? 'رقم أمر الإحالة'
+                          : 'رقم أمر الانفكاك / القرار'}
+                      </label>
                       <input
                         type="text"
                         value={formData.statusOrderNumber || ''}
@@ -1885,7 +1951,13 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
                       />
                     </div>
                     <div>
-                      <label className="block text-xs text-slate-500 font-bold mb-1">تاريخ الانفكاك / القرار</label>
+                      <label className="block text-xs text-slate-500 font-bold mb-1">
+                        {formData.employmentStatus === 'منسب'
+                          ? 'تاريخ أمر التنسيب'
+                          : formData.employmentStatus === 'متقاعد'
+                          ? 'تاريخ الإحالة'
+                          : 'تاريخ الانفكاك / القرار'}
+                      </label>
                       <input
                         type="date"
                         value={formData.statusDate || ''}
@@ -1894,13 +1966,29 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
                       />
                     </div>
                     <div>
-                      <label className="block text-xs text-slate-500 font-bold mb-1">جهة النقل / ملاحظات</label>
+                      <label className="block text-xs text-slate-500 font-bold mb-1">
+                        {formData.employmentStatus === 'منسب' ? (
+                          <span className="text-blue-600 dark:text-blue-400 font-black">الجهة المنسب إليها (المعنية) *</span>
+                        ) : formData.employmentStatus === 'منقول' ? (
+                          <span className="font-bold">جهة النقل *</span>
+                        ) : (
+                          <span>أسباب وملاحظات</span>
+                        )}
+                      </label>
                       <input
                         type="text"
                         value={formData.statusNotes || ''}
                         onChange={(e) => setFormData({ ...formData, statusNotes: e.target.value })}
-                        placeholder="جهة النقل أو سبب الانفصال..."
-                        className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold"
+                        placeholder={
+                          formData.employmentStatus === 'منسب'
+                            ? 'مثال: شركة نفط ميسان، هيأة توزيع بغداد، مكتب السيد الوزير...'
+                            : 'جهة النقل أو سبب الانفصال...'
+                        }
+                        className={`w-full bg-white dark:bg-slate-900 border rounded-xl px-3 py-2 text-xs font-bold ${
+                          formData.employmentStatus === 'منسب'
+                            ? 'border-blue-400 focus:border-blue-600 text-blue-900 dark:text-blue-200'
+                            : 'border-slate-200 dark:border-slate-700'
+                        }`}
                       />
                     </div>
                   </div>
@@ -1944,46 +2032,58 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
               {/* Type Switcher */}
               <div>
                 <label className="block text-xs font-black text-slate-500 mb-2">نوع الإجراء المرسل للمنتسب:</label>
-                <div className="grid grid-cols-3 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setDispatchType('courses')}
-                    className={`py-2 px-3 rounded-xl text-xs font-black border transition-all flex items-center justify-center gap-1.5 ${
-                      dispatchType === 'courses' 
-                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-600/20' 
-                        : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                    }`}
-                  >
-                    <GraduationCap className="w-4 h-4" />
-                    <span>دورة تدريبية</span>
-                  </button>
+                {isStaffContract(dispatchStaff) ? (
+                  <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/60 rounded-2xl flex items-center justify-between">
+                    <div className="flex items-center gap-2 text-amber-800 dark:text-amber-300 text-xs font-black">
+                      <Briefcase className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                      <span>تكليف بلجنة خاصة بالقسم (العقود متاح لهم اللجان فقط بدون دورات أو علاوات)</span>
+                    </div>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-200 dark:bg-amber-900 text-amber-900 dark:text-amber-200">
+                      عقد وزاري
+                    </span>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setDispatchType('courses')}
+                      className={`py-2 px-3 rounded-xl text-xs font-black border transition-all flex items-center justify-center gap-1.5 ${
+                        dispatchType === 'courses' 
+                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-600/20' 
+                          : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      <GraduationCap className="w-4 h-4" />
+                      <span>دورة تدريبية</span>
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => setDispatchType('bonuses_title')}
-                    className={`py-2 px-3 rounded-xl text-xs font-black border transition-all flex items-center justify-center gap-1.5 ${
-                      dispatchType === 'bonuses_title' 
-                        ? 'bg-pink-600 text-white border-pink-600 shadow-md shadow-pink-600/20' 
-                        : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                    }`}
-                  >
-                    <Award className="w-4 h-4" />
-                    <span>علاوة / تغيير عنوان</span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => setDispatchType('bonuses_title')}
+                      className={`py-2 px-3 rounded-xl text-xs font-black border transition-all flex items-center justify-center gap-1.5 ${
+                        dispatchType === 'bonuses_title' 
+                          ? 'bg-pink-600 text-white border-pink-600 shadow-md shadow-pink-600/20' 
+                          : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      <Award className="w-4 h-4" />
+                      <span>علاوة / تغيير عنوان</span>
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => setDispatchType('committees')}
-                    className={`py-2 px-3 rounded-xl text-xs font-black border transition-all flex items-center justify-center gap-1.5 ${
-                      dispatchType === 'committees' 
-                        ? 'bg-teal-600 text-white border-teal-600 shadow-md shadow-teal-600/20' 
-                        : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                    }`}
-                  >
-                    <Briefcase className="w-4 h-4" />
-                    <span>تكليف بلجنة</span>
-                  </button>
-                </div>
+                    <button
+                      type="button"
+                      onClick={() => setDispatchType('committees')}
+                      className={`py-2 px-3 rounded-xl text-xs font-black border transition-all flex items-center justify-center gap-1.5 ${
+                        dispatchType === 'committees' 
+                          ? 'bg-teal-600 text-white border-teal-600 shadow-md shadow-teal-600/20' 
+                          : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      <Briefcase className="w-4 h-4" />
+                      <span>تكليف بلجنة</span>
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Title */}
@@ -2211,8 +2311,9 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
                 <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1.5">
                   نوع وحالة الخروج من الكادر:
                 </label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {[
+                    { id: 'منسب', label: 'تنسيب خارج القسم', icon: Send, color: 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300' },
                     { id: 'متقاعد', label: 'إحالة للتقاعد', icon: Building2, color: 'border-purple-500 bg-purple-500/10 text-purple-700 dark:text-purple-300' },
                     { id: 'منقول', label: 'نقل خارج القسم', icon: ArrowRightLeft, color: 'border-amber-500 bg-amber-500/10 text-amber-700 dark:text-amber-300' },
                     { id: 'منفصل', label: 'انفصال / استقالة', icon: LogOut, color: 'border-rose-500 bg-rose-500/10 text-rose-700 dark:text-rose-300' },
@@ -2237,7 +2338,11 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
-                    رقم الأمر الإداري (الانفكاك / النقل / التقاعد)
+                    {statusForm.employmentStatus === 'منسب'
+                      ? 'رقم أمر التنسيب'
+                      : statusForm.employmentStatus === 'متقاعد'
+                      ? 'رقم أمر التقاعد'
+                      : 'رقم أمر الانفكاك / القرار'}
                   </label>
                   <input
                     type="text"
@@ -2249,7 +2354,11 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
                 </div>
                 <div>
                   <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
-                    تاريخ الأمر / الانفكاك
+                    {statusForm.employmentStatus === 'منسب'
+                      ? 'تاريخ أمر التنسيب'
+                      : statusForm.employmentStatus === 'متقاعد'
+                      ? 'تاريخ الإحالة'
+                      : 'تاريخ الأمر / الانفكاك'}
                   </label>
                   <input
                     type="date"
@@ -2262,14 +2371,28 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
 
               <div>
                 <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
-                  الجهة المنقول إليها / أسباب وملاحظات
+                  {statusForm.employmentStatus === 'منسب' ? (
+                    <span className="text-blue-600 dark:text-blue-400 font-black">الجهة المنسب إليها (المعنية) *</span>
+                  ) : statusForm.employmentStatus === 'منقول' ? (
+                    <span>الجهة المنقول إليها *</span>
+                  ) : (
+                    <span>أسباب وملاحظات</span>
+                  )}
                 </label>
                 <input
                   type="text"
                   value={statusForm.statusNotes}
                   onChange={(e) => setStatusForm({ ...statusForm, statusNotes: e.target.value })}
-                  placeholder="مثال: نُقل إلى هيأة العمليات / بلوغ السن القانوني للتقاعد..."
-                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
+                  placeholder={
+                    statusForm.employmentStatus === 'منسب'
+                      ? 'مثال: شركة نفط ميسان، هيأة توزيع بغداد، الأمانة العامة...'
+                      : 'مثال: نُقل إلى هيأة العمليات / بلوغ السن القانوني للتقاعد...'
+                  }
+                  className={`w-full bg-slate-50 dark:bg-slate-800 border rounded-xl px-3 py-2 text-xs font-bold text-slate-800 dark:text-white focus:outline-none ${
+                    statusForm.employmentStatus === 'منسب'
+                      ? 'border-blue-400 focus:border-blue-600'
+                      : 'border-slate-200 dark:border-slate-700 focus:border-indigo-500'
+                  }`}
                 />
               </div>
 

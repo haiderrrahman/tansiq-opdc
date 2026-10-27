@@ -280,21 +280,42 @@ function parseMsgTimestamp(createdAt: any): number {
   return isNaN(parsed) ? 0 : parsed;
 }
 
-// دمج وفرز الرسائل بدقة ومنع تكرارها أو اختفائها مع ضمان وجود معرّف فريد لكل رسالة
+// فحص تطابق قائمتين من الرسائل بدقة لمنع إعادة تصيير React غير الضرورية
+function areMessageListsEqual(prev: any[], next: any[]): boolean {
+  if (prev === next) return true;
+  if (!Array.isArray(prev) || !Array.isArray(next)) return false;
+  if (prev.length !== next.length) return false;
+  for (let i = 0; i < prev.length; i++) {
+    const a = prev[i];
+    const b = next[i];
+    if (a.id !== b.id || a.text !== b.text || a.read !== b.read || a.editedAt !== b.editedAt) {
+      return false;
+    }
+    if ((a.reactions?.length || 0) !== (b.reactions?.length || 0)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// دمج وفرز الرسائل بدقة ومنع تكرارها أو قفزاتها مع ضمان استقرار الفرز ومعرّف ثابت حتمي لكل رسالة
 function mergeAndSortMessages(existing: any[], incoming: any[]): any[] {
   const map = new Map<string, any>();
   const makeKey = (m: any) => {
     if (m.id && typeof m.id === 'string' && m.id.trim() !== '' && !m.id.startsWith('init_') && !m.id.startsWith('temp_')) {
       return m.id;
     }
-    return `${m.senderId || ''}_${m.text || ''}_${m.attachment?.url || ''}_${m.createdAt || ''}`;
+    const ts = parseMsgTimestamp(m.createdAt);
+    return `${m.senderId || 'usr'}_${ts}_${(m.text || '').slice(0, 30)}`;
   };
 
   const sanitizeItem = (m: any, idx: number) => {
     if (!m || typeof m !== 'object') return m;
     let safeId = m.id;
     if (!safeId || typeof safeId !== 'string' || safeId.trim() === '') {
-      safeId = `msg_${parseMsgTimestamp(m.createdAt) || Date.now()}_${Math.random().toString(36).substring(2, 7)}_${idx}`;
+      const ts = parseMsgTimestamp(m.createdAt) || 0;
+      const snippet = (m.text || '').slice(0, 15).replace(/[^\w\u0600-\u06FF]/g, '_');
+      safeId = `msg_${m.senderId || 'anon'}_${ts}_${snippet}_${idx}`;
     }
     return { ...m, id: safeId };
   };
@@ -315,7 +336,10 @@ function mergeAndSortMessages(existing: any[], incoming: any[]): any[] {
   });
 
   return Array.from(map.values()).sort((a, b) => {
-    return parseMsgTimestamp(a.createdAt) - parseMsgTimestamp(b.createdAt);
+    const diff = parseMsgTimestamp(a.createdAt) - parseMsgTimestamp(b.createdAt);
+    if (diff !== 0) return diff;
+    // حسم التعادل بشكل حتمي لمنع اهتزاز وتبديل الرسائل ذات التوقيت المتطابق
+    return String(a.id || '').localeCompare(String(b.id || '')) || String(a.text || '').localeCompare(String(b.text || ''));
   });
 }
 
@@ -993,6 +1017,9 @@ export default function DeveloperSupportChat({
               setMessages(prev => {
                 const validPrev = prev.filter(m => isMessageForThread(m, curTid, empName));
                 const merged = mergeAndSortMessages(validPrev, sanitizedIncoming);
+                if (areMessageListsEqual(validPrev, merged)) {
+                  return prev;
+                }
                 if (merged.length > validPrev.length) {
                   const lastMsg = merged[merged.length - 1];
                   if (lastMsg && lastMsg.senderId !== user.uid) {
@@ -1089,10 +1116,15 @@ export default function DeveloperSupportChat({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const isUserScrolledUpRef = useRef<boolean>(false);
+  const isAutoScrollingRef = useRef<boolean>(false);
+  const autoScrollTimeoutRef = useRef<any>(null);
   const [showScrollBottomBtn, setShowScrollBottomBtn] = useState<boolean>(false);
   const prevThreadIdRef = useRef<string>('');
 
   const scrollToBottom = useCallback((behavior: ScrollBehavior = 'smooth') => {
+    isAutoScrollingRef.current = true;
+    if (autoScrollTimeoutRef.current) clearTimeout(autoScrollTimeoutRef.current);
+
     if (chatContainerRef.current) {
       chatContainerRef.current.scrollTo({
         top: chatContainerRef.current.scrollHeight,
@@ -1103,14 +1135,19 @@ export default function DeveloperSupportChat({
     }
     isUserScrolledUpRef.current = false;
     setShowScrollBottomBtn(false);
+
+    autoScrollTimeoutRef.current = setTimeout(() => {
+      isAutoScrollingRef.current = false;
+    }, 400);
   }, []);
 
   const handleChatScroll = useCallback(() => {
+    if (isAutoScrollingRef.current) return;
     const el = chatContainerRef.current;
     if (!el) return;
     const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-    // إذا ابتعد المستخدم عن الأسفل بأكثر من 80 بكسل، فهذا يعني أنه يصعد لقراءة الرسائل القديمة
-    const isUp = distanceFromBottom > 80;
+    // مسافة أمان مريحة (140 بكسل) لمنع أي قفزات أو اهتزاز أثناء قراءة الرسائل
+    const isUp = distanceFromBottom > 140;
     isUserScrolledUpRef.current = isUp;
     setShowScrollBottomBtn(isUp);
   }, []);
@@ -1153,7 +1190,10 @@ export default function DeveloperSupportChat({
         setEmployeeThread({ id: snap.id, ...d });
 
         if (Array.isArray(d.messages) && d.messages.length > 0) {
-          setMessages(prev => mergeAndSortMessages(prev, d.messages));
+          setMessages(prev => {
+            const next = mergeAndSortMessages(prev, d.messages);
+            return areMessageListsEqual(prev, next) ? prev : next;
+          });
         }
 
         // إذا وصلت رسالة جديدة من حيدر رحمن أو الذكاء الاصطناعي وكانت المحادثة مغلقة -> إشعار مسرحي
@@ -1179,7 +1219,10 @@ export default function DeveloperSupportChat({
       unsubSub = onSnapshot(q, (snap) => {
         const subMsgs = snap.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() }));
         if (subMsgs.length > 0) {
-          setMessages(prev => mergeAndSortMessages(prev, subMsgs));
+          setMessages(prev => {
+            const next = mergeAndSortMessages(prev, subMsgs);
+            return areMessageListsEqual(prev, next) ? prev : next;
+          });
         }
       }, () => {});
     } catch {}
@@ -1189,7 +1232,10 @@ export default function DeveloperSupportChat({
       .then(r => r.json())
       .then(res => {
         if (res.success && Array.isArray(res.messages) && res.messages.length > 0) {
-          setMessages(prev => mergeAndSortMessages(prev, res.messages));
+          setMessages(prev => {
+            const next = mergeAndSortMessages(prev, res.messages);
+            return areMessageListsEqual(prev, next) ? prev : next;
+          });
         }
       })
       .catch(() => {});
@@ -1410,7 +1456,8 @@ export default function DeveloperSupportChat({
           const sanitized = res.messages.filter((m: any) => isMessageForThread(m, currentTid, expectedEmpName));
           setMessages(prev => {
             const validPrev = prev.filter(m => isMessageForThread(m, currentTid, expectedEmpName));
-            return mergeAndSortMessages(validPrev, sanitized);
+            const next = mergeAndSortMessages(validPrev, sanitized);
+            return areMessageListsEqual(validPrev, next) ? prev : next;
           });
         }
       })
@@ -1429,7 +1476,8 @@ export default function DeveloperSupportChat({
           
           setMessages(prev => {
             const validPrev = prev.filter(m => isMessageForThread(m, currentTid, docEmpName));
-            return mergeAndSortMessages(validPrev, cleanDocMsgs);
+            const next = mergeAndSortMessages(validPrev, cleanDocMsgs);
+            return areMessageListsEqual(validPrev, next) ? prev : next;
           });
 
           // إذا كانت الوثيقة تحتوي رسائل متداخلة لموظف آخر، نظفها في فايربيس فوراً لمنع تكرار المشكلة
@@ -1470,7 +1518,8 @@ export default function DeveloperSupportChat({
           const sanitizedSub = subMsgs.filter(m => isMessageForThread(m, currentTid, expectedEmpName));
           setMessages(prev => {
             const validPrev = prev.filter(m => isMessageForThread(m, currentTid, expectedEmpName));
-            return mergeAndSortMessages(validPrev, sanitizedSub);
+            const next = mergeAndSortMessages(validPrev, sanitizedSub);
+            return areMessageListsEqual(validPrev, next) ? prev : next;
           });
         }
       }, () => {});
@@ -1573,13 +1622,18 @@ export default function DeveloperSupportChat({
       return;
     }
 
-    // إذا كان المستخدم في الأسفل، مرر بنعومة لأسفل
-    const timer = setTimeout(() => {
-      if (!isUserScrolledUpRef.current) {
-        scrollToBottom('smooth');
-      }
-    }, 60);
-    return () => clearTimeout(timer);
+    // إذا كان المستخدم في الأسفل ووصلت رسائل جديدة، مرر بنعومة لأسفل
+    const prevCount = prevMessagesCountRef.current;
+    prevMessagesCountRef.current = messages.length;
+
+    if (messages.length > prevCount) {
+      const timer = setTimeout(() => {
+        if (!isUserScrolledUpRef.current) {
+          scrollToBottom('smooth');
+        }
+      }, 60);
+      return () => clearTimeout(timer);
+    }
   }, [messages.length, isOpen, isMinimized, selectedEmployeeId, user?.uid, isProgrammer, scrollToBottom]);
 
   // Handle image attachment
@@ -3139,17 +3193,17 @@ export default function DeveloperSupportChat({
 
                   {/* زر التمرير السريع لأسفل والعودة لأحدث الرسائل بنمط الواتساب */}
                   {showScrollBottomBtn && (
-                    <div className="sticky bottom-2 flex justify-center z-30 pointer-events-none">
+                    <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           scrollToBottom('smooth');
                         }}
-                        className="pointer-events-auto px-3.5 py-1.5 rounded-full bg-[#111b21]/95 hover:bg-[#202c33] text-emerald-400 border border-emerald-500/40 shadow-2xl transition-all duration-200 hover:scale-105 active:scale-95 flex items-center gap-1.5 text-xs font-bold backdrop-blur-md animate-in fade-in slide-in-from-bottom-2 cursor-pointer"
+                        className="pointer-events-auto px-4 py-2 rounded-full bg-[#111b21]/95 hover:bg-[#202c33] text-emerald-400 border border-emerald-500/40 shadow-2xl transition-all duration-200 hover:scale-105 active:scale-95 flex items-center gap-1.5 text-xs font-bold backdrop-blur-md cursor-pointer"
                         title="النزول إلى أحدث الرسائل"
                       >
-                        <ChevronDown className="w-4 h-4 text-emerald-400 animate-bounce" />
+                        <ChevronDown className="w-4 h-4 text-emerald-400" />
                         <span>أحدث الرسائل</span>
                       </button>
                     </div>
