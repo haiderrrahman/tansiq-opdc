@@ -980,15 +980,40 @@ export default function CommitteesTab({
     return map;
   }, [scopedCommittees]);
 
-  // اللجان التحقيقية المؤقتة (الأوامر الإدارية لسنة 2026 بفترات محددة)
+  // فحص دقيق وصارم لتشخيص اللجان التحقيقية الدائمية وعزلها كلياً عن اللجان المؤقتة
+  const isPermanentCommitteeItem = useCallback((c: any): boolean => {
+    if (!c) return false;
+    if (c.isTemporary === true) return false;
+    if (c.isPermanent === true || c.category === 'permanent') return true;
+    if (c.permanentKey) return true;
+
+    const type = String(c.type || '').trim();
+    if (type === 'دائمية' || type.includes('دائمي') || type.includes('دائمية')) return true;
+
+    const sheetStr = String(c.sheetName || '').trim();
+    if (sheetStr && sheetStr !== 'ورقة1' && !sheetStr.includes('الاوامر') && !sheetStr.includes('الأوامر')) {
+      const isPermSheet = PERM_COMMITTEE_DEFINITIONS.some(
+        (def) => def.sheetName === sheetStr || def.key === sheetStr
+      );
+      if (isPermSheet) return true;
+    }
+
+    const name = String(c.name || '').trim();
+    if (name.includes('دائمية') || name.includes('الدائمية') || name.includes('دائميه') || name.includes('الدائميه')) {
+      return true;
+    }
+
+    const searchTarget = `${sheetStr} ${name} ${c.categoryLabel || ''} ${c.subject || ''} ${type}`;
+    const defByPat = PERM_COMMITTEE_DEFINITIONS.find((d) => d.pattern && d.pattern.test(searchTarget));
+    if (defByPat) return true;
+
+    return false;
+  }, []);
+
+  // اللجان التحقيقية المؤقتة (الأوامر الإدارية لسنة 2026 بفترات محددة - مستبعداً اللجان الدائمية كلياً)
   const investigativeCommittees = useMemo(() => {
-    return scopedCommittees.filter((c) => {
-      if (c.isTemporary === true) return true;
-      if (c.permanentKey) return false;
-      const sh = (c.sheetName || '').trim();
-      return sh === 'ورقة1' || sh.includes('الاوامر') || !sh || Boolean(c.monthSection);
-    });
-  }, [scopedCommittees]);
+    return scopedCommittees.filter((c) => !isPermanentCommitteeItem(c));
+  }, [scopedCommittees, isPermanentCommitteeItem]);
 
   // إحصائيات الأوامر الإدارية حسب كل شهر / فترة
   const monthSectionCounts = useMemo(() => {
@@ -1039,9 +1064,9 @@ export default function CommitteesTab({
       });
     });
 
-    // 2. ربط القضايا الخاصة بكل لجنة دائمية
+    // 2. ربط القضايا الخاصة بكل لجنة دائمية حصراً
     scopedCommittees.forEach((c) => {
-      if (c.isTemporary) return;
+      if (!isPermanentCommitteeItem(c)) return;
 
       let matchedKey = c.permanentKey;
       if (!matchedKey) {
@@ -1558,17 +1583,12 @@ export default function CommitteesTab({
 
     // 1. فلترة حسب التبويب الرئيسي المختار
     if (committeesViewMode === 'investigative') {
-      baseList = baseList.filter((c) => {
-        if (c.isTemporary === true) return true;
-        if (c.permanentKey) return false;
-        const sh = (c.sheetName || '').trim();
-        return sh === 'ورقة1' || sh.includes('الاوامر') || !sh || Boolean(c.monthSection);
-      });
+      baseList = baseList.filter((c) => !isPermanentCommitteeItem(c));
       if (selectedMonthSection !== 'all') {
         baseList = baseList.filter((c) => String(c.monthSection || '').includes(selectedMonthSection));
       }
     } else if (committeesViewMode === 'permanent') {
-      baseList = baseList.filter((c) => !c.isTemporary);
+      baseList = baseList.filter((c) => isPermanentCommitteeItem(c));
       if (selectedPermanentKey !== 'all') {
         baseList = baseList.filter((c) => {
           if (c.permanentKey === selectedPermanentKey) return true;
@@ -1620,9 +1640,9 @@ export default function CommitteesTab({
 
       // 2. فلتر الفئات الذكية للوحة المتابعة
       if (smartCategory === 'permanent') {
-        if (cat !== 'permanent' && !combined.includes('دائمية')) return false;
+        if (!isPermanentCommitteeItem(c)) return false;
       } else if (smartCategory === 'investigative') {
-        if (cat !== 'investigative' && !combined.includes('تحقيقية')) return false;
+        if (isPermanentCommitteeItem(c)) return false;
       } else if (smartCategory === 'integrity') {
         if (cat !== 'integrity' && !isIntegrityCase(c)) return false;
       } else if (smartCategory === 'shortages') {
@@ -1678,7 +1698,7 @@ export default function CommitteesTab({
 
       return true;
     });
-  }, [scopedCommittees, committeesViewMode, selectedMonthSection, selectedPermanentKey, searchQuery, activeSheetFilter, smartCategory, statusFilter, entityFilter, typeFilter, onlyIntegrity, onlyDelayed]);
+  }, [scopedCommittees, committeesViewMode, selectedMonthSection, selectedPermanentKey, searchQuery, activeSheetFilter, smartCategory, statusFilter, entityFilter, typeFilter, onlyIntegrity, onlyDelayed, isPermanentCommitteeItem]);
 
   // إحصائيات عامة ذكية تطابق الأقسام والشيتات المطلوبة
   const stats = useMemo(() => {
@@ -1702,8 +1722,11 @@ export default function CommitteesTab({
       const cat = c.category || '';
       const combined = ((c.type || '') + ' ' + (c.name || '') + ' ' + (c.subject || '') + ' ' + (c.sheetName || '')).toLowerCase();
 
-      if (cat === 'permanent' || (!cat && combined.includes('دائمية') && !combined.includes('نقل') && !combined.includes('نزاهة'))) permanent++;
-      if (cat === 'investigative' || (!cat && combined.includes('تحقيقية') && !combined.includes('نزاهة') && !combined.includes('دائمية'))) investigative++;
+      if (isPermanentCommitteeItem(c)) {
+        permanent++;
+      } else {
+        investigative++;
+      }
       if (cat === 'integrity' || isIntegrityCase(c)) integrity++;
       if (cat === 'shortages' || combined.includes('نقوص')) shortages++;
       if (cat === 'transport' || combined.includes('نقل')) transport++;
