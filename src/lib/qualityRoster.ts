@@ -72,28 +72,40 @@ export const isStaffLongLeave = (s: any): boolean => {
   );
 };
 
+// قراءة أسماء الموظفين المحذوفين من التخزين المحلي
+export function readDeletedStaffNames(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const s = localStorage.getItem('opdc_deleted_staff_names');
+    return s ? JSON.parse(s) : [];
+  } catch {
+    return [];
+  }
+}
+
 // فحص ما إذا كان المنتسب ينتمي للكادر الكلي للقسم
 // يشمل: المستمرين، المنسبين من القسم إلى خارجه، والمجازين إجازات طويلة
-// ويستبعد: المتقاعدين، المنفصلين، والمنقولين خارج ملاك القسم نهائياً
+// ويستبعد: المتقاعدين، المنفصلين، والمنقولين خارج ملاك القسم نهائياً والمحذوفين
 export const isStaffInTotalCadre = (s: any): boolean => {
   if (!s) return false;
+  if (s.isDeleted === true) return false;
   const status = String(s.employmentStatus || '');
   
-  // 1. المستبعدون قطعياً: المحالون للتقاعد، والمنفصلون عن الخدمة
+  // 1. المستبعدون قطعياً: المحالون للتقاعد، والمنفصلون عن الخدمة، والمستقيلون
   if (status === 'متقاعد' || status === 'منفصل' || status === 'مستقيل' || status === 'مفصول' || status === 'إنهاء خدمة') {
     return false;
   }
 
-  // 2. المشمولون ضمن الكادر الكلي: المنسبون خارج القسم والمجازون إجازات طويلة
-  if (isStaffLongLeave(s) || isStaffDeputedOutside(s)) {
-    return true;
-  }
-
-  // 3. المنقولون خارج ملاك القسم نهائياً
+  // 2. المنقولون خارج ملاك القسم نهائياً
   const pos = String(s.position || '');
   const notes = String(s.statusNotes || '') + ' ' + String(s.notes || '');
   if (status === 'منقول' || pos.includes('منقول') || notes.includes('منقول') || s.isTransferred === true) {
     return false;
+  }
+
+  // 3. المشمولون ضمن الكادر الكلي: المنسبون خارج القسم والمجازون إجازات طويلة
+  if (isStaffLongLeave(s) || isStaffDeputedOutside(s)) {
+    return true;
   }
 
   // 4. الكادر الفعلي المستمر
@@ -136,7 +148,7 @@ export function readStaffCache(): any[] {
     if (cached) {
       const parsed = JSON.parse(cached);
       const list = Array.isArray(parsed) ? parsed : parsed?.users;
-      if (Array.isArray(list) && list.length >= 70) {
+      if (Array.isArray(list) && list.length >= 60) {
         return list;
       }
     }
@@ -148,7 +160,7 @@ export function readStaffCache(): any[] {
  * كتابة وتحديث كاش الملاك الموحد وإطلاق حدث التحديث لكافة أجزاء النظام
  */
 export function writeStaffCache(users: any[]): void {
-  if (typeof window === 'undefined' || !Array.isArray(users) || users.length < 70) return;
+  if (typeof window === 'undefined' || !Array.isArray(users) || users.length < 60) return;
   try {
     localStorage.setItem(STAFF_CACHE_KEY, JSON.stringify(users));
     window.dispatchEvent(new CustomEvent('opdc_staff_cache_updated', { detail: { count: users.length } }));
@@ -244,9 +256,11 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
   };
 
   // 1. معالجة سجلات STAFF_DATA الرسمية ودمجها مع Firestore
+  const deletedNames = new Set(readDeletedStaffNames().map(staffNameKey));
+
   for (const official of STAFF_DATA) {
     const officialKey = staffNameKey(official.name);
-    if (officialKey && seenKeys.has(officialKey)) continue;
+    if (officialKey && (seenKeys.has(officialKey) || deletedNames.has(officialKey))) continue;
 
     let matched: any = (dbUsers || []).find((fu: any) => fu && fu.username === official.id && !matchedFirestoreDocIds.has(fu.id));
     if (!matched && officialKey && groups.has(officialKey)) {
@@ -261,6 +275,7 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
     if (officialKey) seenKeys.add(officialKey);
 
     if (matched) {
+      if (matched.isDeleted === true) continue;
       matchedFirestoreDocIds.add(matched.id);
       consumeGroupOf(matched);
       const matchedKey = staffNameKey(matched.name || matched.displayName);
@@ -316,8 +331,10 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
 
   // 2. إضافة أي مستخدمين إضافيين في Firestore تابعين للقسم
   for (const fu of dbUsers || []) {
+    if (fu?.isDeleted === true) continue;
     if (!matchedFirestoreDocIds.has(fu.id)) {
       const key = staffNameKey(fu.name || fu.displayName);
+      if (key && deletedNames.has(key)) continue;
       if (key) {
         const primary = primaryOf(key);
         if (primary && primary.id !== fu.id) continue;
@@ -362,7 +379,7 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
   const finalSeen = new Set<string>();
   for (const item of list) {
     const key = staffNameKey(item.name || item.displayName || '');
-    if (key && finalSeen.has(key)) continue;
+    if (key && (finalSeen.has(key) || deletedNames.has(key))) continue;
     if (key) finalSeen.add(key);
     finalUniqueList.push(item);
   }
@@ -371,19 +388,20 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
 }
 
 /**
- * إرجاع قائمة الكادر المستمر والفعلي فقط (70 منتسباً مستمراً)
+ * إرجاع قائمة الكادر المستمر والفعلي فقط (71 منتسباً مستمراً)
+ * يشمل الملاك الدائم (66) والعقود الوزارية (5)، ويستبعد تماماً المتقاعدين والمنقولين والمنفصلين
  */
 export function getActiveQualityStaffList(firestoreUsers?: any[]): any[] {
   const full = buildQualityStaffRoster(firestoreUsers);
-  return full.filter(s => isStaffActive(s));
+  return full.filter(s => isStaffInTotalCadre(s));
 }
 
 /**
- * إرجاع عدد الكادر المستمر (المطابق دائماً لجدول الملاك = 70)
+ * إرجاع عدد الكادر المستمر (المطابق دائماً لجدول الملاك = 71)
  */
 export function getActiveQualityStaffCount(firestoreUsers?: any[]): number {
   const activeList = getActiveQualityStaffList(firestoreUsers);
-  return activeList.length > 0 ? activeList.length : 70;
+  return activeList.length > 0 ? activeList.length : 71;
 }
 
 export interface DivisionStaffGrouping {

@@ -62,17 +62,26 @@ export async function GET(req: NextRequest) {
     }
 
     const snap = await adminDb.collection('users_login').get();
-    const users = snap.docs.map(d => {
-      const u = d.data();
-      delete u.password;
-      delete u.hashedPassword;
-      return {
-        id: d.id,
-        ...u,
-      };
-    });
+    const deletedSnap = await adminDb.collection('deleted_staff_records').get().catch(() => ({ docs: [] } as any));
+    const deletedKeys = new Set(deletedSnap.docs.map((d: any) => normalize(d.data()?.name || d.id)));
 
-    return NextResponse.json({ success: true, users });
+    const users = snap.docs
+      .filter(d => !deletedKeys.has(normalize(d.data()?.name || d.data()?.displayName || d.id)))
+      .map(d => {
+        const u = d.data();
+        delete u.password;
+        delete u.hashedPassword;
+        return {
+          id: d.id,
+          ...u,
+        };
+      });
+
+    return NextResponse.json({ 
+      success: true, 
+      users,
+      deletedStaff: deletedSnap.docs.map((d: any) => ({ id: d.id, ...d.data() }))
+    });
   } catch (err: any) {
     console.error('staff fetch api error:', err);
     return NextResponse.json({ error: err?.message || 'خطأ في جلب بيانات الموظفين' }, { status: 500 });
@@ -101,12 +110,43 @@ export async function POST(req: NextRequest) {
     const isActorAdmin = actor?.role === 'admin' || actor?.isProgrammer === true;
 
     if (action === 'delete') {
-      if (!isActorAdmin) {
-        return NextResponse.json({ error: 'الحذف النهائي متاح لمدير النظام فقط، استخدم إطفاء/تصنيف الخروج من الكادر.' }, { status: 403 });
+      if (!canManageStaff(actor)) {
+        return NextResponse.json({ error: 'ليست لديك صلاحية حذف سجلات الموظفين (محصورة بوحدة الجودة وإدارة القسم والمبرمج).' }, { status: 403 });
       }
-      if (!body.docId) return NextResponse.json({ error: 'معرف السجل مطلوب.' }, { status: 400 });
-      await adminDb.collection('users_login').doc(String(body.docId)).delete();
-      return NextResponse.json({ success: true, docId: body.docId });
+      const lookupName = normalize(body.name || body.lookupName || '');
+      const lookupId = String(body.lookupId || body.id || '');
+      const docId = body.docId ? String(body.docId) : '';
+
+      if (!docId && !lookupId && !lookupName) {
+        return NextResponse.json({ error: 'معرف أو اسم السجل مطلوب للحذف.' }, { status: 400 });
+      }
+
+      // 1. حذف من users_login
+      if (docId) {
+        await adminDb.collection('users_login').doc(docId).delete().catch(() => {});
+      }
+
+      // 2. البحث عن أي مستندات مطابقة بالاسم أو المعرف وحذفها
+      const all = await adminDb.collection('users_login').get();
+      for (const d of all.docs) {
+        const u = d.data();
+        if (lookupId && (d.id === lookupId || u.username === lookupId)) {
+          await d.ref.delete().catch(() => {});
+        } else if (lookupName && normalize(u.name || u.displayName) === lookupName) {
+          await d.ref.delete().catch(() => {});
+        }
+      }
+
+      // 3. كتابة شاهد الحذف في deleted_staff_records لضمان عدم عودته من STAFF_DATA
+      const tombstoneKey = lookupName ? lookupName.replace(/\s+/g, '_') : (lookupId || docId);
+      await adminDb.collection('deleted_staff_records').doc(tombstoneKey).set({
+        id: lookupId || docId || '',
+        name: body.name || body.lookupName || '',
+        deletedAt: FieldValue.serverTimestamp(),
+        deletedBy: actor?.name || 'موظف وحدة الجودة',
+      }, { merge: true });
+
+      return NextResponse.json({ success: true, docId: docId || tombstoneKey });
     }
 
     // upsert

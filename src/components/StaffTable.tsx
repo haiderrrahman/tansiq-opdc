@@ -192,9 +192,16 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
     return n.includes('عهود') || u.includes('ohoud') || u.includes('ohood');
   }, [effectiveUser, user]);
 
+  const isQualityStaff = useMemo(() => {
+    const dept = String(effectiveUser?.department || effectiveUser?.workplace || '');
+    const unit = String(effectiveUser?.unit || '');
+    return dept.includes('جودة') || dept.includes('تقييم') || unit.includes('جودة') || unit.includes('تقييم');
+  }, [effectiveUser]);
+
   const hasStaffEditPermission = useMemo(() => {
     if (isProgrammer) return true;
     if (isOhood) return true;
+    if (isQualityStaff) return true;
     const perms = effectiveUser?.permissions || {};
     return (
       perms.performance_staff_directory === 'edit' ||
@@ -206,11 +213,11 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
       effectiveUser?.role === 'admin' ||
       effectiveUser?.role === 'department_manager'
     );
-  }, [effectiveUser, isProgrammer, isOhood]);
+  }, [effectiveUser, isProgrammer, isOhood, isQualityStaff]);
 
-  const effectiveCanEdit = canEdit || isProgrammer || isOhood || hasStaffEditPermission;
-  // المخولون بالحذف أو الإلغاء والإخراج من الكادر: المبرمج، إدارة القسم، مسؤول الجودة، وعهود
-  const canDeleteStaff = canDelete || isProgrammer || isOhood || hasStaffEditPermission;
+  const effectiveCanEdit = canEdit || isProgrammer || isOhood || isQualityStaff || hasStaffEditPermission;
+  // المخولون بالحذف أو الإلغاء والإخراج من الكادر: موظفو وحدة الجودة، المبرمج، إدارة القسم، وعهود
+  const canDeleteStaff = canDelete || isProgrammer || isOhood || isQualityStaff || hasStaffEditPermission;
 
   const STAFF_CACHE_KEY = 'opdc_staff_cache_v5';
 
@@ -227,8 +234,7 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
       if (cached) {
         const parsed = JSON.parse(cached);
         const list = Array.isArray(parsed) ? parsed : parsed?.users;
-        // لا نعتمد الكاش إلا إذا كان مكتملاً ومطابقاً لبيانات الكادر الكاملة (74 فأكثر)
-        if (Array.isArray(list) && list.length >= 74) {
+        if (Array.isArray(list) && list.length >= 60) {
           // تنقية قطعية من أي أسماء مكررة سابقة
           return list.filter((u: any) => u && u.name !== 'ميس هاشم كمر');
         }
@@ -238,7 +244,7 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
   };
 
   const writeStaffCache = (users: any[]) => {
-    if (typeof window === 'undefined' || !Array.isArray(users) || users.length < 74) return;
+    if (typeof window === 'undefined' || !Array.isArray(users) || users.length < 60) return;
     try {
       localStorage.setItem(STAFF_CACHE_KEY, JSON.stringify(users));
       window.dispatchEvent(new CustomEvent('opdc_staff_cache_updated', { detail: { count: users.length } }));
@@ -250,12 +256,37 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
   const [firestoreUsers, setFirestoreUsers] = useState<any[]>(() => readStaffCache());
   const [loading, setLoading] = useState<boolean>(() => {
     const cachedList = readStaffCache();
-    return cachedList.length < 74;
+    return cachedList.length < 60;
   });
   const [syncingAll, setSyncingAll] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDept, setSelectedDept] = useState<string>('all');
-  const [filterActive, setFilterActive] = useState<string>('all'); // all, active, inactive
+  const [filterActive, setFilterActive] = useState<string>('total_cadre'); // الافتراضي: الكادر الكلي للقسم (71) باستبعاد المتقاعدين والمنقولين
+  
+  // حالة الموظفين المحذوفين لضمان عدم عودتهم نهائياً
+  const [deletedStaffNames, setDeletedStaffNames] = useState<string[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const stored = localStorage.getItem('opdc_deleted_staff_names');
+      return stored ? JSON.parse(stored) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    const unsub = onSnapshot(collection(db, 'deleted_staff_records'), (snap) => {
+      const names = snap.docs.map(d => staffNameKey(d.data()?.name || d.id)).filter(Boolean);
+      if (names.length > 0) {
+        setDeletedStaffNames(prev => {
+          const arr = Array.from(new Set([...prev, ...names]));
+          try { localStorage.setItem('opdc_deleted_staff_names', JSON.stringify(arr)); } catch {}
+          return arr;
+        });
+      }
+    }, () => {});
+    return () => unsub();
+  }, []);
   
   // Modals
   const [showModal, setShowModal] = useState(false);
@@ -480,8 +511,9 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
 
     for (const official of STAFF_DATA) {
       const officialKey = staffNameKey(official.name);
-      // منع ظهور الاسم المكرر القديم نهائياً
+      // منع ظهور الاسم المكرر القديم أو أي موظف تم حذفه نهائياً
       if (official.name === 'ميس هاشم كمر') continue;
+      if (officialKey && deletedStaffNames.includes(officialKey)) continue;
 
       // البحث بالترتيب: المعرف في فايربيس (id أو username أو officialId) ← الاسم المطابق تماماً ← الاسم الثلاثي المتطابق
       let matched: any = firestoreUsers.find((fu: any) => 
@@ -503,6 +535,7 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
       if (officialKey) seenKeys.add(officialKey);
 
       if (matched) {
+        if (matched.isDeleted === true) continue;
         matchedFirestoreDocIds.add(matched.id);
         consumeGroupOf(matched);
         const matchedKey = staffNameKey(matched.name || matched.displayName);
@@ -552,9 +585,11 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
 
     // Include any additional users in firestoreUsers who belong strictly to Coordination Department (قسم التنسيق والمتابعة المركزي)
     for (const fu of firestoreUsers) {
+      if (fu?.isDeleted === true) continue;
       if (!matchedFirestoreDocIds.has(fu.id)) {
         if (fu?.name === 'ميس هاشم كمر' || fu?.displayName === 'ميس هاشم كمر') continue;
         const key = staffNameKey(fu.name || fu.displayName);
+        if (key && deletedStaffNames.includes(key)) continue;
         // اعتماد سجل واحد فقط لكل اسم (الأفضل)، وتجاهل الأسماء الموجودة مسبقاً بالجدول
         if (key) {
           const primary = primaryOf(key);
@@ -596,13 +631,13 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
     const finalSeen = new Set<string>();
     for (const item of list) {
       const key = staffNameKey(item.name || item.displayName || '');
-      if (key && finalSeen.has(key)) continue;
+      if (key && (finalSeen.has(key) || deletedStaffNames.includes(key))) continue;
       if (key) finalSeen.add(key);
       finalUniqueList.push(item);
     }
 
     return finalUniqueList;
-  }, [firestoreUsers]);
+  }, [firestoreUsers, deletedStaffNames]);
 
   const departments = useMemo(() => {
     return Array.from(new Set(mergedStaff.map(s => s.department).filter(Boolean)));
@@ -903,39 +938,73 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
 
   const handleDelete = (member: any) => {
     if (!canDeleteStaff) {
-      globalShowAlert('عذراً، صلاحية حذف وتعديل سجلات الموظفين محصورة بالمخولين (وحدة الجودة / إدارة القسم / المبرمج)', 'error');
+      globalShowAlert('عذراً، صلاحية حذف وتعديل سجلات الموظفين محصورة بموظفي وحدة الجودة وإدارة القسم والمبرمج', 'error');
       return;
     }
-    if (!member.firestoreDocId) {
-      globalShowConfirm(
-        `الموظف "${member.name}" هو ضمن جدول الملاك الأصلي المعتمد.\nهل ترغب في تصنيفه كـ (متقاعد / منقول / منفصل) وإخراجه من الكادر الفعلي ونقله لأسفل الجدول؟`,
-        () => {
-          handleOpenDeactivateModal(member);
-        }
-      );
-      return;
-    }
-    globalShowConfirm(`هل أنت متأكد من حذف سجل "${member.name}" نهائياً من قاعدة البيانات والنظام؟`, async () => {
-      try {
+
+    const memberName = member.name || member.displayName || '';
+    globalShowConfirm(
+      `هل أنت متأكد من حذف سجل المنتسب "${memberName}" نهائياً من قاعدة البيانات والنظام؟\n\n• سيتم حذف السجل نهائياً وحفظ التغيير فوراً.\n• لن يتم احتساب المنتسب ضمن الكادر أو أي إحصائية.\n• تم منح صلاحية الحذف لموظفي وحدة الجودة وإدارة القسم.`,
+      async () => {
         try {
-          await deleteDoc(doc(db, 'users_login', member.firestoreDocId));
-        } catch (delErr) {
-          if (!isPermissionDenied(delErr)) throw delErr;
-          await saveStaffViaServer({ action: 'delete', docId: member.firestoreDocId });
+          const docId = member.firestoreDocId || member.id;
+          const cleanKey = staffNameKey(memberName);
+
+          // 1. تحديث فوري وسريع للواجهة
+          setDeletedStaffNames(prev => {
+            const arr = Array.from(new Set([...prev, cleanKey]));
+            try { localStorage.setItem('opdc_deleted_staff_names', JSON.stringify(arr)); } catch {}
+            return arr;
+          });
+
+          setFirestoreUsers(prev => {
+            const updated = prev.filter(u => {
+              if (docId && (u.id === docId || u.firestoreDocId === docId)) return false;
+              if (memberName && isNameMatch(u.name || u.displayName || '', memberName)) return false;
+              return true;
+            });
+            writeStaffCache(updated);
+            return updated;
+          });
+
+          // 2. الحذف من فايربيس وقاعدة البيانات
+          if (member.firestoreDocId) {
+            try {
+              await deleteDoc(doc(db, 'users_login', member.firestoreDocId));
+            } catch (delErr) {
+              await saveStaffViaServer({ action: 'delete', docId: member.firestoreDocId, lookupId: member.id, lookupName: memberName });
+            }
+          } else {
+            await saveStaffViaServer({ action: 'delete', lookupId: member.id, lookupName: memberName });
+          }
+
+          // 3. كتابة شاهد الحذف في Firestore لضمان عدم عودته نهائياً
+          try {
+            await setDoc(doc(db, 'deleted_staff_records', cleanKey || `del_${Date.now()}`), {
+              id: member.id || docId || '',
+              name: memberName,
+              deletedAt: serverTimestamp(),
+              deletedBy: profile?.name || user?.displayName || 'موظف وحدة الجودة',
+              department: profile?.department || 'وحدة الجودة وتقييم الأداء المؤسسي'
+            }, { merge: true });
+          } catch {}
+
+          // 4. تسجيل النشاط
+          await logActivity(
+            profile || user,
+            'حذف منتسب من الملاك',
+            `قام (${profile?.name || user?.displayName || 'موظف وحدة الجودة'}) بحذف سجل المنتسب (${memberName}) نهائياً من سجل الملاك والنظام`,
+            { employeeId: docId || member.id, employeeName: memberName }
+          );
+
+          window.dispatchEvent(new CustomEvent('opdc_staff_cache_updated', { detail: { count: mergedStaff.length - 1 } }));
+          globalShowAlert(`تم حذف سجل المنتسب "${memberName}" نهائياً وحفظ التغييرات بنجاح!`, 'success');
+        } catch (err: any) {
+          console.error(err);
+          globalShowAlert('حدث خطأ أثناء الحذف: ' + (err?.message || ''), 'error');
         }
-        await logActivity(
-          profile || user,
-          'حذف منتسب من الملاك',
-          `قام (${profile?.name || user?.displayName || 'المستخدم'}) بحذف سجل المنتسب (${member.name}) نهائياً من سجل الملاك والنظام`,
-          { employeeId: member.firestoreDocId, employeeName: member.name }
-        );
-        await fetchStaffFromServer();
-        globalShowAlert('تم الحذف بنجاح', 'success');
-      } catch (err: any) {
-        console.error(err);
-        globalShowAlert('حدث خطأ أثناء الحذف: ' + (err?.message || ''), 'error');
       }
-    });
+    );
   };
 
   // Quick Dispatch (Send Course / Bonus & Title Change / Committee)
@@ -1355,7 +1424,7 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
               onChange={(e) => setSelectedDept(e.target.value)}
               className="w-full appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-4 py-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 shadow-sm pr-10"
             >
-              <option value="all">🏢 جميع تشكيلات وشعب القسم ({mergedStaff.length})</option>
+              <option value="all">🏢 جميع تشكيلات وشعب القسم ({totalCadreCount})</option>
               {departments.map((dept: any) => (
                 <option key={dept} value={dept}>{dept}</option>
               ))}
@@ -1369,12 +1438,12 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
               onChange={(e) => setFilterActive(e.target.value)}
               className="w-full appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-4 py-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 shadow-sm pr-10"
             >
-              <option value="all">الحالة: الكل ({mergedStaff.length})</option>
               <option value="total_cadre">الكادر الكلي للقسم ({totalCadreCount})</option>
               <option value="permanent">الملاك الدائم فقط ({permanentCount})</option>
               <option value="contracts">العقود الوزارية فقط ({contractsCount})</option>
               <option value="deputed">المنسبون ({deputedCount})</option>
               <option value="on_leave">المجازون ({onLeaveCount})</option>
+              <option value="all">سجل القسم الشامل مع المتقاعدين والمنقولين ({mergedStaff.length})</option>
               <option value="inactive">جميع الخارجين من الكادر ({transferredCount})</option>
               <option value="retired">المتقاعدون فقط ({retiredCount})</option>
               <option value="transferred">المنقولون خارج القسم فقط ({movedCount})</option>
@@ -1764,6 +1833,17 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
                               >
                                 <Edit className="w-4 h-4" />
                               </button>
+
+                              {canDeleteStaff && (
+                                <button 
+                                  type="button"
+                                  onClick={() => handleDelete(staffMember)} 
+                                  className="p-2 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/50 rounded-lg transition-colors border border-rose-200 dark:border-rose-800/80 shadow-sm"
+                                  title="حذف المنتسب نهائياً من الملاك والنظام (صلاحية وحدة الجودة)"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              )}
                             </div>
                           </td>
                         )}

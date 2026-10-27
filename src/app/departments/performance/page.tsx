@@ -82,11 +82,11 @@ function PerformanceContent() {
   const [perfArchiveTab, setPerfArchiveTab] = useState<'incoming' | 'outgoing'>('incoming');
 
   const [counts, setCounts] = useState(() => {
-    let initialStaff = 70;
+    let initialStaff = 71;
     if (typeof window !== 'undefined') {
       try {
         const cached = readStaffCache();
-        if (Array.isArray(cached) && cached.length >= 70) {
+        if (Array.isArray(cached) && cached.length >= 60) {
           initialStaff = getActiveQualityStaffCount(cached);
         }
       } catch (e) {}
@@ -113,22 +113,22 @@ function PerformanceContent() {
     const u1 = onSnapshot(query(collection(db, 'performance_spss_files'), orderBy('timestamp', 'desc')), s => setSpssRows(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => setSpssRows([]));
     const u2 = onSnapshot(query(collection(db, 'performance_quality_evaluations'), orderBy('timestamp', 'desc')), s => setQualityRows(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => setQualityRows([]));
     
-    // 1. الموظفين المستمرين (الملاك الفعلي المعتمد 70 منتسباً مستمراً)
+    // 1. الموظفين المستمرين (الملاك الفعلي المعتمد 71 منتسباً مستمراً)
     const syncStaffCountFallback = async () => {
       try {
         let dbUsers = readStaffCache();
-        if (!dbUsers || dbUsers.length < 70) {
+        if (!dbUsers || dbUsers.length < 60) {
           if (auth.currentUser) {
             const token = await auth.currentUser.getIdToken();
             const res = await fetch('/api/staff/sync', { headers: { Authorization: `Bearer ${token}` } });
             const d = await res.json().catch(() => null);
-            if (d?.users && Array.isArray(d.users) && d.users.length >= 70) {
+            if (d?.users && Array.isArray(d.users) && d.users.length >= 60) {
               dbUsers = d.users;
               writeStaffCache(dbUsers);
             }
           }
         }
-        if (Array.isArray(dbUsers) && dbUsers.length >= 70) {
+        if (Array.isArray(dbUsers) && dbUsers.length >= 60) {
           const count = getActiveQualityStaffCount(dbUsers);
           setCounts(prev => ({ ...prev, staff: count }));
         }
@@ -138,7 +138,7 @@ function PerformanceContent() {
     const handleCacheUpdated = () => {
       try {
         const list = readStaffCache();
-        if (Array.isArray(list) && list.length >= 70) {
+        if (Array.isArray(list) && list.length >= 60) {
           setCounts(prev => ({ ...prev, staff: getActiveQualityStaffCount(list) }));
         }
       } catch (e) {}
@@ -147,10 +147,10 @@ function PerformanceContent() {
 
     const uStaff = onSnapshot(collection(db, 'users_login'), (s) => {
       const dbUsers: any[] = s.docs.map(d => ({ id: d.id, ...d.data() }));
-      if (s.metadata.fromCache && dbUsers.length < 70) {
+      if (s.metadata.fromCache && dbUsers.length < 60) {
         return; // تجاهل كاش المتصفح الناقص
       }
-      if (dbUsers.length >= 70) {
+      if (dbUsers.length >= 60) {
         writeStaffCache(dbUsers);
       }
       const activeRosterCount = getActiveQualityStaffCount(dbUsers);
@@ -594,7 +594,7 @@ function PerformanceContent() {
                       <h3 className={`text-xl font-black mb-4 border-b pb-2 ${theme === 'dark' ? 'text-white border-slate-700' : 'text-slate-800'}`}>الأنشطة والمهام المركزية للوحدة</h3>
                       <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-3 sm:gap-6 justify-center">
                           {canViewTab('performance_org_chart') && <HomeCard id="org_chart" theme={theme} title="مخطط هيكلية القسم" count={1} countLabel="مخطط معتمد" icon={<Network className="w-8 h-8 sm:w-12 sm:h-12 text-violet-400"/>} desc="هيكلية قسم التنسيق والمتابعة المركزي والشعب والوحدات" bg={theme === 'dark' ? 'bg-violet-500/20' : 'bg-violet-50'} borderC={theme === 'dark' ? 'border-violet-500/50' : 'border-violet-200'} />}
-                          {canViewTab('performance_staff_directory') && <HomeCard id="staff_directory" theme={theme} title="جدول ملاك ومنتسبي القسم" count={counts.staff} countLabel="موظف مستمر" icon={<Table2 className="w-8 h-8 sm:w-12 sm:h-12 text-orange-400"/>} desc="أسماء وعناوين ومواقع عمل كافة كوادر ومنتسبي القسم المستمرين فعلياً" bg={theme === 'dark' ? 'bg-orange-500/20' : 'bg-orange-50'} borderC={theme === 'dark' ? 'border-orange-500/50' : 'border-orange-200'} />}
+                          {canViewTab('performance_staff_directory') && <HomeCard id="staff_directory" theme={theme} title="جدول ملاك ومنتسبي القسم" count={counts.staff} countLabel="كادر كلي مستمر" icon={<Table2 className="w-8 h-8 sm:w-12 sm:h-12 text-orange-400"/>} desc="أسماء وعناوين ومواقع عمل كافة كوادر ومنتسبي القسم المستمرين فعلياً" bg={theme === 'dark' ? 'bg-orange-500/20' : 'bg-orange-50'} borderC={theme === 'dark' ? 'border-orange-500/50' : 'border-orange-200'} />}
                           {canViewTab('performance_spss_file') && <HomeCard id="spss" theme={theme} title="ملف SPSS الإحصائي" count={spssRows.length} countLabel="متغير إحصائي" icon={<BarChart3 className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} desc="المتغيرات والنتائج الإحصائية ونماذج Excel و CSV" bg={theme === 'dark' ? 'bg-cyan-500/20' : 'bg-cyan-50'} borderC={theme === 'dark' ? 'border-cyan-500/50' : 'border-cyan-200'} />}
                           {canViewTab('performance_quality') && <HomeCard id="quality" theme={theme} title="تقييم الأداء والجودة" count={qualityRows.length} countLabel="مؤشر جودة" icon={<ClipboardCheck className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>} desc="مؤشرات، أهداف، تحقق، أوزان ودرجات وتقييم نوعي" bg={theme === 'dark' ? 'bg-emerald-500/20' : 'bg-emerald-50'} borderC={theme === 'dark' ? 'border-emerald-500/50' : 'border-emerald-200'} />}
                           {canViewTab('performance_committees') && <HomeCard id="committees" theme={theme} title="لجان موظفي القسم" count={counts.committees} countLabel="لجنة مسجلة" icon={<Users className="w-8 h-8 sm:w-12 sm:h-12 text-teal-400"/>} desc="متابعة وإحصاء اللجان الخاصة بموظفي القسم وتكليفاتهم وملاحظاتها" bg={theme === 'dark' ? 'bg-teal-500/20' : 'bg-teal-50'} borderC={theme === 'dark' ? 'border-teal-500/50' : 'border-teal-200'} />}
@@ -662,7 +662,7 @@ function PerformanceContent() {
                 <h2 className="text-xl font-black text-slate-800 dark:text-white">جدول ملاك ومنتسبي وعقود القسم</h2>
               </div>
             </div>
-            <StaffTable canEdit={canEditStaffDirectory} canDelete={canEditStaffDirectory || isProgrammer} hideTotalRegister={true} />
+            <StaffTable canEdit={true} canDelete={true} hideTotalRegister={true} />
           </div>
         )}
 
