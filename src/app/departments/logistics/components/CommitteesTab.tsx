@@ -7,6 +7,7 @@ import {
   onSnapshot,
   addDoc,
   updateDoc,
+  setDoc,
   serverTimestamp,
   query,
   orderBy,
@@ -21,6 +22,7 @@ import {
   Search,
   Trash2,
   Edit,
+  Edit3,
   CheckCircle2,
   AlertCircle,
   FileText,
@@ -714,6 +716,38 @@ export default function CommitteesTab({
   const [showAddCaseToPermModal, setShowAddCaseToPermModal] = useState(false);
   const [targetPermKeyForCase, setTargetPermKeyForCase] = useState<string>('');
 
+  // تعديل بيانات ورئيس اللجنة التحقيقية الدائمية
+  const [editingPermanentGroup, setEditingPermanentGroup] = useState<{
+    key: string;
+    title: string;
+    headName: string;
+    members: string;
+    orderNo: string;
+    orderDate: string;
+    entity: string;
+  } | null>(null);
+
+  // تخزين وتزامن إعدادات وبيانات رؤوساء اللجان الدائمية المخصصة
+  const [permanentConfigs, setPermanentConfigs] = useState<Record<string, {
+    key: string;
+    title: string;
+    headName: string;
+    members: string;
+    orderNo: string;
+    orderDate: string;
+    entity: string;
+    updatedAt?: string;
+    updatedBy?: string;
+  }>>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const cached = localStorage.getItem('opdc_permanent_configs_v1');
+        if (cached) return JSON.parse(cached);
+      } catch {}
+    }
+    return {};
+  });
+
   useEffect(() => {
     if (urlCategory) {
       setSmartCategory(urlCategory);
@@ -947,6 +981,30 @@ export default function CommitteesTab({
       (err) => {
         console.warn('Firestore snapshot error for committees, using fallback seed:', err);
         setUseFallbackSeed(true);
+      }
+    );
+    return () => unsub();
+  }, []);
+
+  // الاستماع لتعديلات وتكوينات اللجان الدائمية ورؤسائها
+  useEffect(() => {
+    const unsub = onSnapshot(
+      collection(db, 'permanent_committee_configs'),
+      (snapshot) => {
+        const configs: Record<string, any> = {};
+        snapshot.docs.forEach((docSnap) => {
+          configs[docSnap.id] = docSnap.data();
+        });
+        setPermanentConfigs((prev) => {
+          const merged = { ...prev, ...configs };
+          try {
+            localStorage.setItem('opdc_permanent_configs_v1', JSON.stringify(merged));
+          } catch {}
+          return merged;
+        });
+      },
+      (err) => {
+        console.warn('Firestore snapshot error for permanent_committee_configs:', err);
       }
     );
     return () => unsub();
@@ -1189,15 +1247,16 @@ export default function CommitteesTab({
 
     // 1. تهيئة اللجان الـ 16 الدائمية المعتمدة رسمياً في بغداد
     PERM_COMMITTEE_DEFINITIONS.forEach((def) => {
+      const cfg = permanentConfigs[def.key];
       map.set(def.key, {
         key: def.key,
         priority: def.priority,
-        title: def.title,
-        orderNo: '-',
-        orderDate: '-',
-        headName: '-',
-        members: '-',
-        entity: 'مقر الشركة / بغداد',
+        title: cfg?.title || def.title,
+        orderNo: cfg?.orderNo || '-',
+        orderDate: cfg?.orderDate || '-',
+        headName: cfg?.headName || '-',
+        members: cfg?.members || '-',
+        entity: cfg?.entity || 'مقر الشركة / بغداد',
         cases: [],
         doneCount: 0,
         inProgressCount: 0,
@@ -1223,16 +1282,17 @@ export default function CommitteesTab({
       }
 
       if (matchedKey) {
+        const cfg = permanentConfigs[matchedKey];
         if (!map.has(matchedKey)) {
           map.set(matchedKey, {
             key: matchedKey,
             priority: 90,
-            title: c.permanentTitle || c.name || 'لجنة تحقيقية دائمية جديدة',
-            orderNo: c.orderNumber || c.adminOrderNumber || '-',
-            orderDate: c.orderDate || c.adminOrderDate || '-',
-            headName: c.headName || (c.headAndMembers ? c.headAndMembers.split('/')[0].trim() : '-'),
-            members: c.headAndMembers || '-',
-            entity: getSafeWorkplace(c) || 'مقر الشركة / بغداد',
+            title: cfg?.title || c.permanentTitle || c.name || 'لجنة تحقيقية دائمية جديدة',
+            orderNo: cfg?.orderNo || c.orderNumber || c.adminOrderNumber || '-',
+            orderDate: cfg?.orderDate || c.orderDate || c.adminOrderDate || '-',
+            headName: cfg?.headName || c.headName || (c.headAndMembers ? c.headAndMembers.split('/')[0].trim() : '-'),
+            members: cfg?.members || c.headAndMembers || '-',
+            entity: cfg?.entity || getSafeWorkplace(c) || 'مقر الشركة / بغداد',
             cases: [],
             doneCount: 0,
             inProgressCount: 0,
@@ -1241,21 +1301,40 @@ export default function CommitteesTab({
         }
 
         const entry = map.get(matchedKey)!;
-        if (entry.orderNo === '-' && (c.orderNumber || c.adminOrderNumber)) {
-          entry.orderNo = c.orderNumber || c.adminOrderNumber || '-';
-          entry.orderDate = c.orderDate || c.adminOrderDate || '-';
-        }
-        if ((entry.headName === '-' || !entry.headName) && (c.headName || c.headAndMembers)) {
-          entry.headName = c.headName || (c.headAndMembers ? c.headAndMembers.split('/')[0].trim() : '-');
-        }
-        if ((entry.members === '-' || !entry.members) && c.headAndMembers) {
-          entry.members = c.headAndMembers;
-        }
-        if ((entry.entity === '-' || !entry.entity) && getSafeWorkplace(c) !== '-') {
-          entry.entity = getSafeWorkplace(c);
+        if (cfg) {
+          if (cfg.title) entry.title = cfg.title;
+          if (cfg.headName && cfg.headName !== '-') entry.headName = cfg.headName;
+          if (cfg.members && cfg.members !== '-') entry.members = cfg.members;
+          if (cfg.orderNo && cfg.orderNo !== '-') entry.orderNo = cfg.orderNo;
+          if (cfg.orderDate && cfg.orderDate !== '-') entry.orderDate = cfg.orderDate;
+          if (cfg.entity && cfg.entity !== '-') entry.entity = cfg.entity;
+        } else {
+          if (entry.orderNo === '-' && (c.orderNumber || c.adminOrderNumber)) {
+            entry.orderNo = c.orderNumber || c.adminOrderNumber || '-';
+            entry.orderDate = c.orderDate || c.adminOrderDate || '-';
+          }
+          if ((entry.headName === '-' || !entry.headName) && (c.headName || c.headAndMembers)) {
+            entry.headName = c.headName || (c.headAndMembers ? c.headAndMembers.split('/')[0].trim() : '-');
+          }
+          if ((entry.members === '-' || !entry.members) && c.headAndMembers) {
+            entry.members = c.headAndMembers;
+          }
+          if ((entry.entity === '-' || !entry.entity) && getSafeWorkplace(c) !== '-') {
+            entry.entity = getSafeWorkplace(c);
+          }
         }
 
-        entry.cases.push(c);
+        // مزامنة فورية لبيانات رئيس اللجنة داخل كائن القضية إذا كانت هناك إعدادات مخصصة
+        const syncedCase = cfg
+          ? {
+              ...c,
+              headName: cfg.headName && cfg.headName !== '-' ? cfg.headName : c.headName,
+              headAndMembers: cfg.members && cfg.members !== '-' ? cfg.members : c.headAndMembers,
+              workplace: cfg.entity && cfg.entity !== '-' ? cfg.entity : c.workplace,
+            }
+          : c;
+
+        entry.cases.push(syncedCase);
 
         const st = normalizeStatus(c.status || c.statusRaw, c);
         if (st === 'منجز') entry.doneCount++;
@@ -1278,7 +1357,7 @@ export default function CommitteesTab({
     }
 
     return allList;
-  }, [scopedCommittees, isUserRestrictedToEntity, matchesUserEntity]);
+  }, [scopedCommittees, permanentConfigs, isUserRestrictedToEntity, matchesUserEntity]);
 
   // إيجاد القضايا المشتقة التابعة للجنة (سواء مخزنة بـ subCases أو مشتقة عبر الأمر)
   const getSubCasesForCommittee = (item: CommitteeItem) => {
@@ -1469,10 +1548,26 @@ export default function CommitteesTab({
     );
   };
 
-  // معالجة التمرير الأفقي عبر السلايد
-  const handleTableScroll = () => {
-    if (!tableContainerRef.current) return;
-    const el = tableContainerRef.current;
+  // استخراج كافة حاويات الجداول القابلة للتمرير لدعم السلايد والملاءمة في كافة الواجهات
+  const getAllScrollableContainers = (): HTMLDivElement[] => {
+    const list: HTMLDivElement[] = [];
+    if (tableContainerRef.current) list.push(tableContainerRef.current);
+    if (typeof document !== 'undefined') {
+      const domList = document.querySelectorAll<HTMLDivElement>('.table-container-scrollable');
+      domList.forEach((el) => {
+        if (!list.includes(el)) list.push(el);
+      });
+    }
+    return list;
+  };
+
+  // معالجة التمرير الأفقي عبر السلايد (تلقائي لكافة الجداول المفتوحة)
+  const handleTableScroll = (e?: React.UIEvent<HTMLDivElement>) => {
+    const el =
+      (e?.currentTarget as HTMLDivElement) ||
+      tableContainerRef.current ||
+      (typeof document !== 'undefined' ? document.querySelector<HTMLDivElement>('.table-container-scrollable') : null);
+    if (!el) return;
     const maxScroll = el.scrollWidth - el.clientWidth;
     if (maxScroll <= 0) {
       setScrollPercent(0);
@@ -1485,35 +1580,41 @@ export default function CommitteesTab({
 
   const handleSliderChange = (percent: number) => {
     setScrollPercent(percent);
-    if (!tableContainerRef.current) return;
-    const el = tableContainerRef.current;
-    const maxScroll = el.scrollWidth - el.clientWidth;
-    if (maxScroll <= 0) return;
-    const target = (percent / 100) * maxScroll;
-    el.scrollLeft = -target;
+    const containers = getAllScrollableContainers();
+    containers.forEach((el) => {
+      const maxScroll = el.scrollWidth - el.clientWidth;
+      if (maxScroll > 0) {
+        const target = (percent / 100) * maxScroll;
+        el.scrollLeft = -target;
+      }
+    });
   };
 
   const scrollStep = (direction: 'right' | 'left') => {
-    if (!tableContainerRef.current) return;
-    const el = tableContainerRef.current;
+    const containers = getAllScrollableContainers();
     const step = 380;
-    if (direction === 'left') {
-      el.scrollBy({ left: -step, behavior: 'smooth' });
-    } else {
-      el.scrollBy({ left: step, behavior: 'smooth' });
-    }
+    containers.forEach((el) => {
+      if (direction === 'left') {
+        el.scrollBy({ left: -step, behavior: 'smooth' });
+      } else {
+        el.scrollBy({ left: step, behavior: 'smooth' });
+      }
+    });
   };
 
-  // ملاءمة عرض الشاشة التلقائية للـ 14 عموداً أو إلغاؤها والعودة للوضع الطبيعي
+  // ملاءمة عرض الشاشة التلقائية للـ 14 عموداً أو إلغاؤها والعودة للوضع الطبيعي (تتكيف بذكاء مع كافة الأنماط واللجان الدائمية)
   const handleToggleFitToWidth = () => {
-    if (!tableContainerRef.current) return;
+    const container =
+      tableContainerRef.current ||
+      (typeof document !== 'undefined' ? document.querySelector<HTMLDivElement>('.table-container-scrollable') : null);
+    if (!container) return;
     if (isFitToWidth || tableZoom < 0.98) {
       setTableZoom(1.0);
       setIsFitToWidth(false);
       showToast('تم إلغاء ملاءمة العرض والرجوع للحجم الطبيعي (100%)', 'success');
     } else {
-      const containerW = tableContainerRef.current.clientWidth;
-      const targetTableW = 2200;
+      const containerW = container.clientWidth;
+      const targetTableW = committeesViewMode === 'permanent' ? 1280 : 2200;
       const scale = Math.min(1.0, Math.max(0.48, (containerW - 20) / targetTableW));
       setTableZoom(Number(scale.toFixed(2)));
       setIsFitToWidth(true);
@@ -2640,6 +2741,134 @@ export default function CommitteesTab({
     } catch (err) {
       console.error('Error adding case to permanent committee:', err);
       globalShowAlert('حدث خطأ أثناء حفظ القضية للجنة الدائمية', 'error');
+    }
+  };
+
+  // حفظ وتحديث بيانات ورئيس اللجنة التحقيقية الدائمية وتعميم التعديل
+  const handleSavePermanentCommittee = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!editingPermanentGroup) return;
+
+    const form = e.currentTarget;
+    const key = editingPermanentGroup.key;
+    const title = (form.elements.namedItem('title') as HTMLInputElement)?.value?.trim() || editingPermanentGroup.title;
+    const headName = (form.elements.namedItem('headName') as HTMLInputElement)?.value?.trim() || '';
+    const members = (form.elements.namedItem('members') as HTMLTextAreaElement)?.value?.trim() || '';
+    const orderNo = (form.elements.namedItem('orderNo') as HTMLInputElement)?.value?.trim() || '';
+    const orderDate = (form.elements.namedItem('orderDate') as HTMLInputElement)?.value?.trim() || '';
+    const entity = (form.elements.namedItem('entity') as HTMLInputElement)?.value?.trim() || 'مقر الشركة / بغداد';
+    const syncAllCases = (form.elements.namedItem('syncAllCases') as HTMLInputElement)?.checked ?? true;
+
+    try {
+      const configData = {
+        key,
+        title,
+        headName,
+        members,
+        orderNo,
+        orderDate,
+        entity,
+        updatedAt: new Date().toISOString(),
+        updatedBy: currentDataEntrantName || user?.displayName || user?.email || '',
+      };
+
+      // 1. حفظ الإعداد في Firestore
+      await setDoc(doc(db, 'permanent_committee_configs', key), configData, { merge: true });
+
+      // 2. تحديث الحالة المحلية والكاش فوراً
+      setPermanentConfigs((prev) => {
+        const next = { ...prev, [key]: configData };
+        try {
+          localStorage.setItem('opdc_permanent_configs_v1', JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+
+      // 3. تعميم التعديل على كافة القضايا التابعة للجنة إذا كان الخيار مفعلاً
+      if (syncAllCases) {
+        const matchingCases = allCommittees.filter((c) => {
+          if (!isPermanentCommitteeItem(c)) return false;
+          if (c.permanentKey === key) return true;
+          const sheetStr = (c.sheetName || '').trim();
+          const defBySheet = PERM_COMMITTEE_DEFINITIONS.find((d) => d.sheetName === sheetStr);
+          if (defBySheet && defBySheet.key === key) return true;
+          const searchTarget = `${sheetStr} ${c.name || ''} ${c.categoryLabel || ''} ${c.subject || ''} ${c.type || ''}`;
+          const defByPat = PERM_COMMITTEE_DEFINITIONS.find((d) => d.pattern && d.pattern.test(searchTarget));
+          return defByPat && defByPat.key === key;
+        });
+
+        if (matchingCases.length > 0) {
+          const batchChunks = [];
+          let currentBatch = writeBatch(db);
+          let countInBatch = 0;
+
+          for (const c of matchingCases) {
+            if (c.id) {
+              const updatePayload: any = {
+                headName,
+                headAndMembers: members || headName,
+                orderNumber: orderNo,
+                orderDate: orderDate,
+                adminOrderNumber: orderNo,
+                adminOrderDate: orderDate,
+                adminOrderNumberAndDate: orderDate ? `${orderNo} في ${orderDate}` : orderNo,
+                workplace: entity,
+                permanentTitle: title,
+                permanentKey: key,
+                updatedByName: currentDataEntrantName,
+                updatedAt: new Date().toISOString(),
+              };
+              currentBatch.update(doc(db, 'committees', c.id), updatePayload);
+              countInBatch++;
+              if (countInBatch >= 450) {
+                batchChunks.push(currentBatch.commit());
+                currentBatch = writeBatch(db);
+                countInBatch = 0;
+              }
+            }
+          }
+          if (countInBatch > 0) {
+            batchChunks.push(currentBatch.commit());
+          }
+          await Promise.all(batchChunks);
+
+          // تحديث القضايا محلياً لتظهر فوراً دون إعادة تحميل
+          setFirestoreCommittees((prev) =>
+            prev.map((c) => {
+              const isMatch = matchingCases.some((m) => m.id === c.id);
+              if (isMatch) {
+                return {
+                  ...c,
+                  headName,
+                  headAndMembers: members || headName,
+                  orderNumber: orderNo,
+                  orderDate: orderDate,
+                  adminOrderNumber: orderNo,
+                  adminOrderDate: orderDate,
+                  adminOrderNumberAndDate: orderDate ? `${orderNo} في ${orderDate}` : orderNo,
+                  workplace: entity,
+                  permanentTitle: title,
+                  permanentKey: key,
+                };
+              }
+              return c;
+            })
+          );
+        }
+      }
+
+      await logActivity(
+        dbUser || user,
+        'تعديل رئيس وبيانات لجنة دائمية',
+        `تم تحديث بيانات ورئيس اللجنة (${title}): رئيس اللجنة: ${headName}، أمر التشكيل: ${orderNo} في ${orderDate}`,
+        { permKey: key, workplace: entity }
+      );
+
+      showToast(`تم حفظ وتحديث بيانات ورئيس ${title} وتعميمها بنجاح`, 'success');
+      setEditingPermanentGroup(null);
+    } catch (err) {
+      console.error('Error saving permanent committee config:', err);
+      globalShowAlert('حدث خطأ أثناء حفظ وتعميم بيانات اللجنة', 'error');
     }
   };
 
@@ -4330,11 +4559,9 @@ export default function CommitteesTab({
         </div>
       )}
 
-      {committeesViewMode !== 'permanent' ? (
-        <>
       {/* ========================================================================= */}
       {/* شريط التحكم الثابت بالجدول: السلايد الأفقي + التكبير/التصغير وملاءمة الشاشة */}
-      {/* هذا الشريط ثابت (Sticky) ليبقى مرئياً دائماً أثناء التمرير الصاعد والنازل */}
+      {/* هذا الشريط ثابت (Sticky) ليبقى مرئياً دائماً في كافة الواجهات والتبويبات */}
       {/* ========================================================================= */}
       <div className="sticky top-2 z-30 bg-white/95 dark:bg-[#070b14]/95 backdrop-blur-2xl p-3 sm:p-4 rounded-3xl border border-slate-200/80 dark:border-slate-800/80 shadow-2xl flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 print:hidden">
         {/* سلايد التمرير الأفقي بين الأعمدة الـ 14 */}
@@ -4422,7 +4649,7 @@ export default function CommitteesTab({
             title={
               isFitToWidth || tableZoom < 0.98
                 ? 'إلغاء ملاءمة العرض والرجوع للحجم الطبيعي 100%'
-                : 'ملاءمة كامل الـ 14 عموداً ضمن عرض شاشتك الحالية دون الحاجة للتمرير'
+                : 'ملاءمة كامل الأعمدة ضمن عرض شاشتك الحالية دون الحاجة للتمرير'
             }
           >
             {isFitToWidth || tableZoom < 0.98 ? (
@@ -4476,6 +4703,9 @@ export default function CommitteesTab({
           </button>
         </div>
       </div>
+
+      {committeesViewMode !== 'permanent' ? (
+        <>
 
       {/* ========================================================================= */}
       {/* جدول اللجان الرئيسي - الأعمدة الـ 14 المعتمدة في ملف "النظام الجديد لمتابعة اللجان" */}
@@ -4607,7 +4837,7 @@ export default function CommitteesTab({
           onMouseLeave={handleMouseLeaveOrUp}
           onMouseUp={handleMouseLeaveOrUp}
           onMouseMove={handleMouseMove}
-          className={`overflow-x-auto custom-scrollbar select-none ${isDraggingTable ? 'cursor-grabbing' : 'cursor-grab'}`}
+          className={`table-container-scrollable overflow-x-auto custom-scrollbar select-none ${isDraggingTable ? 'cursor-grabbing' : 'cursor-grab'}`}
           style={{ maxHeight: isFullscreenTable ? 'calc(100vh - 165px)' : '72vh' }}
         >
           <div style={{ zoom: tableZoom }}>
@@ -5075,8 +5305,118 @@ export default function CommitteesTab({
         </>
       ) : (
         /* ── منظومة اللجان التحقيقية الدائمية وقضاياها (تبويب لكل لجنة وبداخلها قضاياها) ── */
-        <div className="bg-white/80 dark:bg-[#0a0f1c]/80 backdrop-blur-xl rounded-[2.5rem] p-6 shadow-xl border border-amber-500/30 space-y-6">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200/60 dark:border-slate-800/60">
+        <div className={`bg-white/80 dark:bg-[#0a0f1c]/80 backdrop-blur-xl rounded-[2.5rem] p-6 shadow-xl border border-amber-500/30 space-y-6 transition-all ${
+          isFullscreenTable
+            ? 'fixed inset-2 sm:inset-4 z-[300] bg-white dark:bg-[#070b14] backdrop-blur-3xl p-4 sm:p-6 overflow-y-auto shadow-[0_0_80px_rgba(0,0,0,0.85)] border-2 border-amber-500/80'
+            : ''
+        }`}>
+          {/* شريط التحكم العلوي المدمج داخل وضع ملء الشاشة للجان الدائمية */}
+          {isFullscreenTable && (
+            <div className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-xl p-3 sm:p-4 mb-3 rounded-2xl border border-amber-500/60 shadow-2xl flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 text-white shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0">
+                  <Scale className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-black text-sm sm:text-base text-white flex items-center gap-2">
+                    <span>استعراض منظومة اللجان التحقيقية الدائمية بملء الشاشة</span>
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    استعراض مريح لكافة قضايا ومحاور اللجان الدائمية مع التكبير والتصغير وملاءمة العرض
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap justify-end">
+                {/* سلايد مصغر */}
+                <div className="flex items-center gap-2 bg-slate-800/90 px-3 py-1.5 rounded-xl border border-slate-700">
+                  <MoveHorizontal className="w-4 h-4 text-amber-400" />
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={scrollPercent}
+                    onChange={(e) => handleSliderChange(Number(e.target.value))}
+                    className="w-24 sm:w-36 h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-amber-400"
+                  />
+                  <span className="text-xs font-mono font-black text-amber-400">{Math.round(scrollPercent)}%</span>
+                </div>
+
+                {/* أزرار التكبير */}
+                <div className="flex items-center gap-1 bg-slate-800/90 p-1 rounded-xl border border-slate-700">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTableZoom((z) => Math.max(0.48, Number((z - 0.05).toFixed(2))));
+                      setIsFitToWidth(false);
+                    }}
+                    title="تصغير"
+                    className="p-1.5 rounded-lg hover:bg-slate-700 text-slate-200"
+                  >
+                    <ZoomOut className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleResetZoom}
+                    title="إعادة ضبط 100%"
+                    className="px-2 py-0.5 text-xs font-mono font-black text-white hover:bg-slate-700 rounded"
+                  >
+                    {Math.round(tableZoom * 100)}%
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTableZoom((z) => Math.min(1.35, Number((z + 0.05).toFixed(2))));
+                      setIsFitToWidth(false);
+                    }}
+                    title="تكبير"
+                    className="p-1.5 rounded-lg hover:bg-slate-700 text-slate-200"
+                  >
+                    <ZoomIn className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* ملاءمة الشاشة */}
+                <button
+                  type="button"
+                  onClick={handleToggleFitToWidth}
+                  className={`px-3 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all border ${
+                    isFitToWidth || tableZoom < 0.98
+                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 hover:bg-amber-500/30'
+                      : 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40 hover:bg-cyan-500/30'
+                  }`}
+                >
+                  {isFitToWidth || tableZoom < 0.98 ? (
+                    <>
+                      <RotateCcw className="w-3.5 h-3.5 text-amber-300" />
+                      <span>إلغاء الملاءمة (100%)</span>
+                    </>
+                  ) : (
+                    <>
+                      <Maximize2 className="w-3.5 h-3.5" />
+                      <span>ملاءمة عرض الشاشة</span>
+                    </>
+                  )}
+                </button>
+
+                {/* زر خروج مميز من ملء الشاشة */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsFullscreenTable(false);
+                    showToast('تم الخروج من وضع ملء الشاشة', 'success');
+                  }}
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white font-black text-xs sm:text-sm flex items-center gap-2 shadow-lg shadow-rose-600/30 transition-all border border-rose-400 active:scale-95"
+                  title="الخروج من وضع ملء الشاشة (ESC)"
+                >
+                  <Minimize2 className="w-4 h-4" />
+                  <span>خروج من ملء الشاشة (Esc)</span>
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200/60 dark:border-slate-800/60">
             <div>
               <div className="flex items-center gap-2">
                 <span className="p-2 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/30">
@@ -5228,6 +5568,28 @@ export default function CommitteesTab({
                             <button
                               type="button"
                               onClick={() => {
+                                setEditingPermanentGroup({
+                                  key: group.key,
+                                  title: group.title,
+                                  headName: group.headName !== '-' ? group.headName : '',
+                                  members: group.members !== '-' ? group.members : '',
+                                  orderNo: group.orderNo !== '-' ? group.orderNo : '',
+                                  orderDate: group.orderDate !== '-' ? group.orderDate : '',
+                                  entity: group.entity !== '-' ? group.entity : 'مقر الشركة / بغداد',
+                                });
+                              }}
+                              className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-blue-600/20 transition-all active:scale-95"
+                              title="تعديل اسم ورئيس وأعضاء وأمر تشكيل هذه اللجنة الدائمية وتعميم التعديل"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              <span>تعديل بيانات ورئيس اللجنة</span>
+                            </button>
+                          )}
+
+                          {canEditComms && (
+                            <button
+                              type="button"
+                              onClick={() => {
                                 setTargetPermKeyForCase(group.key);
                                 setShowAddCaseToPermModal(true);
                               }}
@@ -5278,8 +5640,9 @@ export default function CommitteesTab({
                       </div>
 
                       {/* جدول القضايا التابعة لهذه اللجنة الدائمية */}
-                      <div className="overflow-x-auto rounded-2xl border border-slate-800">
-                        <table className="w-full text-right text-xs border-collapse">
+                      <div className="table-container-scrollable overflow-x-auto rounded-2xl border border-slate-800 custom-scrollbar select-none" onScroll={handleTableScroll}>
+                        <div style={{ zoom: tableZoom }}>
+                        <table className="w-full text-right text-xs border-collapse min-w-[1250px]">
                           <thead>
                             <tr className="bg-slate-900/90 text-slate-300 border-b border-slate-800">
                               <th className="py-2.5 px-3 font-black text-center w-12">ت</th>
@@ -5381,6 +5744,7 @@ export default function CommitteesTab({
                             })}
                           </tbody>
                         </table>
+                        </div>
                       </div>
                     </div>
                   );
@@ -6238,6 +6602,7 @@ export default function CommitteesTab({
                     orderMonth: formMonth,
                     monthSection: formMonthSection,
                     adminOrderNumberAndDate: combo,
+                    headName: form.headAndMembers.value ? form.headAndMembers.value.split('/')[0].trim() : '',
                     headAndMembers: form.headAndMembers.value,
                     type: form.type.value,
                     subject: form.subject.value,
@@ -7372,6 +7737,158 @@ export default function CommitteesTab({
                   >
                     <Plus className="w-4 h-4" />
                     <span>حفظ القضية وربطها باللجنة</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================================= */}
+        {/* نافذة تعديل بيانات ورئيس اللجنة التحقيقية الدائمية وتعميم التعديل */}
+        {/* ========================================================================= */}
+        {editingPermanentGroup && (
+          <div className="fixed inset-0 z-[290] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in print:hidden">
+            <div className="bg-white dark:bg-[#070b14] border border-amber-500/40 rounded-3xl max-w-2xl w-full p-6 shadow-2xl flex flex-col max-h-[92vh] overflow-hidden">
+              <div className="flex justify-between items-center pb-3 border-b border-slate-200 dark:border-slate-800 mb-4">
+                <div className="flex items-center gap-3">
+                  <span className="p-3 bg-gradient-to-tr from-blue-600 to-indigo-600 text-white rounded-2xl shadow-lg shadow-blue-600/20">
+                    <Edit3 className="w-6 h-6" />
+                  </span>
+                  <div>
+                    <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
+                      تعديل بيانات ورئيس اللجنة التحقيقية الدائمية
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      تغيير اسم رئيس اللجنة، الأعضاء، أمر التشكيل، ومقر العمل مع تعميم التعديل على كافة القضايا
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingPermanentGroup(null)}
+                  className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSavePermanentCommittee} className="flex-1 overflow-y-auto custom-scrollbar space-y-4 pr-1">
+                <div>
+                  <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1.5">
+                    عنوان اللجنة التحقيقية الدائمية <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    name="title"
+                    required
+                    defaultValue={editingPermanentGroup.title}
+                    placeholder="مثال: دائمية ثانية (مقر الشركة)..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1.5">
+                      اسم رئيس اللجنة <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      name="headName"
+                      required
+                      defaultValue={editingPermanentGroup.headName}
+                      placeholder="اسم رئيس اللجنة..."
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1.5">
+                      مقر العمل / الهيأة أو الفرع
+                    </label>
+                    <input
+                      type="text"
+                      name="entity"
+                      defaultValue={editingPermanentGroup.entity}
+                      placeholder="مثال: مقر الشركة / بغداد أو هيأة النقل..."
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1.5">
+                    أسماء رئيس وأعضاء اللجنة والتفاصيل
+                  </label>
+                  <textarea
+                    name="members"
+                    rows={2}
+                    defaultValue={editingPermanentGroup.members}
+                    placeholder="مثال: انتصار جابر حبيب / الهيأة القانونية / ر. اللجنة..."
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1.5">
+                      رقم أمر التشكيل
+                    </label>
+                    <input
+                      type="text"
+                      name="orderNo"
+                      defaultValue={editingPermanentGroup.orderNo}
+                      placeholder="مثال: 2830"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-xs font-bold font-mono text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1.5">
+                      تاريخ أمر التشكيل
+                    </label>
+                    <input
+                      type="text"
+                      name="orderDate"
+                      defaultValue={editingPermanentGroup.orderDate}
+                      placeholder="مثال: 26/1/2026 أو 15/5/2027"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-xs font-bold font-mono text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    />
+                  </div>
+                </div>
+
+                {/* خيار تعميم التعديل على كافة القضايا */}
+                <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-3">
+                  <input
+                    type="checkbox"
+                    id="syncAllCases"
+                    name="syncAllCases"
+                    defaultChecked={true}
+                    className="mt-0.5 w-4 h-4 rounded accent-amber-500 cursor-pointer"
+                  />
+                  <label htmlFor="syncAllCases" className="text-xs text-slate-700 dark:text-slate-200 font-bold cursor-pointer">
+                    تعميم وتحديث بيانات رئيس اللجنة وأمر التشكيل فوراً على كافة القضايا المسجلة تحت هذه اللجنة في قاعدة البيانات
+                    <span className="block text-[11px] text-slate-500 dark:text-slate-400 font-normal mt-0.5">
+                      عند التفعيل، سيتم تحديث اسم رئيس اللجنة، الهيأة، وأمر التشكيل لجميع القضايا لتبقى متطابقة رسمياً في الجداول والتقارير.
+                    </span>
+                  </label>
+                </div>
+
+                <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingPermanentGroup(null)}
+                    className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  >
+                    إلغاء
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white text-xs font-black shadow-lg shadow-amber-600/30 flex items-center gap-1.5 transition-all active:scale-95"
+                  >
+                    <CheckCircle className="w-4 h-4" />
+                    <span>حفظ وتعميم التعديلات</span>
                   </button>
                 </div>
               </form>
