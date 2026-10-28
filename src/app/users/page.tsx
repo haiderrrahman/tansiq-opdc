@@ -29,10 +29,130 @@ import {
 } from '@/lib/departments';
 import { STAFF_DATA } from '@/lib/staffData';
 import { logActivity } from '@/lib/activityLog';
-import { syncStaffMemberChange, runFullSystemSync } from '@/lib/syncEngine';
+import { syncStaffMemberChange, runFullSystemSync, DEPT_DEFAULT_PERMISSIONS, findDivisionMapping, isNameMatch, normalizeArabic, cleanPersonName } from '@/lib/syncEngine';
 import { isStaffInDivision } from '@/lib/morningStatus';
+import { readStaffCache } from '@/lib/qualityRoster';
 import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
+
+const USERS_ACCOUNTS_CACHE_KEY = 'opdc_users_accounts_cache_v1';
+
+function buildMergedUsersList(remoteDocs: any[] = []): any[] {
+  let cachedUsers: any[] = [];
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = localStorage.getItem(USERS_ACCOUNTS_CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) cachedUsers = parsed;
+      }
+    } catch (_) {}
+  }
+
+  const baseDocs = remoteDocs.length > 0 ? [...remoteDocs] : [...cachedUsers];
+  const staffCache = typeof window !== 'undefined' ? (readStaffCache() || []) : [];
+
+  const matchedIds = new Set<string>();
+  const matchedNames = new Set<string>();
+
+  baseDocs.forEach((u) => {
+    if (u.id) matchedIds.add(String(u.id).toLowerCase());
+    if (u.username) matchedIds.add(String(u.username).toLowerCase());
+    if (u.officialId) matchedIds.add(String(u.officialId).toLowerCase());
+    const n = normalizeArabic(cleanPersonName(u.name || u.displayName || ''));
+    if (n) matchedNames.add(n);
+  });
+
+  // Ensure all STAFF_DATA and StaffTable cached members have accounts represented
+  const combinedStaff = [...STAFF_DATA];
+  staffCache.forEach((sc: any) => {
+    const scName = normalizeArabic(cleanPersonName(sc.fullName || sc.name || ''));
+    if (!scName) return;
+    const existsInOfficial = combinedStaff.some(
+      (s) => s.id === sc.id || s.id === sc.username || normalizeArabic(cleanPersonName(s.name)) === scName
+    );
+    if (!existsInOfficial) {
+      combinedStaff.push({
+        id: sc.username || sc.officialId || sc.id || `staff_${scName.replace(/\s+/g, '_')}`,
+        name: sc.fullName || sc.name,
+        jobTitle: sc.jobTitle || '',
+        position: sc.position || '',
+        education: sc.education || '',
+        department: sc.department || 'الإدارة والحاسبة',
+        unit: sc.unit || '',
+        role: sc.role || 'employee',
+        permissions: sc.permissions || {},
+      });
+    }
+  });
+
+  combinedStaff.forEach((official) => {
+    const cleanId = String(official.id || '').toLowerCase();
+    const normName = normalizeArabic(cleanPersonName(official.name || ''));
+    const alreadyExists =
+      (cleanId && matchedIds.has(cleanId)) ||
+      (normName && matchedNames.has(normName)) ||
+      baseDocs.some((u) => isNameMatch(u.name || u.displayName || '', official.name));
+
+    if (!alreadyExists) {
+      const cachedOverride = staffCache.find(
+        (sc: any) =>
+          sc.id === official.id ||
+          sc.username === official.id ||
+          isNameMatch(sc.fullName || sc.name || '', official.name)
+      );
+      const deptRaw = cachedOverride?.department || official.department;
+      const deptMapping = findDivisionMapping(deptRaw);
+      const officialDept = deptMapping ? deptMapping.officialDeptName : deptRaw;
+      const role = cachedOverride?.role || official.role || 'employee';
+      const defaultPerms = DEPT_DEFAULT_PERMISSIONS[officialDept] || DEPT_DEFAULT_PERMISSIONS[deptRaw] || [];
+      const permsObj: Record<string, string> = {};
+      defaultPerms.forEach((k) => {
+        permsObj[k] = role === 'branch_manager' || role === 'admin' ? 'edit' : 'view';
+      });
+      if (official.permissions && typeof official.permissions === 'object') {
+        Object.entries(official.permissions).forEach(([k, v]) => {
+          if (v) permsObj[k] = String(v);
+        });
+      }
+      if (cachedOverride?.permissions && typeof cachedOverride.permissions === 'object') {
+        Object.entries(cachedOverride.permissions).forEach(([k, v]) => {
+          if (v) permsObj[k] = String(v);
+        });
+      }
+
+      baseDocs.push({
+        id: official.id,
+        uid: official.id,
+        username: official.id,
+        name: cachedOverride?.fullName || cachedOverride?.name || official.name,
+        email: `${official.id}@opdc.local`,
+        jobTitle: cachedOverride?.jobTitle || official.jobTitle || '',
+        position: cachedOverride?.position || official.position || '',
+        education: cachedOverride?.education || official.education || '',
+        department: officialDept,
+        workplace: officialDept,
+        unit: cachedOverride?.unit || official.unit || '',
+        role,
+        accountType: 'internal',
+        isExternalEntity: false,
+        isActive: cachedOverride?.isActive !== false,
+        permissions: permsObj,
+        notifications: {},
+      });
+      if (cleanId) matchedIds.add(cleanId);
+      if (normName) matchedNames.add(normName);
+    }
+  });
+
+  if (typeof window !== 'undefined' && baseDocs.length > 0) {
+    try {
+      localStorage.setItem(USERS_ACCOUNTS_CACHE_KEY, JSON.stringify(baseDocs));
+    } catch (_) {}
+  }
+
+  return baseDocs;
+}
 
 function getSecondaryAuth() {
   const secondaryAppName = 'SecondaryAuthAdmin';
@@ -484,7 +604,7 @@ const ASSIGNED_REPORT_OPTIONS = [
 function UsersContent() {
   const { user, profile, loading } = useAuth() as any;
   const router = useRouter();
-  const [users, setUsers] = useState<any[]>([]);
+  const [users, setUsers] = useState<any[]>(() => buildMergedUsersList([]));
   const [showLogsModal, setShowLogsModal] = useState(false);
   const [viewingLogsUser, setViewingLogsUser] = useState<any>(null);
   const [viewingPermsUser, setViewingPermsUser] = useState<any | null>(null);
@@ -1068,8 +1188,8 @@ function UsersContent() {
       });
       if (res.ok) {
         const data = await res.json();
-        if (data?.ok && Array.isArray(data.users)) {
-          setUsers(data.users);
+        if (data?.ok && Array.isArray(data.users) && data.users.length > 0) {
+          setUsers(buildMergedUsersList(data.users));
           if (Array.isArray(data.logs) && data.logs.length > 0) {
             setAllRecentLogs(data.logs);
           }
@@ -1079,6 +1199,7 @@ function UsersContent() {
     } catch (err) {
       console.warn('Server users fetch fallback error:', err);
     }
+    setUsers(prev => prev.length > 0 ? prev : buildMergedUsersList([]));
     return false;
   }, []);
 
@@ -1086,6 +1207,7 @@ function UsersContent() {
 
   useEffect(() => {
     if (!user) return;
+    setUsers(prev => prev.length > 0 ? prev : buildMergedUsersList([]));
     fetchUsersFromServer();
 
     const unsub = onSnapshot(
@@ -1099,7 +1221,7 @@ function UsersContent() {
           return bTime - aTime;
         });
         if (docs.length > 0) {
-          setUsers(docs);
+          setUsers(buildMergedUsersList(docs));
         }
       },
       (err) => {
@@ -1345,9 +1467,21 @@ function UsersContent() {
           try {
             await updateDoc(doc(db, 'users_login', editingUser.id), cleanDirectPayload);
           } catch (clientUpdErr) {
-            await setDoc(doc(db, 'users_login', editingUser.id), cleanDirectPayload, { merge: true });
+            try {
+              await setDoc(doc(db, 'users_login', editingUser.id), cleanDirectPayload, { merge: true });
+            } catch (setErr) {
+              console.warn('Client Firestore fallback warning:', setErr);
+            }
           }
         }
+
+        setUsers((prev) => {
+          const updatedList = prev.map((u) => (u.id === editingUser.id ? { ...u, ...userPayload } : u));
+          try {
+            localStorage.setItem(USERS_ACCOUNTS_CACHE_KEY, JSON.stringify(updatedList));
+          } catch (_) {}
+          return updatedList;
+        });
 
         await fetchUsersFromServer();
 

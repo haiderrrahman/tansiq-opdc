@@ -1,7 +1,10 @@
-import { getApps, initializeApp, cert } from 'firebase-admin/app';
+import { getApps, initializeApp, cert, applicationDefault } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 
 function getPrivateKey() {
   const key = process.env.FIREBASE_ADMIN_PRIVATE_KEY;
@@ -9,24 +12,51 @@ function getPrivateKey() {
   return key.replace(/\\n/g, '\n');
 }
 
+function resolveLocalAdcFile(): string | undefined {
+  if (process.env.GOOGLE_APPLICATION_CREDENTIALS && fs.existsSync(process.env.GOOGLE_APPLICATION_CREDENTIALS)) {
+    return process.env.GOOGLE_APPLICATION_CREDENTIALS;
+  }
+  try {
+    const gcloudDir = path.join(os.homedir(), '.config', 'gcloud');
+    const candidates = [
+      path.join(gcloudDir, 'application_default_credentials.json'),
+      path.join(gcloudDir, 'haiderr_rahman_gmail.com_application_default_credentials.json'),
+    ];
+    for (const c of candidates) {
+      if (fs.existsSync(c)) {
+        process.env.GOOGLE_APPLICATION_CREDENTIALS = c;
+        return c;
+      }
+    }
+  } catch (_) {}
+  return undefined;
+}
+
 export function getAdminApp() {
   if (!getApps().length) {
-    const projectId = process.env.FIREBASE_ADMIN_PROJECT_ID;
+    const projectId = process.env.FIREBASE_ADMIN_PROJECT_ID || process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || 'logsty';
     const clientEmail = process.env.FIREBASE_ADMIN_CLIENT_EMAIL;
     const privateKey = getPrivateKey();
+    const storageBucket = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || 'logsty.firebasestorage.app';
 
-    if (!projectId || !clientEmail || !privateKey) {
-        throw new Error('Firebase Admin environment variables are undefined');
-    }
-
-    initializeApp({
-      credential: cert({
+    if (projectId && clientEmail && privateKey) {
+      initializeApp({
+        credential: cert({
+          projectId,
+          clientEmail,
+          privateKey,
+        }),
         projectId,
-        clientEmail,
-        privateKey,
-      }),
-      storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || "logsty.firebasestorage.app",
-    });
+        storageBucket,
+      });
+    } else {
+      resolveLocalAdcFile();
+      initializeApp({
+        credential: applicationDefault(),
+        projectId,
+        storageBucket,
+      });
+    }
   }
   return getApps()[0];
 }
