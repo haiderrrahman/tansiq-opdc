@@ -29,7 +29,18 @@ import {
 } from '@/lib/departments';
 import { STAFF_DATA } from '@/lib/staffData';
 import { logActivity } from '@/lib/activityLog';
-import { syncStaffMemberChange, runFullSystemSync, DEPT_DEFAULT_PERMISSIONS, findDivisionMapping, isNameMatch, normalizeArabic, cleanPersonName } from '@/lib/syncEngine';
+import {
+  syncStaffMemberChange,
+  runFullSystemSync,
+  DEPT_DEFAULT_PERMISSIONS,
+  findDivisionMapping,
+  findOfficialStaffMember,
+  getDefaultPermissionsForStaff,
+  sanitizeUserRoleAndPermissions,
+  isNameMatch,
+  normalizeArabic,
+  cleanPersonName,
+} from '@/lib/syncEngine';
 import { isStaffInDivision } from '@/lib/morningStatus';
 import { readStaffCache } from '@/lib/qualityRoster';
 import * as XLSX from 'xlsx';
@@ -49,16 +60,71 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
     } catch (_) {}
   }
 
-  const baseDocs = remoteDocs.length > 0 ? [...remoteDocs] : [...cachedUsers];
+  const rawDocs = remoteDocs.length > 0 ? [...remoteDocs] : [...cachedUsers];
   const staffCache = typeof window !== 'undefined' ? (readStaffCache() || []) : [];
+
+  // Deduplicate docs that refer to the same employee (e.g. haider.hadi vs haider_hadi vs Auth UID)
+  // prioritizing the record with permissionsCustomized === true or the most recent updatedAt
+  const dedupedMap = new Map<string, any>();
+  const getDocTimestamp = (d: any): number => {
+    if (d?.updatedAt?.seconds) return d.updatedAt.seconds * 1000;
+    if (d?.updatedAt) {
+      const t = new Date(d.updatedAt).getTime();
+      if (!isNaN(t)) return t;
+    }
+    if (d?.createdAt?.seconds) return d.createdAt.seconds * 1000;
+    if (d?.createdAt) {
+      const t = new Date(d.createdAt).getTime();
+      if (!isNaN(t)) return t;
+    }
+    return 0;
+  };
+
+  rawDocs.forEach((rawDoc) => {
+    const official = findOfficialStaffMember(rawDoc);
+    const sanitized = sanitizeUserRoleAndPermissions(rawDoc, official);
+    const canonicalKey =
+      official?.id ||
+      normalizeArabic(cleanPersonName(sanitized.name || sanitized.displayName || '')) ||
+      String(sanitized.username || sanitized.id || '').toLowerCase().replace(/\./g, '_');
+
+    if (!canonicalKey) {
+      dedupedMap.set(String(sanitized.id || Math.random()), sanitized);
+      return;
+    }
+
+    const existing = dedupedMap.get(canonicalKey);
+    if (!existing) {
+      dedupedMap.set(canonicalKey, sanitized);
+    } else {
+      const sanitizedBetter =
+        (sanitized.permissionsCustomized && !existing.permissionsCustomized) ||
+        (Boolean(sanitized.permissionsCustomized) === Boolean(existing.permissionsCustomized) &&
+          getDocTimestamp(sanitized) > getDocTimestamp(existing));
+      if (sanitizedBetter) {
+        dedupedMap.set(canonicalKey, sanitized);
+      }
+    }
+  });
+
+  const baseDocs = Array.from(dedupedMap.values());
 
   const matchedIds = new Set<string>();
   const matchedNames = new Set<string>();
 
   baseDocs.forEach((u) => {
-    if (u.id) matchedIds.add(String(u.id).toLowerCase());
-    if (u.username) matchedIds.add(String(u.username).toLowerCase());
-    if (u.officialId) matchedIds.add(String(u.officialId).toLowerCase());
+    if (u.id) {
+      matchedIds.add(String(u.id).toLowerCase());
+      matchedIds.add(String(u.id).toLowerCase().replace(/\./g, '_'));
+    }
+    if (u.username) {
+      matchedIds.add(String(u.username).toLowerCase());
+      matchedIds.add(String(u.username).toLowerCase().replace(/\./g, '_'));
+    }
+    if (u.officialId) {
+      matchedIds.add(String(u.officialId).toLowerCase());
+      matchedIds.add(String(u.officialId).toLowerCase().replace(/\./g, '_'));
+    }
     const n = normalizeArabic(cleanPersonName(u.name || u.displayName || ''));
     if (n) matchedNames.add(n);
   });
@@ -104,27 +170,16 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
       const deptRaw = cachedOverride?.department || official.department;
       const deptMapping = findDivisionMapping(deptRaw);
       const officialDept = deptMapping ? deptMapping.officialDeptName : deptRaw;
-      const role = cachedOverride?.role || official.role || 'employee';
-      const defaultPerms = DEPT_DEFAULT_PERMISSIONS[officialDept] || DEPT_DEFAULT_PERMISSIONS[deptRaw] || [];
-      const permsObj: Record<string, string> = {};
-      defaultPerms.forEach((k) => {
-        permsObj[k] = role === 'branch_manager' || role === 'admin' ? 'edit' : 'view';
-      });
-      if (official.permissions && typeof official.permissions === 'object') {
-        Object.entries(official.permissions).forEach(([k, v]) => {
-          if (v) permsObj[k] = String(v);
-        });
-      }
-      if (cachedOverride?.permissions && typeof cachedOverride.permissions === 'object') {
-        Object.entries(cachedOverride.permissions).forEach(([k, v]) => {
-          if (v) permsObj[k] = String(v);
-        });
-      }
+      const rawRole = cachedOverride?.role || official.role || 'employee';
+      const isProg = isProgrammerRole(official);
+      const role = isProg ? 'admin' : (rawRole === 'admin' || rawRole === 'programmer' || rawRole === 'custom' ? (official.role || 'employee') : rawRole);
+      const permsObj = getDefaultPermissionsForStaff({ ...official, ...(cachedOverride || {}), department: officialDept, role });
 
       baseDocs.push({
         id: official.id,
         uid: official.id,
         username: official.id,
+        officialId: official.id,
         name: cachedOverride?.fullName || cachedOverride?.name || official.name,
         email: `${official.id}@opdc.local`,
         jobTitle: cachedOverride?.jobTitle || official.jobTitle || '',
@@ -136,7 +191,7 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
         role,
         accountType: 'internal',
         isExternalEntity: false,
-        isActive: cachedOverride?.isActive !== false,
+        isActive: cachedOverride?.isActive !== false && official.isActive !== false,
         permissions: permsObj,
         notifications: {},
       });
@@ -448,14 +503,14 @@ const LEGACY_PERM_TITLES: Record<string, string> = {
 const ALL_PERMISSIONS = PERMISSION_GROUPS.flatMap(g => g.permissions).filter(p => !(p as any).isHeader);
 
 const ROLES = [
-  { value: 'admin', label: 'المبرمج (مدير النظام - صلاحيات كاملة)' },
-  { value: 'department_manager', label: 'مدير قسم (إدارة عليا)' },
-  { value: 'deputy_manager_1', label: 'وكيل مدير قسم أول' },
-  { value: 'deputy_manager_2', label: 'وكيل مدير قسم ثاني' },
-  { value: 'branch_manager', label: 'مسؤول شعبة' },
-  { value: 'deputy_branch_manager', label: 'وكيل مسؤول شعبة' },
-  { value: 'unit_manager', label: 'مسؤول وحدة' },
   { value: 'employee', label: 'موظف' },
+  { value: 'unit_manager', label: 'مسؤول وحدة' },
+  { value: 'deputy_branch_manager', label: 'وكيل مسؤول شعبة' },
+  { value: 'branch_manager', label: 'مسؤول شعبة' },
+  { value: 'deputy_manager_2', label: 'وكيل مدير قسم ثاني' },
+  { value: 'deputy_manager_1', label: 'وكيل مدير قسم أول' },
+  { value: 'department_manager', label: 'مدير قسم (إدارة عليا)' },
+  { value: 'admin', label: 'المبرمج (مدير النظام - صلاحيات كاملة)' },
 ];
 
 // قائمة المواقف الشهرية والتقارير المخصصة للجهات الخارجية والفروع
@@ -684,35 +739,36 @@ function UsersContent() {
     setModalTab('basic');
     if (editingUser) {
       try {
-        setFormName(editingUser.name || '');
-        setFormUsername(editingUser.username || '');
+        const sanitizedEditing = sanitizeUserRoleAndPermissions(editingUser);
+        setFormName(sanitizedEditing.name || '');
+        setFormUsername(sanitizedEditing.username || '');
         setFormPassword('');
-        setFormRole(editingUser.role || 'employee');
-        setFormUnit(editingUser.unit || '');
-        setFormJobTitle(editingUser.jobTitle || '');
-        setFormEducation(editingUser.education || '');
-        setFormIsActive(editingUser.isActive !== false);
+        setFormRole(sanitizedEditing.role || 'employee');
+        setFormUnit(sanitizedEditing.unit || '');
+        setFormJobTitle(sanitizedEditing.jobTitle || '');
+        setFormEducation(sanitizedEditing.education || '');
+        setFormIsActive(sanitizedEditing.isActive !== false);
 
-        const isInternal = editingUser.accountType === 'internal' || 
-          (!editingUser.accountType && isCoordinationDepartment(editingUser.department || editingUser.workplace));
+        const isInternal = sanitizedEditing.accountType === 'internal' || 
+          (!sanitizedEditing.accountType && isCoordinationDepartment(sanitizedEditing.department || sanitizedEditing.workplace));
         
         setAccountType(isInternal ? 'internal' : 'external');
         
-        const rawWp = String(editingUser.workplace || editingUser.department || '').trim();
+        const rawWp = String(sanitizedEditing.workplace || sanitizedEditing.department || '').trim();
         
         if (isInternal) {
           const exactDiv = getExactCoordinationDivision(
-            editingUser.department,
-            editingUser.workplace,
-            editingUser.name,
-            editingUser.username
+            sanitizedEditing.department,
+            sanitizedEditing.workplace,
+            sanitizedEditing.name,
+            sanitizedEditing.username
           );
           setSelectedDivision(exactDiv);
         } else {
           // جهة خارجية
-          if (editingUser.assignedBranch || EXTERNAL_PROVINCIAL_BRANCHES.some(b => rawWp.includes(b))) {
+          if (sanitizedEditing.assignedBranch || EXTERNAL_PROVINCIAL_BRANCHES.some(b => rawWp.includes(b))) {
             setSelectedExternalType('branch');
-            const cleanB = (editingUser.assignedBranch || rawWp).replace(/^فرع\s+/, '').trim();
+            const cleanB = (sanitizedEditing.assignedBranch || rawWp).replace(/^فرع\s+/, '').trim();
             const matchedB = EXTERNAL_PROVINCIAL_BRANCHES.find(b => b.includes(cleanB) || cleanB.includes(b.replace(/^فرع\s+/, '')));
             setSelectedBranch(matchedB || `فرع ${cleanB}`);
           } else if (EXTERNAL_HEADQUARTERS_COMMISSIONS.some(c => rawWp.includes(c) || (c.includes('استعلامات') && rawWp.includes('استعلامات')))) {
@@ -721,39 +777,41 @@ function UsersContent() {
             setSelectedCommission(matchedC || EXTERNAL_HEADQUARTERS_COMMISSIONS[0]);
           } else {
             setSelectedExternalType('custom');
-            setCustomEntityText(rawWp || editingUser.externalEntity || '');
+            setCustomEntityText(rawWp || sanitizedEditing.externalEntity || '');
           }
         }
 
-        // قراءة الصلاحيات والإشعارات
+        // قراءة الصلاحيات والإشعارات المنقاة
         const perms: Record<string, 'none' | 'view' | 'edit'> = {};
         const notifs: Record<string, boolean> = {};
 
-        if (editingUser.permissions && typeof editingUser.permissions === 'object') {
-          Object.entries(editingUser.permissions).forEach(([k, v]) => {
+        if (sanitizedEditing.permissions && typeof sanitizedEditing.permissions === 'object') {
+          Object.entries(sanitizedEditing.permissions).forEach(([k, v]) => {
             if (v === 'view' || v === 'edit') {
               perms[k] = v;
             }
           });
         }
 
-        if (editingUser.notifications && typeof editingUser.notifications === 'object') {
-          Object.entries(editingUser.notifications).forEach(([k, v]) => {
-            notifs[k] = Boolean(v);
+        if (sanitizedEditing.notifications && typeof sanitizedEditing.notifications === 'object') {
+          Object.entries(sanitizedEditing.notifications).forEach(([k, v]) => {
+            if (perms[k] && perms[k] !== 'none') {
+              notifs[k] = Boolean(v);
+            }
           });
         }
 
         setUserPermissions(perms);
         setUserNotifications(notifs);
 
-        let rk = editingUser.assignedReportKey || 'none';
+        let rk = sanitizedEditing.assignedReportKey || 'none';
         if (rk === 'none' && !isInternal) {
-          if (editingUser.permissions?.inquiries || editingUser.permissions?.admin_inquiries || editingUser.permissions?.central_inquiries) {
+          if (sanitizedEditing.permissions?.inquiries || sanitizedEditing.permissions?.admin_inquiries || sanitizedEditing.permissions?.central_inquiries) {
             rk = 'inquiries';
           }
         }
         setAssignedReportKey(rk);
-        setReportAccessLevel(editingUser.reportAccessLevel || 'edit');
+        setReportAccessLevel(sanitizedEditing.reportAccessLevel || 'edit');
       } catch (err) {
         console.error('Error preparing editingUser state:', err);
       }
@@ -1271,7 +1329,14 @@ function UsersContent() {
       const rawUsername = formUsername || (fd.get('username') as string) || editingUser?.username || '';
       const username = (rawUsername ? rawUsername.toLowerCase().trim().replace(/[^a-z0-9_.]/g, '') : '').trim();
       const password = formPassword || (fd.get('password') as string) || '';
-      const role = formRole || (fd.get('role') as string) || editingUser?.role || 'employee';
+      const rawRoleInput = formRole || (fd.get('role') as string) || editingUser?.role || 'employee';
+      const officialStaff = findOfficialStaffMember({ id: editingUser?.id, name, username });
+      const isEditingProg = isProgrammerRole({ id: editingUser?.id, name, username });
+      const role = isEditingProg
+        ? 'admin'
+        : (rawRoleInput === 'admin' || rawRoleInput === 'programmer' || rawRoleInput === 'custom')
+          ? (officialStaff?.role || 'employee')
+          : rawRoleInput;
       const unit = (formUnit !== undefined ? formUnit : ((fd.get('unit') as string) || editingUser?.unit || '')).trim();
       const jobTitle = (formJobTitle !== undefined ? formJobTitle : ((fd.get('jobTitle') as string) || editingUser?.jobTitle || '')).trim();
       const education = (formEducation !== undefined ? formEducation : ((fd.get('education') as string) || editingUser?.education || '')).trim();
@@ -1336,7 +1401,7 @@ function UsersContent() {
         }
       }
 
-      // بناء مصفوفة الصلاحيات والإشعارات
+      // بناء مصفوفة الصلاحيات والإشعارات وفق اختيار المبرمج حصراً دون فرض صفحات إضافية
       const cleanPermissions: Record<string, 'view' | 'edit'> = {};
       const cleanNotifications: Record<string, boolean> = {};
 
@@ -1345,32 +1410,6 @@ function UsersContent() {
           cleanPermissions[key] = level;
           if (userNotifications[key]) {
             cleanNotifications[key] = true;
-          }
-        }
-      });
-
-      // إضافة الموقف الصباحي تلقائياً لكل من لديه صلاحية إضافة في الشعبة
-      // "وكل واحد عنده صلاحية اضافة يضاف الموقف الصباحي ضمن الصلاحيات وعنده عرض واضافة ضمن الصفحة مالته"
-      const divPermMappings = [
-        { divId: 'admin', permKey: 'admin_morning_status' },
-        { divId: 'logistics', permKey: 'logistics_morning_status' },
-        { divId: 'tankers', permKey: 'tankers_morning_status' },
-        { divId: 'private_transport', permKey: 'private_transport_morning_status' },
-        { divId: 'central', permKey: 'central_morning_status' },
-        { divId: 'southern', permKey: 'southern_morning_status' },
-        { divId: 'middle_euphrates', permKey: 'middle_euphrates_morning_status' },
-        { divId: 'western', permKey: 'western_morning_status' },
-        { divId: 'performance', permKey: 'performance_morning_status' },
-        { divId: 'director_office', permKey: 'director_morning_status' },
-      ];
-
-      divPermMappings.forEach(({ divId, permKey }) => {
-        if (userPermissions[permKey] === undefined) {
-          const hasDivAccess = Object.entries(cleanPermissions).some(([k]) => {
-            return k.startsWith(divId) || (divId === 'admin' && (k.startsWith('admin_') || k.startsWith('fp_') || k.startsWith('u_')));
-          }) || isStaffInDivision(realWorkplace || '', divId);
-          if (hasDivAccess) {
-            cleanPermissions[permKey] = 'edit';
           }
         }
       });
@@ -1404,6 +1443,7 @@ function UsersContent() {
       const userPayload = {
         name,
         username,
+        ...(officialStaff?.id ? { officialId: officialStaff.id } : {}),
         role,
         accountType: isInternalAccount ? 'internal' : 'external',
         department: realWorkplace,
@@ -1413,6 +1453,7 @@ function UsersContent() {
         education,
         isActive,
         permissions: cleanPermissions,
+        permissionsCustomized: true,
         notifications: cleanNotifications,
         assignedBranch,
         externalEntity,
@@ -1485,10 +1526,13 @@ function UsersContent() {
 
         await fetchUsersFromServer();
 
-        // Automatic bi-directional synchronization with Org Chart & Main Portal
+        // Automatic bi-directional synchronization with Org Chart & Main Portal (while strictly preserving saved permissions)
         if (isInternalAccount) {
           try {
             await syncStaffMemberChange({
+              id: officialStaff?.id || editingUser.officialId || editingUser.id,
+              firestoreDocId: editingUser.id,
+              username,
               name,
               fullName: name,
               department: realWorkplace,
@@ -1496,7 +1540,10 @@ function UsersContent() {
               jobTitle: jobTitle,
               role: role,
               education: education,
-              userUid: editingUser.id
+              userUid: editingUser.id,
+              permissions: cleanPermissions,
+              permissionsCustomized: true,
+              preservePermissions: true,
             }, {
               department: editingUser.department,
               role: editingUser.role,
@@ -1566,6 +1613,8 @@ function UsersContent() {
           if (isInternalAccount) {
             try {
               await syncStaffMemberChange({
+                id: officialStaff?.id || username,
+                username,
                 name,
                 fullName: name,
                 department: realWorkplace,
@@ -1573,6 +1622,9 @@ function UsersContent() {
                 jobTitle: jobTitle,
                 role: role,
                 education: education,
+                permissions: cleanPermissions,
+                permissionsCustomized: true,
+                preservePermissions: true,
               }, undefined, profile || user);
             } catch (syncErr) {
               console.warn('Sync new staff member warning:', syncErr);
@@ -2271,7 +2323,9 @@ function UsersContent() {
                           onChange={(e) => setFormRole(e.target.value)}
                           className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
                         >
-                          {ROLES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
+                          {ROLES.filter(r => r.value !== 'admin' || isProgrammerRole(editingUser || { name: formName, username: formUsername })).map(r => (
+                            <option key={r.value} value={r.value}>{r.label}</option>
+                          ))}
                         </select>
                       </div>
 

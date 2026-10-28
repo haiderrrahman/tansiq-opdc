@@ -5,6 +5,11 @@ import { auth, db } from '@/lib/firebase';
 import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { STAFF_DATA } from '@/lib/staffData';
+import {
+  findOfficialStaffMember,
+  getDefaultPermissionsForStaff,
+  sanitizeUserRoleAndPermissions,
+} from '@/lib/syncEngine';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { Lock, LogIn, User } from 'lucide-react';
@@ -23,42 +28,56 @@ export default function LoginPage() {
     setLoading(true);
     setError('');
     const cleanUser = username.trim().toLowerCase().replace('@opdc.local', '');
+    const underscoreUser = cleanUser.replace(/\./g, '_');
     const finalEmail = `${cleanUser}@opdc.local`;
     try {
       const cred = await signInWithEmailAndPassword(auth, finalEmail, password);
+      const candidateIds = Array.from(new Set([cred.user.uid, cleanUser, underscoreUser].filter(Boolean)));
+      const candidateDocs: Array<{ id: string; data: any }> = [];
+      for (const cid of candidateIds) {
+        try {
+          const s = await getDoc(doc(db, 'users_login', cid));
+          if (s.exists()) candidateDocs.push({ id: cid, data: s.data() });
+        } catch {}
+      }
+
       let profileData: any = null;
-      const snap = await getDoc(doc(db, 'users_login', cred.user.uid));
-      
-      if (snap.exists()) {
-        profileData = snap.data();
-      } else {
-        // Fallback 1: lookup by cleanUser docId
-        const snapByUsername = await getDoc(doc(db, 'users_login', cleanUser));
-        if (snapByUsername.exists()) {
-          profileData = snapByUsername.data();
+      if (candidateDocs.length > 0) {
+        candidateDocs.sort((a, b) => {
+          if (Boolean(a.data?.permissionsCustomized) !== Boolean(b.data?.permissionsCustomized)) {
+            return a.data?.permissionsCustomized ? -1 : 1;
+          }
+          const aTime = a.data?.updatedAt?.seconds ? a.data.updatedAt.seconds * 1000 : (a.data?.updatedAt ? new Date(a.data.updatedAt).getTime() : 0);
+          const bTime = b.data?.updatedAt?.seconds ? b.data.updatedAt.seconds * 1000 : (b.data?.updatedAt ? new Date(b.data.updatedAt).getTime() : 0);
+          return (bTime || 0) - (aTime || 0);
+        });
+        profileData = candidateDocs[0].data;
+        if (candidateDocs[0].id !== cred.user.uid) {
           try {
-            await setDoc(doc(db, 'users_login', cred.user.uid), { ...profileData, uid: cred.user.uid, updatedAt: new Date().toISOString() }, { merge: true });
+            const sanitizedSync = sanitizeUserRoleAndPermissions(profileData);
+            await setDoc(doc(db, 'users_login', cred.user.uid), { ...sanitizedSync, uid: cred.user.uid, updatedAt: new Date().toISOString() }, { merge: true });
           } catch {}
         }
       }
 
       // Fallback 2: Check official STAFF_DATA
       if (!profileData) {
-        const official = STAFF_DATA.find(s => s.id === cleanUser || s.name === username.trim());
+        const official = findOfficialStaffMember({ username: cleanUser, name: username.trim() });
         if (official) {
           profileData = {
             uid: cred.user.uid,
             name: official.name,
             username: official.id,
+            officialId: official.id,
             department: official.department,
             unit: official.unit || '',
             jobTitle: official.jobTitle,
             position: official.position || '',
             education: official.education || '',
             role: official.role || 'employee',
-            permissions: official.permissions || {},
+            permissions: getDefaultPermissionsForStaff(official),
             accountType: 'internal',
-            isActive: true,
+            isActive: official.isActive !== false,
             email: finalEmail,
             createdAt: new Date().toISOString()
           };
@@ -76,6 +95,7 @@ export default function LoginPage() {
           username: cleanUser,
           email: finalEmail,
           role: 'employee',
+          permissions: {},
           accountType: 'internal',
           isActive: true
         };
@@ -84,8 +104,8 @@ export default function LoginPage() {
         } catch {}
       }
 
-      // Grant Ohood explicit staff management permissions
-      if (cleanUser.includes('ohoud') || cleanUser.includes('ohood') || profileData?.name?.includes('عهود')) {
+      // Grant Ohood explicit staff management permissions unless customized otherwise
+      if (!profileData?.permissionsCustomized && (cleanUser.includes('ohoud') || cleanUser.includes('ohood') || profileData?.name?.includes('عهود'))) {
         profileData.permissions = {
           ...(profileData.permissions || {}),
           performance_staff_directory: 'edit',
@@ -96,18 +116,26 @@ export default function LoginPage() {
           performance_quality: 'edit',
           performance_org_chart: 'edit'
         };
-        try {
-          await setDoc(doc(db, 'users_login', cred.user.uid), { permissions: profileData.permissions }, { merge: true });
-        } catch {}
       }
 
-      // Ensure isActive is true for all logging in staff members
-      profileData.isActive = true;
+      profileData = sanitizeUserRoleAndPermissions({
+        ...profileData,
+        uid: cred.user.uid,
+        username: profileData.username || cleanUser,
+        email: finalEmail,
+        isActive: true,
+      });
       try {
-        await setDoc(doc(db, 'users_login', cred.user.uid), { isActive: true }, { merge: true });
+        await setDoc(doc(db, 'users_login', cred.user.uid), {
+          isActive: true,
+          role: profileData.role,
+          permissions: profileData.permissions,
+        }, { merge: true });
       } catch {}
 
       localStorage.setItem(`opdc_profile_${cred.user.uid}`, JSON.stringify(profileData));
+      localStorage.setItem('opdc_last_user', JSON.stringify(profileData));
+      localStorage.setItem('currentRole', profileData.role || 'employee');
       if (profileData.name) localStorage.setItem('opdc_cached_name', profileData.name);
       if (profileData.photoURL) localStorage.setItem('opdc_cached_photo', profileData.photoURL);
       try { 

@@ -33,7 +33,8 @@ import html2canvas from 'html2canvas';
 import { QRCodeSVG } from 'qrcode.react';
 import { logActivity } from '@/lib/activityLog';
 import { compressDocumentScan, compressAvatarFile } from '@/lib/imageCompression';
-import { isSupervisoryRole, isProgrammerRole } from '@/lib/departments';
+import { isSupervisoryRole, isProgrammerRole, isDivisionSupervisory, isTopDepartmentLeadership } from '@/lib/departments';
+import { sanitizeUserRoleAndPermissions } from '@/lib/syncEngine';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 const formatDateSafe = (date: any) => { if (!date) return '-'; const d = date.toDate ? date.toDate() : new Date(date); return isNaN(d.getTime()) ? '-' : d.toLocaleString('ar-IQ'); };
@@ -181,28 +182,47 @@ function AdminContent() {
       return usersMap[savedName] || savedName;
   };
 
-  const currentRole = dbUserData?.role || profile?.role || user?.role;
-  const isDeptManager = ['department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(currentRole);
-  const isSupervisory = isSupervisoryRole(currentRole);
-  const displayFullName = dbUserData?.name || profile?.name || user?.displayName || user?.name || 'مستخدم';
-  const isAdminRole = currentRole === 'admin';
-  const isProgrammer = isProgrammerRole(dbUserData || profile || user || currentRole);
-  const isInternal = (dbUserData || profile || user)?.accountType !== 'external';
-  const canTrackMail = isDeptManager || isAdminRole;
+  const rawEffectiveUser = dbUserData
+    ? {
+        ...profile,
+        ...dbUserData,
+        permissions: profile?.permissionsCustomized ? profile.permissions : (dbUserData.permissions || profile?.permissions || {}),
+        permissionsCustomized: Boolean(profile?.permissionsCustomized || dbUserData?.permissionsCustomized),
+      }
+    : (profile || user || {});
+  const effectiveUser = sanitizeUserRoleAndPermissions(rawEffectiveUser);
+
+  const currentRole = effectiveUser?.role || profile?.role || user?.role;
+  const isProgrammer = isProgrammerRole(effectiveUser);
+  const isTopLeader = isTopDepartmentLeadership(effectiveUser);
+  const isSupervisory = isDivisionSupervisory(effectiveUser, 'admin');
+  const displayFullName = effectiveUser?.name || profile?.name || user?.displayName || user?.name || 'مستخدم';
+  const isAdminRole = isProgrammer;
+  const isDeptManager = isTopLeader;
+  const isInternal = effectiveUser?.accountType !== 'external';
+  const canTrackMail = isTopLeader || isSupervisory;
 
   const canView = (module: string) => {
-     if (isAdminRole || isDeptManager) return true;
-     const perms = dbUserData?.permissions || profile?.permissions || {};
-     return perms[module] === 'view' || perms[module] === 'edit';
+     if (isProgrammer) return true;
+     const perms = effectiveUser?.permissions || {};
+     if (effectiveUser?.permissionsCustomized) {
+        return perms[module] === 'view' || perms[module] === 'edit' || perms[module] === true;
+     }
+     if (isTopLeader) return true;
+     return perms[module] === 'view' || perms[module] === 'edit' || perms[module] === true;
   };
 
   const canEdit = (module: string) => {
-     if (isAdminRole || isDeptManager) return true;
-     const perms = dbUserData?.permissions || profile?.permissions || {};
+     if (isProgrammer) return true;
+     const perms = effectiveUser?.permissions || {};
+     if (effectiveUser?.permissionsCustomized) {
+        return perms[module] === 'edit';
+     }
+     if (isTopLeader) return true;
      return perms[module] === 'edit';
   };
 
-  const canForward = isDeptManager || isAdminRole;
+  const canForward = isTopLeader || isSupervisory;
 
   const isOhood = Boolean(
     dbUserData?.name?.includes('عهود') ||

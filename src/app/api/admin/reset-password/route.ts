@@ -28,8 +28,10 @@ export async function POST(req: NextRequest) {
     // 1. Authorization: Allow user to change their own password, or admin/manager to change other users' passwords
     let isAuthorized = isSelfChange || 
                        decoded.email === 'haider.opdc@gmail.com' || 
-                       decoded.email?.startsWith('admin') || 
-                       decoded.email?.includes('haider');
+                       decoded.email === 'haider@opdc.local' || 
+                       decoded.email === 'haider_rahman@opdc.local' || 
+                       decoded.email === 'haider.rahman@opdc.local' || 
+                       decoded.email?.startsWith('admin');
 
     if (!isAuthorized) {
       try {

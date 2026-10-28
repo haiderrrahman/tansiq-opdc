@@ -32,7 +32,8 @@ import { globalShowAlert } from '@/components/UIProvider';
 import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
 import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
 import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
-import { isSupervisoryRole } from '@/lib/departments';
+import { isSupervisoryRole, isProgrammerRole, isTopDepartmentLeadership, isDivisionSupervisory } from '@/lib/departments';
+import { sanitizeUserRoleAndPermissions } from '@/lib/syncEngine';
 import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
 import BranchPositionsTab from '@/components/BranchPositionsTab';
 import { db } from '@/lib/firebase';
@@ -112,15 +113,32 @@ function SouthernContent() {
 
   useEffect(() => { if (!loading && !user) router.replace('/auth/login'); }, [user, loading, router]);
 
-  const effectiveUser = dbUser || profile || user || {};
-  const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(effectiveUser?.role);
-  const isSupervisory = isSupervisoryRole(effectiveUser?.role) || isLeadership;
-  const canView = isLeadership || effectiveUser?.permissions?.[PERMISSION_KEY] === 'view' || effectiveUser?.permissions?.[PERMISSION_KEY] === 'edit';
+  const rawEffectiveUser = dbUser
+    ? {
+        ...profile,
+        ...dbUser,
+        permissions: profile?.permissionsCustomized ? profile.permissions : (dbUser.permissions || profile?.permissions || {}),
+        permissionsCustomized: Boolean(profile?.permissionsCustomized || dbUser?.permissionsCustomized),
+      }
+    : (profile || user || {});
+  const effectiveUser = sanitizeUserRoleAndPermissions(rawEffectiveUser);
+
+  const isProgrammer = isProgrammerRole(effectiveUser);
+  const isTopLeader = isTopDepartmentLeadership(effectiveUser);
+  const isLeadership = isDivisionSupervisory(effectiveUser, 'southern');
+  const isSupervisory = isLeadership;
+
+  const canView = isProgrammer || isTopLeader || isLeadership || effectiveUser?.permissions?.[PERMISSION_KEY] === 'view' || effectiveUser?.permissions?.[PERMISSION_KEY] === 'edit' || effectiveUser?.permissions?.[PERMISSION_KEY] === true;
 
   const canViewTab = (key: string) => {
-    if (isLeadership) return true;
-    const p = effectiveUser?.permissions?.[key];
-    return p === 'view' || p === 'edit';
+    if (isProgrammer) return true;
+    const perms = effectiveUser?.permissions || {};
+    if (effectiveUser?.permissionsCustomized) {
+      return perms[key] === 'view' || perms[key] === 'edit' || perms[key] === true;
+    }
+    if (isTopLeader || isLeadership) return true;
+    const p = perms[key];
+    return p === 'view' || p === 'edit' || p === true;
   };
 
   const tabPermMap: Record<string, string> = {

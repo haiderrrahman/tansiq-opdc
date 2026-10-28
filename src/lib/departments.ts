@@ -451,39 +451,144 @@ export function isExecutiveMarginRole(role?: string): boolean {
 }
 
 /**
- * فحص صلاحية المبرمج (مدير النظام والمطور حصراً)
- * يُستخدم للعمليات الحساسة والاستثنائية مثل حذف كتب البريد أثناء التجارب والاختبارات
+ * فحص صلاحية المبرمج (مدير النظام والمطور حصراً - حيدر رحمن خليف)
+ * يُستخدم للعمليات الحساسة والاستثنائية مثل حذف كتب البريد وإدارة الحسابات
  */
 export function isProgrammerRole(userOrRole?: any): boolean {
-    if (userOrRole) {
-        if (typeof userOrRole === 'string') {
-            const r = userOrRole.toLowerCase().trim();
-            return r === 'admin' || r === 'programmer' || r === 'developer' || r === 'مبرمج' || r === 'المبرمج' || r.includes('haider') || r.includes('حيدر رحمن');
-        }
-        const role = (userOrRole.role || '').toLowerCase().trim();
-        const username = (userOrRole.username || '').toLowerCase().trim();
-        const email = (userOrRole.email || '').toLowerCase().trim();
-        const name = (userOrRole.name || userOrRole.displayName || '').toLowerCase().trim();
-        const id = (userOrRole.id || userOrRole.uid || '').toLowerCase().trim();
+    if (!userOrRole) return false;
+
+    if (typeof userOrRole === 'string') {
+        const r = userOrRole.toLowerCase().trim();
+        if (r.includes('hadi') || r.includes('hassan') || r.includes('هادي') || r.includes('حسن')) return false;
         return (
-            role === 'admin' || role === 'programmer' || role === 'developer' || role === 'مبرمج' || role === 'المبرمج' ||
-            username === 'admin' || username === 'programmer' || username.includes('haider') ||
-            email.startsWith('admin@') || email.includes('haider') ||
-            name.includes('حيدر رحمن') ||
-            id === 'haider_rahman' || id.includes('haider')
+            r === 'admin' ||
+            r === 'programmer' ||
+            r === 'developer' ||
+            r === 'مبرمج' ||
+            r === 'المبرمج' ||
+            r === 'haider' ||
+            r === 'haider_rahman' ||
+            r === 'haider.rahman' ||
+            r.includes('حيدر رحمن')
         );
     }
 
-    if (typeof window !== 'undefined') {
-        const cachedName = (localStorage.getItem('opdc_cached_name') || '').toLowerCase().trim();
-        if (cachedName.includes('حيدر رحمن') || cachedName.includes('haider')) return true;
-        const currentRole = (localStorage.getItem('currentRole') || '').toLowerCase().trim();
-        if (currentRole === 'admin' || currentRole === 'programmer' || currentRole === 'developer' || currentRole === 'مبرمج' || currentRole === 'المبرمج') return true;
-        const cachedUser = localStorage.getItem('opdc_last_user') || '';
-        if (cachedUser.includes('haider') || cachedUser.includes('حيدر')) return true;
+    const role = String(userOrRole.role || '').toLowerCase().trim();
+    const username = String(userOrRole.username || '').toLowerCase().trim();
+    const email = String(userOrRole.email || '').toLowerCase().trim();
+    const name = String(userOrRole.name || userOrRole.displayName || '').toLowerCase().trim();
+    const id = String(userOrRole.id || userOrRole.uid || userOrRole.officialId || '').toLowerCase().trim();
+
+    // استثناء صريح لأي موظف آخر يحمل اسم حيدر (مثل حيدر هادي طعمه أو حيدر حسن محمد)
+    if (
+        username.includes('hadi') ||
+        username.includes('hassan') ||
+        email.includes('hadi') ||
+        email.includes('hassan') ||
+        id.includes('hadi') ||
+        id.includes('hassan') ||
+        name.includes('حيدر هادي') ||
+        name.includes('حيدر حسن')
+    ) {
+        return false;
     }
 
-    return false;
+    // إذا كان الاسم معلوماً وليس حيدر رحمن أو حساب النظام الرسمي، لا يعتبر مبرمجاً
+    if (
+        name &&
+        !name.includes('حيدر رحمن') &&
+        !name.includes('مدير النظام') &&
+        !name.includes('المبرمج') &&
+        name !== 'admin' &&
+        name !== 'programmer' &&
+        name !== 'haider'
+    ) {
+        return false;
+    }
+
+    return (
+        role === 'admin' ||
+        role === 'programmer' ||
+        role === 'developer' ||
+        role === 'مبرمج' ||
+        role === 'المبرمج' ||
+        username === 'admin' ||
+        username === 'programmer' ||
+        username === 'haider' ||
+        username === 'haider_rahman' ||
+        username === 'haider.rahman' ||
+        email === 'admin@opdc.local' ||
+        email === 'programmer@opdc.local' ||
+        email === 'haider@opdc.local' ||
+        email === 'haider_rahman@opdc.local' ||
+        email === 'haider.rahman@opdc.local' ||
+        email === 'haider.opdc@gmail.com' ||
+        name.includes('حيدر رحمن') ||
+        id === 'haider_rahman' ||
+        id === 'haider'
+    );
+}
+
+/**
+ * فحص القيادة العليا للقسم (المبرمج حيدر رحمن خليف + مدير القسم علي صباح حسن حصراً)
+ */
+export function isTopDepartmentLeadership(userOrRole?: any): boolean {
+    if (!userOrRole) return false;
+    if (isProgrammerRole(userOrRole)) return true;
+    const role = typeof userOrRole === 'string'
+        ? userOrRole.toLowerCase().trim()
+        : String(userOrRole.role || '').toLowerCase().trim();
+    return role === 'department_manager' || role === 'director' || role === 'مدير قسم' || role === 'مدير القسم';
+}
+
+/**
+ * فحص ما إذا كان المستخدم مسؤولاً أو وكيلاً للشعبة المحددة حصراً (أو من الإدارة العليا للقسم)
+ */
+export function isDivisionSupervisory(user: any, targetDivisionNameOrKey?: string): boolean {
+    if (!user) return false;
+    if (isTopDepartmentLeadership(user)) return true;
+
+    const role = String(user.role || '').toLowerCase().trim();
+    const perms = user.permissions || {};
+
+    // إذا مُنح صلاحية إشرافية صريحة في جدول الصلاحيات
+    if (perms['staff_mail'] === 'view' || perms['staff_mail'] === 'edit' || perms['staff_evaluations'] === 'view' || perms['staff_evaluations'] === 'edit') {
+        if (!targetDivisionNameOrKey) return true;
+        const userDept = String(user.department || user.workplace || '').trim();
+        if (!userDept || isSameDepartment(userDept, targetDivisionNameOrKey)) return true;
+    }
+
+    const branchSupervisorRoles = [
+        'branch_manager',
+        'deputy_branch_manager',
+        'deputy_manager_1',
+        'deputy_manager_2',
+        'مسؤول شعبة',
+        'مسؤول الشعبة',
+        'وكيل مسؤول شعبة',
+        'وكيل شعبة'
+    ];
+    if (!branchSupervisorRoles.includes(role)) return false;
+
+    if (!targetDivisionNameOrKey) return true;
+    const userDept = String(user.department || user.workplace || '').trim();
+    if (!userDept) return false;
+    return isSameDepartment(userDept, targetDivisionNameOrKey);
+}
+
+/**
+ * فحص ما إذا كان المستخدم مسؤول الشعبة الفعلي (وليس مجرد موظف أو مسؤول وحدة) للشعبة المحددة
+ */
+export function isDivisionBranchManager(user: any, targetDivisionNameOrKey: string): boolean {
+    if (!user) return false;
+    if (isTopDepartmentLeadership(user)) return true;
+    const role = String(user.role || '').toLowerCase().trim();
+    if (!['branch_manager', 'deputy_manager_1', 'deputy_manager_2', 'مسؤول شعبة', 'مسؤول الشعبة'].includes(role)) {
+        return false;
+    }
+    const userDept = String(user.department || user.workplace || '').trim();
+    if (!userDept) return false;
+    return isSameDepartment(userDept, targetDivisionNameOrKey);
 }
 
 /**

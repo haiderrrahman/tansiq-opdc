@@ -19,7 +19,8 @@ import TheatricalMorningStatusAlert from '@/components/TheatricalMorningStatusAl
 import seedCommitteesRaw from '@/data/committees_2026_seed.json';
 import { compressAvatarFile } from '@/lib/imageCompression';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
-import { isSupervisoryRole, isExecutiveMarginRole, isProgrammerRole, getEntityNoun, isSameDepartment, isExternalInquiryUser, getUserExternalEntity, isCoordinationStaff, getExternalUserCards, canExternalUserAccessPath, type ExternalPortalCard } from '@/lib/departments';
+import { isSupervisoryRole, isExecutiveMarginRole, isProgrammerRole, isTopDepartmentLeadership, isDivisionSupervisory, getEntityNoun, isSameDepartment, isExternalInquiryUser, getUserExternalEntity, isCoordinationStaff, getExternalUserCards, canExternalUserAccessPath, type ExternalPortalCard } from '@/lib/departments';
+import { sanitizeUserRoleAndPermissions } from '@/lib/syncEngine';
 import dynamic from 'next/dynamic';
 import { isStandaloneMode } from '@/components/PwaInstaller';
 import MorningStatusModal from '@/components/MorningStatusModal';
@@ -154,12 +155,26 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
   const isDesktopView = isLandscape || isLargeScreen;
   
-  const currentRole = dbUserData?.role || profile?.role || user?.role;
-  const isSupervisory = isSupervisoryRole(currentRole);
-  const isProgrammer = isProgrammerRole(dbUserData || profile || user || currentRole);
-  const isExternalUser = !isProgrammer && isExternalInquiryUser(dbUserData || profile || user);
-  const userExternalEntity = getUserExternalEntity(dbUserData || profile || user);
-  const externalNavCards = isExternalUser ? getExternalUserCards(dbUserData || profile || user) : [];
+  const effectiveUser = React.useMemo(() => {
+    const raw = dbUserData
+      ? {
+          ...profile,
+          ...dbUserData,
+          permissions: profile?.permissionsCustomized
+            ? profile.permissions
+            : (dbUserData.permissions || profile?.permissions || {}),
+          permissionsCustomized: Boolean(profile?.permissionsCustomized || dbUserData?.permissionsCustomized),
+        }
+      : (profile || user || {});
+    return sanitizeUserRoleAndPermissions(raw);
+  }, [dbUserData, profile, user]);
+
+  const currentRole = effectiveUser?.role || profile?.role || user?.role;
+  const isProgrammer = isProgrammerRole(effectiveUser);
+  const isTopLeader = isTopDepartmentLeadership(effectiveUser);
+  const isExternalUser = !isProgrammer && isExternalInquiryUser(effectiveUser);
+  const userExternalEntity = getUserExternalEntity(effectiveUser);
+  const externalNavCards = isExternalUser ? getExternalUserCards(effectiveUser) : [];
 
   const getExternalNavIcon = (type: ExternalPortalCard['iconType']) => {
     switch (type) {
@@ -269,7 +284,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       if (user?.uid) {
           const unsub = onSnapshot(doc(db, 'users_login', user.uid), (docSnap) => {
               if (docSnap.exists()) {
-                  const data = docSnap.data(); setDbUserData(data);
+                  const data = sanitizeUserRoleAndPermissions(docSnap.data());
+                  setDbUserData(data);
                   if (typeof window !== 'undefined') {
                       if (data.name) localStorage.setItem('opdc_cached_name', data.name);
                       if (data.photoURL) localStorage.setItem('opdc_cached_photo', data.photoURL);
@@ -899,7 +915,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         const actorName = profile?.name || user?.displayName || user?.email || 'المستخدم';
         await logActivity(profile || user, 'تسجيل خروج', `قام ${actorName} بتسجيل الخروج من النظام`, { type: 'logout' }); 
       } catch {}
-      if (typeof window !== 'undefined') { localStorage.removeItem('opdc_cached_name'); localStorage.removeItem('opdc_cached_photo'); }
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('opdc_cached_name');
+        localStorage.removeItem('opdc_cached_photo');
+        localStorage.removeItem('opdc_last_user');
+        localStorage.removeItem('currentRole');
+      }
       await signOut(auth); 
       router.push('/auth/login'); 
   };
@@ -920,14 +941,46 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const isTankers = pathname.includes('/departments/tankers');
   const isHomePage = pathname === '/';
 
-  const displayFullName = dbUserData?.name || cachedName || user?.displayName || user?.name || 'مستخدم';
-  const displayPhoto = dbUserData?.photoURL || cachedPhoto || user?.photoURL || '';
+  const activeDivisionKey = isLogistics
+    ? 'logistics'
+    : isSouthern
+    ? 'southern'
+    : isMiddleEuphrates
+    ? 'middle_euphrates'
+    : isCentral
+    ? 'central'
+    : isWestern
+    ? 'western'
+    : isDepartmentFollowup
+    ? 'department_followup'
+    : isPerformance
+    ? 'performance'
+    : isOfficeUnit
+    ? 'office_unit'
+    : isPrivateTransport
+    ? 'private_transport'
+    : isAdmin
+    ? 'admin'
+    : isTankers
+    ? 'tankers'
+    : '';
+
+  const isSupervisory = activeDivisionKey
+    ? isDivisionSupervisory(effectiveUser, activeDivisionKey)
+    : isTopLeader;
+
+  const displayFullName = effectiveUser?.name || cachedName || user?.displayName || user?.name || 'مستخدم';
+  const displayPhoto = effectiveUser?.photoURL || cachedPhoto || user?.photoURL || '';
 
   // دالة فحص الصلاحيات المحدثة لضمان عرض الأقسام بشكل صحيح
   const canView = (module: string) => {
-     if (['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole) || isProgrammer) return true;
-     const perms = dbUserData?.permissions || profile?.permissions || {};
-     return perms[module] === 'view' || perms[module] === 'edit';
+     if (isProgrammer) return true;
+     const perms = effectiveUser?.permissions || {};
+     if (effectiveUser?.permissionsCustomized) {
+        return perms[module] === 'view' || perms[module] === 'edit' || perms[module] === true;
+     }
+     if (isTopLeader) return true;
+     return perms[module] === 'view' || perms[module] === 'edit' || perms[module] === true;
   };
 
   const unreadNotifs = displayNotifs.filter(n => !readNotifs.includes(n.id));
@@ -1428,50 +1481,50 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                      <NavItem theme={theme} href="/departments/admin?tab=morning_status" icon={<Clock className="w-5 h-5 text-amber-400"/>} label="الموقف الصباحي للشعبة" active={currentTab === 'morning_status'} />
                      
                      {/* وحدة البصمة */}
-                     {(['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole) || canView('u_fingerprint')) && (
+                     {(canView('u_fingerprint') || canView('fp_attendance') || canView('fp_missions') || canView('fp_leaves') || canView('fp_time_offs') || canView('fp_overtime') || canView('fp_work_duties') || canView('fp_absences') || canView('fp_sick_leaves') || canView('fp_staff_table')) && (
                         <>
                            <NavItem theme={theme} href="/departments/admin?tab=fingerprint" icon={<Fingerprint className="w-5 h-5 text-violet-400"/>} label="وحدة البصمة" active={['fingerprint', 'attendance', 'missions', 'leaves', 'time_offs', 'overtime', 'work_duties', 'absences', 'sick_leaves', 'staff_table'].includes(currentTab)} />
                            {['fingerprint', 'attendance', 'missions', 'leaves', 'time_offs', 'overtime', 'work_duties', 'absences', 'sick_leaves', 'staff_table'].includes(currentTab) && (
                                <div className="mr-6 pr-2 border-r-2 border-slate-200 dark:border-slate-700 space-y-1 mt-1 mb-2">
-                                   {(['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole) || canView('fp_attendance')) && <NavItem theme={theme} href="/departments/admin?tab=attendance" icon={<CheckCircle className="w-4 h-4"/>} label="حضور الموظفين" active={currentTab === 'attendance'} />}
-                                   {(['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole) || canView('fp_missions')) && <NavItem theme={theme} href="/departments/admin?tab=missions" icon={<Plane className="w-4 h-4"/>} label="الايفادات" active={currentTab === 'missions'} />}
-                                   {(['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole) || canView('fp_leaves')) && <NavItem theme={theme} href="/departments/admin?tab=leaves" icon={<Calendar className="w-4 h-4"/>} label="الاجازات" active={currentTab === 'leaves'} />}
-                                   {(['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole) || canView('fp_time_offs')) && <NavItem theme={theme} href="/departments/admin?tab=time_offs" icon={<Clock className="w-4 h-4"/>} label="الزمنيات" active={currentTab === 'time_offs'} />}
-                                   {(['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole) || canView('fp_overtime')) && <NavItem theme={theme} href="/departments/admin?tab=overtime" icon={<Clock className="w-4 h-4"/>} label="الساعات الاضافية" active={currentTab === 'overtime'} />}
-                                   {(['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole) || canView('fp_work_duties')) && <NavItem theme={theme} href="/departments/admin?tab=work_duties" icon={<Briefcase className="w-4 h-4"/>} label="واجبات العمل" active={currentTab === 'work_duties'} />}
-                                   {(['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole) || canView('fp_absences')) && <NavItem theme={theme} href="/departments/admin?tab=absences" icon={<X className="w-4 h-4"/>} label="الغيابات" active={currentTab === 'absences'} />}
-                                   {(['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole) || canView('fp_sick_leaves')) && <NavItem theme={theme} href="/departments/admin?tab=sick_leaves" icon={<Plus className="w-4 h-4"/>} label="المرضيات" active={currentTab === 'sick_leaves'} />}
-                                   {(['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole) || canView('fp_staff_table')) && <NavItem theme={theme} href="/departments/admin?tab=staff_table" icon={<Table2 className="w-4 h-4"/>} label="ملاك ومنتسبي القسم" active={currentTab === 'staff_table'} />}
+                                   {canView('fp_attendance') && <NavItem theme={theme} href="/departments/admin?tab=attendance" icon={<CheckCircle className="w-4 h-4"/>} label="حضور الموظفين" active={currentTab === 'attendance'} />}
+                                   {canView('fp_missions') && <NavItem theme={theme} href="/departments/admin?tab=missions" icon={<Plane className="w-4 h-4"/>} label="الايفادات" active={currentTab === 'missions'} />}
+                                   {canView('fp_leaves') && <NavItem theme={theme} href="/departments/admin?tab=leaves" icon={<Calendar className="w-4 h-4"/>} label="الاجازات" active={currentTab === 'leaves'} />}
+                                   {canView('fp_time_offs') && <NavItem theme={theme} href="/departments/admin?tab=time_offs" icon={<Clock className="w-4 h-4"/>} label="الزمنيات" active={currentTab === 'time_offs'} />}
+                                   {canView('fp_overtime') && <NavItem theme={theme} href="/departments/admin?tab=overtime" icon={<Clock className="w-4 h-4"/>} label="الساعات الاضافية" active={currentTab === 'overtime'} />}
+                                   {canView('fp_work_duties') && <NavItem theme={theme} href="/departments/admin?tab=work_duties" icon={<Briefcase className="w-4 h-4"/>} label="واجبات العمل" active={currentTab === 'work_duties'} />}
+                                   {canView('fp_absences') && <NavItem theme={theme} href="/departments/admin?tab=absences" icon={<X className="w-4 h-4"/>} label="الغيابات" active={currentTab === 'absences'} />}
+                                   {canView('fp_sick_leaves') && <NavItem theme={theme} href="/departments/admin?tab=sick_leaves" icon={<Plus className="w-4 h-4"/>} label="المرضيات" active={currentTab === 'sick_leaves'} />}
+                                   {canView('fp_staff_table') && <NavItem theme={theme} href="/departments/admin?tab=staff_table" icon={<Table2 className="w-4 h-4"/>} label="ملاك ومنتسبي القسم" active={currentTab === 'staff_table'} />}
                                </div>
                            )}
                         </>
                      )}
-                     {(['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole) || canView('u_incoming') || canView('admin_incoming_mail')) && (
+                     {(canView('u_incoming') || canView('admin_incoming_mail')) && (
                         <NavItem theme={theme} href="/departments/admin?tab=incoming_mail" icon={<Mail className="w-5 h-5 text-rose-400"/>} label="وحدة الوارد" active={currentTab === 'incoming_mail'} />
                      )}
-                     {(['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole) || canView('u_outgoing') || canView('admin_outgoing_mail')) && (
+                     {(canView('u_outgoing') || canView('admin_outgoing_mail')) && (
                         <NavItem theme={theme} href="/departments/admin?tab=outgoing_mail" icon={<Send className="w-5 h-5 text-cyan-400"/>} label="وحدة الصادر" active={currentTab === 'outgoing_mail'} />
                      )}
-                     {(['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole) || canView('u_archive') || canView('admin_archive')) && (
+                     {(canView('u_archive') || canView('admin_archive')) && (
                         <NavItem theme={theme} href="/departments/admin?tab=archive_unit" icon={<Archive className="w-5 h-5 text-emerald-400"/>} label="وحدة الأرشفة" active={currentTab === 'archive_unit'} />
                      )}
-                     {(['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole) || canView('u_papers')) && (
+                     {canView('u_papers') && (
                         <NavItem theme={theme} href="/departments/admin?tab=papers_unit" icon={<Radio className="w-5 h-5 text-amber-500"/>} label="وحدة الإبراق" active={currentTab === 'papers_unit'} />
                      )}
 
                      {/* إدارة وأعمال الشعبة والخدمات المركزية */}
                      <div className="pt-2 mt-2 border-t border-slate-200 dark:border-slate-800">
                         <span className="text-[10px] font-black text-slate-400 px-2 block mb-1">إدارة وأعمال الشعبة والخدمات المركزية</span>
-                        {isSupervisory && (
-                           <>
-                              <NavItem theme={theme} href="/departments/admin?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
-                              <NavItem theme={theme} href="/departments/admin?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
-                           </>
+                        {(isSupervisory || canView('staff_mail')) && (
+                           <NavItem theme={theme} href="/departments/admin?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
+                        )}
+                        {(isSupervisory || canView('staff_evaluations')) && (
+                           <NavItem theme={theme} href="/departments/admin?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
                         )}
                         <NavItem theme={theme} href="/departments/admin?tab=admin_forwarded_mail" icon={<Send className="w-5 h-5 text-teal-400"/>} label="البريد المحول للإدارة" active={currentTab === 'admin_forwarded_mail'} />
                         {canView('admin_instructions') && <NavItem theme={theme} href="/departments/admin?tab=instructions_circulars" icon={<BookOpen className="w-5 h-5 text-blue-400"/>} label="التعليمات والتعاميم المركزية" active={currentTab === 'instructions_circulars'} />}
                         {canView('admin_forms') && <NavItem theme={theme} href="/departments/admin?tab=forms" icon={<ClipboardList className="w-5 h-5 text-emerald-400"/>} label="ملء المعلومات والاستمارات" active={currentTab === 'forms'} />}
-                        {(['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(currentRole) || canView('admin_stationery')) && (
+                        {canView('admin_stationery') && (
                            <NavItem theme={theme} href="/departments/admin?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات القسم" active={currentTab === 'stationery'} />
                         )}
                         <NavItem theme={theme} href="/departments/admin?tab=suggestions" icon={<Lightbulb className="w-5 h-5 text-yellow-400"/>} label="اقتراحات الموظفين" active={currentTab === 'suggestions'} />

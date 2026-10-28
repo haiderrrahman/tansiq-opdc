@@ -34,7 +34,8 @@ import { globalShowAlert } from '@/components/UIProvider';
 import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
 import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
 import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
-import { isSupervisoryRole, isExternalInquiryUser } from '@/lib/departments';
+import { isSupervisoryRole, isExternalInquiryUser, isProgrammerRole, isTopDepartmentLeadership, isDivisionSupervisory } from '@/lib/departments';
+import { sanitizeUserRoleAndPermissions } from '@/lib/syncEngine';
 import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
 import { db } from '@/lib/firebase';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
@@ -123,15 +124,31 @@ function CentralContent() {
 
   useEffect(() => { if (!loading && !user) router.replace('/auth/login'); }, [user, loading, router]);
 
-  const effectiveUser = dbUser || profile || user || {};
+  const rawEffectiveUser = dbUser
+    ? {
+        ...profile,
+        ...dbUser,
+        permissions: profile?.permissionsCustomized ? profile.permissions : (dbUser.permissions || profile?.permissions || {}),
+        permissionsCustomized: Boolean(profile?.permissionsCustomized || dbUser?.permissionsCustomized),
+      }
+    : (profile || user || {});
+  const effectiveUser = sanitizeUserRoleAndPermissions(rawEffectiveUser);
+
+  const isProgrammer = isProgrammerRole(effectiveUser);
+  const isTopLeader = isTopDepartmentLeadership(effectiveUser);
   const isExternal = isExternalInquiryUser(effectiveUser);
-  const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(effectiveUser?.role);
-  const isSupervisory = isSupervisoryRole(effectiveUser?.role) || isLeadership;
+  const isLeadership = isDivisionSupervisory(effectiveUser, 'central');
+  const isSupervisory = isLeadership;
 
   const canViewTab = (key: string) => {
-    if (isLeadership) return true;
-    const p = effectiveUser?.permissions?.[key];
-    return p === 'view' || p === 'edit';
+    if (isProgrammer) return true;
+    const perms = effectiveUser?.permissions || {};
+    if (effectiveUser?.permissionsCustomized) {
+      return perms[key] === 'view' || perms[key] === 'edit' || perms[key] === true;
+    }
+    if (isTopLeader || isLeadership) return true;
+    const p = perms[key];
+    return p === 'view' || p === 'edit' || p === true;
   };
 
   useEffect(() => {

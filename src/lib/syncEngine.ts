@@ -5,6 +5,7 @@ import {
 } from 'firebase/firestore';
 import { STAFF_DATA, StaffMember } from '@/lib/staffData';
 import { logActivity } from '@/lib/activityLog';
+import { isProgrammerRole } from '@/lib/departments';
 
 /** هل الخطأ ناتج عن رفض قواعد أمان Firestore؟ */
 export function isPermissionDenied(err: any): boolean {
@@ -132,18 +133,18 @@ export const DIVISION_MAPPINGS: DivisionMapping[] = [
 ];
 
 export const DEPT_DEFAULT_PERMISSIONS: Record<string, string[]> = {
-  "مكتب مدير القسم": ['director_follow_up', 'director_incoming_mail', 'director_outgoing_mail', 'director_instructions', 'director_forms', 'director_stationery'],
-  "الإدارة والحاسبة": ['admin_inquiries', 'admin_incoming_mail', 'admin_outgoing_mail', 'admin_instructions', 'admin_forms', 'admin_stationery', 'u_fingerprint', 'u_incoming', 'u_outgoing', 'u_archive', 'u_papers', 'fp_attendance', 'fp_missions', 'fp_leaves', 'fp_time_offs', 'fp_overtime', 'fp_work_duties', 'fp_absences', 'fp_sick_leaves', 'fp_staff_table'],
-  "شعبة الادارة والحاسبة": ['admin_inquiries', 'admin_incoming_mail', 'admin_outgoing_mail', 'admin_instructions', 'admin_forms', 'admin_stationery', 'u_fingerprint', 'u_incoming', 'u_outgoing', 'u_archive', 'u_papers', 'fp_attendance', 'fp_missions', 'fp_leaves', 'fp_time_offs', 'fp_overtime', 'fp_work_duties', 'fp_absences', 'fp_sick_leaves', 'fp_staff_table'],
-  "وحدة الجودة وتقييم الأداء المؤسسي": ['performance_org_chart', 'performance_quality', 'performance_spss', 'performance_staff_directory', 'performance_incoming_mail', 'performance_outgoing_mail', 'performance_instructions_circulars', 'performance_forms', 'performance_stationery', 'performance_committees', 'performance_courses', 'performance_bonuses'],
-  "وحدة تقييم الأداء": ['performance_org_chart', 'performance_quality', 'performance_spss', 'performance_staff_directory', 'performance_incoming_mail', 'performance_outgoing_mail', 'performance_instructions_circulars', 'performance_forms', 'performance_stationery', 'performance_committees', 'performance_courses', 'performance_bonuses'],
-  "شعبة المتابعة اللوجستية": ['archive', 'committees', 'generators', 'minister', 'deputy', 'logistics_incoming_mail', 'logistics_outgoing_mail', 'logistics_instructions_circulars', 'logistics_forms', 'logistics_stationery', 'electronic_systems', 'correspondence'],
-  "شعبة متابعة المنطقة الجنوبية وفرع واسط": ['southern_follow_up', 'southern_positions', 'southern_admin', 'southern_products', 'southern_factories', 'southern_stations', 'southern_incoming_mail', 'southern_outgoing_mail', 'southern_instructions_circulars', 'southern_forms', 'southern_stationery', 'u_depots_south', 'u_tech_south'],
-  "شعبة متابعة فروع الفرات الأوسط": ['middle_euphrates_follow_up', 'middle_euphrates_positions', 'middle_euphrates_admin', 'middle_euphrates_products', 'middle_euphrates_factories', 'middle_euphrates_stations', 'middle_euphrates_incoming_mail', 'middle_euphrates_outgoing_mail', 'middle_euphrates_instructions_circulars', 'middle_euphrates_forms', 'middle_euphrates_stationery', 'u_depots_middle', 'u_tech_middle'],
-  "شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد": ['central_follow_up', 'central_positions', 'admin_inquiries', 'central_admin', 'central_products', 'central_factories', 'central_stations', 'central_incoming_mail', 'central_outgoing_mail', 'central_instructions_circulars', 'central_forms', 'central_stationery', 'u_tech_hq', 'u_tech_baghdad', 'u_elec_stations', 'u_depots_private_trans', 'u_heavy_trans'],
-  "شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى": ['western_follow_up', 'western_positions', 'western_admin', 'western_products', 'western_factories', 'western_stations', 'western_incoming_mail', 'western_outgoing_mail', 'western_instructions_circulars', 'western_forms', 'western_stationery', 'u_returns_private', 'u_tech_western'],
-  "شعبة متابعة الحوضيات": ['tankers_follow_up', 'tankers_chat', 'tankers_corrections', 'tankers_incoming_mail', 'tankers_outgoing_mail', 'tankers_instructions_circulars', 'tankers_forms', 'tankers_stationery', 'u_tankers_baghdad', 'u_tankers_middle', 'u_tankers_ban', 'u_tankers_restrictions'],
-  "شعبة متابعة النقل الأهلي": ['private_transport', 'private_transport_drivers', 'private_transport_reliability', 'private_transport_accreditation_stations', 'private_transport_ban_lift', 'private_transport_tanker_reports', 'private_transport_admin_communications', 'private_transport_incoming_mail', 'private_transport_outgoing_mail', 'private_transport_instructions_circulars', 'private_transport_forms', 'private_transport_stationery', 'u_loading_sites', 'u_admin', 'u_stats'],
+  "مكتب مدير القسم": ['department_followup', 'director_morning_status', 'director_follow_up', 'manager_mail', 'director_incoming_mail', 'director_outgoing_mail', 'mail_tracking', 'director_instructions', 'director_forms', 'evaluations', 'national_center_reports', 'stationery', 'director_stationery'],
+  "الإدارة والحاسبة": ['admin_and_it', 'admin_morning_status', 'admin_inquiries', 'admin_incoming_mail', 'admin_outgoing_mail', 'admin_instructions', 'admin_forms', 'admin_stationery', 'admin_archive', 'u_fingerprint', 'fp_morning_status', 'u_incoming', 'u_outgoing', 'u_archive', 'u_papers', 'fp_attendance', 'fp_missions', 'fp_leaves', 'fp_time_offs', 'fp_overtime', 'fp_work_duties', 'fp_absences', 'fp_sick_leaves', 'fp_staff_table'],
+  "شعبة الادارة والحاسبة": ['admin_and_it', 'admin_morning_status', 'admin_inquiries', 'admin_incoming_mail', 'admin_outgoing_mail', 'admin_instructions', 'admin_forms', 'admin_stationery', 'admin_archive', 'u_fingerprint', 'fp_morning_status', 'u_incoming', 'u_outgoing', 'u_archive', 'u_papers', 'fp_attendance', 'fp_missions', 'fp_leaves', 'fp_time_offs', 'fp_overtime', 'fp_work_duties', 'fp_absences', 'fp_sick_leaves', 'fp_staff_table'],
+  "وحدة الجودة وتقييم الأداء المؤسسي": ['performance_spss', 'performance_morning_status', 'performance_org_chart', 'performance_quality', 'performance_spss_file', 'performance_staff_directory', 'performance_division_heads_evaluations', 'performance_incoming_mail', 'performance_outgoing_mail', 'performance_archive', 'performance_instructions_circulars', 'performance_forms', 'performance_stationery', 'performance_committees', 'performance_courses', 'performance_bonuses'],
+  "وحدة تقييم الأداء": ['performance_spss', 'performance_morning_status', 'performance_org_chart', 'performance_quality', 'performance_spss_file', 'performance_staff_directory', 'performance_division_heads_evaluations', 'performance_incoming_mail', 'performance_outgoing_mail', 'performance_archive', 'performance_instructions_circulars', 'performance_forms', 'performance_stationery', 'performance_committees', 'performance_courses', 'performance_bonuses'],
+  "شعبة المتابعة اللوجستية": ['logistics_follow_up', 'logistics_morning_status', 'archive', 'committees', 'committees_alert', 'generators', 'minister', 'deputy', 'logistics_incoming_mail', 'logistics_outgoing_mail', 'logistics_instructions_circulars', 'logistics_forms', 'logistics_stationery', 'electronic_systems', 'correspondence'],
+  "شعبة متابعة المنطقة الجنوبية وفرع واسط": ['southern_follow_up', 'southern_morning_status', 'southern_positions', 'southern_admin', 'southern_products', 'southern_factories', 'southern_stations', 'southern_incoming_mail', 'southern_outgoing_mail', 'southern_archive', 'southern_instructions_circulars', 'southern_forms', 'southern_stationery', 'u_depots_south', 'u_tech_south'],
+  "شعبة متابعة فروع الفرات الأوسط": ['middle_euphrates_follow_up', 'middle_euphrates_morning_status', 'middle_euphrates_positions', 'middle_euphrates_admin', 'middle_euphrates_products', 'middle_euphrates_factories', 'middle_euphrates_stations', 'middle_euphrates_incoming_mail', 'middle_euphrates_outgoing_mail', 'middle_euphrates_archive', 'middle_euphrates_instructions_circulars', 'middle_euphrates_forms', 'middle_euphrates_stationery', 'u_depots_middle', 'u_tech_middle'],
+  "شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد": ['central_follow_up', 'central_morning_status', 'central_positions', 'central_admin', 'central_products', 'central_factories', 'central_stations', 'central_incoming_mail', 'central_outgoing_mail', 'central_archive', 'central_instructions_circulars', 'central_forms', 'central_stationery', 'u_tech_hq', 'u_tech_baghdad', 'u_elec_stations', 'u_depots_private_trans', 'u_heavy_trans'],
+  "شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى": ['western_follow_up', 'western_morning_status', 'western_positions', 'western_admin', 'western_products', 'western_factories', 'western_stations', 'western_incoming_mail', 'western_outgoing_mail', 'western_archive', 'western_instructions_circulars', 'western_forms', 'western_stationery', 'u_depots_west', 'u_tech_west'],
+  "شعبة متابعة الحوضيات": ['tankers_follow_up', 'tankers_morning_status', 'tankers_chat', 'tankers_corrections', 'tankers_incoming_mail', 'tankers_outgoing_mail', 'tankers_instructions_circulars', 'tankers_forms', 'tankers_stationery', 'u_tankers_archive', 'u_tankers_baghdad', 'u_tankers_middle', 'u_tankers_south', 'u_tankers_west', 'u_tankers_ban', 'u_tankers_restrictions', 'tankers_system'],
+  "شعبة متابعة النقل الأهلي": ['private_transport', 'private_transport_morning_status', 'private_transport_drivers', 'private_transport_reliability', 'private_transport_accreditation_stations', 'private_transport_ban_lift', 'private_transport_tanker_reports', 'private_transport_admin_communications', 'private_transport_incoming_mail', 'private_transport_outgoing_mail', 'private_transport_archive', 'private_transport_instructions_circulars', 'private_transport_forms', 'private_transport_stationery', 'u_loading_sites', 'u_admin', 'u_stats'],
 };
 
 export const CANONICAL_STAFF_NAME_ALIASES: Record<string, string> = {
@@ -239,6 +240,565 @@ export const formatPolitePersonName = (rawName: string): string => {
 };
 
 /**
+ * البحث عن الموظف المطابق في جدول الملاك الرسمي STAFF_DATA
+ */
+export function findOfficialStaffMember(userOrStaff: any): StaffMember | undefined {
+  if (!userOrStaff) return undefined;
+  const rawId = String(userOrStaff.officialId || userOrStaff.id || userOrStaff.uid || '').trim().toLowerCase();
+  const rawUsername = String(userOrStaff.username || (userOrStaff.email ? String(userOrStaff.email).split('@')[0] : '') || '').trim().toLowerCase();
+  const normId = rawId.replace(/\./g, '_');
+  const normUsername = rawUsername.replace(/\./g, '_');
+  const rawName = String(userOrStaff.name || userOrStaff.fullName || userOrStaff.displayName || '').trim();
+
+  return STAFF_DATA.find((s) => {
+    const sid = s.id.toLowerCase();
+    if (sid === rawId || sid === normId || sid === rawUsername || sid === normUsername) return true;
+    if (rawName && isNameMatch(s.name, rawName)) return true;
+    return false;
+  });
+}
+
+/**
+ * تحديد الصلاحيات الافتراضية الدقيقة لكل موظف حسب منصبه ووحدته الفعلية فقط
+ * (دون منح كافة صفحات الشعبة للموظف العادي أو مسؤول الوحدة)
+ */
+export function getDefaultPermissionsForStaff(staffOrUser: any): Record<string, 'view' | 'edit'> {
+  if (!staffOrUser) return {};
+  const official = findOfficialStaffMember(staffOrUser);
+  const merged = { ...(official || {}), ...(staffOrUser || {}) };
+
+  const status = merged.employmentStatus;
+  const isOutOfCadre =
+    merged.isActive === false ||
+    merged.role === 'disabled' ||
+    status === 'متقاعد' ||
+    status === 'منقول' ||
+    status === 'منفصل' ||
+    status === 'مستقيل' ||
+    status === 'إنهاء خدمة' ||
+    status === 'مفصول';
+  if (isOutOfCadre) return {};
+
+  // 1. المبرمج / مدير النظام (حيدر رحمن خليف حصراً)
+  if (isProgrammerRole(merged)) {
+    const allPerms: Record<string, 'view' | 'edit'> = {};
+    Object.values(DEPT_DEFAULT_PERMISSIONS).forEach((keys) => {
+      keys.forEach((k) => { allPerms[k] = 'edit'; });
+    });
+    allPerms['staff_mail'] = 'edit';
+    allPerms['staff_evaluations'] = 'edit';
+    allPerms['staff_activity_log'] = 'edit';
+    return allPerms;
+  }
+
+  const staffId = String(official?.id || merged.officialId || merged.username || merged.id || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\./g, '_');
+  const rawRole = String(merged.role || official?.role || 'employee').trim().toLowerCase();
+  const effectiveRole =
+    rawRole === 'admin' || rawRole === 'programmer' || rawRole === 'custom'
+      ? (official?.role || 'employee')
+      : rawRole;
+
+  const deptRaw = String(merged.department || merged.workplace || official?.department || '').trim();
+  const deptMapping = findDivisionMapping(deptRaw);
+  const officialDept = deptMapping ? deptMapping.officialDeptName : deptRaw;
+  const unitText = normalizeArabic(String(merged.unit || official?.unit || merged.position || official?.position || ''));
+
+  // 2. مدير القسم (علي صباح حسن)
+  if (effectiveRole === 'department_manager' || effectiveRole === 'director' || staffId === 'ali_sabah') {
+    const perms: Record<string, 'view' | 'edit'> = {};
+    (DEPT_DEFAULT_PERMISSIONS['مكتب مدير القسم'] || []).forEach((k) => { perms[k] = 'edit'; });
+    perms['office_unit'] = 'edit';
+    perms['office_morning_status'] = 'edit';
+    perms['staff_mail'] = 'edit';
+    perms['staff_evaluations'] = 'edit';
+    perms['staff_activity_log'] = 'view';
+    return perms;
+  }
+
+  // 3. مسؤولو الشعب ووكلاء مدير القسم (في شعبهم حصراً) + مسؤولة وحدة الجودة (بشرى طاهر)
+  if (
+    effectiveRole === 'branch_manager' ||
+    effectiveRole === 'deputy_manager_1' ||
+    effectiveRole === 'deputy_manager_2' ||
+    staffId === 'bushra_tahir'
+  ) {
+    const perms: Record<string, 'view' | 'edit'> = {};
+    const divKeys = DEPT_DEFAULT_PERMISSIONS[officialDept] || DEPT_DEFAULT_PERMISSIONS[deptRaw] || [];
+    divKeys.forEach((k) => { perms[k] = 'edit'; });
+    perms['staff_mail'] = 'edit';
+    perms['staff_evaluations'] = 'edit';
+    perms['staff_activity_log'] = 'view';
+    return perms;
+  }
+
+  // 4. صلاحيات دقيقة ومحددة حسب الموظف / مسؤول الوحدة / وكيل مسؤول الشعبة:
+  switch (staffId) {
+    // ── مكتب مدير القسم / وحدة المكتب ──
+    case 'mahmoud_turki':
+    case 'qais_riyadh':
+    case 'nazar_sabar':
+      return {
+        office_unit: 'view',
+        office_morning_status: 'view',
+        director_morning_status: 'view',
+      };
+
+    // ── شعبة الإدارة والحاسبة ──
+    case 'dhiaa_abdulali': // وكيل مسؤول الشعبة / مسؤول وحدة الأوراق
+      return {
+        admin_and_it: 'view',
+        admin_morning_status: 'edit',
+        u_papers: 'edit',
+        u_outgoing: 'edit',
+        admin_outgoing_mail: 'edit',
+        admin_instructions: 'edit',
+        admin_forms: 'edit',
+      };
+    case 'mustafa_alaa': // مسؤول وحدة البصمة
+      return {
+        admin_and_it: 'view',
+        admin_morning_status: 'edit',
+        u_fingerprint: 'edit',
+        fp_morning_status: 'edit',
+        fp_attendance: 'edit',
+        fp_missions: 'edit',
+        fp_leaves: 'edit',
+        fp_time_offs: 'edit',
+        fp_overtime: 'edit',
+        fp_work_duties: 'edit',
+        fp_absences: 'edit',
+        fp_sick_leaves: 'edit',
+        fp_staff_table: 'edit',
+      };
+    case 'khansaa_ghazi': // مسؤول وحدة الأرشفة
+      return {
+        admin_and_it: 'view',
+        admin_morning_status: 'view',
+        u_archive: 'edit',
+        admin_archive: 'edit',
+      };
+    case 'salima_khidhir': // مسؤول وحدة الوارد
+      return {
+        admin_and_it: 'view',
+        admin_morning_status: 'view',
+        u_incoming: 'edit',
+        admin_incoming_mail: 'edit',
+      };
+
+    // ── شعبة المتابعة اللوجستية ──
+    case 'raad_majeed': // وكيل مسؤول الشعبة / مسؤول وحدة متابعة اللجان التحقيقية
+      return {
+        logistics_follow_up: 'view',
+        logistics_morning_status: 'edit',
+        committees: 'edit',
+      };
+    case 'tariq_naji': // مسؤول وحدة المتابعة التقنية للأنظمة
+      return {
+        logistics_follow_up: 'view',
+        logistics_morning_status: 'view',
+        electronic_systems: 'edit',
+        generators: 'edit',
+      };
+    case 'hanan_zuhair': // مسؤول وحدة متابعة إجابات المراسلات
+      return {
+        logistics_follow_up: 'view',
+        logistics_morning_status: 'view',
+        correspondence: 'edit',
+        minister: 'edit',
+        deputy: 'edit',
+      };
+    case 'omar_qahtan': // موظف الشعبة اللوجستية (مخول الموقف الصباحي والأرشفة والبريد)
+      return {
+        logistics_follow_up: 'view',
+        logistics_morning_status: 'edit',
+        archive: 'edit',
+        logistics_incoming_mail: 'edit',
+        logistics_outgoing_mail: 'edit',
+      };
+
+    // ── شعبة متابعة المنطقة الجنوبية وفرع واسط ──
+    case 'ban_waleed': // وكيل مسؤول الشعبة / مسؤول وحدة متابعة المستودعات
+      return {
+        southern_follow_up: 'view',
+        southern_morning_status: 'edit',
+        u_depots_south: 'edit',
+        southern_products: 'edit',
+      };
+    case 'luay_shayie': // مسؤول وحدة المتابعة الفنية للمنطقة الجنوبية
+      return {
+        southern_follow_up: 'view',
+        southern_morning_status: 'view',
+        u_tech_south: 'edit',
+        southern_positions: 'edit',
+        southern_factories: 'edit',
+        southern_stations: 'edit',
+      };
+
+    // ── شعبة متابعة فروع الفرات الأوسط ──
+    case 'omar_abdulhafidh': // وكيل مسؤول الشعبة
+      return {
+        middle_euphrates_follow_up: 'view',
+        middle_euphrates_morning_status: 'edit',
+        middle_euphrates_positions: 'edit',
+        middle_euphrates_admin: 'edit',
+        u_depots_middle: 'view',
+        u_tech_middle: 'view',
+      };
+    case 'ali_hameed': // مسؤول وحدة متابعة المستودعات
+      return {
+        middle_euphrates_follow_up: 'view',
+        middle_euphrates_morning_status: 'view',
+        u_depots_middle: 'edit',
+        middle_euphrates_products: 'edit',
+      };
+    case 'haider_hassan': // مسؤول وحدة المتابعة الفنية للفرات الأوسط
+      return {
+        middle_euphrates_follow_up: 'view',
+        middle_euphrates_morning_status: 'view',
+        u_tech_middle: 'edit',
+        middle_euphrates_positions: 'edit',
+        middle_euphrates_factories: 'edit',
+        middle_euphrates_stations: 'edit',
+      };
+
+    // ── شعبة متابعة الحوضيات ──
+    case 'mohammed_qasim_jabr': // وكيل مسؤول الشعبة / مسؤول وحدة متابعة الحوضيات بغداد
+      return {
+        tankers_follow_up: 'view',
+        tankers_morning_status: 'edit',
+        u_tankers_baghdad: 'edit',
+        tankers_system: 'edit',
+      };
+    case 'abduladhim_raheem': // مسؤول وحدة إدارة المنع / وضع ورفع القيد
+      return {
+        tankers_follow_up: 'view',
+        tankers_morning_status: 'view',
+        u_tankers_ban: 'edit',
+        u_tankers_restrictions: 'edit',
+      };
+    case 'ahmed_abdulrazzaq': // مسؤول وحدة متابعة الحوضيات / الغربية
+      return {
+        tankers_follow_up: 'view',
+        tankers_morning_status: 'view',
+        u_tankers_west: 'edit',
+        tankers_system: 'edit',
+      };
+    case 'zainab_hassan': // مسؤول وحدة متابعة الحوضيات / الفرات الأوسط
+      return {
+        tankers_follow_up: 'view',
+        tankers_morning_status: 'view',
+        u_tankers_middle: 'edit',
+        tankers_system: 'edit',
+      };
+    case 'mukhallad_adnan': // مسؤول وحدة متابعة الحوضيات / الجنوبية
+      return {
+        tankers_follow_up: 'view',
+        tankers_morning_status: 'view',
+        u_tankers_south: 'edit',
+        tankers_system: 'edit',
+      };
+    case 'ahmed_salah': // موظف أرشفة الحوضيات
+      return {
+        tankers_follow_up: 'view',
+        tankers_morning_status: 'view',
+        u_tankers_archive: 'edit',
+      };
+
+    // ── شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد ──
+    case 'ali_jasim': // وكيل مسؤول الشعبة / مسؤول وحدة المتابعة الفنية في مقر الشركة
+      return {
+        central_follow_up: 'view',
+        central_morning_status: 'edit',
+        u_tech_hq: 'edit',
+        central_positions: 'edit',
+      };
+    case 'warkaa_ali': // مسؤول وحدة المتابعة الفنية لهيأة توزيع بغداد
+      return {
+        central_follow_up: 'view',
+        central_morning_status: 'view',
+        u_tech_baghdad: 'edit',
+        central_positions: 'edit',
+        central_stations: 'edit',
+      };
+    case 'wisam_hamdi': // مسؤول وحدة متابعة نشاط النقل الثقيل
+      return {
+        central_follow_up: 'view',
+        central_morning_status: 'view',
+        u_heavy_trans: 'edit',
+      };
+    case 'alaa_shaboot': // مسؤول وحدة متابعة المستودعات والشركات الناقلة الأهلية
+      return {
+        central_follow_up: 'view',
+        central_morning_status: 'view',
+        u_depots_private_trans: 'edit',
+        central_products: 'edit',
+      };
+    case 'rasha_fadhil': // مسؤول وحدة المتابعة العامة المركزية
+      return {
+        central_follow_up: 'view',
+        central_morning_status: 'view',
+        u_elec_stations: 'edit',
+        central_admin: 'edit',
+      };
+
+    // ── شعبة متابعة النقل الأهلي ──
+    case 'alaa_mohsin': // وكيل مسؤول الشعبة / مسؤول وحدة متابعة مواقع التحميل
+      return {
+        private_transport: 'view',
+        private_transport_morning_status: 'edit',
+        u_loading_sites: 'edit',
+        private_transport_drivers: 'edit',
+        private_transport_accreditation_stations: 'edit',
+      };
+    case 'ahmed_riyadh': // مسؤول وحدة المنع ورفع المنع
+      return {
+        private_transport: 'view',
+        private_transport_morning_status: 'view',
+        private_transport_ban_lift: 'edit',
+        private_transport_reliability: 'edit',
+      };
+    case 'intisar_jabr': // مسؤول وحدة الإدارة
+      return {
+        private_transport: 'view',
+        private_transport_morning_status: 'edit',
+        u_admin: 'edit',
+        private_transport_incoming_mail: 'edit',
+        private_transport_outgoing_mail: 'edit',
+        private_transport_archive: 'edit',
+      };
+    case 'asaad_abdulkhadim': // مسؤول وحدة الإحصائية
+      return {
+        private_transport: 'view',
+        private_transport_morning_status: 'view',
+        u_stats: 'edit',
+        private_transport_tanker_reports: 'edit',
+      };
+
+    // ── شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى ──
+    case 'sadiq_kadhim': // وكيل مسؤول الشعبة / مسؤول وحدة متابعة المستودعات في المنطقة الغربية
+      return {
+        western_follow_up: 'view',
+        western_morning_status: 'edit',
+        u_depots_west: 'edit',
+        western_products: 'edit',
+      };
+    case 'haider_hadi': // مسؤول وحدة المتابعة الفنية (الغربية)
+      return {
+        western_follow_up: 'view',
+        western_morning_status: 'view',
+        u_tech_west: 'edit',
+      };
+
+    // ── وحدة الجودة وتقييم الأداء المؤسسي ──
+    case 'ohoud_hafidh': // مخولة إدارة وتحديث ملاك ومنتسبي القسم
+      return {
+        performance_spss: 'view',
+        performance_morning_status: 'edit',
+        performance_staff_directory: 'edit',
+        performance_quality: 'edit',
+        performance_org_chart: 'edit',
+      };
+  }
+
+  // 5. لأي موظف آخر أو مسؤول وحدة غير مدرج بالاسم: نمنحه فقط صلاحية عرض واجهة شعبته والموقف الصباحي للشعبة (مع وحدته إن وجدت)
+  const divKey = deptMapping?.key || '';
+  const basePerms: Record<string, 'view' | 'edit'> = {};
+  switch (divKey) {
+    case 'admin':
+      basePerms['admin_and_it'] = 'view';
+      basePerms['admin_morning_status'] = 'view';
+      if (unitText.includes('بصمه')) basePerms['u_fingerprint'] = effectiveRole === 'unit_manager' ? 'edit' : 'view';
+      if (unitText.includes('وارد')) basePerms['u_incoming'] = effectiveRole === 'unit_manager' ? 'edit' : 'view';
+      if (unitText.includes('صادر')) basePerms['u_outgoing'] = effectiveRole === 'unit_manager' ? 'edit' : 'view';
+      if (unitText.includes('ارشفه')) basePerms['u_archive'] = effectiveRole === 'unit_manager' ? 'edit' : 'view';
+      if (unitText.includes('اوراق') || unitText.includes('ابراق')) basePerms['u_papers'] = effectiveRole === 'unit_manager' ? 'edit' : 'view';
+      break;
+    case 'logistics':
+      basePerms['logistics_follow_up'] = 'view';
+      basePerms['logistics_morning_status'] = 'view';
+      if (unitText.includes('لجان')) basePerms['committees'] = effectiveRole === 'unit_manager' ? 'edit' : 'view';
+      if (unitText.includes('تقنيه') || unitText.includes('انظمه')) basePerms['electronic_systems'] = effectiveRole === 'unit_manager' ? 'edit' : 'view';
+      if (unitText.includes('مراسلات')) basePerms['correspondence'] = effectiveRole === 'unit_manager' ? 'edit' : 'view';
+      break;
+    case 'southern':
+      basePerms['southern_follow_up'] = 'view';
+      basePerms['southern_morning_status'] = 'view';
+      if (unitText.includes('مستودعات')) basePerms['u_depots_south'] = effectiveRole === 'unit_manager' ? 'edit' : 'view';
+      if (unitText.includes('فنيه')) basePerms['u_tech_south'] = effectiveRole === 'unit_manager' ? 'edit' : 'view';
+      break;
+    case 'middle-euphrates':
+      basePerms['middle_euphrates_follow_up'] = 'view';
+      basePerms['middle_euphrates_morning_status'] = 'view';
+      if (unitText.includes('مستودعات')) basePerms['u_depots_middle'] = effectiveRole === 'unit_manager' ? 'edit' : 'view';
+      if (unitText.includes('فنيه')) basePerms['u_tech_middle'] = effectiveRole === 'unit_manager' ? 'edit' : 'view';
+      break;
+    case 'central':
+      basePerms['central_follow_up'] = 'view';
+      basePerms['central_morning_status'] = 'view';
+      if (unitText.includes('بغداد')) basePerms['u_tech_baghdad'] = effectiveRole === 'unit_manager' ? 'edit' : 'view';
+      else if (unitText.includes('فنيه') || unitText.includes('مقر')) basePerms['u_tech_hq'] = effectiveRole === 'unit_manager' ? 'edit' : 'view';
+      if (unitText.includes('ثقيل')) basePerms['u_heavy_trans'] = effectiveRole === 'unit_manager' ? 'edit' : 'view';
+      if (unitText.includes('مستودعات')) basePerms['u_depots_private_trans'] = effectiveRole === 'unit_manager' ? 'edit' : 'view';
+      break;
+    case 'western':
+      basePerms['western_follow_up'] = 'view';
+      basePerms['western_morning_status'] = 'view';
+      if (unitText.includes('مستودعات') || unitText.includes('مستردات')) basePerms['u_depots_west'] = effectiveRole === 'unit_manager' ? 'edit' : 'view';
+      if (unitText.includes('فنيه')) basePerms['u_tech_west'] = effectiveRole === 'unit_manager' ? 'edit' : 'view';
+      break;
+    case 'tankers':
+      basePerms['tankers_follow_up'] = 'view';
+      basePerms['tankers_morning_status'] = 'view';
+      if (unitText.includes('بغداد')) basePerms['u_tankers_baghdad'] = effectiveRole === 'unit_manager' ? 'edit' : 'view';
+      if (unitText.includes('فرات')) basePerms['u_tankers_middle'] = effectiveRole === 'unit_manager' ? 'edit' : 'view';
+      if (unitText.includes('جنوب')) basePerms['u_tankers_south'] = effectiveRole === 'unit_manager' ? 'edit' : 'view';
+      if (unitText.includes('غرب')) basePerms['u_tankers_west'] = effectiveRole === 'unit_manager' ? 'edit' : 'view';
+      if (unitText.includes('منع') || unitText.includes('قيد')) basePerms['u_tankers_ban'] = effectiveRole === 'unit_manager' ? 'edit' : 'view';
+      break;
+    case 'private-transport':
+      basePerms['private_transport'] = 'view';
+      basePerms['private_transport_morning_status'] = 'view';
+      if (unitText.includes('تحميل')) basePerms['u_loading_sites'] = effectiveRole === 'unit_manager' ? 'edit' : 'view';
+      if (unitText.includes('منع')) basePerms['private_transport_ban_lift'] = effectiveRole === 'unit_manager' ? 'edit' : 'view';
+      if (unitText.includes('اداره')) basePerms['u_admin'] = effectiveRole === 'unit_manager' ? 'edit' : 'view';
+      if (unitText.includes('احصائ')) basePerms['u_stats'] = effectiveRole === 'unit_manager' ? 'edit' : 'view';
+      break;
+    case 'performance':
+      basePerms['performance_spss'] = 'view';
+      basePerms['performance_morning_status'] = 'view';
+      break;
+    case 'office-unit':
+      basePerms['office_unit'] = 'view';
+      basePerms['office_morning_status'] = 'view';
+      break;
+  }
+
+  return basePerms;
+}
+
+/**
+ * تنقية وتحديد الصلاحيات الفعلية للمستخدم:
+ * - تحترم الصلاحيات المخصصة المحفوظة من قبل المبرمج (`permissionsCustomized === true`)
+ * - تزيل الصلاحيات المتضخمة التي أضيفت خطأً للموظفين العاديين ومسؤولي الوحدات وتستبدلها بصلاحياتهم الفعلية
+ */
+export function resolveEffectiveUserPermissions(userDoc: any, officialArg?: StaffMember): Record<string, 'view' | 'edit'> {
+  if (!userDoc) return {};
+  const official = officialArg || findOfficialStaffMember(userDoc);
+
+  if (userDoc.isActive === false || userDoc.role === 'disabled' || official?.isActive === false) {
+    return {};
+  }
+
+  const rawPerms: Record<string, 'view' | 'edit'> = {};
+  if (userDoc.permissions && typeof userDoc.permissions === 'object') {
+    Object.entries(userDoc.permissions).forEach(([k, v]) => {
+      if (v === 'view' || v === 'edit') {
+        rawPerms[k] = v;
+      }
+    });
+  }
+
+  // إذا تم تخصيص الصلاحيات صراحةً من قبل المبرمج في شاشة المستخدمين، نحافظ عليها كما هي 100%
+  if (userDoc.permissionsCustomized === true) {
+    return rawPerms;
+  }
+
+  const isExternal =
+    userDoc.accountType === 'external' ||
+    userDoc.isExternalEntity === true ||
+    Boolean(userDoc.assignedBranch);
+  if (isExternal && !official) {
+    return rawPerms;
+  }
+
+  const rawRole = String(userDoc.role || official?.role || 'employee').trim().toLowerCase();
+  const cleanRole =
+    isProgrammerRole(userDoc)
+      ? 'admin'
+      : rawRole === 'admin' || rawRole === 'programmer' || rawRole === 'custom'
+        ? (official?.role || 'employee')
+        : rawRole;
+
+  const isFullDivisionLeader =
+    cleanRole === 'admin' ||
+    cleanRole === 'department_manager' ||
+    cleanRole === 'director' ||
+    cleanRole === 'branch_manager' ||
+    cleanRole === 'deputy_manager_1' ||
+    cleanRole === 'deputy_manager_2';
+
+  const defaultPerms = getDefaultPermissionsForStaff({ ...(official || {}), ...userDoc, role: cleanRole });
+
+  if (isFullDivisionLeader) {
+    return Object.keys(rawPerms).length > 0 ? rawPerms : defaultPerms;
+  }
+
+  // للموظف العادي أو مسؤول الوحدة أو وكيل مسؤول الشعبة الذي لم يقم المبرمج بتخصيص صلاحياته يدوياً بعد:
+  // إذا كانت الصلاحيات المسجلة سابقاً في قاعدة البيانات هي الصلاحيات المتضخمة للشعبة كاملة (>= 8 صفحات أو تحتوي مفاتيح موروثة خاطئة مثل u_returns_private / u_tech_western)،
+  // نستبدلها فوراً بالصلاحيات الدقيقة لوحدته ودوره الفعلي
+  const hasLegacyBloatedKeys = 'u_returns_private' in rawPerms || 'u_tech_western' in rawPerms;
+  const rawCount = Object.keys(rawPerms).length;
+  if (rawCount === 0 || rawCount >= 8 || hasLegacyBloatedKeys) {
+    return defaultPerms;
+  }
+
+  return rawPerms;
+}
+
+/**
+ * تنقية سجل المستخدم بالكامل (الدور + الصلاحيات + الإشعارات) لمنع منح دور admin لأي موظف غير المبرمج
+ */
+export function sanitizeUserRoleAndPermissions<T extends Record<string, any>>(userDoc: T, officialArg?: StaffMember): T {
+  if (!userDoc) return userDoc;
+  const official = officialArg || findOfficialStaffMember(userDoc);
+  const isProg = isProgrammerRole(userDoc);
+
+  const VALID_NON_ADMIN_ROLES = [
+    'department_manager',
+    'deputy_manager_1',
+    'deputy_manager_2',
+    'branch_manager',
+    'deputy_branch_manager',
+    'unit_manager',
+    'employee',
+    'disabled',
+  ];
+
+  const rawRole = String(userDoc.role || '').trim().toLowerCase();
+  let cleanRole = rawRole;
+  if (isProg) {
+    cleanRole = 'admin';
+  } else if (!VALID_NON_ADMIN_ROLES.includes(rawRole)) {
+    cleanRole = official?.role || 'employee';
+  } else if (rawRole === 'employee' && official?.role && official.role !== 'employee') {
+    cleanRole = official.role;
+  }
+
+  const cleanPerms = resolveEffectiveUserPermissions({ ...userDoc, role: cleanRole }, official);
+  const cleanNotifs: Record<string, boolean> = {};
+  if (userDoc.notifications && typeof userDoc.notifications === 'object') {
+    Object.entries(userDoc.notifications).forEach(([k, v]) => {
+      if (v && cleanPerms[k]) {
+        cleanNotifs[k] = true;
+      }
+    });
+  }
+
+  return {
+    ...userDoc,
+    role: cleanRole,
+    unit: userDoc.unit || official?.unit || '',
+    jobTitle: userDoc.jobTitle || official?.jobTitle || '',
+    position: userDoc.position || official?.position || '',
+    permissions: cleanPerms,
+    notifications: cleanNotifs,
+  };
+}
+
+/**
  * 1. MIGRATION & RECONCILIATION:
  * Runs when an employee record is edited or created in StaffTable or Users
  */
@@ -260,6 +820,9 @@ export async function syncStaffMemberChange(
     overtimeHours?: string;
     vacationDays?: any;
     absenceDays?: any;
+    permissions?: Record<string, 'view' | 'edit'>;
+    permissionsCustomized?: boolean;
+    preservePermissions?: boolean;
     [key: string]: any;
   },
   previousData?: any,
@@ -269,6 +832,7 @@ export async function syncStaffMemberChange(
     const rawName = (staffMember.name || staffMember.fullName || '').trim();
     const cleanName = cleanPersonName(rawName);
     const politeName = formatPolitePersonName(rawName);
+    const official = findOfficialStaffMember(staffMember);
     const deptMapping = findDivisionMapping(staffMember.department);
     const officialDept = deptMapping?.officialDeptName || staffMember.department;
     const status = staffMember.employmentStatus;
@@ -278,8 +842,9 @@ export async function syncStaffMemberChange(
     const isTransferred = isOutOfCadre;
 
     // Check if employee is designated as branch manager
-    const pos = staffMember.position || '';
-    const isBranchManager = !isTransferred && (
+    const pos = staffMember.position || official?.position || '';
+    const isProg = isProgrammerRole(staffMember);
+    const isBranchManager = !isTransferred && !isProg && (
       staffMember.role === 'branch_manager' || 
       pos.includes('مسؤول شعبة') || 
       pos.includes('مسؤول الشعبة') ||
@@ -287,77 +852,93 @@ export async function syncStaffMemberChange(
       (pos.startsWith('مسؤول') && !pos.includes('وحدة') && !pos.includes('قسم'))
     );
 
-    const isUnitManager = !isTransferred && (
+    const isUnitManager = !isTransferred && !isProg && (
       staffMember.role === 'unit_manager' || 
       (pos.includes('مسؤول وحدة') && !isBranchManager)
     );
 
+    const requestedRole = String(staffMember.role || '').trim().toLowerCase();
+    const safeRequestedRole = (!isProg && (requestedRole === 'admin' || requestedRole === 'programmer' || requestedRole === 'custom'))
+      ? (official?.role || 'employee')
+      : (staffMember.role || official?.role || 'employee');
+
     const calculatedRole = isTransferred
       ? 'disabled'
-      : isBranchManager 
-        ? 'branch_manager' 
-        : isUnitManager 
-          ? 'unit_manager' 
-          : staffMember.role || 'employee';
+      : isProg
+        ? 'admin'
+        : isBranchManager 
+          ? 'branch_manager' 
+          : isUnitManager 
+            ? 'unit_manager' 
+            : safeRequestedRole;
 
-    // 1. Resolve and update permissions
-    const defaultPermKeys = DEPT_DEFAULT_PERMISSIONS[officialDept] || DEPT_DEFAULT_PERMISSIONS[staffMember.department] || [];
-    const permissionsObj: Record<string, 'view' | 'edit'> = {};
-    if (!isTransferred) {
-      defaultPermKeys.forEach(k => {
-        // Branch manager gets edit on their tools, regular staff gets view/edit appropriately
-        permissionsObj[k] = isBranchManager ? 'edit' : 'view';
-      });
-
-      // Special permissions based on role
-      if (isBranchManager) {
-        permissionsObj['staff_mail'] = 'edit';
-        permissionsObj['staff_evaluations'] = 'edit';
-        permissionsObj['staff_activity_log'] = 'view';
-      }
-    }
+    // 1. Resolve and update permissions using accurate per-staff/per-unit defaults
+    const permissionsObj: Record<string, 'view' | 'edit'> = isTransferred
+      ? {}
+      : (staffMember.permissions && typeof staffMember.permissions === 'object' && (staffMember.preservePermissions || staffMember.permissionsCustomized))
+        ? staffMember.permissions
+        : getDefaultPermissionsForStaff({
+            ...(official || {}),
+            ...staffMember,
+            department: officialDept,
+            role: calculatedRole,
+          });
 
     // 2. Save / Update in Firestore `users_login`
-    let targetDocId = staffMember.firestoreDocId || (staffMember.id && !staffMember.id.startsWith('staff-') && !staffMember.id.startsWith('user_') ? staffMember.id : null);
+    let targetDocId = staffMember.firestoreDocId || staffMember.userUid || (staffMember.id && !staffMember.id.startsWith('staff-') && !staffMember.id.startsWith('user_') ? staffMember.id : null);
     let lookupDeniedByRules = false;
     let isNewDoc = false;
-    if (!targetDocId) {
-      // Find matching user in users_login
-      try {
-        const usersSnap = await getDocs(collection(db, 'users_login'));
-        const exactKey = normalizeArabic(cleanName);
-        const found = usersSnap.docs.find(d => {
-          const u = d.data();
-          if (staffMember.id && (u.username === staffMember.id || d.id === staffMember.id || u.officialId === staffMember.id)) return true;
-          if (staffMember.officialId && (u.officialId === staffMember.officialId || u.username === staffMember.officialId || d.id === staffMember.officialId)) return true;
-          // عند الإضافة الجديدة نطابق الاسم تماماً فقط حتى لا يُستبدل سجل شخص آخر يشابهه بالاسم
-          if (!previousData) return normalizeArabic(cleanPersonName(u.name || u.displayName || '')) === exactKey;
-          return isNameMatch(u.name || u.displayName, rawName);
-        });
-        if (found) {
-          targetDocId = found.id;
-        } else {
-          // Fallback to official id or sanitized name
-          targetDocId = staffMember.id || `staff_${cleanName.replace(/\s+/g, '_')}`;
-          isNewDoc = true;
-        }
-      } catch (lookupErr) {
-        if (!isPermissionDenied(lookupErr)) throw lookupErr;
-        // سيتولى الخادم تحديد السجل
-        lookupDeniedByRules = true;
+    let extraDuplicateDocIds: string[] = [];
+
+    try {
+      const usersSnap = await getDocs(collection(db, 'users_login'));
+      const exactKey = normalizeArabic(cleanName);
+      const staffUsernameLower = String(staffMember.username || staffMember.id || official?.id || '').trim().toLowerCase();
+      const staffUsernameUnderscore = staffUsernameLower.replace(/\./g, '_');
+      const staffUsernameDot = staffUsernameLower.replace(/_/g, '.');
+
+      const matchingDocs = usersSnap.docs.filter(d => {
+        const u = d.data();
+        const docIdLower = d.id.toLowerCase();
+        const uNameLower = String(u.username || '').trim().toLowerCase();
+        const uOfficialLower = String(u.officialId || '').trim().toLowerCase();
+        if (targetDocId && d.id === targetDocId) return true;
+        if (staffUsernameLower && (
+          docIdLower === staffUsernameLower ||
+          docIdLower === staffUsernameUnderscore ||
+          docIdLower === staffUsernameDot ||
+          uNameLower === staffUsernameLower ||
+          uNameLower === staffUsernameUnderscore ||
+          uNameLower === staffUsernameDot ||
+          uOfficialLower === staffUsernameLower ||
+          uOfficialLower === staffUsernameUnderscore
+        )) return true;
+        if (!previousData) return normalizeArabic(cleanPersonName(u.name || u.displayName || '')) === exactKey;
+        return isNameMatch(u.name || u.displayName, rawName);
+      });
+
+      if (matchingDocs.length > 0) {
+        if (!targetDocId) targetDocId = matchingDocs[0].id;
+        extraDuplicateDocIds = matchingDocs.map(d => d.id).filter(id => id !== targetDocId);
+      } else if (!targetDocId) {
+        targetDocId = official?.id || staffMember.id || `staff_${cleanName.replace(/\s+/g, '_')}`;
+        isNewDoc = true;
       }
+    } catch (lookupErr) {
+      if (!isPermissionDenied(lookupErr)) throw lookupErr;
+      lookupDeniedByRules = true;
     }
 
     const userPayload: Record<string, any> = {
-      username: staffMember.id || staffMember.username || targetDocId,
-      officialId: staffMember.id || '',
+      username: staffMember.username || staffMember.id || official?.id || targetDocId,
+      officialId: official?.id || staffMember.id || '',
       name: rawName,
-      jobTitle: staffMember.jobTitle || '',
-      position: staffMember.position || '',
-      education: staffMember.education || '',
+      jobTitle: staffMember.jobTitle || official?.jobTitle || '',
+      position: staffMember.position || official?.position || '',
+      education: staffMember.education || official?.education || '',
       department: officialDept,
       workplace: officialDept,
-      unit: staffMember.unit || '',
+      unit: staffMember.unit || official?.unit || '',
       role: calculatedRole,
       employmentType: staffMember.employmentType || 'ملاك',
       isActive: !isOutOfCadre,
@@ -390,6 +971,11 @@ export async function syncStaffMemberChange(
       userPayload.role = 'disabled';
       userPayload.accountStatus = 'حساب معطل';
       userPayload.disabledAt = serverTimestamp();
+    } else if (staffMember.preservePermissions || staffMember.permissionsCustomized) {
+      if (staffMember.permissions && typeof staffMember.permissions === 'object') {
+        userPayload.permissions = staffMember.permissions;
+      }
+      userPayload.permissionsCustomized = true;
     } else if (!previousData || previousData.department !== staffMember.department || previousData.role !== calculatedRole) {
       userPayload.permissions = permissionsObj;
     }
@@ -402,16 +988,18 @@ export async function syncStaffMemberChange(
       targetDocId = await saveStaffViaServer({
         action: 'upsert',
         docId: null,
-        lookupId: staffMember.id || '',
+        lookupId: staffMember.id || official?.id || '',
         lookupName: rawName,
         payload: serverPayload,
       });
     } else {
       try {
         await setDoc(doc(db, 'users_login', targetDocId), userPayload, { merge: true });
+        for (const dupId of extraDuplicateDocIds) {
+          await setDoc(doc(db, 'users_login', dupId), userPayload, { merge: true }).catch(() => null);
+        }
       } catch (writeErr) {
         console.warn('Direct Firestore write failed, falling back to server sync:', writeErr);
-        // قواعد Firestore رفضت الكتابة المباشرة أو حدث خطأ → الحفظ عبر الخادم بعد التحقق من الصلاحية
         targetDocId = await saveStaffViaServer({
           action: 'upsert',
           docId: targetDocId,
@@ -941,34 +1529,36 @@ export async function runFullSystemSync(actor?: any): Promise<{
     // B. Reconcile STAFF_DATA with users_login
     for (const official of STAFF_DATA) {
       const existingUser = firestoreUsers.find((u: any) => {
-        if (u.username === official.id || u.id === official.id) return true;
+        if (u.username === official.id || u.id === official.id || u.officialId === official.id) return true;
+        if (u.username && String(u.username).toLowerCase().replace(/\./g, '_') === official.id.toLowerCase()) return true;
         return isNameMatch(u.name || u.displayName, official.name);
       });
 
       const deptMapping = findDivisionMapping(official.department);
       const officialDept = deptMapping ? deptMapping.officialDeptName : official.department;
-      const defaultPerms = DEPT_DEFAULT_PERMISSIONS[officialDept] || [];
-      const permsObj: Record<string, 'view' | 'edit'> = {};
-      defaultPerms.forEach(k => { permsObj[k] = official.role === 'branch_manager' ? 'edit' : 'view'; });
+      const permsObj = getDefaultPermissionsForStaff(official);
 
       if (existingUser) {
-        // Update user
+        const sanitized = sanitizeUserRoleAndPermissions(existingUser, official);
         await setDoc(doc(db, 'users_login', existingUser.id), {
           name: official.name,
           username: existingUser.username || official.id,
+          officialId: official.id,
           jobTitle: existingUser.jobTitle || official.jobTitle,
           position: existingUser.position || official.position || '',
           education: existingUser.education || official.education,
           department: existingUser.department || officialDept,
           unit: existingUser.unit || official.unit || '',
           employmentType: existingUser.employmentType || 'ملاك',
-          isActive: existingUser.isActive !== false,
-          employmentStatus: existingUser.employmentStatus || (existingUser.isActive === false ? 'منقول' : 'مستمر'),
+          isActive: existingUser.isActive !== false && official.isActive !== false,
+          employmentStatus: existingUser.employmentStatus || official.employmentStatus || (existingUser.isActive === false ? 'منقول' : 'مستمر'),
           statusReason: existingUser.statusReason || '',
           statusOrderNumber: existingUser.statusOrderNumber || '',
           statusDate: existingUser.statusDate || '',
-          statusNotes: existingUser.statusNotes || '',
-          role: existingUser.role || official.role || 'employee',
+          statusNotes: existingUser.statusNotes || official.statusNotes || '',
+          role: sanitized.role,
+          permissions: sanitized.permissions,
+          notifications: sanitized.notifications,
           updatedAt: serverTimestamp()
         }, { merge: true });
         updatedRoster++;
@@ -977,15 +1567,16 @@ export async function runFullSystemSync(actor?: any): Promise<{
         await setDoc(doc(db, 'users_login', official.id), {
           name: official.name,
           username: official.id,
+          officialId: official.id,
           jobTitle: official.jobTitle,
           position: official.position || '',
           education: official.education,
           department: officialDept,
           workplace: officialDept,
           unit: official.unit || '',
-          role: official.role || 'employee',
+          role: isProgrammerRole(official) ? 'admin' : (official.role || 'employee'),
           employmentType: 'ملاك',
-          isActive: true,
+          isActive: official.isActive !== false,
           permissions: permsObj,
           accountType: 'internal',
           isExternalEntity: false,

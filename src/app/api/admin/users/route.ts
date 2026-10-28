@@ -4,7 +4,14 @@ import { db as clientDb } from '@/lib/firebase';
 import { collection as clientCollection, getDocs as clientGetDocs, doc as clientDoc, setDoc as clientSetDoc } from 'firebase/firestore';
 import { isCoordinationDepartment, isProgrammerRole } from '@/lib/departments';
 import { STAFF_DATA } from '@/lib/staffData';
-import { DEPT_DEFAULT_PERMISSIONS, findDivisionMapping } from '@/lib/syncEngine';
+import {
+  DEPT_DEFAULT_PERMISSIONS,
+  findDivisionMapping,
+  findOfficialStaffMember,
+  getDefaultPermissionsForStaff,
+  sanitizeUserRoleAndPermissions,
+  isNameMatch,
+} from '@/lib/syncEngine';
 
 export const runtime = 'nodejs';
 
@@ -12,20 +19,13 @@ function buildSeededUsersFromStaff(): any[] {
   return STAFF_DATA.map((official) => {
     const deptMapping = findDivisionMapping(official.department);
     const officialDept = deptMapping ? deptMapping.officialDeptName : official.department;
-    const defaultPerms = DEPT_DEFAULT_PERMISSIONS[officialDept] || DEPT_DEFAULT_PERMISSIONS[official.department] || [];
-    const permsObj: Record<string, string> = {};
-    defaultPerms.forEach((k) => {
-      permsObj[k] = official.role === 'branch_manager' || official.role === 'admin' ? 'edit' : 'view';
-    });
-    if (official.permissions && typeof official.permissions === 'object') {
-      Object.entries(official.permissions).forEach(([k, v]) => {
-        if (v) permsObj[k] = String(v);
-      });
-    }
+    const permsObj = getDefaultPermissionsForStaff(official);
+    const isProg = isProgrammerRole(official);
     return {
       id: official.id,
       uid: official.id,
       username: official.id,
+      officialId: official.id,
       name: official.name,
       email: `${official.id}@opdc.local`,
       jobTitle: official.jobTitle || '',
@@ -34,10 +34,10 @@ function buildSeededUsersFromStaff(): any[] {
       department: officialDept,
       workplace: officialDept,
       unit: official.unit || '',
-      role: official.role || 'employee',
+      role: isProg ? 'admin' : (official.role || 'employee'),
       accountType: 'internal',
       isExternalEntity: false,
-      isActive: true,
+      isActive: official.isActive !== false,
       permissions: permsObj,
       notifications: {},
     };
@@ -131,6 +131,8 @@ export async function GET(req: NextRequest) {
 
     if (!users || users.length === 0) {
       users = buildSeededUsersFromStaff();
+    } else {
+      users = users.map((u: any) => sanitizeUserRoleAndPermissions(u));
     }
 
     users.sort((a: any, b: any) => {
@@ -235,10 +237,20 @@ export async function POST(req: NextRequest) {
           }
         }
 
+        const official = findOfficialStaffMember({ name: body.name, username });
+        const isProg = isProgrammerRole({ name: body.name, username });
+        const reqRole = String(body.role || '').trim().toLowerCase();
+        const safeRole = isProg
+          ? 'admin'
+          : (!reqRole || reqRole === 'admin' || reqRole === 'programmer' || reqRole === 'custom')
+            ? (official?.role || 'employee')
+            : reqRole;
+
         const payload = {
           name: body.name || username,
           username,
-          role: body.role || 'custom',
+          officialId: official?.id || username,
+          role: safeRole,
           accountType: isExternalUser ? 'external' : 'internal',
           department: body.department || '',
           unit: body.unit || '',
@@ -246,9 +258,10 @@ export async function POST(req: NextRequest) {
           education: body.education || '',
           workTraining: body.workTraining || '',
           permissions: createPermissions,
+          permissionsCustomized: true,
           notifications: createNotifications,
           workplace: body.workplace || body.department || (Array.isArray(body.workplace) ? body.workplace[0] : '') || '',
-          allowedScope: body.role === 'admin' ? ['all'] : (Array.isArray(body.allowedScope) && body.allowedScope.length ? body.allowedScope : []),
+          allowedScope: safeRole === 'admin' ? ['all'] : (Array.isArray(body.allowedScope) && body.allowedScope.length ? body.allowedScope : []),
           assignedBranch: isExternalUser ? (body.assignedBranch || '') : '',
           assignedReportKey: body.assignedReportKey || 'none',
           assignedReports: Array.isArray(body.assignedReports) ? body.assignedReports : (body.assignedReportKey && body.assignedReportKey !== 'none' ? [body.assignedReportKey] : []),
@@ -331,10 +344,20 @@ export async function POST(req: NextRequest) {
         }
       }
 
+      const official = findOfficialStaffMember({ id: uid, name: body.name, username });
+      const isProg = isProgrammerRole({ id: uid, name: body.name, username });
+      const reqRole = String(body.role || '').trim().toLowerCase();
+      const safeRole = isProg
+        ? 'admin'
+        : (!reqRole || reqRole === 'admin' || reqRole === 'programmer' || reqRole === 'custom')
+          ? (official?.role || 'employee')
+          : reqRole;
+
       const updateData: Record<string, any> = {
         name: body.name,
         username,
-        role: body.role || 'custom',
+        ...(official?.id ? { officialId: official.id } : {}),
+        role: safeRole,
         accountType: hasExplicitExt ? 'external' : 'internal',
         department: body.department || '',
         unit: body.unit || '',
@@ -342,9 +365,10 @@ export async function POST(req: NextRequest) {
         education: body.education || '',
         workTraining: body.workTraining || '',
         permissions: cleanPermissions,
+        permissionsCustomized: true,
         notifications: cleanNotifications,
         workplace: body.workplace || body.department || (Array.isArray(body.workplace) ? body.workplace[0] : '') || '',
-        allowedScope: body.role === 'admin' ? ['all'] : (Array.isArray(body.allowedScope) && body.allowedScope.length ? body.allowedScope : []),
+        allowedScope: safeRole === 'admin' ? ['all'] : (Array.isArray(body.allowedScope) && body.allowedScope.length ? body.allowedScope : []),
         ...(isInternalExplicit ? { assignedBranch: '', externalEntity: '', externalEntities: [] } : {
           ...(body.assignedBranch !== undefined ? { assignedBranch: body.assignedBranch } : {}),
           ...(body.externalEntity !== undefined ? { externalEntity: hasExplicitExt ? (body.externalEntity || (Array.isArray(body.externalEntities) ? body.externalEntities.join('، ') : '')) : '' } : {}),
@@ -366,6 +390,31 @@ export async function POST(req: NextRequest) {
       });
 
       await saveUserDoc(uid, updateData);
+
+      // Sync any duplicate docs in users_login for the same employee (e.g. haider.hadi vs haider_hadi vs Auth UID)
+      try {
+        const uLower = username.toLowerCase();
+        const uUnder = uLower.replace(/\./g, '_');
+        const uDot = uLower.replace(/_/g, '.');
+        const offId = String(official?.id || '').toLowerCase();
+        if (adminDb) {
+          const allSnap = await adminDb.collection('users_login').get();
+          for (const d of allSnap.docs) {
+            if (d.id === uid) continue;
+            const dData = d.data();
+            const dId = d.id.toLowerCase();
+            const dUser = String(dData.username || '').trim().toLowerCase();
+            const dOff = String(dData.officialId || '').trim().toLowerCase();
+            const matched =
+              (uLower && (dId === uLower || dId === uUnder || dId === uDot || dUser === uLower || dUser === uUnder || dUser === uDot)) ||
+              (offId && (dId === offId || dUser === offId || dOff === offId)) ||
+              (body.name && isNameMatch(dData.name || dData.displayName || '', body.name));
+            if (matched) {
+              await d.ref.set(updateData, { merge: true }).catch(() => null);
+            }
+          }
+        }
+      } catch (_) {}
 
       return NextResponse.json({ ok: true, user: { id: uid, ...updateData } });
     }

@@ -38,7 +38,7 @@ function canManageStaff(profile: any): boolean {
 
   const name = String(profile.name || profile.displayName || '');
   const username = String(profile.username || '').toLowerCase();
-  if (name.includes('عهود') || username.includes('ohoud') || username.includes('ohood') || name.includes('حيدر رحمن') || username.includes('haider')) return true;
+  if (name.includes('عهود') || username.includes('ohoud') || username.includes('ohood') || name.includes('حيدر رحمن') || username === 'haider' || username === 'haider_rahman' || username === 'haider.rahman') return true;
 
   const dept = String(profile.department || profile.workplace || '');
   return dept.includes('جودة') || dept.includes('تقييم') || dept.includes('أداء') || dept.includes('اداء');

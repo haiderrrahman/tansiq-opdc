@@ -20,7 +20,8 @@ import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMa
 import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
 import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
 import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
-import { isSupervisoryRole, isSameDepartment } from '@/lib/departments';
+import { isSupervisoryRole, isSameDepartment, isProgrammerRole, isTopDepartmentLeadership, isDivisionSupervisory } from '@/lib/departments';
+import { sanitizeUserRoleAndPermissions } from '@/lib/syncEngine';
 
 import DivisionMorningStatusSection from '@/components/DivisionMorningStatusSection';
 
@@ -153,18 +154,30 @@ function LogisticsContent() {
   }, []);
 
   if (loading || !user) return null;
-  const effectiveUser = dbUser || profile || user || {};
+  const rawEffectiveUser = dbUser
+    ? {
+        ...profile,
+        ...dbUser,
+        permissions: profile?.permissionsCustomized ? profile.permissions : (dbUser.permissions || profile?.permissions || {}),
+        permissionsCustomized: Boolean(profile?.permissionsCustomized || dbUser?.permissionsCustomized),
+      }
+    : (profile || user || {});
+  const effectiveUser = sanitizeUserRoleAndPermissions(rawEffectiveUser);
 
-  const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager', 'unit_manager'].includes(effectiveUser?.role);
-  const isLogisticsStaff = isLeadership || isSameDepartment(effectiveUser?.department, 'شعبة المتابعة اللوجستية') || isSameDepartment(effectiveUser?.department, 'اللوجستية') || (effectiveUser?.name && effectiveUser.name.includes('رعد'));
-  const isSupervisory = isSupervisoryRole(effectiveUser?.role) || isLeadership || isLogisticsStaff;
+  const isProgrammer = isProgrammerRole(effectiveUser);
+  const isTopLeader = isTopDepartmentLeadership(effectiveUser);
+  const isSupervisory = isDivisionSupervisory(effectiveUser, 'logistics');
 
   const canView = (module: string) => {
-    if (isLeadership || isLogisticsStaff) return true;
-    if (effectiveUser?.role === 'admin') return true;
-    const p = effectiveUser?.permissions?.[module];
+    if (isProgrammer) return true;
+    const perms = effectiveUser?.permissions || {};
+    if (effectiveUser?.permissionsCustomized) {
+      return perms[module] === 'view' || perms[module] === 'edit' || perms[module] === true;
+    }
+    if (isTopLeader) return true;
+    const p = perms[module];
     if (p === 'view' || p === 'edit' || p === true) return true;
-    if (Array.isArray(effectiveUser?.permissions) && effectiveUser.permissions.includes(module)) return true;
+    if (Array.isArray(perms) && perms.includes(module)) return true;
     if (effectiveUser?.assignedReportKey === module) return true;
     return false;
   };
