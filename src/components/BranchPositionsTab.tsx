@@ -4,7 +4,7 @@ import React, { useMemo } from 'react';
 import Link from 'next/link';
 import { 
   FileSpreadsheet, FileDown, ShieldCheck, Droplet, Factory, Zap, 
-  Layers, CheckCircle2, FileCheck2, ArrowLeft, BarChart3, Sparkles 
+  Layers, CheckCircle2, FileCheck2, ArrowLeft, BarChart3, Sparkles, ShieldAlert 
 } from 'lucide-react';
 import { getReportsByCategory, isUserAllowedReport } from '@/lib/branchReports';
 
@@ -30,15 +30,17 @@ export default function BranchPositionsTab({
   onDownloadAllEmpty
 }: BranchPositionsTabProps) {
   const isCentral = tabPrefix === 'central';
+  const isWestern = tabPrefix === 'western';
 
   // حساب عدد المواقف الرسمية المعتمدة لكل تصنيف من الكتالوج المركزي
-  const adminReportsCount = useMemo(() => getReportsByCategory('admin').length, []);
-  const productsReportsCount = useMemo(() => getReportsByCategory('products').length, []);
-  const factoriesReportsCount = useMemo(() => getReportsByCategory('factories').length, []);
-  const stationsReportsCount = useMemo(() => getReportsByCategory('stations').length, []);
+  const adminReportsCount = useMemo(() => getReportsByCategory('admin', tabPrefix).length, [tabPrefix]);
+  const productsReportsCount = useMemo(() => getReportsByCategory('products', tabPrefix).length, [tabPrefix]);
+  const factoriesReportsCount = useMemo(() => getReportsByCategory('factories', tabPrefix).length, [tabPrefix]);
+  const stationsReportsCount = useMemo(() => getReportsByCategory('stations', tabPrefix).length, [tabPrefix]);
+  const hseReportsCount = useMemo(() => getReportsByCategory('hse', tabPrefix).length, [tabPrefix]);
   const totalReportsCount = isCentral
     ? (adminReportsCount + productsReportsCount + factoriesReportsCount)
-    : (adminReportsCount + productsReportsCount + factoriesReportsCount + stationsReportsCount);
+    : (adminReportsCount + productsReportsCount + factoriesReportsCount + stationsReportsCount + (isWestern ? hseReportsCount : 0));
 
   // فحص ما إذا كان المستخدم مقيداً بمواقف مخصصة
   const isRestricted = useMemo(() => {
@@ -50,13 +52,14 @@ export default function BranchPositionsTab({
     return false;
   }, [dbUser]);
 
-  const userAdminCount = useMemo(() => getReportsByCategory('admin').filter(r => isUserAllowedReport(dbUser, r.key, 'admin')).length, [dbUser]);
-  const userProductsCount = useMemo(() => getReportsByCategory('products').filter(r => isUserAllowedReport(dbUser, r.key, 'products')).length, [dbUser]);
-  const userFactoriesCount = useMemo(() => getReportsByCategory('factories').filter(r => isUserAllowedReport(dbUser, r.key, 'factories')).length, [dbUser]);
-  const userStationsCount = useMemo(() => getReportsByCategory('stations').filter(r => isUserAllowedReport(dbUser, r.key, 'stations')).length, [dbUser]);
+  const userAdminCount = useMemo(() => getReportsByCategory('admin', tabPrefix).filter(r => isUserAllowedReport(dbUser, r.key, 'admin')).length, [dbUser, tabPrefix]);
+  const userProductsCount = useMemo(() => getReportsByCategory('products', tabPrefix).filter(r => isUserAllowedReport(dbUser, r.key, 'products')).length, [dbUser, tabPrefix]);
+  const userFactoriesCount = useMemo(() => getReportsByCategory('factories', tabPrefix).filter(r => isUserAllowedReport(dbUser, r.key, 'factories')).length, [dbUser, tabPrefix]);
+  const userStationsCount = useMemo(() => getReportsByCategory('stations', tabPrefix).filter(r => isUserAllowedReport(dbUser, r.key, 'stations')).length, [dbUser, tabPrefix]);
+  const userHseCount = useMemo(() => getReportsByCategory('hse', tabPrefix).filter(r => isUserAllowedReport(dbUser, r.key, 'hse')).length, [dbUser, tabPrefix]);
   const userTotalCount = isCentral
     ? (userAdminCount + userProductsCount + userFactoriesCount)
-    : (userAdminCount + userProductsCount + userFactoriesCount + userStationsCount);
+    : (userAdminCount + userProductsCount + userFactoriesCount + userStationsCount + (isWestern ? userHseCount : 0));
 
   const categories = [
     {
@@ -119,6 +122,21 @@ export default function BranchPositionsTab({
         ? `مخصص لك: ${userStationsCount} من ${stationsReportsCount} موقف` 
         : `عداد: ${stationsReportsCount} مواقف رسمية (محطات وتجهيز الطاقة الكهربائية...)`,
     },
+    ...(isWestern ? [{
+      id: 'hse',
+      permKey: `western_hse`,
+      title: 'الصحة والسلامة والبيئة (HSE)',
+      desc: 'تقرير تقييم الأداء الشهري للصحة والسلامة والبيئة، إحصائيات الحوادث، والبيئة والحرائق',
+      reportsCount: isRestricted ? userHseCount : hseReportsCount,
+      icon: <ShieldAlert className="w-8 h-8 sm:w-12 sm:h-12" />,
+      color: 'emerald',
+      badgeBg: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30',
+      iconBoxBg: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30',
+      hoverBorder: 'hover:border-emerald-500/50 hover:shadow-emerald-500/10',
+      bottomSummary: isRestricted 
+        ? `مخصص لك: ${userHseCount} من ${hseReportsCount} موقف` 
+        : `عداد: ${hseReportsCount} مواقف رسمية (تقييم الأداء الشهري، السلامة، الحرائق...)`,
+    }] : []),
   ];
 
   return (

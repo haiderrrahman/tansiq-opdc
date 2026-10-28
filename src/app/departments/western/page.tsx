@@ -1,7 +1,7 @@
 "use client";
 import { 
   Briefcase, Search, Send, Mail, PenTool, ClipboardList, BookOpen, 
-  ShieldCheck, Droplet, Factory, Zap, MapPin, FileDown, FileSpreadsheet, 
+  ShieldCheck, ShieldAlert, Droplet, Factory, Zap, MapPin, FileDown, FileSpreadsheet, 
   Building, Wrench, Warehouse, Truck, GraduationCap, TrendingUp, 
   CheckCircle, Plane, Calendar, Clock, X, Plus, Lightbulb, Users, Award, Archive, FolderArchive, Activity 
 } from 'lucide-react';
@@ -17,6 +17,7 @@ import AdminSecurity from '../southern/components/AdminSecurity';
 import ProductsMovement from '../southern/components/ProductsMovement';
 import FactoriesDepts from '../southern/components/FactoriesDepts';
 import StationsGenerators from '../southern/components/StationsGenerators';
+import BranchCategoryReportsDirectory from '../southern/components/BranchCategoryReportsDirectory';
 
 const DEPARTMENTS = ['الأنبار', 'نينوى', 'صلاح الدين', 'كركوك', 'ديالى'];
 const PERMISSION_KEY = 'western_follow_up';
@@ -147,6 +148,7 @@ function WesternContent() {
     products: 'western_products',
     factories: 'western_factories',
     stations: 'western_stations',
+    hse: 'western_hse',
     u_depots_west: 'u_depots_west',
     u_tech_west: 'u_tech_west',
     incoming_mail: 'western_incoming_mail',
@@ -170,7 +172,8 @@ function WesternContent() {
   const hasAnyUnit = canViewTab('u_depots_west') || canViewTab('u_tech_west');
 
   const handleDownloadAllEmpty = () => {
-    exportAllEmptyReportsXlsx('شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى', BRANCH_REPORTS, DEPARTMENTS).catch(e => {
+    const westernReports = BRANCH_REPORTS.filter(r => !r.allowedDivisions || r.allowedDivisions.includes('western'));
+    exportAllEmptyReportsXlsx('شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى', westernReports, DEPARTMENTS).catch(e => {
       console.error(e);
       globalShowAlert('حدث خطأ أثناء تنزيل المواقف الفارغة.');
     });
@@ -234,8 +237,8 @@ function WesternContent() {
                       <HomeCard href="/departments/western?tab=staff_activity_log" theme={theme} badge="سجل النشاط" count={counts.staffActivity} countLabel="حركة يومية" title="سجل حركات موظفي الشعبة" desc="متابعة العمليات والحركات اليومية لكادر الشعبة" icon={<Activity className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} />
                     </>
                   )}
-                  {(canViewTab('western_admin') || canViewTab('western_products') || canViewTab('western_factories') || canViewTab('western_stations')) && (
-                      <HomeCard href="/departments/western?tab=positions" theme={theme} badge="24 موقف رسمي" badgeColor="bg-teal-500/20 text-teal-700 dark:text-teal-300 border-teal-500/40" count={24} countLabel="موقف رسمي" title="المواقف" desc="الإدارة والأمن، حركة المنتجات، المعامل، المحطات" icon={<FileSpreadsheet className="w-8 h-8 sm:w-12 sm:h-12 text-teal-400"/>} />
+                  {(canViewTab('western_admin') || canViewTab('western_products') || canViewTab('western_factories') || canViewTab('western_stations') || canViewTab('western_hse')) && (
+                      <HomeCard href="/departments/western?tab=positions" theme={theme} badge="30 موقف رسمي" badgeColor="bg-teal-500/20 text-teal-700 dark:text-teal-300 border-teal-500/40" count={30} countLabel="موقف رسمي" title="المواقف" desc="الإدارة والأمن، حركة المنتجات، المعامل، المحطات، والسلامة والبيئة HSE" icon={<FileSpreadsheet className="w-8 h-8 sm:w-12 sm:h-12 text-teal-400"/>} />
                   )}
                   {(canViewTab('western_incoming_mail') || canViewTab('western_outgoing_mail') || canViewTab('western_archive') || canViewTab('western_admin')) && (
                       <HomeCard href="/departments/western?tab=admin_archive" theme={theme} badge="الأرشيف المركزي" count={counts.archive} countLabel="كتاب وأرشيف" title="الإدارة والأرشفة" desc="البريد الوارد، البريد الصادر، الأرشفة والمراسلات" icon={<FolderArchive className="w-8 h-8 sm:w-12 sm:h-12 text-indigo-400"/>} />
@@ -284,7 +287,7 @@ function WesternContent() {
             </div>
         )}
         
-        {activeTab === 'positions' && (canViewTab('western_positions') || canViewTab('western_admin') || canViewTab('western_products') || canViewTab('western_factories') || canViewTab('western_stations')) && (
+        {activeTab === 'positions' && (canViewTab('western_positions') || canViewTab('western_admin') || canViewTab('western_products') || canViewTab('western_factories') || canViewTab('western_stations') || canViewTab('western_hse')) && (
           <BranchPositionsTab
             departmentName="شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى"
             theme={theme}
@@ -301,6 +304,21 @@ function WesternContent() {
         {activeTab === 'products' && canViewTab('western_products') && <Panel theme={theme}><ProductsMovement dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="western_products" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
         {activeTab === 'factories' && canViewTab('western_factories') && <Panel theme={theme}><FactoriesDepts dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="western_factories" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
         {activeTab === 'stations' && canViewTab('western_stations') && <Panel theme={theme}><StationsGenerators dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="western_stations" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
+        {activeTab === 'hse' && (canViewTab('western_hse') || canViewTab('western_positions') || isLeadership || isProgrammer) && (
+          <Panel theme={theme}>
+            <BranchCategoryReportsDirectory
+              category="hse"
+              categoryTitle="الصحة والسلامة والبيئة (HSE)"
+              categoryIcon={<ShieldAlert className="w-6 h-6 text-emerald-400" />}
+              accentColor="emerald"
+              dbUser={dbUser}
+              DEPARTMENTS={DEPARTMENTS}
+              theme={theme}
+              permissionKey="western_hse"
+              collectionPrefix={COLLECTION_PREFIX}
+            />
+          </Panel>
+        )}
 
         {!unauthorizedTab && activeTab === 'stationery' && canViewTab('western_stationery') && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">

@@ -1234,9 +1234,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                      )}
                     {canView(divisionConfig.permission.replace('_follow_up', '_positions')) && (
                        <>
-                           <NavItem theme={theme} href={`${divisionConfig.path}?tab=positions`} icon={<FileSpreadsheet className="w-5 h-5"/>} label="المواقف" active={currentTab === 'positions' || ['admin', 'products', 'factories', 'stations'].includes(currentTab)} />
+                           <NavItem theme={theme} href={`${divisionConfig.path}?tab=positions`} icon={<FileSpreadsheet className="w-5 h-5"/>} label="المواقف" active={currentTab === 'positions' || ['admin', 'products', 'factories', 'stations', 'hse'].includes(currentTab)} />
                            {/* القوائم الفرعية للمواقف */}
-                           {['positions', 'admin', 'products', 'factories', 'stations'].includes(currentTab) && (
+                           {['positions', 'admin', 'products', 'factories', 'stations', 'hse'].includes(currentTab) && (
                                <div className="mr-6 pr-2 border-r-2 border-slate-200 dark:border-slate-700 space-y-1 mt-1 mb-2">
                                    {canView(divisionConfig.permission.replace('_follow_up', '_admin')) && (
                                        <NavItem theme={theme} href={`${divisionConfig.path}?tab=admin`} icon={<ShieldCheck className="w-4 h-4"/>} label="الإدارية والأمنية" active={currentTab === 'admin'} />
@@ -1249,6 +1249,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                                    )}
                                    {divisionConfig.path !== '/departments/central' && canView(divisionConfig.permission.replace('_follow_up', '_stations')) && (
                                        <NavItem theme={theme} href={`${divisionConfig.path}?tab=stations`} icon={<Zap className="w-4 h-4"/>} label="المحطات والمولدات" active={currentTab === 'stations'} />
+                                   )}
+                                   {isWestern && (canView('western_hse') || canView('western_positions')) && (
+                                       <NavItem theme={theme} href="/departments/western?tab=hse" icon={<ShieldAlert className="w-4 h-4 text-emerald-400"/>} label="الصحة والسلامة والبيئة" active={currentTab === 'hse'} />
                                    )}
                                </div>
                            )}

@@ -358,6 +358,7 @@ const PERMISSION_GROUPS = [
       { key: 'western_products', label: 'حركة المنتجات', shortLabel: 'حركة المنتجات', indent: 2, icon: <Droplet className="w-4 h-4" /> },
       { key: 'western_factories', label: 'المعامل ودوائر الدولة', shortLabel: 'المعامل ودوائر الدولة', indent: 2, icon: <Factory className="w-4 h-4" /> },
       { key: 'western_stations', label: 'المحطات والمولدات', shortLabel: 'المحطات والمولدات', indent: 2, icon: <Zap className="w-4 h-4" /> },
+      { key: 'western_hse', label: 'الصحة والسلامة والبيئة (HSE)', shortLabel: 'الصحة والسلامة والبيئة', indent: 2, icon: <ShieldAlert className="w-4 h-4 text-emerald-400" /> },
       { key: 'western_stationery', label: 'احتياجات الشعبة', shortLabel: 'احتياجات الشعبة', indent: 1, icon: <PenTool className="w-4 h-4" /> },
     ]
   },

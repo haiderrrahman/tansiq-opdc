@@ -87,9 +87,9 @@ export default function BranchCategoryReportsDirectory({
   collectionPrefix = 'south'
 }: BranchCategoryReportsDirectoryProps) {
   const REPORTS = useMemo(() => {
-    const all = getReportsByCategory(category);
+    const all = getReportsByCategory(category, collectionPrefix);
     return all.filter((r) => isUserAllowedReport(dbUser, r.key, category));
-  }, [category, dbUser]);
+  }, [category, collectionPrefix, dbUser]);
   const [activeReport, setActiveReport] = useState<any>(null);
   const autoLoadedRef = useRef(false);
 
