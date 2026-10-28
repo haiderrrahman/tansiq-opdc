@@ -739,32 +739,37 @@ function UsersContent() {
       const updatedNotifs = { ...(userObj.notifications || {}) };
       delete updatedNotifs[permKey];
 
-      await updateDoc(doc(db, 'users_login', userObj.id), {
-        permissions: updatedPerms,
-        notifications: updatedNotifs,
-        updatedAt: serverTimestamp(),
-        updatedBy: user?.uid || 'admin'
-      });
-
+      let token = '';
       try {
-        const token = await auth.currentUser?.getIdToken();
-        if (token) {
-          await fetch('/api/admin/users', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-            body: JSON.stringify({
-              action: 'update',
-              uid: userObj.id,
-              ...userObj,
-              permissions: updatedPerms,
-              notifications: updatedNotifs,
-            })
-          });
-        }
-      } catch (apiErr) {
-        console.warn('API sync warning:', apiErr);
+        token = await auth.currentUser?.getIdToken() || '';
+      } catch (_) {}
+
+      const res = await fetch('/api/admin/users', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          action: 'update',
+          uid: userObj.id,
+          actorUid: user?.uid || user?.id || 'admin',
+          ...userObj,
+          permissions: updatedPerms,
+          notifications: updatedNotifs,
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!data.ok) {
+        await updateDoc(doc(db, 'users_login', userObj.id), {
+          permissions: updatedPerms,
+          notifications: updatedNotifs,
+          updatedAt: serverTimestamp(),
+          updatedBy: user?.uid || 'admin'
+        });
       }
 
+      setUsers(prev => prev.map(u => u.id === userObj.id ? { ...u, permissions: updatedPerms, notifications: updatedNotifs } : u));
       setViewingPermsUser((prev: any) => prev ? {
         ...prev,
         permissions: updatedPerms,
@@ -785,32 +790,37 @@ function UsersContent() {
       return;
     }
     try {
-      await updateDoc(doc(db, 'users_login', userObj.id), {
-        permissions: {},
-        notifications: {},
-        updatedAt: serverTimestamp(),
-        updatedBy: user?.uid || 'admin'
-      });
-
+      let token = '';
       try {
-        const token = await auth.currentUser?.getIdToken();
-        if (token) {
-          await fetch('/api/admin/users', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-            body: JSON.stringify({
-              action: 'update',
-              uid: userObj.id,
-              ...userObj,
-              permissions: {},
-              notifications: {},
-            })
-          });
-        }
-      } catch (apiErr) {
-        console.warn('API sync warning:', apiErr);
+        token = await auth.currentUser?.getIdToken() || '';
+      } catch (_) {}
+
+      const res = await fetch('/api/admin/users', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          action: 'update',
+          uid: userObj.id,
+          actorUid: user?.uid || user?.id || 'admin',
+          ...userObj,
+          permissions: {},
+          notifications: {},
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!data.ok) {
+        await updateDoc(doc(db, 'users_login', userObj.id), {
+          permissions: {},
+          notifications: {},
+          updatedAt: serverTimestamp(),
+          updatedBy: user?.uid || 'admin'
+        });
       }
 
+      setUsers(prev => prev.map(u => u.id === userObj.id ? { ...u, permissions: {}, notifications: {} } : u));
       setViewingPermsUser((prev: any) => prev ? {
         ...prev,
         permissions: {},
@@ -1045,29 +1055,60 @@ function UsersContent() {
     showToast('تم تصدير سجل العمليات إلى Excel بنجاح', 'success');
   };
 
+  const fetchUsersFromServer = React.useCallback(async () => {
+    try {
+      let token = '';
+      try {
+        token = await auth.currentUser?.getIdToken() || '';
+      } catch (_) {}
+
+      const res = await fetch('/api/admin/users?includeLogs=1', {
+        headers: token ? { 'Authorization': `Bearer ${token}` } : {},
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.ok && Array.isArray(data.users)) {
+          setUsers(data.users);
+          if (Array.isArray(data.logs) && data.logs.length > 0) {
+            setAllRecentLogs(data.logs);
+          }
+          return true;
+        }
+      }
+    } catch (err) {
+      console.warn('Server users fetch fallback error:', err);
+    }
+    return false;
+  }, []);
+
   useEffect(() => { if (!loading && !user) router.push('/auth/login'); }, [user, loading, router]);
 
   useEffect(() => {
     if (!user) return;
+    fetchUsersFromServer();
+
     const unsub = onSnapshot(
       collection(db, 'users_login'),
       (s) => {
+        if (s.metadata.fromCache && s.docs.length < 10) return;
         const docs = s.docs.map(d => ({ id: d.id, ...d.data() as any }));
         docs.sort((a: any, b: any) => {
           const aTime = a.createdAt?.seconds || 0;
           const bTime = b.createdAt?.seconds || 0;
           return bTime - aTime;
         });
-        setUsers(docs);
+        if (docs.length > 0) {
+          setUsers(docs);
+        }
       },
       (err) => {
-        console.error('Error fetching users:', err);
-        showToast('خطأ في جلب المستخدمين: ' + err.message, 'error');
-        setUsers([]);
+        console.warn('Firestore users_login listener fallback to server API:', err?.message);
+        fetchUsersFromServer();
       }
     );
     return () => unsub();
-  }, [user]);
+  }, [user, fetchUsersFromServer]);
 
   const showToast = (text: string, type: 'success' | 'error') => {
     setToast({ text, type });
@@ -1261,44 +1302,54 @@ function UsersContent() {
       };
 
       if (editingUser) {
-        // تحديث مستخدم موجود
-        const directPayload: Record<string, any> = {
-          ...userPayload,
-          updatedAt: serverTimestamp(),
-          updatedBy: user?.uid || 'admin'
-        };
-
-        const cleanDirectPayload: Record<string, any> = {};
-        Object.entries(directPayload).forEach(([k, v]) => {
-          if (v !== undefined) {
-            cleanDirectPayload[k] = v;
-          }
-        });
-
+        // تحديث مستخدم موجود عبر السيرفر أولاً ثم الفولباك المباشر
+        let token = '';
         try {
-          await updateDoc(doc(db, 'users_login', editingUser.id), cleanDirectPayload);
-        } catch (clientUpdErr) {
-          await setDoc(doc(db, 'users_login', editingUser.id), cleanDirectPayload);
-        }
+          token = await auth.currentUser?.getIdToken() || '';
+        } catch (_) {}
 
-        // مزامنة Auth في الخلفية
+        let apiUpdated = false;
         try {
-          const token = await auth.currentUser?.getIdToken();
-          if (token) {
-            await fetch('/api/admin/users', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-              body: JSON.stringify({
-                action: 'update',
-                uid: editingUser.id,
-                ...userPayload,
-                ...(password && password.length >= 6 ? { password } : {})
-              })
-            });
+          const res = await fetch('/api/admin/users', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({
+              action: 'update',
+              uid: editingUser.id,
+              actorUid: user?.uid || user?.id || 'admin',
+              ...userPayload,
+              ...(password && password.length >= 6 ? { password } : {})
+            })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (data.ok) {
+            apiUpdated = true;
           }
         } catch (apiErr) {
-          console.warn('API Auth sync non-fatal warning:', apiErr);
+          console.warn('API update warning, trying client Firestore:', apiErr);
         }
+
+        if (!apiUpdated) {
+          const directPayload: Record<string, any> = {
+            ...userPayload,
+            updatedAt: serverTimestamp(),
+            updatedBy: user?.uid || 'admin'
+          };
+          const cleanDirectPayload: Record<string, any> = {};
+          Object.entries(directPayload).forEach(([k, v]) => {
+            if (v !== undefined) cleanDirectPayload[k] = v;
+          });
+          try {
+            await updateDoc(doc(db, 'users_login', editingUser.id), cleanDirectPayload);
+          } catch (clientUpdErr) {
+            await setDoc(doc(db, 'users_login', editingUser.id), cleanDirectPayload, { merge: true });
+          }
+        }
+
+        await fetchUsersFromServer();
 
         // Automatic bi-directional synchronization with Org Chart & Main Portal
         if (isInternalAccount) {
@@ -1341,40 +1392,43 @@ function UsersContent() {
           token = await auth.currentUser?.getIdToken() || '';
         } catch (_) {}
 
-        if (token) {
-          try {
-            const res = await fetch('/api/admin/users', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-              body: JSON.stringify({
-                action: 'create',
-                ...userPayload,
-                password
-              })
-            });
-            const data = await res.json();
-            if (data.ok) {
-              createSuccess = true;
-            } else {
-              throw new Error(data.message || 'خطأ في إنشاء الحساب');
-            }
-          } catch (apiErr: any) {
-            console.warn('API user creation fallback to secondary auth...', apiErr);
-            const secAuth = getSecondaryAuth();
-            const email = `${username}@opdc.local`;
-            const cred = await createUserWithEmailAndPassword(secAuth, email, password);
-            await setDoc(doc(db, 'users_login', cred.user.uid), {
+        try {
+          const res = await fetch('/api/admin/users', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({
+              action: 'create',
+              actorUid: user?.uid || user?.id || 'admin',
               ...userPayload,
-              email,
-              createdAt: serverTimestamp(),
-              createdBy: user?.uid || 'admin'
-            }, { merge: true });
-            await secAuth.signOut();
+              password
+            })
+          });
+          const data = await res.json();
+          if (data.ok) {
             createSuccess = true;
+          } else {
+            throw new Error(data.message || 'خطأ في إنشاء الحساب');
           }
+        } catch (apiErr: any) {
+          console.warn('API user creation fallback to secondary auth...', apiErr);
+          const secAuth = getSecondaryAuth();
+          const email = `${username}@opdc.local`;
+          const cred = await createUserWithEmailAndPassword(secAuth, email, password);
+          await setDoc(doc(db, 'users_login', cred.user.uid), {
+            ...userPayload,
+            email,
+            createdAt: serverTimestamp(),
+            createdBy: user?.uid || 'admin'
+          }, { merge: true });
+          await secAuth.signOut();
+          createSuccess = true;
         }
 
         if (createSuccess) {
+          await fetchUsersFromServer();
           if (isInternalAccount) {
             try {
               await syncStaffMemberChange({
@@ -1469,51 +1523,32 @@ function UsersContent() {
   const handleSyncMorningStatusPermissions = async () => {
     setSyncingMorningStatus(true);
     try {
-      let updatedCount = 0;
-      const divPermMappings = [
-        { divId: 'admin', permKey: 'admin_morning_status' },
-        { divId: 'logistics', permKey: 'logistics_morning_status' },
-        { divId: 'tankers', permKey: 'tankers_morning_status' },
-        { divId: 'private_transport', permKey: 'private_transport_morning_status' },
-        { divId: 'central', permKey: 'central_morning_status' },
-        { divId: 'southern', permKey: 'southern_morning_status' },
-        { divId: 'middle_euphrates', permKey: 'middle_euphrates_morning_status' },
-        { divId: 'western', permKey: 'western_morning_status' },
-        { divId: 'performance', permKey: 'performance_morning_status' },
-        { divId: 'director_office', permKey: 'director_morning_status' },
-      ];
+      let token = '';
+      try {
+        token = await auth.currentUser?.getIdToken() || '';
+      } catch (_) {}
 
-      for (const u of users) {
-        if (!u.id) continue;
-        const currentPerms = { ...(u.permissions || {}) };
-        let modified = false;
-
-        divPermMappings.forEach(({ divId, permKey }) => {
-          if (currentPerms[permKey] !== 'edit') {
-            const hasEditInDiv = Object.entries(currentPerms).some(([k, v]) => {
-              if (v !== 'edit') return false;
-              return k.startsWith(divId) || (divId === 'admin' && (k.startsWith('admin_') || k.startsWith('fp_') || k.startsWith('u_')));
-            });
-            if (hasEditInDiv) {
-              currentPerms[permKey] = 'edit';
-              modified = true;
-            }
-          }
-        });
-
-        if (modified) {
-          await updateDoc(doc(db, 'users_login', u.id), {
-            permissions: currentPerms,
-            updatedAt: serverTimestamp()
-          });
-          updatedCount++;
-        }
+      const res = await fetch('/api/admin/users', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          action: 'syncMorningStatus',
+          actorUid: user?.uid || user?.id || 'admin',
+        }),
+      });
+      const data = await res.json();
+      if (data.ok) {
+        await fetchUsersFromServer();
+        showToast(`تمت مزامنة صلاحيات الموقف الصباحي بنجاح (${data.updatedCount || 0} مستخدم لديهم صلاحية إضافة)`, 'success');
+      } else {
+        throw new Error(data.message || 'حدث خطأ أثناء مزامنة الصلاحيات');
       }
-
-      showToast(`تمت مزامنة صلاحيات الموقف الصباحي بنجاح (${updatedCount} مستخدم لديهم صلاحية إضافة)`, 'success');
     } catch (err: any) {
       console.error(err);
-      showToast('حدث خطأ أثناء مزامنة الصلاحيات', 'error');
+      showToast('حدث خطأ أثناء مزامنة الصلاحيات: ' + (err?.message || ''), 'error');
     } finally {
       setSyncingMorningStatus(false);
     }
@@ -3002,12 +3037,23 @@ function UsersContent() {
               <button 
                 onClick={async () => {
                   try {
-                    const token = await auth.currentUser?.getIdToken();
-                    if (!token) throw new Error('يرجى تسجيل الدخول');
+                    let token = '';
+                    try {
+                      token = await auth.currentUser?.getIdToken() || '';
+                    } catch (_) {}
                     const res = await fetch('/api/admin/users', {
                       method: 'POST',
-                      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-                      body: JSON.stringify({ action: 'resetPassword', uid: confirmResetUser.id, newPassword: resetNewPassword })
+                      headers: {
+                        'Content-Type': 'application/json',
+                        ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+                      },
+                      body: JSON.stringify({
+                        action: 'resetPassword',
+                        uid: confirmResetUser.id,
+                        newPassword: resetNewPassword,
+                        password: resetNewPassword,
+                        actorUid: user?.uid || user?.id || 'admin',
+                      })
                     });
                     const d = await res.json();
                     if (d.ok) {

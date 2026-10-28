@@ -94,8 +94,30 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
         }
     }, [selectedBroadcast]);
 
+    const fetchBroadcastsFromServer = React.useCallback(async () => {
+        if (!currentType) return;
+        try {
+            const params = new URLSearchParams({
+                type: currentType,
+                department: departmentName || '',
+                isAdmin: (isAdmin || departmentName === 'الإدارة والحاسبة') ? '1' : '0',
+            });
+            const res = await fetch(`/api/broadcasts?${params.toString()}`, { cache: 'no-store' });
+            if (res.ok) {
+                const data = await res.json();
+                if (data?.ok && Array.isArray(data.broadcasts)) {
+                    setBroadcasts(data.broadcasts);
+                }
+            }
+        } catch (err) {
+            console.warn('Error fetching broadcasts from server API:', err);
+        }
+    }, [currentType, isAdmin, departmentName]);
+
     useEffect(() => {
         if (!currentType) return;
+        fetchBroadcastsFromServer();
+
         let q;
         if (currentType === 'stationery') {
             if (isAdmin || departmentName === 'الإدارة والحاسبة') {
@@ -111,14 +133,28 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
             if (currentType === 'instruction' && !isAdmin) {
                 data = data.filter((d: any) => d.status === 'published' && safeArray(d.targetedBranches).includes(departmentName));
             }
-            data.sort((a: any, b: any) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0));
+            data.sort((a: any, b: any) => (b.timestamp?.seconds || b.timestamp?._seconds || 0) - (a.timestamp?.seconds || a.timestamp?._seconds || 0));
             setBroadcasts(data);
+        }, (err) => {
+            console.warn('Broadcasts snapshot fallback to server API:', err?.message);
+            fetchBroadcastsFromServer();
         });
         return () => unsub();
-    }, [currentType, isAdmin, departmentName]);
+    }, [currentType, isAdmin, departmentName, fetchBroadcastsFromServer]);
 
     useEffect(() => {
         if (!selectedBroadcast) return;
+        fetch(`/api/broadcasts?broadcastId=${encodeURIComponent(selectedBroadcast.id)}`, { cache: 'no-store' })
+            .then(r => r.ok ? r.json() : null)
+            .then(d => {
+                if (d?.ok && Array.isArray(d.responses)) {
+                    setResponses(d.responses);
+                    const myRes = d.responses.find((r: any) => r.department === departmentName);
+                    setMyResponseText(myRes ? (myRes.content || '') : '');
+                }
+            })
+            .catch(() => {});
+
         const q = query(collection(db, 'admin_broadcast_responses'), where('broadcastId', '==', selectedBroadcast.id));
         const unsub = onSnapshot(q, (snap) => {
             const data = snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -131,7 +167,7 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
             } else {
                 setMyResponseText('');
             }
-        });
+        }, () => {});
         return () => unsub();
     }, [selectedBroadcast, departmentName]);
 
@@ -280,30 +316,65 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
         e.preventDefault();
         if (!newTitle.trim()) return;
         try {
-            const submittingDept = (isAdmin && newDept) ? newDept : departmentName;
-            
-            const docRef = await addDoc(collection(db, 'admin_broadcasts'), {
-                title: newTitle.trim(),
-                details: newDetails.trim(),
-                type: currentType,
-                category: currentType === 'stationery' ? newCategory : 'general',
-                urgency: currentType === 'stationery' ? newUrgency : 'normal',
-                status: 'new',
-                adminNotes: '',
-                timestamp: serverTimestamp(),
-                createdBy: user?.displayName || user?.name || profile?.name || 'مدير النظام',
-                creatorId: user?.uid,
-                department: submittingDept
+            const submittingDept = (isAdmin && newDept) ? newDept : (departmentName || 'المتابعة المركزية');
+            const creatorName = user?.displayName || user?.name || profile?.name || 'موظف الشعبة';
+            const creatorUid = user?.uid || user?.id || profile?.uid || profile?.id || '';
+
+            let createdId = '';
+            const res = await fetch('/api/broadcasts', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    action: 'create_broadcast',
+                    title: newTitle.trim(),
+                    details: newDetails.trim(),
+                    type: currentType,
+                    category: currentType === 'stationery' ? newCategory : 'general',
+                    urgency: currentType === 'stationery' ? newUrgency : 'normal',
+                    status: 'new',
+                    adminNotes: '',
+                    createdBy: creatorName,
+                    creatorId: creatorUid,
+                    department: submittingDept,
+                }),
             });
 
-            // Activity Log
-            await logActivity(user, 'طلب احتياجات جديد', `تم تقديم طلب احتياجات جديد [${newTitle.trim()}] من قبل [${submittingDept}]`, {
-                department: submittingDept,
-                targetDepartment: 'الإدارة والحاسبة',
-                type: 'stationery_need',
-                broadcastId: docRef.id
-            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data?.ok) {
+                createdId = data.id || '';
+                if (data.broadcast) {
+                    setBroadcasts(prev => [data.broadcast, ...prev.filter(b => b.id !== data.broadcast.id)]);
+                }
+            } else {
+                const docRef = await addDoc(collection(db, 'admin_broadcasts'), {
+                    title: newTitle.trim(),
+                    details: newDetails.trim(),
+                    type: currentType,
+                    category: currentType === 'stationery' ? newCategory : 'general',
+                    urgency: currentType === 'stationery' ? newUrgency : 'normal',
+                    status: 'new',
+                    adminNotes: '',
+                    timestamp: serverTimestamp(),
+                    createdBy: creatorName,
+                    creatorId: creatorUid,
+                    department: submittingDept
+                });
+                createdId = docRef.id;
+            }
 
+            // Activity Log (non-blocking)
+            try {
+                await logActivity(user || profile, 'طلب احتياجات جديد', `تم تقديم طلب احتياجات جديد [${newTitle.trim()}] من قبل [${submittingDept}]`, {
+                    department: submittingDept,
+                    targetDepartment: 'الإدارة والحاسبة',
+                    type: 'stationery_need',
+                    broadcastId: createdId
+                });
+            } catch (logErr) {
+                console.warn('Activity log non-fatal warning:', logErr);
+            }
+
+            await fetchBroadcastsFromServer();
             setShowCreateModal(false);
             setNewTitle('');
             setNewDetails('');
@@ -320,12 +391,21 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
         e.stopPropagation();
         globalShowConfirm('هل أنت متأكد من الحذف؟ سيتم حذف جميع السجلات المتعلقة بهذا الطلب.', async () => {
             try {
-                await deleteDoc(doc(db, 'admin_broadcasts', id));
-                const resQ = query(collection(db, 'admin_broadcast_responses'), where('broadcastId', '==', id));
-                const snap = await getDocs(resQ);
-                snap.forEach(async (d) => {
-                    await deleteDoc(doc(db, 'admin_broadcast_responses', d.id));
+                const res = await fetch('/api/broadcasts', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'delete_broadcast', id }),
                 });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !data?.ok) {
+                    await deleteDoc(doc(db, 'admin_broadcasts', id));
+                    const resQ = query(collection(db, 'admin_broadcast_responses'), where('broadcastId', '==', id));
+                    const snap = await getDocs(resQ);
+                    snap.forEach(async (d) => {
+                        await deleteDoc(doc(db, 'admin_broadcast_responses', d.id));
+                    });
+                }
+                setBroadcasts(prev => prev.filter(b => b.id !== id));
                 if (selectedBroadcast?.id === id) setSelectedBroadcast(null);
                 if (selectedNeedsItem?.id === id) setSelectedNeedsItem(null);
                 globalShowAlert('تم الحذف بنجاح');
@@ -339,16 +419,30 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
         if (!item?.id) return;
         setIsSavingAdminAction(true);
         try {
-            const updatePayload: any = {
-                status: newStatus,
-                adminUpdatedBy: user?.displayName || user?.name || profile?.name || 'شعبة الإدارة والحاسبة',
-                adminUpdatedAt: serverTimestamp(),
-            };
-            if (newNotes !== undefined) {
-                updatePayload.adminNotes = newNotes;
+            const adminName = user?.displayName || user?.name || profile?.name || 'شعبة الإدارة والحاسبة';
+            const res = await fetch('/api/broadcasts', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    action: 'update_status',
+                    id: item.id,
+                    status: newStatus,
+                    adminUpdatedBy: adminName,
+                    ...(newNotes !== undefined ? { adminNotes: newNotes } : {}),
+                }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data?.ok) {
+                const updatePayload: any = {
+                    status: newStatus,
+                    adminUpdatedBy: adminName,
+                    adminUpdatedAt: serverTimestamp(),
+                };
+                if (newNotes !== undefined) {
+                    updatePayload.adminNotes = newNotes;
+                }
+                await updateDoc(doc(db, 'admin_broadcasts', item.id), updatePayload);
             }
-
-            await updateDoc(doc(db, 'admin_broadcasts', item.id), updatePayload);
 
             const statusLabels: any = {
                 'new': 'طلب جديد',
@@ -357,19 +451,28 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
                 'rejected': 'معتذر / مؤجل'
             };
 
-            await logActivity(user, 'تحديث حالة طلب احتياجات', `تم تغيير حالة طلب [${item.title}] للشعبة [${item.department}] إلى: ${statusLabels[newStatus] || newStatus}`, {
-                department: 'الإدارة والحاسبة',
-                targetDepartment: item.department,
-                broadcastId: item.id,
-                status: newStatus
-            });
+            try {
+                await logActivity(user || profile, 'تحديث حالة طلب احتياجات', `تم تغيير حالة طلب [${item.title}] للشعبة [${item.department}] إلى: ${statusLabels[newStatus] || newStatus}`, {
+                    department: 'الإدارة والحاسبة',
+                    targetDepartment: item.department,
+                    broadcastId: item.id,
+                    status: newStatus
+                });
+            } catch (_) {}
+
+            setBroadcasts(prev => prev.map(b => b.id === item.id ? {
+                ...b,
+                status: newStatus,
+                adminNotes: newNotes !== undefined ? newNotes : b.adminNotes,
+                adminUpdatedBy: adminName
+            } : b));
 
             if (selectedNeedsItem?.id === item.id) {
                 setSelectedNeedsItem((prev: any) => ({
                     ...prev,
                     status: newStatus,
                     adminNotes: newNotes !== undefined ? newNotes : prev.adminNotes,
-                    adminUpdatedBy: user?.displayName || user?.name || 'شعبة الإدارة والحاسبة'
+                    adminUpdatedBy: adminName
                 }));
             }
 
@@ -387,21 +490,36 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
         if (!myResponseText.trim() || !selectedBroadcast) return;
         
         try {
-            const myRes = responses.find((r: any) => r.department === departmentName);
-            if (myRes) {
-                await updateDoc(doc(db, 'admin_broadcast_responses', myRes.id), {
-                    content: myResponseText,
-                    updatedAt: serverTimestamp(),
-                    updatedBy: user?.displayName || user?.name || 'موظف'
-                });
-            } else {
-                await addDoc(collection(db, 'admin_broadcast_responses'), {
+            const submittedBy = user?.displayName || user?.name || profile?.name || 'موظف';
+            const res = await fetch('/api/broadcasts', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    action: 'submit_response',
                     broadcastId: selectedBroadcast.id,
                     department: departmentName,
                     content: myResponseText,
-                    timestamp: serverTimestamp(),
-                    submittedBy: user?.displayName || user?.name || 'موظف'
-                });
+                    submittedBy,
+                }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data?.ok) {
+                const myRes = responses.find((r: any) => r.department === departmentName);
+                if (myRes) {
+                    await updateDoc(doc(db, 'admin_broadcast_responses', myRes.id), {
+                        content: myResponseText,
+                        updatedAt: serverTimestamp(),
+                        updatedBy: submittedBy
+                    });
+                } else {
+                    await addDoc(collection(db, 'admin_broadcast_responses'), {
+                        broadcastId: selectedBroadcast.id,
+                        department: departmentName,
+                        content: myResponseText,
+                        timestamp: serverTimestamp(),
+                        submittedBy
+                    });
+                }
             }
             globalShowAlert('تم حفظ البيانات بنجاح!');
         } catch (error) {
@@ -1365,11 +1483,24 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
                             onClick={async () => {
                                 if (!publishBroadcastId || selectedTargets.length === 0) return;
                                 try {
-                                    await updateDoc(doc(db, 'admin_broadcasts', publishBroadcastId), {
-                                        status: 'published',
-                                        targetedBranches: selectedTargets,
-                                        readReceipts: {}
+                                    const res = await fetch('/api/broadcasts', {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({
+                                            action: 'publish_circular',
+                                            id: publishBroadcastId,
+                                            targetedBranches: selectedTargets,
+                                        }),
                                     });
+                                    const data = await res.json().catch(() => ({}));
+                                    if (!res.ok || !data?.ok) {
+                                        await updateDoc(doc(db, 'admin_broadcasts', publishBroadcastId), {
+                                            status: 'published',
+                                            targetedBranches: selectedTargets,
+                                            readReceipts: {}
+                                        });
+                                    }
+                                    await fetchBroadcastsFromServer();
                                     setShowPublishModal(false);
                                     globalShowAlert('تم تعميم الكتاب بنجاح', 'success');
                                 } catch (error) {

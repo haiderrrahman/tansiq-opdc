@@ -304,14 +304,26 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
         });
       }
       current = current || auth.currentUser;
-      if (!current) return;
-      const token = await current.getIdToken();
-      const res = await fetch('/api/staff/sync', {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      let token = '';
+      if (current && typeof current.getIdToken === 'function') {
+        token = await current.getIdToken().catch(() => '');
+      }
+      const headers: Record<string, string> = {};
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      const res = await fetch('/api/staff/sync', { headers, cache: 'no-store' });
       const data = await res.json().catch(() => null);
       if (data && data.success && Array.isArray(data.users) && data.users.length > 0) {
-        writeStaffCache(data.users);
+        if (Array.isArray(data.deletedStaff) && data.deletedStaff.length > 0) {
+          const delNames = data.deletedStaff
+            .map((d: any) => d?.name || d?.displayName || d?.id || '')
+            .filter(Boolean);
+          setDeletedStaffNames(prev => {
+            const next = Array.from(new Set([...prev, ...delNames]));
+            try { localStorage.setItem('opdc_deleted_staff_names', JSON.stringify(next)); } catch {}
+            return next;
+          });
+        }
+        writeStaffCache(data.users, undefined, data.deletedStaff);
         setFirestoreUsers(data.users);
         setLoading(false);
       }

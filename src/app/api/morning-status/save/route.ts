@@ -63,6 +63,9 @@ export async function POST(req: NextRequest) {
     const sickLeaveCount = records.filter((r: any) => r.status === 'مرضية').length;
     const timeOffCount = records.filter((r: any) => r.status === 'زمنية').length;
     const restCount = records.filter((r: any) => r.status === 'استراحة').length;
+    const maternityCount = records.filter((r: any) => r.status === 'أمومة').length;
+    const fiveYearLeaveCount = records.filter((r: any) => r.status === 'إجازة 5 سنوات').length;
+    const medicalDisabilityCount = records.filter((r: any) => r.status === 'عجز طبي').length;
     const absenceCount = records.filter((r: any) => r.status === 'غياب').length;
     const missionsCount = records.filter((r: any) => r.status === 'إيفاد').length;
 
@@ -85,6 +88,9 @@ export async function POST(req: NextRequest) {
       sickLeaveCount,
       timeOffCount,
       restCount,
+      maternityCount,
+      fiveYearLeaveCount,
+      medicalDisabilityCount,
       absenceCount,
       missionsCount,
       records,

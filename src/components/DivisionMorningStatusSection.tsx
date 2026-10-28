@@ -19,6 +19,7 @@ import {
   canUserManageMorningStatus,
   readStaffCache
 } from '@/lib/morningStatus';
+import { syncQualityRosterFromServer, writeStaffCache } from '@/lib/qualityRoster';
 import { getOfficialDivisionHead, resolveDynamicDivisionHead, getDivisionHeadTitle } from '@/lib/departments';
 import { 
   Clock, Users, CheckCircle2, AlertTriangle, Printer, FileSpreadsheet, 
@@ -108,40 +109,49 @@ export default function DivisionMorningStatusSection({
 
   // جلب موظفي النظام من users_login وكاش الملاك للمطابقة اللحظية مع جدول الملاك في وحدة الجودة
   useEffect(() => {
+    let isMounted = true;
+
     // 1. مزامنة فورية مع حدث تحديث كاش جدول الملاك في وحدة الجودة
     const handleCacheUpdated = () => {
       const cached = readStaffCache();
-      if (cached && cached.length > 0) {
+      if (isMounted && cached && cached.length >= 50) {
         setFirestoreUsers(cached);
       }
     };
     window.addEventListener('opdc_staff_cache_updated', handleCacheUpdated);
 
-    // 2. محاولة جلب من api إذا كان الكاش غير مكتمل
-    if (auth.currentUser) {
-      auth.currentUser.getIdToken().then(token => {
-        fetch('/api/staff/sync', { headers: { Authorization: `Bearer ${token}` } })
-          .then(r => r.json())
-          .then(data => {
-            if (data?.users && Array.isArray(data.users) && data.users.length > 0) {
-              setFirestoreUsers(data.users);
-            }
-          })
-          .catch(() => {});
-      }).catch(() => {});
-    }
+    // 2. جلب مباشر من مسار الخادم الموحد (/api/staff/sync) لضمان التطابق 100% مع جدول الملاك في وحدة الجودة
+    const loadFromServer = async () => {
+      try {
+        let token = '';
+        if (auth.currentUser) {
+          token = await auth.currentUser.getIdToken().catch(() => '');
+        }
+        const serverUsers = await syncQualityRosterFromServer(token);
+        if (isMounted && serverUsers && serverUsers.length >= 50) {
+          setFirestoreUsers(serverUsers);
+        }
+      } catch {}
+    };
+    loadFromServer();
 
-    // 3. الاستماع الحي لمجموعة users_login
+    // 3. الاستماع الحي لمجموعة users_login مع تجاهل الكاش الجزئي غير المكتمل
     const unsub = onSnapshot(collection(db, 'users_login'), (snap) => {
       const list = snap.docs.map(d => ({ firestoreDocId: d.id, id: d.id, ...d.data() }));
-      if (list && list.length > 0) {
+      if (snap.metadata.fromCache && list.length < 50) {
+        return;
+      }
+      if (isMounted && list && list.length >= 50) {
+        writeStaffCache(list);
         setFirestoreUsers(list);
       }
     }, (err) => {
-      console.warn('Error loading users_login:', err);
+      console.warn('Error loading users_login, using server roster sync:', err);
+      loadFromServer();
     });
 
     return () => {
+      isMounted = false;
       window.removeEventListener('opdc_staff_cache_updated', handleCacheUpdated);
       unsub();
     };
@@ -195,7 +205,7 @@ export default function DivisionMorningStatusSection({
     };
   }, [selectedDate]);
 
-  // 1. مزامنة فورية تلقائية لكادر الموقف الصباحي مع أي تعديل يطرأ على جدول الملاك (نقل، تعديل اسم، منصب، وحدة، صفة)
+  // 1. مزامنة فورية تلقائية لكادر الموقف الصباحي مع أي تعديل يطرأ على جدول الملاك (نقل، تعديل اسم، منصب، وحدة، صفة، إجازة أمومة/5 سنوات/عجز طبي)
   useEffect(() => {
     const defaultStaff = getDefaultStaffForDepartment(departmentId, firestoreUsers);
     if (defaultStaff.length === 0) return;
@@ -212,10 +222,15 @@ export default function DivisionMorningStatusSection({
         const norm = normalizeArabicText(r.employeeName);
         const def = map.get(norm);
         if (def) {
+          // إذا لم يكن الموقف مرسلاً بعد وكانت حالة المنتسب السابقة "حضور" بينما جدول الملاك يشير إلى أمومة/5 سنوات/عجز طبي، نعتمد حالة جدول الملاك
+          const effectiveStatus = (!savedStatus?.isSubmitted && !isEditingRef.current && r.status === 'حضور' && def.status !== 'حضور')
+            ? def.status
+            : r.status;
+          const effectiveNotes = (r.notes && r.notes.trim()) ? r.notes : (def.notes || '');
           map.set(norm, {
             ...def,
-            status: r.status,
-            notes: (r.notes !== undefined && r.notes !== null) ? r.notes : (def.notes || '')
+            status: effectiveStatus,
+            notes: effectiveNotes
           });
         }
       });
@@ -226,7 +241,7 @@ export default function DivisionMorningStatusSection({
         return a.employeeName.localeCompare(b.employeeName, 'ar');
       });
     });
-  }, [firestoreUsers, departmentId]);
+  }, [firestoreUsers, departmentId, savedStatus?.isSubmitted]);
 
   // دمج الإجازات المصادق عليها تلقائياً إذا لم يكن الموقف قد أُرسل بعد
   useEffect(() => {
@@ -292,7 +307,7 @@ export default function DivisionMorningStatusSection({
             map.set(norm, {
               ...def,
               status: (r.status as MorningAttendanceStatus) || def.status || 'حضور',
-              notes: (r.notes !== undefined && r.notes !== null) ? r.notes : (def.notes || '')
+              notes: (r.notes !== undefined && r.notes !== null && String(r.notes).trim() !== '') ? r.notes : (def.notes || '')
             });
           }
         });
@@ -354,11 +369,14 @@ export default function DivisionMorningStatusSection({
     const sick = records.filter(r => r.status === 'مرضية').length;
     const timeOff = records.filter(r => r.status === 'زمنية').length;
     const rest = records.filter(r => r.status === 'استراحة').length;
+    const maternity = records.filter(r => r.status === 'أمومة').length;
+    const fiveYearLeave = records.filter(r => r.status === 'إجازة 5 سنوات').length;
+    const medicalDisability = records.filter(r => r.status === 'عجز طبي').length;
     const absence = records.filter(r => r.status === 'غياب').length;
     const missions = records.filter(r => r.status === 'إيفاد').length;
     const attendancePct = total > 0 ? Math.round((present / total) * 100) : 0;
 
-    return { total, present, leaves, sick, timeOff, rest, absence, missions, attendancePct };
+    return { total, present, leaves, sick, timeOff, rest, maternity, fiveYearLeave, medicalDisability, absence, missions, attendancePct };
   }, [records]);
 
   // تطبيق الفلاتر والبحث
@@ -435,6 +453,9 @@ export default function DivisionMorningStatusSection({
         sickLeaveCount: stats.sick,
         timeOffCount: stats.timeOff,
         restCount: stats.rest,
+        maternityCount: stats.maternity,
+        fiveYearLeaveCount: stats.fiveYearLeave,
+        medicalDisabilityCount: stats.medicalDisability,
         absenceCount: stats.absence,
         missionsCount: stats.missions,
         records,
@@ -457,6 +478,9 @@ export default function DivisionMorningStatusSection({
         sickLeaveCount: stats.sick,
         timeOffCount: stats.timeOff,
         restCount: stats.rest,
+        maternityCount: stats.maternity,
+        fiveYearLeaveCount: stats.fiveYearLeave,
+        medicalDisabilityCount: stats.medicalDisability,
         absenceCount: stats.absence,
         missionsCount: stats.missions,
         records,
@@ -517,7 +541,7 @@ export default function DivisionMorningStatusSection({
 
     exportReportXlsx({
       title: `الموقف الصباحي الرسمي - ${departmentName}`,
-      meta: `التاريخ: ${selectedDate} | الشعبة: ${departmentName} | إجمالي الكادر: ${stats.total} | الحضور: ${stats.present} (${stats.attendancePct}%) | الإجازات: ${stats.leaves} | المرضيات: ${stats.sick} | الزمنيات: ${stats.timeOff} | الاستراحة: ${stats.rest} | الإيفادات: ${stats.missions} | الغياب: ${stats.absence} | مُعد الموقف: ${effectiveUser?.name || 'مسؤول الشعبة'}`,
+      meta: `التاريخ: ${selectedDate} | الشعبة: ${departmentName} | إجمالي الكادر: ${stats.total} | الحضور: ${stats.present} (${stats.attendancePct}%) | الإجازات: ${stats.leaves} | المرضيات: ${stats.sick} | الزمنيات: ${stats.timeOff} | الاستراحة: ${stats.rest} | أمومة: ${stats.maternity} | إجازة 5 سنوات: ${stats.fiveYearLeave} | عجز طبي: ${stats.medicalDisability} | الإيفادات: ${stats.missions} | الغياب: ${stats.absence} | مُعد الموقف: ${effectiveUser?.name || 'مسؤول الشعبة'}`,
       fields,
       rows,
       fileName: `الموقف_الصباحي_${departmentName}_${selectedDate}.xlsx`
@@ -770,9 +794,9 @@ export default function DivisionMorningStatusSection({
         </div>
 
         {/* شريط الإحصائيات الفورية الكبرى المستقبلي */}
-        <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-9 landscape:grid-cols-5 lg:landscape:grid-cols-9 gap-2.5 sm:gap-3">
+        <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-12 landscape:grid-cols-6 xl:landscape:grid-cols-12 gap-2.5 sm:gap-3">
           {/* 1. إجمالي الكادر */}
-          <div className={`p-4 rounded-2xl border text-center transition-all ${
+          <div className={`p-3.5 rounded-2xl border text-center transition-all ${
             isDark 
               ? 'bg-slate-900/60 border-slate-800 hover:border-slate-700' 
               : 'bg-white border-slate-200 hover:border-slate-300 shadow-sm'
@@ -783,7 +807,7 @@ export default function DivisionMorningStatusSection({
           </div>
 
           {/* 2. الحضور الفعلي */}
-          <div className={`p-4 rounded-2xl border text-center transition-all ${
+          <div className={`p-3.5 rounded-2xl border text-center transition-all ${
             isDark 
               ? 'bg-emerald-950/20 border-emerald-500/30 hover:border-emerald-500/50' 
               : 'bg-emerald-50/80 border-emerald-200 hover:border-emerald-300 shadow-sm'
@@ -794,7 +818,7 @@ export default function DivisionMorningStatusSection({
           </div>
 
           {/* 3. الإجازات الاعتيادية */}
-          <div className={`p-4 rounded-2xl border text-center transition-all ${
+          <div className={`p-3.5 rounded-2xl border text-center transition-all ${
             isDark 
               ? 'bg-blue-950/20 border-blue-500/30 hover:border-blue-500/50' 
               : 'bg-blue-50/80 border-blue-200 hover:border-blue-300 shadow-sm'
@@ -805,7 +829,7 @@ export default function DivisionMorningStatusSection({
           </div>
 
           {/* 4. الزمنيات والاستئذان */}
-          <div className={`p-4 rounded-2xl border text-center transition-all ${
+          <div className={`p-3.5 rounded-2xl border text-center transition-all ${
             isDark 
               ? 'bg-amber-950/20 border-amber-500/30 hover:border-amber-500/50' 
               : 'bg-amber-50/80 border-amber-200 hover:border-amber-300 shadow-sm'
@@ -816,7 +840,7 @@ export default function DivisionMorningStatusSection({
           </div>
 
           {/* 5. الاستراحة */}
-          <div className={`p-4 rounded-2xl border text-center transition-all ${
+          <div className={`p-3.5 rounded-2xl border text-center transition-all ${
             isDark 
               ? 'bg-teal-950/20 border-teal-500/30 hover:border-teal-500/50' 
               : 'bg-teal-50/80 border-teal-200 hover:border-teal-300 shadow-sm'
@@ -826,8 +850,41 @@ export default function DivisionMorningStatusSection({
             <span className="text-[10px] text-teal-600/90 dark:text-teal-400/80 font-bold">استراحة / بدل</span>
           </div>
 
-          {/* 6. الإجازات المرضية */}
-          <div className={`p-4 rounded-2xl border text-center transition-all ${
+          {/* 6. إجازة الأمومة */}
+          <div className={`p-3.5 rounded-2xl border text-center transition-all ${
+            isDark 
+              ? 'bg-pink-950/20 border-pink-500/30 hover:border-pink-500/50' 
+              : 'bg-pink-50/80 border-pink-200 hover:border-pink-300 shadow-sm'
+          }`}>
+            <span className="text-[11px] font-bold text-pink-600 dark:text-pink-400 block">أمومة</span>
+            <span className="text-2xl font-black mt-1 block font-mono text-pink-600 dark:text-pink-300">{stats.maternity}</span>
+            <span className="text-[10px] text-pink-600/90 dark:text-pink-400/80 font-bold">إجازة أمومة</span>
+          </div>
+
+          {/* 7. إجازة 5 سنوات */}
+          <div className={`p-3.5 rounded-2xl border text-center transition-all ${
+            isDark 
+              ? 'bg-violet-950/20 border-violet-500/30 hover:border-violet-500/50' 
+              : 'bg-violet-50/80 border-violet-200 hover:border-violet-300 shadow-sm'
+          }`}>
+            <span className="text-[11px] font-bold text-violet-600 dark:text-violet-400 block">إجازة 5 سنوات</span>
+            <span className="text-2xl font-black mt-1 block font-mono text-violet-600 dark:text-violet-300">{stats.fiveYearLeave}</span>
+            <span className="text-[10px] text-violet-600/90 dark:text-violet-400/80 font-bold">إجازة طويلة</span>
+          </div>
+
+          {/* 8. عجز طبي */}
+          <div className={`p-3.5 rounded-2xl border text-center transition-all ${
+            isDark 
+              ? 'bg-orange-950/20 border-orange-500/30 hover:border-orange-500/50' 
+              : 'bg-orange-50/80 border-orange-200 hover:border-orange-300 shadow-sm'
+          }`}>
+            <span className="text-[11px] font-bold text-orange-600 dark:text-orange-400 block">عجز طبي</span>
+            <span className="text-2xl font-black mt-1 block font-mono text-orange-600 dark:text-orange-300">{stats.medicalDisability}</span>
+            <span className="text-[10px] text-orange-600/90 dark:text-orange-400/80 font-bold">لجنة طبية</span>
+          </div>
+
+          {/* 9. الإجازات المرضية */}
+          <div className={`p-3.5 rounded-2xl border text-center transition-all ${
             isDark 
               ? 'bg-purple-950/20 border-purple-500/30 hover:border-purple-500/50' 
               : 'bg-purple-50/80 border-purple-200 hover:border-purple-300 shadow-sm'
@@ -837,8 +894,8 @@ export default function DivisionMorningStatusSection({
             <span className="text-[10px] text-purple-600/90 dark:text-purple-400/80 font-bold">تقرير طبي</span>
           </div>
 
-          {/* 7. الإيفادات */}
-          <div className={`p-4 rounded-2xl border text-center transition-all ${
+          {/* 10. الإيفادات */}
+          <div className={`p-3.5 rounded-2xl border text-center transition-all ${
             isDark 
               ? 'bg-cyan-950/20 border-cyan-500/30 hover:border-cyan-500/50' 
               : 'bg-cyan-50/80 border-cyan-200 hover:border-cyan-300 shadow-sm'
@@ -848,8 +905,8 @@ export default function DivisionMorningStatusSection({
             <span className="text-[10px] text-cyan-600/90 dark:text-cyan-400/80 font-bold">مهمة خارجية</span>
           </div>
 
-          {/* 8. الغيابات */}
-          <div className={`p-4 rounded-2xl border text-center transition-all ${
+          {/* 11. الغيابات */}
+          <div className={`p-3.5 rounded-2xl border text-center transition-all ${
             isDark 
               ? 'bg-rose-950/20 border-rose-500/30 hover:border-rose-500/50' 
               : 'bg-rose-50/80 border-rose-200 hover:border-rose-300 shadow-sm'
@@ -859,8 +916,8 @@ export default function DivisionMorningStatusSection({
             <span className="text-[10px] text-rose-600/90 dark:text-rose-400/80 font-bold">انقطاع بدون إشعار</span>
           </div>
 
-          {/* 8. معدل الانضباط */}
-          <div className={`p-4 rounded-2xl border text-center transition-all ${
+          {/* 12. معدل الانضباط */}
+          <div className={`p-3.5 rounded-2xl border text-center transition-all ${
             isDark 
               ? 'bg-indigo-950/20 border-indigo-500/30 hover:border-indigo-500/50' 
               : 'bg-indigo-50/80 border-indigo-200 hover:border-indigo-300 shadow-sm'
@@ -1186,6 +1243,9 @@ export default function DivisionMorningStatusSection({
               { key: 'إجازة', label: `إجازات (${stats.leaves})` },
               { key: 'زمنية', label: `زمنيات (${stats.timeOff})` },
               { key: 'استراحة', label: `استراحة (${stats.rest})` },
+              { key: 'أمومة', label: `أمومة (${stats.maternity})` },
+              { key: 'إجازة 5 سنوات', label: `إجازة 5 سنوات (${stats.fiveYearLeave})` },
+              { key: 'عجز طبي', label: `عجز طبي (${stats.medicalDisability})` },
               { key: 'مرضية', label: `مرضيات (${stats.sick})` },
               { key: 'إيفاد', label: `إيفادات (${stats.missions})` },
               { key: 'غياب', label: `غياب (${stats.absence})` },
@@ -1230,7 +1290,7 @@ export default function DivisionMorningStatusSection({
               </button>
             )}
 
-            <div className="flex items-center gap-1.5 text-[11px] font-bold">
+            <div className="flex items-center gap-1.5 flex-wrap text-[11px] font-bold">
               <span className="px-2 py-1 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                 حضور: <strong>{stats.present}</strong>
               </span>
@@ -1252,6 +1312,21 @@ export default function DivisionMorningStatusSection({
               {stats.rest > 0 && (
                 <span className="px-2 py-1 rounded-lg bg-teal-500/10 text-teal-600 dark:text-teal-400 border border-teal-500/20">
                   استراحة: <strong>{stats.rest}</strong>
+                </span>
+              )}
+              {stats.maternity > 0 && (
+                <span className="px-2 py-1 rounded-lg bg-pink-500/10 text-pink-600 dark:text-pink-400 border border-pink-500/20">
+                  أمومة: <strong>{stats.maternity}</strong>
+                </span>
+              )}
+              {stats.fiveYearLeave > 0 && (
+                <span className="px-2 py-1 rounded-lg bg-violet-500/10 text-violet-600 dark:text-violet-400 border border-violet-500/20">
+                  إجازة 5 سنوات: <strong>{stats.fiveYearLeave}</strong>
+                </span>
+              )}
+              {stats.medicalDisability > 0 && (
+                <span className="px-2 py-1 rounded-lg bg-orange-500/10 text-orange-600 dark:text-orange-400 border border-orange-500/20">
+                  عجز طبي: <strong>{stats.medicalDisability}</strong>
                 </span>
               )}
               {stats.absence > 0 && (
@@ -1354,7 +1429,7 @@ export default function DivisionMorningStatusSection({
                     </div>
 
                     {/* أزرار الحالة السريعة للموبايل العمودي */}
-                    <div className={`grid grid-cols-4 xs:grid-cols-7 gap-1 p-1 rounded-2xl border ${
+                    <div className={`grid grid-cols-5 xs:grid-cols-5 gap-1 p-1 rounded-2xl border ${
                       isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-100 border-slate-200'
                     }`}>
                       {[
@@ -1362,6 +1437,9 @@ export default function DivisionMorningStatusSection({
                         { key: 'إجازة', label: 'إجازة', activeColor: 'bg-blue-600 text-white font-black shadow-sm' },
                         { key: 'زمنية', label: 'زمنية', activeColor: 'bg-amber-600 text-white font-black shadow-sm' },
                         { key: 'استراحة', label: 'استراحة', activeColor: 'bg-teal-600 text-white font-black shadow-sm' },
+                        { key: 'أمومة', label: 'أمومة', activeColor: 'bg-pink-600 text-white font-black shadow-sm' },
+                        { key: 'إجازة 5 سنوات', label: 'إجازة 5 س', activeColor: 'bg-violet-600 text-white font-black shadow-sm' },
+                        { key: 'عجز طبي', label: 'عجز طبي', activeColor: 'bg-orange-600 text-white font-black shadow-sm' },
                         { key: 'مرضية', label: 'مرضية', activeColor: 'bg-purple-600 text-white font-black shadow-sm' },
                         { key: 'إيفاد', label: 'إيفاد', activeColor: 'bg-cyan-600 text-white font-black shadow-sm' },
                         { key: 'غياب', label: 'غياب', activeColor: 'bg-rose-600 text-white font-black shadow-sm' },
@@ -1373,7 +1451,7 @@ export default function DivisionMorningStatusSection({
                             type="button"
                             disabled={!canEdit || isActionLocked}
                             onClick={() => handleStatusChange(idx, s.key as MorningAttendanceStatus)}
-                            className={`py-1.5 px-1 rounded-xl text-[11px] font-bold transition-all text-center cursor-pointer ${
+                            className={`py-1.5 px-1 rounded-xl text-[10px] font-bold transition-all text-center cursor-pointer ${
                               isSelected
                                 ? s.activeColor
                                 : isDark
@@ -1394,6 +1472,9 @@ export default function DivisionMorningStatusSection({
                         r.status === 'مرضية' ? 'التقرير الطبي / الإحالة...' :
                         r.status === 'زمنية' ? 'توقيت وسبب الاستئذان...' :
                         r.status === 'استراحة' ? 'بدل استراحة / مناوبة...' :
+                        r.status === 'أمومة' ? 'رقم وتاريخ أمر إجازة الأمومة...' :
+                        r.status === 'إجازة 5 سنوات' ? 'تفاصيل إجازة الخمس سنوات...' :
+                        r.status === 'عجز طبي' ? 'قرار اللجنة الطبية / العجز الطبي...' :
                         r.status === 'إيفاد' ? 'وجهة الإيفاد ورقم الأمر...' :
                         r.status === 'غياب' ? 'سبب الغياب / بدون إشعار...' :
                         'ملاحظات اختيارية...'
@@ -1430,7 +1511,7 @@ export default function DivisionMorningStatusSection({
                   <th className="py-3.5 px-4 min-w-[130px]">العنوان الوظيفي</th>
                   <th className="py-3.5 px-4 min-w-[140px]">الوحدة / الموقع الإداري</th>
                   <th className="py-3.5 px-4 text-center min-w-[100px]">الصفة</th>
-                  <th className="py-3.5 px-4 text-center min-w-[340px]">
+                  <th className="py-3.5 px-4 text-center min-w-[440px]">
                     <div className="flex items-center justify-center gap-2">
                       <span>حالة الدوام لليوم (تثبيت فوري)</span>
                       {canEdit && !isActionLocked && (
@@ -1510,7 +1591,7 @@ export default function DivisionMorningStatusSection({
 
                         {/* أزرار تحديد الحالة التفاعلية المتطورة */}
                         <td className="py-3 px-4 text-center">
-                          <div className={`inline-flex items-center gap-1 p-1 rounded-2xl border ${
+                          <div className={`inline-flex flex-wrap items-center justify-center gap-1 p-1 rounded-2xl border ${
                             isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-100 border-slate-200'
                           }`}>
                             {[
@@ -1518,6 +1599,9 @@ export default function DivisionMorningStatusSection({
                               { key: 'إجازة', label: 'إجازة', activeColor: 'bg-blue-600 text-white font-black shadow-md shadow-blue-600/30' },
                               { key: 'زمنية', label: 'زمنية', activeColor: 'bg-amber-600 text-white font-black shadow-md shadow-amber-600/30' },
                               { key: 'استراحة', label: 'استراحة', activeColor: 'bg-teal-600 text-white font-black shadow-md shadow-teal-600/30' },
+                              { key: 'أمومة', label: 'أمومة', activeColor: 'bg-pink-600 text-white font-black shadow-md shadow-pink-600/30' },
+                              { key: 'إجازة 5 سنوات', label: 'إجازة 5 سنوات', activeColor: 'bg-violet-600 text-white font-black shadow-md shadow-violet-600/30' },
+                              { key: 'عجز طبي', label: 'عجز طبي', activeColor: 'bg-orange-600 text-white font-black shadow-md shadow-orange-600/30' },
                               { key: 'مرضية', label: 'مرضية', activeColor: 'bg-purple-600 text-white font-black shadow-md shadow-purple-600/30' },
                               { key: 'إيفاد', label: 'إيفاد', activeColor: 'bg-cyan-600 text-white font-black shadow-md shadow-cyan-600/30' },
                               { key: 'غياب', label: 'غياب', activeColor: 'bg-rose-600 text-white font-black shadow-md shadow-rose-600/30' },
@@ -1529,7 +1613,7 @@ export default function DivisionMorningStatusSection({
                                   type="button"
                                   disabled={!canEdit || isActionLocked}
                                   onClick={() => handleStatusChange(idx, s.key as MorningAttendanceStatus)}
-                                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
+                                  className={`px-2 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
                                     isSelected 
                                       ? s.activeColor 
                                       : isDark 
@@ -1553,6 +1637,9 @@ export default function DivisionMorningStatusSection({
                               r.status === 'مرضية' ? 'التقرير الطبي / الإحالة...' :
                               r.status === 'زمنية' ? 'توقيت وسبب الاستئذان...' :
                               r.status === 'استراحة' ? 'بدل استراحة / مناوبة...' :
+                              r.status === 'أمومة' ? 'رقم وتاريخ أمر إجازة الأمومة...' :
+                              r.status === 'إجازة 5 سنوات' ? 'تفاصيل إجازة الخمس سنوات...' :
+                              r.status === 'عجز طبي' ? 'قرار اللجنة الطبية / العجز الطبي...' :
                               r.status === 'إيفاد' ? 'وجهة الإيفاد ورقم الأمر...' :
                               r.status === 'غياب' ? 'سبب الغياب / بدون إشعار...' :
                               'ملاحظات اختيارية...'
@@ -1789,12 +1876,15 @@ export default function DivisionMorningStatusSection({
         </div>
 
         {/* ملخص الإحصائيات في الطباعة */}
-        <div className="grid grid-cols-7 gap-1 text-center text-[10px] border border-slate-300 p-1.5 mb-2 bg-white">
+        <div className="grid grid-cols-5 sm:grid-cols-10 gap-1 text-center text-[10px] border border-slate-300 p-1.5 mb-2 bg-white">
           <div>إجمالي الكادر: <strong>{stats.total}</strong></div>
           <div>الحضور: <strong>{stats.present} ({stats.attendancePct}%)</strong></div>
           <div>الإجازات: <strong>{stats.leaves}</strong></div>
           <div>الزمنيات: <strong>{stats.timeOff}</strong></div>
           <div>الاستراحة: <strong>{stats.rest}</strong></div>
+          <div>أمومة: <strong>{stats.maternity}</strong></div>
+          <div>إجازة 5 س: <strong>{stats.fiveYearLeave}</strong></div>
+          <div>عجز طبي: <strong>{stats.medicalDisability}</strong></div>
           <div>المرضيات: <strong>{stats.sick}</strong></div>
           <div>الإيفادات والغياب: <strong>{stats.missions + stats.absence}</strong></div>
         </div>

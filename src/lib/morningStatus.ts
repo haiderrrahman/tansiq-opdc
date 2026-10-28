@@ -12,7 +12,17 @@ import {
   readStaffCache as readQualityStaffCache 
 } from '@/lib/qualityRoster';
 
-export type MorningAttendanceStatus = 'حضور' | 'إجازة' | 'مرضية' | 'زمنية' | 'استراحة' | 'غياب' | 'إيفاد';
+export type MorningAttendanceStatus =
+  | 'حضور'
+  | 'إجازة'
+  | 'مرضية'
+  | 'زمنية'
+  | 'استراحة'
+  | 'أمومة'
+  | 'إجازة 5 سنوات'
+  | 'عجز طبي'
+  | 'غياب'
+  | 'إيفاد';
 
 export interface MorningStaffRecord {
   employeeId: string;
@@ -35,6 +45,9 @@ export interface DivisionMorningStatus {
   sickLeaveCount: number;
   timeOffCount: number;
   restCount?: number;
+  maternityCount?: number;
+  fiveYearLeaveCount?: number;
+  medicalDisabilityCount?: number;
   absenceCount: number;
   missionsCount: number;
   records: MorningStaffRecord[];
@@ -282,8 +295,54 @@ export function findMorningDivision(identifier: string): MorningDivisionDef | un
 }
 
 /**
+ * استنتاج الحالة الصباحية الافتراضية للمنتسب تلقائياً من سجله في جدول الملاك بوحدة الجودة
+ * (أمومة، إجازة 5 سنوات، عجز طبي، مرضية، أو حضور)
+ */
+export function inferDefaultMorningStatusFromRoster(s: any): {
+  status: MorningAttendanceStatus;
+  notes: string;
+} {
+  if (!s) return { status: 'حضور', notes: '' };
+  const combined = `${s.position || ''} ${s.statusNotes || ''} ${s.notes || ''} ${s.employmentStatus || ''}`;
+  const norm = normalizeArabicText(combined);
+
+  if (norm.includes('اموم') || norm.includes('ولاده') || norm.includes('وضع')) {
+    return {
+      status: 'أمومة',
+      notes: String(s.statusNotes || s.position || 'إجازة أمومة').trim(),
+    };
+  }
+  if (norm.includes('خمس سنوات') || norm.includes('5 سنوات') || norm.includes('٥ سنوات')) {
+    return {
+      status: 'إجازة 5 سنوات',
+      notes: String(s.statusNotes || s.position || 'إجازة خمس سنوات').trim(),
+    };
+  }
+  if (norm.includes('عجز طبي') || norm.includes('عجز صح') || norm.includes('لجنه طبيه')) {
+    return {
+      status: 'عجز طبي',
+      notes: String(s.statusNotes || s.position || 'عجز طبي').trim(),
+    };
+  }
+  if (norm.includes('مرضي')) {
+    return {
+      status: 'مرضية',
+      notes: String(s.statusNotes || s.position || 'إجازة مرضية').trim(),
+    };
+  }
+  if (norm.includes('اجاز') || s.employmentStatus === 'مجاز') {
+    return {
+      status: 'إجازة',
+      notes: String(s.statusNotes || s.position || 'إجازة رسمية').trim(),
+    };
+  }
+
+  return { status: 'حضور', notes: '' };
+}
+
+/**
  * جلب كادر الشعبة الحصري الفعلي المستمر متزامناً مع جدول الملاك في وحدة الجودة
- * يضمن توزيع الـ 70 منتسباً مستمراً على شعب القسم بدقة متناهية ودون فقدان أي منتسب
+ * يضمن توزيع الكادر الكلي المعتمد في وحدة الجودة على شعب القسم بدقة متناهية ودون فقدان أي منتسب
  */
 export function getDefaultStaffForDepartment(
   departmentKeyOrName: string, 
@@ -292,7 +351,7 @@ export function getDefaultStaffForDepartment(
   const divDef = findMorningDivision(departmentKeyOrName);
   const targetId = divDef ? divDef.id : departmentKeyOrName;
 
-  // جلب التوزيع المعتمد لكادر القسم المستمر (الـ 70 منتسباً) من وحدة الجودة
+  // جلب التوزيع المعتمد لكادر القسم من وحدة الجودة
   const { byDivision } = getActiveStaffByDivisionMap(MORNING_STATUS_DIVISIONS, firestoreStaff);
   const divisionStaff = byDivision[targetId] || [];
 
@@ -307,6 +366,7 @@ export function getDefaultStaffForDepartment(
     seen.add(norm);
 
     const empType = s.employmentType === 'عقد' || (s.jobTitle && s.jobTitle.includes('عقد')) ? 'عقد' : 'ملاك';
+    const inferred = inferDefaultMorningStatusFromRoster(s);
 
     records.push({
       employeeId: s.employeeId || s.id || s.firestoreDocId || s.uid || rawName,
@@ -314,8 +374,8 @@ export function getDefaultStaffForDepartment(
       jobTitle: s.jobTitle || s.position || '',
       unit: s.unit || (divDef ? divDef.shortName : ''),
       employmentType: empType,
-      status: 'حضور',
-      notes: ''
+      status: inferred.status,
+      notes: inferred.notes
     });
   }
 
@@ -334,14 +394,15 @@ export function getDefaultStaffForDepartment(
       seen.add(norm);
 
       const empType = s.employmentType === 'عقد' || (s.jobTitle && s.jobTitle.includes('عقد')) ? 'عقد' : 'ملاك';
+      const inferred = inferDefaultMorningStatusFromRoster(s);
       records.push({
         employeeId: s.id || rawName,
         employeeName: rawName,
         jobTitle: s.jobTitle || s.position || '',
         unit: s.unit || (divDef ? divDef.shortName : ''),
         employmentType: empType,
-        status: 'حضور',
-        notes: ''
+        status: inferred.status,
+        notes: inferred.notes
       });
     }
   }
@@ -383,6 +444,9 @@ export async function saveDivisionMorningStatus(
   const sickLeaveCount = records.filter(r => r.status === 'مرضية').length;
   const timeOffCount = records.filter(r => r.status === 'زمنية').length;
   const restCount = records.filter(r => r.status === 'استراحة').length;
+  const maternityCount = records.filter(r => r.status === 'أمومة').length;
+  const fiveYearLeaveCount = records.filter(r => r.status === 'إجازة 5 سنوات').length;
+  const medicalDisabilityCount = records.filter(r => r.status === 'عجز طبي').length;
   const absenceCount = records.filter(r => r.status === 'غياب').length;
   const missionsCount = records.filter(r => r.status === 'إيفاد').length;
 
@@ -404,6 +468,9 @@ export async function saveDivisionMorningStatus(
     sickLeaveCount,
     timeOffCount,
     restCount,
+    maternityCount,
+    fiveYearLeaveCount,
+    medicalDisabilityCount,
     absenceCount,
     missionsCount,
     records,
@@ -976,25 +1043,25 @@ export function canUserManageMorningStatus(
     return { canView: false, canEdit: false };
   }
 
-  // إذا كانت لديه صلاحية عرض صريحة فقط
-  if (explicit === 'view') {
-    return { canView: true, canEdit: false };
-  }
-
   // إذا كان لديه صلاحية تعديل صريحة للموقف الصباحي
   if (explicit === 'edit') {
     return { canView: true, canEdit: true };
   }
 
-  // 2. كل موظف ينتمي للشعبة يملك صلاحية التعديل والإرسال لشعبته
+  // 2. موظفو الوحدة المركزية وشعبة المتابعة المركزية وقسم التنسيق والمتابعة والإدارة العليا والمبرمج
+  if (isCentralUnitStaff(user)) {
+    return { canView: true, canEdit: true };
+  }
+
+  // 3. كل موظف ينتمي للشعبة يملك صلاحية التعديل والإرسال لشعبته
   const isMemberOfDivision = isUserInDivision(user, divisionId);
   if (isMemberOfDivision) {
     return { canView: true, canEdit: true };
   }
 
-  // 3. موظفو الوحدة المركزية وشعبة المتابعة المركزية وقسم التنسيق والمتابعة والإدارة العليا
-  if (isCentralUnitStaff(user)) {
-    return { canView: true, canEdit: true };
+  // إذا كانت لديه صلاحية عرض صريحة فقط (خارج شعبته وليس من الكادر المركزي)
+  if (explicit === 'view') {
+    return { canView: true, canEdit: false };
   }
 
   // في الحالة الافتراضية لأي مستخدم آخر أو من خارج الشعبة: عرض ومتابعة فقط بدون تعديل

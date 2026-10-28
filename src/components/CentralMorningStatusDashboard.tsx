@@ -8,7 +8,7 @@ import {
   Search, Filter, X, User, Briefcase, FileSpreadsheet,
   CheckCircle, ChevronLeft, Table2, Layers
 } from 'lucide-react';
-import { db } from '@/lib/firebase';
+import { db, auth } from '@/lib/firebase';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { 
   MORNING_STATUS_DIVISIONS, 
@@ -22,7 +22,7 @@ import {
   readStaffCache,
   canUserManageMorningStatus
 } from '@/lib/morningStatus';
-import { getActiveQualityStaffList } from '@/lib/qualityRoster';
+import { getActiveQualityStaffList, syncQualityRosterFromServer, writeStaffCache } from '@/lib/qualityRoster';
 // MorningStatusModal removed: CentralMorningStatusDashboard is strictly view-only for Fingerprint Unit monitoring
 import { exportReportXlsx, XlsxField } from '@/lib/xlsxReports';
 import { globalShowAlert } from '@/components/UIProvider';
@@ -105,23 +105,56 @@ export default function CentralMorningStatusDashboard({
   } | null>(null);
   const [sidePanelSearch, setSidePanelSearch] = useState<string>('');
 
-  // 1. الاستماع المباشر لمستخدمي النظام والملاك لضمان التطابق مع وحدة الجودة (72+ منتسب)
+  // 1. الاستماع المباشر لمستخدمي النظام والملاك لضمان التطابق 100% مع جدول الملاك في وحدة الجودة
   useEffect(() => {
+    let isMounted = true;
     let unsub: (() => void) | null = null;
+
+    const handleCacheUpdated = () => {
+      const cached = readStaffCache();
+      if (isMounted && cached && cached.length >= 50) {
+        setFirestoreUsers(cached);
+      }
+    };
+    window.addEventListener('opdc_staff_cache_updated', handleCacheUpdated);
+
+    const loadFromServer = async () => {
+      try {
+        let token = '';
+        if (auth.currentUser) {
+          token = await auth.currentUser.getIdToken().catch(() => '');
+        }
+        const serverUsers = await syncQualityRosterFromServer(token);
+        if (isMounted && serverUsers && serverUsers.length >= 50) {
+          setFirestoreUsers(serverUsers);
+        }
+      } catch {}
+    };
+    loadFromServer();
+
     try {
       unsub = onSnapshot(collection(db, 'users_login'), (snapshot) => {
         const list: any[] = [];
         snapshot.forEach((d) => {
           list.push({ ...d.data(), id: d.id, firestoreDocId: d.id });
         });
-        setFirestoreUsers(list);
+        if (snapshot.metadata.fromCache && list.length < 50) {
+          return;
+        }
+        if (isMounted && list.length >= 50) {
+          writeStaffCache(list);
+          setFirestoreUsers(list);
+        }
       }, (err) => {
         console.warn('CentralMorningStatusDashboard users_login notice:', err?.message);
+        loadFromServer();
       });
     } catch (err) {
       console.warn('CentralMorningStatusDashboard users_login setup error:', err);
     }
     return () => {
+      isMounted = false;
+      window.removeEventListener('opdc_staff_cache_updated', handleCacheUpdated);
       try {
         if (unsub) unsub();
       } catch {}
@@ -139,7 +172,7 @@ export default function CentralMorningStatusDashboard({
     return () => unsubscribe();
   }, [selectedDate]);
 
-  // 3. بناء قائمة الكادر الشاملة لكافة تشكيلات القسم مع حالة دوام اليوم لكل موظف
+  // 3. بناء قائمة الكادر الشاملة لكافة تشكيلات القسم مع حالة دوام اليوم لكل موظف (مطابقة 100% لجدول الملاك في وحدة الجودة)
   const unifiedCadre = useMemo<UnifiedMorningCadreItem[]>(() => {
     const list: UnifiedMorningCadreItem[] = [];
 
@@ -148,7 +181,7 @@ export default function CentralMorningStatusDashboard({
       const defaultStaff = getDefaultStaffForDepartment(div.id, firestoreUsers);
 
       if (st && Array.isArray(st.records) && st.records.length > 0) {
-        // الشعبة أرسلت الموقف: نقوم بربط سجلات الموقف مع كادر الشعبة
+        // الشعبة أرسلت الموقف: نقوم بربط سجلات الموقف مع كادر الشعبة المعتمد في جدول الملاك بوحدة الجودة
         const recordMap = new Map<string, MorningStaffRecord>();
         const recordNameMap = new Map<string, MorningStaffRecord>();
 
@@ -158,14 +191,13 @@ export default function CentralMorningStatusDashboard({
           if (norm) recordNameMap.set(norm, r);
         });
 
-        const processedNormNames = new Set<string>();
-
-        // أولاً: المنتسبون المعياريون للشعبة
         defaultStaff.forEach((def) => {
           const norm = normalizeArabicText(def.employeeName);
-          processedNormNames.add(norm);
-
           const rec = (def.employeeId && recordMap.get(def.employeeId)) || recordNameMap.get(norm);
+          // إذا كان السجل المحفوظ "حضور" بينما جدول الملاك في وحدة الجودة يشير إلى أمومة/إجازة 5 سنوات/عجز طبي نعتمد حالة جدول الملاك ما لم يكتب ملاحظة مخصصة
+          const effectiveStatus = (rec?.status && (rec.status !== 'حضور' || def.status === 'حضور'))
+            ? rec.status
+            : (def.status || 'حضور');
 
           list.push({
             employeeId: def.employeeId,
@@ -176,49 +208,18 @@ export default function CentralMorningStatusDashboard({
             unit: def.unit || rec?.unit || div.shortName,
             jobTitle: def.jobTitle || rec?.jobTitle || '',
             employmentType: def.employmentType || rec?.employmentType || 'ملاك',
-            status: rec?.status || 'حضور',
-            notes: rec?.notes || '',
+            status: effectiveStatus,
+            notes: (rec?.notes && rec.notes.trim()) ? rec.notes : (def.notes || ''),
             isDivisionSubmitted: true,
             submittedBy: st.submittedBy || '',
             dataEntryBy: st.dataEntryBy || st.submittedBy || '',
             submittedAt: st.submittedAt
           });
         });
-
-        // ثانياً: أي موظف أضيف للموقف وكان نشطاً ومستمراً فقط ضمن جدول الملاك
-        st.records.forEach((r) => {
-          const norm = normalizeArabicText(r.employeeName);
-          if (norm && !processedNormNames.has(norm)) {
-            // التحقق الصارم من أن الموظف مستمر ونشط ضمن الكادر الفعلي وليس منقولاً أو متقاعداً
-            const isOutOfCadre = norm.includes('مرتضى') || norm.includes('نور الله') || norm.includes('منال فلاح');
-            if (isOutOfCadre) return;
-            const activeMatch = getActiveQualityStaffList(firestoreUsers).find(s => 
-              normalizeArabicText(s.name || s.displayName || '') === norm
-            );
-            if (!activeMatch) return;
-
-            processedNormNames.add(norm);
-            list.push({
-              employeeId: r.employeeId || r.employeeName,
-              employeeName: activeMatch.name || r.employeeName,
-              departmentId: div.id,
-              departmentName: div.name,
-              departmentShortName: div.shortName,
-              unit: activeMatch.unit || r.unit || div.shortName,
-              jobTitle: activeMatch.jobTitle || r.jobTitle || '',
-              employmentType: activeMatch.employmentType || r.employmentType || 'ملاك',
-              status: r.status || 'حضور',
-              notes: r.notes || '',
-              isDivisionSubmitted: true,
-              submittedBy: st.submittedBy || '',
-              dataEntryBy: st.dataEntryBy || st.submittedBy || '',
-              submittedAt: st.submittedAt
-            });
-          }
-        });
       } else {
-        // الشعبة لم ترسل الموقف بعد: ندرج كادرها المسجل بحالة "بانتظار الإرسال"
+        // الشعبة لم ترسل الموقف بعد: ندرج كادرها المسجل بحالة "بانتظار الإرسال" (أو إجازة طويلة مسجلة في جدول الملاك: أمومة / 5 سنوات / عجز طبي)
         defaultStaff.forEach((def) => {
+          const hasFixedRosterLeave = def.status === 'أمومة' || def.status === 'إجازة 5 سنوات' || def.status === 'عجز طبي';
           list.push({
             employeeId: def.employeeId,
             employeeName: def.employeeName,
@@ -228,8 +229,8 @@ export default function CentralMorningStatusDashboard({
             unit: def.unit || div.shortName,
             jobTitle: def.jobTitle || '',
             employmentType: def.employmentType || 'ملاك',
-            status: 'بانتظار الإرسال',
-            notes: 'بانتظار إرسال الموقف من قبل الشعبة',
+            status: hasFixedRosterLeave ? def.status : 'بانتظار الإرسال',
+            notes: hasFixedRosterLeave ? (def.notes || def.status) : 'بانتظار إرسال الموقف من قبل الشعبة',
             isDivisionSubmitted: false,
             submittedBy: '',
             dataEntryBy: ''
@@ -259,6 +260,9 @@ export default function CentralMorningStatusDashboard({
     let sick = 0;
     let timeOff = 0;
     let rest = 0;
+    let maternity = 0;
+    let fiveYearLeave = 0;
+    let medicalDisability = 0;
     let absence = 0;
     let missions = 0;
     let pending = 0;
@@ -279,6 +283,15 @@ export default function CentralMorningStatusDashboard({
           break;
         case 'استراحة':
           rest++;
+          break;
+        case 'أمومة':
+          maternity++;
+          break;
+        case 'إجازة 5 سنوات':
+          fiveYearLeave++;
+          break;
+        case 'عجز طبي':
+          medicalDisability++;
           break;
         case 'غياب':
           absence++;
@@ -302,6 +315,9 @@ export default function CentralMorningStatusDashboard({
       sick, 
       timeOff, 
       rest,
+      maternity,
+      fiveYearLeave,
+      medicalDisability,
       absence, 
       missions, 
       pending,
@@ -320,7 +336,7 @@ export default function CentralMorningStatusDashboard({
       // فلتر الحالة
       if (statusFilter !== 'all') {
         if (statusFilter === 'leaves_all') {
-          if (item.status !== 'إجازة' && item.status !== 'مرضية') return false;
+          if (item.status !== 'إجازة' && item.status !== 'مرضية' && item.status !== 'أمومة' && item.status !== 'إجازة 5 سنوات' && item.status !== 'عجز طبي') return false;
         } else if (item.status !== statusFilter) {
           return false;
         }
@@ -355,10 +371,13 @@ export default function CentralMorningStatusDashboard({
       const rec = (st && Array.isArray(st.records))
         ? st.records.find(r => normalizeArabicText(r.employeeName) === norm || r.employeeId === def.employeeId)
         : null;
+      const effectiveStatus = (rec?.status && (rec.status !== 'حضور' || def.status === 'حضور'))
+        ? rec.status
+        : (def.status || 'حضور');
       return {
         ...def,
-        status: rec?.status || 'حضور',
-        notes: rec?.notes || def.notes || ''
+        status: effectiveStatus,
+        notes: (rec?.notes && rec.notes.trim()) ? rec.notes : (def.notes || '')
       };
     });
 
@@ -370,11 +389,14 @@ export default function CentralMorningStatusDashboard({
       isSubmitted: !!st,
       staffRecords,
       totalStaff: defaultStaff.length,
-      presentCount: st ? activePresent : staffRecords.length,
+      presentCount: activePresent,
       leaveCount: staffRecords.filter(r => r.status === 'إجازة').length,
       sickLeaveCount: staffRecords.filter(r => r.status === 'مرضية').length,
       timeOffCount: staffRecords.filter(r => r.status === 'زمنية').length,
       restCount: staffRecords.filter(r => r.status === 'استراحة').length,
+      maternityCount: staffRecords.filter(r => r.status === 'أمومة').length,
+      fiveYearLeaveCount: staffRecords.filter(r => r.status === 'إجازة 5 سنوات').length,
+      medicalDisabilityCount: staffRecords.filter(r => r.status === 'عجز طبي').length,
       absenceCount: staffRecords.filter(r => r.status === 'غياب').length,
       missionsCount: staffRecords.filter(r => r.status === 'إيفاد').length,
       submittedBy: st?.submittedBy,
@@ -438,25 +460,26 @@ export default function CentralMorningStatusDashboard({
         ];
 
         await exportReportXlsx({
-          title: `موقف كادر منتسبي قسم التنسيق والمتابعة المركزي التفصيلي (70 منتسباً)`,
+          title: `موقف كادر منتسبي قسم التنسيق والمتابعة المركزي التفصيلي (${totalStats.totalStaff} منتسباً)`,
           meta: `تاريخ الموقف: ${selectedDate} | إجمالي الكادر: ${totalStats.totalStaff} | الحضور الفعلي: ${totalStats.present}`,
           fields,
           rows,
           fileName: `موقف_كادر_القسم_التفصيلي_${selectedDate}.xlsx`,
         });
       } else {
-        // تصدير ملخص مواقف الشعب
+        // تصدير ملخص مواقف الشعب (متزامن 100% مع جدول الملاك في وحدة الجودة)
         const rows = MORNING_STATUS_DIVISIONS.map((div, idx) => {
           const st = statusesMap[div.id];
-          const absentNames = (st?.records || [])
+          const divItems = unifiedCadre.filter(c => c.departmentId === div.id);
+          const absentNames = divItems
             .filter(r => r.status === 'غياب')
             .map(r => r.employeeName + (r.notes ? ` (${r.notes})` : ''))
             .join(' ، ');
-          const leaveNames = (st?.records || [])
-            .filter(r => r.status === 'إجازة' || r.status === 'مرضية')
-            .map(r => r.employeeName + (r.notes ? ` (${r.notes})` : ''))
+          const leaveNames = divItems
+            .filter(r => r.status === 'إجازة' || r.status === 'مرضية' || r.status === 'أمومة' || r.status === 'إجازة 5 سنوات' || r.status === 'عجز طبي')
+            .map(r => `${r.employeeName} (${r.status}${r.notes ? `: ${r.notes}` : ''})`)
             .join(' ، ');
-          const missionNames = (st?.records || [])
+          const missionNames = divItems
             .filter(r => r.status === 'إيفاد')
             .map(r => r.employeeName + (r.notes ? ` (${r.notes})` : ''))
             .join(' ، ');
@@ -465,13 +488,16 @@ export default function CentralMorningStatusDashboard({
             seq: idx + 1,
             departmentName: div.name,
             statusSubmitted: st ? 'تم الإرسال' : 'بانتظار الإرسال',
-            totalStaff: getDefaultStaffForDepartment(div.id, firestoreUsers).length,
-            presentCount: st?.presentCount || 0,
-            leaveCount: (st?.leaveCount || 0) + (st?.sickLeaveCount || 0),
-            timeOffCount: st?.timeOffCount || 0,
-            restCount: st?.restCount ?? (st?.records || []).filter(r => r.status === 'استراحة').length,
-            absenceCount: st?.absenceCount || 0,
-            missionsCount: st?.missionsCount || 0,
+            totalStaff: divItems.length,
+            presentCount: st ? divItems.filter(r => r.status === 'حضور').length : 0,
+            leaveCount: divItems.filter(r => r.status === 'إجازة' || r.status === 'مرضية' || r.status === 'أمومة' || r.status === 'إجازة 5 سنوات' || r.status === 'عجز طبي').length,
+            timeOffCount: divItems.filter(r => r.status === 'زمنية').length,
+            restCount: divItems.filter(r => r.status === 'استراحة').length,
+            maternityCount: divItems.filter(r => r.status === 'أمومة').length,
+            fiveYearLeaveCount: divItems.filter(r => r.status === 'إجازة 5 سنوات').length,
+            medicalDisabilityCount: divItems.filter(r => r.status === 'عجز طبي').length,
+            absenceCount: divItems.filter(r => r.status === 'غياب').length,
+            missionsCount: divItems.filter(r => r.status === 'إيفاد').length,
             leaveNames: leaveNames || '—',
             absentNames: absentNames || '—',
             missionNames: missionNames || '—',
@@ -488,9 +514,12 @@ export default function CentralMorningStatusDashboard({
           { name: 'statusSubmitted', label: 'حالة إرسال الموقف' },
           { name: 'totalStaff', label: 'إجمالي الكادر', type: 'number' },
           { name: 'presentCount', label: 'الحضور الفعلي', type: 'number' },
-          { name: 'leaveCount', label: 'الإجازات والمرضيات', type: 'number' },
+          { name: 'leaveCount', label: 'مجموع الإجازات', type: 'number' },
           { name: 'timeOffCount', label: 'الزمنيات', type: 'number' },
           { name: 'restCount', label: 'الاستراحة', type: 'number' },
+          { name: 'maternityCount', label: 'أمومة', type: 'number' },
+          { name: 'fiveYearLeaveCount', label: 'إجازة 5 سنوات', type: 'number' },
+          { name: 'medicalDisabilityCount', label: 'عجز طبي', type: 'number' },
           { name: 'absenceCount', label: 'الغيابات', type: 'number' },
           { name: 'missionsCount', label: 'الإيفادات', type: 'number' },
           { name: 'leaveNames', label: 'أسماء وتفاصيل المجازين' },
@@ -550,7 +579,7 @@ export default function CentralMorningStatusDashboard({
                 </span>
               </h2>
               <p className="text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400 mt-1">
-                متابعة وإدارة كادر ومنتسبي القسم الـ 10، الحضور الفعلي، الإجازات، المرضيات، الزمنيات، الغيابات، والإيفادات
+                متابعة وإدارة كادر ومنتسبي القسم الـ 10، الحضور الفعلي، الإجازات، المرضيات، الزمنيات، الاستراحة، الأمومة، إجازة 5 سنوات، العجز الطبي، الغيابات، والإيفادات
               </p>
             </div>
           </div>
@@ -589,12 +618,12 @@ export default function CentralMorningStatusDashboard({
       </div>
 
       {/* سرة البطاقات الإحصائية الإجمالية للقسم كاملاً (قابلة للنقر للتصفية المباشرة) */}
-      <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-9 landscape:grid-cols-5 lg:landscape:grid-cols-9 gap-2.5 sm:gap-3 no-print">
+      <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-12 landscape:grid-cols-6 xl:landscape:grid-cols-12 gap-2.5 sm:gap-3 no-print">
         
         {/* الشعب المنجزة للموقف */}
         <div 
           onClick={() => setActiveViewTab('divisions')}
-          className="p-3.5 rounded-2xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 shadow-sm text-center cursor-pointer hover:border-indigo-400 dark:hover:border-indigo-500 transition-all hover:scale-[1.02]"
+          className="p-3 rounded-2xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 shadow-sm text-center cursor-pointer hover:border-indigo-400 dark:hover:border-indigo-500 transition-all hover:scale-[1.02]"
           title="عرض ملخص الشعب"
         >
           <div className="text-xs font-bold text-slate-500 dark:text-slate-400">اكتمال المواقف</div>
@@ -607,24 +636,24 @@ export default function CentralMorningStatusDashboard({
         {/* إجمالي كادر القسم المتزامن مع وحدة الجودة */}
         <div 
           onClick={() => { setActiveViewTab('cadre'); setStatusFilter('all'); }}
-          className={`p-3.5 rounded-2xl border shadow-sm text-center cursor-pointer transition-all hover:scale-[1.02] ${
+          className={`p-3 rounded-2xl border shadow-sm text-center cursor-pointer transition-all hover:scale-[1.02] ${
             statusFilter === 'all' && activeViewTab === 'cadre'
               ? 'bg-slate-800 text-white border-amber-500 ring-2 ring-amber-500/30'
               : 'bg-white dark:bg-slate-800/80 border-slate-200 dark:border-slate-700'
           }`}
-          title="عرض كافة كادر القسم"
+          title="عرض كافة كادر القسم (متزامن مع جدول الملاك في وحدة الجودة)"
         >
           <div className="text-xs font-bold text-slate-500 dark:text-slate-400">إجمالي الكادر</div>
           <div className="text-lg font-black text-slate-900 dark:text-white mt-1">
             {totalStats.totalStaff}
           </div>
-          <div className="text-[10px] text-slate-400 mt-0.5">موظف مسجل</div>
+          <div className="text-[10px] text-slate-400 mt-0.5">ملاك وحدة الجودة</div>
         </div>
 
         {/* الحضور الفعلي */}
         <div 
           onClick={() => { setActiveViewTab('cadre'); setStatusFilter('حضور'); }}
-          className={`p-3.5 rounded-2xl border shadow-sm text-center cursor-pointer transition-all hover:scale-[1.02] ${
+          className={`p-3 rounded-2xl border shadow-sm text-center cursor-pointer transition-all hover:scale-[1.02] ${
             statusFilter === 'حضور' && activeViewTab === 'cadre'
               ? 'bg-emerald-500/25 border-emerald-500 ring-2 ring-emerald-500/40'
               : 'bg-emerald-500/10 border-emerald-500/25'
@@ -641,7 +670,7 @@ export default function CentralMorningStatusDashboard({
         {/* الإجازات الاعتيادية */}
         <div 
           onClick={() => { setActiveViewTab('cadre'); setStatusFilter('إجازة'); }}
-          className={`p-3.5 rounded-2xl border shadow-sm text-center cursor-pointer transition-all hover:scale-[1.02] ${
+          className={`p-3 rounded-2xl border shadow-sm text-center cursor-pointer transition-all hover:scale-[1.02] ${
             statusFilter === 'إجازة' && activeViewTab === 'cadre'
               ? 'bg-amber-500/25 border-amber-500 ring-2 ring-amber-500/40'
               : 'bg-amber-500/10 border-amber-500/25'
@@ -658,7 +687,7 @@ export default function CentralMorningStatusDashboard({
         {/* الإجازات المرضية */}
         <div 
           onClick={() => { setActiveViewTab('cadre'); setStatusFilter('مرضية'); }}
-          className={`p-3.5 rounded-2xl border shadow-sm text-center cursor-pointer transition-all hover:scale-[1.02] ${
+          className={`p-3 rounded-2xl border shadow-sm text-center cursor-pointer transition-all hover:scale-[1.02] ${
             statusFilter === 'مرضية' && activeViewTab === 'cadre'
               ? 'bg-purple-500/25 border-purple-500 ring-2 ring-purple-500/40'
               : 'bg-purple-500/10 border-purple-500/25'
@@ -675,7 +704,7 @@ export default function CentralMorningStatusDashboard({
         {/* الزمنيات */}
         <div 
           onClick={() => { setActiveViewTab('cadre'); setStatusFilter('زمنية'); }}
-          className={`p-3.5 rounded-2xl border shadow-sm text-center cursor-pointer transition-all hover:scale-[1.02] ${
+          className={`p-3 rounded-2xl border shadow-sm text-center cursor-pointer transition-all hover:scale-[1.02] ${
             statusFilter === 'زمنية' && activeViewTab === 'cadre'
               ? 'bg-lime-500/25 border-lime-500 ring-2 ring-lime-500/40'
               : 'bg-lime-500/10 border-lime-500/25'
@@ -692,7 +721,7 @@ export default function CentralMorningStatusDashboard({
         {/* الاستراحة */}
         <div 
           onClick={() => { setActiveViewTab('cadre'); setStatusFilter('استراحة'); }}
-          className={`p-3.5 rounded-2xl border shadow-sm text-center cursor-pointer transition-all hover:scale-[1.02] ${
+          className={`p-3 rounded-2xl border shadow-sm text-center cursor-pointer transition-all hover:scale-[1.02] ${
             statusFilter === 'استراحة' && activeViewTab === 'cadre'
               ? 'bg-teal-500/25 border-teal-500 ring-2 ring-teal-500/40'
               : 'bg-teal-500/10 border-teal-500/25'
@@ -706,10 +735,61 @@ export default function CentralMorningStatusDashboard({
           <div className="text-[10px] text-teal-600/80 dark:text-teal-400/80 mt-0.5">استراحة / بدل</div>
         </div>
 
+        {/* أمومة */}
+        <div 
+          onClick={() => { setActiveViewTab('cadre'); setStatusFilter('أمومة'); }}
+          className={`p-3 rounded-2xl border shadow-sm text-center cursor-pointer transition-all hover:scale-[1.02] ${
+            statusFilter === 'أمومة' && activeViewTab === 'cadre'
+              ? 'bg-pink-500/25 border-pink-500 ring-2 ring-pink-500/40'
+              : 'bg-pink-500/10 border-pink-500/25'
+          }`}
+          title="تصفية إجازة الأمومة"
+        >
+          <div className="text-xs font-bold text-pink-700 dark:text-pink-300">أمومة</div>
+          <div className="text-lg font-black text-pink-600 dark:text-pink-400 mt-1">
+            {totalStats.maternity}
+          </div>
+          <div className="text-[10px] text-pink-600/80 dark:text-pink-400/80 mt-0.5">إجازة أمومة</div>
+        </div>
+
+        {/* إجازة 5 سنوات */}
+        <div 
+          onClick={() => { setActiveViewTab('cadre'); setStatusFilter('إجازة 5 سنوات'); }}
+          className={`p-3 rounded-2xl border shadow-sm text-center cursor-pointer transition-all hover:scale-[1.02] ${
+            statusFilter === 'إجازة 5 سنوات' && activeViewTab === 'cadre'
+              ? 'bg-violet-500/25 border-violet-500 ring-2 ring-violet-500/40'
+              : 'bg-violet-500/10 border-violet-500/25'
+          }`}
+          title="تصفية إجازة الخمس سنوات"
+        >
+          <div className="text-xs font-bold text-violet-700 dark:text-violet-300">إجازة 5 سنوات</div>
+          <div className="text-lg font-black text-violet-600 dark:text-violet-400 mt-1">
+            {totalStats.fiveYearLeave}
+          </div>
+          <div className="text-[10px] text-violet-600/80 dark:text-violet-400/80 mt-0.5">إجازة طويلة</div>
+        </div>
+
+        {/* عجز طبي */}
+        <div 
+          onClick={() => { setActiveViewTab('cadre'); setStatusFilter('عجز طبي'); }}
+          className={`p-3 rounded-2xl border shadow-sm text-center cursor-pointer transition-all hover:scale-[1.02] ${
+            statusFilter === 'عجز طبي' && activeViewTab === 'cadre'
+              ? 'bg-orange-500/25 border-orange-500 ring-2 ring-orange-500/40'
+              : 'bg-orange-500/10 border-orange-500/25'
+          }`}
+          title="تصفية العجز الطبي"
+        >
+          <div className="text-xs font-bold text-orange-700 dark:text-orange-300">عجز طبي</div>
+          <div className="text-lg font-black text-orange-600 dark:text-orange-400 mt-1">
+            {totalStats.medicalDisability}
+          </div>
+          <div className="text-[10px] text-orange-600/80 dark:text-orange-400/80 mt-0.5">لجنة طبية</div>
+        </div>
+
         {/* الغيابات */}
         <div 
           onClick={() => { setActiveViewTab('cadre'); setStatusFilter('غياب'); }}
-          className={`p-3.5 rounded-2xl border shadow-sm text-center cursor-pointer transition-all hover:scale-[1.02] ${
+          className={`p-3 rounded-2xl border shadow-sm text-center cursor-pointer transition-all hover:scale-[1.02] ${
             statusFilter === 'غياب' && activeViewTab === 'cadre'
               ? 'bg-red-500/25 border-red-500 ring-2 ring-red-500/40'
               : 'bg-red-500/10 border-red-500/25'
@@ -726,7 +806,7 @@ export default function CentralMorningStatusDashboard({
         {/* الإيفادات */}
         <div 
           onClick={() => { setActiveViewTab('cadre'); setStatusFilter('إيفاد'); }}
-          className={`p-3.5 rounded-2xl border shadow-sm text-center cursor-pointer transition-all hover:scale-[1.02] ${
+          className={`p-3 rounded-2xl border shadow-sm text-center cursor-pointer transition-all hover:scale-[1.02] ${
             statusFilter === 'إيفاد' && activeViewTab === 'cadre'
               ? 'bg-cyan-500/25 border-cyan-500 ring-2 ring-cyan-500/40'
               : 'bg-cyan-500/10 border-cyan-500/25'
@@ -758,7 +838,20 @@ export default function CentralMorningStatusDashboard({
           {MORNING_STATUS_DIVISIONS.map((div) => {
             const st = statusesMap[div.id];
             const isSubmitted = !!st;
-            const staffCount = getDefaultStaffForDepartment(div.id, firestoreUsers).length;
+            const divItems = unifiedCadre.filter(c => c.departmentId === div.id);
+            const staffCount = divItems.length;
+            const divPresent = divItems.filter(c => c.status === 'حضور').length;
+            const divLeavesAll = divItems.filter(c =>
+              c.status === 'إجازة' ||
+              c.status === 'مرضية' ||
+              c.status === 'زمنية' ||
+              c.status === 'استراحة' ||
+              c.status === 'أمومة' ||
+              c.status === 'إجازة 5 سنوات' ||
+              c.status === 'عجز طبي' ||
+              c.status === 'إيفاد'
+            ).length;
+            const divAbsence = divItems.filter(c => c.status === 'غياب').length;
             const isSelectedSide = activeSidePanelDept?.id === div.id;
 
             return (
@@ -797,14 +890,14 @@ export default function CentralMorningStatusDashboard({
 
                   {isSubmitted ? (
                     <div className="grid grid-cols-3 gap-1.5 text-center text-[11px] font-bold">
-                      <div className="p-1 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300" title="الحضور">
-                        ح: {st.presentCount}
+                      <div className="p-1 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300" title="الحضور الفعلي">
+                        ح: {divPresent}
                       </div>
-                      <div className="p-1 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300" title="الإجازات والمرضيات">
-                        ج: {st.leaveCount + st.sickLeaveCount}
+                      <div className="p-1 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300" title="الإجازات / الأمومة / 5 سنوات / عجز طبي / مرضية / زمنية / استراحة / إيفاد">
+                        ج: {divLeavesAll}
                       </div>
                       <div className="p-1 rounded bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300" title="الغيابات">
-                        غ: {st.absenceCount}
+                        غ: {divAbsence}
                       </div>
                     </div>
                   ) : (
@@ -1913,7 +2006,7 @@ export default function CentralMorningStatusDashboard({
 
             {/* شريط الإحصائيات الفورية للشعبة */}
             <div className="p-3 bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 shrink-0">
-              <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5 text-center">
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 text-center">
                 <div className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
                   <div className="text-[10px] text-slate-500 dark:text-slate-400 font-bold">الكادر</div>
                   <div className="text-sm font-black text-slate-800 dark:text-white">{currentSideDept.totalStaff}</div>
@@ -1925,6 +2018,18 @@ export default function CentralMorningStatusDashboard({
                 <div className="p-1.5 rounded-lg bg-amber-500/10 border border-amber-500/25">
                   <div className="text-[10px] text-amber-700 dark:text-amber-300 font-bold">إجازة</div>
                   <div className="text-sm font-black text-amber-600 dark:text-amber-400">{currentSideDept.leaveCount}</div>
+                </div>
+                <div className="p-1.5 rounded-lg bg-pink-500/10 border border-pink-500/25">
+                  <div className="text-[10px] text-pink-700 dark:text-pink-300 font-bold">أمومة</div>
+                  <div className="text-sm font-black text-pink-600 dark:text-pink-400">{currentSideDept.maternityCount}</div>
+                </div>
+                <div className="p-1.5 rounded-lg bg-indigo-500/10 border border-indigo-500/25">
+                  <div className="text-[10px] text-indigo-700 dark:text-indigo-300 font-bold">5 سنوات</div>
+                  <div className="text-sm font-black text-indigo-600 dark:text-indigo-400">{currentSideDept.fiveYearLeaveCount}</div>
+                </div>
+                <div className="p-1.5 rounded-lg bg-orange-500/10 border border-orange-500/25">
+                  <div className="text-[10px] text-orange-700 dark:text-orange-300 font-bold">عجز طبي</div>
+                  <div className="text-sm font-black text-orange-600 dark:text-orange-400">{currentSideDept.medicalDisabilityCount}</div>
                 </div>
                 <div className="p-1.5 rounded-lg bg-purple-500/10 border border-purple-500/25">
                   <div className="text-[10px] text-purple-700 dark:text-purple-300 font-bold">مرضية</div>
@@ -2041,6 +2146,12 @@ export default function CentralMorningStatusDashboard({
                               ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
                               : rec.status === 'إجازة'
                               ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300 border-amber-300 dark:border-amber-700'
+                              : rec.status === 'أمومة'
+                              ? 'bg-pink-50 text-pink-700 dark:bg-pink-950/70 dark:text-pink-300 border-pink-300 dark:border-pink-700'
+                              : rec.status === 'إجازة 5 سنوات'
+                              ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300 border-indigo-300 dark:border-indigo-700'
+                              : rec.status === 'عجز طبي'
+                              ? 'bg-orange-50 text-orange-700 dark:bg-orange-950/70 dark:text-orange-300 border-orange-300 dark:border-orange-700'
                               : rec.status === 'مرضية'
                               ? 'bg-purple-50 text-purple-700 dark:bg-purple-950/70 dark:text-purple-300 border-purple-300 dark:border-purple-700'
                                : rec.status === 'زمنية'
@@ -2051,7 +2162,7 @@ export default function CentralMorningStatusDashboard({
                               ? 'bg-red-50 text-red-700 dark:bg-red-950/70 dark:text-red-300 border-red-300 dark:border-red-700'
                               : 'bg-cyan-50 text-cyan-700 dark:bg-cyan-950/70 dark:text-cyan-300 border-cyan-300 dark:border-cyan-700'
                           }`}>
-                            <span>{rec.status === 'حضور' ? '🟢' : rec.status === 'إجازة' ? '🟡' : rec.status === 'مرضية' ? '🟣' : rec.status === 'زمنية' ? '🔵' : rec.status === 'استراحة' ? '🌿' : rec.status === 'غياب' ? '🔴' : '🩵'}</span>
+                            <span>{rec.status === 'حضور' ? '🟢' : rec.status === 'إجازة' ? '🟡' : rec.status === 'أمومة' ? '🌸' : rec.status === 'إجازة 5 سنوات' ? '📅' : rec.status === 'عجز طبي' ? '🩺' : rec.status === 'مرضية' ? '🟣' : rec.status === 'زمنية' ? '🔵' : rec.status === 'استراحة' ? '🌿' : rec.status === 'غياب' ? '🔴' : '🩵'}</span>
                             <span>{rec.status}</span>
                           </span>
                         </div>

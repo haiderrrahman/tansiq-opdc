@@ -142,13 +142,16 @@ export default function MorningStatusModal({
     const total = records.length;
     const present = records.filter(r => r.status === 'حضور').length;
     const leave = records.filter(r => r.status === 'إجازة').length;
+    const maternity = records.filter(r => r.status === 'أمومة').length;
+    const fiveYearLeave = records.filter(r => r.status === 'إجازة 5 سنوات').length;
+    const medicalDisability = records.filter(r => r.status === 'عجز طبي').length;
     const sick = records.filter(r => r.status === 'مرضية').length;
     const timeOff = records.filter(r => r.status === 'زمنية').length;
     const rest = records.filter(r => r.status === 'استراحة').length;
     const absence = records.filter(r => r.status === 'غياب').length;
     const missions = records.filter(r => r.status === 'إيفاد').length;
 
-    return { total, present, leave, sick, timeOff, rest, absence, missions };
+    return { total, present, leave, maternity, fiveYearLeave, medicalDisability, sick, timeOff, rest, absence, missions };
   }, [records]);
 
   // تحديث حالة منتسب
@@ -192,6 +195,9 @@ export default function MorningStatusModal({
           totalStaff: stats.total,
           presentCount: stats.present,
           leaveCount: stats.leave,
+          maternityCount: stats.maternity,
+          fiveYearLeaveCount: stats.fiveYearLeave,
+          medicalDisabilityCount: stats.medicalDisability,
           sickLeaveCount: stats.sick,
           timeOffCount: stats.timeOff,
           restCount: stats.rest,
@@ -329,7 +335,7 @@ export default function MorningStatusModal({
 
         {/* سرة البطاقات الإحصائية للموقف */}
         <div className="px-6 py-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shrink-0">
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+          <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2">
             
             <div className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 text-center">
               <div className="text-xs text-slate-500 dark:text-slate-400 font-bold">إجمالي الكادر</div>
@@ -344,6 +350,21 @@ export default function MorningStatusModal({
             <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-500/20 text-center">
               <div className="text-xs text-amber-700 dark:text-amber-300 font-bold">الإجازات</div>
               <div className="text-base font-black text-amber-600 dark:text-amber-400 mt-0.5">{stats.leave}</div>
+            </div>
+
+            <div className="p-2 rounded-xl bg-pink-500/10 border border-pink-500/20 text-center">
+              <div className="text-xs text-pink-700 dark:text-pink-300 font-bold">إجازة أمومة</div>
+              <div className="text-base font-black text-pink-600 dark:text-pink-400 mt-0.5">{stats.maternity}</div>
+            </div>
+
+            <div className="p-2 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-center">
+              <div className="text-xs text-indigo-700 dark:text-indigo-300 font-bold">إجازة 5 سنوات</div>
+              <div className="text-base font-black text-indigo-600 dark:text-indigo-400 mt-0.5">{stats.fiveYearLeave}</div>
+            </div>
+
+            <div className="p-2 rounded-xl bg-orange-500/10 border border-orange-500/20 text-center">
+              <div className="text-xs text-orange-700 dark:text-orange-300 font-bold">عجز طبي</div>
+              <div className="text-base font-black text-orange-600 dark:text-orange-400 mt-0.5">{stats.medicalDisability}</div>
             </div>
 
             <div className="p-2 rounded-xl bg-lime-500/10 border border-lime-500/20 text-center">
@@ -475,6 +496,12 @@ export default function MorningStatusModal({
                                 ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
                                 : rec.status === 'إجازة'
                                 ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border-amber-300 dark:border-amber-700'
+                                : rec.status === 'أمومة'
+                                ? 'bg-pink-50 text-pink-700 dark:bg-pink-950/60 dark:text-pink-300 border-pink-300 dark:border-pink-700'
+                                : rec.status === 'إجازة 5 سنوات'
+                                ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border-indigo-300 dark:border-indigo-700'
+                                : rec.status === 'عجز طبي'
+                                ? 'bg-orange-50 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300 border-orange-300 dark:border-orange-700'
                                 : rec.status === 'مرضية'
                                 ? 'bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border-purple-300 dark:border-purple-700'
                                 : rec.status === 'زمنية'
@@ -488,6 +515,9 @@ export default function MorningStatusModal({
                           >
                             <option value="حضور">🟢 حضور</option>
                             <option value="إجازة">🟡 إجازة</option>
+                            <option value="أمومة">🌸 أمومة</option>
+                            <option value="إجازة 5 سنوات">📅 إجازة 5 سنوات</option>
+                            <option value="عجز طبي">🩺 عجز طبي</option>
                             <option value="زمنية">🔵 زمنية</option>
                             <option value="استراحة">🌿 استراحة</option>
                             <option value="مرضية">🟣 إجازة مرضية</option>

@@ -103,6 +103,18 @@ export function readDeletedStaffNames(): string[] {
   }
 }
 
+export function writeDeletedStaffNames(deletedRecordsOrNames: any[]): void {
+  if (typeof window === 'undefined' || !Array.isArray(deletedRecordsOrNames)) return;
+  try {
+    const existing = readDeletedStaffNames();
+    const names = deletedRecordsOrNames
+      .map((item: any) => (typeof item === 'string' ? item : (item?.name || item?.displayName || item?.id || '')))
+      .filter(Boolean);
+    const merged = Array.from(new Set([...existing, ...names]));
+    localStorage.setItem('opdc_deleted_staff_names', JSON.stringify(merged));
+  } catch {}
+}
+
 // فحص ما إذا كان المنتسب ينتمي للكادر الكلي للقسم
 // يشمل: المستمرين، المنسبين من القسم إلى خارجه، والمجازين إجازات طويلة
 // ويستبعد: المتقاعدين، المنفصلين، والمنقولين خارج ملاك القسم نهائياً والمحذوفين
@@ -181,16 +193,43 @@ export function readStaffCache(): any[] {
 /**
  * كتابة وتحديث كاش الملاك الموحد وإطلاق حدث التحديث لكافة أجزاء النظام
  */
-export function writeStaffCache(users: any[], activeCount?: number): void {
+export function writeStaffCache(users: any[], activeCount?: number, deletedStaff?: any[]): void {
   if (typeof window === 'undefined' || !Array.isArray(users) || users.length < 50) return;
   try {
+    if (Array.isArray(deletedStaff) && deletedStaff.length > 0) {
+      writeDeletedStaffNames(deletedStaff);
+    }
     localStorage.setItem(STAFF_CACHE_KEY, JSON.stringify(users));
     const effectiveCount = (typeof activeCount === 'number' && activeCount > 0)
       ? activeCount
-      : (users.filter(u => isStaffInTotalCadre(u)).length || users.length);
+      : (buildQualityStaffRoster(users).length || users.filter(u => isStaffInTotalCadre(u)).length || users.length);
     writeActiveStaffCount(effectiveCount);
     window.dispatchEvent(new CustomEvent('opdc_staff_cache_updated', { detail: { count: effectiveCount, users } }));
   } catch (e) {}
+}
+
+/**
+ * مزامنة سجل الملاك الموحد مباشرة من الخادم (/api/staff/sync) وتحديث الكاش المحلي
+ */
+export async function syncQualityRosterFromServer(authToken?: string): Promise<any[]> {
+  if (typeof window === 'undefined') return [];
+  try {
+    const headers: Record<string, string> = {};
+    if (authToken) {
+      headers['Authorization'] = `Bearer ${authToken}`;
+    }
+    const res = await fetch('/api/staff/sync', { headers, cache: 'no-store' });
+    if (!res.ok) return readStaffCache();
+    const data = await res.json();
+    if (data?.success && Array.isArray(data.users) && data.users.length >= 50) {
+      if (Array.isArray(data.deletedStaff)) {
+        writeDeletedStaffNames(data.deletedStaff);
+      }
+      writeStaffCache(data.users, undefined, data.deletedStaff);
+      return data.users;
+    }
+  } catch (e) {}
+  return readStaffCache();
 }
 
 /**
@@ -214,18 +253,20 @@ export function normalizeArabicText(str: string): string {
 export function isStaffInDivision(staffDepartment: string, targetDivisionId: string): boolean {
   if (!staffDepartment || !targetDivisionId) return false;
   const norm = normalizeArabicText(staffDepartment);
+  const rawLower = staffDepartment.trim().toLowerCase();
 
   switch (targetDivisionId) {
     case 'admin':
-      return norm.includes('اداره') || norm.includes('ادارة') || norm.includes('حاسب');
+      return rawLower === 'admin' || norm.includes('اداره') || norm.includes('ادارة') || norm.includes('حاسب');
     case 'logistics':
-      return norm.includes('لوجست');
+      return rawLower === 'logistics' || norm.includes('لوجست');
     case 'tankers':
-      return norm.includes('حوض');
+      return rawLower === 'tankers' || norm.includes('حوض');
     case 'private_transport':
-      return norm.includes('نقل') && norm.includes('اهل');
+      return rawLower === 'private_transport' || rawLower === 'private-transport' || (norm.includes('نقل') && norm.includes('اهل'));
     case 'central':
       return (
+        rawLower === 'central' ||
         norm.includes('متابعه مركزيه') ||
         norm.includes('متابعة مركزية') ||
         (norm.includes('مركز') && !norm.includes('التنسيق')) ||
@@ -233,15 +274,15 @@ export function isStaffInDivision(staffDepartment: string, targetDivisionId: str
         norm.includes('مقر الشركة')
       );
     case 'southern':
-      return norm.includes('جنوب');
+      return rawLower === 'southern' || norm.includes('جنوب');
     case 'middle_euphrates':
-      return norm.includes('فرات');
+      return rawLower === 'middle_euphrates' || rawLower === 'middle-euphrates' || norm.includes('فرات');
     case 'western':
-      return norm.includes('غرب') || norm.includes('كركوك') || norm.includes('ديالى');
+      return rawLower === 'western' || norm.includes('غرب') || norm.includes('كركوك') || norm.includes('ديالى');
     case 'performance':
-      return norm.includes('جود') || norm.includes('تقييم');
+      return rawLower === 'performance' || norm.includes('جود') || norm.includes('تقييم');
     case 'director_office':
-      return norm.includes('مكتب') || norm.includes('مدير القسم') || norm.includes('معاون');
+      return rawLower === 'director_office' || rawLower === 'office-unit' || rawLower === 'office_unit' || norm.includes('مكتب') || norm.includes('مدير القسم') || norm.includes('معاون');
     default:
       return false;
   }
@@ -252,17 +293,24 @@ export function isStaffInDivision(staffDepartment: string, targetDivisionId: str
  */
 export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
   const cachedUsers = readStaffCache();
-  const dbUsers = (Array.isArray(firestoreUsers) && firestoreUsers.length > 0)
+  // إذا كانت القائمة الممررة جزئية من كاش المتصفح (أقل من 50 سجل) نعتمد الكاش الكامل
+  const rawUsers = (Array.isArray(firestoreUsers) && firestoreUsers.length >= 50)
     ? firestoreUsers
-    : cachedUsers;
+    : (cachedUsers.length >= 50 ? cachedUsers : (firestoreUsers || []));
+
+  // ترتيب سجلات Firestore بحيث السجل المحدث أخيراً في وحدة الجودة يأخذ الأولوية دائماً
+  const dbUsers = [...(rawUsers || [])].sort((a, b) =>
+    (tsMillis(b?.updatedAt || b?.createdAt) - tsMillis(a?.updatedAt || a?.createdAt)) ||
+    (docScore(b) - docScore(a))
+  );
 
   const list: any[] = [];
   const matchedFirestoreDocIds = new Set<string>();
   const seenKeys = new Set<string>();
 
-  // تجميع سجلات Firestore حسب الاسم الموحّد واختيار السجل الأفضل لكل شخص
+  // تجميع سجلات Firestore حسب الاسم الموحّد واختيار السجل الأحدث والأفضل لكل شخص
   const groups = new Map<string, any[]>();
-  for (const fu of dbUsers || []) {
+  for (const fu of dbUsers) {
     if (!fu) continue;
     const key = staffNameKey(fu.name || fu.displayName) || `__id_${fu.id}`;
     if (!groups.has(key)) groups.set(key, []);
@@ -271,10 +319,21 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
   const primaryOf = (key: string): any | null => {
     const g = groups.get(key);
     if (!g || g.length === 0) return null;
-    return [...g].sort((a, b) =>
-      (docScore(b) - docScore(a)) ||
-      (tsMillis(b.updatedAt || b.createdAt) - tsMillis(a.updatedAt || a.createdAt))
-    )[0];
+    const sorted = [...g].sort((a, b) =>
+      (tsMillis(b.updatedAt || b.createdAt) - tsMillis(a.updatedAt || a.createdAt)) ||
+      (docScore(b) - docScore(a))
+    );
+    // دمج حقول كافة السجلات لنفس الموظف مع إعطاء الأولوية للسجل الأحدث تاريخاً
+    const base = { ...sorted[sorted.length - 1] };
+    for (let i = sorted.length - 2; i >= 0; i--) {
+      const newer = sorted[i];
+      Object.keys(newer).forEach((k) => {
+        if (newer[k] !== undefined && newer[k] !== null && newer[k] !== '') {
+          base[k] = newer[k];
+        }
+      });
+    }
+    return base;
   };
   const consumeGroupOf = (fu: any) => {
     const key = staffNameKey(fu.name || fu.displayName) || `__id_${fu.id}`;
@@ -289,19 +348,28 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
     const officialKey = staffNameKey(official.name);
     if (officialKey && (seenKeys.has(officialKey) || deletedNames.has(officialKey))) continue;
 
-    let matched: any = (dbUsers || []).find((fu: any) => 
-      fu && !matchedFirestoreDocIds.has(fu.id) && (
-        fu.id === official.id || 
-        fu.username === official.id || 
-        fu.officialId === official.id
-      )
-    );
-    if (!matched && officialKey && groups.has(officialKey)) {
+    let matched: any = null;
+    if (officialKey && groups.has(officialKey)) {
       const p = primaryOf(officialKey);
       if (p && !matchedFirestoreDocIds.has(p.id)) matched = p;
     }
     if (!matched) {
-      matched = (dbUsers || []).find((fu: any) =>
+      matched = dbUsers.find((fu: any) => 
+        fu && !matchedFirestoreDocIds.has(fu.id) && (
+          fu.id === official.id || 
+          fu.username === official.id || 
+          fu.officialId === official.id
+        )
+      );
+      if (matched) {
+        const mKey = staffNameKey(matched.name || matched.displayName);
+        if (mKey && groups.has(mKey)) {
+          matched = primaryOf(mKey) || matched;
+        }
+      }
+    }
+    if (!matched) {
+      matched = dbUsers.find((fu: any) =>
         fu && !matchedFirestoreDocIds.has(fu.id) && isNameMatch(fu.name || fu.displayName || '', official.name)
       );
     }
@@ -486,7 +554,7 @@ export function getActiveStaffByDivisionMap(
 
     // 1. فحص الشعبة أولاً لمنع الخلط إذا كانت الوحدة تحمل اسم "وحدة الإدارة" في شعبة أخرى
     for (const div of divisions) {
-      if (isStaffInDivision(s.department || '', div.id)) {
+      if (isStaffInDivision(s.department || s.workplace || '', div.id)) {
         assignedDivId = div.id;
         break;
       }
