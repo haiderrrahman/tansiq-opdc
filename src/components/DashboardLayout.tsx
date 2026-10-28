@@ -107,6 +107,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const [pulseKey, setPulseKey] = useState<number>(0);
 
   useEffect(() => {
+    setIsMobileMenuOpen(false);
     setIsDevBadgePulsing(true);
     setPulseKey((prev) => prev + 1);
 
@@ -940,24 +941,29 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       </div>
 
       {/* خلفية معتمة عند فتح القائمة الجانبية في الشاشات غير الكبيرة (الموبايل والتابلت بوضعي العرض والطول) */}
-      {!isLargeScreen && (isMobileMenuOpen || (isLandscape && isSidebarOpen)) && (
+      {!isLargeScreen && isMobileMenuOpen && (
         <div 
           className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[45] print:hidden" 
           onClick={() => {
             setIsMobileMenuOpen(false);
-            setIsSidebarOpen(false);
           }} 
         />
       )}
 
-      {(!isHomePage || isMobileMenuOpen || (isLandscape && isSidebarOpen)) && (
-        <aside className={`fixed ${isLargeScreen ? 'relative' : ''} inset-y-0 right-0 flex-shrink-0 flex flex-col shadow-[10px_0_40px_rgba(0,0,0,0.05)] ${isLargeScreen ? '' : 'transition-all duration-150'} z-50 ${isLargeScreen ? 'z-20' : ''} h-full print:hidden bg-white/95 backdrop-blur-xl border-l border-slate-200/90 dark:bg-[#0c1220]/95 dark:border-slate-800/90
+      {(!isHomePage || isMobileMenuOpen) && (
+        <aside
+          onClick={(e) => {
+            if (!isLargeScreen && (e.target as HTMLElement).closest('a')) {
+              setIsMobileMenuOpen(false);
+            }
+          }}
+          className={`fixed ${isLargeScreen ? 'relative' : ''} inset-y-0 right-0 flex-shrink-0 flex flex-col shadow-[10px_0_40px_rgba(0,0,0,0.05)] ${isLargeScreen ? '' : 'transition-all duration-150'} z-50 ${isLargeScreen ? 'z-20' : ''} h-full print:hidden bg-white/95 backdrop-blur-xl border-l border-slate-200/90 dark:bg-[#0c1220]/95 dark:border-slate-800/90 pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] pr-[env(safe-area-inset-right,0px)]
             ${isLargeScreen
               ? (!isHomePage && isSidebarOpen ? "translate-x-0 w-72 opacity-100 pointer-events-auto overflow-visible" : "translate-x-full w-0 opacity-0 pointer-events-none overflow-hidden")
-              : (isMobileMenuOpen || (isLandscape && isSidebarOpen) ? "translate-x-0 w-72 opacity-100 pointer-events-auto overflow-visible" : "translate-x-full w-0 opacity-0 pointer-events-none overflow-hidden")
+              : (isMobileMenuOpen ? "translate-x-0 w-72 max-w-[85vw] opacity-100 pointer-events-auto overflow-visible" : "translate-x-full w-0 opacity-0 pointer-events-none overflow-hidden")
             }
         `}>
-           <div className={`flex h-20 items-center justify-between border-b p-4 min-w-[18rem] relative bg-white/80 border-slate-200/80 dark:bg-[#0c1220]/80 dark:border-slate-800/80`}>
+           <div className={`flex h-16 sm:h-20 items-center justify-between border-b p-3 sm:p-4 min-w-[16rem] sm:min-w-[18rem] relative bg-white/80 border-slate-200/80 dark:bg-[#0c1220]/80 dark:border-slate-800/80`}>
               {isExternalUser ? (
                  <div className="flex items-center gap-3 w-full px-2">
                     <div className="p-2.5 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
@@ -979,7 +985,6 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               <button 
                 onClick={() => {
                   setIsMobileMenuOpen(false);
-                  setIsSidebarOpen(false);
                 }} 
                 className={`${isLargeScreen ? 'hidden' : ''} absolute left-4 p-2 rounded-xl border shadow-sm transition-colors bg-white border-slate-200 text-rose-500 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-rose-400 dark:hover:bg-slate-700`}
                 title="إغلاق القائمة"
@@ -988,7 +993,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               </button>
            </div>
            
-           <nav className="flex-1 py-6 overflow-y-auto custom-scrollbar flex flex-col px-3 space-y-1.5 z-10 min-w-[16rem]">
+           <nav className="flex-1 py-4 sm:py-6 overflow-y-auto custom-scrollbar flex flex-col px-3 space-y-1.5 z-10 min-w-[15rem] sm:min-w-[16rem]">
               {isExternalUser ? (
                  <>
                     <div className="mb-4 p-3 rounded-2xl bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-right">
@@ -1542,7 +1547,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       )}
 
       <div className="flex-1 flex flex-col h-screen h-[100dvh] overflow-hidden w-full relative z-10 lg:z-30 print:h-auto print:overflow-visible">
-        <header className="sticky top-0 z-40 pt-[env(safe-area-inset-top,0px)] min-h-[calc(3.5rem+env(safe-area-inset-top,0px))] sm:min-h-[4rem] flex-shrink-0 flex items-center justify-between px-2 sm:px-4 lg:px-6 shadow-sm w-full print:hidden transition-colors duration-150 bg-white/95 border-b border-slate-200/90 dark:bg-[#070b14]/95 dark:border-slate-800/90">
+        <header className="sticky top-0 z-40 pt-[env(safe-area-inset-top,0px)] pl-[max(0.5rem,env(safe-area-inset-left,0px))] pr-[max(0.5rem,env(safe-area-inset-right,0px))] min-h-[calc(3.25rem+env(safe-area-inset-top,0px))] sm:min-h-[4rem] flex-shrink-0 flex items-center justify-between sm:px-4 lg:px-6 shadow-sm w-full print:hidden transition-colors duration-150 bg-white/95 border-b border-slate-200/90 dark:bg-[#070b14]/95 dark:border-slate-800/90">
            {/* الجهة اليمنى: أزرار التحكم والملف الشخصي والوظائف السريعة */}
            <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
               {/* زر الرجوع للخلف عند التواجد خارج الصفحة الرئيسية */}
@@ -1564,17 +1569,13 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               )}
 
               {/* زر القائمة الجانبية للشاشات الكبيرة والمتوسطة والمحمولة عند التدوير الأفقي */}
-              {!isHomePage && (
+              {(!isHomePage || (!isLargeScreen && isLandscape)) && (
                  <button 
                     onClick={() => {
                        if (isLargeScreen) {
                           setIsSidebarOpen(!isSidebarOpen);
                        } else {
-                          if (isLandscape) {
-                             setIsSidebarOpen(!isSidebarOpen);
-                          } else {
-                             setIsMobileMenuOpen(!isMobileMenuOpen);
-                          }
+                          setIsMobileMenuOpen(!isMobileMenuOpen);
                        }
                     }} 
                     className={`flex p-1.5 sm:p-2 rounded-xl transition-transform duration-200 items-center justify-center border bg-white border-slate-200 text-slate-600 hover:text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-400 shadow-sm active:scale-95`} 
@@ -1694,7 +1695,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
            </div>
         </header>
 
-        <main className={`flex-1 overflow-y-auto min-h-0 pt-6 sm:pt-8 md:pt-10 px-3 sm:px-6 md:px-8 ${isDesktopView ? 'pb-8 md:pb-12' : 'pb-32 md:pb-20'} w-full relative custom-scrollbar bg-transparent print:p-0 print:overflow-visible print:block`}>
+        <main className={`flex-1 overflow-y-auto min-h-0 pt-4 sm:pt-7 md:pt-9 pl-[max(0.75rem,env(safe-area-inset-left,0px))] pr-[max(0.75rem,env(safe-area-inset-right,0px))] sm:px-6 md:px-8 ${isDesktopView ? 'pb-8 md:pb-12' : 'pb-32 md:pb-20'} w-full relative custom-scrollbar bg-transparent print:p-0 print:overflow-visible print:block`}>
            {children}
         </main>
 
@@ -1702,7 +1703,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         {isExternalUser ? (
            <nav 
              aria-label="شريط التنقل السريع لموظفي الجهات الخارجية" 
-             className={`${isDesktopView ? 'hidden' : 'flex'} fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#0c1220]/95 backdrop-blur-2xl border-t border-slate-200/90 dark:border-slate-800/90 shadow-[0_-5px_25px_rgba(0,0,0,0.12)] px-2 py-2 items-center justify-around print:hidden gap-1`}
+             className={`${isDesktopView ? 'hidden' : 'flex'} fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#0c1220]/95 backdrop-blur-2xl border-t border-slate-200/90 dark:border-slate-800/90 shadow-[0_-5px_25px_rgba(0,0,0,0.12)] px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] items-center justify-around print:hidden gap-1`}
            >
               {/* 1. اللوحة الرئيسية */}
               <Link 
@@ -1760,7 +1761,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         ) : (
            <nav 
              aria-label="شريط التنقل السريع للهواتف" 
-             className={`${isDesktopView ? 'hidden' : 'flex'} fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#0c1220]/95 backdrop-blur-2xl border-t border-slate-200/90 dark:border-slate-800/90 shadow-[0_-5px_25px_rgba(0,0,0,0.12)] px-4 py-2 items-center justify-around print:hidden`}
+             className={`${isDesktopView ? 'hidden' : 'flex'} fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#0c1220]/95 backdrop-blur-2xl border-t border-slate-200/90 dark:border-slate-800/90 shadow-[0_-5px_25px_rgba(0,0,0,0.12)] px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] items-center justify-around print:hidden`}
            >
               {/* 1. الرئيسية */}
               <Link 
@@ -1963,21 +1964,21 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
          )}
 
          {showInbox && (
-            <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95">
-               <div className={`w-full max-w-4xl max-h-[90vh] rounded-[2.5rem] shadow-2xl overflow-hidden border flex flex-col bg-white/95 backdrop-blur-2xl border-slate-200 dark:bg-slate-900/95 dark:border-slate-700`}>
-                  <div className={`px-6 py-4 border-b flex justify-between items-center border-slate-200 dark:border-slate-800`}>
-                     <h3 className={`text-xl font-black flex items-center gap-2 text-slate-800 dark:text-white`}><Bell className={`w-5 h-5 text-rose-600 dark:text-rose-400`}/> {isExecutiveMarginRole(currentRole) ? 'البريد الوارد لمكتب وإدارة القسم' : `البريد الوارد والمحول ${getEntityNoun(dbUserData?.department || profile?.department || user?.department).toYour}`}</h3>
+            <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-4 animate-in fade-in zoom-in-95">
+               <div className={`w-full max-w-4xl max-h-[90dvh] rounded-3xl sm:rounded-[2.5rem] shadow-2xl overflow-hidden border flex flex-col bg-white/95 backdrop-blur-2xl border-slate-200 dark:bg-slate-900/95 dark:border-slate-700`}>
+                  <div className={`px-4 sm:px-6 py-3.5 sm:py-4 border-b flex justify-between items-center border-slate-200 dark:border-slate-800`}>
+                     <h3 className={`text-base sm:text-xl font-black flex items-center gap-2 text-slate-800 dark:text-white`}><Bell className={`w-5 h-5 text-rose-600 dark:text-rose-400`}/> {isExecutiveMarginRole(currentRole) ? 'البريد الوارد لمكتب وإدارة القسم' : `البريد الوارد والمحول ${getEntityNoun(dbUserData?.department || profile?.department || user?.department).toYour}`}</h3>
                      <button onClick={() => setShowInbox(false)} className={`p-2 rounded-xl transition-colors hover:bg-slate-200 text-slate-500 hover:text-rose-500 dark:hover:bg-slate-800 dark:text-slate-400 dark:hover:text-rose-400`}><X className="h-5 w-5" /></button>
                   </div>
-                  <div className="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-4">
+                  <div className="p-4 sm:p-6 overflow-y-auto custom-scrollbar flex-1 space-y-4">
                      {inboxMail.length === 0 ? (
                         <div className="py-10 text-center font-bold text-slate-500">لا يوجد بريد محول جديد بانتظار الإجراء حالياً.</div>
                      ) : (
-                        <div className="grid grid-cols-2 md:grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                            {inboxMail.map(m => (
-                              <div key={m.id} className={`p-5 rounded-2xl border shadow-sm relative bg-slate-50 border-slate-200 dark:bg-[#0a0f1c]/60 dark:border-slate-700`}>
+                              <div key={m.id} className={`p-4 sm:p-5 rounded-2xl border shadow-sm relative bg-slate-50 border-slate-200 dark:bg-[#0a0f1c]/60 dark:border-slate-700`}>
                                  <div className="flex justify-between items-start mb-3">
-                                    <h4 className={`font-black text-lg text-slate-800 dark:text-white`}>{m.subject}</h4>
+                                    <h4 className={`font-black text-base sm:text-lg text-slate-800 dark:text-white`}>{m.subject}</h4>
                                     <span className="text-xs font-bold text-slate-400">{m.date}</span>
                                  </div>
                                  <p className="text-xs font-bold text-slate-500 mb-2">الرقم: {m.number} | الجهة: {m.party || '-'}</p>
@@ -2004,14 +2005,14 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
          )}
          
          {viewMailDetails && (
-            <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95">
-               <div className={`w-full max-w-2xl max-h-[90vh] rounded-[2.5rem] shadow-2xl overflow-hidden border flex flex-col bg-white/95 backdrop-blur-2xl border-slate-200 dark:bg-slate-900/95 dark:border-slate-700`}>
-                  <div className={`px-6 py-4 border-b flex justify-between items-center border-slate-200 dark:border-slate-800`}>
-                      <h3 className={`text-xl font-black flex items-center gap-2 text-slate-800 dark:text-white`}><Eye className="w-5 h-5 text-blue-400"/> تفاصيل الكتاب</h3>
+            <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-4 animate-in fade-in zoom-in-95">
+               <div className={`w-full max-w-2xl max-h-[90dvh] rounded-3xl sm:rounded-[2.5rem] shadow-2xl overflow-hidden border flex flex-col bg-white/95 backdrop-blur-2xl border-slate-200 dark:bg-slate-900/95 dark:border-slate-700`}>
+                  <div className={`px-4 sm:px-6 py-3.5 sm:py-4 border-b flex justify-between items-center border-slate-200 dark:border-slate-800`}>
+                      <h3 className={`text-base sm:text-xl font-black flex items-center gap-2 text-slate-800 dark:text-white`}><Eye className="w-5 h-5 text-blue-400"/> تفاصيل الكتاب</h3>
                       <button type="button" onClick={() => setViewMailDetails(null)} className={`p-2 rounded-xl transition-colors hover:bg-slate-200 text-slate-500 hover:text-rose-500 dark:hover:bg-slate-800 dark:text-slate-400 dark:hover:text-rose-400`}><X className="h-5 w-5" /></button>
                   </div>
-                  <div className="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-6">
-                      <div className="grid grid-cols-2 gap-4">
+                  <div className="p-4 sm:p-6 overflow-y-auto custom-scrollbar flex-1 space-y-6">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                           <div className={`p-4 rounded-2xl border bg-slate-50 border-slate-200 dark:bg-[#0a0f1c]/60 dark:border-slate-700`}>
                               <p className="text-xs text-slate-500 font-bold mb-1">الجهة</p>
                               <p className={`font-black text-slate-800 dark:text-white`}>{viewMailDetails.party || '-'}</p>
@@ -2020,7 +2021,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                               <p className="text-xs text-slate-500 font-bold mb-1">الموضوع</p>
                               <p className={`font-black text-slate-800 dark:text-white`}>{viewMailDetails.subject}</p>
                           </div>
-                          <div className={`p-4 rounded-2xl border bg-slate-50 border-slate-200 dark:bg-[#0a0f1c]/60 dark:border-slate-700`}>
+                          <div className={`p-4 rounded-2xl border bg-slate-50 border-slate-200 dark:bg-[#0a0f1c]/60 dark:border-slate-700 sm:col-span-2`}>
                               <p className="text-xs text-slate-500 font-bold mb-1">رقم وتاريخ الكتاب</p>
                               <p className={`font-black text-slate-800 dark:text-white`}>{viewMailDetails.number} - {viewMailDetails.date}</p>
                           </div>
@@ -2048,7 +2049,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
       {/* محادثة المبرمج والدعم الفني المطورة - تأثير النبض والرادار والأمواج المشعة لمختلف الأجهزة */}
       {!isChatOpen && pathname !== '/dev-chat' && !isExternalUser && (
-        <div className="fixed bottom-20 sm:bottom-24 lg:bottom-6 left-3 sm:left-4 lg:left-6 z-40 no-print print:hidden flex flex-col items-start gap-1.5 select-none">
+        <div className={`fixed ${isDesktopView ? 'bottom-4 lg:bottom-6' : 'bottom-20 sm:bottom-24'} left-[max(0.75rem,env(safe-area-inset-left,0px))] sm:left-4 lg:left-6 z-40 no-print print:hidden flex flex-col items-start gap-1.5 select-none`}>
           
           {/* فقاعة التوجيه واللفْت الذكية النابضة فوق الزر */}
           {showSupportPrompt && (

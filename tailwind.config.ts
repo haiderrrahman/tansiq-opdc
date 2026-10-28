@@ -10,6 +10,9 @@ const config: Config = {
   darkMode: 'class',
   theme: {
     extend: {
+      screens: {
+        xs: '375px',
+      },
       fontFamily: {
         sans: [
           "var(--font-ibm-plex-arabic)",

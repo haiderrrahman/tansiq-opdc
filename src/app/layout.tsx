@@ -80,9 +80,19 @@ export default function RootLayout({
                 } else {
                   document.documentElement.classList.remove('dark');
                 }
-                var isLand = window.innerWidth > window.innerHeight;
-                document.documentElement.setAttribute('data-orientation', isLand ? 'landscape' : 'portrait');
-                document.documentElement.classList.add(isLand ? 'is-landscape' : 'is-portrait');
+                var syncViewportState = function() {
+                  var w = window.innerWidth;
+                  var h = window.innerHeight;
+                  var isLand = (w > h) || (window.matchMedia && window.matchMedia('(orientation: landscape)').matches);
+                  var deviceType = w >= 1024 ? 'desktop' : (w >= 768 ? 'tablet' : 'mobile');
+                  document.documentElement.setAttribute('data-orientation', isLand ? 'landscape' : 'portrait');
+                  document.documentElement.setAttribute('data-device', deviceType);
+                  document.documentElement.classList.toggle('is-landscape', !!isLand);
+                  document.documentElement.classList.toggle('is-portrait', !isLand);
+                };
+                syncViewportState();
+                window.addEventListener('resize', syncViewportState, { passive: true });
+                window.addEventListener('orientationchange', syncViewportState, { passive: true });
               } catch (_) {}
             `,
           }}

@@ -589,7 +589,7 @@ export default function CentralMorningStatusDashboard({
       </div>
 
       {/* سرة البطاقات الإحصائية الإجمالية للقسم كاملاً (قابلة للنقر للتصفية المباشرة) */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-9 gap-3 no-print">
+      <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-9 landscape:grid-cols-5 lg:landscape:grid-cols-9 gap-2.5 sm:gap-3 no-print">
         
         {/* الشعب المنجزة للموقف */}
         <div 
@@ -754,7 +754,7 @@ export default function CentralMorningStatusDashboard({
           </span>
         </div>
         
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 landscape:grid-cols-3 lg:landscape:grid-cols-5 gap-2.5 sm:gap-3">
           {MORNING_STATUS_DIVISIONS.map((div) => {
             const st = statusesMap[div.id];
             const isSubmitted = !!st;
@@ -873,18 +873,18 @@ export default function CentralMorningStatusDashboard({
       </div>
 
       {/* محوّل طريقة العرض: جدول الكادر التفصيلي VS ملخص الشعب */}
-      <div className="flex items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-3 no-print">
-        <div className="flex items-center gap-2 bg-slate-100 dark:bg-slate-800/80 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 sm:gap-4 border-b border-slate-200 dark:border-slate-800 pb-3 no-print">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:gap-2 bg-slate-100 dark:bg-slate-800/80 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700 w-full sm:w-auto">
           <button
             type="button"
             onClick={() => setActiveViewTab('cadre')}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition-all flex items-center gap-2 cursor-pointer ${
+            className={`flex-1 sm:flex-initial justify-center px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition-all flex items-center gap-1.5 sm:gap-2 cursor-pointer ${
               activeViewTab === 'cadre'
                 ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
                 : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            <Users className="w-4 h-4" />
+            <Users className="w-4 h-4 shrink-0" />
             <span>كادر منتسبي القسم التفصيلي</span>
             <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-900/15 dark:bg-black/25">
               {unifiedCadre.length}
@@ -894,13 +894,13 @@ export default function CentralMorningStatusDashboard({
           <button
             type="button"
             onClick={() => setActiveViewTab('divisions')}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition-all flex items-center gap-2 cursor-pointer ${
+            className={`flex-1 sm:flex-initial justify-center px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition-all flex items-center gap-1.5 sm:gap-2 cursor-pointer ${
               activeViewTab === 'divisions'
                 ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
                 : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            <Building2 className="w-4 h-4" />
+            <Building2 className="w-4 h-4 shrink-0" />
             <span>ملخص الشعب والوحدات الـ 10</span>
             <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-900/15 dark:bg-black/25">
               {totalStats.submittedCount} / 10
@@ -945,7 +945,7 @@ export default function CentralMorningStatusDashboard({
           {/* شريط الفلاتر والبحث للكادر (شاشة فقط) */}
           <div className="space-y-3 no-print">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-              <div className="flex items-center gap-2 flex-1 max-w-lg">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-1 max-w-2xl">
                 <div className="relative flex-1">
                   <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
                   <input
@@ -970,7 +970,7 @@ export default function CentralMorningStatusDashboard({
                 <select
                   value={divisionFilter}
                   onChange={(e) => setDivisionFilter(e.target.value)}
-                  className="h-10 px-3 rounded-2xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-amber-500 cursor-pointer"
+                  className="h-10 px-3 rounded-2xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-amber-500 cursor-pointer w-full sm:w-auto"
                 >
                   <option value="all">كافة تشكيلات وشعب القسم ({unifiedCadre.length})</option>
                   {MORNING_STATUS_DIVISIONS.map(d => {
@@ -1121,9 +1121,14 @@ export default function CentralMorningStatusDashboard({
           </div>
 
           {/* جدول كادر المنتسبين الموحد */}
-          <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-700">
+          <div
+            className="overflow-x-auto custom-scrollbar rounded-2xl border border-slate-200 dark:border-slate-700"
+            tabIndex={0}
+            role="region"
+            aria-label="جدول كادر المنتسبين الموحد"
+          >
             <table className="w-full text-right text-xs">
-              <thead className="bg-slate-100 dark:bg-slate-900/80 text-slate-800 dark:text-slate-200 font-black">
+              <thead className="sticky top-0 z-10 bg-slate-100/95 dark:bg-slate-900/95 text-slate-800 dark:text-slate-200 font-black">
                 <tr>
                   <th className="p-3 w-10 text-center">ت</th>
                   <th className="p-3 min-w-[180px]">اسم الموظف</th>
@@ -1745,7 +1750,7 @@ export default function CentralMorningStatusDashboard({
 
           {/* التبويب الجانبي المتصل (في RTL: مثبت على اليسار ليبقى المحتوى والبطاقات ظاهرة بجانبه على اليمين) */}
           <aside 
-            className="fixed inset-y-0 left-0 w-full sm:max-w-xl md:max-w-2xl bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 shadow-2xl z-[300] flex flex-col animate-in slide-in-from-left duration-200 no-print"
+            className="fixed inset-y-0 left-0 w-full sm:max-w-xl md:max-w-2xl h-[100dvh] max-h-[100dvh] pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)] bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 shadow-2xl z-[300] flex flex-col animate-in slide-in-from-left duration-200 no-print"
             dir="rtl"
           >
             {/* ترويسة التبويب الجانبي */}

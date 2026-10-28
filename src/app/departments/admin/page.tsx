@@ -679,11 +679,11 @@ function AdminContent() {
                             </div>
                         </div>
 
-                        <div className="flex items-center gap-2 bg-slate-800/90 p-1.5 rounded-xl border border-slate-700">
+                        <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto bg-slate-800/90 p-1.5 rounded-xl border border-slate-700">
                             <button
                                 type="button"
                                 onClick={() => setMorningViewMode('division')}
-                                className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5 ${
+                                className={`flex-1 sm:flex-initial justify-center px-3 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5 ${
                                     morningViewMode === 'division'
                                         ? 'bg-amber-500 text-slate-950 font-black shadow-lg shadow-amber-500/20'
                                         : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
@@ -695,7 +695,7 @@ function AdminContent() {
                             <button
                                 type="button"
                                 onClick={() => setMorningViewMode('central')}
-                                className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5 ${
+                                className={`flex-1 sm:flex-initial justify-center px-3 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5 ${
                                     morningViewMode === 'central'
                                         ? 'bg-amber-500 text-slate-950 font-black shadow-lg shadow-amber-500/20'
                                         : 'text-slate-300 hover:text-white hover:bg-slate-700/50'

@@ -770,7 +770,7 @@ export default function DivisionMorningStatusSection({
         </div>
 
         {/* شريط الإحصائيات الفورية الكبرى المستقبلي */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-9 gap-3">
+        <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-9 landscape:grid-cols-5 lg:landscape:grid-cols-9 gap-2.5 sm:gap-3">
           {/* 1. إجمالي الكادر */}
           <div className={`p-4 rounded-2xl border text-center transition-all ${
             isDark 
@@ -1312,10 +1312,117 @@ export default function DivisionMorningStatusSection({
         <div className={`rounded-3xl border shadow-xl overflow-hidden transition-all ${
           isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'
         }`}>
-          <div className="overflow-x-auto">
+          {/* عرض البطاقات المتراصة للموبايل العمودي (Stacked Cards on Mobile Portrait) لتجنب التمرير الأفقي */}
+          <div className="block md:hidden landscape:hidden divide-y divide-slate-200 dark:divide-slate-800">
+            {filteredRecords.length === 0 ? (
+              <div className="py-10 px-4 text-center text-slate-400 font-bold text-xs">
+                لا يوجد موظفون مطابقون لشروط البحث والفلترة.
+              </div>
+            ) : (
+              filteredRecords.map((r, idx) => {
+                const isContract = r.employmentType === 'عقد';
+                return (
+                  <div
+                    key={`mobile-card-${r.employeeId || r.employeeName}`}
+                    className={`p-3.5 space-y-2.5 transition-colors ${
+                      isDark
+                        ? (r.status === 'غياب' ? 'bg-rose-950/20' : r.status !== 'حضور' ? 'bg-amber-950/15' : '')
+                        : (r.status === 'غياب' ? 'bg-rose-50/70' : r.status !== 'حضور' ? 'bg-amber-50/50' : '')
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="w-6 h-6 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-cyan-400 font-mono font-bold text-[11px] flex items-center justify-center shrink-0">
+                          {idx + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <span className={`font-black text-sm block truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                            {r.employeeName}
+                          </span>
+                          <span className="text-[11px] text-slate-400 font-semibold block truncate">
+                            {r.jobTitle || '-'} • {r.unit || departmentName}
+                          </span>
+                        </div>
+                      </div>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
+                        isContract
+                          ? 'bg-purple-500/15 text-purple-600 dark:text-purple-300 border border-purple-500/30'
+                          : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30'
+                      }`}>
+                        {isContract ? 'عقد وزاري' : 'ملاك دائم'}
+                      </span>
+                    </div>
+
+                    {/* أزرار الحالة السريعة للموبايل العمودي */}
+                    <div className={`grid grid-cols-4 xs:grid-cols-7 gap-1 p-1 rounded-2xl border ${
+                      isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-100 border-slate-200'
+                    }`}>
+                      {[
+                        { key: 'حضور', label: 'حضور', activeColor: 'bg-emerald-600 text-white font-black shadow-sm' },
+                        { key: 'إجازة', label: 'إجازة', activeColor: 'bg-blue-600 text-white font-black shadow-sm' },
+                        { key: 'زمنية', label: 'زمنية', activeColor: 'bg-amber-600 text-white font-black shadow-sm' },
+                        { key: 'استراحة', label: 'استراحة', activeColor: 'bg-teal-600 text-white font-black shadow-sm' },
+                        { key: 'مرضية', label: 'مرضية', activeColor: 'bg-purple-600 text-white font-black shadow-sm' },
+                        { key: 'إيفاد', label: 'إيفاد', activeColor: 'bg-cyan-600 text-white font-black shadow-sm' },
+                        { key: 'غياب', label: 'غياب', activeColor: 'bg-rose-600 text-white font-black shadow-sm' },
+                      ].map(s => {
+                        const isSelected = r.status === s.key;
+                        return (
+                          <button
+                            key={s.key}
+                            type="button"
+                            disabled={!canEdit || isActionLocked}
+                            onClick={() => handleStatusChange(idx, s.key as MorningAttendanceStatus)}
+                            className={`py-1.5 px-1 rounded-xl text-[11px] font-bold transition-all text-center cursor-pointer ${
+                              isSelected
+                                ? s.activeColor
+                                : isDark
+                                  ? 'text-slate-400 hover:text-white hover:bg-slate-800/80'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200'
+                            } ${isActionLocked ? 'cursor-not-allowed opacity-80' : ''}`}
+                          >
+                            {s.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <input
+                      type="text"
+                      placeholder={
+                        r.status === 'إجازة' ? 'رقم الإجازة أو مدتها...' :
+                        r.status === 'مرضية' ? 'التقرير الطبي / الإحالة...' :
+                        r.status === 'زمنية' ? 'توقيت وسبب الاستئذان...' :
+                        r.status === 'استراحة' ? 'بدل استراحة / مناوبة...' :
+                        r.status === 'إيفاد' ? 'وجهة الإيفاد ورقم الأمر...' :
+                        r.status === 'غياب' ? 'سبب الغياب / بدون إشعار...' :
+                        'ملاحظات اختيارية...'
+                      }
+                      value={r.notes || ''}
+                      disabled={!canEdit || isActionLocked}
+                      onChange={(e) => handleNotesChange(idx, e.target.value)}
+                      className={`w-full px-3 py-1.5 rounded-xl text-xs font-semibold outline-none border transition-all ${
+                        isDark
+                          ? 'bg-slate-800/70 border-slate-700/80 text-white focus:border-cyan-500'
+                          : 'bg-white border-slate-300 text-slate-900 focus:border-cyan-600'
+                      } ${isActionLocked ? 'opacity-60 cursor-not-allowed' : ''}`}
+                    />
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* عرض الجدول الكامل للتابلت والحاسوب والدوران الأفقي */}
+          <div
+            className="hidden md:block landscape:block overflow-x-auto custom-scrollbar"
+            tabIndex={0}
+            role="region"
+            aria-label="جدول الموقف الصباحي لكادر الشعبة"
+          >
             <table className="w-full text-right text-xs">
-              <thead className={`border-b text-[11px] font-black uppercase ${
-                isDark ? 'bg-slate-800/80 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-700 border-slate-200'
+              <thead className={`sticky top-0 z-10 border-b text-[11px] font-black uppercase ${
+                isDark ? 'bg-slate-800/95 text-slate-300 border-slate-700' : 'bg-slate-100/95 text-slate-700 border-slate-200'
               }`}>
                 <tr>
                   <th className="py-3.5 px-4 w-12 text-center">ت</th>

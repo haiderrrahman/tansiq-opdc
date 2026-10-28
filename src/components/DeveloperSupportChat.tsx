@@ -2508,7 +2508,7 @@ export default function DeveloperSupportChat({
 
       {/* زر المحادثة العائم في أسفل الشاشة */}
       {!isOpen && !embedded && (
-        <div className="fixed bottom-20 sm:bottom-24 lg:bottom-6 left-3 sm:left-4 lg:left-6 z-[80] no-print print:hidden">
+        <div className="fixed bottom-20 sm:bottom-24 landscape:bottom-4 lg:bottom-6 left-[max(0.75rem,env(safe-area-inset-left,0px))] sm:left-4 lg:left-6 z-[80] no-print print:hidden">
           <div key={`dev-chat-badge-${pulseKey}`} className="relative">
             {/* حلقات النبض والرادار المشعة تظهر فقط خلال النبضات الثلاث وتختفي تماماً بعدها */}
             {isDevBadgePulsing && (
@@ -2573,14 +2573,14 @@ export default function DeveloperSupportChat({
               ? 'w-full h-full min-h-[640px] bg-[#0b141a] rounded-3xl border border-slate-800 shadow-2xl flex flex-col overflow-hidden text-slate-100'
               : `fixed z-[90] transition-all duration-300 no-print print:hidden text-slate-100 ${
                   isMinimized 
-                    ? 'bottom-20 lg:bottom-5 left-3 sm:left-5 w-[calc(100vw-1.5rem)] sm:w-80 h-14 bg-[#111b21] border border-emerald-500/40 rounded-2xl shadow-2xl overflow-hidden' 
-                    : 'inset-0 sm:inset-auto sm:bottom-6 sm:left-6 w-full sm:w-[600px] md:w-[780px] lg:w-[940px] h-full sm:h-[700px] max-h-[100dvh] sm:max-h-[90vh] bg-[#0b141a] sm:rounded-3xl border border-slate-800 sm:shadow-[0_25px_60px_rgba(0,0,0,0.8)] flex flex-col overflow-hidden'
+                    ? 'bottom-20 landscape:bottom-4 lg:bottom-5 left-[max(0.75rem,env(safe-area-inset-left,0px))] sm:left-5 w-[calc(100dvw-1.5rem)] sm:w-80 h-14 bg-[#111b21] border border-emerald-500/40 rounded-2xl shadow-2xl overflow-hidden' 
+                    : 'inset-0 sm:inset-auto sm:bottom-6 sm:left-6 max-lg:landscape:inset-0 w-full sm:w-[600px] md:w-[780px] lg:w-[940px] max-lg:landscape:w-full h-[100dvh] sm:h-[700px] max-lg:landscape:h-[100dvh] max-h-[100dvh] sm:max-h-[90dvh] max-lg:landscape:max-h-[100dvh] bg-[#0b141a] sm:rounded-3xl max-lg:landscape:rounded-none border border-slate-800 sm:shadow-[0_25px_60px_rgba(0,0,0,0.8)] flex flex-col overflow-hidden'
                 }`
           }
           dir="rtl"
         >
           {/* شريط العنوان العلوي بنمط الواتساب */}
-          <div className="flex items-center justify-between px-3 sm:px-4 py-2.5 sm:py-3 bg-[#111b21] border-b border-slate-800 flex-shrink-0">
+          <div className="flex items-center justify-between px-3 sm:px-4 pt-[max(0.625rem,env(safe-area-inset-top,0px))] pb-2.5 sm:py-3 pl-[max(0.75rem,env(safe-area-inset-left,0px))] pr-[max(0.75rem,env(safe-area-inset-right,0px))] bg-[#111b21] border-b border-slate-800 flex-shrink-0">
             <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
               {/* صورة الحساب / الأفاتار */}
               <div className="relative flex-shrink-0">
@@ -3372,7 +3372,7 @@ export default function DeveloperSupportChat({
 
                 {/* صندوق الكتابة والإرسال بنمط الواتساب */}
                 {!isRecording && (
-                  <form onSubmit={handleSendMessage} className="p-2 sm:p-3 bg-[#111b21] border-t border-slate-800 flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+                  <form onSubmit={handleSendMessage} className="pt-2 px-2 sm:p-3 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] pl-[max(0.5rem,env(safe-area-inset-left,0px))] pr-[max(0.5rem,env(safe-area-inset-right,0px))] bg-[#111b21] border-t border-slate-800 flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
                     {/* زر الرموز */}
                     <button
                       type="button"
