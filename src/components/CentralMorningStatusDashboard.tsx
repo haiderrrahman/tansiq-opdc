@@ -107,14 +107,25 @@ export default function CentralMorningStatusDashboard({
 
   // 1. الاستماع المباشر لمستخدمي النظام والملاك لضمان التطابق مع وحدة الجودة (72+ منتسب)
   useEffect(() => {
-    const unsub = onSnapshot(collection(db, 'users_login'), (snapshot) => {
-      const list: any[] = [];
-      snapshot.forEach((d) => {
-        list.push({ ...d.data(), id: d.id, firestoreDocId: d.id });
+    let unsub: (() => void) | null = null;
+    try {
+      unsub = onSnapshot(collection(db, 'users_login'), (snapshot) => {
+        const list: any[] = [];
+        snapshot.forEach((d) => {
+          list.push({ ...d.data(), id: d.id, firestoreDocId: d.id });
+        });
+        setFirestoreUsers(list);
+      }, (err) => {
+        console.warn('CentralMorningStatusDashboard users_login notice:', err?.message);
       });
-      setFirestoreUsers(list);
-    });
-    return () => unsub();
+    } catch (err) {
+      console.warn('CentralMorningStatusDashboard users_login setup error:', err);
+    }
+    return () => {
+      try {
+        if (unsub) unsub();
+      } catch {}
+    };
   }, []);
 
   // 2. الاستماع المباشر لكافة المواقف الصباحية للتاريخ المحدد
@@ -247,6 +258,7 @@ export default function CentralMorningStatusDashboard({
     let leave = 0;
     let sick = 0;
     let timeOff = 0;
+    let rest = 0;
     let absence = 0;
     let missions = 0;
     let pending = 0;
@@ -264,6 +276,9 @@ export default function CentralMorningStatusDashboard({
           break;
         case 'زمنية':
           timeOff++;
+          break;
+        case 'استراحة':
+          rest++;
           break;
         case 'غياب':
           absence++;
@@ -286,6 +301,7 @@ export default function CentralMorningStatusDashboard({
       leave, 
       sick, 
       timeOff, 
+      rest,
       absence, 
       missions, 
       pending,
@@ -358,6 +374,7 @@ export default function CentralMorningStatusDashboard({
       leaveCount: staffRecords.filter(r => r.status === 'إجازة').length,
       sickLeaveCount: staffRecords.filter(r => r.status === 'مرضية').length,
       timeOffCount: staffRecords.filter(r => r.status === 'زمنية').length,
+      restCount: staffRecords.filter(r => r.status === 'استراحة').length,
       absenceCount: staffRecords.filter(r => r.status === 'غياب').length,
       missionsCount: staffRecords.filter(r => r.status === 'إيفاد').length,
       submittedBy: st?.submittedBy,
@@ -452,6 +469,7 @@ export default function CentralMorningStatusDashboard({
             presentCount: st?.presentCount || 0,
             leaveCount: (st?.leaveCount || 0) + (st?.sickLeaveCount || 0),
             timeOffCount: st?.timeOffCount || 0,
+            restCount: st?.restCount ?? (st?.records || []).filter(r => r.status === 'استراحة').length,
             absenceCount: st?.absenceCount || 0,
             missionsCount: st?.missionsCount || 0,
             leaveNames: leaveNames || '—',
@@ -472,6 +490,7 @@ export default function CentralMorningStatusDashboard({
           { name: 'presentCount', label: 'الحضور الفعلي', type: 'number' },
           { name: 'leaveCount', label: 'الإجازات والمرضيات', type: 'number' },
           { name: 'timeOffCount', label: 'الزمنيات', type: 'number' },
+          { name: 'restCount', label: 'الاستراحة', type: 'number' },
           { name: 'absenceCount', label: 'الغيابات', type: 'number' },
           { name: 'missionsCount', label: 'الإيفادات', type: 'number' },
           { name: 'leaveNames', label: 'أسماء وتفاصيل المجازين' },
@@ -570,7 +589,7 @@ export default function CentralMorningStatusDashboard({
       </div>
 
       {/* سرة البطاقات الإحصائية الإجمالية للقسم كاملاً (قابلة للنقر للتصفية المباشرة) */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3 no-print">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-9 gap-3 no-print">
         
         {/* الشعب المنجزة للموقف */}
         <div 
@@ -668,6 +687,23 @@ export default function CentralMorningStatusDashboard({
             {totalStats.timeOff}
           </div>
           <div className="text-[10px] text-lime-600/80 dark:text-lime-400/80 mt-0.5">زمنية جزئية</div>
+        </div>
+
+        {/* الاستراحة */}
+        <div 
+          onClick={() => { setActiveViewTab('cadre'); setStatusFilter('استراحة'); }}
+          className={`p-3.5 rounded-2xl border shadow-sm text-center cursor-pointer transition-all hover:scale-[1.02] ${
+            statusFilter === 'استراحة' && activeViewTab === 'cadre'
+              ? 'bg-teal-500/25 border-teal-500 ring-2 ring-teal-500/40'
+              : 'bg-teal-500/10 border-teal-500/25'
+          }`}
+          title="تصفية الاستراحة وبدل المناوبة"
+        >
+          <div className="text-xs font-bold text-teal-700 dark:text-teal-300">الاستراحة</div>
+          <div className="text-lg font-black text-teal-600 dark:text-teal-400 mt-1">
+            {totalStats.rest}
+          </div>
+          <div className="text-[10px] text-teal-600/80 dark:text-teal-400/80 mt-0.5">استراحة / بدل</div>
         </div>
 
         {/* الغيابات */}
@@ -1030,6 +1066,19 @@ export default function CentralMorningStatusDashboard({
 
               <button
                 type="button"
+                onClick={() => setStatusFilter('استراحة')}
+                className={`px-3 py-1 rounded-xl text-xs font-black transition-all flex items-center gap-1 cursor-pointer ${
+                  statusFilter === 'استراحة'
+                    ? 'bg-teal-600 text-white'
+                    : 'bg-teal-500/15 text-teal-700 dark:text-teal-300 hover:bg-teal-500/25'
+                }`}
+              >
+                <Clock className="w-3 h-3" />
+                <span>استراحة ({totalStats.rest})</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setStatusFilter('غياب')}
                 className={`px-3 py-1 rounded-xl text-xs font-black transition-all flex items-center gap-1 cursor-pointer ${
                   statusFilter === 'غياب'
@@ -1101,6 +1150,7 @@ export default function CentralMorningStatusDashboard({
                     const isLeave = item.status === 'إجازة';
                     const isSick = item.status === 'مرضية';
                     const isTimeOff = item.status === 'زمنية';
+                    const isRest = item.status === 'استراحة';
                     const isMission = item.status === 'إيفاد';
                     const isPresent = item.status === 'حضور';
                     const isPending = item.status === 'بانتظار الإرسال';
@@ -1172,6 +1222,12 @@ export default function CentralMorningStatusDashboard({
                               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-black bg-lime-100 text-lime-800 dark:bg-lime-950/70 dark:text-lime-300 border border-lime-300 dark:border-lime-700">
                                 <Clock className="w-3.5 h-3.5" />
                                 <span>زمنية جزئية</span>
+                              </span>
+                            )}
+                            {isRest && (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-black bg-teal-100 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300 border border-teal-300 dark:border-teal-700">
+                                <Clock className="w-3.5 h-3.5" />
+                                <span>استراحة</span>
                               </span>
                             )}
                             {isAbsence && (
@@ -1286,6 +1342,7 @@ export default function CentralMorningStatusDashboard({
                                       {isLeave && <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300 flex items-center gap-1.5"><Sun className="w-3.5 h-3.5" /> إجازة رسمية</span>}
                                       {isSick && <span className="px-3 py-1 rounded-full bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300 border border-purple-300 flex items-center gap-1.5"><Plus className="w-3.5 h-3.5" /> إجازة مرضية</span>}
                                       {isTimeOff && <span className="px-3 py-1 rounded-full bg-lime-100 text-lime-800 dark:bg-lime-950/70 dark:text-lime-300 border border-lime-300 flex items-center gap-1.5"><Clock className="w-3.5 h-3.5" /> زمنية جزئية</span>}
+                                      {isRest && <span className="px-3 py-1 rounded-full bg-teal-100 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300 border border-teal-300 flex items-center gap-1.5"><Clock className="w-3.5 h-3.5" /> استراحة</span>}
                                       {isAbsence && <span className="px-3 py-1 rounded-full bg-red-100 text-red-800 dark:bg-red-950/70 dark:text-red-300 border border-red-300 flex items-center gap-1.5"><AlertTriangle className="w-3.5 h-3.5" /> غياب غير معتذر</span>}
                                       {isMission && <span className="px-3 py-1 rounded-full bg-cyan-100 text-cyan-800 dark:bg-cyan-950/70 dark:text-cyan-300 border border-cyan-300 flex items-center gap-1.5"><Plane className="w-3.5 h-3.5" /> مهمة / إيفاد</span>}
                                       {isPending && <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-300 border-dashed flex items-center gap-1.5"><Clock className="w-3.5 h-3.5" /> بانتظار إرسال الموقف من الشعبة</span>}
@@ -1500,6 +1557,7 @@ export default function CentralMorningStatusDashboard({
                   <th className="p-3 text-center bg-amber-500/10 text-amber-700 dark:text-amber-300">الإجازات</th>
                   <th className="p-3 text-center bg-purple-500/10 text-purple-700 dark:text-purple-300">المرضيات</th>
                   <th className="p-3 text-center bg-lime-500/10 text-lime-700 dark:text-lime-300">الزمنيات</th>
+                  <th className="p-3 text-center bg-teal-500/10 text-teal-700 dark:text-teal-300">الاستراحة</th>
                   <th className="p-3 text-center bg-red-500/10 text-red-700 dark:text-red-300">الغيابات</th>
                   <th className="p-3 text-center bg-cyan-500/10 text-cyan-700 dark:text-cyan-300">الإيفادات</th>
                   <th className="p-3">أسماء وتفاصيل الخارجين عن الحضور</th>
@@ -1559,6 +1617,9 @@ export default function CentralMorningStatusDashboard({
                       <td className="p-3 text-center font-black text-lime-600 dark:text-lime-400">
                         {st?.timeOffCount ?? '—'}
                       </td>
+                      <td className="p-3 text-center font-black text-teal-600 dark:text-teal-400">
+                        {st ? (st.restCount ?? (st.records || []).filter(r => r.status === 'استراحة').length) : '—'}
+                      </td>
                       <td className="p-3 text-center font-black text-red-600 dark:text-red-400">
                         {st?.absenceCount ?? '—'}
                       </td>
@@ -1580,6 +1641,8 @@ export default function CentralMorningStatusDashboard({
                                     ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-950/60 dark:text-cyan-300 border-cyan-200 dark:border-cyan-800'
                                     : np.status === 'زمنية'
                                     ? 'bg-lime-50 text-lime-700 dark:bg-lime-950/60 dark:text-lime-300 border-lime-200 dark:border-lime-800'
+                                    : np.status === 'استراحة'
+                                    ? 'bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300 border-teal-200 dark:border-teal-800'
                                     : 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800'
                                 }`}
                               >
@@ -1638,6 +1701,7 @@ export default function CentralMorningStatusDashboard({
                   <td className="p-3 text-center text-amber-600 dark:text-amber-400">{totalStats.leave}</td>
                   <td className="p-3 text-center text-purple-600 dark:text-purple-400">{totalStats.sick}</td>
                   <td className="p-3 text-center text-lime-600 dark:text-lime-400">{totalStats.timeOff}</td>
+                  <td className="p-3 text-center text-teal-600 dark:text-teal-400">{totalStats.rest}</td>
                   <td className="p-3 text-center text-red-600 dark:text-red-400">{totalStats.absence}</td>
                   <td className="p-3 text-center text-cyan-600 dark:text-cyan-400">{totalStats.missions}</td>
                   <td colSpan={3} className="p-3 text-xs text-slate-500 dark:text-slate-400">
@@ -1747,6 +1811,7 @@ export default function CentralMorningStatusDashboard({
                               <span>الإجازات: ${currentSideDept.leaveCount}</span>
                               <span>المرضيات: ${currentSideDept.sickLeaveCount}</span>
                               <span>الزمنيات: ${currentSideDept.timeOffCount}</span>
+                              <span>الاستراحة: ${currentSideDept.restCount}</span>
                               <span>الغيابات: ${currentSideDept.absenceCount}</span>
                               <span>الإيفادات: ${currentSideDept.missionsCount}</span>
                             </div>
@@ -1843,7 +1908,7 @@ export default function CentralMorningStatusDashboard({
 
             {/* شريط الإحصائيات الفورية للشعبة */}
             <div className="p-3 bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 shrink-0">
-              <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5 text-center">
+              <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5 text-center">
                 <div className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
                   <div className="text-[10px] text-slate-500 dark:text-slate-400 font-bold">الكادر</div>
                   <div className="text-sm font-black text-slate-800 dark:text-white">{currentSideDept.totalStaff}</div>
@@ -1864,11 +1929,15 @@ export default function CentralMorningStatusDashboard({
                   <div className="text-[10px] text-lime-700 dark:text-lime-300 font-bold">زمنية</div>
                   <div className="text-sm font-black text-lime-600 dark:text-lime-400">{currentSideDept.timeOffCount}</div>
                 </div>
+                <div className="p-1.5 rounded-lg bg-teal-500/10 border border-teal-500/25">
+                  <div className="text-[10px] text-teal-700 dark:text-teal-300 font-bold">استراحة</div>
+                  <div className="text-sm font-black text-teal-600 dark:text-teal-400">{currentSideDept.restCount}</div>
+                </div>
                 <div className="p-1.5 rounded-lg bg-red-500/10 border border-red-500/25">
                   <div className="text-[10px] text-red-700 dark:text-red-300 font-bold">غياب</div>
                   <div className="text-sm font-black text-red-600 dark:text-red-400">{currentSideDept.absenceCount}</div>
                 </div>
-                <div className="p-1.5 rounded-lg bg-cyan-500/10 border border-cyan-500/25 col-span-2 sm:col-span-1">
+                <div className="p-1.5 rounded-lg bg-cyan-500/10 border border-cyan-500/25">
                   <div className="text-[10px] text-cyan-700 dark:text-cyan-300 font-bold">إيفاد</div>
                   <div className="text-sm font-black text-cyan-600 dark:text-cyan-400">{currentSideDept.missionsCount}</div>
                 </div>
@@ -1969,13 +2038,15 @@ export default function CentralMorningStatusDashboard({
                               ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300 border-amber-300 dark:border-amber-700'
                               : rec.status === 'مرضية'
                               ? 'bg-purple-50 text-purple-700 dark:bg-purple-950/70 dark:text-purple-300 border-purple-300 dark:border-purple-700'
-                              : rec.status === 'زمنية'
+                               : rec.status === 'زمنية'
                               ? 'bg-lime-50 text-lime-700 dark:bg-lime-950/70 dark:text-lime-300 border-lime-300 dark:border-lime-700'
+                              : rec.status === 'استراحة'
+                              ? 'bg-teal-50 text-teal-700 dark:bg-teal-950/70 dark:text-teal-300 border-teal-300 dark:border-teal-700'
                               : rec.status === 'غياب'
                               ? 'bg-red-50 text-red-700 dark:bg-red-950/70 dark:text-red-300 border-red-300 dark:border-red-700'
                               : 'bg-cyan-50 text-cyan-700 dark:bg-cyan-950/70 dark:text-cyan-300 border-cyan-300 dark:border-cyan-700'
                           }`}>
-                            <span>{rec.status === 'حضور' ? '🟢' : rec.status === 'إجازة' ? '🟡' : rec.status === 'مرضية' ? '🟣' : rec.status === 'زمنية' ? '🔵' : rec.status === 'غياب' ? '🔴' : '🩵'}</span>
+                            <span>{rec.status === 'حضور' ? '🟢' : rec.status === 'إجازة' ? '🟡' : rec.status === 'مرضية' ? '🟣' : rec.status === 'زمنية' ? '🔵' : rec.status === 'استراحة' ? '🌿' : rec.status === 'غياب' ? '🔴' : '🩵'}</span>
                             <span>{rec.status}</span>
                           </span>
                         </div>

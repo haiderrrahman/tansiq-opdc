@@ -150,25 +150,49 @@ export default function DivisionMorningStatusSection({
   // استماع للإجازات المصادق عليها لهذا التاريخ لدمجها تلقائياً بالموقف الصباحي
   const [approvedLeaves, setApprovedLeaves] = useState<any[]>([]);
 
+  const firestoreUsersRef = useRef(firestoreUsers);
   useEffect(() => {
-    const unsub = onSnapshot(collection(db, 'employee_records'), (snap) => {
-      const leaves: any[] = [];
-      snap.forEach(d => {
-        const data = d.data();
-        if (data.type === 'leaves' || data.type === 'sick_leaves') {
-          const isApproved = data.status === 'approved' || data.stage === 'completed';
-          if (isApproved && data.startDate) {
-            const start = data.startDate;
-            const end = data.endDate || data.startDate;
-            if (selectedDate >= start && selectedDate <= end) {
-              leaves.push({ id: d.id, ...data });
+    firestoreUsersRef.current = firestoreUsers;
+  }, [firestoreUsers]);
+
+  const approvedLeavesRef = useRef(approvedLeaves);
+  useEffect(() => {
+    approvedLeavesRef.current = approvedLeaves;
+  }, [approvedLeaves]);
+
+  const effectiveUserRef = useRef(effectiveUser);
+  useEffect(() => {
+    effectiveUserRef.current = effectiveUser;
+  }, [effectiveUser]);
+
+  useEffect(() => {
+    let unsub: (() => void) | null = null;
+    try {
+      unsub = onSnapshot(collection(db, 'employee_records'), (snap) => {
+        const leaves: any[] = [];
+        snap.forEach(d => {
+          const data = d.data();
+          if (data.type === 'leaves' || data.type === 'sick_leaves') {
+            const isApproved = data.status === 'approved' || data.stage === 'completed';
+            if (isApproved && data.startDate) {
+              const start = data.startDate;
+              const end = data.endDate || data.startDate;
+              if (selectedDate >= start && selectedDate <= end) {
+                leaves.push({ id: d.id, ...data });
+              }
             }
           }
-        }
-      });
-      setApprovedLeaves(leaves);
-    }, (err) => console.warn('Leaves sync error:', err));
-    return () => unsub();
+        });
+        setApprovedLeaves(leaves);
+      }, (err) => console.warn('Leaves sync error:', err));
+    } catch (err) {
+      console.warn('Leaves listener setup error:', err);
+    }
+    return () => {
+      try {
+        if (unsub) unsub();
+      } catch {}
+    };
   }, [selectedDate]);
 
   // 1. مزامنة فورية تلقائية لكادر الموقف الصباحي مع أي تعديل يطرأ على جدول الملاك (نقل، تعديل اسم، منصب، وحدة، صفة)
@@ -204,10 +228,36 @@ export default function DivisionMorningStatusSection({
     });
   }, [firestoreUsers, departmentId]);
 
-  // الاستماع اللحظي لحالة الموقف الصباحي للشعبة في التاريخ المحدد
+  // دمج الإجازات المصادق عليها تلقائياً إذا لم يكن الموقف قد أُرسل بعد
   useEffect(() => {
-    // 1. ضمان وجود كادر الشعبة فوراً منذ اللحظة الأولى
-    const initialStaff = getDefaultStaffForDepartment(departmentId, firestoreUsers);
+    if (savedStatus?.isSubmitted || approvedLeaves.length === 0) return;
+    setRecords(prev => prev.map(s => {
+      if (s.status !== 'حضور') return s;
+      const normName = normalizeArabicText(s.employeeName);
+      const matchedLeave = approvedLeaves.find(l => {
+        const lName = normalizeArabicText(l.employeeName || '');
+        return (l.employeeId && l.employeeId === s.employeeId) ||
+               (lName && (lName === normName || normName.includes(lName) || lName.includes(normName)));
+      });
+      if (matchedLeave) {
+        const isSick = matchedLeave.type === 'sick_leaves';
+        return {
+          ...s,
+          status: (isSick ? 'مرضية' : 'إجازة') as MorningAttendanceStatus,
+          notes: s.notes || (isSick ? `إجازة مرضية مصادق عليها (${matchedLeave.hospitalClinic || 'تقرير طبي'})` : `إجازة مصادق عليها (${matchedLeave.leaveType || 'رسمية'})`)
+        };
+      }
+      return s;
+    }));
+  }, [approvedLeaves, savedStatus?.isSubmitted]);
+
+  // الاستماع اللحظي لحالة الموقف الصباحي للشعبة في التاريخ المحدد (مستقر دون إعادة اشتراك متكررة)
+  useEffect(() => {
+    setIsEditing(false);
+    isEditingRef.current = false;
+
+    const currentUsers = firestoreUsersRef.current;
+    const initialStaff = getDefaultStaffForDepartment(departmentId, currentUsers);
     if (initialStaff.length > 0) {
       setRecords(prev => prev.length === 0 ? initialStaff : prev);
     }
@@ -215,21 +265,18 @@ export default function DivisionMorningStatusSection({
     const unsub = listenDivisionMorningStatus(selectedDate, departmentId, (status) => {
       setSavedStatus(status);
 
-      // إذا كان المستخدم حالياً في وضع التعديل الفعلي، نحافظ على تعديلاته الحالية ولا نلغي وضعه حتى يضغط حفظ التعديل
+      // إذا كان المستخدم قد فعّل وضع التعديل اليدوي على موقف مرسل، نحافظ على تعديلاته الحالية
       if (isEditingRef.current) {
         return;
       }
 
-      if (status && (status.isSubmitted || (status.records && status.records.length > 0))) {
-        setIsEditing(false); // مقفل تلقائياً بعد الإرسال
-      } else {
-        setIsEditing(true); // مفتوح للإدخال إذا لم يُرسل بعد
-      }
-      const defaultStaff = getDefaultStaffForDepartment(departmentId, firestoreUsers);
+      const defaultStaff = getDefaultStaffForDepartment(departmentId, firestoreUsersRef.current);
+      const currUser = effectiveUserRef.current;
 
       if (status && status.records && status.records.length > 0) {
+        setIsEditing(false); // مقفل تلقائياً بعد الإرسال لحين الضغط على تعديل الموقف
         setGeneralNotes(status.generalNotes || '');
-        setDataEntryName(status.dataEntryBy || effectiveUser?.name || effectiveUser?.displayName || '');
+        setDataEntryName(status.dataEntryBy || currUser?.name || currUser?.displayName || '');
         
         // دمج الكادر المحفوظ مع الكادر الافتراضي المعتمد للشعبة من جدول الملاك
         const map = new Map<string, MorningStaffRecord>();
@@ -242,15 +289,12 @@ export default function DivisionMorningStatusSection({
           const norm = normalizeArabicText(r.employeeName);
           const def = map.get(norm);
           if (def) {
-            // نأخذ تفاصيل الاسم والعنوان والوحدة والتصنيف حصراً من جدول الملاك المعتمد
-            // ونحافظ تماماً على حالة الدوام اليومية والملاحظات التي أدخلها كادر الشعبة
             map.set(norm, {
               ...def,
               status: (r.status as MorningAttendanceStatus) || def.status || 'حضور',
               notes: (r.notes !== undefined && r.notes !== null) ? r.notes : (def.notes || '')
             });
           }
-          // إذا لم يكن الموظف ضمن defaultStaff (مثل الموظف المنقول أو المتقاعد أو الملغى)، لا يُعاد للموقف نهائياً
         });
 
         // ترتيب: ملاك دائم أولاً ثم عقود، وأبجدياً
@@ -262,11 +306,13 @@ export default function DivisionMorningStatusSection({
 
         setRecords(sorted.length > 0 ? sorted : defaultStaff);
       } else {
-        // لا يوجد سجل سابق لهذا اليوم، توليد الكادر الحصري للشعبة مع دمج الإجازات المعتمدة تلقائياً
+        // لا يوجد سجل سابق لهذا اليوم (isActionLocked يكون false تلقائياً لأن savedStatus فارغ)
+        setIsEditing(false);
         const currentStaff = defaultStaff.length > 0 ? defaultStaff : getDefaultStaffForDepartment(departmentId);
+        const currLeaves = approvedLeavesRef.current;
         const staffWithApprovedLeaves = currentStaff.map(s => {
           const normName = normalizeArabicText(s.employeeName);
-          const matchedLeave = approvedLeaves.find(l => {
+          const matchedLeave = currLeaves.find(l => {
             const lName = normalizeArabicText(l.employeeName || '');
             return (l.employeeId && l.employeeId === s.employeeId) ||
                    (lName && (lName === normName || normName.includes(lName) || lName.includes(normName)));
@@ -284,12 +330,12 @@ export default function DivisionMorningStatusSection({
 
         setRecords(staffWithApprovedLeaves);
         setGeneralNotes('');
-        setDataEntryName(effectiveUser?.name || effectiveUser?.displayName || '');
+        setDataEntryName(currUser?.name || currUser?.displayName || '');
       }
     });
 
     return () => unsub();
-  }, [selectedDate, departmentId, firestoreUsers, effectiveUser?.name, effectiveUser?.displayName, officialDivisionHead, approvedLeaves]);
+  }, [selectedDate, departmentId]);
 
   // قائمة الوحدات التابعة المستخلصة من كادر الشعبة
   const availableUnits = useMemo(() => {
@@ -307,11 +353,12 @@ export default function DivisionMorningStatusSection({
     const leaves = records.filter(r => r.status === 'إجازة').length;
     const sick = records.filter(r => r.status === 'مرضية').length;
     const timeOff = records.filter(r => r.status === 'زمنية').length;
+    const rest = records.filter(r => r.status === 'استراحة').length;
     const absence = records.filter(r => r.status === 'غياب').length;
     const missions = records.filter(r => r.status === 'إيفاد').length;
     const attendancePct = total > 0 ? Math.round((present / total) * 100) : 0;
 
-    return { total, present, leaves, sick, timeOff, absence, missions, attendancePct };
+    return { total, present, leaves, sick, timeOff, rest, absence, missions, attendancePct };
   }, [records]);
 
   // تطبيق الفلاتر والبحث
@@ -387,6 +434,7 @@ export default function DivisionMorningStatusSection({
         leaveCount: stats.leaves,
         sickLeaveCount: stats.sick,
         timeOffCount: stats.timeOff,
+        restCount: stats.rest,
         absenceCount: stats.absence,
         missionsCount: stats.missions,
         records,
@@ -408,6 +456,7 @@ export default function DivisionMorningStatusSection({
         leaveCount: stats.leaves,
         sickLeaveCount: stats.sick,
         timeOffCount: stats.timeOff,
+        restCount: stats.rest,
         absenceCount: stats.absence,
         missionsCount: stats.missions,
         records,
@@ -468,7 +517,7 @@ export default function DivisionMorningStatusSection({
 
     exportReportXlsx({
       title: `الموقف الصباحي الرسمي - ${departmentName}`,
-      meta: `التاريخ: ${selectedDate} | الشعبة: ${departmentName} | إجمالي الكادر: ${stats.total} | الحضور: ${stats.present} (${stats.attendancePct}%) | الإجازات: ${stats.leaves} | المرضيات: ${stats.sick} | الزمنيات: ${stats.timeOff} | الإيفادات: ${stats.missions} | الغياب: ${stats.absence} | مُعد الموقف: ${effectiveUser?.name || 'مسؤول الشعبة'}`,
+      meta: `التاريخ: ${selectedDate} | الشعبة: ${departmentName} | إجمالي الكادر: ${stats.total} | الحضور: ${stats.present} (${stats.attendancePct}%) | الإجازات: ${stats.leaves} | المرضيات: ${stats.sick} | الزمنيات: ${stats.timeOff} | الاستراحة: ${stats.rest} | الإيفادات: ${stats.missions} | الغياب: ${stats.absence} | مُعد الموقف: ${effectiveUser?.name || 'مسؤول الشعبة'}`,
       fields,
       rows,
       fileName: `الموقف_الصباحي_${departmentName}_${selectedDate}.xlsx`
@@ -721,7 +770,7 @@ export default function DivisionMorningStatusSection({
         </div>
 
         {/* شريط الإحصائيات الفورية الكبرى المستقبلي */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-9 gap-3">
           {/* 1. إجمالي الكادر */}
           <div className={`p-4 rounded-2xl border text-center transition-all ${
             isDark 
@@ -755,18 +804,7 @@ export default function DivisionMorningStatusSection({
             <span className="text-[10px] text-blue-600/90 dark:text-blue-400/80 font-bold">إجازة رسمية</span>
           </div>
 
-          {/* 4. الإجازات المرضية */}
-          <div className={`p-4 rounded-2xl border text-center transition-all ${
-            isDark 
-              ? 'bg-purple-950/20 border-purple-500/30 hover:border-purple-500/50' 
-              : 'bg-purple-50/80 border-purple-200 hover:border-purple-300 shadow-sm'
-          }`}>
-            <span className="text-[11px] font-bold text-purple-600 dark:text-purple-400 block">إجازة مرضية</span>
-            <span className="text-2xl font-black mt-1 block font-mono text-purple-600 dark:text-purple-300">{stats.sick}</span>
-            <span className="text-[10px] text-purple-600/90 dark:text-purple-400/80 font-bold">تقرير طبي</span>
-          </div>
-
-          {/* 5. الزمنيات والاستئذان */}
+          {/* 4. الزمنيات والاستئذان */}
           <div className={`p-4 rounded-2xl border text-center transition-all ${
             isDark 
               ? 'bg-amber-950/20 border-amber-500/30 hover:border-amber-500/50' 
@@ -777,7 +815,29 @@ export default function DivisionMorningStatusSection({
             <span className="text-[10px] text-amber-600/90 dark:text-amber-400/80 font-bold">زمنية معتمدة</span>
           </div>
 
-          {/* 6. الإيفادات */}
+          {/* 5. الاستراحة */}
+          <div className={`p-4 rounded-2xl border text-center transition-all ${
+            isDark 
+              ? 'bg-teal-950/20 border-teal-500/30 hover:border-teal-500/50' 
+              : 'bg-teal-50/80 border-teal-200 hover:border-teal-300 shadow-sm'
+          }`}>
+            <span className="text-[11px] font-bold text-teal-600 dark:text-teal-400 block">الاستراحة</span>
+            <span className="text-2xl font-black mt-1 block font-mono text-teal-600 dark:text-teal-300">{stats.rest}</span>
+            <span className="text-[10px] text-teal-600/90 dark:text-teal-400/80 font-bold">استراحة / بدل</span>
+          </div>
+
+          {/* 6. الإجازات المرضية */}
+          <div className={`p-4 rounded-2xl border text-center transition-all ${
+            isDark 
+              ? 'bg-purple-950/20 border-purple-500/30 hover:border-purple-500/50' 
+              : 'bg-purple-50/80 border-purple-200 hover:border-purple-300 shadow-sm'
+          }`}>
+            <span className="text-[11px] font-bold text-purple-600 dark:text-purple-400 block">إجازة مرضية</span>
+            <span className="text-2xl font-black mt-1 block font-mono text-purple-600 dark:text-purple-300">{stats.sick}</span>
+            <span className="text-[10px] text-purple-600/90 dark:text-purple-400/80 font-bold">تقرير طبي</span>
+          </div>
+
+          {/* 7. الإيفادات */}
           <div className={`p-4 rounded-2xl border text-center transition-all ${
             isDark 
               ? 'bg-cyan-950/20 border-cyan-500/30 hover:border-cyan-500/50' 
@@ -788,7 +848,7 @@ export default function DivisionMorningStatusSection({
             <span className="text-[10px] text-cyan-600/90 dark:text-cyan-400/80 font-bold">مهمة خارجية</span>
           </div>
 
-          {/* 7. الغيابات */}
+          {/* 8. الغيابات */}
           <div className={`p-4 rounded-2xl border text-center transition-all ${
             isDark 
               ? 'bg-rose-950/20 border-rose-500/30 hover:border-rose-500/50' 
@@ -1124,8 +1184,9 @@ export default function DivisionMorningStatusSection({
               { key: 'all', label: 'الكل' },
               { key: 'حضور', label: `حضور (${stats.present})` },
               { key: 'إجازة', label: `إجازات (${stats.leaves})` },
-              { key: 'مرضية', label: `مرضيات (${stats.sick})` },
               { key: 'زمنية', label: `زمنيات (${stats.timeOff})` },
+              { key: 'استراحة', label: `استراحة (${stats.rest})` },
+              { key: 'مرضية', label: `مرضيات (${stats.sick})` },
               { key: 'إيفاد', label: `إيفادات (${stats.missions})` },
               { key: 'غياب', label: `غياب (${stats.absence})` },
             ].map(f => (
@@ -1186,6 +1247,11 @@ export default function DivisionMorningStatusSection({
               {stats.timeOff > 0 && (
                 <span className="px-2 py-1 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
                   زمنية: <strong>{stats.timeOff}</strong>
+                </span>
+              )}
+              {stats.rest > 0 && (
+                <span className="px-2 py-1 rounded-lg bg-teal-500/10 text-teal-600 dark:text-teal-400 border border-teal-500/20">
+                  استراحة: <strong>{stats.rest}</strong>
                 </span>
               )}
               {stats.absence > 0 && (
@@ -1344,6 +1410,7 @@ export default function DivisionMorningStatusSection({
                               { key: 'حضور', label: 'حضور', activeColor: 'bg-emerald-600 text-white font-black shadow-md shadow-emerald-600/30' },
                               { key: 'إجازة', label: 'إجازة', activeColor: 'bg-blue-600 text-white font-black shadow-md shadow-blue-600/30' },
                               { key: 'زمنية', label: 'زمنية', activeColor: 'bg-amber-600 text-white font-black shadow-md shadow-amber-600/30' },
+                              { key: 'استراحة', label: 'استراحة', activeColor: 'bg-teal-600 text-white font-black shadow-md shadow-teal-600/30' },
                               { key: 'مرضية', label: 'مرضية', activeColor: 'bg-purple-600 text-white font-black shadow-md shadow-purple-600/30' },
                               { key: 'إيفاد', label: 'إيفاد', activeColor: 'bg-cyan-600 text-white font-black shadow-md shadow-cyan-600/30' },
                               { key: 'غياب', label: 'غياب', activeColor: 'bg-rose-600 text-white font-black shadow-md shadow-rose-600/30' },
@@ -1355,7 +1422,7 @@ export default function DivisionMorningStatusSection({
                                   type="button"
                                   disabled={!canEdit || isActionLocked}
                                   onClick={() => handleStatusChange(idx, s.key as MorningAttendanceStatus)}
-                                  className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
+                                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
                                     isSelected 
                                       ? s.activeColor 
                                       : isDark 
@@ -1378,6 +1445,7 @@ export default function DivisionMorningStatusSection({
                               r.status === 'إجازة' ? 'رقم الإجازة أو مدتها...' :
                               r.status === 'مرضية' ? 'التقرير الطبي / الإحالة...' :
                               r.status === 'زمنية' ? 'توقيت وسبب الاستئذان...' :
+                              r.status === 'استراحة' ? 'بدل استراحة / مناوبة...' :
                               r.status === 'إيفاد' ? 'وجهة الإيفاد ورقم الأمر...' :
                               r.status === 'غياب' ? 'سبب الغياب / بدون إشعار...' :
                               'ملاحظات اختيارية...'
@@ -1614,12 +1682,13 @@ export default function DivisionMorningStatusSection({
         </div>
 
         {/* ملخص الإحصائيات في الطباعة */}
-        <div className="grid grid-cols-6 gap-1 text-center text-[10px] border border-slate-300 p-1.5 mb-2 bg-white">
+        <div className="grid grid-cols-7 gap-1 text-center text-[10px] border border-slate-300 p-1.5 mb-2 bg-white">
           <div>إجمالي الكادر: <strong>{stats.total}</strong></div>
           <div>الحضور: <strong>{stats.present} ({stats.attendancePct}%)</strong></div>
           <div>الإجازات: <strong>{stats.leaves}</strong></div>
-          <div>المرضيات: <strong>{stats.sick}</strong></div>
           <div>الزمنيات: <strong>{stats.timeOff}</strong></div>
+          <div>الاستراحة: <strong>{stats.rest}</strong></div>
+          <div>المرضيات: <strong>{stats.sick}</strong></div>
           <div>الإيفادات والغياب: <strong>{stats.missions + stats.absence}</strong></div>
         </div>
 

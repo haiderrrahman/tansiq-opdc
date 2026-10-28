@@ -1215,6 +1215,8 @@ export default function DeveloperSupportChat({
       } else {
         setEmployeeThread(null);
       }
+    }, (err) => {
+      console.warn('DeveloperSupportChat thread snapshot notice:', err?.message);
     });
 
     // مراقبة الرسائل في المجموعة الفرعية بالتوازي

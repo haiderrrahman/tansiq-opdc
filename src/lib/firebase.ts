@@ -1,6 +1,6 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
-import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore';
+import { getFirestore, initializeFirestore, memoryLocalCache } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 
 const firebaseConfig = {
@@ -14,10 +14,39 @@ const firebaseConfig = {
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 
+export async function clearFirestoreIndexedDbCache() {
+  if (typeof window === 'undefined' || !('indexedDB' in window)) return;
+  try {
+    const idb = window.indexedDB as any;
+    if (typeof idb.databases === 'function') {
+      const dbs = await idb.databases();
+      await Promise.all(
+        (dbs || [])
+          .filter((d: any) => d?.name && String(d.name).includes('firestore'))
+          .map((d: any) => new Promise<void>((resolve) => {
+            try {
+              const req = window.indexedDB.deleteDatabase(d.name);
+              req.onsuccess = () => resolve();
+              req.onerror = () => resolve();
+              req.onblocked = () => resolve();
+            } catch {
+              resolve();
+            }
+          }))
+      );
+    }
+  } catch {}
+}
+
+// تنظيف أي قواعد بيانات IndexedDB قديمة تالفة تسببت في خطأ INTERNAL ASSERTION FAILED
+if (typeof window !== 'undefined') {
+  clearFirestoreIndexedDbCache().catch(() => {});
+}
+
 const initDB = () => {
   try {
     return initializeFirestore(app, {
-      localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+      localCache: memoryLocalCache()
     });
   } catch (error) {
     return getFirestore(app);

@@ -62,6 +62,7 @@ export async function POST(req: NextRequest) {
     const leaveCount = records.filter((r: any) => r.status === 'إجازة').length;
     const sickLeaveCount = records.filter((r: any) => r.status === 'مرضية').length;
     const timeOffCount = records.filter((r: any) => r.status === 'زمنية').length;
+    const restCount = records.filter((r: any) => r.status === 'استراحة').length;
     const absenceCount = records.filter((r: any) => r.status === 'غياب').length;
     const missionsCount = records.filter((r: any) => r.status === 'إيفاد').length;
 
@@ -83,6 +84,7 @@ export async function POST(req: NextRequest) {
       leaveCount,
       sickLeaveCount,
       timeOffCount,
+      restCount,
       absenceCount,
       missionsCount,
       records,
@@ -133,7 +135,7 @@ export async function POST(req: NextRequest) {
       const deptName = statusData.departmentName || statusData.departmentId;
       const actionTitle = isNew ? 'إرسال الموقف الصباحي للشعبة' : 'تعديل الموقف الصباحي للشعبة';
       
-      const statsSummary = `الكادر: ${records.length} موظفاً (حضور: ${presentCount}، إجازات: ${leaveCount}، مرضية: ${sickLeaveCount}، زمنية: ${timeOffCount}، غياب: ${absenceCount}، إيفاد: ${missionsCount})`;
+      const statsSummary = `الكادر: ${records.length} موظفاً (حضور: ${presentCount}، إجازات: ${leaveCount}، مرضية: ${sickLeaveCount}، زمنية: ${timeOffCount}، استراحة: ${restCount}، غياب: ${absenceCount}، إيفاد: ${missionsCount})`;
       const notesSummary = statusData.generalNotes ? ` - ملاحظات: ${statusData.generalNotes}` : '';
       
       const detailsText = isNew
@@ -167,6 +169,7 @@ export async function POST(req: NextRequest) {
         leaveCount,
         sickLeaveCount,
         timeOffCount,
+        restCount,
         absenceCount,
         missionsCount,
         isModified: !isNew,

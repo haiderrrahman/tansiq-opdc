@@ -631,8 +631,10 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
             setMailAndScheduleNotifs(notifs);
 
-        });
-        return () => unsub();
+        }, (err) => console.warn('DashboardLayout admin_mail snapshot notice:', err?.message));
+        return () => {
+          try { unsub(); } catch {}
+        };
     } catch (e) {}
   }, [user, dbUserData, profile, currentRole]);
 
@@ -731,7 +733,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             });
 
             setBroadcastNotifs(bNotifs);
-        });
+        }, (err) => console.warn('DashboardLayout broadcasts snapshot notice:', err?.message));
 
         // Listen for Inquiries (استعلامات) Unread Notes
         const qInquiries = query(collection(db, 'admin_inquiries'), where('hasUnreadNotes', '==', true));
@@ -753,7 +755,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 };
             });
             setInquiryNotifs(inqNotifs);
-        });
+        }, (err) => console.warn('DashboardLayout inquiries snapshot notice:', err?.message));
 
         // Listen for Ban/Lift Ban (منع ورفع منع) Recent Entries
         const qBanLifts = query(collection(db, 'private_transport_ban_lifts'), orderBy('timestamp', 'desc'), limit(5));
@@ -778,12 +780,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 timestamp: b.timestamp?.seconds ? b.timestamp.seconds * 1000 : Date.now()
             }));
             setBanLiftNotifs(banNotifs);
-        });
+        }, (err) => console.warn('DashboardLayout banLifts snapshot notice:', err?.message));
 
         return () => {
-            unsubBroadcast();
-            unsubInquiries();
-            unsubBanLifts();
+            try { unsubBroadcast(); } catch {}
+            try { unsubInquiries(); } catch {}
+            try { unsubBanLifts(); } catch {}
         };
     } catch (e) {}
   }, [user]);
@@ -1545,7 +1547,18 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
            <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
               {/* زر الرجوع للخلف عند التواجد خارج الصفحة الرئيسية */}
               {!isHomePage && ( 
-                 <button onClick={() => router.back()} className={`p-1.5 sm:p-2 rounded-xl transition-transform duration-200 flex items-center justify-center border bg-white border-slate-200 text-slate-600 hover:text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-400 shadow-sm active:scale-95`} title="الرجوع">
+                 <button
+                    onClick={() => {
+                       const tabParam = searchParams.get('tab');
+                       if (tabParam && tabParam !== 'home') {
+                          router.push(pathname);
+                       } else {
+                          router.push('/');
+                       }
+                    }}
+                    className={`p-1.5 sm:p-2 rounded-xl transition-transform duration-200 flex items-center justify-center border bg-white border-slate-200 text-slate-600 hover:text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-400 shadow-sm active:scale-95`}
+                    title="الرجوع"
+                 >
                     <ArrowRight className="h-4 w-4 sm:h-5 sm:w-5" />
                  </button>
               )}

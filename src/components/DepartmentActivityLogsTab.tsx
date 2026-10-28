@@ -1000,7 +1000,7 @@ export default function DepartmentActivityLogsTab({
                                   )}
                                 </div>
 
-                                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2 text-center text-xs">
+                                <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2 text-center text-xs">
                                   <div className="p-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
                                     <span className="text-[10px] text-slate-400 block font-bold">إجمالي الكادر</span>
                                     <span className="font-black text-slate-800 dark:text-white text-sm">{log.totalStaff || '-'}</span>
@@ -1013,13 +1013,17 @@ export default function DepartmentActivityLogsTab({
                                     <span className="text-[10px] text-blue-600 dark:text-blue-400 block font-bold">إجازات</span>
                                     <span className="font-black text-blue-700 dark:text-blue-300 text-sm">{log.leaveCount ?? 0}</span>
                                   </div>
-                                  <div className="p-2 rounded-xl bg-pink-50 dark:bg-pink-950/30 border border-pink-200 dark:border-pink-800">
-                                    <span className="text-[10px] text-pink-600 dark:text-pink-400 block font-bold">مرضيات</span>
-                                    <span className="font-black text-pink-700 dark:text-pink-300 text-sm">{log.sickLeaveCount ?? 0}</span>
-                                  </div>
                                   <div className="p-2 rounded-xl bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800">
                                     <span className="text-[10px] text-purple-600 dark:text-purple-400 block font-bold">زمنيات</span>
                                     <span className="font-black text-purple-700 dark:text-purple-300 text-sm">{log.timeOffCount ?? 0}</span>
+                                  </div>
+                                  <div className="p-2 rounded-xl bg-teal-50 dark:bg-teal-950/30 border border-teal-200 dark:border-teal-800">
+                                    <span className="text-[10px] text-teal-600 dark:text-teal-400 block font-bold">استراحة</span>
+                                    <span className="font-black text-teal-700 dark:text-teal-300 text-sm">{log.restCount ?? 0}</span>
+                                  </div>
+                                  <div className="p-2 rounded-xl bg-pink-50 dark:bg-pink-950/30 border border-pink-200 dark:border-pink-800">
+                                    <span className="text-[10px] text-pink-600 dark:text-pink-400 block font-bold">مرضيات</span>
+                                    <span className="font-black text-pink-700 dark:text-pink-300 text-sm">{log.sickLeaveCount ?? 0}</span>
                                   </div>
                                   <div className="p-2 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800">
                                     <span className="text-[10px] text-rose-600 dark:text-rose-400 block font-bold">غياب / إيفاد</span>
@@ -1209,7 +1213,7 @@ export default function DepartmentActivityLogsTab({
                     )}
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2 text-center text-xs">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2 text-center text-xs">
                     <div className="p-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
                       <span className="text-[10px] text-slate-400 block font-bold">إجمالي الكادر</span>
                       <span className="font-black text-slate-800 dark:text-white text-sm">{detailModalLog.totalStaff || '-'}</span>
@@ -1222,13 +1226,17 @@ export default function DepartmentActivityLogsTab({
                       <span className="text-[10px] text-blue-600 dark:text-blue-400 block font-bold">إجازات</span>
                       <span className="font-black text-blue-700 dark:text-blue-300 text-sm">{detailModalLog.leaveCount ?? 0}</span>
                     </div>
-                    <div className="p-2 rounded-xl bg-pink-50 dark:bg-pink-950/30 border border-pink-200 dark:border-pink-800">
-                      <span className="text-[10px] text-pink-600 dark:text-pink-400 block font-bold">مرضيات</span>
-                      <span className="font-black text-pink-700 dark:text-pink-300 text-sm">{detailModalLog.sickLeaveCount ?? 0}</span>
-                    </div>
                     <div className="p-2 rounded-xl bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800">
                       <span className="text-[10px] text-purple-600 dark:text-purple-400 block font-bold">زمنيات</span>
                       <span className="font-black text-purple-700 dark:text-purple-300 text-sm">{detailModalLog.timeOffCount ?? 0}</span>
+                    </div>
+                    <div className="p-2 rounded-xl bg-teal-50 dark:bg-teal-950/30 border border-teal-200 dark:border-teal-800">
+                      <span className="text-[10px] text-teal-600 dark:text-teal-400 block font-bold">استراحة</span>
+                      <span className="font-black text-teal-700 dark:text-teal-300 text-sm">{detailModalLog.restCount ?? 0}</span>
+                    </div>
+                    <div className="p-2 rounded-xl bg-pink-50 dark:bg-pink-950/30 border border-pink-200 dark:border-pink-800">
+                      <span className="text-[10px] text-pink-600 dark:text-pink-400 block font-bold">مرضيات</span>
+                      <span className="font-black text-pink-700 dark:text-pink-300 text-sm">{detailModalLog.sickLeaveCount ?? 0}</span>
                     </div>
                     <div className="p-2 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800">
                       <span className="text-[10px] text-rose-600 dark:text-rose-400 block font-bold">غياب / إيفاد</span>

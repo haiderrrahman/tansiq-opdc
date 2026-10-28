@@ -207,17 +207,24 @@ export default function Home() {
       })
       .catch(err => console.warn("API main_portal_divisions read warning:", err?.message));
 
-    const unsubOverrides = onSnapshot(doc(db, 'system_settings', 'main_portal_divisions'), (snap) => {
-      if (!isSubscribed) return;
-      if (snap.exists()) {
-        const data = snap.data() as Record<string, DivisionOverride>;
-        if (data && typeof data === 'object') {
-          setDivisionOverrides(data);
+    let unsubOverrides = () => {};
+    let unsubOrgChart = () => {};
+
+    try {
+      unsubOverrides = onSnapshot(doc(db, 'system_settings', 'main_portal_divisions'), (snap) => {
+        if (!isSubscribed) return;
+        if (snap.exists()) {
+          const data = snap.data() as Record<string, DivisionOverride>;
+          if (data && typeof data === 'object') {
+            setDivisionOverrides(data);
+          }
         }
-      }
-    }, (err) => {
-      console.warn("Firestore main_portal_divisions read warning:", err.message);
-    });
+      }, (err) => {
+        console.warn("Firestore main_portal_divisions read warning:", err.message);
+      });
+    } catch (err) {
+      console.warn("Firestore main_portal_divisions setup warning:", err);
+    }
 
     // استماع ومزامنة لحظية مباشرة مع الهيكلية التنظيمية في وحدة الجودة
     fetch('/api/org-chart')
@@ -230,22 +237,26 @@ export default function Home() {
       })
       .catch(() => {});
 
-    const unsubOrgChart = onSnapshot(doc(db, 'system_settings', 'org_chart'), (snap) => {
-      if (!isSubscribed) return;
-      if (snap.exists()) {
-        const data = snap.data() as OrgChartData;
-        if (data && data.branches && Array.isArray(data.branches)) {
-          setOrgChartData(data);
+    try {
+      unsubOrgChart = onSnapshot(doc(db, 'system_settings', 'org_chart'), (snap) => {
+        if (!isSubscribed) return;
+        if (snap.exists()) {
+          const data = snap.data() as OrgChartData;
+          if (data && data.branches && Array.isArray(data.branches)) {
+            setOrgChartData(data);
+          }
         }
-      }
-    }, (err) => {
-      console.warn("Firestore org_chart read warning:", err.message);
-    });
+      }, (err) => {
+        console.warn("Firestore org_chart read warning:", err.message);
+      });
+    } catch (err) {
+      console.warn("Firestore org_chart setup warning:", err);
+    }
 
     return () => {
       isSubscribed = false;
-      unsubOverrides();
-      unsubOrgChart();
+      try { unsubOverrides(); } catch {}
+      try { unsubOrgChart(); } catch {}
     };
   }, []);
 

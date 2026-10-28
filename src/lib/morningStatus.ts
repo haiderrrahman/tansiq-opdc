@@ -12,7 +12,7 @@ import {
   readStaffCache as readQualityStaffCache 
 } from '@/lib/qualityRoster';
 
-export type MorningAttendanceStatus = 'حضور' | 'إجازة' | 'مرضية' | 'زمنية' | 'غياب' | 'إيفاد';
+export type MorningAttendanceStatus = 'حضور' | 'إجازة' | 'مرضية' | 'زمنية' | 'استراحة' | 'غياب' | 'إيفاد';
 
 export interface MorningStaffRecord {
   employeeId: string;
@@ -34,6 +34,7 @@ export interface DivisionMorningStatus {
   leaveCount: number;
   sickLeaveCount: number;
   timeOffCount: number;
+  restCount?: number;
   absenceCount: number;
   missionsCount: number;
   records: MorningStaffRecord[];
@@ -381,6 +382,7 @@ export async function saveDivisionMorningStatus(
   const leaveCount = records.filter(r => r.status === 'إجازة').length;
   const sickLeaveCount = records.filter(r => r.status === 'مرضية').length;
   const timeOffCount = records.filter(r => r.status === 'زمنية').length;
+  const restCount = records.filter(r => r.status === 'استراحة').length;
   const absenceCount = records.filter(r => r.status === 'غياب').length;
   const missionsCount = records.filter(r => r.status === 'إيفاد').length;
 
@@ -401,6 +403,7 @@ export async function saveDivisionMorningStatus(
     leaveCount,
     sickLeaveCount,
     timeOffCount,
+    restCount,
     absenceCount,
     missionsCount,
     records,
@@ -518,7 +521,7 @@ export async function saveDivisionMorningStatus(
     const modCount = cleanPayload.modificationCount || 1;
     const deptName = statusData.departmentName || statusData.departmentId;
     const actionTitle = isNew ? 'إرسال الموقف الصباحي للشعبة' : 'تعديل الموقف الصباحي للشعبة';
-    const statsSummary = `الكادر: ${records.length} موظفاً (حضور: ${presentCount}، إجازات: ${leaveCount}، مرضية: ${sickLeaveCount}، زمنية: ${timeOffCount}، غياب: ${absenceCount}، إيفاد: ${missionsCount})`;
+    const statsSummary = `الكادر: ${records.length} موظفاً (حضور: ${presentCount}، إجازات: ${leaveCount}، مرضية: ${sickLeaveCount}، زمنية: ${timeOffCount}، استراحة: ${restCount}، غياب: ${absenceCount}، إيفاد: ${missionsCount})`;
     const notesSummary = statusData.generalNotes ? ` - ملاحظات: ${statusData.generalNotes}` : '';
     const detailsText = isNew
       ? `تم اعتماد وإرسال الموقف الصباحي لشعبة (${deptName}) لتاريخ (${statusData.date}). مدخل البيانات: (${actorName})، مسؤول الشعبة المعتمد: (${cleanPayload.submittedBy}) - ${statsSummary}${notesSummary}`
@@ -551,6 +554,7 @@ export async function saveDivisionMorningStatus(
       leaveCount,
       sickLeaveCount,
       timeOffCount,
+      restCount,
       absenceCount,
       missionsCount,
       isModified: !isNew,
@@ -580,6 +584,8 @@ export function listenDailyMorningStatus(
   callback: (statuses: Record<string, DivisionMorningStatus>) => void
 ) {
   const storageKey = `opdc_daily_morning_statuses_${date}`;
+  let hasResolvedData = false;
+  let isCancelled = false;
 
   // 1. استرجاع فوري من الذاكرة المحلية
   if (typeof window !== 'undefined') {
@@ -587,7 +593,8 @@ export function listenDailyMorningStatus(
       const cached = localStorage.getItem(storageKey);
       if (cached) {
         const parsed = JSON.parse(cached);
-        if (parsed && typeof parsed === 'object') {
+        if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) {
+          hasResolvedData = true;
           callback(parsed);
         }
       }
@@ -597,6 +604,7 @@ export function listenDailyMorningStatus(
     fetch(`/api/morning-status/save?date=${date}`)
       .then(r => r.json())
       .then(res => {
+        if (isCancelled) return;
         if (res && res.success && Array.isArray(res.data) && res.data.length > 0) {
           const map: Record<string, DivisionMorningStatus> = {};
           res.data.forEach((item: any) => {
@@ -604,39 +612,69 @@ export function listenDailyMorningStatus(
               map[item.departmentId] = item;
             }
           });
-          localStorage.setItem(storageKey, JSON.stringify(map));
+          hasResolvedData = true;
+          try {
+            localStorage.setItem(storageKey, JSON.stringify(map));
+          } catch {}
           callback(map);
-        } else if (res && res.success) {
+        } else if (res && res.success && !hasResolvedData) {
           callback({});
         }
       })
       .catch(() => {
-        callback({});
+        if (!isCancelled && !hasResolvedData) {
+          callback({});
+        }
       });
   }
 
-  const colRef = collection(db, 'daily_morning_status');
-  const q = query(colRef, where('date', '==', date));
+  let unsub: (() => void) | null = null;
+  try {
+    const colRef = collection(db, 'daily_morning_status');
+    const q = query(colRef, where('date', '==', date));
 
-  return onSnapshot(q, (snapshot) => {
-    const map: Record<string, DivisionMorningStatus> = {};
-    snapshot.forEach((docSnap) => {
-      const data = docSnap.data() as DivisionMorningStatus;
-      if (data.departmentId) {
-        map[data.departmentId] = {
-          ...data,
-          id: docSnap.id
-        };
+    unsub = onSnapshot(q, (snapshot) => {
+      if (isCancelled) return;
+      const map: Record<string, DivisionMorningStatus> = {};
+      snapshot.forEach((docSnap) => {
+        const data = docSnap.data() as DivisionMorningStatus;
+        if (data.departmentId) {
+          map[data.departmentId] = {
+            ...data,
+            id: docSnap.id
+          };
+        }
+      });
+      if (Object.keys(map).length > 0) {
+        hasResolvedData = true;
+        if (typeof window !== 'undefined') {
+          try {
+            localStorage.setItem(storageKey, JSON.stringify(map));
+          } catch {}
+        }
+        callback(map);
+      } else if (!hasResolvedData) {
+        callback({});
+      }
+    }, (err) => {
+      console.warn('listenDailyMorningStatus snapshot notice:', err?.message);
+      if (!isCancelled && !hasResolvedData) {
+        callback({});
       }
     });
-    if (typeof window !== 'undefined' && Object.keys(map).length > 0) {
-      localStorage.setItem(storageKey, JSON.stringify(map));
+  } catch (err: any) {
+    console.warn('listenDailyMorningStatus setup error:', err?.message);
+    if (!hasResolvedData) {
+      callback({});
     }
-    callback(map);
-  }, (err) => {
-    console.warn('listenDailyMorningStatus snapshot notice:', err?.message);
-    callback({});
-  });
+  }
+
+  return () => {
+    isCancelled = true;
+    try {
+      if (unsub) unsub();
+    } catch {}
+  };
 }
 
 /**
@@ -650,6 +688,8 @@ export function listenDivisionMorningStatus(
 ) {
   const docId = `${date}_${departmentId}`;
   const storageKey = `opdc_morning_status_${docId}`;
+  let hasResolvedData = false;
+  let isCancelled = false;
 
   // 1. استرجاع فوري من الذاكرة المحلية لمنع أي فقدان للموقف عند إعادة تحميل الصفحة
   if (typeof window !== 'undefined') {
@@ -658,6 +698,7 @@ export function listenDivisionMorningStatus(
       if (cached) {
         const parsed = JSON.parse(cached);
         if (parsed && (parsed.departmentId === departmentId || parsed.id === docId)) {
+          hasResolvedData = true;
           callback(parsed);
         }
       }
@@ -667,53 +708,82 @@ export function listenDivisionMorningStatus(
     fetch(`/api/morning-status/save?date=${date}&departmentId=${departmentId}`)
       .then(r => r.json())
       .then(res => {
+        if (isCancelled) return;
         if (res && res.success && res.data) {
-          localStorage.setItem(storageKey, JSON.stringify(res.data));
+          hasResolvedData = true;
+          try {
+            localStorage.setItem(storageKey, JSON.stringify(res.data));
+          } catch {}
           callback(res.data);
-        } else if (res && res.success && !res.data) {
+        } else if (res && res.success && !res.data && !hasResolvedData) {
           // لم يُحفظ موقف بعد لهذا اليوم، إشعار فوري لتهيئة كادر الشعبة
           callback(null);
         }
       })
       .catch(() => {
-        // في حال تعذر اتصال API، إشعار فوري لتهيئة الكادر الافتراضي
-        callback(null);
+        // في حال تعذر اتصال API ولم يصل موقف محفوظ بعد، تهيئة الكادر الافتراضي
+        if (!isCancelled && !hasResolvedData) {
+          callback(null);
+        }
       });
   }
 
-  const ref = doc(db, 'daily_morning_status', docId);
+  let unsub: (() => void) | null = null;
+  try {
+    const ref = doc(db, 'daily_morning_status', docId);
 
-  return onSnapshot(ref, (docSnap) => {
-    if (docSnap.exists()) {
-      const liveData = {
-        ...docSnap.data() as DivisionMorningStatus,
-        id: docSnap.id
-      };
-      if (typeof window !== 'undefined') {
-        localStorage.setItem(storageKey, JSON.stringify(liveData));
+    unsub = onSnapshot(ref, (docSnap) => {
+      if (isCancelled) return;
+      if (docSnap.exists()) {
+        hasResolvedData = true;
+        const liveData = {
+          ...docSnap.data() as DivisionMorningStatus,
+          id: docSnap.id
+        };
+        if (typeof window !== 'undefined') {
+          try {
+            localStorage.setItem(storageKey, JSON.stringify(liveData));
+          } catch {}
+        }
+        callback(liveData);
+      } else if (!hasResolvedData) {
+        if (typeof window !== 'undefined' && !localStorage.getItem(storageKey)) {
+          callback(null);
+        }
       }
-      callback(liveData);
-    } else {
-      if (typeof window !== 'undefined' && !localStorage.getItem(storageKey)) {
+    }, (err) => {
+      console.warn(`Firestore onSnapshot division ${departmentId} notice:`, err?.message);
+      if (isCancelled) return;
+      if (typeof window !== 'undefined') {
+        const cached = localStorage.getItem(storageKey);
+        if (cached) {
+          try {
+            const parsed = JSON.parse(cached);
+            if (parsed && typeof parsed === 'object') {
+              hasResolvedData = true;
+              callback(parsed);
+              return;
+            }
+          } catch (e) {}
+        }
+      }
+      if (!hasResolvedData) {
         callback(null);
       }
+    });
+  } catch (err: any) {
+    console.warn(`Firestore onSnapshot division ${departmentId} setup error:`, err?.message);
+    if (!hasResolvedData) {
+      callback(null);
     }
-  }, (err) => {
-    console.warn(`Firestore onSnapshot division ${departmentId} notice:`, err?.message);
-    if (typeof window !== 'undefined') {
-      const cached = localStorage.getItem(storageKey);
-      if (cached) {
-        try {
-          const parsed = JSON.parse(cached);
-          if (parsed && typeof parsed === 'object') {
-            callback(parsed);
-            return;
-          }
-        } catch (e) {}
-      }
-    }
-    callback(null);
-  });
+  }
+
+  return () => {
+    isCancelled = true;
+    try {
+      if (unsub) unsub();
+    } catch {}
+  };
 }
 
 /**

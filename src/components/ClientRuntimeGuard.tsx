@@ -12,11 +12,36 @@ function isChunkOrHtmlError(message: string) {
     text.includes("loading chunk") ||
     text.includes("failed to fetch rsc payload") ||
     text.includes("chunkloaderror") ||
-    text.includes("missing:")
+    text.includes("missing:") ||
+    text.includes("internal assertion failed") ||
+    text.includes("unexpected state")
   );
 }
 
 async function clearRuntimeCaches() {
+  try {
+    if ("indexedDB" in window) {
+      const idb = window.indexedDB as any;
+      if (typeof idb.databases === "function") {
+        const dbs = await idb.databases();
+        await Promise.all(
+          (dbs || [])
+            .filter((d: any) => d?.name && String(d.name).includes("firestore"))
+            .map((d: any) => new Promise<void>((resolve) => {
+              try {
+                const req = window.indexedDB.deleteDatabase(d.name);
+                req.onsuccess = () => resolve();
+                req.onerror = () => resolve();
+                req.onblocked = () => resolve();
+              } catch {
+                resolve();
+              }
+            }))
+        );
+      }
+    }
+  } catch {}
+
   try {
     if ("serviceWorker" in navigator) {
       const registrations = await navigator.serviceWorker.getRegistrations();

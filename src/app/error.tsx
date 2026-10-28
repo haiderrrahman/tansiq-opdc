@@ -1,11 +1,37 @@
 "use client";
 
 import { useEffect } from "react";
+import { clearFirestoreIndexedDbCache } from "@/lib/firebase";
 
 export default function AppError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
     console.error("AppError caught:", error);
+    const msg = String(error?.message || "").toLowerCase();
+    if (msg.includes("internal assertion failed") || msg.includes("unexpected state")) {
+      clearFirestoreIndexedDbCache().then(() => {
+        if (typeof window !== "undefined") {
+          const retryKey = "opdc_firestore_assertion_recovered";
+          if (!sessionStorage.getItem(retryKey)) {
+            sessionStorage.setItem(retryKey, "1");
+            window.location.reload();
+          }
+        }
+      });
+    }
   }, [error]);
+
+  const handleReset = async () => {
+    await clearFirestoreIndexedDbCache();
+    reset();
+  };
+
+  const handleHardReload = async () => {
+    await clearFirestoreIndexedDbCache();
+    if (typeof window !== "undefined") {
+      sessionStorage.removeItem("opdc_firestore_assertion_recovered");
+      window.location.reload();
+    }
+  };
 
   return (
     <div dir="rtl" className="min-h-screen bg-slate-50 dark:bg-[#050810] text-slate-800 dark:text-white flex items-center justify-center p-6">
@@ -20,10 +46,10 @@ export default function AppError({ error, reset }: { error: Error & { digest?: s
           </div>
         )}
         <div className="flex items-center justify-center gap-3">
-          <button onClick={() => reset()} className="rounded-2xl bg-cyan-600 px-6 py-3 font-black text-white hover:bg-cyan-500 shadow-lg shadow-cyan-600/20 transition-all">
+          <button onClick={handleReset} className="rounded-2xl bg-cyan-600 px-6 py-3 font-black text-white hover:bg-cyan-500 shadow-lg shadow-cyan-600/20 transition-all">
             إعادة المحاولة
           </button>
-          <button onClick={() => window.location.reload()} className="rounded-2xl bg-slate-700 px-6 py-3 font-black text-white hover:bg-slate-600 transition-all">
+          <button onClick={handleHardReload} className="rounded-2xl bg-slate-700 px-6 py-3 font-black text-white hover:bg-slate-600 transition-all">
             تحديث كامل
           </button>
         </div>

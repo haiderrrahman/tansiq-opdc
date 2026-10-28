@@ -144,10 +144,11 @@ export default function MorningStatusModal({
     const leave = records.filter(r => r.status === 'إجازة').length;
     const sick = records.filter(r => r.status === 'مرضية').length;
     const timeOff = records.filter(r => r.status === 'زمنية').length;
+    const rest = records.filter(r => r.status === 'استراحة').length;
     const absence = records.filter(r => r.status === 'غياب').length;
     const missions = records.filter(r => r.status === 'إيفاد').length;
 
-    return { total, present, leave, sick, timeOff, absence, missions };
+    return { total, present, leave, sick, timeOff, rest, absence, missions };
   }, [records]);
 
   // تحديث حالة منتسب
@@ -193,6 +194,7 @@ export default function MorningStatusModal({
           leaveCount: stats.leave,
           sickLeaveCount: stats.sick,
           timeOffCount: stats.timeOff,
+          restCount: stats.rest,
           absenceCount: stats.absence,
           missionsCount: stats.missions,
           records: records,
@@ -327,7 +329,7 @@ export default function MorningStatusModal({
 
         {/* سرة البطاقات الإحصائية للموقف */}
         <div className="px-6 py-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shrink-0">
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
             
             <div className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 text-center">
               <div className="text-xs text-slate-500 dark:text-slate-400 font-bold">إجمالي الكادر</div>
@@ -344,14 +346,19 @@ export default function MorningStatusModal({
               <div className="text-base font-black text-amber-600 dark:text-amber-400 mt-0.5">{stats.leave}</div>
             </div>
 
-            <div className="p-2 rounded-xl bg-purple-500/10 border border-purple-500/20 text-center">
-              <div className="text-xs text-purple-700 dark:text-purple-300 font-bold">المرضيات</div>
-              <div className="text-base font-black text-purple-600 dark:text-purple-400 mt-0.5">{stats.sick}</div>
-            </div>
-
             <div className="p-2 rounded-xl bg-lime-500/10 border border-lime-500/20 text-center">
               <div className="text-xs text-lime-700 dark:text-lime-300 font-bold">الزمنيات</div>
               <div className="text-base font-black text-lime-600 dark:text-lime-400 mt-0.5">{stats.timeOff}</div>
+            </div>
+
+            <div className="p-2 rounded-xl bg-teal-500/10 border border-teal-500/20 text-center">
+              <div className="text-xs text-teal-700 dark:text-teal-300 font-bold">الاستراحة</div>
+              <div className="text-base font-black text-teal-600 dark:text-teal-400 mt-0.5">{stats.rest}</div>
+            </div>
+
+            <div className="p-2 rounded-xl bg-purple-500/10 border border-purple-500/20 text-center">
+              <div className="text-xs text-purple-700 dark:text-purple-300 font-bold">المرضيات</div>
+              <div className="text-base font-black text-purple-600 dark:text-purple-400 mt-0.5">{stats.sick}</div>
             </div>
 
             <div className="p-2 rounded-xl bg-red-500/10 border border-red-500/20 text-center">
@@ -472,6 +479,8 @@ export default function MorningStatusModal({
                                 ? 'bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border-purple-300 dark:border-purple-700'
                                 : rec.status === 'زمنية'
                                 ? 'bg-lime-50 text-lime-700 dark:bg-lime-950/60 dark:text-lime-300 border-lime-300 dark:border-lime-700'
+                                : rec.status === 'استراحة'
+                                ? 'bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300 border-teal-300 dark:border-teal-700'
                                 : rec.status === 'غياب'
                                 ? 'bg-red-50 text-red-700 dark:bg-red-950/60 dark:text-red-300 border-red-300 dark:border-red-700'
                                 : 'bg-cyan-50 text-cyan-700 dark:bg-cyan-950/60 dark:text-cyan-300 border-cyan-300 dark:border-cyan-700'
@@ -479,8 +488,9 @@ export default function MorningStatusModal({
                           >
                             <option value="حضور">🟢 حضور</option>
                             <option value="إجازة">🟡 إجازة</option>
-                            <option value="مرضية">🟣 إجازة مرضية</option>
                             <option value="زمنية">🔵 زمنية</option>
+                            <option value="استراحة">🌿 استراحة</option>
+                            <option value="مرضية">🟣 إجازة مرضية</option>
                             <option value="غياب">🔴 غياب</option>
                             <option value="إيفاد">🩵 إيفاد</option>
                           </select>

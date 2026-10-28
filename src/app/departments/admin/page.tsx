@@ -127,7 +127,9 @@ function AdminContent() {
   const [mailPartyInput, setMailPartyInput] = useState('');
   const [viewMailModal, setViewMailModal] = useState<any>(null);
   const [showScannerModal, setShowScannerModal] = useState(false);
-  const [morningViewMode, setMorningViewMode] = useState<'division' | 'central'>('division');
+  const [morningViewMode, setMorningViewMode] = useState<'division' | 'central'>(() => {
+    return searchParams.get('mode') === 'central' ? 'central' : 'division';
+  });
   const [attendanceViewMode, setAttendanceViewMode] = useState<'morning_status' | 'records'>('morning_status');
 
   useEffect(() => {
@@ -143,25 +145,34 @@ function AdminContent() {
 
   useEffect(() => {
     if (!user?.uid) return;
-    const unsub = onSnapshot(doc(db, 'users_login', user.uid), (snap) => {
-      if (snap.exists()) setDbUserData(snap.data());
-    });
-    
-    // Fetch all users to map usernames/uids to real names
-    const unsubUsers = onSnapshot(collection(db, 'users_login'), (snap) => {
-        const map: Record<string, string> = {};
-        snap.forEach(d => {
-            const data = d.data();
-            if (data.name) {
-                if (data.username) map[data.username] = data.name;
-                map[d.id] = data.name;
-                if (data.email) map[data.email] = data.name;
-            }
-        });
-        setUsersMap(map);
-    });
+    let unsub = () => {};
+    let unsubUsers = () => {};
+    try {
+      unsub = onSnapshot(doc(db, 'users_login', user.uid), (snap) => {
+        if (snap.exists()) setDbUserData(snap.data());
+      }, (err) => console.warn('Admin user doc snapshot notice:', err?.message));
+      
+      // Fetch all users to map usernames/uids to real names
+      unsubUsers = onSnapshot(collection(db, 'users_login'), (snap) => {
+          const map: Record<string, string> = {};
+          snap.forEach(d => {
+              const data = d.data();
+              if (data.name) {
+                  if (data.username) map[data.username] = data.name;
+                  map[d.id] = data.name;
+                  if (data.email) map[data.email] = data.name;
+              }
+          });
+          setUsersMap(map);
+      }, (err) => console.warn('Admin users_login snapshot notice:', err?.message));
+    } catch (e) {
+      console.warn('Admin user listeners setup error:', e);
+    }
 
-    return () => { unsub(); unsubUsers(); };
+    return () => {
+      try { unsub(); } catch {}
+      try { unsubUsers(); } catch {}
+    };
   }, [user?.uid]);
 
   const resolveUserName = (savedName: string) => {
@@ -215,11 +226,19 @@ function AdminContent() {
 
   useEffect(() => {
     if (!user) return;
+    let unsub1 = () => {};
+    let unsub2 = () => {};
+    let unsub4 = () => {};
     try {
-        const unsub1 = onSnapshot(query(collection(db, 'admin_instructions'), orderBy('timestamp', 'desc')), (s) => setInstructions(s.docs.map(d => ({ id: d.id, ...d.data() }))), (err) => console.warn("Firebase Warning:", err.message));
-        const unsub2 = onSnapshot(query(collection(db, 'admin_circulars'), orderBy('timestamp', 'desc')), (s) => setCirculars(s.docs.map(d => ({ id: d.id, ...d.data() }))), (err) => console.warn("Firebase Warning:", err.message));
-        const unsub4 = onSnapshot(query(collection(db, 'admin_mail'), orderBy('timestamp', 'desc')), (s) => setMail(s.docs.map(d => ({ id: d.id, ...d.data() }))), (err) => console.warn("Firebase Warning:", err.message));
+        unsub1 = onSnapshot(query(collection(db, 'admin_instructions'), orderBy('timestamp', 'desc')), (s) => setInstructions(s.docs.map(d => ({ id: d.id, ...d.data() }))), (err) => console.warn("Firebase Warning:", err.message));
+        unsub2 = onSnapshot(query(collection(db, 'admin_circulars'), orderBy('timestamp', 'desc')), (s) => setCirculars(s.docs.map(d => ({ id: d.id, ...d.data() }))), (err) => console.warn("Firebase Warning:", err.message));
+        unsub4 = onSnapshot(query(collection(db, 'admin_mail'), orderBy('timestamp', 'desc')), (s) => setMail(s.docs.map(d => ({ id: d.id, ...d.data() }))), (err) => console.warn("Firebase Warning:", err.message));
     } catch (e) { console.error(e); }
+    return () => {
+      try { unsub1(); } catch {}
+      try { unsub2(); } catch {}
+      try { unsub4(); } catch {}
+    };
   }, [user]);
 
   useEffect(() => {
