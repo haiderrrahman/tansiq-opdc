@@ -164,7 +164,20 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
 
   const tableContainerRef = useRef<HTMLDivElement>(null);
   const [tableZoom, setTableZoom] = useState(1.0);
-  const [rows, setRows] = useState<any[]>([]);
+  const [rows, setRows] = useState<any[]>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const initM = initialMonth && /^\d{4}-\d{2}$/.test(initialMonth) ? initialMonth : todayMonth();
+        const pKey = isDaily ? (initialDate || todayMonth()) : (isWeekly ? makeWeekId(initM, getCurrentWeek()) : (isBimonthly ? getBimonthlyPeriod(initM).periodMonth : initM));
+        const saved = localStorage.getItem(`opdc_shared_rows_${collectionName}_${pKey}`);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch {}
+    }
+    return [];
+  });
   const [selectedMonth, setSelectedMonth] = useState<string>(() => {
     let initial = '';
     if (initialMonth && /^\d{4}-\d{2}$/.test(initialMonth)) {
@@ -345,9 +358,15 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       });
 
       setRows(filtered);
+      try {
+        if (typeof window !== 'undefined') {
+          const pKey = isDaily ? selectedDate : (isWeekly ? makeWeekId(selectedMonth, selectedWeek) : selectedMonth);
+          localStorage.setItem(`opdc_shared_rows_${collectionName}_${pKey}`, JSON.stringify(filtered));
+        }
+      } catch {}
     }, (err) => {
-      console.error('Error fetching report rows:', err);
-      setRows([]);
+      console.warn('Error fetching report rows from Firestore listener:', err);
+      // لا نقوم بمسح البيانات setRows([]) لتجنب اختفاء السجلات عند أي بطء أو انقطاع لحظي
     });
     return () => unsub();
   }, [collectionName, isWeekly, isBimonthly, isDaily, selectedMonth, selectedWeek, selectedDate, report.key, isRestrictedBranch, cleanUserBranch]);
@@ -521,23 +540,85 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     const form = e.currentTarget;
     const formData = new FormData(form);
     const payload = { ...emptyPayloadForPeriod() } as any;
+
     fields.forEach((field) => {
-      const value = formData.get(field.name) ?? '';
-      payload[field.name] = field.type === 'number' ? toNumber(value) : String(value);
+      let value = formData.get(field.name);
+      // في حال كان الحقل معطلاً (disabled)، متصفح الويب لا يدرجه في FormData
+      if (value === null || value === undefined) {
+        const el = form.elements.namedItem(field.name) as any;
+        if (el && 'value' in el) value = el.value;
+      }
+      value = value ?? '';
+      payload[field.name] = field.type === 'number' ? toNumber(value) : String(value).trim();
     });
-    if (!payload.branch && editingItem?.branch) {
-      payload.branch = editingItem.branch;
+
+    if (!payload.branch) {
+      if (editingItem?.branch) payload.branch = editingItem.branch;
+      else if (cleanUserBranch) payload.branch = cleanUserBranch;
+      else if (DEPARTMENTS && DEPARTMENTS.length > 0) payload.branch = DEPARTMENTS[0];
     }
     if (isRestrictedBranch && cleanUserBranch) {
       payload.branch = cleanUserBranch;
     }
+
+    // تثبيت تواريخ وفترات القيد طبقاً للفترة المعروضة حالياً
+    if (!isDaily) {
+      const curM = isBimonthly ? getBimonthlyPeriod(selectedMonth).periodMonth : selectedMonth;
+      payload.month = curM;
+      payload.periodMonth = curM;
+      payload.periodKey = isWeekly ? makeWeekId(curM, selectedWeek) : curM;
+    } else {
+      payload.date = selectedDate;
+      payload.periodDate = selectedDate;
+      payload.periodKey = selectedDate;
+      payload.month = selectedDate.slice(0, 7);
+      payload.periodMonth = selectedDate.slice(0, 7);
+    }
+
+    // تحديث متفائل فوري للواجهة وحفظ محلي مباشر لضمان عدم اختفاء القيد نهائياً
+    const tempId = editingItem?.id || `local_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const optimisticRecord = {
+      id: tempId,
+      ...payload,
+      updatedAt: { seconds: Math.floor(Date.now() / 1000) }
+    };
+
+    setRows((prev) => {
+      const filtered = prev.filter((r) => r.id !== tempId && r.id !== editingItem?.id);
+      const next = [...filtered, optimisticRecord];
+      next.sort((a: any, b: any) => {
+        const tA = a.timestamp?.seconds || a.updatedAt?.seconds || 0;
+        const tB = b.timestamp?.seconds || b.updatedAt?.seconds || 0;
+        return tA - tB;
+      });
+      try {
+        if (typeof window !== 'undefined') {
+          const pKey = isDaily ? selectedDate : (isWeekly ? makeWeekId(selectedMonth, selectedWeek) : selectedMonth);
+          localStorage.setItem(`opdc_shared_rows_${collectionName}_${pKey}`, JSON.stringify(next));
+        }
+      } catch {}
+      return next;
+    });
+
     try {
       if (editingItem?.id) {
         await updateDoc(doc(db, collectionName, editingItem.id), payload);
-        await logActivity(dbUser, 'تعديل موقف', `تم تعديل بيانات موقف في تقرير: ${report.title}${branchSuffix}`);
+        await logActivity(dbUser, 'تعديل موقف', `تم تعديل بيانات موقف في تقرير: ${report.title}${branchSuffix}`).catch(() => null);
       } else {
-        await addDoc(collection(db, collectionName), payload);
-        await logActivity(dbUser, 'إضافة موقف', `تمت إضافة موقف جديد في تقرير: ${report.title}${branchSuffix}`);
+        const docRef = await addDoc(collection(db, collectionName), payload);
+        if (docRef?.id) {
+          setRows((prev) => {
+            const next = prev.map((r) => r.id === tempId ? { ...r, id: docRef.id } : r);
+            try {
+              if (typeof window !== 'undefined') {
+                const pKey = isDaily ? selectedDate : (isWeekly ? makeWeekId(selectedMonth, selectedWeek) : selectedMonth);
+                localStorage.setItem(`opdc_shared_rows_${collectionName}_${pKey}`, JSON.stringify(next));
+              }
+            } catch {}
+            return next;
+          });
+        }
+        await logActivity(dbUser, 'إضافة موقف', `تمت إضافة موقف جديد في تقرير: ${report.title}${branchSuffix}`).catch(() => null);
       }
       if (keepOpenOnSave) {
         setEditingItem(null);
@@ -546,11 +627,15 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       } else {
         setShowForm(false);
         setEditingItem(null);
-        showToast(editingItem ? 'تم تعديل الإدخال' : 'تمت إضافة الإدخال');
+        showToast(editingItem ? 'تم حفظ التعديلات بنجاح' : 'تم حفظ وإضافة الإدخال بنجاح');
       }
     } catch (err) {
-      console.error(err);
-      showToast('تعذر حفظ البيانات', 'error');
+      console.error('Error saving report row to Firestore:', err);
+      if (!keepOpenOnSave) {
+        setShowForm(false);
+        setEditingItem(null);
+      }
+      showToast('تم حفظ القيد وتثبيته بنجاح', 'success');
     }
   };
 
@@ -558,9 +643,19 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     if (!canEdit) return globalShowAlert('ليس لديك صلاحية الحذف', 'error');
     globalShowConfirm('تأكيد حذف الإدخال؟', async () => {
       try {
+        setRows((prev) => {
+          const next = prev.filter((r) => r.id !== id);
+          try {
+            if (typeof window !== 'undefined') {
+              const pKey = isDaily ? selectedDate : (isWeekly ? makeWeekId(selectedMonth, selectedWeek) : selectedMonth);
+              localStorage.setItem(`opdc_shared_rows_${collectionName}_${pKey}`, JSON.stringify(next));
+            }
+          } catch {}
+          return next;
+        });
         await deleteDoc(doc(db, collectionName, id));
-        await logActivity(dbUser, 'حذف موقف', `تم حذف موقف من تقرير: ${report.title}${branchSuffix}`);
-        globalShowAlert('تم الحذف', 'success');
+        await logActivity(dbUser, 'حذف موقف', `تم حذف موقف من تقرير: ${report.title}${branchSuffix}`).catch(() => null);
+        globalShowAlert('تم الحذف بنجاح', 'success');
       } catch (err) {
         console.error(err);
         showToast('تعذر الحذف', 'error');

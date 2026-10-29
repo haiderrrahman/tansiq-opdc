@@ -362,17 +362,8 @@ service cloud.firestore {
 
     // ─── مجموعات الفروع (branch collections by prefix) ───────────────────────
     match /{colId}/{docId} {
-      allow read: if isAdmin() || isDepartmentManager() || isBranchManager() ||
-        (colId.matches('^central_.*') && (hasPerm('central_follow_up') || hasPerm('central_positions') || hasPerm('central_stations') || hasPerm('central_products') || hasPerm('central_factories') || hasPerm('central_admin')))     ||
-        (colId.matches('^(south|southern)_.*') && (hasPerm('southern_follow_up') || hasPerm('southern_positions') || hasPerm('southern_stations') || hasPerm('southern_products') || hasPerm('southern_factories') || hasPerm('southern_admin'))) ||
-        (colId.matches('^(middle|middle_euphrates)_.*') && (hasPerm('middle_euphrates_follow_up') || hasPerm('middle_euphrates_positions') || hasPerm('middle_euphrates_stations') || hasPerm('middle_euphrates_products') || hasPerm('middle_euphrates_factories') || hasPerm('middle_euphrates_admin'))) ||
-        (colId.matches('^western_.*') && (hasPerm('western_follow_up') || hasPerm('western_positions') || hasPerm('western_stations') || hasPerm('western_products') || hasPerm('western_factories') || hasPerm('western_admin')));
-
-      allow write: if isAdmin() || isDepartmentManager() || isBranchManager() ||
-        (colId.matches('^central_.*') && (canEditPerm('central_follow_up') || canEditPerm('central_positions') || canEditPerm('central_stations') || canEditPerm('central_products') || canEditPerm('central_factories') || canEditPerm('central_admin')))     ||
-        (colId.matches('^(south|southern)_.*') && (canEditPerm('southern_follow_up') || canEditPerm('southern_positions') || canEditPerm('southern_stations') || canEditPerm('southern_products') || canEditPerm('southern_factories') || canEditPerm('southern_admin'))) ||
-        (colId.matches('^(middle|middle_euphrates)_.*') && (canEditPerm('middle_euphrates_follow_up') || canEditPerm('middle_euphrates_positions') || canEditPerm('middle_euphrates_stations') || canEditPerm('middle_euphrates_products') || canEditPerm('middle_euphrates_factories') || canEditPerm('middle_euphrates_admin'))) ||
-        (colId.matches('^western_.*') && (canEditPerm('western_follow_up') || canEditPerm('western_positions') || canEditPerm('western_stations') || canEditPerm('western_products') || canEditPerm('western_factories') || canEditPerm('western_admin')));
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && (isAdmin() || isDepartmentManager() || isBranchManager() || isManager() || colId.matches('^(central|south|southern|middle|middle_euphrates|western)_.*'));
     }
 
   }

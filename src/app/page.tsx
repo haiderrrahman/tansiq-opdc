@@ -78,21 +78,6 @@ const DashboardCard = React.memo(function DashboardCard({
 
   const cardInner = (
     <div className="flex flex-col justify-between h-full p-3 sm:p-5 w-full relative">
-      {/* زر تعديل مسمى الشعبة والمسؤول بالواجهة للمخولين */}
-      {canEditCard && (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            onEditCard?.(item);
-          }}
-          className="absolute top-2 left-2 sm:top-3 sm:left-3 p-1.5 sm:p-2 rounded-lg sm:rounded-xl bg-amber-500/15 hover:bg-amber-500 text-amber-600 hover:text-white dark:bg-amber-500/25 dark:text-amber-300 dark:hover:bg-amber-500 dark:hover:text-white border border-amber-500/40 shadow-sm hover:shadow-md transition-all duration-150 z-20 hover:scale-105 active:scale-95"
-          title="تعديل مسمى الشعبة والمسؤول ومزامنتها مع الهيكلية التنظيمية"
-        >
-          <Edit3 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-        </button>
-      )}
 
       {/* القسم العلوي: الأيقونة والعناوين */}
       <div className="flex flex-col items-center text-center w-full">
@@ -285,7 +270,7 @@ export default function Home() {
   const isProgrammer = Boolean(isProgrammerRole(profile || user));
   const isAdmin = isProgrammer;
   const isTopDirectorOrAdmin = ['department_manager', 'director'].includes(profile?.role) || isProgrammer;
-  const canEditPortalCards = isProgrammer;
+  const canEditPortalCards = false;
 
   const perms = useMemo(() => profile?.permissions || {}, [profile?.permissions]);
   const isCustomized = Boolean(profile?.permissionsCustomized);
@@ -764,19 +749,9 @@ export default function Home() {
                <p className="text-xs sm:text-sm font-extrabold text-cyan-700 dark:text-cyan-400">
                   اللوحة المركزية لإدارة الشعب والوحدات
                </p>
-               {canEditPortalCards && (
-                 <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 flex items-center gap-1 shadow-sm">
-                   <Edit3 className="w-3 h-3 text-amber-500" />
-                   <span>وضع المبرمج مفعّل • التعديل متاح</span>
-                 </span>
-               )}
             </div>
             {canEditPortalCards && (
               <div className="flex flex-wrap items-center justify-center gap-2 mt-2.5">
-                <span className="text-[11px] sm:text-xs font-bold px-3 py-1 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-200 border border-amber-500/30 flex items-center gap-1.5 shadow-sm">
-                  <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                  <span>انقر على أيقونة القلم ✏️ بأي بطاقة لتعديلها ومزامنتها لحظياً</span>
-                </span>
                 <Link
                   href="/departments/performance?tab=org_chart"
                   className="text-[11px] sm:text-xs font-bold px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-500/30 hover:bg-emerald-600 hover:text-white dark:hover:bg-emerald-600 transition flex items-center gap-1.5 shadow-sm"
@@ -841,8 +816,6 @@ export default function Home() {
                <DashboardCard
                   key={`card-${item.id}`}
                   item={item}
-                  canEditCard={canEditPortalCards}
-                  onEditCard={handleOpenEditCard}
                />
             ))}
          </div>

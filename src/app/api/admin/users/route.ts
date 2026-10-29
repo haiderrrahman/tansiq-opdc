@@ -11,6 +11,7 @@ import {
   getDefaultPermissionsForStaff,
   sanitizeUserRoleAndPermissions,
   isNameMatch,
+  cleanPersonName,
 } from '@/lib/syncEngine';
 
 export const runtime = 'nodejs';
@@ -115,6 +116,7 @@ export async function GET(req: NextRequest) {
             .get();
           logs = logsSnap.docs.map(d => ({ id: d.id, ...d.data() }));
         } catch (_) {}
+
       }
     } catch (adminErr) {
       console.warn('[GET /api/admin/users] Admin SDK fallback to client Firestore:', adminErr);
@@ -330,6 +332,7 @@ export async function POST(req: NextRequest) {
                 });
               }
             } catch (_) {}
+
           }
         }
       }
@@ -438,6 +441,32 @@ export async function POST(req: NextRequest) {
         }
       } catch (_) {}
 
+      if (adminDb) {
+        try {
+          const sysRef = adminDb.collection('system_settings').doc('custom_user_perms');
+          const customEntry = {
+            permissions: cleanPermissions,
+            notifications: cleanNotifications,
+            permissionsCustomized: true,
+            preservePermissions: true,
+            updatedAt: new Date().toISOString()
+          };
+          const keysPayload: Record<string, any> = { [uid]: customEntry };
+          if (username) {
+            keysPayload[username.toLowerCase()] = customEntry;
+            keysPayload[username.toLowerCase().replace(/\./g, '_')] = customEntry;
+            keysPayload[username.toLowerCase().replace(/_/g, '.')] = customEntry;
+          }
+          if (official?.id) keysPayload[official.id.toLowerCase()] = customEntry;
+          if (body.name) {
+            const n = cleanPersonName(body.name);
+            if (n) keysPayload[n] = customEntry;
+          }
+          await sysRef.set(keysPayload, { merge: true }).catch(() => null);
+        } catch (_) {}
+      }
+
+
       return NextResponse.json({ ok: true, user: { id: uid, ...updateData } });
     }
 
@@ -453,6 +482,7 @@ export async function POST(req: NextRequest) {
           const userSnap = await adminDb.collection('users_login').doc(uid).get();
           userData = userSnap.data() || {};
         } catch (_) {}
+
       }
       const email = userData.email || (userData.username ? `${normalizeUsername(userData.username)}@opdc.local` : '');
 
@@ -497,6 +527,7 @@ export async function POST(req: NextRequest) {
         try {
           await adminAuth.updateUser(uid, { disabled: !isActive });
         } catch (_) {}
+
       }
 
       await saveUserDoc(uid, {
@@ -527,6 +558,7 @@ export async function POST(req: NextRequest) {
           const snap = await adminDb.collection('users_login').get();
           docsList = snap.docs;
         } catch (_) {}
+
       }
       if (!docsList.length) {
         const snap = await clientGetDocs(clientCollection(clientDb, 'users_login'));

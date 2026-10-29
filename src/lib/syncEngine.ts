@@ -707,8 +707,8 @@ export function resolveEffectiveUserPermissions(userDoc: any, officialArg?: Staf
     });
   }
 
-  // إذا كانت هناك أي صلاحيات مسجلة للمستخدم، نحافظ عليها كما هي 100% ولا نغيرها ولا نرستها إطلاقاً
-  if (userDoc.permissionsCustomized === true || Object.keys(rawPerms).length > 0) {
+  // إذا كانت هناك أي صلاحيات مسجلة للمستخدم، أو كان الحساب معدلاً ومخصصاً من المبرمج، نحافظ عليها كما هي 100% ولا نغيرها ولا نرستها إطلاقاً
+  if (userDoc.permissionsCustomized === true || userDoc.preservePermissions === true || Object.keys(rawPerms).length > 0) {
     return rawPerms;
   }
 
@@ -737,6 +737,22 @@ export function resolveEffectiveUserPermissions(userDoc: any, officialArg?: Staf
  */
 export function sanitizeUserRoleAndPermissions<T extends Record<string, any>>(userDoc: T, officialArg?: StaffMember): T {
   if (!userDoc) return userDoc;
+
+  // الحفاظ المطلق على الصلاحيات والإشعارات المخصصة التي حددها المبرمج لأي حساب
+  if (userDoc.permissionsCustomized === true || userDoc.preservePermissions === true) {
+    const rawRole = String(userDoc.role || '').trim().toLowerCase();
+    const isProg = isProgrammerRole(userDoc);
+    const cleanRole = isProg ? 'admin' : (rawRole === 'admin' || rawRole === 'programmer' ? (officialArg?.role || 'employee') : rawRole);
+    return {
+      ...userDoc,
+      role: cleanRole,
+      permissions: (userDoc.permissions && typeof userDoc.permissions === 'object') ? userDoc.permissions : {},
+      notifications: (userDoc.notifications && typeof userDoc.notifications === 'object') ? userDoc.notifications : {},
+      permissionsCustomized: true,
+      preservePermissions: true,
+    };
+  }
+
   const official = officialArg || findOfficialStaffMember(userDoc);
   const isProg = isProgrammerRole(userDoc);
 
@@ -958,24 +974,33 @@ export async function syncStaffMemberChange(
     // إيقاف وتعطيل الصلاحيات بالكامل عند النقل أو الخروج من الكادر
     if (isTransferred) {
       userPayload.permissions = {};
+      userPayload.notifications = {};
       userPayload.role = 'disabled';
       userPayload.accountStatus = 'حساب معطل';
       userPayload.disabledAt = serverTimestamp();
     } else if (staffMember.permissions && typeof staffMember.permissions === 'object' && Object.keys(staffMember.permissions).length > 0) {
       userPayload.permissions = staffMember.permissions;
+      userPayload.notifications = staffMember.notifications || existingDocWithPerms?.notifications || {};
       userPayload.permissionsCustomized = true;
+      userPayload.preservePermissions = true;
     } else if (existingDocWithPerms?.permissions && Object.keys(existingDocWithPerms.permissions).length > 0) {
       // حماية الصلاحيات المخصصة والمسجلة للموظف في قاعدة البيانات وعدم تصفيرها للوضع الافتراضي
       userPayload.permissions = existingDocWithPerms.permissions;
-      if (existingDocWithPerms.permissionsCustomized) userPayload.permissionsCustomized = true;
-      if (existingDocWithPerms.notifications) userPayload.notifications = existingDocWithPerms.notifications;
+      userPayload.notifications = existingDocWithPerms.notifications || staffMember.notifications || {};
+      if (existingDocWithPerms.permissionsCustomized || existingDocWithPerms.preservePermissions) {
+        userPayload.permissionsCustomized = true;
+        userPayload.preservePermissions = true;
+      }
     } else if (staffMember.preservePermissions || staffMember.permissionsCustomized) {
       if (staffMember.permissions && typeof staffMember.permissions === 'object') {
         userPayload.permissions = staffMember.permissions;
       }
+      userPayload.notifications = staffMember.notifications || existingDocWithPerms?.notifications || {};
       userPayload.permissionsCustomized = true;
+      userPayload.preservePermissions = true;
     } else if (isNewDoc) {
       userPayload.permissions = permissionsObj;
+      userPayload.notifications = staffMember.notifications || {};
     }
 
     const serverPayload = { ...userPayload };
@@ -1701,6 +1726,8 @@ export async function runFullSystemSync(actor?: any): Promise<{
           role: sanitized.role,
           permissions: sanitized.permissions,
           notifications: sanitized.notifications,
+          permissionsCustomized: Boolean(existingUser.permissionsCustomized || sanitized.permissionsCustomized),
+          preservePermissions: Boolean(existingUser.preservePermissions || sanitized.preservePermissions),
           updatedAt: serverTimestamp()
         }, { merge: true });
         updatedRoster++;

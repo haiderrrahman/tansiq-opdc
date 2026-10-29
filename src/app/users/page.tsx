@@ -48,23 +48,76 @@ import { saveAs } from 'file-saver';
 
 const USERS_ACCOUNTS_CACHE_KEY = 'opdc_users_accounts_cache_v1';
 
-const CUSTOM_PERMS_STORE_KEY = 'opdc_custom_user_perms_v2';
-function getPersistentUserPerms(): Record<string, { permissions: any; notifications: any; permissionsCustomized: boolean }> {
-  if (typeof window === 'undefined') return {};
-  try {
-    const raw = localStorage.getItem(CUSTOM_PERMS_STORE_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch (_) {}
-  return {};
+const CUSTOM_PERMS_STORE_KEY = 'opdc_custom_user_perms_v4';
+let memoryCustomPermsRegistry: Record<string, { permissions: any; notifications: any; permissionsCustomized: boolean; role?: string; updatedAt?: any }> = {};
+
+function getPersistentUserPerms(): Record<string, { permissions: any; notifications: any; permissionsCustomized: boolean; role?: string; updatedAt?: any }> {
+  let localData: Record<string, any> = {};
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = localStorage.getItem(CUSTOM_PERMS_STORE_KEY);
+      if (raw) localData = JSON.parse(raw);
+    } catch (_) {}
+  }
+  return { ...localData, ...memoryCustomPermsRegistry };
 }
 
-function persistUserPerms(key: string, data: { permissions: any; notifications: any; permissionsCustomized: boolean }) {
-  if (typeof window === 'undefined' || !key) return;
+function persistUserPerms(key: string, data: { permissions: any; notifications: any; permissionsCustomized: boolean; role?: string; updatedAt?: any }) {
+  if (!key) return;
+  const cleanKey = String(key).trim().toLowerCase();
+  memoryCustomPermsRegistry[cleanKey] = data;
+  if (typeof window === 'undefined') return;
   try {
     const current = getPersistentUserPerms();
-    current[key.toLowerCase()] = data;
+    current[cleanKey] = data;
     localStorage.setItem(CUSTOM_PERMS_STORE_KEY, JSON.stringify(current));
   } catch (_) {}
+}
+
+function persistUserPermsMulti(keys: (string | undefined | null)[], data: { permissions: any; notifications: any; permissionsCustomized: boolean; role?: string; updatedAt?: any }) {
+  keys.forEach((k) => {
+    if (!k) return;
+    persistUserPerms(k, data);
+    const lower = String(k).trim().toLowerCase();
+    persistUserPerms(lower, data);
+    if (lower.includes('.')) persistUserPerms(lower.replace(/\./g, '_'), data);
+    if (lower.includes('_')) persistUserPerms(lower.replace(/_/g, '.'), data);
+    const norm = normalizeArabic(cleanPersonName(k));
+    if (norm) persistUserPerms(norm, data);
+  });
+}
+
+function findSavedCustomPerms(u: any, persistentPerms: Record<string, any>) {
+  if (!u) return null;
+  const official = findOfficialStaffMember(u);
+  const candidates = [
+    u.id,
+    u.uid,
+    u.username,
+    u.officialId,
+    official?.id,
+    u.name,
+    u.displayName,
+    cleanPersonName(u.name || u.displayName || ''),
+    normalizeArabic(cleanPersonName(u.name || u.displayName || '')),
+  ];
+
+  for (const c of candidates) {
+    if (!c) continue;
+    const lower = String(c).trim().toLowerCase();
+    if (persistentPerms[lower]) return persistentPerms[lower];
+    if (lower.includes('.')) {
+      const und = lower.replace(/\./g, '_');
+      if (persistentPerms[und]) return persistentPerms[und];
+    }
+    if (lower.includes('_')) {
+      const dot = lower.replace(/_/g, '.');
+      if (persistentPerms[dot]) return persistentPerms[dot];
+    }
+    const norm = normalizeArabic(cleanPersonName(c));
+    if (norm && persistentPerms[norm]) return persistentPerms[norm];
+  }
+  return null;
 }
 
 function buildMergedUsersList(remoteDocs: any[] = []): any[] {
@@ -102,7 +155,34 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
 
   rawDocs.forEach((rawDoc) => {
     const official = findOfficialStaffMember(rawDoc);
-    const sanitized = sanitizeUserRoleAndPermissions(rawDoc, official);
+    const savedCustom = findSavedCustomPerms(rawDoc, persistentPerms);
+    const isCustomizedDoc = rawDoc.permissionsCustomized === true || rawDoc.preservePermissions === true;
+    const rawHasPerms = rawDoc.permissions && typeof rawDoc.permissions === 'object' && Object.keys(rawDoc.permissions).length > 0;
+
+    let effectivePerms = rawDoc.permissions;
+    let effectiveNotifs = rawDoc.notifications || {};
+    let isCustom = isCustomizedDoc;
+
+    if (savedCustom?.permissions && Object.keys(savedCustom.permissions).length > 0) {
+      effectivePerms = savedCustom.permissions;
+      effectiveNotifs = savedCustom.notifications || effectiveNotifs;
+      isCustom = true;
+    } else if (rawHasPerms) {
+      effectivePerms = rawDoc.permissions;
+      isCustom = true;
+    } else {
+      effectivePerms = getDefaultPermissionsForStaff({ ...(official || {}), ...rawDoc });
+    }
+
+    const sanitizedBase = sanitizeUserRoleAndPermissions(rawDoc, official);
+    const sanitized = {
+      ...sanitizedBase,
+      permissions: effectivePerms,
+      notifications: effectiveNotifs,
+      permissionsCustomized: isCustom,
+      preservePermissions: isCustom,
+    };
+
     const canonicalKey =
       official?.id ||
       normalizeArabic(cleanPersonName(sanitized.name || sanitized.displayName || '')) ||
@@ -113,48 +193,40 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
       return;
     }
 
-    // Check if custom permissions are saved in registry for this user
-    const savedCustom =
-      persistentPerms[canonicalKey.toLowerCase()] ||
-      persistentPerms[String(sanitized.username || '').toLowerCase()] ||
-      persistentPerms[String(sanitized.id || '').toLowerCase()] ||
-      persistentPerms[String(official?.id || '').toLowerCase()];
-
-    if (savedCustom?.permissions && Object.keys(savedCustom.permissions).length > 0) {
-      sanitized.permissions = savedCustom.permissions;
-      sanitized.notifications = savedCustom.notifications || sanitized.notifications || {};
-      sanitized.permissionsCustomized = true;
-    }
-
     const existing = dedupedMap.get(canonicalKey);
     if (!existing) {
       dedupedMap.set(canonicalKey, sanitized);
     } else {
-      const existingPermCount = Object.keys(existing.permissions || {}).length;
-      const sanitizedPermCount = Object.keys(sanitized.permissions || {}).length;
-      const existingIsCustom = existing.permissionsCustomized === true || existingPermCount > 5;
-      const sanitizedIsCustom = sanitized.permissionsCustomized === true || sanitizedPermCount > 5;
+      const existingIsCustom = existing.permissionsCustomized === true || Object.keys(existing.permissions || {}).length > 0;
+      const sanitizedIsCustom = sanitized.permissionsCustomized === true || Object.keys(sanitized.permissions || {}).length > 0;
+      const existingCount = Object.keys(existing.permissions || {}).length;
+      const sanitizedCount = Object.keys(sanitized.permissions || {}).length;
 
-      if (existingIsCustom && !sanitizedIsCustom) {
-        // الحفاظ المطلق على الصلاحيات المخصصة للمستخدم وعدم استبدالها بصلاحيات افتراضية أقل
+      if (sanitizedIsCustom && !existingIsCustom) {
+        dedupedMap.set(canonicalKey, sanitized);
+      } else if (existingIsCustom && !sanitizedIsCustom) {
         dedupedMap.set(canonicalKey, {
           ...sanitized,
           permissions: existing.permissions,
           notifications: existing.notifications,
           permissionsCustomized: true,
+          preservePermissions: true,
         });
-      } else if (!existingIsCustom && sanitizedIsCustom) {
-        dedupedMap.set(canonicalKey, sanitized);
       } else {
-        const sanitizedBetter = getDocTimestamp(sanitized) > getDocTimestamp(existing);
-        const chosen = sanitizedBetter ? sanitized : existing;
-        const mergedPerms = { ...(existing.permissions || {}), ...(sanitized.permissions || {}) };
-        const mergedNotifs = { ...(existing.notifications || {}), ...(sanitized.notifications || {}) };
+        // Both custom or both default: choose the one with more permissions or newer
+        const chosen = (sanitizedCount > existingCount)
+          ? sanitized
+          : (existingCount > sanitizedCount)
+            ? existing
+            : (getDocTimestamp(sanitized) >= getDocTimestamp(existing) ? sanitized : existing);
+        const bestPerms = (sanitizedCount >= existingCount) ? sanitized.permissions : existing.permissions;
+        const bestNotifs = { ...(existing.notifications || {}), ...(sanitized.notifications || {}) };
         dedupedMap.set(canonicalKey, {
           ...chosen,
-          permissions: mergedPerms,
-          notifications: mergedNotifs,
-          permissionsCustomized: Boolean(existing.permissionsCustomized || sanitized.permissionsCustomized),
+          permissions: bestPerms,
+          notifications: bestNotifs,
+          permissionsCustomized: Boolean(existing.permissionsCustomized || sanitized.permissionsCustomized || Object.keys(bestPerms || {}).length > 0),
+          preservePermissions: true,
         });
       }
     }
@@ -169,14 +241,17 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
     if (u.id) {
       matchedIds.add(String(u.id).toLowerCase());
       matchedIds.add(String(u.id).toLowerCase().replace(/\./g, '_'));
+      matchedIds.add(String(u.id).toLowerCase().replace(/_/g, '.'));
     }
     if (u.username) {
       matchedIds.add(String(u.username).toLowerCase());
       matchedIds.add(String(u.username).toLowerCase().replace(/\./g, '_'));
+      matchedIds.add(String(u.username).toLowerCase().replace(/_/g, '.'));
     }
     if (u.officialId) {
       matchedIds.add(String(u.officialId).toLowerCase());
       matchedIds.add(String(u.officialId).toLowerCase().replace(/\./g, '_'));
+      matchedIds.add(String(u.officialId).toLowerCase().replace(/_/g, '.'));
     }
     const n = normalizeArabic(cleanPersonName(u.name || u.displayName || ''));
     if (n) matchedNames.add(n);
@@ -207,9 +282,13 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
 
   combinedStaff.forEach((official) => {
     const cleanId = String(official.id || '').toLowerCase();
+    const cleanUnderscore = cleanId.replace(/\./g, '_');
+    const cleanDot = cleanId.replace(/_/g, '.');
     const normName = normalizeArabic(cleanPersonName(official.name || ''));
     const alreadyExists =
       (cleanId && matchedIds.has(cleanId)) ||
+      (cleanUnderscore && matchedIds.has(cleanUnderscore)) ||
+      (cleanDot && matchedIds.has(cleanDot)) ||
       (normName && matchedNames.has(normName)) ||
       baseDocs.some((u) => isNameMatch(u.name || u.displayName || '', official.name));
 
@@ -226,7 +305,14 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
       const rawRole = cachedOverride?.role || official.role || 'employee';
       const isProg = isProgrammerRole(official);
       const role = isProg ? 'admin' : (rawRole === 'admin' || rawRole === 'programmer' || rawRole === 'custom' ? (official.role || 'employee') : rawRole);
-      const permsObj = getDefaultPermissionsForStaff({ ...official, ...(cachedOverride || {}), department: officialDept, role });
+
+      // Check if custom permissions exist for this member in persistent store
+      const savedForOfficial = findSavedCustomPerms(official, persistentPerms);
+      const isOfficialCustom = Boolean(savedForOfficial?.permissions && Object.keys(savedForOfficial.permissions).length > 0);
+      const permsObj = isOfficialCustom
+        ? savedForOfficial.permissions
+        : getDefaultPermissionsForStaff({ ...official, ...(cachedOverride || {}), department: officialDept, role });
+      const notifsObj = isOfficialCustom ? (savedForOfficial?.notifications || {}) : {};
 
       baseDocs.push({
         id: official.id,
@@ -246,7 +332,9 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
         isExternalEntity: false,
         isActive: cachedOverride?.isActive !== false && official.isActive !== false,
         permissions: permsObj,
-        notifications: {},
+        permissionsCustomized: isOfficialCustom,
+        preservePermissions: isOfficialCustom,
+        notifications: notifsObj,
       });
       if (cleanId) matchedIds.add(cleanId);
       if (normName) matchedNames.add(normName);
@@ -1350,6 +1438,21 @@ function UsersContent() {
     setUsers(prev => prev.length > 0 ? prev : buildMergedUsersList([]));
     fetchUsersFromServer();
 
+    // 1. مزامنة فورية ومستمرة لسجل الصلاحيات المخصصة المركزي في Firestore لمنع أي تصفير
+    const unsubCustomPerms = onSnapshot(doc(db, 'system_settings', 'custom_user_perms'), (snap) => {
+      if (snap.exists()) {
+        const data = snap.data() || {};
+        Object.entries(data).forEach(([k, v]: [string, any]) => {
+          if (v && typeof v === 'object' && v.permissions) {
+            persistUserPerms(k, v);
+          }
+        });
+        setUsers((prev) => buildMergedUsersList(prev));
+      }
+    }, (err) => {
+      console.warn('custom_user_perms listener notice:', err);
+    });
+
     const unsub = onSnapshot(
       collection(db, 'users_login'),
       (s) => {
@@ -1369,7 +1472,10 @@ function UsersContent() {
         fetchUsersFromServer();
       }
     );
-    return () => unsub();
+    return () => {
+      unsub();
+      unsubCustomPerms();
+    };
   }, [user, fetchUsersFromServer]);
 
   const showToast = (text: string, type: 'success' | 'error') => {
@@ -1561,16 +1667,52 @@ function UsersContent() {
           if (v !== undefined) cleanDirectPayload[k] = v;
         });
 
-        // حفظ الصلاحيات التفصيلية في السجل الدائم الموثوق لمنع أي تصفير مستقبلاً
-        persistUserPerms(editingUser.id, { permissions: cleanPermissions, notifications: cleanNotifications, permissionsCustomized: true });
-        if (username) persistUserPerms(username, { permissions: cleanPermissions, notifications: cleanNotifications, permissionsCustomized: true });
-        if (officialStaff?.id) persistUserPerms(officialStaff.id, { permissions: cleanPermissions, notifications: cleanNotifications, permissionsCustomized: true });
+        // حفظ الصلاحيات التفصيلية في السجل الدائم الموثوق والمشترك لمنع أي تصفير مستقبلاً
+        const customData = {
+          permissions: cleanPermissions,
+          notifications: cleanNotifications,
+          permissionsCustomized: true,
+          preservePermissions: true,
+          updatedAt: new Date().toISOString(),
+          updatedBy: user?.uid || 'admin',
+        };
+
+        // 1. الحفظ المحلي متعدد المفاتيح (UID, ID, Username, OfficialId, Name)
+        persistUserPermsMulti([
+          editingUser.id,
+          editingUser.uid,
+          username,
+          officialStaff?.id,
+          editingUser.officialId,
+          name,
+          editingUser.name,
+          editingUser.displayName
+        ], customData);
+
+        // 2. الحفظ المركزي في وثيقة system_settings/custom_user_perms لضمان عدم تصفيرها أبداً عبر أي جهاز أو متصفح
+        try {
+          const sysPermsRef = doc(db, 'system_settings', 'custom_user_perms');
+          const keysPayload: Record<string, any> = {};
+          [editingUser.id, editingUser.uid, username, officialStaff?.id, editingUser.officialId].forEach((k) => {
+            if (k) {
+              const lower = String(k).trim().toLowerCase();
+              keysPayload[lower] = customData;
+              if (lower.includes('.')) keysPayload[lower.replace(/\./g, '_')] = customData;
+              if (lower.includes('_')) keysPayload[lower.replace(/_/g, '.')] = customData;
+            }
+          });
+          const normN = normalizeArabic(cleanPersonName(name));
+          if (normN) keysPayload[normN] = customData;
+          await setDoc(sysPermsRef, keysPayload, { merge: true });
+        } catch (sysErr) {
+          console.warn('System settings custom perms save notice:', sysErr);
+        }
 
         try {
           await updateDoc(doc(db, 'users_login', editingUser.id), cleanDirectPayload);
         } catch (clientUpdErr) {
           try {
-            await setDoc(doc(db, 'users_login', editingUser.id), cleanDirectPayload);
+            await setDoc(doc(db, 'users_login', editingUser.id), cleanDirectPayload, { merge: true });
           } catch (setErr) {
             console.warn('Client Firestore write warning:', setErr);
           }

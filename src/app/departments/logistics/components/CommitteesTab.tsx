@@ -103,7 +103,7 @@ import { OPDC_LOGO_DATA_URL } from '@/lib/opdcLogoBase64';
 import seedCommitteesRaw from '@/data/committees_2026_seed.json';
 
 const seedCommittees: CommitteeItem[] = seedCommitteesRaw as CommitteeItem[];
-export const STORAGE_CACHE_KEY = 'opdc_committees_cache_v4';
+export const STORAGE_CACHE_KEY = 'opdc_committees_cache_v5';
 export const MONTH_SECTIONS_LIST = [
   'كانون الثاني',
   'شباط',
