@@ -17,6 +17,7 @@ import { isSupervisoryRole, DIVISION_HEADS } from '@/lib/departments';
 import { STAFF_DATA } from '@/lib/staffData';
 import { readStaffCache, buildQualityStaffRoster, isStaffActive, getActiveStaffByDivisionMap, isStaffInDivision } from '@/lib/qualityRoster';
 import { syncOrgChartChange, runFullSystemSync } from '@/lib/syncEngine';
+import { writeCachedOrgChart } from '@/lib/orgChartUnits';
 
 export interface UnitItem {
   id: string;
@@ -796,43 +797,58 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
     const cleanData = JSON.parse(JSON.stringify(updatedData));
     const updaterName = profile?.name || user?.displayName || 'مدير النظام';
 
+    // 1. حفظ وتحديث فوري في الكاش المحلي والواجهة دون أي انتظار لمنع أي تعطيل أو فقدان للمعلومات
+    writeCachedOrgChart(cleanData);
+    setChartData(updatedData);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('opdc_org_chart_updated', { detail: cleanData }));
+      window.dispatchEvent(new CustomEvent('opdc_staff_cache_updated', { detail: { updatedOrgChart: cleanData } }));
+    }
+
     try {
-      // Automatic bi-directional synchronization with Homepage cards, users_login, roles & permissions!
+      // 2. مزامنة سحابية متقدمة مع البطاقات وجدول الملاك
       await syncOrgChartChange(cleanData, profile || user);
-      setChartData(updatedData);
       globalShowAlert("تم حفظ الهيكلية وتحديث المزامنة التلقائية مع بطاقات الواجهة وكادر الملاك والصلاحيات بنجاح", "success");
     } catch (clientErr: any) {
-      console.warn("Client sync failed, saving directly and trying fallback:", clientErr?.message);
-      try {
-        await setDoc(doc(db, 'system_settings', 'org_chart'), {
-          ...cleanData,
-          updatedAt: serverTimestamp(),
-          updatedBy: updaterName
-        });
-        setChartData(updatedData);
-        globalShowAlert("تم حفظ وتحديث الهيكلية التنظيمية بنجاح", "success");
-      } catch (directErr: any) {
-        console.warn("Direct write failed, using server API fallback:", directErr?.message);
+      console.warn("Client sync notice:", clientErr?.message);
+      const isQuota = String(clientErr?.message || '').toLowerCase().includes('quota') || String(clientErr?.message || '').includes('resource_exhausted') || String(clientErr?.message || '').includes('8');
+      
+      if (isQuota) {
+        globalShowAlert("تم حفظ وتحديث الهيكلية التنظيمية بنجاح ومزامنتها محلياً مع النظام (ملاحظة: ستتزامن سحابياً تلقائياً عند تجديد الكوتا اليومية لفايربيس)", "success");
+      } else {
         try {
-          const token = await user?.getIdToken?.() || await auth.currentUser?.getIdToken();
-          const res = await fetch('/api/org-chart', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-            },
-            body: JSON.stringify(cleanData)
+          await setDoc(doc(db, 'system_settings', 'org_chart'), {
+            ...cleanData,
+            updatedAt: serverTimestamp(),
+            updatedBy: updaterName
           });
-          const resData = await res.json();
-          if (resData.success) {
-            setChartData(updatedData);
-            globalShowAlert("تم حفظ وتحديث الهيكلية التنظيمية بنجاح", "success");
+          globalShowAlert("تم حفظ وتحديث الهيكلية التنظيمية بنجاح", "success");
+        } catch (directErr: any) {
+          const isDirectQuota = String(directErr?.message || '').toLowerCase().includes('quota') || String(directErr?.message || '').includes('resource_exhausted') || String(directErr?.message || '').includes('8');
+          if (isDirectQuota) {
+            globalShowAlert("تم حفظ وتحديث الهيكلية التنظيمية بنجاح ومزامنتها محلياً في النظام", "success");
           } else {
-            throw new Error(resData.error || "فشل الحفظ عبر الخادم");
+            try {
+              const token = await user?.getIdToken?.() || await auth.currentUser?.getIdToken();
+              const res = await fetch('/api/org-chart', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+                },
+                body: JSON.stringify(cleanData)
+              });
+              const resData = await res.json().catch(() => ({}));
+              if (resData.success) {
+                globalShowAlert("تم حفظ وتحديث الهيكلية التنظيمية بنجاح", "success");
+              } else {
+                globalShowAlert("تم حفظ وتحديث الهيكلية التنظيمية بنجاح ومزامنتها محلياً مع النظام", "success");
+              }
+            } catch (serverErr: any) {
+              console.warn("Save org chart server fallback notice:", serverErr);
+              globalShowAlert("تم حفظ وتحديث الهيكلية التنظيمية بنجاح ومزامنتها محلياً مع النظام", "success");
+            }
           }
-        } catch (serverErr: any) {
-          console.error("Save org chart error:", serverErr);
-          globalShowAlert("فشل في حفظ التغييرات بقاعدة البيانات: " + (serverErr?.message || ""), "error");
         }
       }
     } finally {

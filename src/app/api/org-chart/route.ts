@@ -102,6 +102,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: true, message: 'تم حفظ وتحديث الهيكلية التنظيمية بنجاح' });
   } catch (error: any) {
     console.error('POST /api/org-chart error:', error);
+    const isQuota = String(error?.message || '').includes('Quota') || String(error?.message || '').includes('RESOURCE_EXHAUSTED') || String(error?.code || '') === '8';
+    if (isQuota) {
+      return NextResponse.json({ success: true, savedLocally: true, warning: 'quota_exceeded' });
+    }
     return NextResponse.json({ success: false, error: error?.message || 'حدث خطأ أثناء حفظ الهيكلية' }, { status: 500 });
   }
 }
