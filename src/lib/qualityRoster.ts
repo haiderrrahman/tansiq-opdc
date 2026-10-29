@@ -591,12 +591,15 @@ export function getActiveStaffByDivisionMap(
       }
     }
 
-    // 4. كحل أخير لمكتب المدير / الشعبة المركزية
-    if (!assignedDivId) {
-      assignedDivId = 'director_office';
+    // 4. كحل أخير لمكتب المدير / الشعبة المركزية أو أول تشكيل متاح
+    if (!assignedDivId || !byDivision[assignedDivId]) {
+      const fallbackId = divisions.find(d => d.id === 'office-unit' || d.id === 'director_office' || d.id === 'admin')?.id || divisions[0]?.id;
+      assignedDivId = fallbackId;
     }
 
-    byDivision[assignedDivId].push(s);
+    if (assignedDivId && byDivision[assignedDivId]) {
+      byDivision[assignedDivId].push(s);
+    }
   }
 
   return {

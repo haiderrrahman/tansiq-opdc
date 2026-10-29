@@ -198,12 +198,13 @@ html[data-orientation="landscape"] {
   }
 }
 
-/* تحسين تجربة القراءة والتمرير السريع للجداول والمواقف على جميع الأجهزة */
+/* تحسين تجربة القراءة والتمرير السريع للجداول والمواقف على جميع الأجهزة دون حظر التمرير الرأسي */
 .custom-scrollbar {
   scrollbar-width: thin;
   scrollbar-color: rgba(6, 182, 212, 0.4) transparent;
   scrollbar-gutter: stable;
-  overscroll-behavior: contain;
+  overscroll-behavior-x: auto;
+  overscroll-behavior-y: auto !important;
   -webkit-overflow-scrolling: touch;
 }
 
@@ -225,13 +226,24 @@ html[data-orientation="landscape"] {
   background: rgba(6, 182, 212, 0.7);
 }
 
-/* تفعيل السحب اللمسي الناعم للجداول والقوائم الأفقية لجميع المتصفحات */
+/* تفعيل السحب اللمسي الناعم للجداول والقوائم الأفقية لجميع المتصفحات وضمان التمرير الرأسي السلس */
 .overflow-x-auto,
-.overflow-y-auto,
 table,
+thead,
+tbody,
+tr,
+th,
+td,
 .table-responsive {
   -webkit-overflow-scrolling: touch;
-  overscroll-behavior: contain;
+  overscroll-behavior-x: auto;
+  overscroll-behavior-y: auto !important;
+  touch-action: pan-y pinch-zoom;
+}
+
+.overflow-y-auto {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: auto;
 }
 
 /* تحسين الأداء وسرعة المعالجة لكافة المتصفحات والموبايل والتابلت (بالوضعين العمودي والأفقي) */

@@ -5,7 +5,9 @@ import {
 } from 'firebase/firestore';
 import { STAFF_DATA, StaffMember } from '@/lib/staffData';
 import { logActivity } from '@/lib/activityLog';
-import { isProgrammerRole } from '@/lib/departments';
+import { isProgrammerRole, isSameDepartment } from '@/lib/departments';
+import { writeCachedOrgChart } from '@/lib/orgChartUnits';
+import { buildQualityStaffRoster, isStaffActive } from '@/lib/qualityRoster';
 
 /** هل الخطأ ناتج عن رفض قواعد أمان Firestore؟ */
 export function isPermissionDenied(err: any): boolean {
@@ -1226,8 +1228,58 @@ export async function syncOrgChartChange(
       return { success: false, error: 'بيانات الهيكلية غير صالحة' };
     }
 
-    // 1. Save Org Chart doc
     const orgChartDocRef = doc(db, 'system_settings', 'org_chart');
+
+    // 1. قراءة الهيكلية السابقة لمقارنة التغييرات (تغيير اسم شعبة أو وحدة)
+    const prevOrgSnap = await getDoc(orgChartDocRef).catch(() => null);
+    const prevOrgChart = prevOrgSnap && prevOrgSnap.exists() ? (prevOrgSnap.data() as any) : null;
+
+    const branchRenames: { oldName: string; newName: string; branchId: string }[] = [];
+    const unitRenames: { oldName: string; newName: string; unitId: string; branchId: string }[] = [];
+
+    if (prevOrgChart && Array.isArray(prevOrgChart.branches)) {
+      for (const b of updatedOrgChart.branches) {
+        const prevB = prevOrgChart.branches.find((pb: any) => pb.id === b.id);
+        if (prevB) {
+          if (prevB.name && b.name && prevB.name.trim() !== b.name.trim()) {
+            branchRenames.push({
+              oldName: prevB.name.trim(),
+              newName: b.name.trim(),
+              branchId: b.id
+            });
+          }
+          if (Array.isArray(b.units) && Array.isArray(prevB.units)) {
+            for (const u of b.units) {
+              const prevU = prevB.units.find((pu: any) => pu.id === u.id);
+              if (prevU && prevU.name && u.name && prevU.name.trim() !== u.name.trim()) {
+                unitRenames.push({
+                  oldName: prevU.name.trim(),
+                  newName: u.name.trim(),
+                  unitId: u.id,
+                  branchId: b.id
+                });
+              }
+            }
+          }
+        }
+      }
+
+      // فحص الوحدات الرأسية أيضاً
+      const prevVUnits = Array.isArray(prevOrgChart.verticalUnits) ? prevOrgChart.verticalUnits : (prevOrgChart.verticalUnit ? [prevOrgChart.verticalUnit] : []);
+      const newVUnits = Array.isArray(updatedOrgChart.verticalUnits) ? updatedOrgChart.verticalUnits : (updatedOrgChart.verticalUnit ? [updatedOrgChart.verticalUnit] : []);
+      for (const nv of newVUnits) {
+        const pv = prevVUnits.find((p: any) => p.id === nv.id);
+        if (pv && pv.name && nv.name && pv.name.trim() !== nv.name.trim()) {
+          branchRenames.push({
+            oldName: pv.name.trim(),
+            newName: nv.name.trim(),
+            branchId: nv.id
+          });
+        }
+      }
+    }
+
+    // 2. حفظ وثيقة الهيكلية المحدثة في Firestore
     await setDoc(orgChartDocRef, {
       ...updatedOrgChart,
       updatedAt: serverTimestamp(),
@@ -1242,36 +1294,120 @@ export async function syncOrgChartChange(
       }, { merge: true });
     } catch {}
 
-    // 2. Read Homepage Divisions Overrides
+    // 3. قراءة بطاقات الواجهة الرئيسية
     const mainPortalDocRef = doc(db, 'system_settings', 'main_portal_divisions');
-    const portalSnap = await getDoc(mainPortalDocRef);
-    const portalOverrides = portalSnap.exists() ? (portalSnap.data() as Record<string, any>) : {};
+    const portalSnap = await getDoc(mainPortalDocRef).catch(() => null);
+    const portalOverrides = portalSnap && portalSnap.exists() ? (portalSnap.data() as Record<string, any>) : {};
 
-    // 3. Fetch all current Firestore users
-    const usersSnap = await getDocs(collection(db, 'users_login'));
-    const firestoreUsers: any[] = usersSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+    // 4. جلب حسابات المستخدمين الحالية من Firestore
+    const usersSnap = await getDocs(collection(db, 'users_login')).catch(() => null);
+    const firestoreUsers: any[] = usersSnap ? usersSnap.docs.map(d => ({ id: d.id, ...d.data() })) : [];
 
-    // 4. Reconcile each branch
+    // 5. تطبيق التعديل التلقائي لأسماء الشعب والوحدات على كافة المستخدمين في users_login
+    if (branchRenames.length > 0 || unitRenames.length > 0) {
+      for (const u of firestoreUsers) {
+        let userUpdated = false;
+        const updates: Record<string, any> = {};
+
+        for (const br of branchRenames) {
+          if (
+            isSameDepartment(u.department, br.oldName) ||
+            isSameDepartment(u.workplace, br.oldName) ||
+            u.department === br.oldName ||
+            u.workplace === br.oldName
+          ) {
+            updates.department = br.newName;
+            updates.workplace = br.newName;
+            userUpdated = true;
+          }
+          if (u.position && u.position.includes(br.oldName)) {
+            updates.position = u.position.replace(new RegExp(br.oldName, 'g'), br.newName);
+            userUpdated = true;
+          }
+        }
+
+        for (const ur of unitRenames) {
+          if (u.unit && (u.unit.trim() === ur.oldName || u.unit.includes(ur.oldName))) {
+            updates.unit = ur.newName;
+            userUpdated = true;
+          }
+          if (u.position && u.position.includes(ur.oldName)) {
+            updates.position = u.position.replace(new RegExp(ur.oldName, 'g'), ur.newName);
+            userUpdated = true;
+          }
+        }
+
+        if (userUpdated) {
+          updates.updatedAt = serverTimestamp();
+          await updateDoc(doc(db, 'users_login', u.id), updates).catch(err => {
+            console.warn(`Note: Failed updating user ${u.id} on org rename:`, err?.message);
+          });
+        }
+      }
+
+      // 6. تطبيق التعديل التلقائي لأسماء الشعب والوحدات على جدول الملاك في performance_staff_directory
+      try {
+        const staffDirSnap = await getDocs(collection(db, 'performance_staff_directory')).catch(() => null);
+        if (staffDirSnap && !staffDirSnap.empty) {
+          for (const sDoc of staffDirSnap.docs) {
+            const sData = sDoc.data();
+            let sUpdated = false;
+            const sUpdates: Record<string, any> = {};
+
+            for (const br of branchRenames) {
+              if (isSameDepartment(sData.department, br.oldName) || sData.department === br.oldName) {
+                sUpdates.department = br.newName;
+                sUpdated = true;
+              }
+            }
+            for (const ur of unitRenames) {
+              if (sData.unit && (sData.unit.trim() === ur.oldName || sData.unit.includes(ur.oldName))) {
+                sUpdates.unit = ur.newName;
+                sUpdated = true;
+              }
+            }
+
+            if (sUpdated) {
+              sUpdates.updatedAt = serverTimestamp();
+              await updateDoc(doc(db, 'performance_staff_directory', sDoc.id), sUpdates).catch(() => {});
+              await updateDoc(doc(db, 'performance_staff', sDoc.id), sUpdates).catch(() => {});
+            }
+          }
+        }
+      } catch {}
+    }
+
+    // 7. مطابقة كل شعبة وتحديث بطاقة الواجهة وحسابات المسؤولين
     for (const b of updatedOrgChart.branches) {
       const mapping = findDivisionMapping(b.id) || findDivisionMapping(b.name);
       if (!mapping) continue;
 
       const cleanHead = cleanPersonName(b.head || '');
       const politeHead = formatPolitePersonName(b.head || '');
+      const unitsCount = Array.isArray(b.units) ? b.units.length : 0;
 
-      // Update Homepage card
+      // احتساب الكادر المستمر والفعلي لهذه الشعبة بدقة متناهية
+      const activeCadreInDept = firestoreUsers.filter(u => 
+        isStaffActive(u) && (
+          isSameDepartment(u.department || u.workplace || '', b.name) ||
+          isSameDepartment(u.department || u.workplace || '', mapping.officialDeptName)
+        )
+      ).length;
+
+      // تحديث بطاقة الواجهة بالاسم، المسؤول، وعدد الوحدات والكادر
       portalOverrides[mapping.portalCardId] = {
         ...(portalOverrides[mapping.portalCardId] || {}),
         name: b.name.trim(),
-        subtitle: `مسؤول الشعبة: ${b.head || politeHead}`
+        subtitle: `مسؤول الشعبة: ${b.head || politeHead}`,
+        unitCount: unitsCount,
+        staffCount: activeCadreInDept
       };
 
-      // Find user in users_login or official roster
+      // ربط مسؤول الشعبة ومنحه صلاحيات الإشراف
       if (cleanHead && cleanHead !== 'مسؤول الشعبة') {
         const matchedUser = firestoreUsers.find((u: any) => isNameMatch(u.name || u.displayName, cleanHead));
 
         if (matchedUser) {
-          // Grant manager position and role
           const managerPerms = DEPT_DEFAULT_PERMISSIONS[mapping.officialDeptName] || [];
           const permsObj: Record<string, 'view' | 'edit'> = { ...(matchedUser.permissions || {}) };
           managerPerms.forEach(k => { permsObj[k] = 'edit'; });
@@ -1280,15 +1416,15 @@ export async function syncOrgChartChange(
           permsObj['staff_activity_log'] = 'view';
 
           await updateDoc(doc(db, 'users_login', matchedUser.id), {
-            department: mapping.officialDeptName,
-            workplace: mapping.officialDeptName,
+            department: b.name.trim(),
+            workplace: b.name.trim(),
             role: 'branch_manager',
             position: `مسؤول ${b.name.trim()}`,
             permissions: permsObj,
             updatedAt: serverTimestamp()
-          });
+          }).catch(() => {});
 
-          // Demote any other previous manager of this department
+          // تنزيل رتبة أي مسؤول سابق لنفس الشعبة
           firestoreUsers.forEach(async (u: any) => {
             if (u.id === matchedUser.id) return;
             const uMapping = findDivisionMapping(u.department || u.workplace);
@@ -1297,13 +1433,13 @@ export async function syncOrgChartChange(
                 role: 'employee',
                 position: (u.position || '').replace(/مسؤول\s+شعبة\s*[^\n,]*/g, '').trim(),
                 updatedAt: serverTimestamp()
-              });
+              }).catch(() => {});
             }
           });
         }
       }
 
-      // Reconcile units under this branch
+      // ربط مسؤولي الوحدات التابعة للشعبة
       if (Array.isArray(b.units)) {
         for (const u of b.units) {
           const cleanUnitHead = cleanPersonName(u.head || '');
@@ -1311,56 +1447,66 @@ export async function syncOrgChartChange(
             const matchedUnitUser = firestoreUsers.find((fu: any) => isNameMatch(fu.name || fu.displayName, cleanUnitHead));
             if (matchedUnitUser) {
               await updateDoc(doc(db, 'users_login', matchedUnitUser.id), {
-                department: mapping.officialDeptName,
-                workplace: mapping.officialDeptName,
+                department: b.name.trim(),
+                workplace: b.name.trim(),
                 unit: u.name.trim(),
                 role: 'unit_manager',
                 position: `مسؤول ${u.name.trim()}`,
                 updatedAt: serverTimestamp()
-              });
+              }).catch(() => {});
             }
           }
         }
       }
     }
 
-    // 5. Reconcile vertical units (Quality & Office)
-    if (Array.isArray(updatedOrgChart.verticalUnits)) {
-      for (const v of updatedOrgChart.verticalUnits) {
-        const vMapping = findDivisionMapping(v.id) || findDivisionMapping(v.name);
-        if (!vMapping) continue;
+    // 8. مطابقة الوحدات الرأسية (الجودة والمكتب)
+    const allVUnits = Array.isArray(updatedOrgChart.verticalUnits) ? updatedOrgChart.verticalUnits : (updatedOrgChart.verticalUnit ? [updatedOrgChart.verticalUnit] : []);
+    for (const v of allVUnits) {
+      const vMapping = findDivisionMapping(v.id) || findDivisionMapping(v.name);
+      if (!vMapping) continue;
 
-        const cleanVHead = cleanPersonName(v.head || '');
-        if (cleanVHead) {
-          portalOverrides[vMapping.portalCardId] = {
-            ...(portalOverrides[vMapping.portalCardId] || {}),
-            name: v.name.trim(),
-            subtitle: v.id === 'indep_quality' ? `مسؤول الوحدة: ${v.head}` : v.head
-          };
+      const cleanVHead = cleanPersonName(v.head || '');
+      if (cleanVHead) {
+        portalOverrides[vMapping.portalCardId] = {
+          ...(portalOverrides[vMapping.portalCardId] || {}),
+          name: v.name.trim(),
+          subtitle: v.id === 'indep_quality' ? `مسؤول الوحدة: ${v.head}` : v.head
+        };
 
-          const matchedVUser = firestoreUsers.find((fu: any) => isNameMatch(fu.name || fu.displayName, cleanVHead));
-          if (matchedVUser) {
-            await updateDoc(doc(db, 'users_login', matchedVUser.id), {
-              department: vMapping.officialDeptName,
-              workplace: vMapping.officialDeptName,
-              role: v.id === 'indep_office' ? 'department_manager' : 'unit_manager',
-              position: `مسؤول ${v.name.trim()}`,
-              updatedAt: serverTimestamp()
-            });
-          }
+        const matchedVUser = firestoreUsers.find((fu: any) => isNameMatch(fu.name || fu.displayName, cleanVHead));
+        if (matchedVUser) {
+          await updateDoc(doc(db, 'users_login', matchedVUser.id), {
+            department: v.name.trim(),
+            workplace: v.name.trim(),
+            role: v.id === 'indep_office' ? 'department_manager' : 'unit_manager',
+            position: `مسؤول ${v.name.trim()}`,
+            updatedAt: serverTimestamp()
+          }).catch(() => {});
         }
       }
     }
 
-    // 6. Save updated Homepage cards
+    // 9. حفظ بطاقات الواجهة المحدثة
     await setDoc(mainPortalDocRef, portalOverrides, { merge: true });
 
-    // 7. Activity Log
+    // 10. تحديث كاش الهيكلية المحلي وإشعار جميع النوافذ المفتوحة للتحديث اللحظي
+    writeCachedOrgChart(updatedOrgChart);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('opdc_org_chart_updated', { detail: updatedOrgChart }));
+      window.dispatchEvent(new CustomEvent('opdc_staff_cache_updated', { detail: { updatedOrgChart } }));
+    }
+
+    // 11. تسجيل النشاط
     await logActivity(
       actor || { name: 'النظام' },
-      'تزامن الهيكلية التنظيمية',
-      'تم تحديث الهيكلية ومزامنتها بنجاح مع كادر الملاك وواجهة النظام والصلاحيات',
-      { type: 'org_chart_sync' }
+      'تزامن الهيكلية التنظيمية الموحدة',
+      `تم تحديث الهيكلية ومزامنتها بنجاح مع جدول الملاك (${firestoreUsers.length} منتسب) وواجهة الشعب والوحدات والصلاحيات`,
+      { 
+        type: 'org_chart_sync',
+        branchRenamesCount: branchRenames.length,
+        unitRenamesCount: unitRenames.length
+      }
     );
 
     return { success: true };

@@ -40,10 +40,12 @@ import BranchPositionsTab from '@/components/BranchPositionsTab';
 import { db } from '@/lib/firebase';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import DivisionMorningStatusSection from '@/components/DivisionMorningStatusSection';
+import { useOrgChartLive, getLiveDivisionTitle, getLiveUnitTitle, getLiveUnitDesc } from '@/lib/orgChartUnits';
 
 function WesternContent() {
   const { user, profile, loading } = useAuth() as any;
   const dbUser = profile || user || {};
+  const orgChartData = useOrgChartLive();
   const router = useRouter();
   const searchParams = useSearchParams();
   const activeTab = searchParams.get('tab') || 'home';
@@ -191,7 +193,12 @@ function WesternContent() {
         {activeTab === 'home' && <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 relative z-10 no-print">
           <div className="flex items-center gap-4">
             <div className="h-14 w-14 rounded-2xl flex items-center justify-center border shadow-sm bg-orange-500/20 border-orange-500/50"><MapPin className="w-7 h-7 text-orange-400" /></div>
-            <div><h2 className={`text-2xl font-black tracking-tight text-slate-900 dark:text-white`}>شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى</h2><p className={`text-sm font-bold mt-1 text-orange-700 dark:text-orange-400`}>الأنبار، نينوى، صلاح الدين، كركوك، ديالى</p></div>
+            <div>
+              <h2 className={`text-2xl font-black tracking-tight text-slate-900 dark:text-white`}>
+                {getLiveDivisionTitle(orgChartData, 'branch_western', 'شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى')}
+              </h2>
+              <p className={`text-sm font-bold mt-1 text-orange-700 dark:text-orange-400`}>الأنبار، نينوى، صلاح الدين، كركوك، ديالى</p>
+            </div>
           </div>
         </div>}
 
@@ -206,8 +213,30 @@ function WesternContent() {
                   </span>
                 </div>
                 <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-6 justify-center items-stretch">
-                    {canViewTab('u_depots_west') && <HomeCard href="/departments/western?tab=u_depots_west" theme={theme} badge="المستودعات" count={5} countLabel="فروع ومستودعات" title="وحدة المستودعات والشركات الناقلة الأهلية" icon={<Warehouse className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="مستودعات وشركات النقل في المنطقة الغربية وكركوك وديالى" />}
-                    {canViewTab('u_tech_west') && <HomeCard href="/departments/western?tab=u_tech_west" theme={theme} badge="المتابعة الفنية" count={5} countLabel="فروع متابعة" title="وحدة المتابعة الفنية لهيأة توزيع المنطقة الغربية وفرعي كركوك وديالى" icon={<Wrench className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="المتابعة الفنية لمحافظات القاطع الغربي" />}
+                    {canViewTab('u_depots_west') && (
+                      <HomeCard 
+                        href="/departments/western?tab=u_depots_west" 
+                        theme={theme} 
+                        badge="المستودعات" 
+                        count={5} 
+                        countLabel="فروع ومستودعات" 
+                        title={getLiveUnitTitle(orgChartData, 'u_depots_west', getLiveUnitTitle(orgChartData, 'u_depots_western', 'وحدة المستودعات والشركات الناقلة الأهلية'))} 
+                        icon={<Warehouse className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} 
+                        desc={getLiveUnitDesc(orgChartData, 'u_depots_west', getLiveUnitDesc(orgChartData, 'u_depots_western', 'مستودعات وشركات النقل في المنطقة الغربية وكركوك وديالى'))} 
+                      />
+                    )}
+                    {canViewTab('u_tech_west') && (
+                      <HomeCard 
+                        href="/departments/western?tab=u_tech_west" 
+                        theme={theme} 
+                        badge="المتابعة الفنية" 
+                        count={5} 
+                        countLabel="فروع متابعة" 
+                        title={getLiveUnitTitle(orgChartData, 'u_tech_west', getLiveUnitTitle(orgChartData, 'u_tech_western', 'وحدة المتابعة الفنية لهيأة توزيع المنطقة الغربية وفرعي كركوك وديالى'))} 
+                        icon={<Wrench className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} 
+                        desc={getLiveUnitDesc(orgChartData, 'u_tech_west', getLiveUnitDesc(orgChartData, 'u_tech_western', 'المتابعة الفنية لمحافظات القاطع الغربي'))} 
+                      />
+                    )}
                 </div>
             </div>
             )}

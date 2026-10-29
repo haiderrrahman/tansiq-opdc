@@ -29,7 +29,8 @@ import {
   Edit3,
   Check,
   RotateCcw,
-  Network
+  Network,
+  Users
 } from 'lucide-react';
 import Link from 'next/link';
 import { isProgrammerRole, isExternalInquiryUser, getUserExternalEntity, getExternalUserCards, type ExternalPortalCard } from '@/lib/departments';
@@ -39,6 +40,7 @@ import { globalShowAlert } from '@/components/UIProvider';
 import { OrgChartData, getVerticalUnits, OFFICIAL_CHART_DATA } from '@/components/OrgChart';
 import { syncHomepageCardChange } from '@/lib/syncEngine';
 import { STAFF_DATA } from '@/lib/staffData';
+import { readStaffCache, buildQualityStaffRoster, isStaffActive, getActiveStaffByDivisionMap } from '@/lib/qualityRoster';
 
 interface DivisionItem {
   id: string;
@@ -52,6 +54,7 @@ interface DivisionItem {
   iconBg: string;
   link: string;
   show?: boolean;
+  cadreCount?: number;
 }
 
 interface DivisionOverride {
@@ -123,6 +126,16 @@ const DashboardCard = React.memo(function DashboardCard({
           </div>
         )}
 
+        {/* إحصائية كادر الشعبة المتطابقة 100% مع جدول الملاك والهيكلية */}
+        {item.cadreCount !== undefined && item.cadreCount > 0 && (
+          <div className="mt-1 sm:mt-1.5 w-full flex justify-center">
+            <span className="inline-flex items-center justify-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-800 dark:text-emerald-300 text-[10px] sm:text-[11px] font-bold truncate">
+              <Users className="w-3 h-3" />
+              <span>الكادر المعتمد: {item.cadreCount}</span>
+            </span>
+          </div>
+        )}
+
         {/* النص الفرعي / الوصف */}
         {item.count && (
           <p className="mt-1.5 sm:mt-2 text-[11px] sm:text-[12px] md:text-[13px] font-normal text-slate-600 dark:text-slate-400 line-clamp-2 leading-relaxed">
@@ -177,6 +190,15 @@ export default function Home() {
     count: string;
   } | null>(null);
   const [isSavingCard, setIsSavingCard] = useState(false);
+  const [cachedStaff, setCachedStaff] = useState<any[]>(() => readStaffCache());
+
+  useEffect(() => {
+    const handleStaffUpdate = () => {
+      setCachedStaff(readStaffCache());
+    };
+    window.addEventListener('opdc_staff_cache_updated', handleStaffUpdate);
+    return () => window.removeEventListener('opdc_staff_cache_updated', handleStaffUpdate);
+  }, []);
 
   const displayName = profile?.name || user?.displayName || (typeof window !== 'undefined' ? localStorage.getItem('opdc_cached_name') : '') || '';
   const displayPhoto = profile?.photoURL || user?.photoURL || (typeof window !== 'undefined' ? localStorage.getItem('opdc_cached_photo') : '') || '';
@@ -463,9 +485,24 @@ export default function Home() {
       };
     }
 
+    const canonicalDivisions = [
+      { id: 'admin', name: 'شعبة الإدارة والحاسبة', shortName: 'الإدارة' },
+      { id: 'logistics', name: 'شعبة المتابعة اللوجستية', shortName: 'اللوجستية' },
+      { id: 'tankers', name: 'شعبة متابعة الحوضيات', shortName: 'الحوضيات' },
+      { id: 'private-transport', name: 'شعبة النقل الأهلي', shortName: 'النقل الأهلي' },
+      { id: 'central', name: 'شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد', shortName: 'المركزية' },
+      { id: 'western', name: 'شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى', shortName: 'الغربية' },
+      { id: 'middle-euphrates', name: 'شعبة متابعة فروع الفرات الأوسط', shortName: 'الفرات الأوسط' },
+      { id: 'southern', name: 'شعبة متابعة المنطقة الجنوبية وفرع واسط', shortName: 'الجنوبية' },
+      { id: 'performance', name: 'وحدة الجودة وتقييم الأداء المؤسسي', shortName: 'الجودة' },
+      { id: 'office-unit', name: 'وحدة المكتب', shortName: 'المكتب' },
+    ];
+    const cadreMap = getActiveStaffByDivisionMap(canonicalDivisions, cachedStaff);
+
     return baseDivisions.map(div => {
       const orgItem = orgMap[div.id];
       const override = divisionOverrides[div.id];
+      const cadreInDiv = cadreMap.byDivision[div.id]?.length || 0;
 
       // أولوية متزامنة وذكية: إذا عُدلت بالهيكلية تتحدث فوراً
       // وإذا كان هناك تعديل يدوي مباشر للبطاقة يأخذ به أيضاً
@@ -483,9 +520,10 @@ export default function Home() {
         subtitle: effectiveSubtitle,
         badge: override?.badge !== undefined && override.badge.trim() !== '' ? override.badge : div.badge,
         count: override?.count !== undefined && override.count.trim() !== '' ? override.count : div.count,
+        cadreCount: cadreInDiv
       };
     });
-  }, [baseDivisions, orgChartData, divisionOverrides]);
+  }, [baseDivisions, orgChartData, divisionOverrides, cachedStaff]);
 
   const visibleDivisions = useMemo(() => divisions.filter(d => d.show), [divisions]);
 

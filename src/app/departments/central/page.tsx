@@ -40,10 +40,12 @@ import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordMana
 import { db } from '@/lib/firebase';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import DivisionMorningStatusSection from '@/components/DivisionMorningStatusSection';
+import { useOrgChartLive, getLiveDivisionTitle, getLiveUnitTitle, getLiveUnitDesc } from '@/lib/orgChartUnits';
 
 function CentralContent() {
   const { user, profile, loading } = useAuth() as any;
   const dbUser = profile || user || {};
+  const orgChartData = useOrgChartLive();
   const router = useRouter();
   const searchParams = useSearchParams();
   const activeTab = searchParams.get('tab') || 'home';
@@ -245,7 +247,12 @@ function CentralContent() {
         {activeTab === 'home' && !isExternal && <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 relative z-10 no-print">
           <div className="flex items-center gap-4">
             <div className="h-14 w-14 rounded-2xl flex items-center justify-center border shadow-sm bg-cyan-500/20 border-cyan-500/50"><MapPin className="w-7 h-7 text-cyan-400" /></div>
-            <div><h2 className={`text-2xl font-black tracking-tight text-slate-900 dark:text-white`}>شعبة المتابعة المركزية</h2><p className={`text-sm font-bold mt-1 text-cyan-700 dark:text-cyan-400`}>مقر الشركة وهيأة توزيع بغداد (الرصافة والكرخ)</p></div>
+            <div>
+              <h2 className={`text-2xl font-black tracking-tight text-slate-900 dark:text-white`}>
+                {getLiveDivisionTitle(orgChartData, 'branch_central', 'شعبة المتابعة المركزية')}
+              </h2>
+              <p className={`text-sm font-bold mt-1 text-cyan-700 dark:text-cyan-400`}>مقر الشركة وهيأة توزيع بغداد (الرصافة والكرخ)</p>
+            </div>
           </div>
         </div>}
 
@@ -260,11 +267,66 @@ function CentralContent() {
                   </span>
                 </div>
                 <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-6 justify-center items-stretch">
-                    {canViewTab('u_tech_hq') && <HomeCard href="/departments/central?tab=u_tech_hq" theme={theme} badge="مقر الشركة" count={12} countLabel="أقسام وهيآت" title="وحدة المتابعة العامة في مقر الشركة" icon={<Building className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="متابعة أقسام وهيآت مقر الشركة" />}
-                    {canViewTab('u_tech_baghdad') && <HomeCard href="/departments/central?tab=u_tech_baghdad" theme={theme} badge="توزيع بغداد" count={2} countLabel="فرعي الرصافة والكرخ" title="وحدة المتابعة الفنية لهيأة توزيع بغداد" icon={<Wrench className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="الرصافة والكرخ والفروع التابعة" />}
-                    {canViewTab('u_elec_stations') && <HomeCard href="/departments/central?tab=u_elec_stations" theme={theme} badge="محطات الكهرباء" count={8} countLabel="محطات توليد طاقة" title="وحدة متابعة محطات الكهرباء" icon={<Zap className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="مواقف وتجهيز محطات توليد الطاقة" />}
-                    {canViewTab('u_depots_private_trans') && <HomeCard href="/departments/central?tab=u_depots_private_trans" theme={theme} badge="المستودعات والناقلة" count={14} countLabel="مستودعات وشركات" title="وحدة متابعة المستودعات والشركات الناقلة الأهلية" icon={<Warehouse className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="مستودعات بغداد والشركات المتعاقدة" />}
-                    {canViewTab('u_heavy_trans') && <HomeCard href="/departments/central?tab=u_heavy_trans" theme={theme} badge="النقل والتكييل" count={6} countLabel="نشاطات ومحاور" title="وحدة متابعة نشاط النقل والتكييل" icon={<Truck className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="عمليات التكييل وحركة النقل الثقيل" />}
+                    {canViewTab('u_tech_hq') && (
+                      <HomeCard 
+                        href="/departments/central?tab=u_tech_hq" 
+                        theme={theme} 
+                        badge="مقر الشركة" 
+                        count={12} 
+                        countLabel="أقسام وهيآت" 
+                        title={getLiveUnitTitle(orgChartData, 'u_general_hq', getLiveUnitTitle(orgChartData, 'u_tech_hq', 'وحدة المتابعة العامة في مقر الشركة'))} 
+                        icon={<Building className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} 
+                        desc={getLiveUnitDesc(orgChartData, 'u_general_hq', getLiveUnitDesc(orgChartData, 'u_tech_hq', 'متابعة أقسام وهيآت مقر الشركة'))} 
+                      />
+                    )}
+                    {canViewTab('u_tech_baghdad') && (
+                      <HomeCard 
+                        href="/departments/central?tab=u_tech_baghdad" 
+                        theme={theme} 
+                        badge="توزيع بغداد" 
+                        count={2} 
+                        countLabel="فرعي الرصافة والكرخ" 
+                        title={getLiveUnitTitle(orgChartData, 'u_tech_baghdad', 'وحدة المتابعة الفنية لهيأة توزيع بغداد')} 
+                        icon={<Wrench className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} 
+                        desc={getLiveUnitDesc(orgChartData, 'u_tech_baghdad', 'الرصافة والكرخ والفروع التابعة')} 
+                      />
+                    )}
+                    {canViewTab('u_elec_stations') && (
+                      <HomeCard 
+                        href="/departments/central?tab=u_elec_stations" 
+                        theme={theme} 
+                        badge="محطات الكهرباء" 
+                        count={8} 
+                        countLabel="محطات توليد طاقة" 
+                        title={getLiveUnitTitle(orgChartData, 'u_elec_stations', 'وحدة متابعة محطات الكهرباء')} 
+                        icon={<Zap className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} 
+                        desc={getLiveUnitDesc(orgChartData, 'u_elec_stations', 'مواقف وتجهيز محطات توليد الطاقة')} 
+                      />
+                    )}
+                    {canViewTab('u_depots_private_trans') && (
+                      <HomeCard 
+                        href="/departments/central?tab=u_depots_private_trans" 
+                        theme={theme} 
+                        badge="المستودعات والناقلة" 
+                        count={14} 
+                        countLabel="مستودعات وشركات" 
+                        title={getLiveUnitTitle(orgChartData, 'u_depots_private_trans', 'وحدة متابعة المستودعات والشركات الناقلة الأهلية')} 
+                        icon={<Warehouse className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} 
+                        desc={getLiveUnitDesc(orgChartData, 'u_depots_private_trans', 'مستودعات بغداد والشركات المتعاقدة')} 
+                      />
+                    )}
+                    {canViewTab('u_heavy_trans') && (
+                      <HomeCard 
+                        href="/departments/central?tab=u_heavy_trans" 
+                        theme={theme} 
+                        badge="النقل والتكييل" 
+                        count={6} 
+                        countLabel="نشاطات ومحاور" 
+                        title={getLiveUnitTitle(orgChartData, 'u_transport_cabling', getLiveUnitTitle(orgChartData, 'u_heavy_trans', 'وحدة متابعة نشاط النقل والتكييل'))} 
+                        icon={<Truck className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} 
+                        desc={getLiveUnitDesc(orgChartData, 'u_transport_cabling', getLiveUnitDesc(orgChartData, 'u_heavy_trans', 'عمليات التكييل وحركة النقل الثقيل'))} 
+                      />
+                    )}
                 </div>
             </div>
             )}

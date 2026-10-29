@@ -15,7 +15,7 @@ import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { isSupervisoryRole, DIVISION_HEADS } from '@/lib/departments';
 import { STAFF_DATA } from '@/lib/staffData';
-import { readStaffCache, buildQualityStaffRoster, isStaffActive } from '@/lib/qualityRoster';
+import { readStaffCache, buildQualityStaffRoster, isStaffActive, getActiveStaffByDivisionMap, isStaffInDivision } from '@/lib/qualityRoster';
 import { syncOrgChartChange, runFullSystemSync } from '@/lib/syncEngine';
 
 export interface UnitItem {
@@ -532,6 +532,31 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
   const [newVerticalUnitDesc, setNewVerticalUnitDesc] = useState('');
 
   const [savingChanges, setSavingChanges] = useState(false);
+  const [cachedStaff, setCachedStaff] = useState<any[]>(() => readStaffCache());
+
+  useEffect(() => {
+    const handleStaffUpdate = () => {
+      setCachedStaff(readStaffCache());
+    };
+    window.addEventListener('opdc_staff_cache_updated', handleStaffUpdate);
+    return () => window.removeEventListener('opdc_staff_cache_updated', handleStaffUpdate);
+  }, []);
+
+  const staffCadreMap = useMemo(() => {
+    const canonicalDivisions = [
+      { id: 'admin', name: 'شعبة الإدارة والحاسبة', shortName: 'الإدارة' },
+      { id: 'logistics', name: 'شعبة المتابعة اللوجستية', shortName: 'اللوجستية' },
+      { id: 'tankers', name: 'شعبة متابعة الحوضيات', shortName: 'الحوضيات' },
+      { id: 'private-transport', name: 'شعبة النقل الأهلي', shortName: 'النقل الأهلي' },
+      { id: 'central', name: 'شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد', shortName: 'المركزية' },
+      { id: 'western', name: 'شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى', shortName: 'الغربية' },
+      { id: 'middle-euphrates', name: 'شعبة متابعة فروع الفرات الأوسط', shortName: 'الفرات الأوسط' },
+      { id: 'southern', name: 'شعبة متابعة المنطقة الجنوبية وفرع واسط', shortName: 'الجنوبية' },
+      { id: 'performance', name: 'وحدة الجودة وتقييم الأداء المؤسسي', shortName: 'الجودة' },
+      { id: 'office-unit', name: 'وحدة المكتب', shortName: 'المكتب' },
+    ];
+    return getActiveStaffByDivisionMap(canonicalDivisions, cachedStaff);
+  }, [cachedStaff]);
 
   // Info Details Modal (shows what the division/unit does and who is in charge)
   const [detailsModal, setDetailsModal] = useState<{
@@ -1269,6 +1294,9 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
                             <span>{u.head}</span>
                           </p>
                         )}
+                        <span className="text-[9px] font-bold px-2 py-0.5 bg-amber-500/20 text-amber-900 dark:text-amber-200 rounded-md mt-1 inline-block border border-amber-500/30">
+                          الكادر المعتمد: {u.id === 'indep_quality' ? (staffCadreMap.byDivision['performance']?.length || 0) : (staffCadreMap.byDivision['office-unit']?.length || 0)}
+                        </span>
                       </div>
                     ))}
                   </div>
@@ -1284,9 +1312,15 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
                     <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-1" style={{ letterSpacing: '0px' }}>
                       شركة توزيع المنتجات النفطية • قسم التنسيق والمتابعة المركزي
                     </p>
-                    <div className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                      <UserCheck className="w-3.5 h-3.5 text-indigo-500" />
-                      <span>مدير القسم: السيد علي صباح حسن</span>
+                    <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                      <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                        <UserCheck className="w-3.5 h-3.5 text-indigo-500" />
+                        <span>مدير القسم: السيد علي صباح حسن</span>
+                      </div>
+                      <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 text-[11px] font-black text-emerald-800 dark:text-emerald-300 border border-emerald-500/30">
+                        <Users className="w-3.5 h-3.5 text-emerald-500" />
+                        <span>إجمالي الكادر: {staffCadreMap.totalActive} موظفاً</span>
+                      </div>
                     </div>
 
                     {/* Vertical Stem Line Dropping from Department Box to horizontal line */}
@@ -1367,6 +1401,16 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
                       {branch.head}
                     </span>
                   )}
+                  {(() => {
+                    const mappedCount = staffCadreMap.byDivision[branch.id]?.length || 
+                      staffCadreMap.byDivision[branch.id.replace('branch_', '')]?.length || 
+                      staffCadreMap.activeList.filter(s => isStaffInDivision(s.department || '', branch.id) || isStaffInDivision(s.department || '', branch.name)).length;
+                    return (
+                      <span className="text-[9px] font-bold px-2 py-0.5 bg-white/15 rounded-md mt-1 border border-white/20 select-none">
+                        الكادر المعتمد: {mappedCount}
+                      </span>
+                    );
+                  })()}
                 </div>
 
                 {/* Vertical Stem Line Connecting All Units */}

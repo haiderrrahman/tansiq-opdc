@@ -39,10 +39,12 @@ import BranchPositionsTab from '@/components/BranchPositionsTab';
 import { db } from '@/lib/firebase';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import DivisionMorningStatusSection from '@/components/DivisionMorningStatusSection';
+import { useOrgChartLive, getLiveDivisionTitle, getLiveUnitTitle, getLiveUnitDesc } from '@/lib/orgChartUnits';
 
 function MiddleEuphratesContent() {
   const { user, profile, loading } = useAuth() as any;
   const dbUser = profile || user || {};
+  const orgChartData = useOrgChartLive();
   const router = useRouter();
   const searchParams = useSearchParams();
   const activeTab = searchParams.get('tab') || 'home';
@@ -188,7 +190,12 @@ function MiddleEuphratesContent() {
         {activeTab === 'home' && <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 relative z-10 no-print">
           <div className="flex items-center gap-4">
             <div className="h-14 w-14 rounded-2xl flex items-center justify-center border shadow-sm bg-teal-500/20 border-teal-500/50"><MapPin className="w-7 h-7 text-teal-400" /></div>
-            <div><h2 className={`text-2xl font-black tracking-tight text-slate-900 dark:text-white`}>شعبة متابعة فروع الفرات الأوسط</h2><p className={`text-sm font-bold mt-1 text-teal-700 dark:text-teal-400`}>النجف الأشرف، كربلاء المقدسة، بابل، الديوانية</p></div>
+            <div>
+              <h2 className={`text-2xl font-black tracking-tight text-slate-900 dark:text-white`}>
+                {getLiveDivisionTitle(orgChartData, 'branch_middle_euph', 'شعبة متابعة فروع الفرات الأوسط')}
+              </h2>
+              <p className={`text-sm font-bold mt-1 text-teal-700 dark:text-teal-400`}>النجف الأشرف، كربلاء المقدسة، بابل، الديوانية</p>
+            </div>
           </div>
         </div>}
 
@@ -203,8 +210,30 @@ function MiddleEuphratesContent() {
                   </span>
                 </div>
                 <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-6 justify-center items-stretch">
-                    {canViewTab('u_depots_middle') && <HomeCard href="/departments/middle-euphrates?tab=u_depots_middle" theme={theme} badge="المستودعات" count={4} countLabel="فروع ومستودعات" title="وحدة متابعة المستودعات" icon={<Warehouse className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="مستودعات الفرات الأوسط والمنافذ التوزيعية" />}
-                    {canViewTab('u_tech_middle') && <HomeCard href="/departments/middle-euphrates?tab=u_tech_middle" theme={theme} badge="المتابعة الفنية" count={4} countLabel="فروع متابعة" title="وحدة المتابعة الفنية لهيأة توزيع الفرات الأوسط" icon={<Wrench className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} desc="المتابعة الفنية لفروع الفرات الأوسط" />}
+                    {canViewTab('u_depots_middle') && (
+                      <HomeCard 
+                        href="/departments/middle-euphrates?tab=u_depots_middle" 
+                        theme={theme} 
+                        badge="المستودعات" 
+                        count={4} 
+                        countLabel="فروع ومستودعات" 
+                        title={getLiveUnitTitle(orgChartData, 'u_depots_middle', 'وحدة متابعة المستودعات')} 
+                        icon={<Warehouse className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} 
+                        desc={getLiveUnitDesc(orgChartData, 'u_depots_middle', 'مستودعات الفرات الأوسط والمنافذ التوزيعية')} 
+                      />
+                    )}
+                    {canViewTab('u_tech_middle') && (
+                      <HomeCard 
+                        href="/departments/middle-euphrates?tab=u_tech_middle" 
+                        theme={theme} 
+                        badge="المتابعة الفنية" 
+                        count={4} 
+                        countLabel="فروع متابعة" 
+                        title={getLiveUnitTitle(orgChartData, 'u_tech_middle', 'وحدة المتابعة الفنية لهيأة توزيع الفرات الأوسط')} 
+                        icon={<Wrench className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} 
+                        desc={getLiveUnitDesc(orgChartData, 'u_tech_middle', 'المتابعة الفنية لفروع الفرات الأوسط')} 
+                      />
+                    )}
                 </div>
             </div>
             )}

@@ -387,7 +387,39 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const [readNotifs, setReadNotifs] = useState<string[]>([]);
   const [historyNotifs, setHistoryNotifs] = useState<any[]>([]);
   const previousNotifsRef = useRef<any[]>([]);
+  const mainRef = useRef<HTMLElement>(null);
   const [toastNotif, setToastNotif] = useState<any | null>(null);
+
+  // منع تشكيل أو قفل عجلة الماوس بالصعود والنزول فوق الجداول وتمرير الشاشة بسلاسة
+  useEffect(() => {
+    const handleGlobalWheel = (e: WheelEvent) => {
+      const mainEl = mainRef.current;
+      if (!mainEl) return;
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && e.deltaY !== 0) {
+        let node = e.target as HTMLElement | null;
+        let innerCanScrollY = false;
+        while (node && node !== mainEl && node !== document.body) {
+          const style = window.getComputedStyle(node);
+          const oY = style.overflowY;
+          if ((oY === 'auto' || oY === 'scroll') && node.scrollHeight > node.clientHeight + 4) {
+            const atTop = node.scrollTop <= 0 && e.deltaY < 0;
+            const atBottom = node.scrollTop + node.clientHeight >= node.scrollHeight - 1 && e.deltaY > 0;
+            if (!atTop && !atBottom) {
+              innerCanScrollY = true;
+              break;
+            }
+          }
+          node = node.parentElement;
+        }
+        if (!innerCanScrollY) {
+          mainEl.scrollTop += e.deltaY;
+        }
+      }
+    };
+
+    window.addEventListener('wheel', handleGlobalWheel, { passive: true });
+    return () => window.removeEventListener('wheel', handleGlobalWheel);
+  }, []);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -1751,7 +1783,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
            </div>
         </header>
 
-        <main className={`flex-1 overflow-y-auto min-h-0 pt-4 sm:pt-7 md:pt-9 pl-[max(0.75rem,env(safe-area-inset-left,0px))] pr-[max(0.75rem,env(safe-area-inset-right,0px))] sm:px-6 md:px-8 ${isDesktopView ? 'pb-8 md:pb-12' : 'pb-32 md:pb-20'} w-full relative custom-scrollbar bg-transparent print:p-0 print:overflow-visible print:block`}>
+        <main ref={mainRef} className={`flex-1 overflow-y-auto min-h-0 pt-4 sm:pt-7 md:pt-9 pl-[max(0.75rem,env(safe-area-inset-left,0px))] pr-[max(0.75rem,env(safe-area-inset-right,0px))] sm:px-6 md:px-8 ${isDesktopView ? 'pb-8 md:pb-12' : 'pb-32 md:pb-20'} w-full relative custom-scrollbar bg-transparent print:p-0 print:overflow-visible print:block`}>
            {children}
         </main>
 

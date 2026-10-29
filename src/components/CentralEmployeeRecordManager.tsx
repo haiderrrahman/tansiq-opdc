@@ -225,13 +225,21 @@ export default function CentralEmployeeRecordManager({
 
     useEffect(() => {
         // Initial instant load from staff cache if available
-        const cached = readStaffCache();
-        if (cached && cached.length > 0) {
-            const canonicalCached = buildQualityStaffRoster(cached);
-            const activeCached = canonicalCached.filter(emp => isStaffActive(emp) && emp.employmentStatus === 'مستمر');
-            activeCached.sort((a, b) => (a.department || '').localeCompare(b.department || '') || (a.name || '').localeCompare(b.name || ''));
-            setEmployees(activeCached);
-        }
+        const loadFromCache = () => {
+            const cached = readStaffCache();
+            if (cached && cached.length > 0) {
+                const canonicalCached = buildQualityStaffRoster(cached);
+                const activeCached = canonicalCached.filter(emp => isStaffActive(emp) && emp.employmentStatus === 'مستمر');
+                activeCached.sort((a, b) => (a.department || '').localeCompare(b.department || '') || (a.name || '').localeCompare(b.name || ''));
+                setEmployees(activeCached);
+            }
+        };
+        loadFromCache();
+
+        const handleCacheUpdated = () => {
+            loadFromCache();
+        };
+        window.addEventListener('opdc_staff_cache_updated', handleCacheUpdated);
 
         // Live subscribe to users_login and maintain 100% synchronization with official StaffTable roster
         const unsubEmps = onSnapshot(query(collection(db, 'users_login')), (snap) => {
@@ -271,7 +279,12 @@ export default function CentralEmployeeRecordManager({
                 updateCombined();
             });
 
-            return () => { unsubEmps(); unsubCentral(); unsubEmp(); };
+            return () => { 
+                window.removeEventListener('opdc_staff_cache_updated', handleCacheUpdated);
+                unsubEmps(); 
+                unsubCentral(); 
+                unsubEmp(); 
+            };
         } else {
             // Fetch Central Records for this tab
             const q = query(
@@ -283,7 +296,11 @@ export default function CentralEmployeeRecordManager({
                 setRecords(snap.docs.map(d => ({ id: d.id, ...d.data() })));
             });
 
-            return () => { unsubEmps(); unsub(); };
+            return () => { 
+                window.removeEventListener('opdc_staff_cache_updated', handleCacheUpdated);
+                unsubEmps(); 
+                unsub(); 
+            };
         }
     }, [activeTab]);
 
