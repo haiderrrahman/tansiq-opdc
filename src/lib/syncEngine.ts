@@ -566,7 +566,6 @@ export function getDefaultPermissionsForStaff(staffOrUser: any): Record<string, 
       return {
         private_transport: 'view',
         private_transport_morning_status: 'edit',
-        u_admin: 'edit',
         private_transport_incoming_mail: 'edit',
         private_transport_outgoing_mail: 'edit',
         private_transport_archive: 'edit',
@@ -665,7 +664,12 @@ export function getDefaultPermissionsForStaff(staffOrUser: any): Record<string, 
       basePerms['private_transport_morning_status'] = 'view';
       if (unitText.includes('تحميل')) basePerms['u_loading_sites'] = effectiveRole === 'unit_manager' ? 'edit' : 'view';
       if (unitText.includes('منع')) basePerms['private_transport_ban_lift'] = effectiveRole === 'unit_manager' ? 'edit' : 'view';
-      if (unitText.includes('اداره')) basePerms['u_admin'] = effectiveRole === 'unit_manager' ? 'edit' : 'view';
+      if (unitText.includes('اداره')) {
+        const lvl = effectiveRole === 'unit_manager' ? 'edit' : 'view';
+        basePerms['private_transport_incoming_mail'] = lvl;
+        basePerms['private_transport_outgoing_mail'] = lvl;
+        basePerms['private_transport_archive'] = lvl;
+      }
       if (unitText.includes('احصائ')) basePerms['u_stats'] = effectiveRole === 'unit_manager' ? 'edit' : 'view';
       break;
     case 'performance':
@@ -703,8 +707,8 @@ export function resolveEffectiveUserPermissions(userDoc: any, officialArg?: Staf
     });
   }
 
-  // إذا تم تخصيص الصلاحيات صراحةً من قبل المبرمج في شاشة المستخدمين، نحافظ عليها كما هي 100%
-  if (userDoc.permissionsCustomized === true) {
+  // إذا كانت هناك أي صلاحيات مسجلة للمستخدم، نحافظ عليها كما هي 100% ولا نغيرها ولا نرستها إطلاقاً
+  if (userDoc.permissionsCustomized === true || Object.keys(rawPerms).length > 0) {
     return rawPerms;
   }
 
@@ -724,30 +728,8 @@ export function resolveEffectiveUserPermissions(userDoc: any, officialArg?: Staf
         ? (official?.role || 'employee')
         : rawRole;
 
-  const isFullDivisionLeader =
-    cleanRole === 'admin' ||
-    cleanRole === 'department_manager' ||
-    cleanRole === 'director' ||
-    cleanRole === 'branch_manager' ||
-    cleanRole === 'deputy_manager_1' ||
-    cleanRole === 'deputy_manager_2';
-
-  const defaultPerms = getDefaultPermissionsForStaff({ ...(official || {}), ...userDoc, role: cleanRole });
-
-  if (isFullDivisionLeader) {
-    return Object.keys(rawPerms).length > 0 ? rawPerms : defaultPerms;
-  }
-
-  // للموظف العادي أو مسؤول الوحدة أو وكيل مسؤول الشعبة الذي لم يقم المبرمج بتخصيص صلاحياته يدوياً بعد:
-  // إذا كانت الصلاحيات المسجلة سابقاً في قاعدة البيانات هي الصلاحيات المتضخمة للشعبة كاملة (>= 8 صفحات أو تحتوي مفاتيح موروثة خاطئة مثل u_returns_private / u_tech_western)،
-  // نستبدلها فوراً بالصلاحيات الدقيقة لوحدته ودوره الفعلي
-  const hasLegacyBloatedKeys = 'u_returns_private' in rawPerms || 'u_tech_western' in rawPerms;
-  const rawCount = Object.keys(rawPerms).length;
-  if (rawCount === 0 || rawCount >= 8 || hasLegacyBloatedKeys) {
-    return defaultPerms;
-  }
-
-  return rawPerms;
+  // للمستخدمين الجدد الذين لا يملكون أي صلاحيات مسجلة بعد:
+  return getDefaultPermissionsForStaff({ ...(official || {}), ...userDoc, role: cleanRole });
 }
 
 /**
@@ -877,7 +859,7 @@ export async function syncStaffMemberChange(
     // 1. Resolve and update permissions using accurate per-staff/per-unit defaults
     const permissionsObj: Record<string, 'view' | 'edit'> = isTransferred
       ? {}
-      : (staffMember.permissions && typeof staffMember.permissions === 'object' && (staffMember.preservePermissions || staffMember.permissionsCustomized))
+      : (staffMember.permissions && typeof staffMember.permissions === 'object')
         ? staffMember.permissions
         : getDefaultPermissionsForStaff({
             ...(official || {}),
@@ -973,6 +955,9 @@ export async function syncStaffMemberChange(
       userPayload.role = 'disabled';
       userPayload.accountStatus = 'حساب معطل';
       userPayload.disabledAt = serverTimestamp();
+    } else if (staffMember.permissions && typeof staffMember.permissions === 'object') {
+      userPayload.permissions = staffMember.permissions;
+      userPayload.permissionsCustomized = true;
     } else if (staffMember.preservePermissions || staffMember.permissionsCustomized) {
       if (staffMember.permissions && typeof staffMember.permissions === 'object') {
         userPayload.permissions = staffMember.permissions;

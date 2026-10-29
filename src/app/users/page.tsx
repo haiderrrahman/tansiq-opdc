@@ -587,6 +587,34 @@ const DETAILED_REPORTS_LIST = [
     icon: <Globe className="w-5 h-5 text-cyan-500" /> 
   },
   { 
+    key: 'western_private_tankers_accidents', 
+    title: 'موقف حوادث حوضيات الشركات الأهلية الناقلة (الشعبة الغربية)', 
+    category: 'الإدارة والأمن',
+    desc: 'متابعة حوادث ومعوقات حركة حوضيات الشركات الأهلية الناقلة لفروع المنطقة الغربية وفرعي كركوك وديالى.',
+    icon: <Truck className="w-5 h-5 text-amber-500" /> 
+  },
+  { 
+    key: 'western_gov_tankers_accidents', 
+    title: 'موقف حوادث الحوضيات الحكومية (الشعبة الغربية)', 
+    category: 'الإدارة والأمن',
+    desc: 'متابعة حوادث ومعوقات حركة الحوضيات الحكومية التابعة للشركة وفروع المنطقة الغربية.',
+    icon: <Truck className="w-5 h-5 text-sky-500" /> 
+  },
+  { 
+    key: 'western_buildings_accidents', 
+    title: 'موقف الحوادث للمباني والمواقع (الشعبة الغربية)', 
+    category: 'الإدارة والأمن',
+    desc: 'توثيق حوادث المحطات والمستودعات والمباني التابعة لفروع المنطقة الغربية.',
+    icon: <Building className="w-5 h-5 text-rose-500" /> 
+  },
+  { 
+    key: 'western_protests_monthly', 
+    title: 'موقف التظاهرات (الشعبة الغربية)', 
+    category: 'الإدارة والأمن',
+    desc: 'متابعة وتوثيق التظاهرات والاحتجاجات في فروع المنطقة الغربية.',
+    icon: <ShieldAlert className="w-5 h-5 text-purple-500" /> 
+  },
+  { 
     key: 'government_transport_monthly', 
     title: 'الموقف الشهري لنشاط نقل السيارات الحكومية والحوضيات', 
     category: 'حركة المنتجات',
@@ -1466,98 +1494,105 @@ function UsersContent() {
       };
 
       if (editingUser) {
-        // تحديث مستخدم موجود عبر السيرفر أولاً ثم الفولباك المباشر
-        let token = '';
-        try {
-          token = await auth.currentUser?.getIdToken() || '';
-        } catch (_) {}
+        // تحديث مباشر وفوري لقاعدة البيانات لمنع التعليق
+        const directPayload: Record<string, any> = {
+          ...userPayload,
+          permissions: cleanPermissions,
+          notifications: cleanNotifications,
+          permissionsCustomized: true,
+          updatedAt: serverTimestamp(),
+          updatedBy: user?.uid || 'admin'
+        };
+        const cleanDirectPayload: Record<string, any> = {};
+        Object.entries(directPayload).forEach(([k, v]) => {
+          if (v !== undefined) cleanDirectPayload[k] = v;
+        });
 
-        let apiUpdated = false;
         try {
-          const res = await fetch('/api/admin/users', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
-            },
-            body: JSON.stringify({
-              action: 'update',
-              uid: editingUser.id,
-              actorUid: user?.uid || user?.id || 'admin',
-              ...userPayload,
-              ...(password && password.length >= 6 ? { password } : {})
-            })
-          });
-          const data = await res.json().catch(() => ({}));
-          if (data.ok) {
-            apiUpdated = true;
-          }
-        } catch (apiErr) {
-          console.warn('API update warning, trying client Firestore:', apiErr);
-        }
-
-        if (!apiUpdated) {
-          const directPayload: Record<string, any> = {
-            ...userPayload,
-            updatedAt: serverTimestamp(),
-            updatedBy: user?.uid || 'admin'
-          };
-          const cleanDirectPayload: Record<string, any> = {};
-          Object.entries(directPayload).forEach(([k, v]) => {
-            if (v !== undefined) cleanDirectPayload[k] = v;
-          });
+          await updateDoc(doc(db, 'users_login', editingUser.id), cleanDirectPayload);
+        } catch (clientUpdErr) {
           try {
-            await updateDoc(doc(db, 'users_login', editingUser.id), cleanDirectPayload);
-          } catch (clientUpdErr) {
-            try {
-              await setDoc(doc(db, 'users_login', editingUser.id), cleanDirectPayload, { merge: true });
-            } catch (setErr) {
-              console.warn('Client Firestore fallback warning:', setErr);
-            }
+            await setDoc(doc(db, 'users_login', editingUser.id), cleanDirectPayload);
+          } catch (setErr) {
+            console.warn('Client Firestore write warning:', setErr);
           }
         }
 
+        // تحديث الواجهة والكاش المحلي فورياً دون أي تأخير
+        const updatedUserObj = { 
+          ...editingUser, 
+          ...userPayload, 
+          permissions: cleanPermissions, 
+          notifications: cleanNotifications, 
+          permissionsCustomized: true 
+        };
         setUsers((prev) => {
-          const updatedList = prev.map((u) => (u.id === editingUser.id ? { ...u, ...userPayload } : u));
+          const updatedList = prev.map((u) => (u.id === editingUser.id ? updatedUserObj : u));
           try {
             localStorage.setItem(USERS_ACCOUNTS_CACHE_KEY, JSON.stringify(updatedList));
           } catch (_) {}
           return updatedList;
         });
 
-        await fetchUsersFromServer();
-
-        // Automatic bi-directional synchronization with Org Chart & Main Portal (while strictly preserving saved permissions)
-        if (isInternalAccount) {
-          try {
-            await syncStaffMemberChange({
-              id: officialStaff?.id || editingUser.officialId || editingUser.id,
-              firestoreDocId: editingUser.id,
-              username,
-              name,
-              fullName: name,
-              department: realWorkplace,
-              unit: unit,
-              jobTitle: jobTitle,
-              role: role,
-              education: education,
-              userUid: editingUser.id,
-              permissions: cleanPermissions,
-              permissionsCustomized: true,
-              preservePermissions: true,
-            }, {
-              department: editingUser.department,
-              role: editingUser.role,
-              unit: editingUser.unit
-            }, profile || user);
-          } catch (syncErr) {
-            console.warn('Sync staff member warning:', syncErr);
-          }
-        }
-
-        showToast('تم حفظ التعديلات وتزامنها مع الهيكلية والواجهة بنجاح', 'success');
+        // إغلاق النافذة المنبثقة فوراً وإظهار رسالة النجاح للمستخدم دون انتظار
+        showToast('تم حفظ التعديلات والصلاحيات التفصيلية بنجاح', 'success');
         setShowModal(false);
         setEditingUser(null);
+        setSaving(false);
+
+        // مزامنة خلفية آمنة وغير معطلة للواجهة (Background Sync)
+        (async () => {
+          try {
+            let token = '';
+            try {
+              token = await auth.currentUser?.getIdToken() || '';
+            } catch (_) {}
+
+            await fetch('/api/admin/users', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+              },
+              body: JSON.stringify({
+                action: 'update',
+                uid: editingUser.id,
+                actorUid: user?.uid || user?.id || 'admin',
+                ...userPayload,
+                permissions: cleanPermissions,
+                notifications: cleanNotifications,
+                permissionsCustomized: true,
+                ...(password && password.length >= 6 ? { password } : {})
+              })
+            }).catch(() => null);
+
+            if (isInternalAccount) {
+              await syncStaffMemberChange({
+                id: officialStaff?.id || editingUser.officialId || editingUser.id,
+                firestoreDocId: editingUser.id,
+                username,
+                name,
+                fullName: name,
+                department: realWorkplace,
+                unit: unit,
+                jobTitle: jobTitle,
+                role: role,
+                education: education,
+                userUid: editingUser.id,
+                permissions: cleanPermissions,
+                permissionsCustomized: true,
+                preservePermissions: true,
+              }, {
+                department: editingUser.department,
+                role: editingUser.role,
+                unit: editingUser.unit
+              }, profile || user).catch(() => null);
+            }
+          } catch (bgErr) {
+            console.warn('Background sync notice:', bgErr);
+          }
+        })();
+        return;
       } else {
         // إضافة مستخدم جديد
         if (!password || password.length < 6) {
@@ -1767,15 +1802,6 @@ function UsersContent() {
           
           {isAdmin && (
             <div className="flex items-center gap-2.5 flex-wrap">
-              <button 
-                onClick={handleSyncMorningStatusPermissions}
-                disabled={syncingMorningStatus}
-                className="px-4 py-2.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-500 dark:text-amber-300 border border-amber-500/30 rounded-xl font-black text-xs sm:text-sm flex items-center gap-2 transition-all disabled:opacity-50"
-                title="مزامنة صلاحية الموقف الصباحي (عرض وإضافة) لكل مستخدم لديه صلاحية إضافة في شعبته"
-              >
-                {syncingMorningStatus ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Sun className="w-4 h-4" />}
-                <span>مزامنة الموقف الصباحي لأصحاب الإضافة</span>
-              </button>
               <button 
                 onClick={() => { setEditingUser(null); setShowModal(true); }} 
                 className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-indigo-500/30 transition-all"

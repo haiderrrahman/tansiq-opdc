@@ -1140,28 +1140,30 @@ export default function CommitteesTab({
   const isPermanentCommitteeItem = useCallback((c: any): boolean => {
     if (!c) return false;
     if (c.isTemporary === true) return false;
+
+    const sheetStr = String(c.sheetName || '').trim();
+    // استبعاد شيت الأوامر الإدارية المؤقتة نهائياً لمنع اختلاطها باللجان الدائمية
+    if (sheetStr === 'ورقة1' || sheetStr.includes('الاوامر') || sheetStr.includes('الأوامر')) {
+      return false;
+    }
+
     if (c.isPermanent === true || c.category === 'permanent') return true;
     if (c.permanentKey) return true;
 
-    const type = String(c.type || '').trim();
-    if (type === 'دائمية' || type.includes('دائمي') || type.includes('دائمية')) return true;
-
-    const sheetStr = String(c.sheetName || '').trim();
-    if (sheetStr && sheetStr !== 'ورقة1' && !sheetStr.includes('الاوامر') && !sheetStr.includes('الأوامر')) {
+    if (sheetStr) {
       const isPermSheet = PERM_COMMITTEE_DEFINITIONS.some(
-        (def) => def.sheetName === sheetStr || def.key === sheetStr
+        (def) => def.sheetName.trim() === sheetStr || def.key === sheetStr
       );
       if (isPermSheet) return true;
     }
+
+    const type = String(c.type || '').trim();
+    if (type === 'دائمية' || type.includes('دائمي') || type.includes('دائمية')) return true;
 
     const name = String(c.name || '').trim();
     if (name.includes('دائمية') || name.includes('الدائمية') || name.includes('دائميه') || name.includes('الدائميه')) {
       return true;
     }
-
-    const searchTarget = `${sheetStr} ${name} ${c.categoryLabel || ''} ${c.subject || ''} ${type}`;
-    const defByPat = PERM_COMMITTEE_DEFINITIONS.find((d) => d.pattern && d.pattern.test(searchTarget));
-    if (defByPat) return true;
 
     return false;
   }, []);
@@ -1271,13 +1273,16 @@ export default function CommitteesTab({
       let matchedKey = c.permanentKey;
       if (!matchedKey) {
         const sheetStr = (c.sheetName || '').trim();
-        const defBySheet = PERM_COMMITTEE_DEFINITIONS.find((d) => d.sheetName === sheetStr);
+        const defBySheet = PERM_COMMITTEE_DEFINITIONS.find((d) => d.sheetName.trim() === sheetStr || d.key === sheetStr);
         if (defBySheet) {
           matchedKey = defBySheet.key;
         } else {
-          const searchTarget = `${sheetStr} ${c.name || ''} ${c.categoryLabel || ''} ${c.subject || ''} ${c.type || ''}`;
-          const defByPat = PERM_COMMITTEE_DEFINITIONS.find((d) => d.pattern && d.pattern.test(searchTarget));
-          if (defByPat) matchedKey = defByPat.key;
+          const name = String(c.name || '').trim();
+          if (name.includes('دائمية') || name.includes('الدائمية') || c.type === 'دائمية') {
+            const searchTarget = `${name} ${c.categoryLabel || ''} ${c.subject || ''}`;
+            const defByPat = PERM_COMMITTEE_DEFINITIONS.find((d) => d.pattern && d.pattern.test(searchTarget));
+            if (defByPat) matchedKey = defByPat.key;
+          }
         }
       }
 

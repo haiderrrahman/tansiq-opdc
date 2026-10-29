@@ -223,15 +223,16 @@ export function normalizeArabicText(str: string): string {
 export function isStaffInDivision(staffDepartment: string, targetDivisionId: string): boolean {
   if (!staffDepartment || !targetDivisionId) return false;
   const norm = normalizeArabicText(staffDepartment);
+  const target = targetDivisionId.trim().toLowerCase().replace(/_/g, '-');
 
-  switch (targetDivisionId) {
+  switch (target) {
     case 'admin':
       return norm.includes('اداره') || norm.includes('ادارة') || norm.includes('حاسب') || norm.includes('بصم') || norm.includes('ذاتي') || norm.includes('ارشيف') || norm.includes('اضابير') || norm.includes('شؤون') || norm.includes('خدمات');
     case 'logistics':
       return norm.includes('لوجست') || norm.includes('ميدان') || norm.includes('منظوم') || norm.includes('صيان') || norm.includes('كهربا');
     case 'tankers':
       return norm.includes('حوض') || norm.includes('عداد') || norm.includes('تفريغ') || norm.includes('سائق') || norm.includes('سواق');
-    case 'private_transport':
+    case 'private-transport':
       return norm.includes('نقل') || norm.includes('اهل') || norm.includes('أهل') || norm.includes('خاص') || norm.includes('عقود');
     case 'central':
       return (
@@ -247,13 +248,14 @@ export function isStaffInDivision(staffDepartment: string, targetDivisionId: str
       );
     case 'southern':
       return norm.includes('جنوب') || norm.includes('بصر') || norm.includes('ميسان') || norm.includes('ذي قار') || norm.includes('ناصر');
-    case 'middle_euphrates':
+    case 'middle-euphrates':
       return norm.includes('فرات') || norm.includes('بابل') || norm.includes('كربل') || norm.includes('نجف') || norm.includes('ديوان') || norm.includes('مثنى') || norm.includes('سماو');
     case 'western':
       return norm.includes('غرب') || norm.includes('انبار') || norm.includes('أنبار') || norm.includes('نينوى') || norm.includes('موصل') || norm.includes('صلاح الدين') || norm.includes('كركوك') || norm.includes('ديالى') || norm.includes('ديالي');
     case 'performance':
       return norm.includes('جود') || norm.includes('تقييم') || norm.includes('اداء') || norm.includes('أداء') || norm.includes('تخطيط') || norm.includes('احصاء') || norm.includes('إحصاء') || norm.includes('ملاك');
-    case 'director_office':
+    case 'director-office':
+    case 'office-unit':
       return norm.includes('مكتب') || norm.includes('مدير') || norm.includes('سكرت');
     default:
       return norm.includes(normalizeArabicText(targetDivisionId));

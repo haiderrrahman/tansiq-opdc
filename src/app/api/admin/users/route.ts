@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminAuth, getAdminDb } from '@/lib/firebaseAdmin';
 import { db as clientDb } from '@/lib/firebase';
-import { collection as clientCollection, getDocs as clientGetDocs, doc as clientDoc, setDoc as clientSetDoc } from 'firebase/firestore';
+import { collection as clientCollection, getDocs as clientGetDocs, doc as clientDoc, setDoc as clientSetDoc, updateDoc as clientUpdateDoc } from 'firebase/firestore';
 import { isCoordinationDepartment, isProgrammerRole } from '@/lib/departments';
 import { STAFF_DATA } from '@/lib/staffData';
 import {
@@ -172,13 +172,29 @@ export async function POST(req: NextRequest) {
     const saveUserDoc = async (docId: string, data: Record<string, any>) => {
       if (adminDb) {
         try {
-          await adminDb.collection('users_login').doc(docId).set(data, { merge: true });
+          const docRef = adminDb.collection('users_login').doc(docId);
+          const snap = await docRef.get();
+          if (snap.exists) {
+            const existing = snap.data() || {};
+            await docRef.set({
+              ...existing,
+              ...data,
+              permissions: data.permissions || {},
+              notifications: data.notifications || {}
+            }, { merge: false });
+          } else {
+            await docRef.set(data);
+          }
           return;
         } catch (err) {
           console.warn('[POST /api/admin/users] adminDb write fallback to clientDb:', err);
         }
       }
-      await clientSetDoc(clientDoc(clientDb, 'users_login', docId), data, { merge: true });
+      try {
+        await clientUpdateDoc(clientDoc(clientDb, 'users_login', docId), data);
+      } catch (clientErr) {
+        await clientSetDoc(clientDoc(clientDb, 'users_login', docId), data, { merge: true });
+      }
     };
 
     if (action === 'create') {
@@ -410,7 +426,13 @@ export async function POST(req: NextRequest) {
               (offId && (dId === offId || dUser === offId || dOff === offId)) ||
               (body.name && isNameMatch(dData.name || dData.displayName || '', body.name));
             if (matched) {
-              await d.ref.set(updateData, { merge: true }).catch(() => null);
+              const existD = d.data() || {};
+              await d.ref.set({
+                ...existD,
+                ...updateData,
+                permissions: cleanPermissions,
+                notifications: cleanNotifications
+              }, { merge: false }).catch(() => null);
             }
           }
         }

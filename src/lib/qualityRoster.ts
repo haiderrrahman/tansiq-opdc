@@ -254,15 +254,16 @@ export function isStaffInDivision(staffDepartment: string, targetDivisionId: str
   if (!staffDepartment || !targetDivisionId) return false;
   const norm = normalizeArabicText(staffDepartment);
   const rawLower = staffDepartment.trim().toLowerCase();
+  const target = targetDivisionId.trim().toLowerCase().replace(/_/g, '-');
 
-  switch (targetDivisionId) {
+  switch (target) {
     case 'admin':
       return rawLower === 'admin' || norm.includes('اداره') || norm.includes('ادارة') || norm.includes('حاسب');
     case 'logistics':
       return rawLower === 'logistics' || norm.includes('لوجست');
     case 'tankers':
       return rawLower === 'tankers' || norm.includes('حوض');
-    case 'private_transport':
+    case 'private-transport':
       return rawLower === 'private_transport' || rawLower === 'private-transport' || (norm.includes('نقل') && norm.includes('اهل'));
     case 'central':
       return (
@@ -275,14 +276,15 @@ export function isStaffInDivision(staffDepartment: string, targetDivisionId: str
       );
     case 'southern':
       return rawLower === 'southern' || norm.includes('جنوب');
-    case 'middle_euphrates':
+    case 'middle-euphrates':
       return rawLower === 'middle_euphrates' || rawLower === 'middle-euphrates' || norm.includes('فرات');
     case 'western':
       return rawLower === 'western' || norm.includes('غرب') || norm.includes('كركوك') || norm.includes('ديالى');
     case 'performance':
       return rawLower === 'performance' || norm.includes('جود') || norm.includes('تقييم');
-    case 'director_office':
-      return rawLower === 'director_office' || rawLower === 'office-unit' || rawLower === 'office_unit' || norm.includes('مكتب') || norm.includes('مدير القسم') || norm.includes('معاون');
+    case 'director-office':
+    case 'office-unit':
+      return rawLower === 'director_office' || rawLower === 'director-office' || rawLower === 'office-unit' || rawLower === 'office_unit' || norm.includes('مكتب') || norm.includes('مدير القسم') || norm.includes('معاون');
     default:
       return false;
   }
