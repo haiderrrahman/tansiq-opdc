@@ -48,6 +48,25 @@ import { saveAs } from 'file-saver';
 
 const USERS_ACCOUNTS_CACHE_KEY = 'opdc_users_accounts_cache_v1';
 
+const CUSTOM_PERMS_STORE_KEY = 'opdc_custom_user_perms_v2';
+function getPersistentUserPerms(): Record<string, { permissions: any; notifications: any; permissionsCustomized: boolean }> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(CUSTOM_PERMS_STORE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (_) {}
+  return {};
+}
+
+function persistUserPerms(key: string, data: { permissions: any; notifications: any; permissionsCustomized: boolean }) {
+  if (typeof window === 'undefined' || !key) return;
+  try {
+    const current = getPersistentUserPerms();
+    current[key.toLowerCase()] = data;
+    localStorage.setItem(CUSTOM_PERMS_STORE_KEY, JSON.stringify(current));
+  } catch (_) {}
+}
+
 function buildMergedUsersList(remoteDocs: any[] = []): any[] {
   let cachedUsers: any[] = [];
   if (typeof window !== 'undefined') {
@@ -62,6 +81,7 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
 
   const rawDocs = remoteDocs.length > 0 ? [...remoteDocs] : [...cachedUsers];
   const staffCache = typeof window !== 'undefined' ? (readStaffCache() || []) : [];
+  const persistentPerms = getPersistentUserPerms();
 
   // Deduplicate docs that refer to the same employee (e.g. haider.hadi vs haider_hadi vs Auth UID)
   // prioritizing the record with permissionsCustomized === true or the most recent updatedAt
@@ -93,16 +113,49 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
       return;
     }
 
+    // Check if custom permissions are saved in registry for this user
+    const savedCustom =
+      persistentPerms[canonicalKey.toLowerCase()] ||
+      persistentPerms[String(sanitized.username || '').toLowerCase()] ||
+      persistentPerms[String(sanitized.id || '').toLowerCase()] ||
+      persistentPerms[String(official?.id || '').toLowerCase()];
+
+    if (savedCustom?.permissions && Object.keys(savedCustom.permissions).length > 0) {
+      sanitized.permissions = savedCustom.permissions;
+      sanitized.notifications = savedCustom.notifications || sanitized.notifications || {};
+      sanitized.permissionsCustomized = true;
+    }
+
     const existing = dedupedMap.get(canonicalKey);
     if (!existing) {
       dedupedMap.set(canonicalKey, sanitized);
     } else {
-      const sanitizedBetter =
-        (sanitized.permissionsCustomized && !existing.permissionsCustomized) ||
-        (Boolean(sanitized.permissionsCustomized) === Boolean(existing.permissionsCustomized) &&
-          getDocTimestamp(sanitized) > getDocTimestamp(existing));
-      if (sanitizedBetter) {
+      const existingPermCount = Object.keys(existing.permissions || {}).length;
+      const sanitizedPermCount = Object.keys(sanitized.permissions || {}).length;
+      const existingIsCustom = existing.permissionsCustomized === true || existingPermCount > 5;
+      const sanitizedIsCustom = sanitized.permissionsCustomized === true || sanitizedPermCount > 5;
+
+      if (existingIsCustom && !sanitizedIsCustom) {
+        // الحفاظ المطلق على الصلاحيات المخصصة للمستخدم وعدم استبدالها بصلاحيات افتراضية أقل
+        dedupedMap.set(canonicalKey, {
+          ...sanitized,
+          permissions: existing.permissions,
+          notifications: existing.notifications,
+          permissionsCustomized: true,
+        });
+      } else if (!existingIsCustom && sanitizedIsCustom) {
         dedupedMap.set(canonicalKey, sanitized);
+      } else {
+        const sanitizedBetter = getDocTimestamp(sanitized) > getDocTimestamp(existing);
+        const chosen = sanitizedBetter ? sanitized : existing;
+        const mergedPerms = { ...(existing.permissions || {}), ...(sanitized.permissions || {}) };
+        const mergedNotifs = { ...(existing.notifications || {}), ...(sanitized.notifications || {}) };
+        dedupedMap.set(canonicalKey, {
+          ...chosen,
+          permissions: mergedPerms,
+          notifications: mergedNotifs,
+          permissionsCustomized: Boolean(existing.permissionsCustomized || sanitized.permissionsCustomized),
+        });
       }
     }
   });
@@ -1508,6 +1561,11 @@ function UsersContent() {
           if (v !== undefined) cleanDirectPayload[k] = v;
         });
 
+        // حفظ الصلاحيات التفصيلية في السجل الدائم الموثوق لمنع أي تصفير مستقبلاً
+        persistUserPerms(editingUser.id, { permissions: cleanPermissions, notifications: cleanNotifications, permissionsCustomized: true });
+        if (username) persistUserPerms(username, { permissions: cleanPermissions, notifications: cleanNotifications, permissionsCustomized: true });
+        if (officialStaff?.id) persistUserPerms(officialStaff.id, { permissions: cleanPermissions, notifications: cleanNotifications, permissionsCustomized: true });
+
         try {
           await updateDoc(doc(db, 'users_login', editingUser.id), cleanDirectPayload);
         } catch (clientUpdErr) {
@@ -1516,6 +1574,13 @@ function UsersContent() {
           } catch (setErr) {
             console.warn('Client Firestore write warning:', setErr);
           }
+        }
+
+        if (username && username !== editingUser.id) {
+          setDoc(doc(db, 'users_login', username), cleanDirectPayload, { merge: true }).catch(() => null);
+        }
+        if (officialStaff?.id && officialStaff.id !== editingUser.id && officialStaff.id !== username) {
+          setDoc(doc(db, 'users_login', officialStaff.id), cleanDirectPayload, { merge: true }).catch(() => null);
         }
 
         // تحديث الواجهة والكاش المحلي فورياً دون أي تأخير

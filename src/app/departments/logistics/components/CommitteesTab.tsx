@@ -103,7 +103,7 @@ import { OPDC_LOGO_DATA_URL } from '@/lib/opdcLogoBase64';
 import seedCommitteesRaw from '@/data/committees_2026_seed.json';
 
 const seedCommittees: CommitteeItem[] = seedCommitteesRaw as CommitteeItem[];
-export const STORAGE_CACHE_KEY = 'opdc_committees_cache_v3';
+export const STORAGE_CACHE_KEY = 'opdc_committees_cache_v4';
 export const MONTH_SECTIONS_LIST = [
   'كانون الثاني',
   'شباط',
@@ -1036,36 +1036,70 @@ export default function CommitteesTab({
   }, [firestoreCommittees]);
 
   const allCommittees: CommitteeItem[] = useMemo(() => {
-    let rawList: CommitteeItem[] = [];
-    if (!useFallbackSeed && firestoreCommittees.length >= seedCommittees.length) {
-      rawList = firestoreCommittees;
-    } else if (!useFallbackSeed && firestoreCommittees.length > 0) {
-      // دمج السجلات: الإبقاء على أي تعديلات في Firestore مع جلب كافة الشيتات واللجان المعتمدة من ملف البذور
-      const firestoreOrderMap = new Set<string>();
-      firestoreCommittees.forEach((c) => {
-        const ord = String(c.orderNumber || c.adminOrderNumber || '').trim();
-        if (ord && ord !== '-') firestoreOrderMap.add(ord);
-        if (c.subject) firestoreOrderMap.add(c.subject.trim());
-      });
-      const missingFromSeed = seedCommittees.filter((sc) => {
-        const ord = String(sc.orderNumber || sc.adminOrderNumber || '').trim();
-        const hasOrder = ord && ord !== '-' && firestoreOrderMap.has(ord);
-        const hasSubj = sc.subject && firestoreOrderMap.has(sc.subject.trim());
-        return !hasOrder && !hasSubj;
-      });
-      rawList = [...firestoreCommittees, ...missingFromSeed];
-    } else {
-      rawList = seedCommittees;
-    }
+    // بناء فهرس بحث لسجلات Firestore للاحتفاظ بأي تعديلات للمستخدم (مثل حالة منجز أو ملاحظات أو تواريخ)
+    const firestoreById = new Map<string, CommitteeItem>();
+    const firestoreBySheetAndSeq = new Map<string, CommitteeItem>();
+    const firestoreBySheetAndSubj = new Map<string, CommitteeItem>();
 
-    return rawList.map((c) => {
+    firestoreCommittees.forEach((c) => {
+      if (c.id) firestoreById.set(c.id, c);
+      const sName = (c.sheetName || '').trim();
+      if (sName && c.seq !== undefined) {
+        firestoreBySheetAndSeq.set(`${sName}__${c.seq}`, c);
+      }
+      if (sName && c.subject) {
+        firestoreBySheetAndSubj.set(`${sName}__${c.subject.trim()}`, c);
+      }
+    });
+
+    const usedFirestoreIds = new Set<string>();
+
+    // دمج السجلات مع قاعدة البذور الرسمية لضمان وجود كافة القضايا الـ 123 للجان الدائمية الـ 16 دون أي نقصان
+    const mergedList: CommitteeItem[] = seedCommittees.map((sc) => {
+      const sName = (sc.sheetName || '').trim();
+      const fsMatch =
+        (sc.id && firestoreById.get(sc.id)) ||
+        (sName && sc.seq !== undefined && firestoreBySheetAndSeq.get(`${sName}__${sc.seq}`)) ||
+        (sName && sc.subject && firestoreBySheetAndSubj.get(`${sName}__${sc.subject.trim()}`));
+
+      if (fsMatch) {
+        if (fsMatch.id) usedFirestoreIds.add(fsMatch.id);
+        return {
+          ...sc,
+          ...fsMatch,
+          sheetName: sc.sheetName,
+          permanentKey: sc.permanentKey || fsMatch.permanentKey,
+          isPermanent: sc.isPermanent,
+        };
+      }
+      return sc;
+    });
+
+    // إضافة أي سجلات أو قضايا جديدة أنشأها المستخدم في Firestore ولم تكن موجودة في ملف البذور
+    firestoreCommittees.forEach((fc) => {
+      if (fc.id && !usedFirestoreIds.has(fc.id)) {
+        const alreadyIn = mergedList.some(
+          (m) =>
+            (fc.id && m.id === fc.id) ||
+            ((fc.sheetName || '').trim() &&
+              fc.seq !== undefined &&
+              (m.sheetName || '').trim() === (fc.sheetName || '').trim() &&
+              m.seq === fc.seq)
+        );
+        if (!alreadyIn) {
+          mergedList.push(fc);
+        }
+      }
+    });
+
+    return mergedList.map((c) => {
       const safeWp = getSafeWorkplace(c);
       if (c.workplace !== safeWp && (c.workplace === 'تم رفع التوصيات' || String(c.workplace || '').includes('رفع التوصيات') || !c.workplace)) {
         return { ...c, workplace: safeWp };
       }
       return c;
     });
-  }, [useFallbackSeed, firestoreCommittees]);
+  }, [firestoreCommittees]);
 
   // قائمة الشيتات والتبويبات المستوردة
   const uniqueSheets = useMemo(() => {
@@ -4416,153 +4450,7 @@ export default function CommitteesTab({
         </button>
       </div>
 
-      {/* شريط اختيار السنة والفترة خاص بتبويب اللجان التحقيقية المؤقتة */}
-      {committeesViewMode === 'investigative' && (
-        <div className="bg-gradient-to-r from-cyan-950/40 via-slate-900/60 to-blue-950/40 border border-cyan-500/30 rounded-3xl p-4 sm:p-5 shadow-xl space-y-4 mb-4 print:hidden">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="p-1.5 rounded-xl bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
-                  <Calendar className="w-4 h-4" />
-                </span>
-                <h3 className="text-sm sm:text-base font-black text-white">
-                  الأوامر الإدارية واللجان التحقيقية المؤقتة
-                  {selectedYear !== 'all' ? ` — سنة ${selectedYear}` : ' — كافة السنوات'}
-                  {selectedMonthSection !== 'all' ? ` (${selectedMonthSection})` : ''}
-                </h3>
-              </div>
-              <p className="text-xs text-slate-300 font-medium mt-1">
-                تصفية ومتابعة الأوامر الإدارية حسب السنة والشهر لكافة السنوات مع إمكانية إضافة ومتابعة أي سنة وشهر مستقبلاً دائماً.
-              </p>
-            </div>
-
-            {canEditComms && (
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingItem(null);
-                  setShowCommitteeForm(true);
-                }}
-                className="px-4 py-2.5 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white rounded-xl text-xs font-black flex items-center gap-2 shadow-md shadow-cyan-600/25 transition-all shrink-0 active:scale-95"
-              >
-                <Plus className="w-4 h-4" />
-                <span>+ أمر إداري جديد</span>
-              </button>
-            )}
-          </div>
-
-          {/* أشرطة التصفية الذكية للسنة والشهر */}
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-3 border-t border-cyan-500/20">
-            {/* 1. أزرار اختيار السنة ديناميكياً */}
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-bold text-cyan-300 whitespace-nowrap">السنة:</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedYear('all');
-                  setSelectedMonthSection('all');
-                }}
-                className={`px-3 py-1.5 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 ${
-                  selectedYear === 'all'
-                    ? 'bg-cyan-600 text-white shadow-md shadow-cyan-600/30 ring-2 ring-cyan-400/50'
-                    : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700/80'
-                }`}
-              >
-                <span>كافة السنوات</span>
-                <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-white/20 text-white font-mono font-bold">
-                  {investigativeCommittees.length}
-                </span>
-              </button>
-
-              {availableYears.map((yr) => {
-                const count = yearCounts[yr] || 0;
-                const isSelected = selectedYear === yr;
-                return (
-                  <button
-                    key={yr}
-                    type="button"
-                    onClick={() => {
-                      setSelectedYear(yr);
-                      setSelectedMonthSection('all');
-                    }}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 ${
-                      isSelected
-                        ? 'bg-cyan-600 text-white shadow-md shadow-cyan-600/30 ring-2 ring-cyan-400/50 scale-[1.02]'
-                        : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700/80'
-                    }`}
-                  >
-                    <span>{yr}</span>
-                    <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold ${
-                      isSelected ? 'bg-white/20 text-white' : count > 0 ? 'bg-cyan-500/20 text-cyan-300' : 'bg-slate-700 text-slate-400'
-                    }`}>
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* 2. تصفية الشهر / الفترة ديناميكياً */}
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-bold text-cyan-300 whitespace-nowrap">الشهر / الفترة:</span>
-
-              {/* أزرار الأشهر التي تحتوي على أوامر فعلية فقط (لاستبعاد الأشهر الفارغة) */}
-              {activeMonthsWithOrders.length > 0 && (
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {activeMonthsWithOrders.map((m) => {
-                    const count = monthSectionCounts[m] || 0;
-                    const isSelected = selectedMonthSection === m;
-                    return (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() => setSelectedMonthSection(isSelected ? 'all' : m)}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1 ${
-                          isSelected
-                            ? 'bg-blue-600 text-white ring-2 ring-blue-400/50 shadow'
-                            : 'bg-slate-800/70 text-slate-300 hover:bg-slate-700'
-                        }`}
-                      >
-                        <span>{m}</span>
-                        <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-white/20 text-white font-bold">
-                          {count}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* قائمة منسدلة لاختيار أي شهر من أشهر السنة بكل مرونة */}
-              <select
-                value={selectedMonthSection}
-                onChange={(e) => setSelectedMonthSection(e.target.value)}
-                className="bg-slate-800/90 text-slate-200 border border-slate-700 text-xs font-bold rounded-xl px-3 py-1.5 outline-none focus:ring-2 focus:ring-cyan-500 cursor-pointer"
-              >
-                <option value="all">كافة الأشهر ({investigativeInSelectedYear.length})</option>
-                {MONTH_SECTIONS_LIST.map((m) => {
-                  const c = monthSectionCounts[m] || 0;
-                  return (
-                    <option key={m} value={m}>
-                      {m} {c > 0 ? `(${c} أمر)` : ''}
-                    </option>
-                  );
-                })}
-              </select>
-
-              {selectedMonthSection !== 'all' && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedMonthSection('all')}
-                  className="px-2 py-1 rounded-lg text-[11px] font-bold text-rose-300 bg-rose-500/20 hover:bg-rose-500/30 transition-colors"
-                >
-                  إلغاء تصفية الشهر ✕
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      {/* تم إلغاء شريط مؤشر الأشهر والسنوات بناءً على طلب المستخدم لعرض كافة الأوامر واللجان دون حجب أو فقدان معلومات */}
 
       {/* ========================================================================= */}
       {/* شريط التحكم الثابت بالجدول: السلايد الأفقي + التكبير/التصغير وملاءمة الشاشة */}

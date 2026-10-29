@@ -873,6 +873,7 @@ export async function syncStaffMemberChange(
     let lookupDeniedByRules = false;
     let isNewDoc = false;
     let extraDuplicateDocIds: string[] = [];
+    let matchingDocs: any[] = [];
 
     try {
       const usersSnap = await getDocs(collection(db, 'users_login'));
@@ -881,7 +882,7 @@ export async function syncStaffMemberChange(
       const staffUsernameUnderscore = staffUsernameLower.replace(/\./g, '_');
       const staffUsernameDot = staffUsernameLower.replace(/_/g, '.');
 
-      const matchingDocs = usersSnap.docs.filter(d => {
+      matchingDocs = usersSnap.docs.filter(d => {
         const u = d.data();
         const docIdLower = d.id.toLowerCase();
         const uNameLower = String(u.username || '').trim().toLowerCase();
@@ -949,21 +950,31 @@ export async function syncStaffMemberChange(
       userPayload.createdAt = serverTimestamp();
     }
 
+    const existingDocWithPerms = matchingDocs.find(d => {
+      const data = d.data();
+      return data?.permissionsCustomized === true || (data?.permissions && typeof data.permissions === 'object' && Object.keys(data.permissions).length > 0);
+    })?.data();
+
     // إيقاف وتعطيل الصلاحيات بالكامل عند النقل أو الخروج من الكادر
     if (isTransferred) {
       userPayload.permissions = {};
       userPayload.role = 'disabled';
       userPayload.accountStatus = 'حساب معطل';
       userPayload.disabledAt = serverTimestamp();
-    } else if (staffMember.permissions && typeof staffMember.permissions === 'object') {
+    } else if (staffMember.permissions && typeof staffMember.permissions === 'object' && Object.keys(staffMember.permissions).length > 0) {
       userPayload.permissions = staffMember.permissions;
       userPayload.permissionsCustomized = true;
+    } else if (existingDocWithPerms?.permissions && Object.keys(existingDocWithPerms.permissions).length > 0) {
+      // حماية الصلاحيات المخصصة والمسجلة للموظف في قاعدة البيانات وعدم تصفيرها للوضع الافتراضي
+      userPayload.permissions = existingDocWithPerms.permissions;
+      if (existingDocWithPerms.permissionsCustomized) userPayload.permissionsCustomized = true;
+      if (existingDocWithPerms.notifications) userPayload.notifications = existingDocWithPerms.notifications;
     } else if (staffMember.preservePermissions || staffMember.permissionsCustomized) {
       if (staffMember.permissions && typeof staffMember.permissions === 'object') {
         userPayload.permissions = staffMember.permissions;
       }
       userPayload.permissionsCustomized = true;
-    } else if (!previousData || previousData.department !== staffMember.department || previousData.role !== calculatedRole) {
+    } else if (isNewDoc) {
       userPayload.permissions = permissionsObj;
     }
 
