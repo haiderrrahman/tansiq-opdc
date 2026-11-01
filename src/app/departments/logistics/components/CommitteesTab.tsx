@@ -891,14 +891,23 @@ export default function CommitteesTab({
   const userExternalEntities = getUserExternalEntities(dbUser || user);
   const isUserRestrictedToEntity = isExternalEntity && !isDivisionHead && dbUser?.role !== 'admin';
 
-  // صلاحية إدخال وتعديل اللجان والقضايا الفرعية
+  // صلاحية إدخال وتعديل اللجان والقضايا الفرعية (للمؤقتة والدائمية)
   const canEditComms =
     isDivisionHead ||
-    dbUser?.role === 'admin' ||
-    dbUser?.permissions?.committees === 'edit' ||
+    isProgrammer ||
+    ['admin', 'branch_manager', 'deputy_branch_manager', 'department_manager', 'director'].includes((dbUser?.role || '').toLowerCase().trim()) ||
+    ['edit', 'manager', true].includes(dbUser?.permissions?.committees) ||
+    ['edit', 'manager', true].includes(dbUser?.permissions?.u_investigative_committees) ||
+    ['edit', 'manager', true].includes(dbUser?.permissions?.logistics_follow_up) ||
+    ['edit', 'manager', true].includes(dbUser?.permissions?.logistics) ||
+    (Boolean(dbUser?.department?.includes('اللوجستية') || dbUser?.workplace?.includes('اللوجستية')) && 
+      dbUser?.permissions?.committees !== 'view' && 
+      dbUser?.permissions?.committees !== false && 
+      dbUser?.role !== 'disabled' && 
+      dbUser?.role !== 'viewer') ||
     (isExternalEntity && (
       dbUser?.assignedReportKey === 'committees' ||
-      dbUser?.permissions?.committees === 'edit' ||
+      ['edit', 'manager', true].includes(dbUser?.permissions?.committees) ||
       (!dbUser?.permissions?.committees || dbUser?.permissions?.committees !== 'view')
     ));
 
@@ -5927,7 +5936,7 @@ export default function CommitteesTab({
                       {/* جدول القضايا التابعة لهذه اللجنة الدائمية */}
                       <div className="table-container-scrollable overflow-x-auto rounded-2xl border border-slate-800 custom-scrollbar select-none" onScroll={handleTableScroll}>
                         <div style={{ zoom: tableZoom }}>
-                        <table className="w-full text-right text-xs border-collapse min-w-[1250px]">
+                        <table className="w-full text-right text-xs border-collapse min-w-[1450px]">
                           <thead>
                             <tr className="bg-slate-900/90 text-slate-300 border-b border-slate-800">
                               <th className="py-2.5 px-3 font-black text-center w-12">ت</th>
@@ -5937,6 +5946,7 @@ export default function CommitteesTab({
                               <th className="py-2.5 px-3 font-black min-w-[200px]">إجراءاتنا</th>
                               <th className="py-2.5 px-3 font-black min-w-[220px]">إجابة رئيس اللجنة</th>
                               <th className="py-2.5 px-3 font-black min-w-[200px]">التوصيات والمصادقة</th>
+                              <th className="py-2.5 px-3 font-black min-w-[220px]">الملاحظات</th>
                               <th className="py-2.5 px-3 font-black text-center min-w-[160px]">الإجراءات</th>
                             </tr>
                           </thead>
@@ -5991,6 +6001,15 @@ export default function CommitteesTab({
                                   </td>
                                   <td className="py-2.5 px-3 text-slate-300">
                                     <div className="line-clamp-2">{cItem.legalRecommendations || cItem.dgApproval || '-'}</div>
+                                  </td>
+                                  <td className="py-2.5 px-3 text-slate-300">
+                                    <div className="line-clamp-2 text-slate-300 text-[11px]" title={cItem.notes || ''}>
+                                      {cItem.notes && cItem.notes.trim() !== '' && cItem.notes.trim() !== '-' ? (
+                                        <span className="text-amber-200/90 font-medium">{cItem.notes}</span>
+                                      ) : (
+                                        <span className="text-slate-500 font-normal">-</span>
+                                      )}
+                                    </div>
                                   </td>
                                   <td className="py-2.5 px-3 text-center">
                                     <div className="flex items-center justify-center gap-1.5">
