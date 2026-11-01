@@ -92,6 +92,9 @@ import {
   parseCommitteesExcelFile,
   normalizeCommitteeStatus,
   detectCommitteeEntity,
+  extractReferralInfo,
+  parseCommitteeOrderDate,
+  isTemporaryCommitteeDelayed,
   PERM_COMMITTEE_DEFINITIONS,
   type PermCommitteeDefinition,
   type CommitteeItem,
@@ -373,11 +376,17 @@ const normalizeStatus = (status: any, committee?: CommitteeItem) => {
       return 'منجز';
     }
 
+    // فحص التأخير التلقائي للجان المؤقتة التي تجاوزت شهرين (60 يوماً) من تاريخ الأمر
+    if (isTemporaryCommitteeDelayed(committee)) {
+      return 'متأخر';
+    }
+
     if (full.includes('قيد التحقيق')) return 'قيد التحقيق';
   }
 
   if (s.includes('منجز') || s.includes('مكتمل')) return 'منجز';
   if (s.includes('متأخر') || s.includes('متاخر')) return 'متأخر';
+  if (committee && isTemporaryCommitteeDelayed(committee)) return 'متأخر';
   if (s.includes('ملغاة') || s.includes('ملغاه') || s.includes('الغاء')) return 'ملغاة';
   return 'مستمر';
 };
@@ -1962,6 +1971,66 @@ export default function CommitteesTab({
     });
   };
 
+  // حذف قضية من سجل اللجان التحقيقية الدائمية مع التأكيد وتسجيل الحركة في سجل العمليات
+  const handleDeletePermanentCase = async (caseItem: CommitteeItem, group: { key: string; title: string }) => {
+    if (!canEditComms) {
+      return globalShowAlert('عذراً، صلاحية حذف القضايا محصورة بموظفي الشعبة اللوجستية المخوّلين.', 'error');
+    }
+
+    if (isUserRestrictedToEntity && !isItemAccessibleToUser(caseItem)) {
+      return globalShowAlert('عذراً، لا يمكنك حذف قضية لا تتبع لهيأتك أو فرعك.', 'error');
+    }
+
+    const ref = extractReferralInfo(caseItem);
+    const caseTitle = caseItem.subject || caseItem.name || 'قضية تحقيقية';
+    const refNumText = ref.num && ref.num !== '-' ? `(كتاب الإحالة: ${ref.num})` : '';
+
+    globalShowConfirm(
+      `هل أنت متأكد من حذف هذه القضية التحقيقية نهائياً من سجل اللجنة؟\n\n📌 القضية: ${caseTitle}\n${refNumText}\nاللجنة: ${group.title}\n\n⚠️ سيتم حذفها وسحبها من النظام وسجل العمليات.`,
+      async () => {
+        try {
+          const docId = caseItem.id;
+          if (docId) {
+            try {
+              await deleteDoc(doc(db, 'committees', docId));
+            } catch (err) {
+              console.warn('Firestore deleteDoc note:', err);
+            }
+          }
+
+          // تحديث الحالة المحلية وفلترة القضية المحذوفة فوراً
+          setFirestoreCommittees((prev) => {
+            const next = prev.filter(
+              (p) =>
+                !(p.id && docId && p.id === docId) &&
+                !(p.seq !== undefined && caseItem.seq !== undefined && p.seq === caseItem.seq && p.subject === caseItem.subject)
+            );
+            try {
+              localStorage.setItem(STORAGE_CACHE_KEY, JSON.stringify(next));
+            } catch {}
+            return next;
+          });
+
+          await logActivity(
+            dbUser || user,
+            'حذف قضية في لجنة دائمية',
+            `تم حذف القضية: ${caseTitle} ${refNumText} من ${group.title}`,
+            {
+              committeeId: docId || '',
+              permanentKey: group.key,
+              workplace: caseItem.workplace || '',
+            }
+          );
+
+          showToast('تم حذف القضية التحقيقية وسحبها من سجل اللجنة بنجاح', 'success');
+        } catch (error: any) {
+          console.error('Error deleting permanent case:', error);
+          globalShowAlert(`حدث خطأ أثناء حذف القضية: ${error?.message || ''}`, 'error');
+        }
+      }
+    );
+  };
+
   // إضافة إجراء ومتابعة سريعة للجنة
   const handleAddNewAction = async (committeeId: string, actionText: string, actionType: 'followup' | 'response', newStatus?: string) => {
     if (!actionText.trim()) {
@@ -2484,11 +2553,20 @@ export default function CommitteesTab({
 
       // جلب السجلات الحالية من قاعدة البيانات وقائمة الذاكرة
       const oldSnap = await getDocs(collection(db, 'committees'));
-      const existingDocs = oldSnap.docs.map((d) => ({
+      let existingDocs = oldSnap.docs.map((d) => ({
         id: d.id,
         ref: d.ref,
         data: d.data() as CommitteeItem,
       }));
+
+      // إذا كانت قاعدة البيانات فارغة محلياً، نعتمد على قائمة السجلات في الذاكرة لمنع تكرار اللجان المعتمدة
+      if (existingDocs.length === 0 && allCommittees.length > 0) {
+        existingDocs = allCommittees.map((c) => ({
+          id: c.id || doc(collection(db, 'committees')).id,
+          ref: doc(db, 'committees', c.id || `comm_${c.seq || Date.now()}`),
+          data: c,
+        }));
+      }
 
       const cleanDigits = (val: any) => String(val || '').replace(/\D+/g, '');
       const cleanText = (val: any) =>
@@ -2518,6 +2596,53 @@ export default function CommitteesTab({
           if (!bySubject.has(subj)) bySubject.set(subj, []);
           bySubject.get(subj)!.push(item);
         }
+      }
+
+      // دمج أسطر الإكسل المرفوع التي تشترك في نفس رقم وتاريخ الأمر الإداري لمنع التكرار نهائياً وتضمين القضايا المشتقة في نفس السلايد
+      const preGroupedItems: CommitteeItem[] = [];
+      const itemGroupMap = new Map<string, CommitteeItem>();
+
+      for (const rawItem of items) {
+        const ordDigits = cleanDigits(rawItem.orderNumber || rawItem.adminOrderNumber || rawItem.adminOrderNumberAndDate);
+        const ordDt = String(rawItem.orderDate || rawItem.adminOrderDate || '').trim();
+        const isPerm = Boolean(rawItem.isPermanent || rawItem.permanentKey || (rawItem.sheetName && rawItem.sheetName !== 'ورقة1' && !rawItem.sheetName.includes('الاوامر')));
+
+        if (!isPerm && ordDigits && ordDigits.length >= 2) {
+          const groupKey = `${ordDigits}___${ordDt}`;
+          if (itemGroupMap.has(groupKey)) {
+            const master = itemGroupMap.get(groupKey)!;
+            // دمج أسماء الأعضاء إن كانت هناك أسماء جديدة
+            if (rawItem.headAndMembers && master.headAndMembers && !master.headAndMembers.includes(rawItem.headAndMembers)) {
+              master.headAndMembers = `${master.headAndMembers} / ${rawItem.headAndMembers}`;
+            }
+            // إضافة الموضوع كقضية مشتقة تابعة للأمر الإداري ضمن السلايد
+            if (rawItem.subject && rawItem.subject !== master.subject) {
+              master.subCases = master.subCases || [];
+              const exists = master.subCases.some((sc) => sc.subject === rawItem.subject);
+              if (!exists) {
+                master.subCases.push({
+                  id: `sub_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+                  caseNumber: rawItem.orderNumber || master.orderNumber || '',
+                  caseDate: rawItem.orderDate || master.orderDate || '',
+                  subject: rawItem.subject,
+                  status: rawItem.status || 'مستمر',
+                  entity: getSafeWorkplace(rawItem) || master.workplace,
+                  notes: rawItem.notes || '',
+                  followup: rawItem.followupInquiries || '',
+                  response: rawItem.headResponse || '',
+                  legalRecommendations: rawItem.legalRecommendations || '',
+                  dgApproval: rawItem.dgApproval || '',
+                });
+              }
+            }
+            continue;
+          } else {
+            itemGroupMap.set(groupKey, rawItem);
+            preGroupedItems.push(rawItem);
+            continue;
+          }
+        }
+        preGroupedItems.push(rawItem);
       }
 
       const diffList: Array<{
@@ -2555,7 +2680,7 @@ export default function CommitteesTab({
         permanentTitle: 'اسم اللجنة الدائمية',
       };
 
-      for (const item of items) {
+      for (const item of preGroupedItems) {
         let matched: (typeof existingDocs)[0] | null = null;
         const impOrderDigits = cleanDigits(item.orderNumber || item.adminOrderNumber || item.adminOrderNumberAndDate);
 
@@ -2580,7 +2705,6 @@ export default function CommitteesTab({
         if (matched) {
           // فحص أمان الصلاحيات: إذا كان المستخدم محصوراً بفرع، نتأكد أن السجل يخص فرعه أو قام بإدخاله
           if (isUserRestrictedToEntity && !isItemAccessibleToUser(matched.data)) {
-            // لا يجوز التعديل على سجل لفرع آخر! يتم إدراجه كسجل مستقل لفرع المستخدم
             toInsert.push({
               ...item,
               workplace: userExternalEntity || getSafeWorkplace(item),
@@ -2640,6 +2764,47 @@ export default function CommitteesTab({
             });
           }
 
+          // دمج القضايا المشتقة الإضافية ضمن السلايد بدلاً من فصلها
+          const existingSubs = Array.isArray(matched.data.subCases) ? [...matched.data.subCases] : [];
+          const incomingSubs = Array.isArray(item.subCases) ? item.subCases : [];
+          let subsChanged = false;
+
+          for (const inc of incomingSubs) {
+            if (!existingSubs.some((s) => s.subject === inc.subject)) {
+              existingSubs.push(inc);
+              subsChanged = true;
+            }
+          }
+
+          if (item.subject && cleanText(item.subject) !== cleanText(matched.data.subject)) {
+            if (!existingSubs.some((s) => cleanText(s.subject) === cleanText(item.subject))) {
+              existingSubs.push({
+                id: `sub_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+                caseNumber: item.orderNumber || matched.data.orderNumber || '',
+                caseDate: item.orderDate || matched.data.orderDate || '',
+                subject: item.subject,
+                status: item.status || 'مستمر',
+                entity: getSafeWorkplace(item) || matched.data.workplace,
+                notes: item.notes || '',
+                followup: item.followupInquiries || '',
+                response: item.headResponse || '',
+                legalRecommendations: item.legalRecommendations || '',
+                dgApproval: item.dgApproval || '',
+              });
+              subsChanged = true;
+            }
+          }
+
+          if (subsChanged) {
+            updates.subCases = existingSubs;
+            changes.push({
+              field: 'subCases',
+              label: 'القضايا المشتقة المدمجة بالسلايد',
+              oldVal: `${matched.data.subCases?.length || 0} قضايا`,
+              newVal: `${existingSubs.length} قضايا مشتقة ضمن السلايد`,
+            });
+          }
+
           if (changes.length > 0) {
             diffList.push({
               seq: matched.data.seq || item.seq || 0,
@@ -2655,13 +2820,41 @@ export default function CommitteesTab({
             unchangedCount++;
           }
         } else {
-          toInsert.push({
-            ...item,
-            workplace: isUserRestrictedToEntity ? (userExternalEntity || getSafeWorkplace(item)) : getSafeWorkplace(item),
-            createdBy: user?.uid || currentDataEntrantName,
-            createdByName: currentDataEntrantName,
-            userEmail: user?.email || '',
-          });
+          // منع تكرار نفس الأمر الإداري والتاريخ ضمن السجلات الجديدة المضافة
+          const ordDigits = cleanDigits(item.orderNumber || item.adminOrderNumber || item.adminOrderNumberAndDate);
+          const ordDt = String(item.orderDate || item.adminOrderDate || '').trim();
+          const dupInToInsert = ordDigits && ordDigits.length >= 2
+            ? toInsert.find((ti) => cleanDigits(ti.orderNumber || ti.adminOrderNumber) === ordDigits && String(ti.orderDate || ti.adminOrderDate).trim() === ordDt)
+            : null;
+
+          if (dupInToInsert) {
+            if (item.subject && item.subject !== dupInToInsert.subject) {
+              dupInToInsert.subCases = dupInToInsert.subCases || [];
+              if (!dupInToInsert.subCases.some((sc) => sc.subject === item.subject)) {
+                dupInToInsert.subCases.push({
+                  id: `sub_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+                  caseNumber: item.orderNumber || dupInToInsert.orderNumber || '',
+                  caseDate: item.orderDate || dupInToInsert.orderDate || '',
+                  subject: item.subject,
+                  status: item.status || 'مستمر',
+                  entity: getSafeWorkplace(item) || dupInToInsert.workplace,
+                  notes: item.notes || '',
+                  followup: item.followupInquiries || '',
+                  response: item.headResponse || '',
+                  legalRecommendations: item.legalRecommendations || '',
+                  dgApproval: item.dgApproval || '',
+                });
+              }
+            }
+          } else {
+            toInsert.push({
+              ...item,
+              workplace: isUserRestrictedToEntity ? (userExternalEntity || getSafeWorkplace(item)) : getSafeWorkplace(item),
+              createdBy: user?.uid || currentDataEntrantName,
+              createdByName: currentDataEntrantName,
+              userEmail: user?.email || '',
+            });
+          }
         }
       }
 
@@ -3269,19 +3462,7 @@ export default function CommitteesTab({
             <span>الرقابة (8 حقول)</span>
           </button>
 
-          {/* زر تصفير القديم وتثبيت اللجان المعتمدة (16 دائمية بـ 121 قضية + 75 أمر إداري مدمج) */}
-          {canEditComms && (
-            <button
-              type="button"
-              onClick={handleSyncSeedToFirestore}
-              disabled={isSyncingSeed}
-              className="px-3.5 py-2.5 bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 hover:from-emerald-500 hover:to-cyan-500 text-white rounded-2xl font-black text-xs flex items-center gap-1.5 shadow-md shadow-emerald-600/25 transition-all active:scale-95 disabled:opacity-50"
-              title="تصفير القديم وتثبيت اللجان الـ 16 الدائمية (121 قضية) والأوامر الإدارية المدمجة في قاعدة البيانات السحابية"
-            >
-              <RotateCcw className={`w-4 h-4 ${isSyncingSeed ? 'animate-spin' : ''}`} />
-              <span>{isSyncingSeed ? 'جارِ التصفير والتثبيت...' : 'تصفير القديم وتثبيت المعتمد (196)'}</span>
-            </button>
-          )}
+
 
           {/* أزرار الإضافة الذكية المتكيفة مع نمط العرض النشط */}
           {canEditComms && (
@@ -3495,6 +3676,26 @@ export default function CommitteesTab({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 relative z-10 shrink-0 self-end md:self-center">
+            {stats.delayed > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOnlyDelayed(!onlyDelayed);
+                  setSmartCategory('all');
+                  setStatusFilter('all');
+                }}
+                className={`px-4 py-2 rounded-xl font-black text-xs flex items-center gap-1.5 transition-all shadow-md active:scale-95 ${
+                  onlyDelayed
+                    ? 'bg-rose-600 text-white ring-2 ring-white/50 animate-pulse'
+                    : 'bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40'
+                }`}
+                title="تصفية اللجان التحقيقية المؤقتة التي تجاوزت شهرين من تاريخ صدور الأمر الإداري"
+              >
+                <AlertTriangle className="w-4 h-4 text-rose-400" />
+                <span>{onlyDelayed ? 'إلغاء تصفية المتأخرة' : `🚨 متأخرة تجاوزت شهرين (${stats.delayed})`}</span>
+              </button>
+            )}
+
             <button
               onClick={() => {
                 setSmartCategory(smartCategory === 'uncompleted' ? 'all' : 'uncompleted');
@@ -5731,12 +5932,12 @@ export default function CommitteesTab({
                             <tr className="bg-slate-900/90 text-slate-300 border-b border-slate-800">
                               <th className="py-2.5 px-3 font-black text-center w-12">ت</th>
                               <th className="py-2.5 px-3 font-black min-w-[280px]">موضوع القضية والمحور التحقيقي</th>
-                              <th className="py-2.5 px-3 font-black text-center min-w-[130px]">الأمر / الإحالة</th>
+                              <th className="py-2.5 px-3 font-black text-center min-w-[130px]">كتاب الإحالة</th>
                               <th className="py-2.5 px-3 font-black text-center min-w-[110px]">موقف التحقيق</th>
                               <th className="py-2.5 px-3 font-black min-w-[200px]">إجراءاتنا</th>
                               <th className="py-2.5 px-3 font-black min-w-[220px]">إجابة رئيس اللجنة</th>
                               <th className="py-2.5 px-3 font-black min-w-[200px]">التوصيات والمصادقة</th>
-                              <th className="py-2.5 px-3 font-black text-center min-w-[150px]">الإجراءات</th>
+                              <th className="py-2.5 px-3 font-black text-center min-w-[160px]">الإجراءات</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-800/80 bg-slate-950/40">
@@ -5744,6 +5945,7 @@ export default function CommitteesTab({
                               const isNonResp = isNonResponseText(cItem.headResponse);
                               const isDone = cItem.status === 'منجز' || cItem.status === 'مكتمل';
                               const elapsed = getElapsedDaysSinceAdded(cItem);
+                              const refInfo = extractReferralInfo(cItem);
 
                               return (
                                 <tr key={cItem.id || cIdx} className="hover:bg-slate-800/40 transition-colors">
@@ -5760,8 +5962,8 @@ export default function CommitteesTab({
                                     </div>
                                   </td>
                                   <td className="py-2.5 px-3 text-center font-mono text-slate-300">
-                                    <div>{cItem.adminOrderNumber || cItem.orderNumber || '-'}</div>
-                                    <div className="text-[10px] text-slate-500">{cItem.adminOrderDate || cItem.orderDate || ''}</div>
+                                    <div className="font-bold text-cyan-300">{refInfo.num !== '-' ? refInfo.num : (cItem.adminOrderNumber || cItem.orderNumber || '-')}</div>
+                                    {refInfo.date && <div className="text-[10px] text-slate-400 font-bold">{refInfo.date}</div>}
                                   </td>
                                   <td className="py-2.5 px-3 text-center">
                                     <span className={`inline-block px-2.5 py-1 rounded-xl text-[10px] font-black ${
@@ -5809,17 +6011,27 @@ export default function CommitteesTab({
                                         <Eye className="w-3.5 h-3.5" />
                                       </button>
                                       {canEditComms && (
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setEditingItem(cItem);
-                                            setShowCommitteeForm(true);
-                                          }}
-                                          className="p-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600 text-blue-300 hover:text-white border border-blue-500/30 transition-all"
-                                          title="تعديل القضية"
-                                        >
-                                          <Edit className="w-3.5 h-3.5" />
-                                        </button>
+                                        <>
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setEditingItem(cItem);
+                                              setShowCommitteeForm(true);
+                                            }}
+                                            className="p-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600 text-blue-300 hover:text-white border border-blue-500/30 transition-all"
+                                            title="تعديل القضية"
+                                          >
+                                            <Edit className="w-3.5 h-3.5" />
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() => handleDeletePermanentCase(cItem, group)}
+                                            className="p-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/30 transition-all"
+                                            title="حذف القضية نهائياً من اللجنة الدائمية"
+                                          >
+                                            <Trash2 className="w-3.5 h-3.5" />
+                                          </button>
+                                        </>
                                       )}
                                     </div>
                                   </td>
@@ -6635,7 +6847,11 @@ export default function CommitteesTab({
       {/* نافذة إضافة / تعديل لجنة (كافة الأعمدة الـ 14) */}
       {/* ========================================================================= */}
       <AnimatePresence>
-        {showCommitteeForm && (
+        {showCommitteeForm && (() => {
+          const isPermItem = Boolean(editingItem && isPermanentCommitteeItem(editingItem));
+          const editRefInfo = editingItem ? extractReferralInfo(editingItem) : { num: '', date: '' };
+
+          return (
           <div className="fixed inset-0 z-[250] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in print:hidden">
             <div className="bg-white dark:bg-slate-900 rounded-[2.5rem] shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden border border-slate-200 dark:border-slate-800">
               <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-950/60">
@@ -6644,7 +6860,11 @@ export default function CommitteesTab({
                     <Edit className="w-5 h-5" />
                   </span>
                   <h3 className="text-lg font-black text-slate-800 dark:text-white">
-                    {editingItem ? 'تعديل بيانات اللجنة' : 'إضافة لجنة جديدة'}
+                    {editingItem
+                      ? isPermItem
+                        ? 'تعديل بيانات القضية التحقيقية (لجنة دائمية)'
+                        : 'تعديل بيانات اللجنة'
+                      : 'إضافة لجنة جديدة'}
                   </h3>
                 </div>
                 <button
@@ -6677,7 +6897,7 @@ export default function CommitteesTab({
 
                   const formEntrant = form.dataEntryName?.value?.trim() || currentDataEntrantName;
 
-                  const payload = {
+                  const payload: any = {
                     seq: form.seq.value ? Number(form.seq.value) : allCommittees.length + 1,
                     name: form.name.value,
                     orderNumber: orderNum,
@@ -6709,6 +6929,18 @@ export default function CommitteesTab({
                     updatedByName: currentDataEntrantName,
                     updatedAt: new Date().toISOString(),
                   };
+
+                  if (isPermItem) {
+                    payload.referralNumber = orderNum;
+                    payload.referralDate = orderDt;
+                    payload.caseNumber = orderNum;
+                    payload.caseDate = orderDt;
+                    // الحفاظ على رقم وتاريخ أمر تشكيل اللجنة الدائمية الأساسي إن وجد
+                    if (editingItem?.orderNumber && editingItem.orderNumber !== orderNum) {
+                      payload.orderNumber = editingItem.orderNumber;
+                      payload.orderDate = editingItem.orderDate || orderDt;
+                    }
+                  }
 
                   try {
                     const docId = editingItem?.id || doc(collection(db, 'committees')).id;
@@ -6827,34 +7059,42 @@ export default function CommitteesTab({
                 {/* الصف الثاني: رقم الامر، تاريخ الامر، اسم الهيأة أو الفرع، حالة اللجنة */}
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                   <div>
-                    <label className="text-xs text-slate-400 font-bold block mb-1">رقم الامر</label>
+                    <label className="text-xs text-slate-400 font-bold block mb-1">
+                      {isPermItem ? 'رقم كتاب الإحالة' : 'رقم الامر'}
+                    </label>
                     <input
                       type="text"
                       name="orderNumber"
                       required
                       defaultValue={
-                        editingItem?.orderNumber ||
-                        (editingItem?.adminOrderNumberAndDate && editingItem.adminOrderNumberAndDate.includes('في')
-                          ? editingItem.adminOrderNumberAndDate.split('في')[0].trim()
-                          : editingItem?.adminOrderNumber || editingItem?.adminOrderNumberAndDate || '')
+                        isPermItem
+                          ? (editRefInfo.num !== '-' ? editRefInfo.num : (editingItem?.referralNumber || editingItem?.caseNumber || editingItem?.orderNumber || ''))
+                          : (editingItem?.orderNumber ||
+                            (editingItem?.adminOrderNumberAndDate && editingItem.adminOrderNumberAndDate.includes('في')
+                              ? editingItem.adminOrderNumberAndDate.split('في')[0].trim()
+                              : editingItem?.adminOrderNumber || editingItem?.adminOrderNumberAndDate || ''))
                       }
-                      placeholder="مثال: 111"
+                      placeholder={isPermItem ? 'مثال: 202 أو 32150' : 'مثال: 111'}
                       className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500 font-mono"
                     />
                   </div>
 
                   <div>
-                    <label className="text-xs text-slate-400 font-bold block mb-1">تاريخ الامر</label>
+                    <label className="text-xs text-slate-400 font-bold block mb-1">
+                      {isPermItem ? 'تاريخ كتاب الإحالة' : 'تاريخ الامر'}
+                    </label>
                     <input
                       type="text"
                       name="orderDate"
                       defaultValue={
-                        editingItem?.orderDate ||
-                        (editingItem?.adminOrderNumberAndDate && editingItem.adminOrderNumberAndDate.includes('في')
-                          ? editingItem.adminOrderNumberAndDate.split('في')[1].trim()
-                          : editingItem?.adminOrderDate || '')
+                        isPermItem
+                          ? (editRefInfo.date || editingItem?.referralDate || editingItem?.caseDate || editingItem?.orderDate || '')
+                          : (editingItem?.orderDate ||
+                            (editingItem?.adminOrderNumberAndDate && editingItem.adminOrderNumberAndDate.includes('في')
+                              ? editingItem.adminOrderNumberAndDate.split('في')[1].trim()
+                              : editingItem?.adminOrderDate || ''))
                       }
-                      placeholder="مثال: 4/1/2026 أو 15/5/2027"
+                      placeholder={isPermItem ? 'مثال: 18/1/2026' : 'مثال: 4/1/2026 أو 15/5/2027'}
                       className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500 font-mono"
                     />
                   </div>
@@ -6975,13 +7215,15 @@ export default function CommitteesTab({
 
                 {/* الصف الرابع: الموضوع ورقم كتاب الاحالة */}
                 <div>
-                  <label className="text-xs text-slate-400 font-bold block mb-1">الموضوع ورقم كتاب الاحالة</label>
+                  <label className="text-xs text-slate-400 font-bold block mb-1">
+                    {isPermItem ? 'موضوع القضية والمحور التحقيقي' : 'الموضوع ورقم كتاب الاحالة'}
+                  </label>
                   <textarea
                     name="subject"
                     required
                     rows={3}
                     defaultValue={editingItem?.subject || editingItem?.name || ''}
-                    placeholder="تفاصيل المهام وموضوع التحقيق أو التدقيق ورقم كتاب الإحالة..."
+                    placeholder={isPermItem ? 'موضوع القضية ومحور التحقيق بالتفصيل...' : 'تفاصيل المهام وموضوع التحقيق أو التدقيق ورقم كتاب الإحالة...'}
                     className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
                   />
                 </div>
@@ -7093,7 +7335,8 @@ export default function CommitteesTab({
               </form>
             </div>
           </div>
-        )}
+          );
+        })()}
       </AnimatePresence>
 
       {/* ========================================================================= */}

@@ -116,6 +116,113 @@ const printEscape = (value: any) =>
     .replace(/'/g, '&#39;');
 
 /**
+ * تحليل تاريخ الأمر الإداري بمرونة لكافة التنسيقات (D/M/YYYY, D/M/YY, YYYY-MM-DD, الأرقام العربية/الهندية)
+ */
+export function parseCommitteeOrderDate(dateStr?: string | null): Date | null {
+  if (!dateStr) return null;
+  const normalized = String(dateStr)
+    .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d).toString())
+    .trim();
+
+  // Pattern D/M/YYYY or D/M/YY or D-M-YYYY
+  const slashMatch = normalized.match(/(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{2,4})/);
+  if (slashMatch) {
+    let day = parseInt(slashMatch[1], 10);
+    let month = parseInt(slashMatch[2], 10) - 1;
+    let year = parseInt(slashMatch[3], 10);
+    if (year < 100) year += 2000;
+    if (month >= 0 && month < 12 && day >= 1 && day <= 31) {
+      return new Date(year, month, day);
+    }
+  }
+
+  // Pattern YYYY-MM-DD or YYYY/MM/DD
+  const ymdMatch = normalized.match(/(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+  if (ymdMatch) {
+    let year = parseInt(ymdMatch[1], 10);
+    let month = parseInt(ymdMatch[2], 10) - 1;
+    let day = parseInt(ymdMatch[3], 10);
+    if (month >= 0 && month < 12 && day >= 1 && day <= 31) {
+      return new Date(year, month, day);
+    }
+  }
+
+  const d = new Date(normalized);
+  return isNaN(d.getTime()) ? null : d;
+}
+
+/**
+ * استخراج رقم وتاريخ كتاب الإحالة للقضايا المحالة ضمن اللجان التحقيقية
+ */
+export function extractReferralInfo(c: any): { num: string; date: string } {
+  if (!c) return { num: '-', date: '' };
+  if (c.referralNumber && String(c.referralNumber).trim() !== '-' && String(c.referralNumber).trim() !== '') {
+    return { num: String(c.referralNumber).trim(), date: String(c.referralDate || '').trim() };
+  }
+  if (c.caseNumber && String(c.caseNumber).trim() !== '-' && String(c.caseNumber).trim() !== '') {
+    return { num: String(c.caseNumber).trim(), date: String(c.caseDate || '').trim() };
+  }
+  const text = `${c.subject || ''} ${c.notes || ''} ${c.followupInquiries || ''}`;
+  const m = text.match(/(?:كتاب\s*(?:الاحالة|الإحالة|احالة|إحالة)|الاحالة\s*المرقم|احالة\s*المرقم|مذكرة\s*الادارية|مذكرة)\s*[:\s]*([0-9\/\-\.]+)(?:\s*(?:في|بتاريخ)\s*([0-9\/\-\.]+))?/i);
+  if (m) {
+    return { num: m[1].trim(), date: (m[2] || '').trim() };
+  }
+  const ordNo = String(c.adminOrderNumber || c.orderNumber || '').trim();
+  const ordDt = String(c.adminOrderDate || c.orderDate || '').trim();
+  return { num: ordNo || '-', date: ordDt || '' };
+}
+
+/**
+ * التحقق مما إذا كانت اللجنة التحقيقية المؤقتة قد تجاوزت شهرين (60 يوماً) دون إنجاز
+ */
+export function isTemporaryCommitteeDelayed(c: any): boolean {
+  if (!c) return false;
+  // استبعاد اللجان الدائمية
+  if (c.isPermanent === true || c.category === 'permanent' || c.permanentKey) return false;
+  const sheetStr = String(c.sheetName || c.sheetTab || '').trim();
+  if (sheetStr && sheetStr !== 'ورقة1' && !sheetStr.includes('الاوامر') && !sheetStr.includes('الأوامر')) {
+    const isPermSheet = PERM_COMMITTEE_DEFINITIONS.some(
+      (def) => def.sheetName.trim() === sheetStr || def.key === sheetStr
+    );
+    if (isPermSheet) return false;
+  }
+  const typeStr = String(c.type || '').trim();
+  if (typeStr === 'دائمية' || typeStr.includes('دائمي')) return false;
+  const nameStr = String(c.name || '').trim();
+  if (nameStr.includes('دائمية') || nameStr.includes('الدائمية') || nameStr.includes('دائميه') || nameStr.includes('الدائميه')) return false;
+
+  // التحقق من الحالات المنجزة أو الملغاة
+  const s = String(c.status || c.statusRaw || '').trim();
+  if (s.includes('منجز') || s.includes('مكتمل') || s.includes('منجزة') || s.includes('ملغاة') || s.includes('ملغاه') || s.includes('ملغي')) {
+    return false;
+  }
+  const notes = String(c.notes || '').trim();
+  const recs = String(c.legalRecommendations || '').trim();
+  const app = String(c.dgApproval || '').trim();
+  const rep = String(c.headResponse || '').trim();
+  const full = `${s} ${notes} ${recs} ${app} ${rep}`;
+  if (
+    recs.includes('تم رفع التوصيات') ||
+    recs.includes('رفع التوصيات') ||
+    app.includes('مصادقة') ||
+    rep.includes('تم انجاز المهمة') ||
+    full.includes('ملغاة') ||
+    full.includes('انتفاء الحاجة')
+  ) {
+    return false;
+  }
+
+  // فحص تاريخ الأمر
+  const dtStr = c.orderDate || c.adminOrderDate || c.formationDate;
+  const dateObj = parseCommitteeOrderDate(dtStr);
+  if (!dateObj) return false;
+
+  const now = new Date();
+  const diffDays = (now.getTime() - dateObj.getTime()) / (1000 * 60 * 60 * 24);
+  return diffDays > 60; // أكثر من شهرين (60 يوماً)
+}
+
+/**
  * 1. تقرير اللجان الشامل - تصدير إكسل لكافة الأعمدة الـ 15 المعتمدة
  */
 export async function exportComprehensiveCommitteesXlsx(committees: CommitteeItem[], titleSuffix: string = '') {
@@ -309,13 +416,18 @@ export function populateCommitteeWorksheet(
   worksheet.views = [{ rightToLeft: true }];
   worksheet.properties.defaultRowHeight = 25;
 
+  const isPermSheet =
+    titleText.includes('دائمية') ||
+    subTitleText.includes('دائمية') ||
+    items.some((c) => c.isPermanent || c.permanentKey);
+
   const columnsDef = [
     { header: 'ت', key: 'seq', width: 8 },
-    { header: 'أسم اللجنة', key: 'name', width: 34 },
-    { header: 'رقم الامر', key: 'orderNumber', width: 14 },
-    { header: 'تاريخ الامر', key: 'orderDate', width: 14 },
+    { header: isPermSheet ? 'اسم اللجنة الدائمية' : 'أسم اللجنة', key: 'name', width: 34 },
+    { header: isPermSheet ? 'كتاب الإحالة' : 'رقم الامر', key: 'orderNumber', width: 16 },
+    { header: isPermSheet ? 'تاريخ كتاب الإحالة' : 'تاريخ الامر', key: 'orderDate', width: 16 },
     { header: 'اسماء رئيس واعضاء اللجنة', key: 'headAndMembers', width: 40 },
-    { header: 'الموضوع ورقم كتاب الاحالة', key: 'subject', width: 48 },
+    { header: isPermSheet ? 'موضوع القضية ومحور التحقيق' : 'الموضوع ورقم كتاب الاحالة', key: 'subject', width: 48 },
     { header: 'اجراءاتنا', key: 'followupInquiries', width: 28 },
     { header: 'اجابات رؤوساء اللجان', key: 'headResponse', width: 28 },
     { header: 'حالة اللجنة', key: 'status', width: 18 },
@@ -371,10 +483,15 @@ export function populateCommitteeWorksheet(
     const orderDt = safeText(c.orderDate || c.adminOrderDate || '');
     const statusText = safeText(c.status || c.statusRaw || 'مستمر');
 
+    const isPermItem = Boolean(c.isPermanent || c.permanentKey || (c.sheetName && c.sheetName !== 'ورقة1' && !c.sheetName.includes('الاوامر')));
+    const refInfo = extractReferralInfo(c);
+    const displayOrderNo = (isPermItem || isPermSheet) && refInfo.num && refInfo.num !== '-' ? refInfo.num : orderNo;
+    const displayOrderDt = (isPermItem || isPermSheet) && refInfo.date ? refInfo.date : orderDt;
+
     row.getCell(1).value = c.seq || idx + 1;
     row.getCell(2).value = safeText(c.name || c.subject || '');
-    row.getCell(3).value = orderNo;
-    row.getCell(4).value = orderDt;
+    row.getCell(3).value = displayOrderNo;
+    row.getCell(4).value = displayOrderDt;
     row.getCell(5).value = safeText(c.headAndMembers || '');
     row.getCell(6).value = safeText(c.subject || '');
     row.getCell(7).value = safeText(c.followupInquiries || '');
