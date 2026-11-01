@@ -939,6 +939,8 @@ export function normalizeMonthKey(val: any): string | null {
   if (!val) return null;
 
   // دعم كائنات Firestore Timestamp أو Date المباشرة
+  if (val === 'all') return 'all';
+
   if (typeof val === 'object') {
     if (typeof val.toDate === 'function') {
       const d = val.toDate();
@@ -957,8 +959,33 @@ export function normalizeMonthKey(val: any): string | null {
     .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
     .trim();
   if (!str) return null;
+  if (str.toLowerCase() === 'all' || str === 'كافة الأشهر' || str === 'الكل') return 'all';
 
-  // 1. صيغة DD-MM-YYYY أو DD/MM/YYYY أو DD.MM.YYYY (شائعة جداً في الكتب والمخاطبات العراقية)
+  // 1. فحص أسماء الأشهر العربية مع السنة (مثل: أيار 2026، مايس 2026، كانون الثاني 2026)
+  const arabicMonthsMap: Record<string, string> = {
+    'كانون الثاني': '01', 'يناير': '01',
+    'شباط': '02', 'فبراير': '02',
+    'آذار': '03', 'اذار': '03', 'مارس': '03',
+    'نيسان': '04', 'ابريل': '04', 'أبريل': '04',
+    'أيار': '05', 'ايار': '05', 'مايس': '05', 'مايو': '05',
+    'حزيران': '06', 'يونيو': '06',
+    'تموز': '07', 'يوليو': '07',
+    'آب': '08', 'اب': '08', 'اغسطس': '08', 'أغسطس': '08',
+    'أيلول': '09', 'ايلول': '09', 'سبتمبر': '09',
+    'تشرين الأول': '10', 'تشرين الاول': '10', 'اكتوبر': '10', 'أكتوبر': '10',
+    'تشرين الثاني': '11', 'نوفمبر': '11',
+    'كانون الأول': '12', 'كانون الاول': '12', 'ديسمبر': '12',
+  };
+
+  for (const [arName, mm] of Object.entries(arabicMonthsMap)) {
+    if (str.includes(arName)) {
+      const yrMatch = str.match(/20\d{2}/);
+      const yr = yrMatch ? yrMatch[0] : new Date().getFullYear().toString();
+      return `${yr}-${mm}`;
+    }
+  }
+
+  // 2. صيغة DD-MM-YYYY أو DD/MM/YYYY أو DD.MM.YYYY (شائعة جداً في الكتب والمخاطبات العراقية)
   const m_dmy = str.match(/^(\d{1,2})[-/. ](\d{1,2})[-/. ](\d{4})/);
   if (m_dmy) {
     const y = m_dmy[3];
@@ -966,7 +993,7 @@ export function normalizeMonthKey(val: any): string | null {
     return `${y}-${m}`;
   }
 
-  // 2. YYYY-MM أو YYYY/MM أو YYYY_MM أو تاريخ يبدأ بـ YYYY-MM
+  // 3. YYYY-MM أو YYYY/MM أو YYYY_MM أو تاريخ يبدأ بـ YYYY-MM
   const m1 = str.match(/^(\d{4})[-/_.](\d{1,2})/);
   if (m1) {
     const y = m1[1];
@@ -974,7 +1001,7 @@ export function normalizeMonthKey(val: any): string | null {
     return `${y}-${m}`;
   }
 
-  // 3. MM-YYYY أو MM/YYYY
+  // 4. MM-YYYY أو MM/YYYY
   const m2 = str.match(/^(\d{1,2})[-/_.](\d{4})$/);
   if (m2) {
     const y = m2[2];
@@ -982,7 +1009,7 @@ export function normalizeMonthKey(val: any): string | null {
     return `${y}-${m}`;
   }
 
-  // 4. استخراج YYYY-MM من أي نص مركب (مثل 2026-05-W4 أو معرفات المستندات)
+  // 5. استخراج YYYY-MM من أي نص مركب (مثل 2026-05-W4)
   const m3 = str.match(/(\d{4})[-/_.](\d{1,2})/);
   if (m3) {
     const y = m3[1];
@@ -995,18 +1022,18 @@ export function normalizeMonthKey(val: any): string | null {
 
 /**
  * استخراج الشهر الموحد YYYY-MM من سجل القيد مهما كان اسم الحقل المخزن
+ * تم استبعاد حقول الوقت والإنشاء (timestamp, createdAt) ومعرفات المستندات منعاً لحجب القيود
  */
 export function extractRowMonth(row: any): string | null {
   if (!row) return null;
   const fields = [
     row.periodMonth, row.month, row.periodKey, row.selectedMonth,
-    row.reportMonth, row.date, row.periodDate, row.dayDate,
-    row.orderDate, row.doneDate, row.entryDate, row.timestamp,
-    row.createdAt, row.updatedAt, row.weekId, row.id
+    row.reportMonth, row.periodDate, row.dayDate, row.date,
+    row.orderDate, row.doneDate, row.entryDate
   ];
   for (const f of fields) {
     const norm = normalizeMonthKey(f);
-    if (norm) return norm;
+    if (norm && norm !== 'all') return norm;
   }
   return null;
 }
@@ -1126,7 +1153,7 @@ export function matchesReportPeriod(row: any, options: {
 
   // المواقف الدورية كل شهرين (bimonthly)
   if (periodType === 'bimonthly' || reportKey === 'stopped_quantities_monthly') {
-    if (!normTargetMonth) return true;
+    if (!normTargetMonth || normTargetMonth === 'all') return true;
     const targetBimonthly = getBimonthlyPeriod(normTargetMonth).periodMonth;
     const rowMonth = extractRowMonth(row);
     if (!rowMonth) return true; // لا تحجب القيد إذا لم يمكن استخراج الشهر
@@ -1135,8 +1162,10 @@ export function matchesReportPeriod(row: any, options: {
   }
 
   // فحص مطابقة الشهر للمواقف الشهرية والأسبوعية
-  if (normTargetMonth) {
+  if (normTargetMonth && normTargetMonth !== 'all') {
     const rowMonth = extractRowMonth(row);
+    // إذا كان السجل يحتوي على شهر محدد صراحة ويختلف عن الشهر المستهدف، يستبعد
+    // أما إذا لم يحتوِ على شهر أو تعذر استخراجه، فيُعرض منعاً لتصفير البيانات المسترجعة
     if (rowMonth && rowMonth !== normTargetMonth) {
       return false;
     }

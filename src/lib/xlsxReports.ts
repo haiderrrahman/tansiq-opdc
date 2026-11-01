@@ -1,7 +1,7 @@
 import * as ExcelJS from 'exceljs';
 import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
-import { BranchReportConfig } from './branchReports';
+import { BranchReportConfig, normalizeMonthKey } from './branchReports';
 import { auth } from '@/lib/firebase';
 import { logActivity } from '@/lib/activityLog';
 
@@ -340,6 +340,8 @@ export async function readReportWorkbook(file: File | any, fields: XlsxField[]):
   const detectMonth = (allRows: any[][]): string | null => {
     for (let r = 0; r < Math.min(5, allRows.length); r++) {
       const text = (allRows[r] || []).map(safeText).join(' ');
+      const norm = normalizeMonthKey(text);
+      if (norm && norm !== 'all') return norm;
       const m = text.match(/(?:شهر\s*)?(\d{4})[-/](0?[1-9]|1[0-2])/);
       if (m) {
         return `${m[1]}-${m[2].padStart(2, '0')}`;

@@ -243,6 +243,10 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   const handleMonthChange = (newMonth: string) => {
     if (!newMonth) return;
     hasUserChangedMonthRef.current = true;
+    if (newMonth === 'all') {
+      setSelectedMonth('all');
+      return;
+    }
     const norm = normalizeMonthKey(newMonth) || newMonth;
     const finalMonth = isBimonthly ? getBimonthlyPeriod(norm).periodMonth : norm;
     setSelectedMonth(finalMonth);
@@ -255,6 +259,10 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   };
 
   const handlePrevMonth = () => {
+    if (selectedMonth === 'all') {
+      setSelectedMonth(todayMonth());
+      return;
+    }
     const [y, m] = selectedMonth.split('-').map(Number);
     const prevDate = new Date(y, m - 2, 1);
     const prevStr = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
@@ -262,6 +270,10 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   };
 
   const handleNextMonth = () => {
+    if (selectedMonth === 'all') {
+      setSelectedMonth(todayMonth());
+      return;
+    }
     const [y, m] = selectedMonth.split('-').map(Number);
     const nextDate = new Date(y, m, 1);
     const nextStr = `${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, '0')}`;
@@ -297,8 +309,11 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     }
   };
 
-  const bimonthlyInfo = useMemo(() => isBimonthly ? getBimonthlyPeriod(selectedMonth) : null, [isBimonthly, selectedMonth]);
+  const bimonthlyInfo = useMemo(() => isBimonthly && selectedMonth !== 'all' ? getBimonthlyPeriod(selectedMonth) : null, [isBimonthly, selectedMonth]);
   const weekRange = useMemo(() => {
+    if (selectedMonth === 'all') {
+      return { start: 1, end: 31, label: 'كافة الأسابيع والقيود المسجلة' };
+    }
     if (selectedWeek === 'all') {
       return { start: 1, end: getDaysInMonth(selectedMonth), label: `كافة أسابيع الشهر (الموقف الشامل)` };
     }
@@ -306,7 +321,13 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   }, [selectedMonth, selectedWeek]);
   const periodLabel = isDaily 
     ? `يوم ${selectedDate}` 
-    : (isWeekly ? (selectedWeek === 'all' ? `كافة أسابيع شهر ${selectedMonth}` : `${weekRange.label} / ${selectedMonth}`) : (isBimonthly ? (bimonthlyInfo?.label || `دورة ${selectedMonth}`) : `شهر ${selectedMonth}`));
+    : (isWeekly 
+        ? (selectedMonth === 'all' 
+            ? 'كافة الفترات والأسابيع المسجلة' 
+            : (selectedWeek === 'all' ? `كافة أسابيع شهر ${selectedMonth}` : `${weekRange.label} / ${selectedMonth}`))
+        : (isBimonthly 
+            ? (selectedMonth === 'all' ? 'كافة الدورات المسجلة' : (bimonthlyInfo?.label || `دورة ${selectedMonth}`)) 
+            : (selectedMonth === 'all' ? 'كافة الأشهر والقيود المسجلة' : `شهر ${selectedMonth}`)));
   const divisionLabel = DIVISION_LABELS[normalizedPrefix] || DIVISION_LABELS[collectionPrefix] || `شعبة ${collectionPrefix}`;
   const officialReportTitle = `شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي / ${divisionLabel} / ${report.title} / ${periodLabel}`;
   const userAssignedBranch = dbUser?.assignedBranch || (
@@ -444,13 +465,15 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
 
   // اكتشاف تلقائي وانتقال لأحدث شهر يحتوي على بيانات مسجلة عند الفتح الأولي إذا كان الشهر الحالي فارغاً
   useEffect(() => {
-    if (rawDocs.length === 0 || hasUserChangedMonthRef.current) return;
+    if (rawDocs.length === 0) return;
     if (monthsWithRecords.length > 0) {
       const currentMonthHasData = monthsWithRecords.some((m) => m.month === selectedMonth);
-      if (!currentMonthHasData) {
+      if (!currentMonthHasData && !hasUserChangedMonthRef.current) {
         const latestMonthWithData = monthsWithRecords[0].month;
         setSelectedMonth(latestMonthWithData);
       }
+    } else if (rawDocs.length > 0 && selectedMonth !== 'all' && !hasUserChangedMonthRef.current) {
+      setSelectedMonth('all');
     }
   }, [rawDocs, monthsWithRecords, selectedMonth]);
 
@@ -1762,7 +1785,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                 </button>
                 <input
                   type="month"
-                  value={selectedMonth}
+                  value={selectedMonth === 'all' ? '' : selectedMonth}
                   onChange={(e) => handleMonthChange(e.target.value)}
                   className="bg-transparent border-0 px-2 py-1 text-sm font-black text-slate-800 dark:text-white focus:outline-none cursor-pointer"
                   title="تحديد الشهر"
@@ -1777,19 +1800,25 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                 </button>
               </div>
 
-              {/* قائمة الأشهر السابقة المسجلة في النظام لهذا الموقف إن وُجدت */}
-              {availableMonths.length > 1 && (
+              {/* قائمة الأشهر السابقة المسجلة في النظام لهذا الموقف */}
+              {(availableMonths.length > 0 || rawDocs.length > 0) && (
                 <select
                   value={selectedMonth}
                   onChange={(e) => handleMonthChange(e.target.value)}
                   className="bg-slate-50 dark:bg-slate-800 border border-cyan-500/40 rounded-xl px-2.5 py-2 text-xs font-black text-cyan-700 dark:text-cyan-300 shadow-sm cursor-pointer"
                   title="عرض المواقف السابقة المسجلة"
                 >
-                  {availableMonths.map((m) => (
-                    <option key={m} value={m} className="text-slate-900 font-bold">
-                      موقف شهر {m} {m === todayMonth() ? '(الحالي)' : ''}
-                    </option>
-                  ))}
+                  <option value="all" className="text-slate-900 font-black">
+                    كافة الأشهر والقيود المسجلة ({rawDocs.length} قيد)
+                  </option>
+                  {availableMonths.map((m) => {
+                    const cnt = monthsWithRecords.find((x) => x.month === m)?.count || 0;
+                    return (
+                      <option key={m} value={m} className="text-slate-900 font-bold">
+                        موقف شهر {m} {cnt > 0 ? `(${cnt} قيد مسجل)` : ''} {m === todayMonth() ? '(الحالي)' : ''}
+                      </option>
+                    );
+                  })}
                 </select>
               )}
 
@@ -2513,6 +2542,36 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           tableName={officialReportTitle}
           className="mx-5 mb-4 no-print"
         />
+
+        {/* تنبيه ذكي عند فراغ الفترة الحالية مع إمكانية الانتقال المباشر للمواقف السابقة */}
+        {rows.length === 0 && rawDocs.length > 0 && (
+          <div className="mx-5 mb-4 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row items-center justify-between gap-3 text-amber-800 dark:text-amber-300 no-print">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-5 h-5 shrink-0 text-amber-500" />
+              <span className="text-xs sm:text-sm font-bold">
+                لا توجد قيود مسجلة للفترة المحددة ({periodLabel})، ولكن يوجد ({rawDocs.length}) قيد مسجل في النظام لفترات سابقة.
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {monthsWithRecords.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => handleMonthChange(monthsWithRecords[0].month)}
+                  className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-black transition-all shadow-sm"
+                >
+                  عرض أحدث موقف ({monthsWithRecords[0].month})
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => handleMonthChange('all')}
+                className="px-3 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-black transition-all shadow-sm"
+              >
+                عرض كافة القيود ({rawDocs.length})
+              </button>
+            </div>
+          </div>
+        )}
 
         <div 
           ref={tableContainerRef}

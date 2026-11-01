@@ -7317,20 +7317,62 @@ export default function CommitteesTab({
                   </div>
                 </div>
 
-                <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
-                  <button
-                    type="button"
-                    onClick={() => setShowCommitteeForm(false)}
-                    className="px-6 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-bold text-xs"
-                  >
-                    إلغاء
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-8 py-2.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl font-black text-xs shadow-lg shadow-cyan-600/20"
-                  >
-                    حفظ البيانات
-                  </button>
+                <div className="flex justify-between items-center gap-3 pt-4 border-t border-slate-200 dark:border-slate-800 flex-wrap">
+                  {canEditComms && editingItem && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const title = editingItem.subject || editingItem.name || 'هذه القضية / اللجنة';
+                        globalShowConfirm(
+                          `هل أنت متأكد من حذف ${isPermItem ? 'هذه القضية' : 'هذه اللجنة'} نهائياً؟\n\n📌 التفاصيل: ${title}\n\n⚠️ سيتم الحذف نهائياً وتوثيق الحركة في سجل العمليات.`,
+                          async () => {
+                            try {
+                              if (editingItem.id) {
+                                await deleteDoc(doc(db, 'committees', editingItem.id)).catch(() => {});
+                              }
+                              setFirestoreCommittees((prev) =>
+                                prev.filter(
+                                  (p) =>
+                                    !(p.id && editingItem.id && p.id === editingItem.id) &&
+                                    !(p.seq !== undefined && editingItem.seq !== undefined && p.seq === editingItem.seq && p.subject === editingItem.subject)
+                                )
+                              );
+                              await logActivity(
+                                dbUser || user,
+                                'حذف قضية / لجنة',
+                                `تم حذف ${isPermItem ? 'قضية دائمية' : 'لجنة تحقيقية'}: (${title}) من قبل موظف المتابعة اللوجستية`,
+                                { committeeId: editingItem.id, workplace: editingItem.workplace }
+                              );
+                              setShowCommitteeForm(false);
+                              showToast('تم حذف السجل بنجاح من النظام وتوثيقه بسجل العمليات', 'success');
+                            } catch (delErr) {
+                              console.error(delErr);
+                              globalShowAlert('حدث خطأ أثناء الحذف', 'error');
+                            }
+                          }
+                        );
+                      }}
+                      className="px-4 py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-500/20 font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      <span>حذف {isPermItem ? 'القضية' : 'اللجنة'}</span>
+                    </button>
+                  )}
+                  <div className="flex items-center gap-3 mr-auto">
+                    <button
+                      type="button"
+                      onClick={() => setShowCommitteeForm(false)}
+                      className="px-6 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-bold text-xs"
+                    >
+                      إلغاء
+                    </button>
+                    <button
+                      type="submit"
+                      className="px-8 py-2.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl font-black text-xs shadow-lg shadow-cyan-600/20"
+                    >
+                      حفظ البيانات
+                    </button>
+                  </div>
                 </div>
               </form>
             </div>

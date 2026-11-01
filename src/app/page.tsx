@@ -35,12 +35,13 @@ import {
 import Link from 'next/link';
 import { isProgrammerRole, isExternalInquiryUser, getUserExternalEntity, getExternalUserCards, type ExternalPortalCard } from '@/lib/departments';
 import { db, auth } from '@/lib/firebase';
-import { doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { doc, onSnapshot, setDoc, collection } from 'firebase/firestore';
 import { globalShowAlert } from '@/components/UIProvider';
 import { OrgChartData, getVerticalUnits, OFFICIAL_CHART_DATA } from '@/components/OrgChart';
 import { syncHomepageCardChange } from '@/lib/syncEngine';
 import { STAFF_DATA } from '@/lib/staffData';
-import { readStaffCache, buildQualityStaffRoster, isStaffActive, getActiveStaffByDivisionMap } from '@/lib/qualityRoster';
+import { readStaffCache, writeStaffCache, buildQualityStaffRoster, isStaffActive, getActiveStaffByDivisionMap } from '@/lib/qualityRoster';
+import { useOrgChartLive } from '@/lib/orgChartUnits';
 
 interface DivisionItem {
   id: string;
@@ -177,12 +178,48 @@ export default function Home() {
   const [isSavingCard, setIsSavingCard] = useState(false);
   const [cachedStaff, setCachedStaff] = useState<any[]>(() => readStaffCache());
 
+  const liveOrgChart = useOrgChartLive();
+
   useEffect(() => {
+    let isSubscribed = true;
+
+    // 1. Initial fetch from API
+    fetch('/api/staff/sync')
+      .then((res) => res.json())
+      .then((resData) => {
+        if (!isSubscribed) return;
+        if (resData.success && Array.isArray(resData.users) && resData.users.length > 0) {
+          writeStaffCache(resData.users);
+          setCachedStaff(resData.users);
+        }
+      })
+      .catch(() => {});
+
+    // 2. Real-time Firestore onSnapshot for staff
+    let unsubStaff = () => {};
+    try {
+      unsubStaff = onSnapshot(collection(db, 'users_login'), (snap) => {
+        if (!isSubscribed) return;
+        const users = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        if (users.length > 0) {
+          writeStaffCache(users);
+          setCachedStaff(users);
+        }
+      }, (err) => {
+        console.warn('Firestore users_login listener note:', err?.message);
+      });
+    } catch {}
+
     const handleStaffUpdate = () => {
       setCachedStaff(readStaffCache());
     };
     window.addEventListener('opdc_staff_cache_updated', handleStaffUpdate);
-    return () => window.removeEventListener('opdc_staff_cache_updated', handleStaffUpdate);
+
+    return () => {
+      isSubscribed = false;
+      try { unsubStaff(); } catch {}
+      window.removeEventListener('opdc_staff_cache_updated', handleStaffUpdate);
+    };
   }, []);
 
   const displayName = profile?.name || user?.displayName || (typeof window !== 'undefined' ? localStorage.getItem('opdc_cached_name') : '') || '';
@@ -366,11 +403,12 @@ export default function Home() {
 
   // دمج التعديلات المتزامنة لحظياً وتلقائياً مع الهيكلية التنظيمية (وحدة الجودة)
   const divisions = useMemo(() => {
-    const branches = orgChartData?.branches || OFFICIAL_CHART_DATA.branches;
-    const verticalUnits = getVerticalUnits(orgChartData || OFFICIAL_CHART_DATA);
+    const effectiveChart = orgChartData || liveOrgChart || OFFICIAL_CHART_DATA;
+    const branches = effectiveChart.branches || OFFICIAL_CHART_DATA.branches;
+    const verticalUnits = getVerticalUnits(effectiveChart);
 
     // خريطة استخراج ومطابقة الشعب والوحدات من الهيكلية المعتمدة
-    const orgMap: Record<string, { name?: string; head?: string }> = {};
+    const orgMap: Record<string, { name?: string; head?: string; unitsCount?: number }> = {};
 
     const findBranch = (branchId: string, keyword: string) => {
       return branches.find(b => b.id === branchId || b.id.includes(keyword) || b.name.includes(keyword));
@@ -380,12 +418,23 @@ export default function Home() {
       return verticalUnits.find(u => u.id === unitId || u.name.includes(keyword));
     };
 
+    const formatHead = (head?: string, defaultTitle: string = 'مسؤول الشعبة') => {
+      if (!head) return undefined;
+      const clean = head.trim();
+      if (!clean || clean === 'السيد' || clean === 'السيدة' || clean === '-') return undefined;
+      if (clean.startsWith('مسؤول') || clean.startsWith('السيد') || clean.startsWith('السيدة')) {
+        return clean.startsWith('مسؤول') ? clean : `${defaultTitle}: ${clean}`;
+      }
+      return `${defaultTitle}: ${clean}`;
+    };
+
     // 1. شعبة الإدارة والحاسبة
     const bAdmin = findBranch('branch_admin', 'الادارة') || findBranch('branch_admin', 'الإدارة');
     if (bAdmin) {
       orgMap['admin'] = {
         name: bAdmin.name,
-        head: bAdmin.head ? (bAdmin.head.startsWith('مسؤول') ? bAdmin.head : `مسؤول الشعبة: ${bAdmin.head}`) : undefined,
+        head: formatHead(bAdmin.head, 'مسؤول الشعبة'),
+        unitsCount: Array.isArray(bAdmin.units) ? bAdmin.units.length : undefined,
       };
     }
 
@@ -394,7 +443,8 @@ export default function Home() {
     if (bLogistics) {
       orgMap['logistics'] = {
         name: bLogistics.name,
-        head: bLogistics.head ? (bLogistics.head.startsWith('مسؤول') ? bLogistics.head : `مسؤول الشعبة: ${bLogistics.head}`) : undefined,
+        head: formatHead(bLogistics.head, 'مسؤول الشعبة'),
+        unitsCount: Array.isArray(bLogistics.units) ? bLogistics.units.length : undefined,
       };
     }
 
@@ -403,7 +453,8 @@ export default function Home() {
     if (bTankers) {
       orgMap['tankers'] = {
         name: bTankers.name,
-        head: bTankers.head ? (bTankers.head.startsWith('مسؤول') ? bTankers.head : `مسؤول الشعبة: ${bTankers.head}`) : undefined,
+        head: formatHead(bTankers.head, 'مسؤول الشعبة'),
+        unitsCount: Array.isArray(bTankers.units) ? bTankers.units.length : undefined,
       };
     }
 
@@ -412,7 +463,8 @@ export default function Home() {
     if (bSouthern) {
       orgMap['southern'] = {
         name: bSouthern.name,
-        head: bSouthern.head ? (bSouthern.head.startsWith('مسؤول') ? bSouthern.head : `مسؤول الشعبة: ${bSouthern.head}`) : undefined,
+        head: formatHead(bSouthern.head, 'مسؤول الشعبة'),
+        unitsCount: Array.isArray(bSouthern.units) ? bSouthern.units.length : undefined,
       };
     }
 
@@ -421,7 +473,8 @@ export default function Home() {
     if (bCentral) {
       orgMap['central'] = {
         name: bCentral.name,
-        head: bCentral.head ? (bCentral.head.startsWith('مسؤول') ? bCentral.head : `مسؤول الشعبة: ${bCentral.head}`) : undefined,
+        head: formatHead(bCentral.head, 'مسؤول الشعبة'),
+        unitsCount: Array.isArray(bCentral.units) ? bCentral.units.length : undefined,
       };
     }
 
@@ -430,7 +483,8 @@ export default function Home() {
     if (bWestern) {
       orgMap['western'] = {
         name: bWestern.name,
-        head: bWestern.head ? (bWestern.head.startsWith('مسؤول') ? bWestern.head : `مسؤول الشعبة: ${bWestern.head}`) : undefined,
+        head: formatHead(bWestern.head, 'مسؤول الشعبة'),
+        unitsCount: Array.isArray(bWestern.units) ? bWestern.units.length : undefined,
       };
     }
 
@@ -439,7 +493,8 @@ export default function Home() {
     if (bMiddle) {
       orgMap['middle-euphrates'] = {
         name: bMiddle.name,
-        head: bMiddle.head ? (bMiddle.head.startsWith('مسؤول') ? bMiddle.head : `مسؤول الشعبة: ${bMiddle.head}`) : undefined,
+        head: formatHead(bMiddle.head, 'مسؤول الشعبة'),
+        unitsCount: Array.isArray(bMiddle.units) ? bMiddle.units.length : undefined,
       };
     }
 
@@ -448,16 +503,18 @@ export default function Home() {
     if (bPrivate) {
       orgMap['private-transport'] = {
         name: bPrivate.name,
-        head: bPrivate.head ? (bPrivate.head.startsWith('مسؤول') ? bPrivate.head : `مسؤول الشعبة: ${bPrivate.head}`) : undefined,
+        head: formatHead(bPrivate.head, 'مسؤول الشعبة'),
+        unitsCount: Array.isArray(bPrivate.units) ? bPrivate.units.length : undefined,
       };
     }
 
     // 9. وحدة الجودة وتقييم الأداء المؤسسي
     const uQuality = findVerticalUnit('indep_quality', 'الجودة');
     if (uQuality) {
+      const qHead = formatHead(uQuality.head, 'مسؤول الوحدة') || 'مسؤول الوحدة: السيدة بشرى طاهر عبدالله';
       orgMap['performance'] = {
         name: uQuality.name,
-        head: uQuality.head ? (uQuality.head.startsWith('مسؤول') ? uQuality.head : `مسؤول الوحدة: ${uQuality.head}`) : undefined,
+        head: qHead,
       };
     }
 
@@ -489,26 +546,33 @@ export default function Home() {
       const override = divisionOverrides[div.id];
       const cadreInDiv = cadreMap.byDivision[div.id]?.length || 0;
 
-      // أولوية متزامنة وذكية: إذا عُدلت بالهيكلية تتحدث فوراً
-      // وإذا كان هناك تعديل يدوي مباشر للبطاقة يأخذ به أيضاً
-      const effectiveName = override?.name && override.name.trim() !== '' 
-        ? override.name 
-        : (orgItem?.name || div.name);
+      // أولوية متزامنة وذكية: مخطط الهيكلية التنظيمية هو المرجع المعتمد للعنوان والمسؤول والوحدات
+      const effectiveName = orgItem?.name || (override?.name && override.name.trim() !== '' ? override.name : div.name);
+      const effectiveSubtitle = orgItem?.head || (override?.subtitle !== undefined && override.subtitle !== '' ? override.subtitle : div.subtitle);
 
-      const effectiveSubtitle = override?.subtitle !== undefined && override.subtitle !== '' 
-        ? override.subtitle 
-        : (orgItem?.head || div.subtitle);
+      // حساب وتوليد بادج الوحدات المتزامن مع عدد وحدات الشعبة في الهيكلية التنظيمية
+      let dynamicBadge = div.badge;
+      if (orgItem?.unitsCount !== undefined && orgItem.unitsCount > 0) {
+        const uCount = orgItem.unitsCount;
+        const uStr = uCount === 1 ? 'وحدة واحدة' : uCount === 2 ? 'وحدتان' : `${uCount} وحدات`;
+        if (div.badge?.includes('•')) {
+          const parts = div.badge.split('•');
+          dynamicBadge = `${uStr} • ${parts.slice(1).join('•').trim()}`;
+        } else {
+          dynamicBadge = uStr;
+        }
+      }
 
       return {
         ...div,
         name: effectiveName,
         subtitle: effectiveSubtitle,
-        badge: override?.badge !== undefined && override.badge.trim() !== '' ? override.badge : div.badge,
+        badge: override?.badge !== undefined && override.badge.trim() !== '' ? override.badge : dynamicBadge,
         count: override?.count !== undefined && override.count.trim() !== '' ? override.count : div.count,
         cadreCount: cadreInDiv
       };
     });
-  }, [baseDivisions, orgChartData, divisionOverrides, cachedStaff]);
+  }, [baseDivisions, orgChartData, liveOrgChart, divisionOverrides, cachedStaff]);
 
   const visibleDivisions = useMemo(() => divisions.filter(d => d.show), [divisions]);
 
