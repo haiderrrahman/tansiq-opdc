@@ -930,9 +930,13 @@ export async function syncStaffMemberChange(
       lookupDeniedByRules = true;
     }
 
+    if (!targetDocId) {
+      targetDocId = official?.id || staffMember.id || `staff_${cleanName.replace(/\s+/g, '_') || Date.now()}`;
+    }
+
     const userPayload: Record<string, any> = {
       username: staffMember.username || staffMember.id || official?.id || targetDocId,
-      officialId: official?.id || staffMember.id || '',
+      officialId: official?.id || staffMember.id || targetDocId,
       name: rawName,
       jobTitle: staffMember.jobTitle || official?.jobTitle || '',
       position: staffMember.position || official?.position || '',

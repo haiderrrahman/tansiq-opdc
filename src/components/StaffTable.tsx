@@ -118,6 +118,12 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
     if (isOhood) return true;
     if (isQualityStaff) return true;
     const perms = effectiveUser?.permissions || {};
+    // أي صلاحية على وحدة الجودة وتقييم الأداء أو جدول الملاك
+    const hasQualityPerm = Object.entries(perms).some(([k, v]) => 
+      Boolean(v) && (k.includes('performance') || k.includes('quality') || k.includes('staff') || k.includes('جودة') || k.includes('تقييم'))
+    );
+    if (hasQualityPerm) return true;
+
     return (
       perms.performance_staff_directory === 'edit' ||
       perms.fp_staff_table === 'edit' ||
@@ -125,8 +131,12 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
       perms.staff === 'edit' ||
       perms.central_staff === 'edit' ||
       perms.performance_quality === 'edit' ||
+      perms.performance === 'edit' ||
+      perms.quality === 'edit' ||
+      perms.performance_org_chart === 'edit' ||
       effectiveUser?.role === 'admin' ||
-      effectiveUser?.role === 'department_manager'
+      effectiveUser?.role === 'department_manager' ||
+      effectiveUser?.role === 'branch_manager'
     );
   }, [effectiveUser, isProgrammer, isOhood, isQualityStaff]);
 
@@ -628,15 +638,20 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
     }
 
     const isOut = formData.employmentStatus !== 'مستمر' || formData.isActive === false;
-    const targetDocId = editingStaff?.firestoreDocId || (editingStaff?.id && !editingStaff.id.startsWith('staff-') && !editingStaff.id.startsWith('user_') ? editingStaff.id : null);
-    const targetId = editingStaff?.id || targetDocId;
+    const cleanName = cleanPersonName(formData.name || '');
+    const cleanSlug = cleanName ? cleanName.replace(/\s+/g, '_') : `new_${Date.now()}`;
+    const generatedId = `staff_${cleanSlug}`;
+    const targetDocId = editingStaff?.firestoreDocId || (editingStaff?.id && !editingStaff.id.startsWith('staff-') && !editingStaff.id.startsWith('user_') ? editingStaff.id : (editingStaff ? null : generatedId));
+    const targetId = editingStaff?.id || targetDocId || generatedId;
 
     const updatedMember = {
       ...(editingStaff || {}),
       ...formData,
-      officialId: editingStaff?.officialId || editingStaff?.id || '',
+      name: formData.name.trim(),
+      officialId: editingStaff?.officialId || editingStaff?.id || targetId,
       isActive: !isOut,
       employmentStatus: formData.employmentStatus || (isOut ? 'منقول' : 'مستمر'),
+      accountType: 'internal',
       firestoreDocId: targetDocId,
       id: targetId,
     };
@@ -649,12 +664,13 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
         const matchIdx = copy.findIndex(u => 
           (targetDocId && (u.id === targetDocId || u.firestoreDocId === targetDocId)) ||
           (targetId && (u.id === targetId || u.username === targetId)) ||
+          (formData.name && isNameMatch(u.name || u.displayName || '', formData.name)) ||
           (editingStaff?.name && isNameMatch(u.name || u.displayName || '', editingStaff.name))
         );
         if (matchIdx >= 0) {
           copy[matchIdx] = { ...copy[matchIdx], ...updatedMember };
         } else {
-          copy.push({ ...updatedMember, id: targetDocId || targetId || `user_${Date.now()}` });
+          copy.unshift(updatedMember);
         }
         writeStaffCache(copy);
         return copy;

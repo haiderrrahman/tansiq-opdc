@@ -91,16 +91,25 @@ service cloud.firestore {
       allow read:   if isSignedIn() || true;
       allow create: if isAdmin()
         || isDepartmentManager()
+        || canEditPerm('performance_quality')
         || canEditPerm('performance_staff_directory')
+        || canEditPerm('performance')
+        || canEditPerm('quality')
+        || canEditPerm('u_quality')
+        || canEditPerm('u_performance')
+        || canEditPerm('performance_org_chart')
         || canEditPerm('fp_staff_table')
         || canEditPerm('staff_directory')
         || canEditPerm('staff_table')
         || canEditPerm('staff')
         || canEditPerm('central_staff')
-        || canEditPerm('performance_quality')
         || (isActiveUser() && hasProfile() && (
           (myProfile().data.name != null && myProfile().data.name.matches('.*عهود.*')) ||
           (myProfile().data.username != null && (myProfile().data.username.matches('.*ohoud.*') || myProfile().data.username.matches('.*ohood.*'))) ||
+          (myProfile().data.unit != null && (
+            myProfile().data.unit.matches('.*جودة.*') ||
+            myProfile().data.unit.matches('.*تقييم.*')
+          )) ||
           (myProfile().data.department != null && (
             myProfile().data.department.matches('.*جودة.*') ||
             myProfile().data.department.matches('.*تقييم.*') ||
@@ -112,16 +121,25 @@ service cloud.firestore {
       allow delete: if isAdmin();
       allow update: if isAdmin()
         || isDepartmentManager()
+        || canEditPerm('performance_quality')
         || canEditPerm('performance_staff_directory')
+        || canEditPerm('performance')
+        || canEditPerm('quality')
+        || canEditPerm('u_quality')
+        || canEditPerm('u_performance')
+        || canEditPerm('performance_org_chart')
         || canEditPerm('fp_staff_table')
         || canEditPerm('staff_directory')
         || canEditPerm('staff_table')
         || canEditPerm('staff')
         || canEditPerm('central_staff')
-        || canEditPerm('performance_quality')
         || (isActiveUser() && hasProfile() && (
           (myProfile().data.name != null && myProfile().data.name.matches('.*عهود.*')) ||
           (myProfile().data.username != null && (myProfile().data.username.matches('.*ohoud.*') || myProfile().data.username.matches('.*ohood.*'))) ||
+          (myProfile().data.unit != null && (
+            myProfile().data.unit.matches('.*جودة.*') ||
+            myProfile().data.unit.matches('.*تقييم.*')
+          )) ||
           (myProfile().data.department != null && (
             myProfile().data.department.matches('.*جودة.*') ||
             myProfile().data.department.matches('.*تقييم.*') ||
