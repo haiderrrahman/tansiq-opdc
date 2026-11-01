@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { 
   BRANCH_REPORTS, CATEGORY_TITLES, DIVISION_PREFIXES, 
-  getCollectionName, type BranchReportConfig 
+  getCollectionName, matchesReportPeriod, type BranchReportConfig 
 } from '@/lib/branchReports';
 
 interface SmartReportDirectoryProps {
@@ -46,10 +46,12 @@ export default function SmartReportDirectory({
         const colName = getCollectionName(prefix, report);
         const rows = records[colName] || [];
         const periodRows = rows.filter((r: any) => {
-          if (isWeekly(report)) {
-            return r.weekId === weekId || (r.periodMonth === selectedMonth && Number(r.weekNumber) === Number(selectedWeek));
-          }
-          return r.month === selectedMonth || r.periodMonth === selectedMonth;
+          return matchesReportPeriod(r, {
+            periodType: report.period,
+            targetMonth: selectedMonth,
+            targetWeek: selectedWeek,
+            reportKey: report.key
+          });
         });
 
         if (periodRows.length > 0) {

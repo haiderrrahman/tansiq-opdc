@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { 
   DIVISION_LABELS, DIVISION_PREFIXES, DIVISION_PROVINCES, 
-  getCollectionName, REPORTS_BY_KEY 
+  getCollectionName, REPORTS_BY_KEY, matchesReportPeriod 
 } from '@/lib/branchReports';
 import { computeDivisionCompliance } from './DivisionComplianceMatrix';
 
@@ -75,7 +75,12 @@ export default function CrossDivisionMatrix({
       DIVISION_PREFIXES.forEach((prefix) => {
         const rows = records[getCollectionName(prefix, weeklyRep)] || [];
         const periodRows = rows.filter((r: any) =>
-          r.weekId === weekId || (r.periodMonth === selectedMonth && Number(r.weekNumber) === Number(selectedWeek))
+          matchesReportPeriod(r, {
+            periodType: 'weekly',
+            targetMonth: selectedMonth,
+            targetWeek: selectedWeek,
+            reportKey: weeklyRep.key
+          })
         );
 
         const seenBranches = new Set<string>();
@@ -116,7 +121,7 @@ export default function CrossDivisionMatrix({
     if (posRep) {
       DIVISION_PREFIXES.forEach((prefix) => {
         const rows = records[getCollectionName(prefix, posRep)] || [];
-        const periodRows = rows.filter((r: any) => r.month === selectedMonth || r.periodMonth === selectedMonth);
+        const periodRows = rows.filter((r: any) => matchesReportPeriod(r, { periodType: 'monthly', targetMonth: selectedMonth, reportKey: posRep.key }));
         periodRows.forEach((r: any) => {
           divData[prefix].posSales += toNumber(r.posSales);
         });
@@ -127,7 +132,7 @@ export default function CrossDivisionMatrix({
     if (lpgCylRep) {
       DIVISION_PREFIXES.forEach((prefix) => {
         const rows = records[getCollectionName(prefix, lpgCylRep)] || [];
-        const periodRows = rows.filter((r: any) => r.month === selectedMonth || r.periodMonth === selectedMonth);
+        const periodRows = rows.filter((r: any) => matchesReportPeriod(r, { periodType: 'monthly', targetMonth: selectedMonth, reportKey: lpgCylRep.key }));
         periodRows.forEach((r: any) => {
           divData[prefix].cylinders += toNumber(r.equippedCylinders);
         });
@@ -138,7 +143,7 @@ export default function CrossDivisionMatrix({
     if (factRep) {
       DIVISION_PREFIXES.forEach((prefix) => {
         const rows = records[getCollectionName(prefix, factRep)] || [];
-        const periodRows = rows.filter((r: any) => r.month === selectedMonth || r.periodMonth === selectedMonth);
+        const periodRows = rows.filter((r: any) => matchesReportPeriod(r, { periodType: 'monthly', targetMonth: selectedMonth, reportKey: factRep.key }));
         periodRows.forEach((r: any) => {
           divData[prefix].factories += toNumber(r.equippedAsphaltFactories) + toNumber(r.equippedGypsumFactories) + toNumber(r.equippedBrickFactories);
         });

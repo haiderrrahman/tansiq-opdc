@@ -2,10 +2,14 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { db, storage } from '@/lib/firebase';
-import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc, writeBatch, getDocs, where, setDoc } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc, writeBatch, getDocs, where, setDoc, getDoc } from 'firebase/firestore';
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { AlertCircle, ArrowRight, CheckCircle2, Download, FileDown, FileText, Plus, Printer, Save, Trash2, Upload, X, Paperclip, Eye, FileSpreadsheet, Loader2, Sparkles, Building, BarChart3, Clock, TrendingUp, TrendingDown, ChevronDown, ChevronUp, PieChart, Activity, Fuel, Droplets, Gauge, MessageSquareCode, ChevronRight, ChevronLeft, SlidersHorizontal, ZoomIn, ZoomOut, LayoutGrid, Table, Check } from 'lucide-react';
-import { DIVISION_LABELS, type BranchReportConfig, type ReportField, getBimonthlyPeriod, getPrevBimonthly, getNextBimonthly, getBimonthlyOptionsForYear } from '@/lib/branchReports';
+import { 
+  DIVISION_LABELS, type BranchReportConfig, type ReportField, 
+  getBimonthlyPeriod, getPrevBimonthly, getNextBimonthly, getBimonthlyOptionsForYear,
+  normalizeMonthKey, extractRowMonth, extractRowWeek, matchesReportPeriod
+} from '@/lib/branchReports';
 import { cellToFieldValue, exportReportXlsx, readReportWorkbook, sanitizeXlsxFileName, parseExcelFileForFields, cleanArabicHeader } from '@/lib/xlsxReports';
 import { parseDocxReportData } from '@/lib/docxReports';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
@@ -42,14 +46,14 @@ const getDaysInMonth = (monthValue: string) => {
   const [year, month] = String(monthValue || todayMonth()).split('-').map(Number);
   return new Date(year || new Date().getFullYear(), month || 1, 0).getDate();
 };
-const getWeekRange = (monthValue: string, weekNumber: number) => {
+const getWeekRange = (monthValue: string, weekNumber: number | string) => {
   const days = getDaysInMonth(monthValue);
   const week = Math.min(Math.max(Number(weekNumber) || 1, 1), 4);
   const start = week === 1 ? 1 : week === 2 ? 8 : week === 3 ? 15 : 22;
   const end = week === 1 ? 7 : week === 2 ? 14 : week === 3 ? 21 : days;
   return { start, end, label: `الأسبوع ${week}: من يوم ${start} إلى ${end}` };
 };
-const makeWeekId = (monthValue: string, weekNumber: number) => `${monthValue}-W${weekNumber}`;
+const makeWeekId = (monthValue: string, weekNumber: number | string) => `${monthValue}-W${weekNumber === 'all' ? 1 : (Number(weekNumber) || 1)}`;
 
 const printEscape = (value: any) => String(value ?? '')
   .replace(/&/g, '&amp;')
@@ -164,12 +168,10 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
 
   const tableContainerRef = useRef<HTMLDivElement>(null);
   const [tableZoom, setTableZoom] = useState(1.0);
-  const [rows, setRows] = useState<any[]>(() => {
+  const [rawDocs, setRawDocs] = useState<any[]>(() => {
     if (typeof window !== 'undefined') {
       try {
-        const initM = initialMonth && /^\d{4}-\d{2}$/.test(initialMonth) ? initialMonth : todayMonth();
-        const pKey = isDaily ? (initialDate || todayMonth()) : (isWeekly ? makeWeekId(initM, getCurrentWeek()) : (isBimonthly ? getBimonthlyPeriod(initM).periodMonth : initM));
-        const saved = localStorage.getItem(`opdc_shared_rows_${collectionName}_${pKey}`);
+        const saved = localStorage.getItem(`opdc_shared_raw_${collectionName}`);
         if (saved) {
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed) && parsed.length > 0) return parsed;
@@ -184,7 +186,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       initial = initialMonth;
     } else if (typeof window !== 'undefined') {
       try {
-        const saved = localStorage.getItem(storageMonthKey);
+        const saved = localStorage.getItem(storageMonthKey) || localStorage.getItem('opdc_selected_reports_month');
         if (saved && /^\d{4}-\d{2}$/.test(saved)) initial = saved;
       } catch {}
     }
@@ -194,7 +196,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     }
     return initial;
   });
-  const [selectedWeek, setSelectedWeek] = useState(getCurrentWeek());
+  const [selectedWeek, setSelectedWeek] = useState<number | 'all'>(getCurrentWeek());
   const [selectedDate, setSelectedDate] = useState<string>(() => {
     if (initialDate && /^\d{4}-\d{2}-\d{2}$/.test(initialDate)) return initialDate;
     const today = new Date();
@@ -237,14 +239,30 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   const wordFileRef = useRef<HTMLInputElement>(null);
 
   const handleMonthChange = (newMonth: string) => {
-    if (!newMonth || !/^\d{4}-\d{2}$/.test(newMonth)) return;
-    const finalMonth = isBimonthly ? getBimonthlyPeriod(newMonth).periodMonth : newMonth;
+    if (!newMonth) return;
+    const norm = normalizeMonthKey(newMonth) || newMonth;
+    const finalMonth = isBimonthly ? getBimonthlyPeriod(norm).periodMonth : norm;
     setSelectedMonth(finalMonth);
     if (typeof window !== 'undefined') {
       try {
         localStorage.setItem(storageMonthKey, finalMonth);
+        localStorage.setItem('opdc_selected_reports_month', finalMonth);
       } catch {}
     }
+  };
+
+  const handlePrevMonth = () => {
+    const [y, m] = selectedMonth.split('-').map(Number);
+    const prevDate = new Date(y, m - 2, 1);
+    const prevStr = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
+    handleMonthChange(prevStr);
+  };
+
+  const handleNextMonth = () => {
+    const [y, m] = selectedMonth.split('-').map(Number);
+    const nextDate = new Date(y, m, 1);
+    const nextStr = `${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, '0')}`;
+    handleMonthChange(nextStr);
   };
 
   const handleFillModalFromExcel = async (file: File) => {
@@ -277,10 +295,15 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   };
 
   const bimonthlyInfo = useMemo(() => isBimonthly ? getBimonthlyPeriod(selectedMonth) : null, [isBimonthly, selectedMonth]);
-  const weekRange = useMemo(() => getWeekRange(selectedMonth, selectedWeek), [selectedMonth, selectedWeek]);
+  const weekRange = useMemo(() => {
+    if (selectedWeek === 'all') {
+      return { start: 1, end: getDaysInMonth(selectedMonth), label: `كافة أسابيع الشهر (الموقف الشامل)` };
+    }
+    return getWeekRange(selectedMonth, Number(selectedWeek) || 1);
+  }, [selectedMonth, selectedWeek]);
   const periodLabel = isDaily 
     ? `يوم ${selectedDate}` 
-    : (isWeekly ? `${weekRange.label} / ${selectedMonth}` : (isBimonthly ? (bimonthlyInfo?.label || `دورة ${selectedMonth}`) : `شهر ${selectedMonth}`));
+    : (isWeekly ? (selectedWeek === 'all' ? `كافة أسابيع شهر ${selectedMonth}` : `${weekRange.label} / ${selectedMonth}`) : (isBimonthly ? (bimonthlyInfo?.label || `دورة ${selectedMonth}`) : `شهر ${selectedMonth}`));
   const divisionLabel = DIVISION_LABELS[normalizedPrefix] || DIVISION_LABELS[collectionPrefix] || `شعبة ${collectionPrefix}`;
   const officialReportTitle = `شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي / ${divisionLabel} / ${report.title} / ${periodLabel}`;
   const userAssignedBranch = dbUser?.assignedBranch || (
@@ -301,26 +324,38 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     return field;
   }), [report.fields, DEPARTMENTS, isRestrictedBranch, cleanUserBranch]);
 
-  const periodKey = isDaily ? selectedDate : (isWeekly ? makeWeekId(selectedMonth, selectedWeek) : selectedMonth);
+  const periodKey = isDaily ? selectedDate : (isWeekly ? (selectedWeek === 'all' ? `${selectedMonth}-W1` : makeWeekId(selectedMonth, Number(selectedWeek) || 1)) : selectedMonth);
   const metaDocId = `meta_${periodKey}`;
 
-  // الاشتراك اللحظي بمستند ورقة/كتاب الموقف الرسمي للشهر
+  // الاشتراك اللحظي بمستند ورقة/كتاب الموقف الرسمي للشهر مع فحص المرفق العام للشهر
   useEffect(() => {
     const metaRef = doc(db, collectionName, metaDocId);
     const unsub = onSnapshot(metaRef, (snap) => {
       if (snap.exists()) {
         setMonthAttachment({ id: snap.id, ...snap.data() });
       } else {
-        setMonthAttachment(null);
+        // فحص المرفق العام للشهر كبديل في حال تم رفعه للشهر بالكامل
+        const monthMetaDocId = `meta_${selectedMonth}`;
+        if (metaDocId !== monthMetaDocId) {
+          getDoc(doc(db, collectionName, monthMetaDocId)).then((mSnap) => {
+            if (mSnap.exists()) {
+              setMonthAttachment({ id: mSnap.id, ...mSnap.data() });
+            } else {
+              setMonthAttachment(null);
+            }
+          }).catch(() => setMonthAttachment(null));
+        } else {
+          setMonthAttachment(null);
+        }
       }
     }, (err) => {
       console.warn('Error listening to metaDoc attachment:', err);
       setMonthAttachment(null);
     });
     return () => unsub();
-  }, [collectionName, metaDocId]);
+  }, [collectionName, metaDocId, selectedMonth]);
 
-  // الاشتراك اللحظي بسجلات الجدول (مع استبعاد مستندات meta_* وحفظ الترتيب دون إسقاط السجلات التي لا تحوي timestamp)
+  // الاشتراك اللحظي بسجلات المجموعة بالكامل وتخزينها في الذاكرة لتحديث فوري بدون أي تأخير عند التنقل
   useEffect(() => {
     const colRef = collection(db, collectionName);
     const unsub = onSnapshot(colRef, (snap) => {
@@ -328,48 +363,105 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         .filter((d) => !d.id.startsWith('meta_'))
         .map((d) => ({ id: d.id, ...d.data() }));
 
-      const filtered = docs.filter((row: any) => {
-        if (row.isReportMeta) return false;
-        if (report.key === 'weekly_quantities') {
-          const p = String(row.product || '').trim();
-          const isValid = p && p !== 'undefined' && p !== 'null' && !p.includes('[object');
-          if (!isValid) return false;
-        }
-        const matchesPeriod = isDaily
-          ? (row.date === selectedDate || row.periodDate === selectedDate || row.periodKey === selectedDate)
-          : (isWeekly
-            ? (row.weekId === makeWeekId(selectedMonth, selectedWeek) || (row.periodMonth === selectedMonth && Number(row.weekNumber) === Number(selectedWeek)))
-            : (isBimonthly
-              ? (row.periodMonth === selectedMonth || row.month === selectedMonth || getBimonthlyPeriod(row.month || row.periodMonth || '').periodMonth === selectedMonth)
-              : (row.month === selectedMonth || row.periodMonth === selectedMonth)));
-
-        if (!matchesPeriod) return false;
-
-        if (isRestrictedBranch && cleanUserBranch) {
-          return isMatchingBranch(row.branch, cleanUserBranch);
-        }
-        return true;
-      });
-
-      filtered.sort((a: any, b: any) => {
-        const tA = a.timestamp?.seconds || a.updatedAt?.seconds || 0;
-        const tB = b.timestamp?.seconds || b.updatedAt?.seconds || 0;
-        return tA - tB;
-      });
-
-      setRows(filtered);
+      setRawDocs(docs);
       try {
         if (typeof window !== 'undefined') {
-          const pKey = isDaily ? selectedDate : (isWeekly ? makeWeekId(selectedMonth, selectedWeek) : selectedMonth);
-          localStorage.setItem(`opdc_shared_rows_${collectionName}_${pKey}`, JSON.stringify(filtered));
+          localStorage.setItem(`opdc_shared_raw_${collectionName}`, JSON.stringify(docs));
         }
       } catch {}
     }, (err) => {
       console.warn('Error fetching report rows from Firestore listener:', err);
-      // لا نقوم بمسح البيانات setRows([]) لتجنب اختفاء السجلات عند أي بطء أو انقطاع لحظي
     });
     return () => unsub();
-  }, [collectionName, isWeekly, isBimonthly, isDaily, selectedMonth, selectedWeek, selectedDate, report.key, isRestrictedBranch, cleanUserBranch]);
+  }, [collectionName]);
+
+  // قائمة بالأشهر السابقة والمسجلة في قاعدة البيانات لهذا الموقف لسهولة الوصول المباشر
+  const availableMonths = useMemo(() => {
+    const monthsSet = new Set<string>();
+    rawDocs.forEach((d) => {
+      const m = extractRowMonth(d);
+      if (m && /^\d{4}-\d{2}$/.test(m)) monthsSet.add(m);
+    });
+    monthsSet.add(selectedMonth);
+    monthsSet.add(todayMonth());
+    return Array.from(monthsSet).sort().reverse();
+  }, [rawDocs, selectedMonth]);
+
+  // إحصائية عدد القيود المسجلة في كل أسبوع من أسابيع الشهر المختار
+  const weeksRecordCount = useMemo(() => {
+    const counts = { 1: 0, 2: 0, 3: 0, 4: 0, all: 0 };
+    if (!isWeekly) return counts;
+
+    rawDocs.forEach((row) => {
+      if (row.isReportMeta) return;
+
+      if (report.key === 'weekly_quantities') {
+        const p = String(row.product || '').trim();
+        if (p === 'undefined' || p === 'null' || p.includes('[object')) return;
+      }
+
+      const rowMonth = extractRowMonth(row);
+      if (rowMonth !== selectedMonth) return;
+
+      if (isRestrictedBranch && cleanUserBranch && !isMatchingBranch(row.branch, cleanUserBranch)) {
+        return;
+      }
+
+      counts.all++;
+      const w = extractRowWeek(row);
+      if (w && w >= 1 && w <= 4) {
+        counts[w as 1 | 2 | 3 | 4]++;
+      }
+    });
+
+    return counts;
+  }, [rawDocs, isWeekly, selectedMonth, report.key, isRestrictedBranch, cleanUserBranch]);
+
+  // استخراج وتصفية القيود للفترة أو الأسبوع المختار بدقة ولحظياً
+  const rows = useMemo(() => {
+    const filtered = rawDocs.filter((row: any) => {
+      if (row.isReportMeta) return false;
+
+      // Product validity check for weekly_quantities (drop only corrupted tokens)
+      if (report.key === 'weekly_quantities') {
+        const p = String(row.product || '').trim();
+        if (p === 'undefined' || p === 'null' || p.includes('[object')) return false;
+      }
+
+      const matches = matchesReportPeriod(row, {
+        periodType: report.period,
+        targetMonth: selectedMonth,
+        targetWeek: selectedWeek,
+        targetDate: selectedDate,
+        reportKey: report.key
+      });
+
+      if (!matches) return false;
+
+      if (isRestrictedBranch && cleanUserBranch) {
+        return isMatchingBranch(row.branch, cleanUserBranch);
+      }
+      return true;
+    });
+
+    filtered.sort((a: any, b: any) => {
+      const tA = a.timestamp?.seconds || a.updatedAt?.seconds || 0;
+      const tB = b.timestamp?.seconds || b.updatedAt?.seconds || 0;
+      return tA - tB;
+    });
+
+    return filtered;
+  }, [rawDocs, report.period, selectedMonth, selectedWeek, selectedDate, report.key, isRestrictedBranch, cleanUserBranch]);
+
+  // حفظ محلي فوري للكاش
+  useEffect(() => {
+    try {
+      if (typeof window !== 'undefined' && rows.length > 0) {
+        const pKey = isDaily ? selectedDate : (isWeekly ? (selectedWeek === 'all' ? `${selectedMonth}-ALL` : makeWeekId(selectedMonth, Number(selectedWeek) || 1)) : selectedMonth);
+        localStorage.setItem(`opdc_shared_rows_${collectionName}_${pKey}`, JSON.stringify(rows));
+      }
+    } catch {}
+  }, [rows, isDaily, selectedDate, isWeekly, selectedMonth, selectedWeek, collectionName]);
 
   // دالة إرفاق مستند أو ورقة الموقف الرسمي يدوياً
   const handleUploadOfficialAttachment = async (file: File) => {
@@ -418,8 +510,8 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         month: selectedMonth,
         date: isDaily ? selectedDate : null,
         periodDate: isDaily ? selectedDate : null,
-        weekNumber: isWeekly ? Number(selectedWeek) : null,
-        weekId: isWeekly ? makeWeekId(selectedMonth, selectedWeek) : null,
+        weekNumber: isWeekly ? (selectedWeek === 'all' ? 1 : (Number(selectedWeek) || 1)) : null,
+        weekId: isWeekly ? makeWeekId(selectedMonth, selectedWeek === 'all' ? 1 : (Number(selectedWeek) || 1)) : null,
         isBimonthly: isBimonthly ? true : null,
         bimonthlyPeriod: isBimonthly ? selectedMonth : null,
         bimonthlyLabel: isBimonthly ? bimonthlyInfo?.label : null,
@@ -509,12 +601,13 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     }
     const rawM = customMonth || selectedMonth;
     const m = isBimonthly ? getBimonthlyPeriod(rawM).periodMonth : rawM;
+    const actualWeek = selectedWeek === 'all' ? 1 : Number(selectedWeek) || 1;
     const payload: any = { 
       timestamp: serverTimestamp(), 
       updatedAt: serverTimestamp(), 
       periodMonth: m, 
       month: m, 
-      periodKey: isWeekly ? makeWeekId(m, selectedWeek) : m 
+      periodKey: isWeekly ? makeWeekId(m, actualWeek) : m 
     };
     if (isBimonthly) {
       payload.isBimonthly = true;
@@ -525,8 +618,9 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       payload.branch = cleanUserBranch;
     }
     if (isWeekly) {
-      payload.weekNumber = Number(selectedWeek);
-      payload.weekId = makeWeekId(m, selectedWeek);
+      payload.weekNumber = actualWeek;
+      payload.week = actualWeek;
+      payload.weekId = makeWeekId(m, actualWeek);
       payload.weekStartDay = weekRange.start;
       payload.weekEndDay = weekRange.end;
       payload.weekLabel = weekRange.label;
@@ -562,11 +656,17 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     }
 
     // تثبيت تواريخ وفترات القيد طبقاً للفترة المعروضة حالياً
+    const actualWeek = selectedWeek === 'all' ? 1 : Number(selectedWeek) || 1;
     if (!isDaily) {
       const curM = isBimonthly ? getBimonthlyPeriod(selectedMonth).periodMonth : selectedMonth;
       payload.month = curM;
       payload.periodMonth = curM;
-      payload.periodKey = isWeekly ? makeWeekId(curM, selectedWeek) : curM;
+      payload.periodKey = isWeekly ? makeWeekId(curM, actualWeek) : curM;
+      if (isWeekly) {
+        payload.weekNumber = actualWeek;
+        payload.week = actualWeek;
+        payload.weekId = makeWeekId(curM, actualWeek);
+      }
     } else {
       payload.date = selectedDate;
       payload.periodDate = selectedDate;
@@ -583,21 +683,9 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       updatedAt: { seconds: Math.floor(Date.now() / 1000) }
     };
 
-    setRows((prev) => {
+    setRawDocs((prev) => {
       const filtered = prev.filter((r) => r.id !== tempId && r.id !== editingItem?.id);
-      const next = [...filtered, optimisticRecord];
-      next.sort((a: any, b: any) => {
-        const tA = a.timestamp?.seconds || a.updatedAt?.seconds || 0;
-        const tB = b.timestamp?.seconds || b.updatedAt?.seconds || 0;
-        return tA - tB;
-      });
-      try {
-        if (typeof window !== 'undefined') {
-          const pKey = isDaily ? selectedDate : (isWeekly ? makeWeekId(selectedMonth, selectedWeek) : selectedMonth);
-          localStorage.setItem(`opdc_shared_rows_${collectionName}_${pKey}`, JSON.stringify(next));
-        }
-      } catch {}
-      return next;
+      return [...filtered, optimisticRecord];
     });
 
     try {
@@ -607,16 +695,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       } else {
         const docRef = await addDoc(collection(db, collectionName), payload);
         if (docRef?.id) {
-          setRows((prev) => {
-            const next = prev.map((r) => r.id === tempId ? { ...r, id: docRef.id } : r);
-            try {
-              if (typeof window !== 'undefined') {
-                const pKey = isDaily ? selectedDate : (isWeekly ? makeWeekId(selectedMonth, selectedWeek) : selectedMonth);
-                localStorage.setItem(`opdc_shared_rows_${collectionName}_${pKey}`, JSON.stringify(next));
-              }
-            } catch {}
-            return next;
-          });
+          setRawDocs((prev) => prev.map((r) => r.id === tempId ? { ...r, id: docRef.id } : r));
         }
         await logActivity(dbUser, 'إضافة موقف', `تمت إضافة موقف جديد في تقرير: ${report.title}${branchSuffix}`).catch(() => null);
       }
@@ -643,16 +722,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     if (!canEdit) return globalShowAlert('ليس لديك صلاحية الحذف', 'error');
     globalShowConfirm('تأكيد حذف الإدخال؟', async () => {
       try {
-        setRows((prev) => {
-          const next = prev.filter((r) => r.id !== id);
-          try {
-            if (typeof window !== 'undefined') {
-              const pKey = isDaily ? selectedDate : (isWeekly ? makeWeekId(selectedMonth, selectedWeek) : selectedMonth);
-              localStorage.setItem(`opdc_shared_rows_${collectionName}_${pKey}`, JSON.stringify(next));
-            }
-          } catch {}
-          return next;
-        });
+        setRawDocs((prev) => prev.filter((r) => r.id !== id));
         await deleteDoc(doc(db, collectionName, id));
         await logActivity(dbUser, 'حذف موقف', `تم حذف موقف من تقرير: ${report.title}${branchSuffix}`).catch(() => null);
         globalShowAlert('تم الحذف بنجاح', 'success');
@@ -958,7 +1028,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       }
 
       const divName = divisionLabel;
-      const periodStr = isWeekly ? `${makeWeekId(selectedMonth, selectedWeek)}` : selectedMonth;
+      const periodStr = isWeekly ? (selectedWeek === 'all' ? `${selectedMonth}_كافة_الأسابيع` : makeWeekId(selectedMonth, Number(selectedWeek) || 1)) : selectedMonth;
       
       const fullTitle = `${officialReportTitle}${branchSuffix}`;
       const fullMeta = `${divName}${branchSuffix} | ${periodLabel}`;
@@ -990,7 +1060,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       // 1. تحديد الشهر المستهدف تلقائياً من الملف إن وجد أو من الواجهة
       const rawTargetMonth = parsed.detectedMonth || selectedMonth;
       const targetMonth = isBimonthly ? getBimonthlyPeriod(rawTargetMonth).periodMonth : rawTargetMonth;
-      const targetWeek = selectedWeek;
+      const targetWeek = selectedWeek === 'all' ? 1 : (Number(selectedWeek) || 1);
 
       // مزامنة الشهر في الواجهة مع شهر الملف المرفوع إذا اختلفا
       if (parsed.detectedMonth) {
@@ -1298,20 +1368,20 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
 
       // حفظ ملف الإكسل المرفوع كمرفق رسمي معتمد لهذا الشهر/اليوم تلقائياً
       try {
-        const targetMetaId = isDaily ? `meta_${selectedDate}` : (isWeekly ? `meta_${makeWeekId(targetMonth, selectedWeek)}` : `meta_${targetMonth}`);
+        const targetMetaId = isDaily ? `meta_${selectedDate}` : (isWeekly ? `meta_${makeWeekId(targetMonth, targetWeek)}` : `meta_${targetMonth}`);
         if (file.size <= 700 * 1024) {
           const reader = new FileReader();
           reader.onload = async () => {
             const dataUrl = reader.result as string;
             await setDoc(doc(db, collectionName, targetMetaId), {
               isReportMeta: true,
-              periodKey: isDaily ? selectedDate : (isWeekly ? makeWeekId(targetMonth, selectedWeek) : targetMonth),
+              periodKey: isDaily ? selectedDate : (isWeekly ? makeWeekId(targetMonth, targetWeek) : targetMonth),
               periodMonth: targetMonth,
               periodDate: isDaily ? selectedDate : null,
               date: isDaily ? selectedDate : null,
               month: targetMonth,
-              weekNumber: isWeekly ? Number(selectedWeek) : null,
-              weekId: isWeekly ? makeWeekId(targetMonth, selectedWeek) : null,
+              weekNumber: isWeekly ? Number(targetWeek) : null,
+              weekId: isWeekly ? makeWeekId(targetMonth, targetWeek) : null,
               fileName: file.name,
               fileType: file.type || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
               fileSize: file.size,
@@ -1328,13 +1398,13 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           uploadBytes(sRef, file).then(res => getDownloadURL(res.ref)).then(dlUrl => {
             setDoc(doc(db, collectionName, targetMetaId), {
               isReportMeta: true,
-              periodKey: isDaily ? selectedDate : (isWeekly ? makeWeekId(targetMonth, selectedWeek) : targetMonth),
+              periodKey: isDaily ? selectedDate : (isWeekly ? makeWeekId(targetMonth, targetWeek) : targetMonth),
               periodMonth: targetMonth,
               periodDate: isDaily ? selectedDate : null,
               date: isDaily ? selectedDate : null,
               month: targetMonth,
-              weekNumber: isWeekly ? Number(selectedWeek) : null,
-              weekId: isWeekly ? makeWeekId(targetMonth, selectedWeek) : null,
+              weekNumber: isWeekly ? Number(targetWeek) : null,
+              weekId: isWeekly ? makeWeekId(targetMonth, targetWeek) : null,
               fileName: file.name,
               fileType: file.type || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
               fileSize: file.size,
@@ -1380,7 +1450,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       // تحديد التاريخ والشهر المستهدف تلقائياً من المستند إن وجد
       const targetDate = (isDaily && parsed.detectedDate) ? parsed.detectedDate : selectedDate;
       const targetMonth = isDaily ? targetDate.slice(0, 7) : (parsed.detectedMonth || selectedMonth);
-      const targetWeek = selectedWeek;
+      const targetWeek = selectedWeek === 'all' ? 1 : (Number(selectedWeek) || 1);
 
       // مزامنة التاريخ أو الشهر في الواجهة إذا اختلف
       if (isDaily && parsed.detectedDate && parsed.detectedDate !== selectedDate) {
@@ -1605,10 +1675,75 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
               </span>
             </div>
           ) : (
-            <>
-              <input type="month" value={selectedMonth} onChange={(e) => handleMonthChange(e.target.value)} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-800 dark:text-white" />
-              {isWeekly && <select value={selectedWeek} onChange={(e) => setSelectedWeek(Number(e.target.value))} className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-800 dark:text-white">{[1,2,3,4].map((w) => { const r = getWeekRange(selectedMonth, w); return <option key={w} value={w}>{r.label}</option>; })}</select>}
-            </>
+            <div className="flex items-center gap-2 flex-wrap">
+              {/* أدوات التنقل بين الأشهر السابقة واللاحقة */}
+              <div className="flex items-center bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl p-1 shadow-sm">
+                <button
+                  type="button"
+                  onClick={handlePrevMonth}
+                  className="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors"
+                  title="الشهر السابق (عرض المواقف السابقة)"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+                <input
+                  type="month"
+                  value={selectedMonth}
+                  onChange={(e) => handleMonthChange(e.target.value)}
+                  className="bg-transparent border-0 px-2 py-1 text-sm font-black text-slate-800 dark:text-white focus:outline-none cursor-pointer"
+                  title="تحديد الشهر"
+                />
+                <button
+                  type="button"
+                  onClick={handleNextMonth}
+                  className="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors"
+                  title="الشهر اللاحق"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* قائمة الأشهر السابقة المسجلة في النظام لهذا الموقف إن وُجدت */}
+              {availableMonths.length > 1 && (
+                <select
+                  value={selectedMonth}
+                  onChange={(e) => handleMonthChange(e.target.value)}
+                  className="bg-slate-50 dark:bg-slate-800 border border-cyan-500/40 rounded-xl px-2.5 py-2 text-xs font-black text-cyan-700 dark:text-cyan-300 shadow-sm cursor-pointer"
+                  title="عرض المواقف السابقة المسجلة"
+                >
+                  {availableMonths.map((m) => (
+                    <option key={m} value={m} className="text-slate-900 font-bold">
+                      موقف شهر {m} {m === todayMonth() ? '(الحالي)' : ''}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              {/* محدد الأسابيع الذكي مع بيان عدد القيود في كل أسبوع وخيار عرض كافة الأسابيع */}
+              {isWeekly && (
+                <select
+                  value={selectedWeek}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setSelectedWeek(v === 'all' ? 'all' : Number(v));
+                  }}
+                  className="bg-slate-50 dark:bg-slate-800 border border-cyan-500/40 rounded-xl px-3 py-2 text-xs sm:text-sm font-black text-slate-800 dark:text-white shadow-sm cursor-pointer"
+                >
+                  {[1, 2, 3, 4].map((w) => {
+                    const r = getWeekRange(selectedMonth, w);
+                    const cnt = weeksRecordCount[w as 1 | 2 | 3 | 4];
+                    return (
+                      <option key={w} value={w} className="text-slate-900 font-bold">
+                        {r.label} {cnt > 0 ? `(${cnt} قيد مسجل)` : '(فارغ)'}
+                      </option>
+                    );
+                  })}
+                  <option value="all" className="font-black text-cyan-600 dark:text-cyan-400">
+                    عرض كافة أسابيع الشهر ({weeksRecordCount.all} قيد إجمالي)
+                  </option>
+                </select>
+              )}
+            </div>
           )}
           <button type="button" onClick={handleSavePdf} className="px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-800 dark:text-white font-black flex items-center gap-2"><Printer className="w-4 h-4"/>طباعة</button>
           <button type="button" onClick={handleSavePdf} className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black flex items-center gap-2"><FileText className="w-4 h-4"/>حفظ PDF</button>
@@ -1806,6 +1941,41 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           </div>
         )}
       </div>
+
+      {/* تنبيه ذكي وتوجيه فوري عند وجود قيود في أسابيع أخرى لنفس الشهر لضمان عدم اختفائها */}
+      {isWeekly && selectedWeek !== 'all' && rows.length === 0 && weeksRecordCount.all > 0 && (
+        <div className="no-print rounded-2xl p-4 bg-amber-500/15 border border-amber-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-amber-200 font-bold text-xs sm:text-sm shadow-md animate-in fade-in duration-200">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-5 h-5 text-amber-400 shrink-0" />
+            <span>
+              تنبيه: الأسبوع المختار حالياً لا يحوي بيانات، ولكن توجد <span className="underline font-black text-amber-300">({weeksRecordCount.all}) قيود مسجلة</span> في أسابيع أخرى لهذا الشهر ({selectedMonth}).
+            </span>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            {[1, 2, 3, 4].map((w) => {
+              const cnt = weeksRecordCount[w as 1 | 2 | 3 | 4];
+              if (cnt === 0) return null;
+              return (
+                <button
+                  key={w}
+                  type="button"
+                  onClick={() => setSelectedWeek(w)}
+                  className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-black text-xs transition shadow-sm"
+                >
+                  عرض الأسبوع {w} ({cnt} قيد)
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setSelectedWeek('all')}
+              className="px-3.5 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-black text-xs transition shadow-sm"
+            >
+              عرض كافة أسابيع الشهر ({weeksRecordCount.all})
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* عداد داخل الموقف: إحصائيات السجلات والقيود المنجزة للفترة المحددة */}
       <div className="no-print grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">

@@ -21,7 +21,7 @@ import {
 
 import { 
   BRANCH_REPORTS, CATEGORY_TITLES, DIVISION_LABELS, DIVISION_PREFIXES, 
-  DIVISION_PROVINCES, getCollectionName, type BranchReportConfig, type ReportField 
+  DIVISION_PROVINCES, getCollectionName, matchesReportPeriod, type BranchReportConfig, type ReportField 
 } from '@/lib/branchReports';
 import { exportReportXlsx, sanitizeXlsxFileName } from '@/lib/xlsxReports';
 import { printDetailedTablePdf } from '@/lib/generateInfographicPdf';
@@ -126,13 +126,12 @@ function FuelReportsContent() {
         const provinces = DIVISION_PROVINCES[prefix] || [];
         const rows = records[getCollectionName(prefix, report)] || [];
         const periodRows = rows.filter((row) => {
-          if (isWeeklyReport(report)) {
-            return (
-              row.weekId === makeWeekId(selectedMonth, selectedWeek) ||
-              (row.periodMonth === selectedMonth && Number(row.weekNumber) === Number(selectedWeek))
-            );
-          }
-          return row.month === selectedMonth || row.periodMonth === selectedMonth;
+          return matchesReportPeriod(row, {
+            periodType: report.period,
+            targetMonth: selectedMonth,
+            targetWeek: selectedWeek,
+            reportKey: report.key
+          });
         });
 
         const branchRows = provinces.map((province) => {
@@ -653,8 +652,13 @@ const getWeeklyRows = (records: any, report: any, selectedMonth: string, selecte
   DIVISION_PREFIXES.forEach((prefix) => {
     const colName = getCollectionName(prefix, report);
     const rows = records[colName] || [];
-    const periodRows = rows.filter(
-      (r: any) => r.weekId === weekId || (r.periodMonth === selectedMonth && Number(r.weekNumber) === Number(selectedWeek))
+    const periodRows = rows.filter((r: any) => 
+      matchesReportPeriod(r, {
+        periodType: 'weekly',
+        targetMonth: selectedMonth,
+        targetWeek: selectedWeek,
+        reportKey: report.key
+      })
     );
     const provinces = DIVISION_PROVINCES[prefix] || [];
 

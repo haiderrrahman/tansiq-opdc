@@ -9,7 +9,7 @@ import {
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot } from 'firebase/firestore';
 import SharedReportViewer from './SharedReportViewer';
-import { getReportsByCategory, isUserAllowedReport, getBimonthlyPeriod, type BranchReportConfig } from '@/lib/branchReports';
+import { getReportsByCategory, isUserAllowedReport, getBimonthlyPeriod, matchesReportPeriod, type BranchReportConfig } from '@/lib/branchReports';
 import { isExternalInquiryUser } from '@/lib/departments';
 
 // دالة مساعدة لحساب الشهر الافتراضي (إذا كنا قبل اليوم 7، يعود للشهر السابق)
@@ -187,22 +187,17 @@ export default function BranchCategoryReportsDirectory({
             if (row.isReportMeta) return false;
             if (report.key === 'weekly_quantities') {
               const p = String(row.product || '').trim();
-              if (!p || p === 'undefined' || p === 'null' || p.includes('[object')) return false;
+              if (p === 'undefined' || p === 'null' || p.includes('[object')) return false;
             }
 
-            if (isDailyCategory || report.period === 'daily') {
-              const matchesDate = row.date === selectedDate || row.periodDate === selectedDate || row.dayDate === selectedDate || row.periodKey === selectedDate;
-              if (!matchesDate) return false;
-            } else if (report.period === 'bimonthly' || report.key === 'stopped_quantities_monthly') {
-              const curBimonthly = getBimonthlyPeriod(selectedMonth).periodMonth;
-              const matchesBimonthly = row.periodMonth === curBimonthly || 
-                row.month === curBimonthly || 
-                getBimonthlyPeriod(row.month || row.periodMonth || '').periodMonth === curBimonthly;
-              if (!matchesBimonthly) return false;
-            } else {
-              const matchesMonth = row.month === selectedMonth || row.periodMonth === selectedMonth;
-              if (!matchesMonth) return false;
-            }
+            const matches = matchesReportPeriod(row, {
+              periodType: report.period,
+              targetMonth: selectedMonth,
+              targetWeek: 'all',
+              targetDate: selectedDate,
+              reportKey: report.key
+            });
+            if (!matches) return false;
 
             if (isRestrictedBranch && cleanUserBranch) {
               return isMatchingBranch(row.branch, cleanUserBranch);

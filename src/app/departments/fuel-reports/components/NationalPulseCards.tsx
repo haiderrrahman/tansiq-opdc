@@ -5,7 +5,7 @@ import {
   Fuel, Building, CreditCard, Droplet, Factory, 
   ShieldCheck, TrendingUp, TrendingDown, ArrowUpRight, CheckCircle2 
 } from 'lucide-react';
-import { DIVISION_PREFIXES, getCollectionName, REPORTS_BY_KEY } from '@/lib/branchReports';
+import { DIVISION_PREFIXES, getCollectionName, REPORTS_BY_KEY, matchesReportPeriod } from '@/lib/branchReports';
 
 interface NationalPulseProps {
   records: Record<string, any[]>;
@@ -39,7 +39,12 @@ export function computeNationalPulse(
     const colName = getCollectionName(prefix, weeklyRep);
     const rows = records[colName] || [];
     const periodRows = rows.filter((r: any) => 
-      r.weekId === weekId || (r.periodMonth === selectedMonth && Number(r.weekNumber) === Number(selectedWeek))
+      matchesReportPeriod(r, {
+        periodType: 'weekly',
+        targetMonth: selectedMonth,
+        targetWeek: selectedWeek,
+        reportKey: weeklyRep.key
+      })
     );
 
     periodRows.forEach((r: any) => {
@@ -74,7 +79,7 @@ export function computeNationalPulse(
   DIVISION_PREFIXES.forEach((prefix) => {
     if (!posRep) return;
     const rows = records[getCollectionName(prefix, posRep)] || [];
-    const periodRows = rows.filter((r: any) => r.month === selectedMonth || r.periodMonth === selectedMonth);
+    const periodRows = rows.filter((r: any) => matchesReportPeriod(r, { periodType: 'monthly', targetMonth: selectedMonth, reportKey: posRep.key }));
     periodRows.forEach((r: any) => {
       totalPosSales += toNumber(r.posSales);
       totalDirectSales += toNumber(r.directSales);
@@ -94,7 +99,7 @@ export function computeNationalPulse(
   DIVISION_PREFIXES.forEach((prefix) => {
     if (!lpgCylRep) return;
     const rows = records[getCollectionName(prefix, lpgCylRep)] || [];
-    const periodRows = rows.filter((r: any) => r.month === selectedMonth || r.periodMonth === selectedMonth);
+    const periodRows = rows.filter((r: any) => matchesReportPeriod(r, { periodType: 'monthly', targetMonth: selectedMonth, reportKey: lpgCylRep.key }));
     periodRows.forEach((r: any) => {
       totalCylinders += toNumber(r.equippedCylinders);
       totalLpgAgencies += toNumber(r.workingAgencies);
@@ -109,7 +114,7 @@ export function computeNationalPulse(
   DIVISION_PREFIXES.forEach((prefix) => {
     if (!factRep) return;
     const rows = records[getCollectionName(prefix, factRep)] || [];
-    const periodRows = rows.filter((r: any) => r.month === selectedMonth || r.periodMonth === selectedMonth);
+    const periodRows = rows.filter((r: any) => matchesReportPeriod(r, { periodType: 'monthly', targetMonth: selectedMonth, reportKey: factRep.key }));
     periodRows.forEach((r: any) => {
       totalFactoriesEquipped += toNumber(r.equippedAsphaltFactories) + toNumber(r.equippedGypsumFactories) + toNumber(r.equippedBrickFactories);
       totalAsphaltQty += toNumber(r.asphaltQty);
@@ -124,7 +129,7 @@ export function computeNationalPulse(
   DIVISION_PREFIXES.forEach((prefix) => {
     if (!commRep) return;
     const rows = records[getCollectionName(prefix, commRep)] || [];
-    const periodRows = rows.filter((r: any) => r.month === selectedMonth || r.periodMonth === selectedMonth);
+    const periodRows = rows.filter((r: any) => matchesReportPeriod(r, { periodType: 'monthly', targetMonth: selectedMonth, reportKey: commRep.key }));
     periodRows.forEach((r: any) => {
       totalCommitteesDone += toNumber(r.doneCount);
       totalCommitteesCases += toNumber(r.casesCount);

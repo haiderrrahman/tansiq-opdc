@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { 
   BRANCH_REPORTS, DIVISION_LABELS, DIVISION_PREFIXES, 
-  DIVISION_PROVINCES, getCollectionName, type BranchReportConfig 
+  DIVISION_PROVINCES, getCollectionName, matchesReportPeriod, type BranchReportConfig 
 } from '@/lib/branchReports';
 
 interface DivisionComplianceProps {
@@ -60,10 +60,12 @@ export function computeDivisionCompliance(
       const rows = records[colName] || [];
       
       const periodRows = rows.filter((row: any) => {
-        if (isWeekly(report)) {
-          return row.weekId === weekId || (row.periodMonth === selectedMonth && Number(row.weekNumber) === Number(selectedWeek));
-        }
-        return row.month === selectedMonth || row.periodMonth === selectedMonth;
+        return matchesReportPeriod(row, {
+          periodType: report.period,
+          targetMonth: selectedMonth,
+          targetWeek: selectedWeek,
+          reportKey: report.key
+        });
       });
 
       const submittedProvinces: string[] = [];

@@ -930,3 +930,175 @@ export function getBimonthlyOptionsForYear(year: number) {
   ];
 }
 
+/**
+ * توحيد صيغة مفتاح الشهر إلى YYYY-MM
+ * يتعامل مع الأرقام العربية، الفواصل، الأشهر المكونة من خانة واحدة (2026-5 -> 2026-05)، والتواريخ الكاملة
+ */
+export function normalizeMonthKey(val: any): string | null {
+  if (!val) return null;
+  const str = String(val)
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .trim();
+  if (!str) return null;
+
+  // YYYY-MM أو YYYY/MM أو YYYY_MM أو تاريخ يبدأ بـ YYYY-MM
+  const m1 = str.match(/^(\d{4})[-/_](\d{1,2})/);
+  if (m1) {
+    const y = m1[1];
+    const m = String(parseInt(m1[2], 10)).padStart(2, '0');
+    return `${y}-${m}`;
+  }
+  // MM-YYYY أو MM/YYYY
+  const m2 = str.match(/^(\d{1,2})[-/_](\d{4})/);
+  if (m2) {
+    const y = m2[2];
+    const m = String(parseInt(m2[1], 10)).padStart(2, '0');
+    return `${y}-${m}`;
+  }
+  // استخراج YYYY-MM من أي نص (مثل 2026-05-W4 أو معرفات المستندات)
+  const m3 = str.match(/(\d{4})[-/_](\d{1,2})/);
+  if (m3) {
+    const y = m3[1];
+    const m = String(parseInt(m3[2], 10)).padStart(2, '0');
+    return `${y}-${m}`;
+  }
+  return null;
+}
+
+/**
+ * استخراج الشهر الموحد YYYY-MM من سجل القيد مهما كان اسم الحقل المخزن
+ */
+export function extractRowMonth(row: any): string | null {
+  if (!row) return null;
+  const fields = [
+    row.periodMonth, row.month, row.periodKey, row.selectedMonth,
+    row.reportMonth, row.date, row.periodDate, row.dayDate,
+    row.weekId, row.id
+  ];
+  for (const f of fields) {
+    const norm = normalizeMonthKey(f);
+    if (norm) return norm;
+  }
+  return null;
+}
+
+/**
+ * استخراج رقم الأسبوع (1 إلى 5) من السجل بدقة ومرونة من أي حقل أو تسمية
+ */
+export function extractRowWeek(row: any): number | null {
+  if (!row) return null;
+  // 1. الحقول الرقمية المباشرة
+  const directFields = [row.weekNumber, row.week, row.selectedWeek, row.weekNum, row.week_number];
+  for (const f of directFields) {
+    if (f !== undefined && f !== null && f !== '') {
+      const match = String(f)
+        .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+        .match(/(\d+)/);
+      if (match) {
+        const n = parseInt(match[1], 10);
+        if (n >= 1 && n <= 5) return n;
+      }
+    }
+  }
+
+  // 2. من معرف الأسبوع أو النص
+  const stringFields = [row.weekId, row.periodKey, row.weekLabel, row.period, row.id];
+  for (const s of stringFields) {
+    if (typeof s === 'string') {
+      const converted = s.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+      const matchW = converted.match(/[-_]?[Ww](\d+)/) || 
+                     converted.match(/(?:الأسبوع|الاسبوع)\s*(\d+)/);
+      if (matchW) {
+        const n = parseInt(matchW[1], 10);
+        if (n >= 1 && n <= 5) return n;
+      }
+    }
+  }
+
+  // 3. التسميات النصية العربية
+  const combinedText = `${row.weekLabel || ''} ${row.period || ''} ${row.week || ''}`;
+  if (combinedText.includes('الأول') || combinedText.includes('الاول')) return 1;
+  if (combinedText.includes('الثاني')) return 2;
+  if (combinedText.includes('الثالث')) return 3;
+  if (combinedText.includes('الرابع')) return 4;
+  if (combinedText.includes('الخامس')) return 5;
+
+  return null;
+}
+
+/**
+ * مطابقة دقيقة وذكية وموحدة للسجل مع الفترة أو الأسبوع المختار
+ */
+export function matchesReportPeriod(row: any, options: {
+  periodType: string;
+  targetMonth?: string;
+  targetWeek?: number | string | 'all';
+  targetDate?: string;
+  reportKey?: string;
+}): boolean {
+  if (!row || row.isReportMeta) return false;
+
+  const { periodType, targetMonth, targetWeek, targetDate, reportKey } = options;
+  const normTargetMonth = normalizeMonthKey(targetMonth);
+
+  // المواقف اليومية
+  if (periodType === 'daily') {
+    if (!targetDate) return true;
+    const cleanDate = targetDate.trim();
+    if (row.date === cleanDate || row.periodDate === cleanDate || row.dayDate === cleanDate || row.periodKey === cleanDate) {
+      return true;
+    }
+    if (typeof row.date === 'string' && row.date.startsWith(cleanDate)) return true;
+    if (typeof row.periodDate === 'string' && row.periodDate.startsWith(cleanDate)) return true;
+    return false;
+  }
+
+  // المواقف الدورية كل شهرين (bimonthly)
+  if (periodType === 'bimonthly' || reportKey === 'stopped_quantities_monthly') {
+    if (!normTargetMonth) return true;
+    const targetBimonthly = getBimonthlyPeriod(normTargetMonth).periodMonth;
+    const rowMonth = extractRowMonth(row);
+    if (!rowMonth) return false;
+    const rowBimonthly = getBimonthlyPeriod(rowMonth).periodMonth;
+    return rowBimonthly === targetBimonthly;
+  }
+
+  // فحص مطابقة الشهر للمواقف الشهرية والأسبوعية
+  if (normTargetMonth) {
+    const rowMonth = extractRowMonth(row);
+    if (rowMonth !== normTargetMonth) {
+      return false;
+    }
+  }
+
+  // المواقف الأسبوعية
+  if (periodType === 'weekly') {
+    // إذا كان المختار عرض كافة أسابيع الشهر
+    if (targetWeek === 'all' || !targetWeek) {
+      return true;
+    }
+
+    const targetWeekNum = typeof targetWeek === 'string' ? parseInt(targetWeek, 10) : targetWeek;
+    const rowWeek = extractRowWeek(row);
+
+    if (rowWeek !== null) {
+      return rowWeek === targetWeekNum;
+    }
+
+    // مطابقة weekId إن وجد
+    if (normTargetMonth && row.weekId) {
+      const expectedWeekId = `${normTargetMonth}-W${targetWeekNum}`;
+      if (String(row.weekId).toUpperCase() === expectedWeekId.toUpperCase()) {
+        return true;
+      }
+    }
+
+    // في حال عدم وجود رقم أسبوع مسجل في القيد، يعرض السجل في كافة الأسابيع لتجنب ضياعه
+    return false;
+  }
+
+  // المواقف الشهرية
+  return true;
+}
+
+
