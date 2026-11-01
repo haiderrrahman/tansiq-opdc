@@ -933,35 +933,63 @@ export function getBimonthlyOptionsForYear(year: number) {
 /**
  * توحيد صيغة مفتاح الشهر إلى YYYY-MM
  * يتعامل مع الأرقام العربية، الفواصل، الأشهر المكونة من خانة واحدة (2026-5 -> 2026-05)، والتواريخ الكاملة
+ * ويدعم كائنات التواريخ وتوقيتات فايرستور (Firestore Timestamps) والصيغ العراقية الشائعة (DD/MM/YYYY)
  */
 export function normalizeMonthKey(val: any): string | null {
   if (!val) return null;
+
+  // دعم كائنات Firestore Timestamp أو Date المباشرة
+  if (typeof val === 'object') {
+    if (typeof val.toDate === 'function') {
+      const d = val.toDate();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    }
+    if (typeof val.seconds === 'number') {
+      const d = new Date(val.seconds * 1000);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    }
+    if (val instanceof Date) {
+      return `${val.getFullYear()}-${String(val.getMonth() + 1).padStart(2, '0')}`;
+    }
+  }
+
   const str = String(val)
     .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
     .trim();
   if (!str) return null;
 
-  // YYYY-MM أو YYYY/MM أو YYYY_MM أو تاريخ يبدأ بـ YYYY-MM
-  const m1 = str.match(/^(\d{4})[-/_](\d{1,2})/);
+  // 1. صيغة DD-MM-YYYY أو DD/MM/YYYY أو DD.MM.YYYY (شائعة جداً في الكتب والمخاطبات العراقية)
+  const m_dmy = str.match(/^(\d{1,2})[-/. ](\d{1,2})[-/. ](\d{4})/);
+  if (m_dmy) {
+    const y = m_dmy[3];
+    const m = String(parseInt(m_dmy[2], 10)).padStart(2, '0');
+    return `${y}-${m}`;
+  }
+
+  // 2. YYYY-MM أو YYYY/MM أو YYYY_MM أو تاريخ يبدأ بـ YYYY-MM
+  const m1 = str.match(/^(\d{4})[-/_.](\d{1,2})/);
   if (m1) {
     const y = m1[1];
     const m = String(parseInt(m1[2], 10)).padStart(2, '0');
     return `${y}-${m}`;
   }
-  // MM-YYYY أو MM/YYYY
-  const m2 = str.match(/^(\d{1,2})[-/_](\d{4})/);
+
+  // 3. MM-YYYY أو MM/YYYY
+  const m2 = str.match(/^(\d{1,2})[-/_.](\d{4})$/);
   if (m2) {
     const y = m2[2];
     const m = String(parseInt(m2[1], 10)).padStart(2, '0');
     return `${y}-${m}`;
   }
-  // استخراج YYYY-MM من أي نص (مثل 2026-05-W4 أو معرفات المستندات)
-  const m3 = str.match(/(\d{4})[-/_](\d{1,2})/);
+
+  // 4. استخراج YYYY-MM من أي نص مركب (مثل 2026-05-W4 أو معرفات المستندات)
+  const m3 = str.match(/(\d{4})[-/_.](\d{1,2})/);
   if (m3) {
     const y = m3[1];
     const m = String(parseInt(m3[2], 10)).padStart(2, '0');
     return `${y}-${m}`;
   }
+
   return null;
 }
 
@@ -973,7 +1001,8 @@ export function extractRowMonth(row: any): string | null {
   const fields = [
     row.periodMonth, row.month, row.periodKey, row.selectedMonth,
     row.reportMonth, row.date, row.periodDate, row.dayDate,
-    row.weekId, row.id
+    row.orderDate, row.doneDate, row.entryDate, row.timestamp,
+    row.createdAt, row.updatedAt, row.weekId, row.id
   ];
   for (const f of fields) {
     const norm = normalizeMonthKey(f);
@@ -983,12 +1012,14 @@ export function extractRowMonth(row: any): string | null {
 }
 
 /**
- * استخراج رقم الأسبوع (1 إلى 5) من السجل بدقة ومرونة من أي حقل أو تسمية
+ * استخراج رقم الأسبوع (1 إلى 5) من السجل بدقة ومرونة من أي حقل أو تسمية أو تاريخ
+ * ويطبق معيار التوزيع العراقي: (1-7 أسبوع 1، 8-14 أسبوع 2، 15-21 أسبوع 3، 22-نهاية الشهر أسبوع 4)
  */
 export function extractRowWeek(row: any): number | null {
   if (!row) return null;
+
   // 1. الحقول الرقمية المباشرة
-  const directFields = [row.weekNumber, row.week, row.selectedWeek, row.weekNum, row.week_number];
+  const directFields = [row.weekNumber, row.week, row.selectedWeek, row.weekNum, row.week_number, row.weekNo];
   for (const f of directFields) {
     if (f !== undefined && f !== null && f !== '') {
       const match = String(f)
@@ -1017,11 +1048,51 @@ export function extractRowWeek(row: any): number | null {
 
   // 3. التسميات النصية العربية
   const combinedText = `${row.weekLabel || ''} ${row.period || ''} ${row.week || ''}`;
-  if (combinedText.includes('الأول') || combinedText.includes('الاول')) return 1;
-  if (combinedText.includes('الثاني')) return 2;
-  if (combinedText.includes('الثالث')) return 3;
-  if (combinedText.includes('الرابع')) return 4;
-  if (combinedText.includes('الخامس')) return 5;
+  if (combinedText.includes('الأول') || combinedText.includes('الاول') || combinedText.includes('الأولى') || combinedText.includes('الاولى')) return 1;
+  if (combinedText.includes('الثاني') || combinedText.includes('الثانية')) return 2;
+  if (combinedText.includes('الثالث') || combinedText.includes('الثالثة')) return 3;
+  if (combinedText.includes('الرابع') || combinedText.includes('الرابعة')) return 4;
+  if (combinedText.includes('الخامس') || combinedText.includes('الخامسة')) return 5;
+
+  // 4. استخراج الأسبوع بذكاء من حقول التواريخ المتاحة في القيد
+  const dateCandidates = [
+    row.date, row.periodDate, row.dayDate, row.orderDate, row.entryDate,
+    row.timestamp, row.createdAt, row.updatedAt
+  ];
+  for (const dc of dateCandidates) {
+    if (!dc) continue;
+    let dayNum: number | null = null;
+
+    if (typeof dc === 'object') {
+      if (typeof dc.toDate === 'function') {
+        dayNum = dc.toDate().getDate();
+      } else if (typeof dc.seconds === 'number') {
+        dayNum = new Date(dc.seconds * 1000).getDate();
+      } else if (dc instanceof Date) {
+        dayNum = dc.getDate();
+      }
+    } else if (typeof dc === 'string') {
+      const cleanDc = dc.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).trim();
+      // YYYY-MM-DD
+      const mIso = cleanDc.match(/^\d{4}[-/.]\d{1,2}[-/.](\d{1,2})/);
+      if (mIso) {
+        dayNum = parseInt(mIso[1], 10);
+      } else {
+        // DD-MM-YYYY أو DD/MM/YYYY
+        const mDmy = cleanDc.match(/^(\d{1,2})[-/.]\d{1,2}[-/.]\d{4}/);
+        if (mDmy) {
+          dayNum = parseInt(mDmy[1], 10);
+        }
+      }
+    }
+
+    if (dayNum !== null && dayNum >= 1 && dayNum <= 31) {
+      if (dayNum <= 7) return 1;
+      if (dayNum <= 14) return 2;
+      if (dayNum <= 21) return 3;
+      return 4;
+    }
+  }
 
   return null;
 }
@@ -1058,7 +1129,7 @@ export function matchesReportPeriod(row: any, options: {
     if (!normTargetMonth) return true;
     const targetBimonthly = getBimonthlyPeriod(normTargetMonth).periodMonth;
     const rowMonth = extractRowMonth(row);
-    if (!rowMonth) return false;
+    if (!rowMonth) return true; // لا تحجب القيد إذا لم يمكن استخراج الشهر
     const rowBimonthly = getBimonthlyPeriod(rowMonth).periodMonth;
     return rowBimonthly === targetBimonthly;
   }
@@ -1066,7 +1137,7 @@ export function matchesReportPeriod(row: any, options: {
   // فحص مطابقة الشهر للمواقف الشهرية والأسبوعية
   if (normTargetMonth) {
     const rowMonth = extractRowMonth(row);
-    if (rowMonth !== normTargetMonth) {
+    if (rowMonth && rowMonth !== normTargetMonth) {
       return false;
     }
   }
@@ -1093,8 +1164,8 @@ export function matchesReportPeriod(row: any, options: {
       }
     }
 
-    // في حال عدم وجود رقم أسبوع مسجل في القيد، يعرض السجل في كافة الأسابيع لتجنب ضياعه
-    return false;
+    // في حال عدم وجود رقم أسبوع مسجل في القيد أو تعذر استخراجه، يعرض السجل في كافة الأسابيع لتجنب ضياعه
+    return true;
   }
 
   // المواقف الشهرية

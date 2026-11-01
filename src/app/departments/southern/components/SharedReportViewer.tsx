@@ -155,7 +155,7 @@ const openPdfPrintWindow = (options: { title: string; meta: string; fields: Repo
   }
 };
 
-const getCurrentWeek = () => { const d = new Date().getDate(); return d <= 7 ? 4 : d <= 14 ? 1 : d <= 21 ? 2 : 3; };
+const getCurrentWeek = () => { const d = new Date().getDate(); return d <= 7 ? 1 : d <= 14 ? 2 : d <= 21 ? 3 : 4; };
 
 export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS, permissionKey = 'southern_follow_up', collectionPrefix = 'south', initialMonth, initialDate }: any) {
   const report = config as BranchReportConfig;
@@ -197,6 +197,8 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     return initial;
   });
   const [selectedWeek, setSelectedWeek] = useState<number | 'all'>(getCurrentWeek());
+  const hasUserChangedMonthRef = useRef(Boolean(initialMonth));
+  const hasUserChangedWeekRef = useRef(false);
   const [selectedDate, setSelectedDate] = useState<string>(() => {
     if (initialDate && /^\d{4}-\d{2}-\d{2}$/.test(initialDate)) return initialDate;
     const today = new Date();
@@ -240,6 +242,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
 
   const handleMonthChange = (newMonth: string) => {
     if (!newMonth) return;
+    hasUserChangedMonthRef.current = true;
     const norm = normalizeMonthKey(newMonth) || newMonth;
     const finalMonth = isBimonthly ? getBimonthlyPeriod(norm).periodMonth : norm;
     setSelectedMonth(finalMonth);
@@ -375,17 +378,33 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     return () => unsub();
   }, [collectionName]);
 
-  // قائمة بالأشهر السابقة والمسجلة في قاعدة البيانات لهذا الموقف لسهولة الوصول المباشر
+  // قائمة بالأشهر السابقة والمسجلة في قاعدة البيانات لهذا الموقف مع إحصائيات القيود
+  const monthsWithRecords = useMemo(() => {
+    const map = new Map<string, number>();
+    rawDocs.forEach((d) => {
+      if (d.isReportMeta) return;
+      if (report.key === 'weekly_quantities') {
+        const p = String(d.product || '').trim();
+        if (p === 'undefined' || p === 'null' || p.includes('[object')) return;
+      }
+      if (isRestrictedBranch && cleanUserBranch && !isMatchingBranch(d.branch, cleanUserBranch)) return;
+      const m = extractRowMonth(d);
+      if (m && /^\d{4}-\d{2}$/.test(m)) {
+        map.set(m, (map.get(m) || 0) + 1);
+      }
+    });
+    return Array.from(map.entries())
+      .map(([month, count]) => ({ month, count }))
+      .sort((a, b) => b.month.localeCompare(a.month));
+  }, [rawDocs, report.key, isRestrictedBranch, cleanUserBranch]);
+
   const availableMonths = useMemo(() => {
     const monthsSet = new Set<string>();
-    rawDocs.forEach((d) => {
-      const m = extractRowMonth(d);
-      if (m && /^\d{4}-\d{2}$/.test(m)) monthsSet.add(m);
-    });
+    monthsWithRecords.forEach((item) => monthsSet.add(item.month));
     monthsSet.add(selectedMonth);
     monthsSet.add(todayMonth());
     return Array.from(monthsSet).sort().reverse();
-  }, [rawDocs, selectedMonth]);
+  }, [monthsWithRecords, selectedMonth]);
 
   // إحصائية عدد القيود المسجلة في كل أسبوع من أسابيع الشهر المختار
   const weeksRecordCount = useMemo(() => {
@@ -401,7 +420,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       }
 
       const rowMonth = extractRowMonth(row);
-      if (rowMonth !== selectedMonth) return;
+      if (rowMonth && rowMonth !== selectedMonth) return;
 
       if (isRestrictedBranch && cleanUserBranch && !isMatchingBranch(row.branch, cleanUserBranch)) {
         return;
@@ -411,11 +430,45 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       const w = extractRowWeek(row);
       if (w && w >= 1 && w <= 4) {
         counts[w as 1 | 2 | 3 | 4]++;
+      } else {
+        // إذا لم يكن رقم أسبوع محدد، يحسب في كافة الأسابيع لتطابق الفلترة
+        counts[1]++;
+        counts[2]++;
+        counts[3]++;
+        counts[4]++;
       }
     });
 
     return counts;
   }, [rawDocs, isWeekly, selectedMonth, report.key, isRestrictedBranch, cleanUserBranch]);
+
+  // اكتشاف تلقائي وانتقال لأحدث شهر يحتوي على بيانات مسجلة عند الفتح الأولي إذا كان الشهر الحالي فارغاً
+  useEffect(() => {
+    if (rawDocs.length === 0 || hasUserChangedMonthRef.current) return;
+    if (monthsWithRecords.length > 0) {
+      const currentMonthHasData = monthsWithRecords.some((m) => m.month === selectedMonth);
+      if (!currentMonthHasData) {
+        const latestMonthWithData = monthsWithRecords[0].month;
+        setSelectedMonth(latestMonthWithData);
+      }
+    }
+  }, [rawDocs, monthsWithRecords, selectedMonth]);
+
+  // اكتشاف تلقائي وانتقال للأسبوع الذي يحتوي على بيانات عند اختيار شهر أسبوعي
+  useEffect(() => {
+    if (!isWeekly || rawDocs.length === 0 || hasUserChangedWeekRef.current) return;
+    if (selectedWeek !== 'all') {
+      const currentWeekCount = weeksRecordCount[selectedWeek as 1 | 2 | 3 | 4] || 0;
+      if (currentWeekCount === 0 && weeksRecordCount.all > 0) {
+        const weekWithData = [1, 2, 3, 4].find((w) => (weeksRecordCount[w as 1 | 2 | 3 | 4] || 0) > 0);
+        if (weekWithData) {
+          setSelectedWeek(weekWithData);
+        } else {
+          setSelectedWeek('all');
+        }
+      }
+    }
+  }, [isWeekly, rawDocs, weeksRecordCount, selectedWeek]);
 
   // استخراج وتصفية القيود للفترة أو الأسبوع المختار بدقة ولحظياً
   const rows = useMemo(() => {
@@ -1057,17 +1110,35 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       const parsed = await readReportWorkbook(file, fields);
       const header: string[] = Array.isArray(parsed.header) ? parsed.header.map(cleanArabicHeader) : [];
 
-      // 1. تحديد الشهر المستهدف تلقائياً من الملف إن وجد أو من الواجهة
+      // 1. تحديد الشهر والأسبوع المستهدف تلقائياً من الملف إن وجد أو من الواجهة
       const rawTargetMonth = parsed.detectedMonth || selectedMonth;
       const targetMonth = isBimonthly ? getBimonthlyPeriod(rawTargetMonth).periodMonth : rawTargetMonth;
-      const targetWeek = selectedWeek === 'all' ? 1 : (Number(selectedWeek) || 1);
 
-      // مزامنة الشهر في الواجهة مع شهر الملف المرفوع إذا اختلفا
+      // كشف الأسبوع المستهدف من اسم الملف أو المحتوى إن وجد
+      let detectedWeek: number | null = null;
+      const fileAndHeaderStr = `${file.name} ${header.join(' ')}`;
+      if (fileAndHeaderStr.includes('الرابع') || fileAndHeaderStr.includes('الرابعة') || /[-_ ]W4\b/i.test(file.name) || /الاسبوع\s*4|الأسبوع\s*4/i.test(fileAndHeaderStr)) {
+        detectedWeek = 4;
+      } else if (fileAndHeaderStr.includes('الثالث') || fileAndHeaderStr.includes('الثالثة') || /[-_ ]W3\b/i.test(file.name) || /الاسبوع\s*3|الأسبوع\s*3/i.test(fileAndHeaderStr)) {
+        detectedWeek = 3;
+      } else if (fileAndHeaderStr.includes('الثاني') || fileAndHeaderStr.includes('الثانية') || /[-_ ]W2\b/i.test(file.name) || /الاسبوع\s*2|الأسبوع\s*2/i.test(fileAndHeaderStr)) {
+        detectedWeek = 2;
+      } else if (fileAndHeaderStr.includes('الأول') || fileAndHeaderStr.includes('الاول') || fileAndHeaderStr.includes('الأولى') || fileAndHeaderStr.includes('الاولى') || /[-_ ]W1\b/i.test(file.name) || /الاسبوع\s*1|الأسبوع\s*1/i.test(fileAndHeaderStr)) {
+        detectedWeek = 1;
+      }
+
+      const targetWeek = detectedWeek || (selectedWeek === 'all' ? 1 : (Number(selectedWeek) || 1));
+
+      // مزامنة الشهر والأسبوع في الواجهة مع شهر وأسبوع الملف المرفوع إذا اختلفا
       if (parsed.detectedMonth) {
         const detectedFinal = isBimonthly ? getBimonthlyPeriod(parsed.detectedMonth).periodMonth : parsed.detectedMonth;
         if (detectedFinal !== selectedMonth) {
           handleMonthChange(detectedFinal);
         }
+      }
+      if (detectedWeek && selectedWeek !== detectedWeek) {
+        hasUserChangedWeekRef.current = true;
+        setSelectedWeek(detectedWeek);
       }
 
       const allPayloads: any[] = [];
@@ -1194,14 +1265,6 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
             payload.bimonthlyPeriod = targetMonth;
             payload.bimonthlyLabel = bimonthlyInfo?.label;
           }
-          if (isWeekly) {
-            payload.weekNumber = Number(targetWeek);
-            payload.weekId = makeWeekId(targetMonth, targetWeek);
-            payload.weekStartDay = weekRange.start;
-            payload.weekEndDay = weekRange.end;
-            payload.weekLabel = weekRange.label;
-          }
-
           fields.forEach((field) => {
             let idx = header.indexOf(cleanArabicHeader(field.label));
             if (idx === -1 && field.aliases) {
@@ -1213,6 +1276,17 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
             }
             payload[field.name] = cellToFieldValue(raw, field.type);
           });
+
+          if (isWeekly) {
+            const rowExtractedWeek = extractRowWeek(payload) || targetWeek;
+            payload.weekNumber = rowExtractedWeek;
+            payload.week = rowExtractedWeek;
+            payload.weekId = makeWeekId(targetMonth, rowExtractedWeek);
+            const wRange = getWeekRange(targetMonth, rowExtractedWeek);
+            payload.weekStartDay = wRange.start;
+            payload.weekEndDay = wRange.end;
+            payload.weekLabel = wRange.label;
+          }
 
           // Branch & Outlets forward-fill
           const rawB = String(payload.branch || '').trim();
@@ -1942,6 +2016,97 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         )}
       </div>
 
+      {/* أزرار التنقل السريع بين الأسابيع مع بيان عدد القيود في كل أسبوع */}
+      {isWeekly && (
+        <div className="no-print p-3 rounded-2xl bg-slate-900/90 border border-cyan-500/30 shadow-md flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2 text-xs font-black text-cyan-300">
+            <Clock className="w-4 h-4 text-cyan-400 shrink-0" />
+            <span>عرض أسابيع شهر {selectedMonth}:</span>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            {[1, 2, 3, 4].map((w) => {
+              const r = getWeekRange(selectedMonth, w);
+              const cnt = weeksRecordCount[w as 1 | 2 | 3 | 4] || 0;
+              const isSelected = selectedWeek === w;
+              return (
+                <button
+                  key={w}
+                  type="button"
+                  onClick={() => {
+                    hasUserChangedWeekRef.current = true;
+                    setSelectedWeek(w);
+                  }}
+                  className={`px-3.5 py-1.5 rounded-xl font-black text-xs transition flex items-center gap-2 shadow-sm ${
+                    isSelected
+                      ? 'bg-gradient-to-r from-cyan-600 to-blue-600 text-white shadow-cyan-500/25 ring-2 ring-cyan-400/50'
+                      : cnt > 0
+                      ? 'bg-slate-800 hover:bg-slate-700 text-cyan-200 border border-cyan-500/40 hover:border-cyan-400'
+                      : 'bg-slate-800/60 hover:bg-slate-800 text-slate-400 border border-slate-700/60'
+                  }`}
+                >
+                  <span>{r.label}</span>
+                  <span className={`px-1.5 py-0.5 rounded-md text-[11px] font-mono ${
+                    isSelected
+                      ? 'bg-white/20 text-white font-bold'
+                      : cnt > 0
+                      ? 'bg-cyan-500/25 text-cyan-300 font-bold'
+                      : 'bg-slate-700/60 text-slate-400'
+                  }`}>
+                    {cnt > 0 ? `${cnt} قيد` : 'فارغ'}
+                  </span>
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => {
+                hasUserChangedWeekRef.current = true;
+                setSelectedWeek('all');
+              }}
+              className={`px-4 py-1.5 rounded-xl font-black text-xs transition flex items-center gap-2 shadow-sm ${
+                selectedWeek === 'all'
+                  ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-emerald-500/25 ring-2 ring-emerald-400/50'
+                  : 'bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/40'
+              }`}
+            >
+              <span>كافة الأسابيع (الموقف الشامل)</span>
+              <span className={`px-1.5 py-0.5 rounded-md text-[11px] font-mono ${
+                selectedWeek === 'all'
+                  ? 'bg-white/20 text-white font-bold'
+                  : 'bg-emerald-500/25 text-emerald-300 font-bold'
+              }`}>
+                {weeksRecordCount.all} قيد
+              </span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* تنبيه ذكي وتوجيه فوري عند وجود قيود في أشهر سابقة لضمان عدم ضياعها */}
+      {rows.length === 0 && monthsWithRecords.length > 0 && !monthsWithRecords.some((m) => m.month === selectedMonth) && (
+        <div className="no-print rounded-2xl p-4 bg-gradient-to-r from-blue-950/60 via-slate-900/90 to-indigo-950/60 border border-cyan-500/40 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-cyan-200 font-bold text-xs sm:text-sm shadow-lg animate-in fade-in duration-200">
+          <div className="flex items-center gap-2.5">
+            <Clock className="w-5 h-5 text-cyan-400 shrink-0 animate-pulse" />
+            <span>
+              شهر <span className="text-white font-black">{selectedMonth}</span> فارغ حالياً، ولكن توجد <span className="underline font-black text-cyan-300">مواقف سابقة مسجلة</span> في النظام:
+            </span>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            {monthsWithRecords.slice(0, 5).map((m) => (
+              <button
+                key={m.month}
+                type="button"
+                onClick={() => handleMonthChange(m.month)}
+                className="px-3.5 py-1.5 rounded-xl bg-cyan-700 hover:bg-cyan-600 text-white font-black text-xs transition shadow-sm flex items-center gap-1.5 hover:scale-105"
+              >
+                <span>موقف شهر {m.month}</span>
+                <span className="bg-cyan-950/80 px-2 py-0.5 rounded-md text-[11px] font-mono font-bold text-cyan-200">({m.count} قيد)</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* تنبيه ذكي وتوجيه فوري عند وجود قيود في أسابيع أخرى لنفس الشهر لضمان عدم اختفائها */}
       {isWeekly && selectedWeek !== 'all' && rows.length === 0 && weeksRecordCount.all > 0 && (
         <div className="no-print rounded-2xl p-4 bg-amber-500/15 border border-amber-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-amber-200 font-bold text-xs sm:text-sm shadow-md animate-in fade-in duration-200">
@@ -1959,7 +2124,10 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                 <button
                   key={w}
                   type="button"
-                  onClick={() => setSelectedWeek(w)}
+                  onClick={() => {
+                    hasUserChangedWeekRef.current = true;
+                    setSelectedWeek(w);
+                  }}
                   className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-black text-xs transition shadow-sm"
                 >
                   عرض الأسبوع {w} ({cnt} قيد)
@@ -1968,7 +2136,10 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
             })}
             <button
               type="button"
-              onClick={() => setSelectedWeek('all')}
+              onClick={() => {
+                hasUserChangedWeekRef.current = true;
+                setSelectedWeek('all');
+              }}
               className="px-3.5 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-black text-xs transition shadow-sm"
             >
               عرض كافة أسابيع الشهر ({weeksRecordCount.all})
