@@ -43,21 +43,52 @@ export default function LoginPage() {
 
       let profileData: any = null;
       if (candidateDocs.length > 0) {
+        // ترجيح المستند الأحدث زمناً لضمان انعكاس تعديلات الإدارة فوراً
         candidateDocs.sort((a, b) => {
-          if (Boolean(a.data?.permissionsCustomized) !== Boolean(b.data?.permissionsCustomized)) {
-            return a.data?.permissionsCustomized ? -1 : 1;
-          }
-          const aTime = a.data?.updatedAt?.seconds ? a.data.updatedAt.seconds * 1000 : (a.data?.updatedAt ? new Date(a.data.updatedAt).getTime() : 0);
-          const bTime = b.data?.updatedAt?.seconds ? b.data.updatedAt.seconds * 1000 : (b.data?.updatedAt ? new Date(b.data.updatedAt).getTime() : 0);
+          const aTime = a.data?._localUpdated || (a.data?.updatedAt?.seconds ? a.data.updatedAt.seconds * 1000 : (a.data?.updatedAt ? new Date(a.data.updatedAt).getTime() : 0));
+          const bTime = b.data?._localUpdated || (b.data?.updatedAt?.seconds ? b.data.updatedAt.seconds * 1000 : (b.data?.updatedAt ? new Date(b.data.updatedAt).getTime() : 0));
           return (bTime || 0) - (aTime || 0);
         });
         profileData = candidateDocs[0].data;
-        if (candidateDocs[0].id !== cred.user.uid) {
-          try {
-            const sanitizedSync = sanitizeUserRoleAndPermissions(profileData);
-            await setDoc(doc(db, 'users_login', cred.user.uid), { ...sanitizedSync, uid: cred.user.uid, updatedAt: new Date().toISOString() }, { merge: true });
-          } catch {}
-        }
+
+        // فحص السجل الدائم المركزي system_settings/custom_user_perms لضمان عدم ضياع التحديثات
+        try {
+          const sysPermsSnap = await getDoc(doc(db, 'system_settings', 'custom_user_perms'));
+          if (sysPermsSnap.exists()) {
+            const sysData = sysPermsSnap.data();
+            const saved = sysData[cleanUser] || sysData[cred.user.uid] || sysData[underscoreUser];
+            if (saved && typeof saved === 'object') {
+              profileData = {
+                ...(profileData || {}),
+                ...saved,
+                permissions: saved.permissions || profileData?.permissions || {},
+                notifications: saved.notifications || profileData?.notifications || {},
+                workplace: saved.workplace || profileData?.workplace,
+                department: saved.department || profileData?.department,
+                externalEntity: saved.externalEntity !== undefined ? saved.externalEntity : profileData?.externalEntity,
+                externalEntities: saved.externalEntities !== undefined ? saved.externalEntities : profileData?.externalEntities,
+                externalType: saved.externalType !== undefined ? saved.externalType : profileData?.externalType,
+                assignedBranch: saved.assignedBranch !== undefined ? saved.assignedBranch : profileData?.assignedBranch,
+                permissionsCustomized: true,
+              };
+            }
+          }
+        } catch (_) {}
+
+        try {
+          const sanitizedSync = sanitizeUserRoleAndPermissions(profileData);
+          await setDoc(doc(db, 'users_login', cred.user.uid), { 
+            ...sanitizedSync, 
+            uid: cred.user.uid,
+            workplace: profileData.workplace || profileData.department || '',
+            department: profileData.department || profileData.workplace || '',
+            externalEntity: profileData.externalEntity || '',
+            externalEntities: profileData.externalEntities || [],
+            externalType: profileData.externalType || '',
+            assignedBranch: profileData.assignedBranch || '',
+            updatedAt: new Date().toISOString() 
+          }, { merge: true });
+        } catch {}
       }
 
       // Fallback 2: Check official STAFF_DATA
@@ -130,6 +161,12 @@ export default function LoginPage() {
           isActive: true,
           role: profileData.role,
           permissions: profileData.permissions,
+          workplace: profileData.workplace || profileData.department || '',
+          department: profileData.department || profileData.workplace || '',
+          externalEntity: profileData.externalEntity || '',
+          externalEntities: profileData.externalEntities || [],
+          externalType: profileData.externalType || '',
+          assignedBranch: profileData.assignedBranch || '',
         }, { merge: true });
       } catch {}
 

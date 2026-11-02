@@ -1292,9 +1292,43 @@ export function getUserExternalEntity(user: any): string {
         return '';
     }
 
-    if (user?.assignedBranch) return `فرع ${user.assignedBranch.replace(/^فرع\s+/, '')}`;
-    const branch = extractBranchFromWorkplace(user?.workplace || user?.department);
-    if (branch) return `فرع ${branch}`;
+    // 1. إذا كان نوع الحساب هيأة/قسم مركزي أو جهة مخصصة، الأولوية المطلقة للاسم المحدد
+    if (user.externalType === 'commission' || user.externalType === 'custom') {
+        if (user?.externalEntity && typeof user.externalEntity === 'string' && user.externalEntity.trim()) {
+            return user.externalEntity.trim();
+        }
+        if (Array.isArray(user?.externalEntities) && user.externalEntities.length > 0 && user.externalEntities[0]) {
+            return String(user.externalEntities[0]).trim();
+        }
+        if (user?.workplace && !isCoordinationDepartment(user.workplace)) {
+            return String(user.workplace).trim();
+        }
+        if (user?.department && !isCoordinationDepartment(user.department)) {
+            return String(user.department).trim();
+        }
+    }
+
+    // 2. إذا كانت هناك جهة خارجية صريحة ومحددة externalEntity وليست فرعاً
+    if (user?.externalEntity && typeof user.externalEntity === 'string' && user.externalEntity.trim()) {
+        const ent = user.externalEntity.trim();
+        if (!ent.startsWith('فرع ') && !PROVINCIAL_BRANCHES.some(b => ent === b)) {
+            return ent;
+        }
+    }
+
+    // 3. إذا كان الموظف يتبع فرعاً توزيعياً محدداً
+    if (user?.assignedBranch && String(user.assignedBranch).trim()) {
+        const cleanB = String(user.assignedBranch).trim().replace(/^فرع\s+/, '');
+        return `فرع ${cleanB}`;
+    }
+
+    // 4. استخراج الفرع من مكان العمل أو القسم (إذا كان مصنفاً كفرع)
+    if (user?.externalType === 'branch' || !user?.externalType) {
+        const branch = extractBranchFromWorkplace(user?.workplace || user?.department);
+        if (branch) return `فرع ${branch}`;
+    }
+
+    // 5. مسار الاحتياط العام
     if (user?.externalEntity && typeof user.externalEntity === 'string' && user.externalEntity.trim()) {
         return user.externalEntity.trim();
     }

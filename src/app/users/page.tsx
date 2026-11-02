@@ -6,7 +6,7 @@ import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import { db, auth } from '@/lib/firebase';
-import { collection, onSnapshot, doc, updateDoc, setDoc, deleteDoc, serverTimestamp, query, orderBy, limit, addDoc } from 'firebase/firestore';
+import { collection, onSnapshot, doc, updateDoc, setDoc, deleteDoc, serverTimestamp, query, orderBy, limit, addDoc, where, getDocs } from 'firebase/firestore';
 import { createUserWithEmailAndPassword, getAuth as getClientAuth } from 'firebase/auth';
 import { initializeApp as initClientApp, getApps as getClientApps } from 'firebase/app';
 import { 
@@ -1818,13 +1818,21 @@ function UsersContent() {
           if (v !== undefined) cleanDirectPayload[k] = v;
         });
 
-        // حفظ الصلاحيات التفصيلية في السجل الدائم الموثوق والمشترك لمنع أي تصفير مستقبلاً
+        // حفظ الصلاحيات وبيانات جهة العمل التفصيلية في السجل الدائم الموثوق والمشترك لمنع أي تصفير مستقبلاً
         const customData = {
           permissions: cleanPermissions,
           notifications: cleanNotifications,
           permissionsCustomized: true,
           preservePermissions: true,
+          accountType: isInternalAccount ? 'internal' : 'external',
+          externalType: isInternalAccount ? undefined : selectedExternalType,
+          department: realWorkplace,
+          workplace: realWorkplace,
+          externalEntity,
+          externalEntities,
+          assignedBranch,
           updatedAt: nowIso,
+          _localUpdated: Date.now(),
           updatedBy: user?.uid || 'admin',
         };
 
@@ -1860,15 +1868,43 @@ function UsersContent() {
         }
 
         // تحديث كافة مستندات المستخدم المتطابقة في users_login فوراً لمنع التضارب
-        const candidateDocIds = Array.from(new Set([
-          editingUser.id,
-          editingUser.uid,
-          username,
-          officialStaff?.id,
-          editingUser.officialId
-        ].filter(Boolean)));
+        const candidateDocIds = new Set<string>();
+        if (editingUser.id) candidateDocIds.add(editingUser.id);
+        if (editingUser.uid) candidateDocIds.add(editingUser.uid);
+        if (username) candidateDocIds.add(username);
+        if (officialStaff?.id) candidateDocIds.add(officialStaff.id);
+        if (editingUser.officialId) candidateDocIds.add(editingUser.officialId);
 
-        await Promise.all(candidateDocIds.map(async (docId) => {
+        // فحص ومطابقة كافة الحسابات المحلية التي تشترك في اسم المستخدم أو الاسم
+        users.forEach((u) => {
+          const uUser = u.username ? String(u.username).trim().toLowerCase() : '';
+          const uOff = u.officialId ? String(u.officialId).trim().toLowerCase() : '';
+          const uClean = normalizeArabic(cleanPersonName(u.name || u.displayName || ''));
+          const targetClean = normalizeArabic(cleanPersonName(name));
+          if (
+            (uUser && uUser === username.toLowerCase()) ||
+            (uOff && uOff === username.toLowerCase()) ||
+            (uClean && uClean === targetClean)
+          ) {
+            if (u.id) candidateDocIds.add(u.id);
+            if (u.uid) candidateDocIds.add(u.uid);
+          }
+        });
+
+        // استعلام حي للبحث عن أي مستندات متطابقة باسم المستخدم في Firestore
+        try {
+          const qUser = query(collection(db, 'users_login'), where('username', '==', username));
+          const qSnap = await getDocs(qUser);
+          qSnap.forEach((d: any) => candidateDocIds.add(d.id));
+
+          const qEmail = query(collection(db, 'users_login'), where('email', '==', `${username}@opdc.local`));
+          const qEmailSnap = await getDocs(qEmail);
+          qEmailSnap.forEach((d: any) => candidateDocIds.add(d.id));
+        } catch (qErr) {
+          console.warn('Query users_login matching docs notice:', qErr);
+        }
+
+        await Promise.all(Array.from(candidateDocIds).map(async (docId) => {
           try {
             await setDoc(doc(db, 'users_login', docId), cleanDirectPayload, { merge: true });
           } catch (e) {

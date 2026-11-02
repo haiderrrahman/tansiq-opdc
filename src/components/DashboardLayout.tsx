@@ -156,16 +156,20 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const isDesktopView = isLandscape || isLargeScreen;
   
   const effectiveUser = React.useMemo(() => {
-    const raw = dbUserData
-      ? {
-          ...profile,
-          ...dbUserData,
-          permissions: profile?.permissionsCustomized
-            ? profile.permissions
-            : (dbUserData.permissions || profile?.permissions || {}),
-          permissionsCustomized: Boolean(profile?.permissionsCustomized || dbUserData?.permissionsCustomized),
-        }
-      : (profile || user || {});
+    const profileTime = profile?._localUpdated || (profile?.updatedAt?.seconds ? profile.updatedAt.seconds * 1000 : (profile?.updatedAt ? new Date(profile.updatedAt).getTime() : 0));
+    const dbTime = dbUserData?._localUpdated || (dbUserData?.updatedAt?.seconds ? dbUserData.updatedAt.seconds * 1000 : (dbUserData?.updatedAt ? new Date(dbUserData.updatedAt).getTime() : 0));
+
+    const primarySource = (profileTime >= dbTime && profile) ? profile : (dbUserData || profile || user || {});
+    const secondarySource = (primarySource === profile) ? (dbUserData || {}) : (profile || {});
+
+    const raw = {
+      ...secondarySource,
+      ...primarySource,
+      permissions: profile?.permissionsCustomized
+        ? profile.permissions
+        : (primarySource.permissions || secondarySource.permissions || {}),
+      permissionsCustomized: Boolean(profile?.permissionsCustomized || dbUserData?.permissionsCustomized),
+    };
     return sanitizeUserRoleAndPermissions(raw);
   }, [dbUserData, profile, user]);
 
@@ -282,17 +286,32 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
       if (user?.uid) {
-          const unsub = onSnapshot(doc(db, 'users_login', user.uid), (docSnap) => {
+          const unsubs: Array<() => void> = [];
+          const u1 = onSnapshot(doc(db, 'users_login', user.uid), (docSnap) => {
               if (docSnap.exists()) {
                   const data = sanitizeUserRoleAndPermissions(docSnap.data());
-                  setDbUserData(data);
+                  setDbUserData((prev: any) => ({ ...(prev || {}), ...data }));
                   if (typeof window !== 'undefined') {
                       if (data.name) localStorage.setItem('opdc_cached_name', data.name);
                       if (data.photoURL) localStorage.setItem('opdc_cached_photo', data.photoURL);
                   }
               }
           }, () => {});
-          return () => unsub();
+          unsubs.push(u1);
+
+          if (user.username && user.username !== user.uid) {
+              const u2 = onSnapshot(doc(db, 'users_login', user.username), (docSnap) => {
+                  if (docSnap.exists()) {
+                      const data = sanitizeUserRoleAndPermissions(docSnap.data());
+                      setDbUserData((prev: any) => ({ ...(prev || {}), ...data }));
+                  }
+              }, () => {});
+              unsubs.push(u2);
+          }
+
+          return () => {
+              unsubs.forEach(u => u());
+          };
       }
   }, [user]);
 

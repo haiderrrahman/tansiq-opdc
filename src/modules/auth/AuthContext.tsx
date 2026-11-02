@@ -104,6 +104,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           permissions: sanitized.permissions || {},
           permissionsCustomized: Boolean(sanitized.permissionsCustomized),
           accountType: sanitized.accountType || 'internal',
+          externalType: sanitized.externalType || '',
+          externalEntity: sanitized.externalEntity || '',
+          externalEntities: Array.isArray(sanitized.externalEntities) ? sanitized.externalEntities : (sanitized.externalEntity ? [sanitized.externalEntity] : []),
           isExternalEntity: Boolean(sanitized.isExternalEntity),
           assignedBranch: sanitized.assignedBranch || '',
           assignedReportKey: sanitized.assignedReportKey || 'none',
@@ -138,23 +141,54 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
         let data: any = null;
         if (candidateDocs.length > 0) {
-          // Prefer doc with permissionsCustomized === true or most recent updatedAt
+          // ترجيح المستند الأحدث زمناً لضمان انعكاس التعديلات فوراً
           candidateDocs.sort((a, b) => {
-            if (Boolean(a.data?.permissionsCustomized) !== Boolean(b.data?.permissionsCustomized)) {
-              return a.data?.permissionsCustomized ? -1 : 1;
-            }
-            const aTime = a.data?.updatedAt?.seconds ? a.data.updatedAt.seconds * 1000 : (a.data?.updatedAt ? new Date(a.data.updatedAt).getTime() : 0);
-            const bTime = b.data?.updatedAt?.seconds ? b.data.updatedAt.seconds * 1000 : (b.data?.updatedAt ? new Date(b.data.updatedAt).getTime() : 0);
+            const aTime = a.data?._localUpdated || (a.data?.updatedAt?.seconds ? a.data.updatedAt.seconds * 1000 : (a.data?.updatedAt ? new Date(a.data.updatedAt).getTime() : 0));
+            const bTime = b.data?._localUpdated || (b.data?.updatedAt?.seconds ? b.data.updatedAt.seconds * 1000 : (b.data?.updatedAt ? new Date(b.data.updatedAt).getTime() : 0));
             return (bTime || 0) - (aTime || 0);
           });
           data = candidateDocs[0].data;
           if (candidateDocs[0].id !== firebaseUser.uid) {
             try {
               const sanitizedForSync = sanitizeUserRoleAndPermissions(data);
-              await setDoc(doc(db, 'users_login', firebaseUser.uid), { ...sanitizedForSync, uid: firebaseUser.uid, updatedAt: new Date().toISOString() }, { merge: true });
+              await setDoc(doc(db, 'users_login', firebaseUser.uid), { 
+                ...sanitizedForSync, 
+                uid: firebaseUser.uid,
+                department: data.department || data.workplace || '',
+                workplace: data.workplace || data.department || '',
+                externalEntity: data.externalEntity || '',
+                externalEntities: data.externalEntities || [],
+                externalType: data.externalType || '',
+                assignedBranch: data.assignedBranch || '',
+                updatedAt: new Date().toISOString() 
+              }, { merge: true });
             } catch {}
           }
         }
+
+        // فحص سجل التعديلات المخصصة المركزي system_settings/custom_user_perms لضمان عدم ضياع التحديثات
+        try {
+          const sysPermsSnap = await getDoc(doc(db, 'system_settings', 'custom_user_perms'));
+          if (sysPermsSnap.exists()) {
+            const sysData = sysPermsSnap.data();
+            const saved = sysData[cleanUsername] || sysData[firebaseUser.uid] || sysData[underscoreUsername];
+            if (saved && typeof saved === 'object') {
+              data = {
+                ...(data || {}),
+                ...saved,
+                permissions: saved.permissions || data?.permissions || {},
+                notifications: saved.notifications || data?.notifications || {},
+                workplace: saved.workplace || data?.workplace,
+                department: saved.department || data?.department,
+                externalEntity: saved.externalEntity !== undefined ? saved.externalEntity : data?.externalEntity,
+                externalEntities: saved.externalEntities !== undefined ? saved.externalEntities : data?.externalEntities,
+                externalType: saved.externalType !== undefined ? saved.externalType : data?.externalType,
+                assignedBranch: saved.assignedBranch !== undefined ? saved.assignedBranch : data?.assignedBranch,
+                permissionsCustomized: true,
+              };
+            }
+          }
+        } catch (_) {}
 
         // Fallback 2: Check official STAFF_DATA if not in Firestore yet
         if (!data && cleanUsername) {
@@ -228,7 +262,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         applyResolvedProfile(data);
 
         // Realtime listener so live permission edits from /users take effect immediately
-        profileListenerUnsub = onSnapshot(
+        const unsubs: Array<() => void> = [];
+        const u1 = onSnapshot(
           doc(db, 'users_login', firebaseUser.uid),
           (liveSnap) => {
             if (liveSnap.exists()) {
@@ -237,6 +272,24 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           },
           () => {}
         );
+        unsubs.push(u1);
+
+        if (cleanUsername && cleanUsername !== firebaseUser.uid) {
+          const u2 = onSnapshot(
+            doc(db, 'users_login', cleanUsername),
+            (liveSnap) => {
+              if (liveSnap.exists()) {
+                applyResolvedProfile(liveSnap.data());
+              }
+            },
+            () => {}
+          );
+          unsubs.push(u2);
+        }
+
+        profileListenerUnsub = () => {
+          unsubs.forEach(u => u());
+        };
       } catch (e: any) {
         if (!active) return;
         console.warn('Auth profile resolution notice:', e?.message);
