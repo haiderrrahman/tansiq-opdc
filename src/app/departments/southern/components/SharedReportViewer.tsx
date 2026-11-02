@@ -628,6 +628,127 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     } catch {}
   }, [rows, isDaily, selectedDate, isWeekly, selectedMonth, selectedWeek, collectionName]);
 
+  // حساب عدد الفروع المتوقعة للشعبة أو الموقف
+  const expectedBranchesCount = useMemo(() => {
+    if (DEPARTMENTS && Array.isArray(DEPARTMENTS) && DEPARTMENTS.length > 0) {
+      return DEPARTMENTS.length;
+    }
+    return 4;
+  }, [DEPARTMENTS]);
+
+  // إحصائية ونسب إنجاز أسابيع الشهر بدقة
+  const weeksStats = useMemo(() => {
+    const stats: Record<1 | 2 | 3 | 4, { count: number; branchCount: number; percent: number }> = {
+      1: { count: 0, branchCount: 0, percent: 0 },
+      2: { count: 0, branchCount: 0, percent: 0 },
+      3: { count: 0, branchCount: 0, percent: 0 },
+      4: { count: 0, branchCount: 0, percent: 0 },
+    };
+    if (!isWeekly) return stats;
+
+    const branchesPerWeek: Record<1 | 2 | 3 | 4, Set<string>> = {
+      1: new Set<string>(),
+      2: new Set<string>(),
+      3: new Set<string>(),
+      4: new Set<string>(),
+    };
+
+    rawDocs.forEach((row) => {
+      if (row.isReportMeta) return;
+      if (report.key === 'weekly_quantities') {
+        const p = String(row.product || '').trim();
+        if (p === 'undefined' || p === 'null' || p.includes('[object')) return;
+      }
+      const rowMonth = extractRowMonth(row);
+      if (rowMonth && rowMonth !== selectedMonth) return;
+      if (isRestrictedBranch && cleanUserBranch && !isMatchingBranch(row.branch, cleanUserBranch)) return;
+
+      const w = extractRowWeek(row);
+      const b = String(row.branch || '').trim();
+      if (w && w >= 1 && w <= 4) {
+        if (b) branchesPerWeek[w as 1 | 2 | 3 | 4].add(b);
+      } else {
+        if (b) {
+          branchesPerWeek[1].add(b);
+          branchesPerWeek[2].add(b);
+          branchesPerWeek[3].add(b);
+          branchesPerWeek[4].add(b);
+        }
+      }
+    });
+
+    [1, 2, 3, 4].forEach((w) => {
+      const wk = w as 1 | 2 | 3 | 4;
+      const count = weeksRecordCount[wk] || 0;
+      const branchCount = branchesPerWeek[wk].size;
+      let pct = 0;
+      if (branchCount > 0) {
+        pct = expectedBranchesCount > 0
+          ? Math.min(100, Math.round((branchCount / expectedBranchesCount) * 100))
+          : 100;
+      } else if (count > 0) {
+        pct = 100;
+      }
+      stats[wk] = { count, branchCount: branchCount > 0 ? branchCount : (count > 0 ? expectedBranchesCount : 0), percent: pct };
+    });
+
+    return stats;
+  }, [isWeekly, rawDocs, selectedMonth, report.key, isRestrictedBranch, cleanUserBranch, weeksRecordCount, expectedBranchesCount]);
+
+  // إحصائيات ونسبة اكتمال الموقف الشهري
+  const monthlyCompletionStats = useMemo(() => {
+    if (isWeekly) {
+      const totalWeeklySubs = Object.values(weeksStats).reduce((sum, s) => sum + s.branchCount, 0);
+      const totalExpected = expectedBranchesCount * 4;
+      let percent = totalExpected > 0 ? Math.min(100, Math.round((totalWeeklySubs / totalExpected) * 100)) : 0;
+      if (percent === 0 && weeksRecordCount.all > 0) {
+        percent = 100;
+      }
+      const completedWeeksCount = Object.values(weeksStats).filter(s => s.percent === 100).length;
+      return {
+        percent,
+        completedWeeksCount,
+        totalWeeks: 4,
+        isFullyComplete: percent === 100,
+      };
+    } else {
+      const coveredBranches = Array.from(new Set(rows.map((r: any) => String(r.branch || '').trim()).filter(Boolean))).length;
+      let percent = 0;
+      if (coveredBranches > 0) {
+        percent = expectedBranchesCount > 0 
+          ? Math.min(100, Math.round((coveredBranches / expectedBranchesCount) * 100))
+          : 100;
+      } else if (rows.length > 0) {
+        percent = 100;
+      }
+      return {
+        percent,
+        coveredBranches: coveredBranches > 0 ? coveredBranches : (rows.length > 0 ? expectedBranchesCount : 0),
+        expectedBranches: expectedBranchesCount,
+        isFullyComplete: percent === 100,
+      };
+    }
+  }, [isWeekly, weeksStats, expectedBranchesCount, rows, weeksRecordCount.all]);
+
+  // عدد الفروع المغطاة ونسب التغطية والإنجاز للفترة الحالية المعروضة
+  const coveredBranchesCount = useMemo(() => {
+    return Array.from(new Set(rows.map((r: any) => String(r.branch || '').trim()).filter(Boolean))).length;
+  }, [rows]);
+
+  const coveragePct = useMemo(() => {
+    if (coveredBranchesCount > 0) {
+      return expectedBranchesCount > 0 ? Math.min(100, Math.round((coveredBranchesCount / expectedBranchesCount) * 100)) : 100;
+    }
+    return rows.length > 0 ? 100 : 0;
+  }, [coveredBranchesCount, expectedBranchesCount, rows.length]);
+
+  const periodCompletionPct = useMemo(() => {
+    if (isWeekly && selectedWeek !== 'all') {
+      return weeksStats[selectedWeek as 1 | 2 | 3 | 4]?.percent || 0;
+    }
+    return monthlyCompletionStats.percent;
+  }, [isWeekly, selectedWeek, weeksStats, monthlyCompletionStats]);
+
   // دالة إرفاق مستند أو ورقة الموقف الرسمي يدوياً
   const handleUploadOfficialAttachment = async (file: File) => {
     if (!canEdit) return globalShowAlert('ليس لديك صلاحية إرفاق مستند لهذا الموقف', 'error');
@@ -2208,6 +2329,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
             {[1, 2, 3, 4].map((w) => {
               const r = getWeekRange(selectedMonth, w);
               const cnt = weeksRecordCount[w as 1 | 2 | 3 | 4] || 0;
+              const wStat = weeksStats[w as 1 | 2 | 3 | 4];
               const isSelected = selectedWeek === w;
               return (
                 <button
@@ -2226,14 +2348,15 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                   }`}
                 >
                   <span>{r.label}</span>
-                  <span className={`px-1.5 py-0.5 rounded-md text-[11px] font-mono ${
+                  <span className={`px-2 py-0.5 rounded-lg text-[11px] font-mono flex items-center gap-1 ${
                     isSelected
                       ? 'bg-white/20 text-white font-bold'
                       : cnt > 0
                       ? 'bg-cyan-500/25 text-cyan-300 font-bold'
                       : 'bg-slate-700/60 text-slate-400'
                   }`}>
-                    {cnt > 0 ? `${cnt} قيد` : 'فارغ'}
+                    <span className="font-bold">{wStat.percent}%</span>
+                    <span className="text-[10px] opacity-80">({cnt > 0 ? `${cnt} قيد` : 'فارغ'})</span>
                   </span>
                 </button>
               );
@@ -2251,12 +2374,13 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
               }`}
             >
               <span>كافة الأسابيع (الموقف الشامل)</span>
-              <span className={`px-1.5 py-0.5 rounded-md text-[11px] font-mono ${
+              <span className={`px-2 py-0.5 rounded-lg text-[11px] font-mono flex items-center gap-1 ${
                 selectedWeek === 'all'
                   ? 'bg-white/20 text-white font-bold'
                   : 'bg-emerald-500/25 text-emerald-300 font-bold'
               }`}>
-                {weeksRecordCount.all} قيد
+                <span className="font-bold">{monthlyCompletionStats.percent}%</span>
+                <span className="text-[10px] opacity-80">({weeksRecordCount.all} قيد)</span>
               </span>
             </button>
           </div>
@@ -2365,47 +2489,120 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           </p>
         </div>
 
-        {/* 2. الفروع المغطاة بالبيانات */}
-        <div className="p-4 rounded-3xl bg-gradient-to-br from-white/90 via-white/70 to-slate-50/50 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-slate-950/90 border border-slate-200 dark:border-slate-700/80 shadow-md">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">الفروع المغطاة بالبيانات</span>
-            <div className="w-8 h-8 rounded-xl bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center font-black">
-              <Building className="w-4 h-4" />
+        {/* 2. الفروع المغطاة ونسبة التغطية */}
+        <div className="p-4 rounded-3xl bg-gradient-to-br from-white/90 via-white/70 to-slate-50/50 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-slate-950/90 border border-slate-200 dark:border-slate-700/80 shadow-md flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-500 dark:text-slate-400">الفروع المغطاة بالبيانات</span>
+              <div className="flex items-center gap-1.5">
+                <span className={`text-[11px] font-black font-mono px-2 py-0.5 rounded-full border ${
+                  coveragePct === 100
+                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+                    : coveragePct > 0
+                    ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30'
+                    : 'bg-slate-500/15 text-slate-500 border-slate-500/20'
+                }`}>
+                  {coveragePct}%
+                </span>
+                <div className="w-8 h-8 rounded-xl bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center font-black">
+                  <Building className="w-4 h-4" />
+                </div>
+              </div>
+            </div>
+            <div className="mt-3 flex items-baseline gap-2">
+              <span className="text-2xl sm:text-3xl font-black text-blue-600 dark:text-blue-400 font-mono">
+                {coveredBranchesCount}
+              </span>
+              <span className="text-xs font-bold text-slate-500">
+                من أصل {expectedBranchesCount} {expectedBranchesCount === 1 ? 'فرع' : 'فروع'}
+              </span>
+            </div>
+            {/* شريط نسبة التغطية */}
+            <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden mt-2.5">
+              <div
+                className={`h-full rounded-full transition-all duration-500 ${
+                  coveragePct === 100
+                    ? 'bg-gradient-to-r from-emerald-500 to-teal-400'
+                    : coveragePct > 0
+                    ? 'bg-gradient-to-r from-blue-600 to-cyan-500'
+                    : 'bg-slate-500'
+                }`}
+                style={{ width: `${coveragePct}%` }}
+              />
             </div>
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-black text-blue-600 dark:text-blue-400 font-mono">
-              {Array.from(new Set(rows.map((r: any) => String(r.branch || '').trim()).filter(Boolean))).length}
-            </span>
-            <span className="text-xs font-bold text-slate-500">
-              {DEPARTMENTS && DEPARTMENTS.length > 0 ? `من أصل ${DEPARTMENTS.length} فرع` : 'فروع مسجلة'}
-            </span>
-          </div>
-          <p className="text-[11px] text-blue-600/80 dark:text-blue-400/80 mt-1 font-semibold truncate">
+          <p className="text-[11px] text-blue-600/80 dark:text-blue-400/80 mt-2 font-semibold truncate">
             {(() => {
               const bList = Array.from(new Set(rows.map((r: any) => String(r.branch || '').trim()).filter(Boolean)));
-              return bList.length > 0 ? bList.slice(0, 3).join('، ') + (bList.length > 3 ? '...' : '') : 'لم تسجل فروع بعد';
+              return bList.length > 0 ? bList.slice(0, 3).join('، ') + (bList.length > 3 ? '...' : '') : (rows.length > 0 ? 'تم تسجيل بيانات عامة' : 'لم تسجل فروع بعد');
             })()}
           </p>
         </div>
 
-        {/* 3. حالة إدخال الموقف */}
-        <div className="p-4 rounded-3xl bg-gradient-to-br from-white/90 via-white/70 to-slate-50/50 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-slate-950/90 border border-slate-200 dark:border-slate-700/80 shadow-md">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">حالة إدخال الموقف</span>
-            <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-black ${
-              rows.length > 0 ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
-            }`}>
-              {rows.length > 0 ? <CheckCircle2 className="w-4 h-4" /> : <Clock className="w-4 h-4" />}
+        {/* 3. نسبة اكتمال الموقف وحالة الإدخال */}
+        <div className="p-4 rounded-3xl bg-gradient-to-br from-white/90 via-white/70 to-slate-50/50 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-slate-950/90 border border-slate-200 dark:border-slate-700/80 shadow-md flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                {isWeekly && selectedWeek !== 'all' ? `نسبة إنجاز الأسبوع ${selectedWeek}` : 'نسبة اكتمال الموقف'}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <span className={`text-[11px] font-black font-mono px-2 py-0.5 rounded-full border ${
+                  periodCompletionPct === 100
+                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+                    : periodCompletionPct > 0
+                    ? 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border-cyan-500/30'
+                    : 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30'
+                }`}>
+                  {periodCompletionPct}%
+                </span>
+                <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-black ${
+                  periodCompletionPct === 100 
+                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' 
+                    : periodCompletionPct > 0
+                    ? 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-400'
+                    : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                }`}>
+                  {periodCompletionPct === 100 ? <CheckCircle2 className="w-4 h-4" /> : periodCompletionPct > 0 ? <Activity className="w-4 h-4" /> : <Clock className="w-4 h-4" />}
+                </div>
+              </div>
+            </div>
+            <div className="mt-3 flex items-baseline gap-2">
+              <span className="text-2xl sm:text-3xl font-black font-mono text-slate-900 dark:text-white">
+                {periodCompletionPct}%
+              </span>
+              <span className={`text-xs font-bold ${
+                periodCompletionPct === 100 
+                  ? 'text-emerald-600 dark:text-emerald-400' 
+                  : periodCompletionPct > 0
+                  ? 'text-cyan-600 dark:text-cyan-400'
+                  : 'text-amber-600 dark:text-amber-400'
+              }`}>
+                {periodCompletionPct === 100 ? 'مكتمل بالكامل ✓' : periodCompletionPct > 0 ? 'إنجاز جزئي' : 'بانتظار الإدخال'}
+              </span>
+            </div>
+            {/* شريط التقدم الرقمي لنسبة الإنجاز */}
+            <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden mt-2.5">
+              <div
+                className={`h-full rounded-full transition-all duration-500 ${
+                  periodCompletionPct === 100
+                    ? 'bg-gradient-to-r from-emerald-500 to-teal-400'
+                    : periodCompletionPct > 0
+                    ? 'bg-gradient-to-r from-cyan-500 to-blue-500'
+                    : 'bg-slate-500'
+                }`}
+                style={{ width: `${periodCompletionPct}%` }}
+              />
             </div>
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className={`text-base sm:text-lg font-black ${rows.length > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
-              {rows.length > 0 ? 'مكتمل ومسجل ✓' : 'بانتظار الإدخال'}
-            </span>
-          </div>
-          <p className="text-[11px] text-slate-400 mt-1 font-semibold truncate">
-            {rows.length > 0 ? 'بيانات الموقف محفوظة' : 'لا توجد بيانات لهذا الشهر'}
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-2 font-semibold truncate">
+            {isWeekly && selectedWeek !== 'all'
+              ? `تغطية الأسبوع ${selectedWeek}: ${weeksStats[selectedWeek as 1 | 2 | 3 | 4]?.branchCount || 0} من ${expectedBranchesCount} فرع`
+              : isWeekly && selectedWeek === 'all'
+              ? `الموقف الشهري الشامل: ${monthlyCompletionStats.completedWeeksCount} من 4 أسابيع مكتملة`
+              : rows.length > 0
+              ? 'تم تسجيل وحفظ بيانات الموقف للشهر'
+              : 'لا توجد بيانات لهذا الشهر'}
           </p>
         </div>
 

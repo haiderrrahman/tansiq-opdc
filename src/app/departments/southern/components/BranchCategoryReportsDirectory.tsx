@@ -9,7 +9,7 @@ import {
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot } from 'firebase/firestore';
 import SharedReportViewer from './SharedReportViewer';
-import { getReportsByCategory, isUserAllowedReport, getBimonthlyPeriod, matchesReportPeriod, extractRowMonth, getCandidateCollectionNames, type BranchReportConfig } from '@/lib/branchReports';
+import { getReportsByCategory, isUserAllowedReport, getBimonthlyPeriod, matchesReportPeriod, extractRowMonth, extractRowWeek, getCandidateCollectionNames, type BranchReportConfig } from '@/lib/branchReports';
 import { getBaselineDocsForReport, getPermanentStoredDocs, syncBaselineToFirestoreBackground } from '@/lib/branchReportBaseline';
 import { isExternalInquiryUser, isProgrammerRole, isTopDepartmentLeadership, isSupervisoryRole } from '@/lib/departments';
 
@@ -143,6 +143,8 @@ export default function BranchCategoryReportsDirectory({
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'filled' | 'empty'>('all');
   const [reportCounts, setReportCounts] = useState<Record<string, number>>({});
+  const [allMonthsReportCounts, setAllMonthsReportCounts] = useState<Record<string, number>>({});
+  const [reportCompletionPcts, setReportCompletionPcts] = useState<Record<string, number>>({});
   const [categoryDocsMap, setCategoryDocsMap] = useState<Record<string, any[]>>({});
   const [loadingCounts, setLoadingCounts] = useState(true);
   const hasUserSelectedMonthRef = useRef(false);
@@ -279,14 +281,52 @@ export default function BranchCategoryReportsDirectory({
           return true;
         });
 
-        // إذا كانت الفترة الحالية لا تحتوي على قيود ولكن توجد قيود مسجلة في فترات أخرى، يظهر العدد الفعلي الإجمالي لمنع تصفير البطاقة
-        const finalCount = (periodRows.length > 0 || selectedMonth === 'all')
-          ? periodRows.length
-          : mergedDocs.length;
+        const periodCount = periodRows.length;
+        const allMonthsCount = mergedDocs.length;
+        const finalCount = selectedMonth === 'all' ? allMonthsCount : periodCount;
+
+        // حساب نسبة الإنجاز والتغطية الدقيقة لكل موقف للفترة المحددة
+        const expBranches = isRestrictedBranch ? 1 : ((DEPARTMENTS && DEPARTMENTS.length > 0) ? DEPARTMENTS.length : 4);
+        let pct = 0;
+        if (selectedMonth === 'all') {
+          pct = allMonthsCount > 0 ? 100 : 0;
+        } else if (report.period === 'weekly') {
+          const totalExpected = expBranches * 4;
+          let weeklyBranchHits = 0;
+          [1, 2, 3, 4].forEach(w => {
+            const wBranches = new Set(periodRows.filter(r => extractRowWeek(r) === w).map(r => r.branch).filter(Boolean));
+            if (wBranches.size > 0) {
+              weeklyBranchHits += Math.min(wBranches.size, expBranches);
+            } else if (periodRows.some(r => extractRowWeek(r) === w)) {
+              // توجد قيود مسجلة لهذا الأسبوع وإن لم يُحدد اسم الفرع
+              weeklyBranchHits += expBranches;
+            }
+          });
+          pct = totalExpected > 0 ? Math.min(100, Math.round((weeklyBranchHits / totalExpected) * 100)) : (periodCount > 0 ? 100 : 0);
+        } else {
+          const coveredBranches = new Set(periodRows.map(r => r.branch).filter(Boolean)).size;
+          if (coveredBranches > 0) {
+            pct = expBranches > 0 ? Math.min(100, Math.round((coveredBranches / expBranches) * 100)) : 100;
+          } else if (periodCount > 0) {
+            pct = 100;
+          } else {
+            pct = 0;
+          }
+        }
 
         setReportCounts((prev) => ({
           ...prev,
           [report.key]: finalCount
+        }));
+
+        setAllMonthsReportCounts((prev) => ({
+          ...prev,
+          [report.key]: allMonthsCount
+        }));
+
+        setReportCompletionPcts((prev) => ({
+          ...prev,
+          [report.key]: pct
         }));
       };
 
@@ -395,9 +435,15 @@ export default function BranchCategoryReportsDirectory({
     return Object.values(reportCounts).reduce((sum, c) => sum + (c || 0), 0);
   }, [reportCounts]);
 
-  const completionPercentage = totalReportsCount > 0 
-    ? Math.round((completedReportsCount / totalReportsCount) * 100) 
-    : 0;
+  // النسبة المئوية الدقيقة لاكتمال المواقف للفترة المحددة
+  const completionPercentage = useMemo(() => {
+    if (totalReportsCount === 0) return 0;
+    const avgPct = Math.round(
+      REPORTS.reduce((sum, r) => sum + (reportCompletionPcts[r.key] || 0), 0) / totalReportsCount
+    );
+    const countPct = Math.round((completedReportsCount / totalReportsCount) * 100);
+    return Math.min(100, Math.max(avgPct, countPct));
+  }, [REPORTS, reportCompletionPcts, totalReportsCount, completedReportsCount]);
 
   // تصفية البطاقات حسب البحث والحالة
   const filteredReports = useMemo(() => {
@@ -832,16 +878,16 @@ export default function BranchCategoryReportsDirectory({
                           : 'شهري'}
                   </span>
 
-                  {/* شارة حالة الموقف الصغيرة */}
+                  {/* شارة حالة الموقف الصغيرة مع النسبة */}
                   {hasData ? (
-                    <span className="flex items-center gap-1 text-[10px] font-black text-emerald-600 dark:text-emerald-400">
+                    <span className="flex items-center gap-1 text-[10px] font-black text-emerald-600 dark:text-emerald-400 bg-emerald-500/15 px-2 py-0.5 rounded-full border border-emerald-500/30">
                       <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                      مدخل
+                      <span>مدخل ({reportCompletionPcts[report.key] || 100}%)</span>
                     </span>
                   ) : (
-                    <span className="flex items-center gap-1 text-[10px] font-bold text-slate-400">
+                    <span className="flex items-center gap-1 text-[10px] font-bold text-slate-400 bg-slate-500/10 px-2 py-0.5 rounded-full">
                       <span className="w-2 h-2 rounded-full bg-slate-400"></span>
-                      شاغر
+                      <span>شاغر (0%)</span>
                     </span>
                   )}
                 </div>
@@ -867,21 +913,41 @@ export default function BranchCategoryReportsDirectory({
                   )}
                 </div>
 
-                {/* 5. العداد البارز الخاص بالموقف للفترة المحددة */}
-                <div className="w-full pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-center">
+                {/* 5. العداد البارز الخاص بالموقف للفترة المحددة مع شريط النسبة */}
+                <div className="w-full pt-2 border-t border-slate-100 dark:border-slate-800/80 flex flex-col items-center justify-center gap-2">
                   {hasData ? (
-                    <div className="w-full py-1.5 px-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-400 flex items-center justify-center gap-1.5 shadow-sm">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                      <span className="text-xs font-black font-mono">
-                        {count} {count === 1 ? 'موقف مسجل' : count === 2 ? 'موقفان مسجلان' : count <= 10 ? 'مواقف مسجلة' : 'موقف مسجل'}
-                      </span>
+                    <div className="w-full space-y-1.5">
+                      <div className="w-full py-1.5 px-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-400 flex items-center justify-between shadow-sm">
+                        <div className="flex items-center gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                          <span className="text-xs font-black font-mono">
+                            {count} {count === 1 ? 'موقف مسجل' : count === 2 ? 'موقفان مسجلان' : count <= 10 ? 'مواقف مسجلة' : 'موقف مسجل'}
+                          </span>
+                        </div>
+                        <span className="text-xs font-black font-mono text-emerald-600 dark:text-emerald-400">
+                          {reportCompletionPcts[report.key] || 100}%
+                        </span>
+                      </div>
+                      <div className="w-full bg-slate-200 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-emerald-500 rounded-full transition-all duration-500"
+                          style={{ width: `${reportCompletionPcts[report.key] || 100}%` }}
+                        />
+                      </div>
                     </div>
                   ) : (
-                    <div className="w-full py-1.5 px-3 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 text-slate-500 dark:text-slate-400 flex items-center justify-center gap-1.5">
-                      <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                      <span className="text-xs font-bold font-mono">
-                        لا توجد قيود (0)
-                      </span>
+                    <div className="w-full py-1.5 px-3 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 text-slate-500 dark:text-slate-400 flex flex-col items-center justify-center gap-0.5">
+                      <div className="flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span className="text-xs font-bold font-mono">
+                          لا توجد قيود لهذا الشهر (0)
+                        </span>
+                      </div>
+                      {(allMonthsReportCounts[report.key] || 0) > 0 && (
+                        <span className="text-[10px] text-cyan-600 dark:text-cyan-400 font-bold">
+                          (توجد {allMonthsReportCounts[report.key]} قيود مسجلة في أشهر أخرى)
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>
