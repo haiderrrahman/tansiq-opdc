@@ -8,7 +8,8 @@ import { AlertCircle, ArrowRight, CheckCircle2, Download, FileDown, FileText, Pl
 import { 
   DIVISION_LABELS, type BranchReportConfig, type ReportField, 
   getBimonthlyPeriod, getPrevBimonthly, getNextBimonthly, getBimonthlyOptionsForYear,
-  normalizeMonthKey, extractRowMonth, extractRowWeek, matchesReportPeriod
+  normalizeMonthKey, extractRowMonth, extractRowWeek, matchesReportPeriod,
+  getReportRowValue, isPercentageField
 } from '@/lib/branchReports';
 import { cellToFieldValue, exportReportXlsx, readReportWorkbook, sanitizeXlsxFileName, parseExcelFileForFields, cleanArabicHeader } from '@/lib/xlsxReports';
 import { parseDocxReportData } from '@/lib/docxReports';
@@ -197,7 +198,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     return initial;
   });
   const [selectedWeek, setSelectedWeek] = useState<number | 'all'>(getCurrentWeek());
-  const hasUserChangedMonthRef = useRef(Boolean(initialMonth));
+  const hasUserChangedMonthRef = useRef(false);
   const hasUserChangedWeekRef = useRef(false);
   const [selectedDate, setSelectedDate] = useState<string>(() => {
     if (initialDate && /^\d{4}-\d{2}-\d{2}$/.test(initialDate)) return initialDate;
@@ -832,11 +833,30 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     const branchLevelFields = ['gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
 
     return keys.map((key) => {
+      const fieldDef = fields.find((f) => f.name === key);
+      const isPercent = fieldDef ? isPercentageField(fieldDef) : false;
       const sumRows = (report.key === 'weekly_quantities' && branchLevelFields.includes(key)) ? uniqueBranchRows : validRowsForSum;
+      
+      if (isPercent) {
+        const rowsWithVal = sumRows.filter(r => {
+          const v = getReportRowValue(r, fieldDef || { name: key });
+          return v !== '' && v !== null && v !== undefined && !isNaN(Number(v));
+        });
+        const sum = rowsWithVal.reduce((s, r) => s + toNumber(getReportRowValue(r, fieldDef || { name: key })), 0);
+        const avg = rowsWithVal.length > 0 ? Math.round((sum / rowsWithVal.length) * 10) / 10 : 0;
+        return {
+          key,
+          label: fieldDef?.label || key,
+          value: avg,
+          isPercentage: true
+        };
+      }
+
       return { 
         key, 
-        label: fields.find((f) => f.name === key)?.label || key, 
-        value: sumRows.reduce((s, r) => s + toNumber(r[key]), 0) 
+        label: fieldDef?.label || key, 
+        value: sumRows.reduce((s, r) => s + toNumber(getReportRowValue(r, fieldDef || { name: key })), 0),
+        isPercentage: false
       };
     });
   }, [rows, fields, report.totalFields, report.key]);
@@ -2520,7 +2540,18 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         </div>
       )}
 
-      {!!totals.length && <div className="grid grid-cols-2 md:grid-cols-4 gap-3 no-print">{totals.slice(0,8).map((t) => <div key={t.key} className="rounded-2xl bg-white/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 p-4"><p className="text-xs font-bold text-slate-500 dark:text-slate-400">{t.label}</p><p className="text-2xl font-black text-cyan-300 mt-1">{t.value.toLocaleString()}</p></div>)}</div>}
+      {!!totals.length && (
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 no-print">
+          {totals.slice(0, 8).map((t: any) => (
+            <div key={t.key} className="rounded-2xl bg-white/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 p-4 shadow-sm">
+              <p className="text-xs font-bold text-slate-500 dark:text-slate-400">{t.label}</p>
+              <p className="text-2xl font-black text-cyan-600 dark:text-cyan-300 mt-1">
+                {t.isPercentage ? `${t.value}%` : t.value.toLocaleString()}
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="bg-white/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-[2rem] overflow-hidden shadow-xl">
         <div className="p-5 text-center border-b border-slate-200 dark:border-slate-700">
@@ -2612,12 +2643,19 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                         <tr key={row.id || `${groupIndex}-${rowIndex}`} className="odd:bg-slate-950/30 hover:bg-slate-50/50 dark:bg-slate-800/50">
                           <td className="border border-slate-200 dark:border-slate-700 p-2 font-bold text-slate-800 dark:text-white align-middle">{idx}</td>
                           {fields.map((f) => {
+                            const val = getReportRowValue(row, f);
+                            const isPercent = isPercentageField(f);
+                            const isNumeric = f.type === 'number' || f.total;
+                            const displayVal = (val !== '' && val !== null && val !== undefined)
+                              ? (isPercent ? `${Number(val)}%` : isNumeric && !isNaN(Number(val)) ? Number(val).toLocaleString() : String(val))
+                              : (row[f.name] !== undefined && row[f.name] !== null && row[f.name] !== '' ? String(row[f.name]) : '-');
+
                             const mergeableKeys = ['branch', 'gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
                             if (mergeableKeys.includes(f.name)) {
                               if (!isFirst) return null;
-                              return <td key={f.name} rowSpan={rowSpan} className="border border-slate-200 dark:border-slate-700 p-2 text-cyan-700 dark:text-cyan-300 font-bold whitespace-pre-wrap align-middle">{String(row[f.name] ?? '-')}</td>;
+                              return <td key={f.name} rowSpan={rowSpan} className="border border-slate-200 dark:border-slate-700 p-2 text-cyan-700 dark:text-cyan-300 font-bold whitespace-pre-wrap align-middle">{displayVal}</td>;
                             }
-                            return <td key={f.name} className="border border-slate-200 dark:border-slate-700 p-2 text-slate-800 dark:text-slate-200 font-medium whitespace-pre-wrap">{String(row[f.name] ?? '-')}</td>;
+                            return <td key={f.name} className="border border-slate-200 dark:border-slate-700 p-2 text-slate-800 dark:text-slate-200 font-medium whitespace-pre-wrap">{displayVal}</td>;
                           })}
                           {canEdit && (
                             <td className="border border-slate-200 dark:border-slate-700 p-2 no-print">
@@ -2759,11 +2797,15 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                         <td className="border border-slate-200 dark:border-slate-700 p-2 font-bold text-slate-800 dark:text-white align-middle">{idx}</td>
                         {fields.map((f) => {
                           const isBranchLevel = branchLevelFields.includes(f.name);
+                          const val = getReportRowValue(row, f);
+                          const displayVal = (val !== '' && val !== null && val !== undefined)
+                            ? String(val)
+                            : (row[f.name] !== undefined && row[f.name] !== null && row[f.name] !== '' ? String(row[f.name]) : '-');
                           if (isBranchLevel) {
                             if (!isFirst) return null; // Skip rendering cell for spanned row
-                            return <td key={f.name} rowSpan={rowSpan} className="border border-slate-200 dark:border-slate-700 p-2 text-slate-800 dark:text-slate-200 font-medium whitespace-pre-wrap align-middle">{String(row[f.name] ?? '-')}</td>;
+                            return <td key={f.name} rowSpan={rowSpan} className="border border-slate-200 dark:border-slate-700 p-2 text-slate-800 dark:text-slate-200 font-medium whitespace-pre-wrap align-middle">{displayVal}</td>;
                           }
-                          return <td key={f.name} className="border border-slate-200 dark:border-slate-700 p-2 text-slate-800 dark:text-slate-200 font-medium whitespace-pre-wrap">{String(row[f.name] ?? '-')}</td>;
+                          return <td key={f.name} className="border border-slate-200 dark:border-slate-700 p-2 text-slate-800 dark:text-slate-200 font-medium whitespace-pre-wrap">{displayVal}</td>;
                         })}
                         {canEdit && (
                           <td className="border border-slate-200 dark:border-slate-700 p-2 no-print">
@@ -2779,6 +2821,25 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                 );
               })()}
             </tbody>
+            {rows.length > 0 && report.key !== 'weekly_quantities' && (
+              <tfoot>
+                <tr className="bg-slate-100 dark:bg-slate-800/90 font-black border-t-2 border-slate-300 dark:border-slate-600 text-slate-900 dark:text-cyan-300">
+                  <td className="border border-slate-200 dark:border-slate-700 p-3 text-center">المجموع</td>
+                  {fields.map((f) => {
+                    const totalItem = totals.find((t: any) => t.key === f.name);
+                    if (totalItem) {
+                      return (
+                        <td key={f.name} className="border border-slate-200 dark:border-slate-700 p-3 font-mono font-black text-center">
+                          {totalItem.isPercentage ? `${totalItem.value}%` : totalItem.value.toLocaleString()}
+                        </td>
+                      );
+                    }
+                    return <td key={f.name} className="border border-slate-200 dark:border-slate-700 p-3 text-center text-slate-400">—</td>;
+                  })}
+                  {canEdit && <td className="border border-slate-200 dark:border-slate-700 p-3 no-print"></td>}
+                </tr>
+              </tfoot>
+            )}
           </table>
         </div>
 

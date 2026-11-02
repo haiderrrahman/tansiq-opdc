@@ -931,6 +931,103 @@ export function getBimonthlyOptionsForYear(year: number) {
 }
 
 /**
+ * تنظيف وتوحيد العناوين والنصوص العربية لمطابقة الحقول بدقة
+ */
+export const cleanArabicHeader = (s: any) => String(s || '')
+  .replace(/\s+/g, ' ')
+  .replace(/[إأآا]/g, 'ا')
+  .replace(/ة/g, 'ه')
+  .replace(/ى/g, 'ي')
+  .replace(/[\u200B-\u200D\uFEFF]/g, '')
+  .trim()
+  .toLowerCase();
+
+/**
+ * توحيد أسماء الفروع والمحافظات
+ */
+export const normalizeBranchName = (b: any) => String(b || '')
+  .replace(/^فرع\s+/, '')
+  .replace(/[إأآا]/g, 'ا')
+  .replace(/ة/g, 'ه')
+  .replace(/ى/g, 'ي')
+  .trim()
+  .toLowerCase();
+
+/**
+ * مطابقة ذكية لأسماء الفروع والمحافظات
+ */
+export const isMatchingBranch = (b1: any, b2: any) => {
+  const n1 = normalizeBranchName(b1);
+  const n2 = normalizeBranchName(b2);
+  if (!n1 || !n2) return false;
+  return n1 === n2 || n1.includes(n2) || n2.includes(n1);
+};
+
+/**
+ * فحص ما إذا كان الحقل يمثل نسبة مئوية (ليحسب المعدل المتوسط بدلاً من الجمع التراكمي المفرط)
+ */
+export const isPercentageField = (f: ReportField | { name: string; label?: string }): boolean => {
+  const name = String(f.name || '').toLowerCase();
+  const label = String(f.label || '');
+  return (
+    name.includes('rate') ||
+    name.includes('percentage') ||
+    name.includes('ratio') ||
+    name.includes('percent') ||
+    label.includes('نسبة') ||
+    label.includes('%')
+  );
+};
+
+/**
+ * دالة مركزية فائقة الذكاء لاسترجاع قيمة الحقل من سجل القيد مهما كان مسمى الحقل
+ * تدعم: اسم الحقل البرمجي، العنوان العربي، العناوين المنظفة، والأسماء البديلة (Aliases)
+ */
+export function getReportRowValue(
+  row: any,
+  field: ReportField | { name: string; label?: string; aliases?: string[]; type?: string }
+): any {
+  if (!row) return '';
+  // 1. الفحص المباشر عبر الاسم البرمجي للحقل
+  if (row[field.name] !== undefined && row[field.name] !== null && row[field.name] !== '') {
+    return row[field.name];
+  }
+  // 2. الفحص عبر العنوان العربي الرسمي
+  if (field.label && row[field.label] !== undefined && row[field.label] !== null && row[field.label] !== '') {
+    return row[field.label];
+  }
+  // 3. الفحص عبر العنوان العربي المنظف
+  const cleanLabel = field.label ? cleanArabicHeader(field.label) : '';
+  if (cleanLabel && row[cleanLabel] !== undefined && row[cleanLabel] !== null && row[cleanLabel] !== '') {
+    return row[cleanLabel];
+  }
+  // 4. الفحص عبر قائمة الأسماء البديلة (Aliases)
+  if (Array.isArray(field.aliases)) {
+    for (const alias of field.aliases) {
+      if (row[alias] !== undefined && row[alias] !== null && row[alias] !== '') {
+        return row[alias];
+      }
+      const cAlias = cleanArabicHeader(alias);
+      if (row[cAlias] !== undefined && row[cAlias] !== null && row[cAlias] !== '') {
+        return row[cAlias];
+      }
+    }
+  }
+  // 5. الفحص عبر كافة مفاتيح السجل للتطابق المرن
+  const cleanFieldName = cleanArabicHeader(field.name);
+  for (const [k, v] of Object.entries(row)) {
+    if (v === undefined || v === null || v === '') continue;
+    const cleanK = cleanArabicHeader(k);
+    if (cleanLabel && cleanK === cleanLabel) return v;
+    if (cleanFieldName && cleanK === cleanFieldName) return v;
+    if (Array.isArray(field.aliases) && field.aliases.some(a => cleanArabicHeader(a) === cleanK)) {
+      return v;
+    }
+  }
+  return '';
+}
+
+/**
  * توحيد صيغة مفتاح الشهر إلى YYYY-MM
  * يتعامل مع الأرقام العربية، الفواصل، الأشهر المكونة من خانة واحدة (2026-5 -> 2026-05)، والتواريخ الكاملة
  * ويدعم كائنات التواريخ وتوقيتات فايرستور (Firestore Timestamps) والصيغ العراقية الشائعة (DD/MM/YYYY)
@@ -1009,7 +1106,7 @@ export function normalizeMonthKey(val: any): string | null {
     return `${y}-${m}`;
   }
 
-  // 5. استخراج YYYY-MM من أي نص مركب (مثل 2026-05-W4)
+  // 5. استخراج YYYY-MM من أي نص مركب (مثل 2026-05-W4 أو معرفات المستندات)
   const m3 = str.match(/(\d{4})[-/_.](\d{1,2})/);
   if (m3) {
     const y = m3[1];
@@ -1017,24 +1114,48 @@ export function normalizeMonthKey(val: any): string | null {
     return `${y}-${m}`;
   }
 
+  // 6. إذا كان النص رقماً من 1 إلى 12 يمثل الشهر الحالي
+  if (/^([1-9]|1[0-2])$/.test(str)) {
+    const yr = new Date().getFullYear().toString();
+    return `${yr}-${str.padStart(2, '0')}`;
+  }
+
   return null;
 }
 
 /**
  * استخراج الشهر الموحد YYYY-MM من سجل القيد مهما كان اسم الحقل المخزن
- * تم استبعاد حقول الوقت والإنشاء (timestamp, createdAt) ومعرفات المستندات منعاً لحجب القيود
  */
 export function extractRowMonth(row: any): string | null {
   if (!row) return null;
-  const fields = [
+
+  // فحص حقول السنة والشهر المنفصلة إن وجدت
+  if (row.year && (row.month || row.monthNum)) {
+    const y = String(row.year).trim();
+    const m = String(row.month || row.monthNum).trim().padStart(2, '0');
+    if (/^\d{4}$/.test(y) && /^\d{1,2}$/.test(m)) {
+      return `${y}-${m}`;
+    }
+  }
+
+  const primaryFields = [
     row.periodMonth, row.month, row.periodKey, row.selectedMonth,
-    row.reportMonth, row.periodDate, row.dayDate, row.date,
-    row.orderDate, row.doneDate, row.entryDate
+    row.reportMonth, row.report_month, row.periodDate, row.dayDate, row.date,
+    row.orderDate, row.doneDate, row.entryDate, row.weekId, row.period,
+    row.monthKey, row.docId, row.id
   ];
-  for (const f of fields) {
+  for (const f of primaryFields) {
     const norm = normalizeMonthKey(f);
     if (norm && norm !== 'all') return norm;
   }
+
+  // فحص حقول التاريخ والوقت كبديل أخير إن لم يتوفر حقل صريح للشهر
+  const fallbackFields = [row.timestamp, row.createdAt, row.updatedAt];
+  for (const f of fallbackFields) {
+    const norm = normalizeMonthKey(f);
+    if (norm && norm !== 'all') return norm;
+  }
+
   return null;
 }
 
@@ -1081,10 +1202,9 @@ export function extractRowWeek(row: any): number | null {
   if (combinedText.includes('الرابع') || combinedText.includes('الرابعة')) return 4;
   if (combinedText.includes('الخامس') || combinedText.includes('الخامسة')) return 5;
 
-  // 4. استخراج الأسبوع بذكاء من حقول التواريخ المتاحة في القيد
+  // 4. استخراج الأسبوع بذكاء من حقول التواريخ المتاحة في القيد (تاريخ الموقف الفعلي وليس تاريخ الإنشاء)
   const dateCandidates = [
-    row.date, row.periodDate, row.dayDate, row.orderDate, row.entryDate,
-    row.timestamp, row.createdAt, row.updatedAt
+    row.date, row.periodDate, row.dayDate, row.orderDate, row.entryDate
   ];
   for (const dc of dateCandidates) {
     if (!dc) continue;

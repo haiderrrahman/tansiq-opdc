@@ -324,7 +324,7 @@ export default function CrossDivisionMatrix({
               {/* Compliance Row */}
               <tr className={theme === 'dark' ? 'bg-slate-800/40 font-black' : 'bg-slate-100/60 font-black'}>
                 <td className="p-4 text-right pr-6 font-black text-slate-400">
-                  نسبة اكتمال المواقف الـ 14 (%)
+                  نسبة اكتمال المواقف الرسمية (%)
                 </td>
                 {DIVISION_PREFIXES.map((prefix) => {
                   const comp = compliance.find((c) => c.prefix === prefix);
@@ -343,10 +343,12 @@ export default function CrossDivisionMatrix({
                     </td>
                   );
                 })}
-                <td className="p-4 bg-cyan-600/10 text-cyan-300 font-mono text-sm">
-                  {Math.round(
-                    compliance.reduce((a, c) => a + c.completedReports, 0) / (4 * 14) * 100
-                  )}%
+                <td className="p-4 bg-cyan-600/10 text-cyan-300 font-mono text-sm font-black">
+                  {(() => {
+                    const totCompleted = compliance.reduce((a, c) => a + c.completedReports, 0);
+                    const totPossible = compliance.reduce((a, c) => a + c.totalReports, 0);
+                    return totPossible > 0 ? Math.round((totCompleted / totPossible) * 100) : 100;
+                  })()}%
                 </td>
               </tr>
             </tbody>

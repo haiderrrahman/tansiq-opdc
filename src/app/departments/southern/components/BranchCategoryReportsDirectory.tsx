@@ -9,7 +9,7 @@ import {
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot } from 'firebase/firestore';
 import SharedReportViewer from './SharedReportViewer';
-import { getReportsByCategory, isUserAllowedReport, getBimonthlyPeriod, matchesReportPeriod, type BranchReportConfig } from '@/lib/branchReports';
+import { getReportsByCategory, isUserAllowedReport, getBimonthlyPeriod, matchesReportPeriod, extractRowMonth, type BranchReportConfig } from '@/lib/branchReports';
 import { isExternalInquiryUser } from '@/lib/departments';
 
 // دالة مساعدة لحساب الشهر الافتراضي (إذا كنا قبل اليوم 7، يعود للشهر السابق)
@@ -141,7 +141,9 @@ export default function BranchCategoryReportsDirectory({
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'filled' | 'empty'>('all');
   const [reportCounts, setReportCounts] = useState<Record<string, number>>({});
+  const [categoryDocsMap, setCategoryDocsMap] = useState<Record<string, any[]>>({});
   const [loadingCounts, setLoadingCounts] = useState(true);
+  const hasUserSelectedMonthRef = useRef(false);
 
   const normalizedPrefix = collectionPrefix === 'southern' ? 'south' : collectionPrefix === 'middle_euphrates' ? 'middle' : collectionPrefix;
 
@@ -169,6 +171,33 @@ export default function BranchCategoryReportsDirectory({
     }
   }, [dbUser, REPORTS]);
 
+  // استخراج الأشهر التي تحتوي على بيانات في قاعدة البيانات عبر مواقف هذا التصنيف
+  const recordedCategoryMonths = useMemo(() => {
+    const map = new Map<string, number>();
+    Object.values(categoryDocsMap).forEach((docs) => {
+      (docs || []).forEach((r) => {
+        if (r.isReportMeta) return;
+        const m = extractRowMonth(r);
+        if (m && /^\d{4}-\d{2}$/.test(m)) {
+          map.set(m, (map.get(m) || 0) + 1);
+        }
+      });
+    });
+    return Array.from(map.entries())
+      .map(([month, count]) => ({ month, count }))
+      .sort((a, b) => b.month.localeCompare(a.month));
+  }, [categoryDocsMap]);
+
+  // اكتشاف تلقائي وانتقال لأحدث شهر به بيانات إذا كان الشهر الحالي فارغاً
+  useEffect(() => {
+    if (recordedCategoryMonths.length > 0 && !hasUserSelectedMonthRef.current && !isDailyCategory) {
+      const currentMonthHasRecords = recordedCategoryMonths.some(m => m.month === selectedMonth);
+      if (!currentMonthHasRecords) {
+        setSelectedMonth(recordedCategoryMonths[0].month);
+      }
+    }
+  }, [recordedCategoryMonths, selectedMonth, isDailyCategory]);
+
   // الاشتراك اللحظي بمجموع السجلات لكل موقف للفترة المحددة
   useEffect(() => {
     setLoadingCounts(true);
@@ -182,6 +211,11 @@ export default function BranchCategoryReportsDirectory({
           const docs = snap.docs
             .filter((d) => !d.id.startsWith('meta_'))
             .map((d) => ({ id: d.id, ...d.data() }));
+
+          setCategoryDocsMap((prev) => ({
+            ...prev,
+            [report.key]: docs
+          }));
 
           const periodRows = docs.filter((row: any) => {
             if (row.isReportMeta) return false;
@@ -404,12 +438,40 @@ export default function BranchCategoryReportsDirectory({
                 <ChevronRight className="w-4 h-4" />
               </button>
 
-              <input 
-                type="month" 
-                value={selectedMonth} 
-                onChange={(e) => handleMonthChange(e.target.value)} 
-                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white px-3 py-1.5 rounded-xl text-xs font-black outline-none shadow-sm focus:border-cyan-500 transition-all cursor-pointer"
-              />
+              {recordedCategoryMonths.length > 0 ? (
+                <select
+                  value={selectedMonth}
+                  onChange={(e) => {
+                    hasUserSelectedMonthRef.current = true;
+                    handleMonthChange(e.target.value);
+                  }}
+                  className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white px-3 py-1.5 rounded-xl text-xs font-black outline-none shadow-sm focus:border-cyan-500 transition-all cursor-pointer"
+                >
+                  <option value="all" className="bg-slate-900 text-cyan-300 font-black">
+                    كافة الأشهر (الموقف الشامل)
+                  </option>
+                  {recordedCategoryMonths.map((m) => (
+                    <option key={m.month} value={m.month} className="bg-slate-900 text-white font-bold">
+                      شهر {m.month} ({m.count} قيد)
+                    </option>
+                  ))}
+                  {!recordedCategoryMonths.some((m) => m.month === selectedMonth) && selectedMonth !== 'all' && (
+                    <option value={selectedMonth} className="bg-slate-900 text-white font-bold">
+                      شهر {selectedMonth}
+                    </option>
+                  )}
+                </select>
+              ) : (
+                <input 
+                  type="month" 
+                  value={selectedMonth === 'all' ? '' : selectedMonth} 
+                  onChange={(e) => {
+                    hasUserSelectedMonthRef.current = true;
+                    handleMonthChange(e.target.value);
+                  }} 
+                  className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white px-3 py-1.5 rounded-xl text-xs font-black outline-none shadow-sm focus:border-cyan-500 transition-all cursor-pointer"
+                />
+              )}
 
               <button 
                 onClick={handleNextMonth} 
@@ -429,6 +491,44 @@ export default function BranchCategoryReportsDirectory({
           )}
         </div>
       </div>
+
+      {/* تنبيه ذكي وتوجيه فوري في حال كان الشهر المختار فارغاً بينما توجد أشهر سابقة بها بيانات */}
+      {totalEntriesSum === 0 && recordedCategoryMonths.length > 0 && selectedMonth !== 'all' && (
+        <div className="no-print rounded-2xl p-4 bg-gradient-to-r from-blue-950/70 via-slate-900/90 to-indigo-950/70 border border-cyan-500/40 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-cyan-200 font-bold text-xs sm:text-sm shadow-xl animate-in fade-in duration-200">
+          <div className="flex items-center gap-2.5">
+            <Clock className="w-5 h-5 text-cyan-400 shrink-0 animate-pulse" />
+            <span>
+              شهر <span className="text-white font-black">{selectedMonth}</span> لا يحتوي على قيود حالياً، توجد <span className="underline font-black text-cyan-300">بيانات مسجلة في أشهر سابقة</span>:
+            </span>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            {recordedCategoryMonths.slice(0, 4).map((m) => (
+              <button
+                key={m.month}
+                type="button"
+                onClick={() => {
+                  hasUserSelectedMonthRef.current = true;
+                  handleMonthChange(m.month);
+                }}
+                className="px-3.5 py-1.5 rounded-xl bg-cyan-700 hover:bg-cyan-600 text-white font-black text-xs transition shadow-sm flex items-center gap-1.5 hover:scale-105"
+              >
+                <span>شهر {m.month}</span>
+                <span className="bg-cyan-950/80 px-2 py-0.5 rounded-md text-[11px] font-mono font-bold text-cyan-200">({m.count} قيد)</span>
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => {
+                hasUserSelectedMonthRef.current = true;
+                handleMonthChange('all');
+              }}
+              className="px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-black text-xs transition shadow-sm"
+            >
+              عرض كافة الأشهر
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* 2. شريط العداد الإجمالي لكافة المواقف في الفترة المحددة */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">

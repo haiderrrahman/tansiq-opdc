@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { 
   BRANCH_REPORTS, DIVISION_LABELS, DIVISION_PREFIXES, 
-  DIVISION_PROVINCES, getCollectionName, matchesReportPeriod, type BranchReportConfig 
+  DIVISION_PROVINCES, getCollectionName, matchesReportPeriod, isMatchingBranch, type BranchReportConfig 
 } from '@/lib/branchReports';
 
 interface DivisionComplianceProps {
@@ -55,7 +55,19 @@ export function computeDivisionCompliance(
     let partialCount = 0;
     let missingCount = 0;
 
-    const reportStatuses = BRANCH_REPORTS.map((report) => {
+    // تصفية المواقف المعتمدة لكل شعبة بدقة (استبعاد المواقف الخاصة بالمنطقة الغربية أو الصحة والسلامة عن باقي الشعب)
+    const applicableReports = BRANCH_REPORTS.filter((report) => {
+      if (report.allowedDivisions && !report.allowedDivisions.includes(prefix as any)) {
+        return false;
+      }
+      // شعبة بغداد / المركزية ليس لديها محطات أو كهرباء أو HSE
+      if (prefix === 'central' && (report.category === 'stations' || report.category === 'electricity' || report.category === 'hse')) {
+        return false;
+      }
+      return true;
+    });
+
+    const reportStatuses = applicableReports.map((report) => {
       const colName = getCollectionName(prefix, report);
       const rows = records[colName] || [];
       
@@ -73,11 +85,7 @@ export function computeDivisionCompliance(
 
       provinces.forEach((province) => {
         const hasEntry = periodRows.some((row: any) => {
-          const rowBranch = String(row.branch || '').trim();
-          if (rowBranch === province) return true;
-          if (province === 'بغداد' && rowBranch.includes('بغداد')) return true;
-          if (rowBranch === `فرع ${province}`) return true;
-          return false;
+          return isMatchingBranch(row.branch, province);
         });
 
         if (hasEntry) {
@@ -104,8 +112,8 @@ export function computeDivisionCompliance(
       };
     });
 
-    const totalReports = BRANCH_REPORTS.length;
-    const percent = Math.round((completedCount / totalReports) * 100);
+    const totalReports = applicableReports.length;
+    const percent = totalReports > 0 ? Math.round((completedCount / totalReports) * 100) : 100;
     const status: 'complete' | 'partial' | 'empty' = 
       percent === 100 ? 'complete' : (completedCount > 0 || partialCount > 0) ? 'partial' : 'empty';
 
@@ -136,8 +144,8 @@ export default function DivisionComplianceMatrix({
 
   const stats = computeDivisionCompliance(records, selectedMonth, selectedWeek);
   const totalCompleted = stats.reduce((acc, s) => acc + s.completedReports, 0);
-  const totalReportsPossible = stats.length * BRANCH_REPORTS.length;
-  const overallNationalPercent = Math.round((totalCompleted / totalReportsPossible) * 100);
+  const totalReportsPossible = stats.reduce((acc, s) => acc + s.totalReports, 0);
+  const overallNationalPercent = totalReportsPossible > 0 ? Math.round((totalCompleted / totalReportsPossible) * 100) : 100;
 
   const divisionColorMap: Record<string, {
     border: string;

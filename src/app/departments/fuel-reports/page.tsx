@@ -21,7 +21,9 @@ import {
 
 import { 
   BRANCH_REPORTS, CATEGORY_TITLES, DIVISION_LABELS, DIVISION_PREFIXES, 
-  DIVISION_PROVINCES, getCollectionName, matchesReportPeriod, type BranchReportConfig, type ReportField 
+  DIVISION_PROVINCES, getCollectionName, matchesReportPeriod, 
+  getReportRowValue, isMatchingBranch, isPercentageField, extractRowMonth,
+  type BranchReportConfig, type ReportField 
 } from '@/lib/branchReports';
 import { exportReportXlsx, sanitizeXlsxFileName } from '@/lib/xlsxReports';
 import { printDetailedTablePdf } from '@/lib/generateInfographicPdf';
@@ -115,6 +117,35 @@ function FuelReportsContent() {
     return () => unsubs.forEach((u) => u());
   }, []);
 
+  const hasUserSelectedMonthRef = React.useRef(false);
+
+  // استخراج الأشهر التي تحتوي على بيانات في قاعدة البيانات عبر كافة الشعب
+  const recordedMonths = useMemo(() => {
+    const monthCounts = new Map<string, number>();
+    Object.values(records).forEach((rows) => {
+      (rows || []).forEach((r) => {
+        if (r.isReportMeta) return;
+        const m = extractRowMonth(r);
+        if (m && /^\d{4}-\d{2}$/.test(m)) {
+          monthCounts.set(m, (monthCounts.get(m) || 0) + 1);
+        }
+      });
+    });
+    return Array.from(monthCounts.entries())
+      .map(([m, c]) => ({ month: m, count: c }))
+      .sort((a, b) => b.month.localeCompare(a.month));
+  }, [records]);
+
+  // اكتشاف تلقائي وانتقال لأحدث شهر يحتوي على بيانات مسجلة إذا كان الشهر الحالي فارغاً
+  useEffect(() => {
+    if (recordedMonths.length > 0 && !hasUserSelectedMonthRef.current) {
+      const currentMonthHasRecords = recordedMonths.some(m => m.month === selectedMonth);
+      if (!currentMonthHasRecords) {
+        setSelectedMonth(recordedMonths[0].month);
+      }
+    }
+  }, [recordedMonths, selectedMonth]);
+
   const weekRange = useMemo(() => getWeekRange(selectedMonth, selectedWeek), [selectedMonth, selectedWeek]);
 
   const buildTotal = useCallback(
@@ -136,11 +167,7 @@ function FuelReportsContent() {
 
         const branchRows = provinces.map((province) => {
           let entries = periodRows.filter((row) => {
-            const rowBranch = String(row.branch || '').trim();
-            if (rowBranch === province) return true;
-            if (province === 'بغداد' && rowBranch.includes('بغداد')) return true;
-            if (rowBranch === `فرع ${province}`) return true;
-            return false;
+            return isMatchingBranch(row.branch, province);
           });
 
           let hasDuplicateWarning = false;
@@ -157,14 +184,23 @@ function FuelReportsContent() {
           const branchLevelFields = ['gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
           const values: Record<string, any> = {};
           dataFields.forEach((field) => {
-            if (numericKeys.includes(field.name) || field.type === 'number') {
+            const isPercent = isPercentageField(field);
+            if (numericKeys.includes(field.name) || field.type === 'number' || isPercent) {
               if (report.key === 'weekly_quantities' && branchLevelFields.includes(field.name)) {
-                values[field.name] = entries.length > 0 ? Math.max(...entries.map((e: any) => toNumber(e[field.name]))) : 0;
+                values[field.name] = entries.length > 0 ? Math.max(...entries.map((e: any) => toNumber(getReportRowValue(e, field)))) : 0;
+              } else if (isPercent) {
+                const nonZeroEntries = entries.filter((e) => {
+                  const val = getReportRowValue(e, field);
+                  return val !== '' && val !== null && val !== undefined;
+                });
+                values[field.name] = nonZeroEntries.length > 0
+                  ? Math.round((nonZeroEntries.reduce((sum, row) => sum + toNumber(getReportRowValue(row, field)), 0) / nonZeroEntries.length) * 10) / 10
+                  : 0;
               } else {
-                values[field.name] = entries.reduce((sum, row) => sum + toNumber(row[field.name]), 0);
+                values[field.name] = entries.reduce((sum, row) => sum + toNumber(getReportRowValue(row, field)), 0);
               }
             } else {
-              values[field.name] = Array.from(new Set(entries.map((row) => String(row[field.name] ?? '').trim()).filter(Boolean)))
+              values[field.name] = Array.from(new Set(entries.map((row) => String(getReportRowValue(row, field) ?? '').trim()).filter(Boolean)))
                 .slice(0, 4)
                 .join(' / ');
             }
@@ -174,8 +210,16 @@ function FuelReportsContent() {
 
         const totalValues: Record<string, any> = {};
         dataFields.forEach((field) => {
-          if (numericKeys.includes(field.name) || field.type === 'number') {
-            totalValues[field.name] = branchRows.reduce((sum, row) => sum + toNumber(row.values[field.name]), 0);
+          const isPercent = isPercentageField(field);
+          if (numericKeys.includes(field.name) || field.type === 'number' || isPercent) {
+            if (isPercent) {
+              const activeBranches = branchRows.filter((r) => r.count > 0 && r.values[field.name] !== undefined);
+              totalValues[field.name] = activeBranches.length > 0
+                ? Math.round((activeBranches.reduce((sum, row) => sum + toNumber(row.values[field.name]), 0) / activeBranches.length) * 10) / 10
+                : 0;
+            } else {
+              totalValues[field.name] = branchRows.reduce((sum, row) => sum + toNumber(row.values[field.name]), 0);
+            }
           } else {
             totalValues[field.name] = '';
           }
@@ -185,8 +229,16 @@ function FuelReportsContent() {
 
       const grandValues: Record<string, any> = {};
       dataFields.forEach((field) => {
-        if (numericKeys.includes(field.name) || field.type === 'number') {
-          grandValues[field.name] = divisionRows.reduce((sum, row) => sum + toNumber(row.values[field.name]), 0);
+        const isPercent = isPercentageField(field);
+        if (numericKeys.includes(field.name) || field.type === 'number' || isPercent) {
+          if (isPercent) {
+            const activeDivisions = divisionRows.filter((d) => d.count > 0 && d.values[field.name] !== undefined);
+            grandValues[field.name] = activeDivisions.length > 0
+              ? Math.round((activeDivisions.reduce((sum, row) => sum + toNumber(row.values[field.name]), 0) / activeDivisions.length) * 10) / 10
+              : 0;
+          } else {
+            grandValues[field.name] = divisionRows.reduce((sum, row) => sum + toNumber(row.values[field.name]), 0);
+          }
         } else {
           grandValues[field.name] = '';
         }
@@ -385,15 +437,43 @@ function FuelReportsContent() {
 
               {/* Period Selectors & Global Actions */}
               <div className="flex flex-wrap items-center gap-3 no-print">
-                {/* Month Picker */}
+                {/* Month Picker with intelligent recorded months dropdown */}
                 <div className="flex items-center gap-2 bg-slate-100 dark:bg-slate-800/80 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700">
                   <Calendar className="w-4 h-4 text-cyan-400 mr-2" />
-                  <input
-                    type="month"
-                    value={selectedMonth}
-                    onChange={(e) => setSelectedMonth(e.target.value)}
-                    className="bg-transparent text-xs sm:text-sm font-black outline-none cursor-pointer pr-1"
-                  />
+                  {recordedMonths.length > 0 ? (
+                    <select
+                      value={selectedMonth}
+                      onChange={(e) => {
+                        hasUserSelectedMonthRef.current = true;
+                        setSelectedMonth(e.target.value);
+                      }}
+                      className="bg-transparent text-xs sm:text-sm font-black outline-none cursor-pointer pr-1"
+                    >
+                      <option value="all" className="bg-slate-900 text-cyan-300 font-black">
+                        كافة الأشهر (الموقف الشامل)
+                      </option>
+                      {recordedMonths.map((m) => (
+                        <option key={m.month} value={m.month} className="bg-slate-900 text-white font-bold">
+                          شهر {m.month} ({m.count} قيد)
+                        </option>
+                      ))}
+                      {!recordedMonths.some((m) => m.month === selectedMonth) && selectedMonth !== 'all' && (
+                        <option value={selectedMonth} className="bg-slate-900 text-white font-bold">
+                          شهر {selectedMonth}
+                        </option>
+                      )}
+                    </select>
+                  ) : (
+                    <input
+                      type="month"
+                      value={selectedMonth === 'all' ? '' : selectedMonth}
+                      onChange={(e) => {
+                        hasUserSelectedMonthRef.current = true;
+                        setSelectedMonth(e.target.value);
+                      }}
+                      className="bg-transparent text-xs sm:text-sm font-black outline-none cursor-pointer pr-1"
+                    />
+                  )}
                 </div>
 
                 {/* Week Picker (if weekly report or on general dashboard) */}
@@ -492,6 +572,44 @@ function FuelReportsContent() {
               </div>
             </div>
           </div>
+
+          {/* Smart Period Alert Banner if current selected month is empty but other months have data */}
+          {activeTotal && activeTotal.grandCount === 0 && recordedMonths.length > 0 && selectedMonth !== 'all' && (
+            <div className="no-print rounded-2xl p-4 bg-gradient-to-r from-blue-950/70 via-slate-900/90 to-indigo-950/70 border border-cyan-500/40 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-cyan-200 font-bold text-xs sm:text-sm shadow-xl animate-in fade-in duration-200">
+              <div className="flex items-center gap-2.5">
+                <Clock className="w-5 h-5 text-cyan-400 shrink-0 animate-pulse" />
+                <span>
+                  شهر <span className="text-white font-black">{selectedMonth}</span> لا يحتوي على قيود لهذا الموقف، ولكن توجد <span className="underline font-black text-cyan-300">بيانات مسجلة في أشهر سابقة</span>:
+                </span>
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                {recordedMonths.slice(0, 4).map((m) => (
+                  <button
+                    key={m.month}
+                    type="button"
+                    onClick={() => {
+                      hasUserSelectedMonthRef.current = true;
+                      setSelectedMonth(m.month);
+                    }}
+                    className="px-3.5 py-1.5 rounded-xl bg-cyan-700 hover:bg-cyan-600 text-white font-black text-xs transition shadow-sm flex items-center gap-1.5 hover:scale-105"
+                  >
+                    <span>شهر {m.month}</span>
+                    <span className="bg-cyan-950/80 px-2 py-0.5 rounded-md text-[11px] font-mono font-bold text-cyan-200">({m.count} قيد)</span>
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    hasUserSelectedMonthRef.current = true;
+                    setSelectedMonth('all');
+                  }}
+                  className="px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-black text-xs transition shadow-sm"
+                >
+                  عرض كافة الأشهر
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Duplicate Entry Alert if detected in active total */}
           {activeTotal?.divisionRows.some((d: any) => d.branchRows.some((b: any) => b.hasDuplicateWarning)) && (
@@ -664,15 +782,11 @@ const getWeeklyRows = (records: any, report: any, selectedMonth: string, selecte
 
     provinces.forEach((province) => {
       const entries = periodRows.filter((row: any) => {
-        const rowBranch = String(row.branch || '').trim();
-        if (rowBranch === province) return true;
-        if (province === 'بغداد' && rowBranch.includes('بغداد')) return true;
-        if (rowBranch === `فرع ${province}`) return true;
-        return false;
+        return isMatchingBranch(row.branch, province);
       });
 
       const validEntries = entries.filter((r: any) => {
-        const p = String(r.product || '').trim();
+        const p = String(r.product || getReportRowValue(r, { name: 'product', label: 'المنتوج', aliases: ['المنتوج', 'نوع المنتوج', 'المنتج', 'المادة'] }) || '').trim();
         return p && !p.includes('[object') && p !== 'undefined' && p !== 'null' && !p.includes('مجموع');
       });
 
@@ -682,6 +796,19 @@ const getWeeklyRows = (records: any, report: any, selectedMonth: string, selecte
             ...r,
             division: DIVISION_LABELS[prefix],
             branch: province,
+            gasOutlets: toNumber(getReportRowValue(r, { name: 'gasOutlets', label: 'عدد منافذ الغاز', aliases: ['عدد منافذ الغاز', 'منافذ الغاز'] }) || r.gasOutlets),
+            gasOilOutlets: toNumber(getReportRowValue(r, { name: 'gasOilOutlets', label: 'عدد منافذ زيت الغاز', aliases: ['عدد منافذ زيت الغاز', 'منافذ زيت الغاز'] }) || r.gasOilOutlets),
+            whiteOilOutlets: toNumber(getReportRowValue(r, { name: 'whiteOilOutlets', label: 'عدد منافذ النفط الأبيض', aliases: ['عدد منافذ النفط الأبيض', 'منافذ النفط الأبيض'] }) || r.whiteOilOutlets),
+            govStations: toNumber(getReportRowValue(r, { name: 'govStations', label: 'عدد المحطات الحكومي', aliases: ['عدد المحطات الحكومية', 'المحطات الحكومي'] }) || r.govStations),
+            privateStations: toNumber(getReportRowValue(r, { name: 'privateStations', label: 'عدد المحطات الأهلية', aliases: ['عدد المحطات الاهلي', 'المحطات الأهلية'] }) || r.privateStations),
+            product: String(getReportRowValue(r, { name: 'product', label: 'المنتوج', aliases: ['المنتوج', 'نوع المنتوج', 'المنتج', 'المادة'] }) || r.product || '—'),
+            weeklyQty: toNumber(getReportRowValue(r, { name: 'weeklyQty', label: 'الكمية المجهزة أسبوعياً', aliases: ['الكمية المجهزة أسبوعياً', 'الكمية المجهزة'] }) || r.weeklyQty),
+            previousWeekQty: toNumber(getReportRowValue(r, { name: 'previousWeekQty', label: 'تجهيز الأسبوع السابق', aliases: ['تجهيز الأسبوع السابق', 'الأسبوع السابق'] }) || r.previousWeekQty),
+            dailyAverage: toNumber(getReportRowValue(r, { name: 'dailyAverage', label: 'المعدل اليومي', aliases: ['المعدل اليومي', 'معدل يومي'] }) || r.dailyAverage),
+            govWeeklyQty: toNumber(getReportRowValue(r, { name: 'govWeeklyQty', label: 'كمية تجهيز الحكومي الأسبوعي', aliases: ['كمية تجهيز الحكومي الأسبوعي', 'تجهيز الحكومي'] }) || r.govWeeklyQty),
+            privateWeeklyQty: toNumber(getReportRowValue(r, { name: 'privateWeeklyQty', label: 'كمية تجهيز الأهلي الأسبوعي', aliases: ['كمية تجهيز الأهلي الأسبوعي', 'تجهيز الأهلي'] }) || r.privateWeeklyQty),
+            supplySource: String(getReportRowValue(r, { name: 'supplySource', label: 'جهة التجهيز', aliases: ['جهة التجهيز', 'موقع التجهيز'] }) || r.supplySource || ''),
+            notes: String(getReportRowValue(r, { name: 'notes', label: 'الملاحظات', aliases: ['الملاحظات', 'ملاحظات'] }) || r.notes || '')
           });
         });
       } else {
@@ -1412,12 +1539,19 @@ function UnifiedGlassDashboard({ item, periodText, theme, exportTotalExcel, prin
                                     </span>
                                   </td>
                                   {fields.map((f: any) => {
-                                    const rawVal = entry[f.name];
-                                    const displayVal = entry.isEmpty ? '-' : String(rawVal ?? '-');
+                                    const rawVal = getReportRowValue(entry, f);
                                     const isNumeric = f.type === 'number' || f.total;
+                                    const isPercent = isPercentageField(f);
+                                    const displayVal = entry.isEmpty 
+                                      ? '-' 
+                                      : isPercent && rawVal !== '' && rawVal !== null && rawVal !== undefined
+                                      ? `${Number(rawVal)}%`
+                                      : isNumeric && rawVal !== '' && rawVal !== null && rawVal !== undefined
+                                      ? Number(rawVal).toLocaleString()
+                                      : String(rawVal ?? '-');
                                     return (
                                       <td key={f.name} className={`p-3 ${isNumeric ? 'font-mono font-bold' : ''}`}>
-                                        {isNumeric && rawVal ? Number(rawVal).toLocaleString() : displayVal}
+                                        {displayVal}
                                       </td>
                                     );
                                   })}
@@ -1446,9 +1580,13 @@ function UnifiedGlassDashboard({ item, periodText, theme, exportTotalExcel, prin
                     </span>
                   </td>
                   {fields.map((f: any) => {
+                    const rawVal = item.grandValues[f.name];
+                    const isPercent = isPercentageField(f);
                     const val =
-                      item.grandValues[f.name] !== undefined && item.grandValues[f.name] !== ''
-                        ? item.grandValues[f.name].toLocaleString()
+                      rawVal !== undefined && rawVal !== ''
+                        ? isPercent
+                          ? `${Number(rawVal)}%`
+                          : Number(rawVal).toLocaleString()
                         : '-';
                     return (
                       <td key={f.name} className="p-5 font-mono font-black">
