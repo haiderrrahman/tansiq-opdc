@@ -100,6 +100,43 @@ export default function DivisionMorningStatusSection({
 
   const printRef = useRef<HTMLDivElement>(null);
 
+  // حساب إزاحة القائمة الجانبية على الشاشات الكبيرة لضمان عدم اختفاء أو قص شريط الإرسال العائم خلف القائمة
+  const [sidebarOffset, setSidebarOffset] = useState<number>(0);
+
+  useEffect(() => {
+    const updateOffset = () => {
+      if (typeof window === 'undefined') return;
+      if (window.innerWidth >= 1024) {
+        const aside = document.querySelector('aside');
+        if (aside) {
+          const rect = aside.getBoundingClientRect();
+          if (rect.width > 50) {
+            setSidebarOffset(rect.width);
+            return;
+          }
+        }
+        setSidebarOffset(288); // 18rem عرض القائمة الجانبية الافتراضي على الديسكتوب
+      } else {
+        setSidebarOffset(0);
+      }
+    };
+
+    updateOffset();
+    window.addEventListener('resize', updateOffset);
+
+    let observer: MutationObserver | null = null;
+    const aside = document.querySelector('aside');
+    if (aside && typeof MutationObserver !== 'undefined') {
+      observer = new MutationObserver(updateOffset);
+      observer.observe(aside, { attributes: true, attributeFilter: ['class', 'style'] });
+    }
+
+    return () => {
+      window.removeEventListener('resize', updateOffset);
+      if (observer) observer.disconnect();
+    };
+  }, []);
+
   useEffect(() => {
     setTheme(localStorage.getItem('opdc_theme') || 'dark');
     const handleTheme = () => setTheme(localStorage.getItem('opdc_theme') || 'dark');
@@ -1796,7 +1833,12 @@ export default function DivisionMorningStatusSection({
 
         {/* شريط الإرسال الذكي العائم المثبت أسفل الشاشة (Sticky Bottom Floating Bar) */}
         {canEdit && (
-          <div className="fixed bottom-4 sm:bottom-6 left-4 right-4 sm:left-auto sm:right-6 sm:w-auto z-40 print:hidden pointer-events-auto">
+          <div 
+            style={{
+              right: sidebarOffset > 0 ? `${sidebarOffset + 24}px` : undefined
+            }}
+            className="fixed bottom-4 sm:bottom-6 left-4 right-4 sm:left-auto sm:right-6 lg:right-[19.5rem] sm:w-auto z-40 print:hidden pointer-events-auto transition-[right] duration-200"
+          >
             <div className={`p-2 sm:p-2.5 rounded-2xl border shadow-2xl backdrop-blur-xl flex items-center justify-between sm:justify-start gap-3 transition-all ${
               isDark 
                 ? 'bg-slate-950/90 border-cyan-500/40 shadow-cyan-950/50' 
