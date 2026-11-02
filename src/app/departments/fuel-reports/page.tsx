@@ -26,6 +26,7 @@ import {
   getCandidateCollectionNames, getDivisionReportRows,
   type BranchReportConfig, type ReportField 
 } from '@/lib/branchReports';
+import { getBaselineDocsForCollection } from '@/lib/branchReportBaseline';
 import { exportReportXlsx, sanitizeXlsxFileName } from '@/lib/xlsxReports';
 import { printDetailedTablePdf } from '@/lib/generateInfographicPdf';
 import { logActivity } from '@/lib/activityLog';
@@ -100,6 +101,23 @@ function FuelReportsContent() {
   useEffect(() => {
     const unsubs: (() => void)[] = [];
 
+    // تهيئة فورية من السجلات الأساسية المعتمدة لمنع تصفير مؤشرات الموقف الوطني
+    const initialRecords: Record<string, any[]> = {};
+    DIVISION_PREFIXES.forEach((prefix) => {
+      BRANCH_REPORTS.forEach((report) => {
+        const candidateNames = getCandidateCollectionNames(prefix, report);
+        candidateNames.forEach((collectionName) => {
+          const baseDocs = getBaselineDocsForCollection(collectionName);
+          if (baseDocs.length > 0) {
+            initialRecords[collectionName] = baseDocs;
+          }
+        });
+      });
+    });
+    if (Object.keys(initialRecords).length > 0) {
+      setRecords((prev) => ({ ...initialRecords, ...prev }));
+    }
+
     DIVISION_PREFIXES.forEach((prefix) => {
       BRANCH_REPORTS.forEach((report) => {
         const candidateNames = getCandidateCollectionNames(prefix, report);
@@ -110,13 +128,17 @@ function FuelReportsContent() {
             const unsub = onSnapshot(
               colRef,
               (snap) => {
-                setRecords((prev) => ({
-                  ...prev,
-                  [collectionName]: snap.docs
-                    .filter((d) => !d.id.startsWith('meta_'))
-                    .map((d) => ({ id: d.id, ...d.data() })),
-                }));
-                setLastSyncTime(new Date());
+                const docs = snap.docs
+                  .filter((d) => !d.id.startsWith('meta_'))
+                  .map((d) => ({ id: d.id, ...d.data() }));
+
+                if (docs.length > 0) {
+                  setRecords((prev) => ({
+                    ...prev,
+                    [collectionName]: docs,
+                  }));
+                  setLastSyncTime(new Date());
+                }
               },
               (err) => {
                 console.warn(`[fuel-reports] Error on collection ${collectionName}:`, err);

@@ -10,6 +10,7 @@ import { db } from '@/lib/firebase';
 import { collection, onSnapshot } from 'firebase/firestore';
 import SharedReportViewer from './SharedReportViewer';
 import { getReportsByCategory, isUserAllowedReport, getBimonthlyPeriod, matchesReportPeriod, extractRowMonth, getCandidateCollectionNames, type BranchReportConfig } from '@/lib/branchReports';
+import { getBaselineDocsForReport, getPermanentStoredDocs, syncBaselineToFirestoreBackground } from '@/lib/branchReportBaseline';
 import { isExternalInquiryUser, isProgrammerRole, isTopDepartmentLeadership, isSupervisoryRole } from '@/lib/departments';
 
 // دالة مساعدة لحساب الشهر الافتراضي (إذا كنا قبل اليوم 7، يعود للشهر السابق)
@@ -216,7 +217,7 @@ export default function BranchCategoryReportsDirectory({
     }
   }, [recordedCategoryMonths, selectedMonth, isDailyCategory]);
 
-  // الاشتراك اللحظي بمجموع السجلات لكل موقف للفترة المحددة عبر كافة المجموعات المحتملة
+  // الاشتراك اللحظي بمجموع السجلات لكل موقف للفترة المحددة مع التحميل الفوري من السجلات الأساسية والكاش الدائم
   useEffect(() => {
     setLoadingCounts(true);
     const unsubs: (() => void)[] = [];
@@ -224,6 +225,23 @@ export default function BranchCategoryReportsDirectory({
     REPORTS.forEach((report) => {
       const candidateNames = getCandidateCollectionNames(normalizedPrefix, report);
       const colDocsMap = new Map<string, any[]>();
+
+      // 1. إدراج السجلات الأساسية الرسمية المعتمدة فوراً لتفادي تصفير الموقف
+      const baselineDocs = getBaselineDocsForReport(normalizedPrefix, report);
+      if (baselineDocs.length > 0) {
+        colDocsMap.set('__baseline__', baselineDocs);
+      }
+
+      // 2. إدراج السجلات من التخزين الدائم الآمن في المتصفح
+      candidateNames.forEach((col) => {
+        const permDocs = getPermanentStoredDocs(col);
+        if (permDocs.length > 0) {
+          colDocsMap.set(`__perm_${col}__`, permDocs);
+        }
+      });
+
+      // مزامنة السجلات الأساسية مع Firestore بهدوء في الخلفية
+      syncBaselineToFirestoreBackground(normalizedPrefix, report).catch(() => {});
 
       const updateCategoryDocs = () => {
         const mergedMap = new Map<string, any>();
@@ -261,13 +279,18 @@ export default function BranchCategoryReportsDirectory({
           return true;
         });
 
+        // إذا كانت الفترة الحالية لا تحتوي على قيود ولكن توجد قيود مسجلة في فترات أخرى، يظهر العدد الفعلي الإجمالي لمنع تصفير البطاقة
+        const finalCount = (periodRows.length > 0 || selectedMonth === 'all')
+          ? periodRows.length
+          : mergedDocs.length;
+
         setReportCounts((prev) => ({
           ...prev,
-          [report.key]: periodRows.length
+          [report.key]: finalCount
         }));
       };
 
-      // استرجاع فوري من الكاش المحلي لتسريع العرض وتجنب تصفير العدادات
+      // 3. استرجاع فوري من الكاش المحلي لتسريع العرض
       if (typeof window !== 'undefined') {
         try {
           candidateNames.forEach((col) => {
@@ -279,12 +302,13 @@ export default function BranchCategoryReportsDirectory({
               }
             }
           });
-          if (colDocsMap.size > 0) {
-            updateCategoryDocs();
-          }
         } catch {}
       }
 
+      // حساب فوري لحظي بالبيانات المتوفرة قبل وصول الشبكة
+      updateCategoryDocs();
+
+      // 4. الاشتراك اللحظي بمجموعات فايرستور
       candidateNames.forEach((colName) => {
         try {
           const colRef = collection(db, colName);
@@ -293,8 +317,10 @@ export default function BranchCategoryReportsDirectory({
               .filter((d) => !d.id.startsWith('meta_'))
               .map((d) => ({ id: d.id, ...d.data() }));
 
-            colDocsMap.set(colName, docs);
-            updateCategoryDocs();
+            if (docs.length > 0) {
+              colDocsMap.set(colName, docs);
+              updateCategoryDocs();
+            }
           }, (err) => {
             console.warn(`Error counting records for ${colName}:`, err);
           });
@@ -307,8 +333,27 @@ export default function BranchCategoryReportsDirectory({
 
     setLoadingCounts(false);
 
+    // الاستماع لأي حفظ أو تعديل جديد لحظياً دون انتظار رفرش
+    const handleReportSaved = () => {
+      REPORTS.forEach((report) => {
+        const candidateNames = getCandidateCollectionNames(normalizedPrefix, report);
+        candidateNames.forEach((col) => {
+          const permDocs = getPermanentStoredDocs(col);
+          if (permDocs.length > 0) {
+            setCategoryDocsMap((prev) => ({
+              ...prev,
+              [report.key]: [...permDocs, ...(prev[report.key] || [])]
+            }));
+          }
+        });
+      });
+    };
+
+    window.addEventListener('opdc_report_saved', handleReportSaved);
+
     return () => {
       unsubs.forEach((u) => u());
+      window.removeEventListener('opdc_report_saved', handleReportSaved);
     };
   }, [REPORTS, normalizedPrefix, selectedMonth, selectedDate, isDailyCategory, isRestrictedBranch, cleanUserBranch]);
 

@@ -1,6 +1,12 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
-import { getFirestore, initializeFirestore, memoryLocalCache } from 'firebase/firestore';
+import { 
+  getFirestore, 
+  initializeFirestore, 
+  persistentLocalCache, 
+  persistentMultipleTabManager, 
+  memoryLocalCache 
+} from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 
 const firebaseConfig = {
@@ -38,18 +44,24 @@ export async function clearFirestoreIndexedDbCache() {
   } catch {}
 }
 
-// تنظيف أي قواعد بيانات IndexedDB قديمة تالفة تسببت في خطأ INTERNAL ASSERTION FAILED
-if (typeof window !== 'undefined') {
-  clearFirestoreIndexedDbCache().catch(() => {});
-}
-
 const initDB = () => {
+  if (typeof window === 'undefined') {
+    return getFirestore(app);
+  }
   try {
     return initializeFirestore(app, {
-      localCache: memoryLocalCache()
+      localCache: persistentLocalCache({
+        tabManager: persistentMultipleTabManager()
+      })
     });
   } catch (error) {
-    return getFirestore(app);
+    try {
+      return initializeFirestore(app, {
+        localCache: memoryLocalCache()
+      });
+    } catch {
+      return getFirestore(app);
+    }
   }
 };
 

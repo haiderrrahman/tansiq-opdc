@@ -11,6 +11,13 @@ import {
   normalizeMonthKey, extractRowMonth, extractRowWeek, matchesReportPeriod,
   getReportRowValue, isPercentageField, getCandidateCollectionNames
 } from '@/lib/branchReports';
+import { 
+  getBaselineDocsForReport, 
+  getPermanentStoredDocs, 
+  savePermanentRecord, 
+  removePermanentRecord, 
+  syncBaselineToFirestoreBackground 
+} from '@/lib/branchReportBaseline';
 import { cellToFieldValue, exportReportXlsx, readReportWorkbook, sanitizeXlsxFileName, parseExcelFileForFields, cleanArabicHeader } from '@/lib/xlsxReports';
 import { parseDocxReportData } from '@/lib/docxReports';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
@@ -397,13 +404,27 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     return () => unsub();
   }, [collectionName, metaDocId, selectedMonth]);
 
-  // الاشتراك اللحظي بسجلات كافة المجموعات المحتملة لهذا الموقف وتوحيدها لمنع ضياع أي بيانات تاريخية
+  // الاشتراك اللحظي بسجلات كافة المجموعات المحتملة لهذا الموقف وتوحيدها مع السجلات الأساسية والكاش الدائم
   useEffect(() => {
     const candidateColNames = getCandidateCollectionNames(normalizedPrefix, report);
     const unsubs: (() => void)[] = [];
     const collectionDocsMap = new Map<string, any[]>();
 
-    // 1. استرجاع السجلات فورياً من الكاش المحلي لكافة المجموعات المحتملة لتسريع العرض
+    // 1. إدراج السجلات الأساسية المعتمدة فوراً لتجنب ظهور أي جدول فارغ
+    const baselineDocs = getBaselineDocsForReport(normalizedPrefix, report);
+    if (baselineDocs.length > 0) {
+      collectionDocsMap.set('__baseline__', baselineDocs);
+    }
+
+    // 2. إدراج السجلات المحفوظة في التخزين الدائم
+    candidateColNames.forEach((col) => {
+      const permDocs = getPermanentStoredDocs(col);
+      if (permDocs.length > 0) {
+        collectionDocsMap.set(`__perm_${col}__`, permDocs);
+      }
+    });
+
+    // 3. استرجاع السجلات فورياً من الكاش المحلي لتسريع العرض
     if (typeof window !== 'undefined') {
       try {
         candidateColNames.forEach((col) => {
@@ -415,15 +436,6 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
             }
           }
         });
-        if (collectionDocsMap.size > 0) {
-          const mergedMap = new Map<string, any>();
-          Array.from(collectionDocsMap.values()).flat().forEach((d) => {
-            if (!d) return;
-            const id = d.id || `${d.branch || ''}_${d.product || ''}_${d.weekId || d.month || ''}_${JSON.stringify(d)}`;
-            if (!mergedMap.has(id)) mergedMap.set(id, d);
-          });
-          setRawDocs(Array.from(mergedMap.values()));
-        }
       } catch {}
     }
 
@@ -439,7 +451,13 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       setRawDocs(Array.from(mergedMap.values()));
     };
 
-    // 2. الاشتراك اللحظي عبر كافة مجموعات Firestore المحتملة
+    // التحديث الأولي الفوري من السجلات الأساسية والمحلية
+    updateCombinedDocs();
+
+    // مزامنة السجلات الأساسية إلى Firestore في الخلفية
+    syncBaselineToFirestoreBackground(normalizedPrefix, report).catch(() => {});
+
+    // 4. الاشتراك اللحظي عبر كافة مجموعات Firestore المحتملة
     candidateColNames.forEach((col) => {
       try {
         const colRef = collection(db, col);
@@ -448,14 +466,16 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
             .filter((d) => !d.id.startsWith('meta_'))
             .map((d) => ({ id: d.id, ...d.data() }));
 
-          collectionDocsMap.set(col, docs);
-          updateCombinedDocs();
+          if (docs.length > 0) {
+            collectionDocsMap.set(col, docs);
+            updateCombinedDocs();
 
-          try {
-            if (typeof window !== 'undefined' && docs.length > 0) {
-              localStorage.setItem(`opdc_shared_raw_${col}`, JSON.stringify(docs));
-            }
-          } catch {}
+            try {
+              if (typeof window !== 'undefined') {
+                localStorage.setItem(`opdc_shared_raw_${col}`, JSON.stringify(docs));
+              }
+            } catch {}
+          }
         }, (err) => {
           console.warn(`Error fetching report rows from Firestore listener (${col}):`, err);
         });
@@ -844,8 +864,9 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       return [...filtered, optimisticRecord];
     });
 
-    // حفظ محلي مباشر في LocalStorage يمنع فقدان البيانات نهائياً
+    // حفظ محلي دائم فائق الأمان يمنع فقدان البيانات نهائياً
     try {
+      savePermanentRecord(collectionName, optimisticRecord);
       if (typeof window !== 'undefined') {
         const savedRaw = localStorage.getItem(`opdc_shared_raw_${collectionName}`);
         let list = savedRaw ? JSON.parse(savedRaw) : [];
@@ -853,6 +874,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         list = list.filter((r: any) => r.id !== docId && r.id !== editingItem?.id);
         list.unshift(optimisticRecord);
         localStorage.setItem(`opdc_shared_raw_${collectionName}`, JSON.stringify(list));
+        window.dispatchEvent(new CustomEvent('opdc_report_saved', { detail: { collectionName, record: optimisticRecord } }));
       }
     } catch {}
 
@@ -885,6 +907,10 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     globalShowConfirm('تأكيد حذف الإدخال؟', async () => {
       try {
         setRawDocs((prev) => prev.filter((r) => r.id !== id));
+        removePermanentRecord(collectionName, id);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('opdc_report_saved', { detail: { collectionName, id } }));
+        }
         await deleteDoc(doc(db, collectionName, id));
         await logActivity(dbUser, 'حذف موقف', `تم حذف موقف من تقرير: ${report.title}${branchSuffix}`).catch(() => null);
         globalShowAlert('تم الحذف بنجاح', 'success');

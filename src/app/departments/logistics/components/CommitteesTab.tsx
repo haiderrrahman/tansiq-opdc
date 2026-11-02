@@ -6160,7 +6160,14 @@ export default function CommitteesTab({
                                           <button
                                             type="button"
                                             onClick={() => {
-                                              setEditingItem(cItem);
+                                              setEditingItem({
+                                                ...cItem,
+                                                permanentKey: cItem.permanentKey || group.key,
+                                                permanentTitle: cItem.permanentTitle || group.title,
+                                                isPermanent: true,
+                                                category: 'permanent',
+                                                type: 'دائمية'
+                                              });
                                               setShowCommitteeForm(true);
                                             }}
                                             className="p-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600 text-blue-300 hover:text-white border border-blue-500/30 transition-all"
@@ -7107,10 +7114,10 @@ export default function CommitteesTab({
                     setFirestoreCommittees((prev) => {
                       const next = [...prev];
                       const idx = next.findIndex(
-                        (p) => (p.id && p.id === docId) ||
-                               (p.permanentKey && fullItem.permanentKey && p.permanentKey === fullItem.permanentKey && p.seq !== undefined && p.seq === fullItem.seq) ||
-                               (p.seq !== undefined && fullItem.seq !== undefined && p.seq === fullItem.seq) ||
-                               (p.id && editingItem?.id && p.id === editingItem.id)
+                        (p) => (p.id && docId && p.id === docId) ||
+                               (editingItem?.id && p.id === editingItem.id) ||
+                               (p.permanentKey && fullItem.permanentKey && p.permanentKey === fullItem.permanentKey && (p.seq === fullItem.seq || p.name === editingItem?.name || p.subject === editingItem?.subject)) ||
+                               (p.seq !== undefined && fullItem.seq !== undefined && p.seq === fullItem.seq && p.sheetName === fullItem.sheetName)
                       );
                       if (idx !== -1) {
                         next[idx] = { ...next[idx], ...fullItem };

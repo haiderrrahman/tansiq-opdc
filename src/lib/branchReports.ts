@@ -1,3 +1,5 @@
+import { getBaselineDocsForReport } from './branchReportBaseline';
+
 export type ReportField = {
   name: string;
   label: string;
@@ -889,22 +891,36 @@ export function getDivisionReportRows(
   prefix: string,
   report: BranchReportConfig
 ): any[] {
-  if (!records || !report) return [];
+  if (!report) return [];
   const candidateNames = getCandidateCollectionNames(prefix, report);
   const map = new Map<string, any>();
 
-  candidateNames.forEach((name) => {
-    const list = records[name];
-    if (Array.isArray(list) && list.length > 0) {
-      list.forEach((item) => {
-        if (!item || item.isReportMeta) return;
-        const id = item.id || `${item.branch || ''}_${item.product || ''}_${item.weekId || item.month || ''}_${JSON.stringify(item)}`;
-        if (!map.has(id)) {
-          map.set(id, item);
-        }
-      });
-    }
-  });
+  if (records) {
+    candidateNames.forEach((name) => {
+      const list = records[name];
+      if (Array.isArray(list) && list.length > 0) {
+        list.forEach((item) => {
+          if (!item || item.isReportMeta) return;
+          const id = item.id || `${item.branch || ''}_${item.product || ''}_${item.weekId || item.month || ''}_${JSON.stringify(item)}`;
+          if (!map.has(id)) {
+            map.set(id, item);
+          }
+        });
+      }
+    });
+  }
+
+  // في حال لم تتوفر سجلات بعد في مجموعات السحابة، يعتمد فورياً على السجلات الأساسية الرسمية المعتمدة
+  if (map.size === 0) {
+    const baseDocs = getBaselineDocsForReport(prefix, report);
+    baseDocs.forEach((item) => {
+      if (!item || item.isReportMeta) return;
+      const id = item.id || `${item.branch || ''}_${item.product || ''}_${item.weekId || item.month || ''}_${JSON.stringify(item)}`;
+      if (!map.has(id)) {
+        map.set(id, item);
+      }
+    });
+  }
 
   return Array.from(map.values());
 }
