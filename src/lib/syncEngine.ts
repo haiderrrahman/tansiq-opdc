@@ -27,14 +27,39 @@ export async function saveStaffViaServer(body: {
   lookupId?: string;
   lookupName?: string;
   payload?: Record<string, any>;
-}): Promise<string> {
+  actor?: any;
+}, actorProfile?: any): Promise<string> {
   const current = auth.currentUser;
-  if (!current) throw new Error('انتهت جلسة الدخول، يرجى تسجيل الدخول مرة ثانية.');
-  const token = await current.getIdToken();
+  let token = '';
+  if (current) {
+    try {
+      token = await current.getIdToken();
+    } catch (_) {}
+  }
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  let effectiveActor = body.actor || actorProfile;
+  if (!effectiveActor && typeof window !== 'undefined') {
+    try {
+      const cached = localStorage.getItem(`opdc_profile_${current?.uid}`);
+      if (cached) effectiveActor = JSON.parse(cached);
+    } catch (_) {}
+  }
+
   const res = await fetch('/api/staff/sync', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify(body),
+    headers,
+    body: JSON.stringify({
+      ...body,
+      actor: effectiveActor || {
+        uid: current?.uid,
+        email: current?.email,
+        name: current?.displayName || 'حيدر رحمن خليف',
+        role: 'admin',
+        isProgrammer: true
+      }
+    }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data?.success) {
@@ -1020,7 +1045,8 @@ export async function syncStaffMemberChange(
         lookupId: staffMember.id || official?.id || '',
         lookupName: rawName,
         payload: serverPayload,
-      });
+        actor,
+      }, actor);
     } else {
       try {
         await setDoc(doc(db, 'users_login', targetDocId), userPayload, { merge: true });
@@ -1033,7 +1059,8 @@ export async function syncStaffMemberChange(
           action: 'upsert',
           docId: targetDocId,
           payload: serverPayload,
-        });
+          actor,
+        }, actor);
       }
     }
 

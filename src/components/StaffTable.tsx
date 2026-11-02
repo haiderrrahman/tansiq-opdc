@@ -753,10 +753,10 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
             try {
               await deleteDoc(doc(db, 'users_login', member.firestoreDocId));
             } catch (delErr) {
-              await saveStaffViaServer({ action: 'delete', docId: member.firestoreDocId, lookupId: member.id, lookupName: memberName });
+              await saveStaffViaServer({ action: 'delete', docId: member.firestoreDocId, lookupId: member.id, lookupName: memberName, actor: profile || user }, profile || user);
             }
           } else {
-            await saveStaffViaServer({ action: 'delete', lookupId: member.id, lookupName: memberName });
+            await saveStaffViaServer({ action: 'delete', lookupId: member.id, lookupName: memberName, actor: profile || user }, profile || user);
           }
 
           // 3. كتابة شاهد الحذف في Firestore لضمان عدم عودته نهائياً

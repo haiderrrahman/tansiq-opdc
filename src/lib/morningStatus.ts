@@ -562,10 +562,28 @@ export async function saveDivisionMorningStatus(
   }
 
   // 2. خطة احتياطية (Fallback): الكتابة المباشرة عبر Client Firestore SDK
-  const ref = doc(db, 'daily_morning_status', docId);
-  const existingSnap = await getDoc(ref);
-  const exists = existingSnap.exists();
-  const existingData = exists ? existingSnap.data() : null;
+  const prefix = getDepartmentMorningCollectionPrefix(statusData.departmentId);
+  const branchColName = `${prefix}_morning_status`;
+
+  let existingData: any = null;
+  let exists = false;
+  try {
+    const branchSnap = await getDoc(doc(db, branchColName, docId));
+    if (branchSnap.exists()) {
+      exists = true;
+      existingData = branchSnap.data();
+    }
+  } catch (_) {}
+
+  if (!exists) {
+    try {
+      const existingSnap = await getDoc(doc(db, 'daily_morning_status', docId));
+      if (existingSnap.exists()) {
+        exists = true;
+        existingData = existingSnap.data();
+      }
+    } catch (_) {}
+  }
 
   if (!exists) {
     cleanPayload.isSubmitted = true;
@@ -583,7 +601,20 @@ export async function saveDivisionMorningStatus(
   }
   cleanPayload.updatedAt = serverTimestamp();
 
-  await setDoc(ref, cleanPayload, { merge: true });
+  // الكتابة إلى مجموعة الشعبة المسموحة 100% في قواعد Firestore
+  try {
+    await setDoc(doc(db, branchColName, docId), cleanPayload, { merge: true });
+    await setDoc(doc(db, `${prefix}_daily_morning_status`, docId), cleanPayload, { merge: true }).catch(() => {});
+  } catch (branchWriteErr) {
+    console.warn(`Write to ${branchColName} warning:`, branchWriteErr);
+  }
+
+  // محاولة الكتابة إلى المجموعة المركزية العامة (دون إيقاف أو فشل العملية إن كانت الصلاحيات تمنعها)
+  try {
+    await setDoc(doc(db, 'daily_morning_status', docId), cleanPayload, { merge: true });
+  } catch (rootWriteErr) {
+    console.warn('Write to root daily_morning_status notice (relying on branch collection):', rootWriteErr);
+  }
 
   try {
     const isNew = !exists;
@@ -630,7 +661,7 @@ export async function saveDivisionMorningStatus(
       modificationCount: isNew ? 0 : modCount,
       timestamp: serverTimestamp(),
       createdAt: new Date().toISOString()
-    });
+    }).catch(() => null);
   } catch (logErr) {
     console.warn('Logging morning status fallback failed:', logErr);
   }
@@ -645,6 +676,23 @@ export async function saveDivisionMorningStatus(
 }
 
 /**
+ * تحديد بادئة المجموعة لشعبة معينة بما يتطابق مع قواعد أمان Firestore السحابية
+ */
+export function getDepartmentMorningCollectionPrefix(departmentId: string): string {
+  const clean = (departmentId || '').trim().toLowerCase();
+  if (clean === 'western' || clean.includes('western') || clean.includes('غربية')) return 'western';
+  if (clean === 'south' || clean === 'southern' || clean.includes('south') || clean.includes('جنوبية')) return 'southern';
+  if (clean === 'middle' || clean === 'middle_euphrates' || clean.includes('middle') || clean.includes('فرات')) return 'middle_euphrates';
+  if (clean === 'central' || clean.includes('central') || clean.includes('مركزية')) return 'central';
+  if (clean === 'admin' || clean.includes('admin') || clean.includes('إدارة')) return 'admin';
+  if (clean === 'logistics' || clean.includes('logistics') || clean.includes('لوجستية')) return 'logistics';
+  if (clean === 'tankers' || clean.includes('tankers') || clean.includes('حوضيات')) return 'tankers';
+  if (clean === 'private_transport' || clean.includes('private') || clean.includes('أهلي')) return 'private_transport';
+  if (clean === 'performance' || clean.includes('performance') || clean.includes('أداء') || clean.includes('جودة')) return 'performance';
+  return clean || 'branch';
+}
+
+/**
  * الاستماع اللحظي لكافة المواقف الصباحية في تاريخ محدد
  * مع طبقة استرجاع سريعة ومزامنة تضمن بقاء المواقف ظاهرة ومحتفظة حتى عند تحديث الصفحة
  */
@@ -655,6 +703,20 @@ export function listenDailyMorningStatus(
   const storageKey = `opdc_daily_morning_statuses_${date}`;
   let hasResolvedData = false;
   let isCancelled = false;
+  const combinedMap: Record<string, DivisionMorningStatus> = {};
+
+  const notify = () => {
+    if (isCancelled) return;
+    if (Object.keys(combinedMap).length > 0) {
+      hasResolvedData = true;
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(combinedMap));
+        } catch {}
+      }
+      callback({ ...combinedMap });
+    }
+  };
 
   // 1. استرجاع فوري من الذاكرة المحلية
   if (typeof window !== 'undefined') {
@@ -664,7 +726,8 @@ export function listenDailyMorningStatus(
         const parsed = JSON.parse(cached);
         if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) {
           hasResolvedData = true;
-          callback(parsed);
+          Object.assign(combinedMap, parsed);
+          callback({ ...combinedMap });
         }
       }
     } catch (e) {}
@@ -675,17 +738,12 @@ export function listenDailyMorningStatus(
       .then(res => {
         if (isCancelled) return;
         if (res && res.success && Array.isArray(res.data) && res.data.length > 0) {
-          const map: Record<string, DivisionMorningStatus> = {};
           res.data.forEach((item: any) => {
             if (item.departmentId) {
-              map[item.departmentId] = item;
+              combinedMap[item.departmentId] = item;
             }
           });
-          hasResolvedData = true;
-          try {
-            localStorage.setItem(storageKey, JSON.stringify(map));
-          } catch {}
-          callback(map);
+          notify();
         } else if (res && res.success && !hasResolvedData) {
           callback({});
         }
@@ -697,58 +755,65 @@ export function listenDailyMorningStatus(
       });
   }
 
-  let unsub: (() => void) | null = null;
+  const unsubs: (() => void)[] = [];
+
+  // 3. الاستماع للمجموعة المركزية
   try {
     const colRef = collection(db, 'daily_morning_status');
     const q = query(colRef, where('date', '==', date));
 
-    unsub = onSnapshot(q, (snapshot) => {
-      if (isCancelled) return;
-      const map: Record<string, DivisionMorningStatus> = {};
+    const unsub = onSnapshot(q, (snapshot) => {
       snapshot.forEach((docSnap) => {
         const data = docSnap.data() as DivisionMorningStatus;
         if (data.departmentId) {
-          map[data.departmentId] = {
+          combinedMap[data.departmentId] = {
             ...data,
             id: docSnap.id
           };
         }
       });
-      if (Object.keys(map).length > 0) {
-        hasResolvedData = true;
-        if (typeof window !== 'undefined') {
-          try {
-            localStorage.setItem(storageKey, JSON.stringify(map));
-          } catch {}
-        }
-        callback(map);
-      } else if (!hasResolvedData) {
-        callback({});
-      }
+      notify();
     }, (err) => {
       console.warn('listenDailyMorningStatus snapshot notice:', err?.message);
-      if (!isCancelled && !hasResolvedData) {
-        callback({});
-      }
     });
+    unsubs.push(unsub);
   } catch (err: any) {
     console.warn('listenDailyMorningStatus setup error:', err?.message);
-    if (!hasResolvedData) {
-      callback({});
-    }
+  }
+
+  // 4. الاستماع لمجموعات الفروع لضمان وصول التحديثات 100% حتى لو فرضت السحابة قيوداً على المجموعة المركزية
+  const branches = ['western', 'southern', 'south', 'middle_euphrates', 'middle', 'central', 'admin', 'logistics', 'tankers', 'private_transport', 'performance'];
+  for (const b of branches) {
+    try {
+      const bColRef = collection(db, `${b}_morning_status`);
+      const bQ = query(bColRef, where('date', '==', date));
+      const bUnsub = onSnapshot(bQ, (snapshot) => {
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data() as DivisionMorningStatus;
+          if (data.departmentId) {
+            combinedMap[data.departmentId] = {
+              ...data,
+              id: docSnap.id
+            };
+          }
+        });
+        notify();
+      }, () => {});
+      unsubs.push(bUnsub);
+    } catch (_) {}
   }
 
   return () => {
     isCancelled = true;
-    try {
-      if (unsub) unsub();
-    } catch {}
+    unsubs.forEach(u => {
+      try { u(); } catch (_) {}
+    });
   };
 }
 
 /**
  * الاستماع اللحظي لموقف شعبة محددة في تاريخ معين
- * مع حفظ واسترجاع فوري من الذاكرة المحلية ومسار الخادم لمنع فقدان الموقف إطلاقاً عند الـ Refresh
+ * مع حفظ واسترجاع فوري من الذاكرة المحلية ومسار الخادم ومجموعات الفروع لمنع فقدان الموقف إطلاقاً
  */
 export function listenDivisionMorningStatus(
   date: string,
@@ -757,6 +822,8 @@ export function listenDivisionMorningStatus(
 ) {
   const docId = `${date}_${departmentId}`;
   const storageKey = `opdc_morning_status_${docId}`;
+  const prefix = getDepartmentMorningCollectionPrefix(departmentId);
+  const branchColName = `${prefix}_morning_status`;
   let hasResolvedData = false;
   let isCancelled = false;
 
@@ -773,7 +840,7 @@ export function listenDivisionMorningStatus(
       }
     } catch (e) {}
 
-    // 2. جلب موثوق ومباشر من الخادم (Firebase Admin DB)
+    // 2. جلب موثوق ومباشر من الخادم
     fetch(`/api/morning-status/save?date=${date}&departmentId=${departmentId}`)
       .then(r => r.json())
       .then(res => {
@@ -785,73 +852,56 @@ export function listenDivisionMorningStatus(
           } catch {}
           callback(res.data);
         } else if (res && res.success && !res.data && !hasResolvedData) {
-          // لم يُحفظ موقف بعد لهذا اليوم، إشعار فوري لتهيئة كادر الشعبة
           callback(null);
         }
       })
       .catch(() => {
-        // في حال تعذر اتصال API ولم يصل موقف محفوظ بعد، تهيئة الكادر الافتراضي
         if (!isCancelled && !hasResolvedData) {
           callback(null);
         }
       });
   }
 
-  let unsub: (() => void) | null = null;
-  try {
-    const ref = doc(db, 'daily_morning_status', docId);
+  const unsubs: (() => void)[] = [];
 
-    unsub = onSnapshot(ref, (docSnap) => {
-      if (isCancelled) return;
-      if (docSnap.exists()) {
-        hasResolvedData = true;
-        const liveData = {
-          ...docSnap.data() as DivisionMorningStatus,
-          id: docSnap.id
-        };
-        if (typeof window !== 'undefined') {
-          try {
-            localStorage.setItem(storageKey, JSON.stringify(liveData));
-          } catch {}
-        }
-        callback(liveData);
-      } else if (!hasResolvedData) {
-        if (typeof window !== 'undefined' && !localStorage.getItem(storageKey)) {
-          callback(null);
-        }
-      }
-    }, (err) => {
-      console.warn(`Firestore onSnapshot division ${departmentId} notice:`, err?.message);
-      if (isCancelled) return;
-      if (typeof window !== 'undefined') {
-        const cached = localStorage.getItem(storageKey);
-        if (cached) {
-          try {
-            const parsed = JSON.parse(cached);
-            if (parsed && typeof parsed === 'object') {
-              hasResolvedData = true;
-              callback(parsed);
-              return;
-            }
-          } catch (e) {}
-        }
-      }
-      if (!hasResolvedData) {
-        callback(null);
-      }
-    });
-  } catch (err: any) {
-    console.warn(`Firestore onSnapshot division ${departmentId} setup error:`, err?.message);
-    if (!hasResolvedData) {
-      callback(null);
+  const handleDocSnap = (docSnap: any) => {
+    if (isCancelled || !docSnap.exists()) return;
+    hasResolvedData = true;
+    const liveData = {
+      ...docSnap.data() as DivisionMorningStatus,
+      id: docSnap.id
+    };
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(liveData));
+      } catch {}
     }
-  }
+    callback(liveData);
+  };
+
+  // 3. الاستماع إلى مجموعة الشعبة المضمونة الصلاحية في قواعد Firestore
+  try {
+    const branchUnsub = onSnapshot(doc(db, branchColName, docId), (snap) => {
+      handleDocSnap(snap);
+    }, () => {});
+    unsubs.push(branchUnsub);
+  } catch (_) {}
+
+  // 4. الاستماع للمجموعة المركزية
+  try {
+    const rootUnsub = onSnapshot(doc(db, 'daily_morning_status', docId), (snap) => {
+      handleDocSnap(snap);
+    }, (err) => {
+      console.warn(`Firestore onSnapshot root division ${departmentId} notice:`, err?.message);
+    });
+    unsubs.push(rootUnsub);
+  } catch (_) {}
 
   return () => {
     isCancelled = true;
-    try {
-      if (unsub) unsub();
-    } catch {}
+    unsubs.forEach(u => {
+      try { u(); } catch (_) {}
+    });
   };
 }
 
@@ -863,11 +913,19 @@ export async function getDivisionMorningStatus(
   departmentId: string
 ): Promise<DivisionMorningStatus | null> {
   const docId = `${date}_${departmentId}`;
-  const ref = doc(db, 'daily_morning_status', docId);
-  const snap = await getDoc(ref);
-  if (snap.exists()) {
-    return snap.data() as DivisionMorningStatus;
-  }
+  const prefix = getDepartmentMorningCollectionPrefix(departmentId);
+  try {
+    const snap = await getDoc(doc(db, `${prefix}_morning_status`, docId));
+    if (snap.exists()) {
+      return snap.data() as DivisionMorningStatus;
+    }
+  } catch (_) {}
+  try {
+    const snap = await getDoc(doc(db, 'daily_morning_status', docId));
+    if (snap.exists()) {
+      return snap.data() as DivisionMorningStatus;
+    }
+  } catch (_) {}
   return null;
 }
 
