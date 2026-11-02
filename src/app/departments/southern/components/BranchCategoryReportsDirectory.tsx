@@ -9,8 +9,8 @@ import {
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot } from 'firebase/firestore';
 import SharedReportViewer from './SharedReportViewer';
-import { getReportsByCategory, isUserAllowedReport, getBimonthlyPeriod, matchesReportPeriod, extractRowMonth, type BranchReportConfig } from '@/lib/branchReports';
-import { isExternalInquiryUser } from '@/lib/departments';
+import { getReportsByCategory, isUserAllowedReport, getBimonthlyPeriod, matchesReportPeriod, extractRowMonth, getCandidateCollectionNames, type BranchReportConfig } from '@/lib/branchReports';
+import { isExternalInquiryUser, isProgrammerRole, isTopDepartmentLeadership, isSupervisoryRole } from '@/lib/departments';
 
 // دالة مساعدة لحساب الشهر الافتراضي (إذا كنا قبل اليوم 7، يعود للشهر السابق)
 const todayMonth = () => {
@@ -154,7 +154,24 @@ export default function BranchCategoryReportsDirectory({
       : ''
   );
   const cleanUserBranch = userAssignedBranch ? String(userAssignedBranch).replace(/^فرع\s+/, '').trim() : '';
-  const isRestrictedBranch = Boolean(cleanUserBranch && !['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(dbUser?.role));
+  const isPrivilegedUser = Boolean(
+    dbUser?.role === 'admin' ||
+    dbUser?.role === 'department_manager' ||
+    dbUser?.role === 'deputy_manager_1' ||
+    dbUser?.role === 'deputy_manager_2' ||
+    dbUser?.role === 'director' ||
+    dbUser?.role === 'branch_manager' ||
+    dbUser?.role === 'deputy_branch_manager' ||
+    dbUser?.role === 'unit_manager' ||
+    isProgrammerRole(dbUser) ||
+    isTopDepartmentLeadership(dbUser) ||
+    isSupervisoryRole(dbUser?.role)
+  );
+  const isRestrictedBranch = Boolean(
+    cleanUserBranch && 
+    !isPrivilegedUser &&
+    (dbUser?.accountType === 'external' || dbUser?.isExternalEntity === true)
+  );
 
   // فتح التقرير المباشر في حال مرر عبر الرابط أو التعيين
   useEffect(() => {
@@ -198,60 +215,75 @@ export default function BranchCategoryReportsDirectory({
     }
   }, [recordedCategoryMonths, selectedMonth, isDailyCategory]);
 
-  // الاشتراك اللحظي بمجموع السجلات لكل موقف للفترة المحددة
+  // الاشتراك اللحظي بمجموع السجلات لكل موقف للفترة المحددة عبر كافة المجموعات المحتملة
   useEffect(() => {
     setLoadingCounts(true);
     const unsubs: (() => void)[] = [];
 
     REPORTS.forEach((report) => {
-      const colName = `${normalizedPrefix}_${report.dbCollection}`;
-      try {
-        const colRef = collection(db, colName);
-        const unsub = onSnapshot(colRef, (snap) => {
-          const docs = snap.docs
-            .filter((d) => !d.id.startsWith('meta_'))
-            .map((d) => ({ id: d.id, ...d.data() }));
+      const candidateNames = getCandidateCollectionNames(normalizedPrefix, report);
+      const colDocsMap = new Map<string, any[]>();
 
-          setCategoryDocsMap((prev) => ({
-            ...prev,
-            [report.key]: docs
-          }));
+      const updateCategoryDocs = () => {
+        const mergedMap = new Map<string, any>();
+        Array.from(colDocsMap.values()).flat().forEach((d) => {
+          if (!d) return;
+          const id = d.id || `${d.branch || ''}_${d.product || ''}_${d.weekId || d.month || ''}_${JSON.stringify(d)}`;
+          if (!mergedMap.has(id)) mergedMap.set(id, d);
+        });
+        const mergedDocs = Array.from(mergedMap.values());
 
-          const periodRows = docs.filter((row: any) => {
-            if (row.isReportMeta) return false;
-            if (report.key === 'weekly_quantities') {
-              const p = String(row.product || '').trim();
-              if (p === 'undefined' || p === 'null' || p.includes('[object')) return false;
-            }
+        setCategoryDocsMap((prev) => ({
+          ...prev,
+          [report.key]: mergedDocs
+        }));
 
-            const matches = matchesReportPeriod(row, {
-              periodType: report.period,
-              targetMonth: selectedMonth,
-              targetWeek: 'all',
-              targetDate: selectedDate,
-              reportKey: report.key
-            });
-            if (!matches) return false;
+        const periodRows = mergedDocs.filter((row: any) => {
+          if (row.isReportMeta) return false;
+          if (report.key === 'weekly_quantities') {
+            const p = String(row.product || '').trim();
+            if (p === 'undefined' || p === 'null' || p.includes('[object')) return false;
+          }
 
-            if (isRestrictedBranch && cleanUserBranch) {
-              return isMatchingBranch(row.branch, cleanUserBranch);
-            }
-            return true;
+          const matches = matchesReportPeriod(row, {
+            periodType: report.period,
+            targetMonth: selectedMonth,
+            targetWeek: 'all',
+            targetDate: selectedDate,
+            reportKey: report.key
           });
+          if (!matches) return false;
 
-          setReportCounts((prev) => ({
-            ...prev,
-            [report.key]: periodRows.length
-          }));
-        }, (err) => {
-          console.warn(`Error counting records for ${colName}:`, err);
-          setReportCounts((prev) => ({ ...prev, [report.key]: 0 }));
+          if (isRestrictedBranch && cleanUserBranch) {
+            return isMatchingBranch(row.branch, cleanUserBranch);
+          }
+          return true;
         });
 
-        unsubs.push(unsub);
-      } catch (err) {
-        console.warn(`Failed listening to ${colName}:`, err);
-      }
+        setReportCounts((prev) => ({
+          ...prev,
+          [report.key]: periodRows.length
+        }));
+      };
+
+      candidateNames.forEach((colName) => {
+        try {
+          const colRef = collection(db, colName);
+          const unsub = onSnapshot(colRef, (snap) => {
+            const docs = snap.docs
+              .filter((d) => !d.id.startsWith('meta_'))
+              .map((d) => ({ id: d.id, ...d.data() }));
+
+            colDocsMap.set(colName, docs);
+            updateCategoryDocs();
+          }, (err) => {
+            console.warn(`Error counting records for ${colName}:`, err);
+          });
+          unsubs.push(unsub);
+        } catch (err) {
+          console.warn(`Failed listening to ${colName}:`, err);
+        }
+      });
     });
 
     setLoadingCounts(false);

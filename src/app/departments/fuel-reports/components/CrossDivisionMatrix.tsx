@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { 
   DIVISION_LABELS, DIVISION_PREFIXES, DIVISION_PROVINCES, 
-  getCollectionName, REPORTS_BY_KEY, matchesReportPeriod 
+  getCollectionName, REPORTS_BY_KEY, matchesReportPeriod, getDivisionReportRows 
 } from '@/lib/branchReports';
 import { computeDivisionCompliance } from './DivisionComplianceMatrix';
 
@@ -73,7 +73,7 @@ export default function CrossDivisionMatrix({
     // 1. Weekly Fuel & Stations
     if (weeklyRep) {
       DIVISION_PREFIXES.forEach((prefix) => {
-        const rows = records[getCollectionName(prefix, weeklyRep)] || [];
+        const rows = getDivisionReportRows(records, prefix, weeklyRep);
         const periodRows = rows.filter((r: any) =>
           matchesReportPeriod(r, {
             periodType: 'weekly',
@@ -120,7 +120,7 @@ export default function CrossDivisionMatrix({
     // 2. POS
     if (posRep) {
       DIVISION_PREFIXES.forEach((prefix) => {
-        const rows = records[getCollectionName(prefix, posRep)] || [];
+        const rows = getDivisionReportRows(records, prefix, posRep);
         const periodRows = rows.filter((r: any) => matchesReportPeriod(r, { periodType: 'monthly', targetMonth: selectedMonth, reportKey: posRep.key }));
         periodRows.forEach((r: any) => {
           divData[prefix].posSales += toNumber(r.posSales);
@@ -131,7 +131,7 @@ export default function CrossDivisionMatrix({
     // 3. LPG Cylinders
     if (lpgCylRep) {
       DIVISION_PREFIXES.forEach((prefix) => {
-        const rows = records[getCollectionName(prefix, lpgCylRep)] || [];
+        const rows = getDivisionReportRows(records, prefix, lpgCylRep);
         const periodRows = rows.filter((r: any) => matchesReportPeriod(r, { periodType: 'monthly', targetMonth: selectedMonth, reportKey: lpgCylRep.key }));
         periodRows.forEach((r: any) => {
           divData[prefix].cylinders += toNumber(r.equippedCylinders);
@@ -142,7 +142,7 @@ export default function CrossDivisionMatrix({
     // 4. Factories
     if (factRep) {
       DIVISION_PREFIXES.forEach((prefix) => {
-        const rows = records[getCollectionName(prefix, factRep)] || [];
+        const rows = getDivisionReportRows(records, prefix, factRep);
         const periodRows = rows.filter((r: any) => matchesReportPeriod(r, { periodType: 'monthly', targetMonth: selectedMonth, reportKey: factRep.key }));
         periodRows.forEach((r: any) => {
           divData[prefix].factories += toNumber(r.equippedAsphaltFactories) + toNumber(r.equippedGypsumFactories) + toNumber(r.equippedBrickFactories);

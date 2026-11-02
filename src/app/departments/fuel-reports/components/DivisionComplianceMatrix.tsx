@@ -7,7 +7,8 @@ import {
 } from 'lucide-react';
 import { 
   BRANCH_REPORTS, DIVISION_LABELS, DIVISION_PREFIXES, 
-  DIVISION_PROVINCES, getCollectionName, matchesReportPeriod, isMatchingBranch, type BranchReportConfig 
+  DIVISION_PROVINCES, getCollectionName, matchesReportPeriod, isMatchingBranch,
+  getDivisionReportRows, type BranchReportConfig 
 } from '@/lib/branchReports';
 
 interface DivisionComplianceProps {
@@ -68,8 +69,7 @@ export function computeDivisionCompliance(
     });
 
     const reportStatuses = applicableReports.map((report) => {
-      const colName = getCollectionName(prefix, report);
-      const rows = records[colName] || [];
+      const rows = getDivisionReportRows(records, prefix, report);
       
       const periodRows = rows.filter((row: any) => {
         return matchesReportPeriod(row, {

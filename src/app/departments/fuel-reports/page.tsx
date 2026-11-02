@@ -23,6 +23,7 @@ import {
   BRANCH_REPORTS, CATEGORY_TITLES, DIVISION_LABELS, DIVISION_PREFIXES, 
   DIVISION_PROVINCES, getCollectionName, matchesReportPeriod, 
   getReportRowValue, isMatchingBranch, isPercentageField, extractRowMonth,
+  getCandidateCollectionNames, getDivisionReportRows,
   type BranchReportConfig, type ReportField 
 } from '@/lib/branchReports';
 import { exportReportXlsx, sanitizeXlsxFileName } from '@/lib/xlsxReports';
@@ -97,23 +98,38 @@ function FuelReportsContent() {
   }, []);
 
   useEffect(() => {
-    const unsubs = DIVISION_PREFIXES.flatMap((prefix) =>
-      BRANCH_REPORTS.map((report) => {
-        const collectionName = getCollectionName(prefix, report);
-        const q = query(collection(db, collectionName), orderBy('timestamp', 'asc'));
-        return onSnapshot(
-          q,
-          (snap) => {
-            setRecords((prev) => ({
-              ...prev,
-              [collectionName]: snap.docs.map((d) => ({ id: d.id, ...d.data() })),
-            }));
-            setLastSyncTime(new Date());
-          },
-          () => setRecords((prev) => ({ ...prev, [collectionName]: [] }))
-        );
-      })
-    );
+    const unsubs: (() => void)[] = [];
+
+    DIVISION_PREFIXES.forEach((prefix) => {
+      BRANCH_REPORTS.forEach((report) => {
+        const candidateNames = getCandidateCollectionNames(prefix, report);
+        candidateNames.forEach((collectionName) => {
+          try {
+            // استخدام المرجع المباشر دون قيد ترتيب على timestamp لتفادي حجب السجلات التي لا تحوي timestamp
+            const colRef = collection(db, collectionName);
+            const unsub = onSnapshot(
+              colRef,
+              (snap) => {
+                setRecords((prev) => ({
+                  ...prev,
+                  [collectionName]: snap.docs
+                    .filter((d) => !d.id.startsWith('meta_'))
+                    .map((d) => ({ id: d.id, ...d.data() })),
+                }));
+                setLastSyncTime(new Date());
+              },
+              (err) => {
+                console.warn(`[fuel-reports] Error on collection ${collectionName}:`, err);
+              }
+            );
+            unsubs.push(unsub);
+          } catch (err) {
+            console.warn(`[fuel-reports] Failed subscribing to ${collectionName}:`, err);
+          }
+        });
+      });
+    });
+
     return () => unsubs.forEach((u) => u());
   }, []);
 
@@ -155,7 +171,7 @@ function FuelReportsContent() {
 
       const divisionRows = DIVISION_PREFIXES.map((prefix) => {
         const provinces = DIVISION_PROVINCES[prefix] || [];
-        const rows = records[getCollectionName(prefix, report)] || [];
+        const rows = getDivisionReportRows(records, prefix, report);
         const periodRows = rows.filter((row) => {
           return matchesReportPeriod(row, {
             periodType: report.period,
@@ -768,8 +784,7 @@ const getWeeklyRows = (records: any, report: any, selectedMonth: string, selecte
   let allRows: any[] = [];
 
   DIVISION_PREFIXES.forEach((prefix) => {
-    const colName = getCollectionName(prefix, report);
-    const rows = records[colName] || [];
+    const rows = getDivisionReportRows(records, prefix, report);
     const periodRows = rows.filter((r: any) => 
       matchesReportPeriod(r, {
         periodType: 'weekly',

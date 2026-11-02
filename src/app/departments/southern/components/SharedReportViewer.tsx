@@ -9,13 +9,13 @@ import {
   DIVISION_LABELS, type BranchReportConfig, type ReportField, 
   getBimonthlyPeriod, getPrevBimonthly, getNextBimonthly, getBimonthlyOptionsForYear,
   normalizeMonthKey, extractRowMonth, extractRowWeek, matchesReportPeriod,
-  getReportRowValue, isPercentageField
+  getReportRowValue, isPercentageField, getCandidateCollectionNames
 } from '@/lib/branchReports';
 import { cellToFieldValue, exportReportXlsx, readReportWorkbook, sanitizeXlsxFileName, parseExcelFileForFields, cleanArabicHeader } from '@/lib/xlsxReports';
 import { parseDocxReportData } from '@/lib/docxReports';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { logActivity } from '@/lib/activityLog';
-import { isSupervisoryRole, isExternalInquiryUser } from '@/lib/departments';
+import { isSupervisoryRole, isExternalInquiryUser, isProgrammerRole, isTopDepartmentLeadership } from '@/lib/departments';
 import { compressDocumentScan } from '@/lib/imageCompression';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 import TableControlToolbar from '@/components/TableControlToolbar';
@@ -337,7 +337,24 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       : ''
   );
   const cleanUserBranch = userAssignedBranch ? String(userAssignedBranch).replace(/^فرع\s+/, '').trim() : '';
-  const isRestrictedBranch = Boolean(cleanUserBranch && !['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2'].includes(dbUser?.role));
+  const isPrivilegedUser = Boolean(
+    dbUser?.role === 'admin' ||
+    dbUser?.role === 'department_manager' ||
+    dbUser?.role === 'deputy_manager_1' ||
+    dbUser?.role === 'deputy_manager_2' ||
+    dbUser?.role === 'director' ||
+    dbUser?.role === 'branch_manager' ||
+    dbUser?.role === 'deputy_branch_manager' ||
+    dbUser?.role === 'unit_manager' ||
+    isProgrammerRole(dbUser) ||
+    isTopDepartmentLeadership(dbUser) ||
+    isSupervisoryRole(dbUser?.role)
+  );
+  const isRestrictedBranch = Boolean(
+    cleanUserBranch && 
+    !isPrivilegedUser &&
+    (dbUser?.accountType === 'external' || dbUser?.isExternalEntity === true)
+  );
 
   const isSupervisory = isSupervisoryRole(dbUser?.role);
   const canEdit = dbUser?.role === 'admin' || isSupervisory || Boolean(cleanUserBranch) || dbUser?.permissions?.[permissionKey] === 'edit' || dbUser?.permissions?.[`${normalizedPrefix}_follow_up`] === 'edit' || dbUser?.permissions?.[`${collectionPrefix}_follow_up`] === 'edit' || dbUser?.permissions?.['southern_positions'] === 'edit' || dbUser?.permissions?.['middle_euphrates_positions'] === 'edit' || dbUser?.permissions?.['central_positions'] === 'edit' || dbUser?.permissions?.['western_positions'] === 'edit';
@@ -380,25 +397,76 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     return () => unsub();
   }, [collectionName, metaDocId, selectedMonth]);
 
-  // الاشتراك اللحظي بسجلات المجموعة بالكامل وتخزينها في الذاكرة لتحديث فوري بدون أي تأخير عند التنقل
+  // الاشتراك اللحظي بسجلات كافة المجموعات المحتملة لهذا الموقف وتوحيدها لمنع ضياع أي بيانات تاريخية
   useEffect(() => {
-    const colRef = collection(db, collectionName);
-    const unsub = onSnapshot(colRef, (snap) => {
-      const docs = snap.docs
-        .filter((d) => !d.id.startsWith('meta_'))
-        .map((d) => ({ id: d.id, ...d.data() }));
+    const candidateColNames = getCandidateCollectionNames(normalizedPrefix, report);
+    const unsubs: (() => void)[] = [];
+    const collectionDocsMap = new Map<string, any[]>();
 
-      setRawDocs(docs);
+    // 1. استرجاع السجلات فورياً من الكاش المحلي لكافة المجموعات المحتملة لتسريع العرض
+    if (typeof window !== 'undefined') {
       try {
-        if (typeof window !== 'undefined') {
-          localStorage.setItem(`opdc_shared_raw_${collectionName}`, JSON.stringify(docs));
+        candidateColNames.forEach((col) => {
+          const saved = localStorage.getItem(`opdc_shared_raw_${col}`);
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              collectionDocsMap.set(col, parsed);
+            }
+          }
+        });
+        if (collectionDocsMap.size > 0) {
+          const mergedMap = new Map<string, any>();
+          Array.from(collectionDocsMap.values()).flat().forEach((d) => {
+            if (!d) return;
+            const id = d.id || `${d.branch || ''}_${d.product || ''}_${d.weekId || d.month || ''}_${JSON.stringify(d)}`;
+            if (!mergedMap.has(id)) mergedMap.set(id, d);
+          });
+          setRawDocs(Array.from(mergedMap.values()));
         }
       } catch {}
-    }, (err) => {
-      console.warn('Error fetching report rows from Firestore listener:', err);
+    }
+
+    const updateCombinedDocs = () => {
+      const mergedMap = new Map<string, any>();
+      Array.from(collectionDocsMap.values()).flat().forEach((d) => {
+        if (!d) return;
+        const id = d.id || `${d.branch || ''}_${d.product || ''}_${d.weekId || d.month || ''}_${JSON.stringify(d)}`;
+        if (!mergedMap.has(id)) {
+          mergedMap.set(id, d);
+        }
+      });
+      setRawDocs(Array.from(mergedMap.values()));
+    };
+
+    // 2. الاشتراك اللحظي عبر كافة مجموعات Firestore المحتملة
+    candidateColNames.forEach((col) => {
+      try {
+        const colRef = collection(db, col);
+        const unsub = onSnapshot(colRef, (snap) => {
+          const docs = snap.docs
+            .filter((d) => !d.id.startsWith('meta_'))
+            .map((d) => ({ id: d.id, ...d.data() }));
+
+          collectionDocsMap.set(col, docs);
+          updateCombinedDocs();
+
+          try {
+            if (typeof window !== 'undefined' && docs.length > 0) {
+              localStorage.setItem(`opdc_shared_raw_${col}`, JSON.stringify(docs));
+            }
+          } catch {}
+        }, (err) => {
+          console.warn(`Error fetching report rows from Firestore listener (${col}):`, err);
+        });
+        unsubs.push(unsub);
+      } catch (err) {
+        console.warn(`Failed subscribing to collection ${col}:`, err);
+      }
     });
-    return () => unsub();
-  }, [collectionName]);
+
+    return () => unsubs.forEach((u) => u());
+  }, [normalizedPrefix, report]);
 
   // قائمة بالأشهر السابقة والمسجلة في قاعدة البيانات لهذا الموقف مع إحصائيات القيود
   const monthsWithRecords = useMemo(() => {

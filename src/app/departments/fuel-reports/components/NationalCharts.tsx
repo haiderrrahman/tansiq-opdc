@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { 
   DIVISION_LABELS, DIVISION_PREFIXES, DIVISION_PROVINCES, 
-  getCollectionName, REPORTS_BY_KEY, matchesReportPeriod 
+  getCollectionName, REPORTS_BY_KEY, matchesReportPeriod, getDivisionReportRows 
 } from '@/lib/branchReports';
 
 interface NationalChartsProps {
@@ -56,8 +56,7 @@ export function computeNationalChartData(
 
   if (weeklyRep) {
     DIVISION_PREFIXES.forEach((prefix) => {
-      const colName = getCollectionName(prefix, weeklyRep);
-      const rows = records[colName] || [];
+      const rows = getDivisionReportRows(records, prefix, weeklyRep);
       const periodRows = rows.filter((r: any) =>
         matchesReportPeriod(r, {
           periodType: 'weekly',

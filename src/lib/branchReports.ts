@@ -798,6 +798,85 @@ export const getReportsByCategory = (category: BranchReportConfig['category'], d
 export const getCollectionName = (prefix: string, report: BranchReportConfig) => `${prefix}_${report.dbCollection}`;
 
 /**
+ * توليد كافة أسماء المجموعات المحتملة للموقف والشعبة في Firestore
+ * يضمن استرجاع كافة البيانات التاريخية المسجلة سواء سُجلت بالبادئة المختصرة (south/middle)
+ * أو الكاملة (southern/middle_euphrates) أو بدون rep_ أو بدون بادئة الشعبة
+ */
+export function getCandidateCollectionNames(prefix: string, report: BranchReportConfig): string[] {
+  if (!report) return [];
+  const norm = prefix === 'southern' ? 'south' : prefix === 'middle_euphrates' ? 'middle' : prefix;
+  const prefixes = new Set<string>();
+  if (prefix) prefixes.add(prefix);
+  if (norm) prefixes.add(norm);
+  if (norm === 'south') {
+    prefixes.add('southern');
+    prefixes.add('south');
+  }
+  if (norm === 'middle') {
+    prefixes.add('middle_euphrates');
+    prefixes.add('middle');
+  }
+  if (norm === 'central') prefixes.add('central');
+  if (norm === 'western') prefixes.add('western');
+
+  const names = new Set<string>();
+
+  // 1. الاسم المعياري الأساسي (مثل south_rep_weekly_quantities)
+  if (norm && report.dbCollection) {
+    names.add(`${norm}_${report.dbCollection}`);
+  }
+
+  // 2. البوادئ المتبادلة مع dbCollection ومفتاح الموقف
+  prefixes.forEach((p) => {
+    if (report.dbCollection) {
+      names.add(`${p}_${report.dbCollection}`);
+    }
+    if (report.key) {
+      names.add(`${p}_${report.key}`);
+    }
+  });
+
+  // 3. المجموعات العامة دون بادئة الشعبة إن وجدت
+  if (report.dbCollection) {
+    names.add(report.dbCollection);
+  }
+  if (report.key && report.key !== report.dbCollection) {
+    names.add(report.key);
+  }
+
+  return Array.from(names);
+}
+
+/**
+ * استخراج ودمج كافة السجلات المسجلة لشعبة وموقف معين من سجلات مجموعات Firestore
+ * مع إزالة التكرار بدقة وفقاً لمعرف المستند لضمان عدم ضياع أي قيد سابق
+ */
+export function getDivisionReportRows(
+  records: Record<string, any[]>,
+  prefix: string,
+  report: BranchReportConfig
+): any[] {
+  if (!records || !report) return [];
+  const candidateNames = getCandidateCollectionNames(prefix, report);
+  const map = new Map<string, any>();
+
+  candidateNames.forEach((name) => {
+    const list = records[name];
+    if (Array.isArray(list) && list.length > 0) {
+      list.forEach((item) => {
+        if (!item || item.isReportMeta) return;
+        const id = item.id || `${item.branch || ''}_${item.product || ''}_${item.weekId || item.month || ''}_${JSON.stringify(item)}`;
+        if (!map.has(id)) {
+          map.set(id, item);
+        }
+      });
+    }
+  });
+
+  return Array.from(map.values());
+}
+
+/**
  * فحص ما إذا كان المستخدم مصرحاً له برؤية موقف معين
  * يدعم تعيين المواقف للموظفين بحيث يرى كل موظف مواقفه المحددة فقط
  */
@@ -1142,16 +1221,9 @@ export function extractRowMonth(row: any): string | null {
     row.periodMonth, row.month, row.periodKey, row.selectedMonth,
     row.reportMonth, row.report_month, row.periodDate, row.dayDate, row.date,
     row.orderDate, row.doneDate, row.entryDate, row.weekId, row.period,
-    row.monthKey, row.docId, row.id
+    row.monthKey, row.docId
   ];
   for (const f of primaryFields) {
-    const norm = normalizeMonthKey(f);
-    if (norm && norm !== 'all') return norm;
-  }
-
-  // فحص حقول التاريخ والوقت كبديل أخير إن لم يتوفر حقل صريح للشهر
-  const fallbackFields = [row.timestamp, row.createdAt, row.updatedAt];
-  for (const f of fallbackFields) {
     const norm = normalizeMonthKey(f);
     if (norm && norm !== 'all') return norm;
   }
