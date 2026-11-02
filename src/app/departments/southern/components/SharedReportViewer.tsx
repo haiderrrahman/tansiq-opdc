@@ -1907,24 +1907,45 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
 
               {/* قائمة الأشهر السابقة المسجلة في النظام لهذا الموقف */}
               {(availableMonths.length > 0 || rawDocs.length > 0) && (
-                <select
-                  value={selectedMonth}
-                  onChange={(e) => handleMonthChange(e.target.value)}
-                  className="bg-slate-50 dark:bg-slate-800 border border-cyan-500/40 rounded-xl px-2.5 py-2 text-xs font-black text-cyan-700 dark:text-cyan-300 shadow-sm cursor-pointer"
-                  title="عرض المواقف السابقة المسجلة"
-                >
-                  <option value="all" className="text-slate-900 font-black">
-                    كافة الأشهر والقيود المسجلة ({rawDocs.length} قيد)
-                  </option>
-                  {availableMonths.map((m) => {
-                    const cnt = monthsWithRecords.find((x) => x.month === m)?.count || 0;
-                    return (
-                      <option key={m} value={m} className="text-slate-900 font-bold">
-                        موقف شهر {m} {cnt > 0 ? `(${cnt} قيد مسجل)` : ''} {m === todayMonth() ? '(الحالي)' : ''}
-                      </option>
-                    );
-                  })}
-                </select>
+                <div className="flex items-center gap-1.5">
+                  <select
+                    value={selectedMonth}
+                    onChange={(e) => handleMonthChange(e.target.value)}
+                    className="bg-slate-50 dark:bg-slate-800 border border-cyan-500/40 rounded-xl px-2.5 py-2 text-xs font-black text-cyan-700 dark:text-cyan-300 shadow-sm cursor-pointer"
+                    title="عرض المواقف السابقة المسجلة"
+                  >
+                    <option value="all" className="text-slate-900 font-black">
+                      كافة الأشهر والقيود المسجلة ({rawDocs.length} قيد)
+                    </option>
+                    {availableMonths.map((m) => {
+                      const cnt = monthsWithRecords.find((x) => x.month === m)?.count || 0;
+                      return (
+                        <option key={m} value={m} className="text-slate-900 font-bold">
+                          موقف شهر {m} {cnt > 0 ? `(${cnt} قيد مسجل)` : ''} {m === todayMonth() ? '(الحالي)' : ''}
+                        </option>
+                      );
+                    })}
+                  </select>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hasUserChangedMonthRef.current = true;
+                      hasUserChangedWeekRef.current = true;
+                      setSelectedMonth('all');
+                      setSelectedWeek('all');
+                    }}
+                    className={`px-3 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 border shadow-sm ${
+                      selectedMonth === 'all'
+                        ? 'bg-emerald-600 text-white border-emerald-500 shadow-md ring-2 ring-emerald-400/40'
+                        : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                    }`}
+                    title="عرض كافة السجلات المسجلة عبر كافة الأشهر والأسابيع"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>الموقف الشامل (الكل)</span>
+                  </button>
+                </div>
               )}
 
               {/* محدد الأسابيع الذكي مع بيان عدد القيود في كل أسبوع وخيار عرض كافة الأسابيع */}
@@ -2237,6 +2258,19 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                 <span className="bg-cyan-950/80 px-2 py-0.5 rounded-md text-[11px] font-mono font-bold text-cyan-200">({m.count} قيد)</span>
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => {
+                hasUserChangedMonthRef.current = true;
+                hasUserChangedWeekRef.current = true;
+                setSelectedMonth('all');
+                setSelectedWeek('all');
+              }}
+              className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs transition shadow-sm flex items-center gap-1.5"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>عرض كافة الأشهر والأسابيع (الموقف الشامل)</span>
+            </button>
           </div>
         </div>
       )}

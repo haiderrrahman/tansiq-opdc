@@ -1234,42 +1234,59 @@ export default function CommitteesTab({
   }, []);
 
   const allCommittees: CommitteeItem[] = useMemo(() => {
-    // 1. فهرسة سجلات Firestore
+    // 1. فهرسة سجلات Firestore بكل المعرفات والمفاتيح الممكنة
     const firestoreById = new Map<string, CommitteeItem>();
     const firestoreBySheetAndSeq = new Map<string, CommitteeItem>();
+    const firestoreByPermKeyAndSeq = new Map<string, CommitteeItem>();
     const firestoreByOrder = new Map<string, CommitteeItem>();
+    const firestoreBySeq = new Map<number, CommitteeItem>();
 
     firestoreCommittees.forEach((c) => {
+      if (!c) return;
       if (c.id) firestoreById.set(c.id, c);
       const sName = (c.sheetName || '').trim();
       if (sName && c.seq !== undefined) {
         firestoreBySheetAndSeq.set(`${sName}__${c.seq}`, c);
+      }
+      if (c.permanentKey && c.seq !== undefined) {
+        firestoreByPermKeyAndSeq.set(`${c.permanentKey}__${c.seq}`, c);
       }
       const ord = String(c.orderNumber || c.adminOrderNumber || '').trim();
       const dt = String(c.orderDate || c.adminOrderDate || '').trim();
       if (ord) {
         firestoreByOrder.set(`${ord}___${dt}`, c);
       }
+      const seqNum = typeof c.seq === 'number' ? c.seq : parseInt(String(c.seq), 10);
+      if (!isNaN(seqNum)) {
+        firestoreBySeq.set(seqNum, c);
+      }
     });
 
-    // 2. تحديث بذور اللجان المعتمدة بتعديلات المستخدم في Firestore
+    const usedFirestoreIds = new Set<string>();
+
+    // 2. تحديث بذور اللجان المعتمدة بتعديلات المستخدم في Firestore فوراً وبلا تأخير
     const updatedSeed: CommitteeItem[] = seedCommittees.map((sc) => {
       const sName = (sc.sheetName || '').trim();
       const ord = String(sc.orderNumber || sc.adminOrderNumber || '').trim();
       const dt = String(sc.orderDate || sc.adminOrderDate || '').trim();
+      const scSeq = typeof sc.seq === 'number' ? sc.seq : parseInt(String(sc.seq), 10);
 
       const fsMatch =
         (sc.id && firestoreById.get(sc.id)) ||
-        (sName && sc.seq !== undefined && firestoreBySheetAndSeq.get(`${sName}__${sc.seq}`)) ||
+        (sc.permanentKey && !isNaN(scSeq) && firestoreByPermKeyAndSeq.get(`${sc.permanentKey}__${scSeq}`)) ||
+        (sName && !isNaN(scSeq) && firestoreBySheetAndSeq.get(`${sName}__${scSeq}`)) ||
+        (!isNaN(scSeq) && firestoreBySeq.get(scSeq)) ||
         (ord && firestoreByOrder.get(`${ord}___${dt}`));
 
       if (fsMatch) {
+        if (fsMatch.id) usedFirestoreIds.add(fsMatch.id);
         return {
           ...sc,
           ...fsMatch,
-          sheetName: sc.sheetName,
-          permanentKey: sc.permanentKey || fsMatch.permanentKey,
-          isPermanent: sc.isPermanent,
+          id: fsMatch.id || sc.id,
+          sheetName: fsMatch.sheetName || sc.sheetName,
+          permanentKey: fsMatch.permanentKey || sc.permanentKey,
+          isPermanent: fsMatch.isPermanent !== undefined ? fsMatch.isPermanent : sc.isPermanent,
           headAndMembers: fsMatch.headAndMembers || sc.headAndMembers,
           subCases: (fsMatch.subCases && fsMatch.subCases.length > 0) ? fsMatch.subCases : sc.subCases,
         };
@@ -1289,23 +1306,31 @@ export default function CommitteesTab({
       }
     });
 
-    // إضافة أي قضايا دائمية أو أوامر إدارية جديدة أضافها المستخدم يدوياً في Firestore ولم تكن ضمن البذور
+    // إضافة أي قضايا دائمية أو أوامر إدارية جديدة أضافها المستخدم يدوياً في Firestore وتحديث القديم إن تطابق
     firestoreCommittees.forEach((fc) => {
-      if (!fc || !fc.id) return;
+      if (!fc || !fc.id || usedFirestoreIds.has(fc.id)) return;
       if (isPermanentCommitteeItem(fc)) {
-        const exists = permItems.some((p) => p.id === fc.id || (p.seq !== undefined && fc.seq !== undefined && p.seq === fc.seq && p.subject === fc.subject));
-        if (!exists) {
+        const pIdx = permItems.findIndex((p) =>
+          (p.id && p.id === fc.id) ||
+          (p.permanentKey && fc.permanentKey && p.permanentKey === fc.permanentKey && p.seq === fc.seq) ||
+          (p.seq !== undefined && fc.seq !== undefined && p.seq === fc.seq && (p.name === fc.name || p.subject === fc.subject))
+        );
+        if (pIdx !== -1) {
+          permItems[pIdx] = { ...permItems[pIdx], ...fc };
+        } else {
           permItems.push(fc);
         }
       } else {
         const ord = String(fc.orderNumber || fc.adminOrderNumber || '').trim();
         const dt = String(fc.orderDate || fc.adminOrderDate || '').trim();
-        const exists = tempItems.some((t) => {
+        const tIdx = tempItems.findIndex((t) => {
           const tOrd = String(t.orderNumber || t.adminOrderNumber || '').trim();
           const tDt = String(t.orderDate || t.adminOrderDate || '').trim();
           return (fc.id && t.id === fc.id) || (ord && tOrd === ord && tDt === dt) || (t.seq !== undefined && fc.seq !== undefined && t.seq === fc.seq && t.name === fc.name);
         });
-        if (!exists) {
+        if (tIdx !== -1) {
+          tempItems[tIdx] = { ...tempItems[tIdx], ...fc };
+        } else {
           tempItems.push(fc);
         }
       }
@@ -3330,6 +3355,15 @@ export default function CommitteesTab({
             }
             return c;
           });
+
+          // إضافة أي قضايا كانت ضمن matchingCases ولم تكن بعد في firestoreCommittees
+          matchingCases.forEach((m) => {
+            const alreadyInNext = next.some((c) => (c.id && m.id && c.id === m.id) || (c.seq !== undefined && m.seq !== undefined && c.seq === m.seq));
+            if (!alreadyInNext) {
+              next.push({ ...m, ...updatePayload });
+            }
+          });
+
           try {
             localStorage.setItem(STORAGE_CACHE_KEY, JSON.stringify(next));
           } catch {}
@@ -7073,7 +7107,10 @@ export default function CommitteesTab({
                     setFirestoreCommittees((prev) => {
                       const next = [...prev];
                       const idx = next.findIndex(
-                        (p) => (p.id && p.id === docId) || (p.seq !== undefined && fullItem.seq !== undefined && p.seq === fullItem.seq && (p.name === (editingItem?.name || fullItem.name) || p.orderNumber === fullItem.orderNumber))
+                        (p) => (p.id && p.id === docId) ||
+                               (p.permanentKey && fullItem.permanentKey && p.permanentKey === fullItem.permanentKey && p.seq !== undefined && p.seq === fullItem.seq) ||
+                               (p.seq !== undefined && fullItem.seq !== undefined && p.seq === fullItem.seq) ||
+                               (p.id && editingItem?.id && p.id === editingItem.id)
                       );
                       if (idx !== -1) {
                         next[idx] = { ...next[idx], ...fullItem };

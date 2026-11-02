@@ -267,6 +267,24 @@ export default function BranchCategoryReportsDirectory({
         }));
       };
 
+      // استرجاع فوري من الكاش المحلي لتسريع العرض وتجنب تصفير العدادات
+      if (typeof window !== 'undefined') {
+        try {
+          candidateNames.forEach((col) => {
+            const saved = localStorage.getItem(`opdc_shared_raw_${col}`);
+            if (saved) {
+              const parsed = JSON.parse(saved);
+              if (Array.isArray(parsed) && parsed.length > 0) {
+                colDocsMap.set(col, parsed);
+              }
+            }
+          });
+          if (colDocsMap.size > 0) {
+            updateCategoryDocs();
+          }
+        } catch {}
+      }
+
       candidateNames.forEach((colName) => {
         try {
           const colRef = collection(db, colName);

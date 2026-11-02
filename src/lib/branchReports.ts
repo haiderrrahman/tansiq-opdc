@@ -815,6 +815,7 @@ export function getCandidateCollectionNames(prefix: string, report: BranchReport
   if (norm === 'middle') {
     prefixes.add('middle_euphrates');
     prefixes.add('middle');
+    prefixes.add('euphrates');
   }
   if (norm === 'central') prefixes.add('central');
   if (norm === 'western') prefixes.add('western');
@@ -826,16 +827,19 @@ export function getCandidateCollectionNames(prefix: string, report: BranchReport
     names.add(`${norm}_${report.dbCollection}`);
   }
 
-  // 2. البوادئ المتبادلة مع dbCollection ومفتاح الموقف وبدون rep_
+  // 2. البوادئ المتبادلة مع dbCollection ومفتاح الموقف وبدون rep_ ومع rep_ في البداية
   prefixes.forEach((p) => {
     if (report.dbCollection) {
       names.add(`${p}_${report.dbCollection}`);
       const cleanCol = report.dbCollection.replace(/^rep_/, '');
       names.add(`${p}_${cleanCol}`);
+      names.add(`rep_${p}_${cleanCol}`);
+      names.add(`rep_${p}_${report.dbCollection}`);
     }
     if (report.key) {
       names.add(`${p}_${report.key}`);
       names.add(`${p}_rep_${report.key}`);
+      names.add(`rep_${p}_${report.key}`);
     }
   });
 
@@ -1206,7 +1210,17 @@ export function normalizeMonthKey(val: any): string | null {
     return `${y}-${m}`;
   }
 
-  // 4. MM-YYYY أو MM/YYYY
+  // 4. MM-YYYY أو MM/YYYY (مثل 08-2026 أو 8/2026 أو موقف شهر 08-2026)
+  const m_my_any = str.match(/(?:^|[^\d])([0-1]?\d)[-/_.](\d{4})(?:[^\d]|$)/);
+  if (m_my_any) {
+    const mm = parseInt(m_my_any[1], 10);
+    const yy = parseInt(m_my_any[2], 10);
+    if (mm >= 1 && mm <= 12 && yy >= 2020 && yy <= 2035) {
+      return `${yy}-${String(mm).padStart(2, '0')}`;
+    }
+  }
+
+  // 5. MM-YYYY كقيمة كاملة
   const m2 = str.match(/^(\d{1,2})[-/_.](\d{4})$/);
   if (m2) {
     const y = m2[2];
@@ -1214,7 +1228,7 @@ export function normalizeMonthKey(val: any): string | null {
     return `${y}-${m}`;
   }
 
-  // 5. استخراج YYYY-MM من أي نص مركب (مثل 2026-05-W4 أو معرفات المستندات)
+  // 6. استخراج YYYY-MM من أي نص مركب (مثل 2026-05-W4 أو معرفات المستندات)
   const m3 = str.match(/(\d{4})[-/_.](\d{1,2})/);
   if (m3) {
     const y = m3[1];
@@ -1222,7 +1236,7 @@ export function normalizeMonthKey(val: any): string | null {
     return `${y}-${m}`;
   }
 
-  // 6. إذا كان النص رقماً من 1 إلى 12 يمثل الشهر الحالي
+  // 7. إذا كان النص رقماً من 1 إلى 12 يمثل الشهر الحالي
   if (/^([1-9]|1[0-2])$/.test(str)) {
     const yr = new Date().getFullYear().toString();
     return `${yr}-${str.padStart(2, '0')}`;
@@ -1238,28 +1252,29 @@ export function extractRowMonth(row: any): string | null {
   if (!row) return null;
 
   // 1. فحص حقول السنة والشهر المنفصلة إن وجدت
-  if (row.year && (row.month || row.monthNum)) {
+  if (row.year && (row.month || row.monthNum || row.monthNumber)) {
     const y = String(row.year).trim();
-    const m = String(row.month || row.monthNum).trim().padStart(2, '0');
+    const m = String(row.month || row.monthNum || row.monthNumber).trim().padStart(2, '0');
     if (/^\d{4}$/.test(y) && /^\d{1,2}$/.test(m)) {
       return `${y}-${m}`;
     }
   }
 
-  // 2. الحقول الصريحة للشهر والفترة
+  // 2. الحقول الصريحة للشهر والفترة (تُفحص أولاً وبدقة تامة قبل أي حقول توقيت)
   const primaryFields = [
     row.periodMonth, row.month, row.periodKey, row.selectedMonth,
-    row.reportMonth, row.report_month, row.monthKey, row.periodDate, 
-    row.dayDate, row.date, row.orderDate, row.doneDate, row.entryDate, 
-    row.weekId, row.period, row.docId
+    row.reportMonth, row.report_month, row.monthKey, row.period_month,
+    row.monthName, row.month_name, row.targetMonth, row.monthYear,
+    row.dateStr, row.periodDate, row.dayDate, row.date, row.orderDate,
+    row.doneDate, row.entryDate, row.weekId, row.period, row.docId
   ];
   for (const f of primaryFields) {
     const norm = normalizeMonthKey(f);
     if (norm && norm !== 'all') return norm;
   }
 
-  // 3. فحص حقول التاريخ والوقت كبديل موثوق إن لم يتوفر حقل صريح للشهر
-  const fallbackFields = [row.timestamp, row.createdAt, row.updatedAt, row.entryTimestamp, row.id];
+  // 3. فحص حقول التاريخ والوقت كبديل ثانوي إن لم يتوفر أي حقل صريح للشهر
+  const fallbackFields = [row.entryTimestamp, row.id];
   for (const f of fallbackFields) {
     const norm = normalizeMonthKey(f);
     if (norm && norm !== 'all') return norm;
@@ -1402,8 +1417,8 @@ export function matchesReportPeriod(row: any, options: {
 
   // المواقف الأسبوعية
   if (periodType === 'weekly') {
-    // إذا كان المختار عرض كافة أسابيع الشهر
-    if (targetWeek === 'all' || !targetWeek) {
+    // إذا كان المختار عرض كافة أسابيع الشهر أو الموقف الشامل لكافة الأشهر
+    if (targetWeek === 'all' || !targetWeek || normTargetMonth === 'all') {
       return true;
     }
 
