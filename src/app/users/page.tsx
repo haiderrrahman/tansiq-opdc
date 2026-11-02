@@ -855,7 +855,41 @@ function UsersContent() {
   const [selectedDivision, setSelectedDivision] = useState<string>(OFFICIAL_COORDINATION_DIVISIONS[0]);
   const [selectedExternalType, setSelectedExternalType] = useState<'branch' | 'commission' | 'custom'>('branch');
   const [selectedBranch, setSelectedBranch] = useState<string>(EXTERNAL_PROVINCIAL_BRANCHES[0]);
-  const [selectedCommission, setSelectedCommission] = useState<string>(EXTERNAL_HEADQUARTERS_COMMISSIONS[0]);
+
+  // قائمة الهيئات والأقسام المركزية القابلة للتعديل والحذف والإضافة ديناميكياً
+  const [headquartersCommissions, setHeadquartersCommissions] = useState<string[]>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem('opdc_headquarters_commissions_v1');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch (_) {}
+    }
+    return [...EXTERNAL_HEADQUARTERS_COMMISSIONS];
+  });
+
+  const [selectedCommission, setSelectedCommission] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem('opdc_headquarters_commissions_v1');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed[0]) return parsed[0];
+        }
+      } catch (_) {}
+    }
+    return EXTERNAL_HEADQUARTERS_COMMISSIONS[0];
+  });
+
+  // حالات نافذة إدارة الهيئات والأقسام المركزية (تعديل - حذف - إضافة)
+  const [showCommissionsManager, setShowCommissionsManager] = useState(false);
+  const [commissionSearchQuery, setCommissionSearchQuery] = useState('');
+  const [newCommissionInput, setNewCommissionInput] = useState('');
+  const [editingCommissionIndex, setEditingCommissionIndex] = useState<number | null>(null);
+  const [editingCommissionText, setEditingCommissionText] = useState('');
+
   const [customEntityText, setCustomEntityText] = useState<string>('');
   
   // حفظ بيانات المستخدم الأساسية لمنع فقدانها عند التنقل بين التبويبات
@@ -903,6 +937,101 @@ function UsersContent() {
     user?.role === 'admin' ||
     isProgrammer;
 
+  // المزامنة اللحظية لقائمة الهيئات والأقسام المركزية من Firestore
+  useEffect(() => {
+    const unsub = onSnapshot(doc(db, 'system_settings', 'headquarters_commissions'), (snap) => {
+      if (snap.exists()) {
+        const data = snap.data();
+        if (Array.isArray(data?.list) && data.list.length > 0) {
+          setHeadquartersCommissions(data.list);
+          try {
+            localStorage.setItem('opdc_headquarters_commissions_v1', JSON.stringify(data.list));
+          } catch (_) {}
+        }
+      }
+    }, (err) => {
+      console.warn('Could not listen to headquarters_commissions:', err);
+    });
+    return () => unsub();
+  }, []);
+
+  // حفظ ومزامنة قائمة الهيئات والأقسام المركزية سحابياً ومحلياً
+  const saveHeadquartersCommissionsList = async (newList: string[]) => {
+    const cleanList = Array.from(new Set(newList.map(s => String(s || '').trim()).filter(Boolean)));
+    setHeadquartersCommissions(cleanList);
+    try {
+      localStorage.setItem('opdc_headquarters_commissions_v1', JSON.stringify(cleanList));
+    } catch (_) {}
+    try {
+      await setDoc(doc(db, 'system_settings', 'headquarters_commissions'), {
+        list: cleanList,
+        updatedAt: new Date().toISOString(),
+        updatedBy: user?.name || user?.username || 'admin',
+      }, { merge: true });
+    } catch (e) {
+      console.error('Error saving headquarters commissions to firestore:', e);
+    }
+  };
+
+  // إضافة هيأة أو قسم مركزي جديد
+  const handleAddNewCommission = async () => {
+    const name = newCommissionInput.trim();
+    if (!name) {
+      showToast('يرجى كتابة اسم الهيأة أو القسم أولاً', 'error');
+      return;
+    }
+    if (headquartersCommissions.some(c => c.trim().toLowerCase() === name.toLowerCase())) {
+      showToast('هذه الهيأة أو القسم موجود بالفعل في القائمة', 'error');
+      return;
+    }
+    const updated = [name, ...headquartersCommissions];
+    await saveHeadquartersCommissionsList(updated);
+    setSelectedCommission(name);
+    setNewCommissionInput('');
+    showToast(`تمت إضافة "${name}" إلى القائمة بنجاح`, 'success');
+  };
+
+  // حفظ تعديل اسم هيأة أو قسم
+  const handleSaveEditCommission = async (index: number) => {
+    const newName = editingCommissionText.trim();
+    if (!newName) {
+      showToast('لا يمكن حفظ اسم فارغ', 'error');
+      return;
+    }
+    const oldName = headquartersCommissions[index];
+    const updated = [...headquartersCommissions];
+    updated[index] = newName;
+    await saveHeadquartersCommissionsList(updated);
+    if (selectedCommission === oldName) {
+      setSelectedCommission(newName);
+    }
+    setEditingCommissionIndex(null);
+    setEditingCommissionText('');
+    showToast('تم حفظ التعديل بنجاح', 'success');
+  };
+
+  // حذف هيأة أو قسم مركزي
+  const handleDeleteCommission = async (indexToDelete: number) => {
+    const nameToDelete = headquartersCommissions[indexToDelete];
+    const updated = headquartersCommissions.filter((_, idx) => idx !== indexToDelete);
+    await saveHeadquartersCommissionsList(updated);
+    if (selectedCommission === nameToDelete) {
+      setSelectedCommission(updated[0] || '');
+    }
+    showToast(`تم حذف "${nameToDelete}" من القائمة`, 'success');
+  };
+
+  // استعادة القائمة الافتراضية
+  const handleResetDefaultCommissions = async () => {
+    if (typeof window !== 'undefined' && !window.confirm('هل أنت متأكد من استعادة القائمة الافتراضية الأصلية للهيئات والأقسام؟')) {
+      return;
+    }
+    const defaults = [...EXTERNAL_HEADQUARTERS_COMMISSIONS];
+    await saveHeadquartersCommissionsList(defaults);
+    setSelectedCommission(defaults[0] || '');
+    showToast('تمت استعادة القائمة الافتراضية بنجاح', 'success');
+  };
+
   // تهيئة نموذج التعديل أو الإضافة
   useEffect(() => {
     setModalError(null);
@@ -941,10 +1070,10 @@ function UsersContent() {
             const cleanB = (sanitizedEditing.assignedBranch || rawWp).replace(/^فرع\s+/, '').trim();
             const matchedB = EXTERNAL_PROVINCIAL_BRANCHES.find(b => b.includes(cleanB) || cleanB.includes(b.replace(/^فرع\s+/, '')));
             setSelectedBranch(matchedB || `فرع ${cleanB}`);
-          } else if (EXTERNAL_HEADQUARTERS_COMMISSIONS.some(c => rawWp.includes(c) || (c.includes('استعلامات') && rawWp.includes('استعلامات')))) {
+          } else if (headquartersCommissions.some(c => rawWp.includes(c) || (c.includes('استعلامات') && rawWp.includes('استعلامات')))) {
             setSelectedExternalType('commission');
-            const matchedC = EXTERNAL_HEADQUARTERS_COMMISSIONS.find(c => rawWp.includes(c) || (c.includes('استعلامات') && rawWp.includes('استعلامات')));
-            setSelectedCommission(matchedC || EXTERNAL_HEADQUARTERS_COMMISSIONS[0]);
+            const matchedC = headquartersCommissions.find(c => rawWp.includes(c) || (c.includes('استعلامات') && rawWp.includes('استعلامات')));
+            setSelectedCommission(matchedC || headquartersCommissions[0] || EXTERNAL_HEADQUARTERS_COMMISSIONS[0]);
           } else {
             setSelectedExternalType('custom');
             setCustomEntityText(rawWp || sanitizedEditing.externalEntity || '');
@@ -1000,7 +1129,7 @@ function UsersContent() {
       setSelectedDivision(OFFICIAL_COORDINATION_DIVISIONS[0]);
       setSelectedExternalType('branch');
       setSelectedBranch(EXTERNAL_PROVINCIAL_BRANCHES[0]);
-      setSelectedCommission(EXTERNAL_HEADQUARTERS_COMMISSIONS[0]);
+      setSelectedCommission(headquartersCommissions[0] || EXTERNAL_HEADQUARTERS_COMMISSIONS[0]);
       setCustomEntityText('');
       setUserPermissions({});
       setUserNotifications({});
@@ -1577,7 +1706,7 @@ function UsersContent() {
           externalEntity = realWorkplace;
           externalEntities = [realWorkplace];
         } else if (selectedExternalType === 'commission') {
-          realWorkplace = selectedCommission || EXTERNAL_HEADQUARTERS_COMMISSIONS[0];
+          realWorkplace = selectedCommission || headquartersCommissions[0] || EXTERNAL_HEADQUARTERS_COMMISSIONS[0];
           assignedBranch = '';
           externalEntity = realWorkplace;
           externalEntities = [realWorkplace];
@@ -1898,7 +2027,7 @@ function UsersContent() {
     const depts = new Set<string>();
     OFFICIAL_COORDINATION_DIVISIONS.forEach(d => depts.add(String(d)));
     EXTERNAL_PROVINCIAL_BRANCHES.forEach(b => depts.add(String(b)));
-    EXTERNAL_HEADQUARTERS_COMMISSIONS.forEach(c => depts.add(String(c)));
+    headquartersCommissions.forEach(c => depts.add(String(c)));
     users.forEach(u => {
       const d = safeStr(u.department);
       const w = safeStr(u.workplace);
@@ -1909,7 +2038,7 @@ function UsersContent() {
       .map(s => safeStr(s))
       .filter(Boolean)
       .sort((a, b) => String(a).localeCompare(String(b), 'ar'));
-  }, [users]);
+  }, [users, headquartersCommissions]);
 
   const deptCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -2434,7 +2563,7 @@ function UsersContent() {
                               onChange={() => setSelectedExternalType('commission')} 
                               className="text-amber-600 focus:ring-0" 
                             />
-                            <span>هيأة أو قسم مركزي بمقر الشركة</span>
+                            <span>الهيئات والاقسام المركزية في الشركة</span>
                           </label>
                           <label className="flex items-center gap-1.5 text-xs font-black text-slate-700 dark:text-slate-300 cursor-pointer">
                             <input 
@@ -2466,19 +2595,37 @@ function UsersContent() {
                         )}
 
                         {selectedExternalType === 'commission' && (
-                          <div>
-                            <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
-                              اختر الهيأة أو القسم المركزي بمقر الشركة:
-                            </label>
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                              <label className="text-xs font-black text-slate-700 dark:text-slate-300">
+                                اختر الهيأة أو القسم المركزي في الشركة:
+                              </label>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setShowCommissionsManager(true);
+                                  setCommissionSearchQuery('');
+                                  setEditingCommissionIndex(null);
+                                }}
+                                className="inline-flex items-center gap-1.5 text-xs font-black text-amber-700 dark:text-amber-300 hover:text-amber-800 dark:hover:text-amber-200 bg-amber-100 dark:bg-amber-900/40 hover:bg-amber-200 dark:hover:bg-amber-900/60 px-3 py-1.5 rounded-xl border border-amber-300 dark:border-amber-700 shadow-sm transition-all"
+                                title="تعديل، حذف، أو إضافة هيئات وأقسام مركزية"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                                <span>تعديل وحذف الهيئات والأقسام ({headquartersCommissions.length})</span>
+                              </button>
+                            </div>
                             <select
                               value={selectedCommission}
                               onChange={(e) => setSelectedCommission(e.target.value)}
                               className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-amber-500"
                             >
-                              {EXTERNAL_HEADQUARTERS_COMMISSIONS.map(c => (
+                              {headquartersCommissions.map(c => (
                                 <option key={c} value={c}>{c}</option>
                               ))}
                             </select>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                              💡 يمكنك النقر على زر <span className="font-bold text-amber-600 dark:text-amber-400">تعديل وحذف الهيئات والأقسام</span> لتصحيح أي اسم خطأ أو حذف الأسماء المكررة أو إضافة أي قسم جديد.
+                            </p>
                           </div>
                         )}
 
@@ -3493,6 +3640,229 @@ function UsersContent() {
                 تحديث كلمة المرور
               </button>
             </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* نافذة إدارة وتعديل وحذف الهيئات والأقسام المركزية في الشركة */}
+      {mounted && showCommissionsManager && createPortal(
+        <div className="fixed inset-0 z-[9999] bg-black/80 backdrop-blur-md flex items-center justify-center p-3" dir="rtl">
+          <div className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            
+            {/* Header */}
+            <div className="p-5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/80 flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-600 dark:text-amber-400">
+                  <Building className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-slate-800 dark:text-white flex items-center gap-2">
+                    <span>الهيئات والأقسام المركزية في الشركة</span>
+                    <span className="text-xs bg-amber-500/20 text-amber-600 dark:text-amber-400 px-2 py-0.5 rounded-full font-bold">
+                      {headquartersCommissions.length} جهة
+                    </span>
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    يمكنك تعديل أي اسم خاطئ، حذف التسميات غير المطلوبة، وإضافة هيئات أو أقسام جديدة فورياً.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCommissionsManager(false);
+                  setEditingCommissionIndex(null);
+                }}
+                className="w-8 h-8 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white flex items-center justify-center transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Controls: Add New + Search */}
+            <div className="p-4 border-b border-slate-200 dark:border-slate-800 bg-slate-100/50 dark:bg-slate-950/40 space-y-3 shrink-0">
+              {/* إضافة جديدة */}
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={newCommissionInput}
+                  onChange={(e) => setNewCommissionInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddNewCommission();
+                    }
+                  }}
+                  placeholder="اكتب اسم الهيأة أو القسم المركزي الجديد هنا..."
+                  className="flex-1 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-amber-500"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddNewCommission}
+                  className="px-4 py-2.5 bg-amber-600 hover:bg-amber-500 text-white rounded-xl text-xs font-black flex items-center gap-1.5 shadow-md shadow-amber-600/20 transition shrink-0"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>إضافة جهة</span>
+                </button>
+              </div>
+
+              {/* البحث السريع */}
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={commissionSearchQuery}
+                  onChange={(e) => setCommissionSearchQuery(e.target.value)}
+                  placeholder="بحث سريع في أسماء الهيئات والأقسام..."
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl pr-9 pl-8 py-2 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-amber-500"
+                />
+                {commissionSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setCommissionSearchQuery('')}
+                    className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* List of Commissions */}
+            <div className="p-4 overflow-y-auto space-y-2 flex-1 max-h-[420px]">
+              {(() => {
+                const filtered = headquartersCommissions
+                  .map((name, originalIdx) => ({ name, originalIdx }))
+                  .filter(item => {
+                    if (!commissionSearchQuery.trim()) return true;
+                    return item.name.toLowerCase().includes(commissionSearchQuery.trim().toLowerCase());
+                  });
+
+                if (filtered.length === 0) {
+                  return (
+                    <div className="py-12 text-center text-slate-400 text-xs">
+                      لا توجد هيأة أو قسم مطابق للبحث &quot;{commissionSearchQuery}&quot;
+                    </div>
+                  );
+                }
+
+                return filtered.map(({ name, originalIdx }) => {
+                  const isEditing = editingCommissionIndex === originalIdx;
+                  const isSelected = selectedCommission === name;
+
+                  if (isEditing) {
+                    return (
+                      <div
+                        key={`editing-${originalIdx}`}
+                        className="flex items-center gap-2 p-2.5 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-700/60 shadow-sm"
+                      >
+                        <input
+                          type="text"
+                          value={editingCommissionText}
+                          onChange={(e) => setEditingCommissionText(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleSaveEditCommission(originalIdx);
+                            }
+                          }}
+                          className="flex-1 bg-white dark:bg-slate-900 border border-amber-400 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-800 dark:text-white focus:outline-none"
+                          autoFocus
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleSaveEditCommission(originalIdx)}
+                          className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center gap-1 shadow-sm"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>حفظ</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingCommissionIndex(null);
+                            setEditingCommissionText('');
+                          }}
+                          className="px-3 py-1.5 bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold"
+                        >
+                          إلغاء
+                        </button>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={`comm-${originalIdx}-${name}`}
+                      className={`flex items-center justify-between gap-2 p-3 rounded-2xl border transition-all ${
+                        isSelected 
+                          ? 'bg-amber-500/10 border-amber-500/40 text-amber-950 dark:text-amber-200 shadow-sm'
+                          : 'bg-white dark:bg-slate-800/70 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-[11px] font-black flex items-center justify-center shrink-0">
+                          {originalIdx + 1}
+                        </span>
+                        <span className="text-xs font-black text-slate-800 dark:text-slate-200 truncate">
+                          {name}
+                        </span>
+                        {isSelected && (
+                          <span className="text-[10px] font-bold bg-amber-500 text-white px-2 py-0.5 rounded-full shrink-0">
+                            المحدد حالياً
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingCommissionIndex(originalIdx);
+                            setEditingCommissionText(name);
+                          }}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition"
+                          title="تعديل هذا الاسم"
+                        >
+                          <Edit className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteCommission(originalIdx)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition"
+                          title="حذف هذا الاسم من القائمة"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                });
+              })()}
+            </div>
+
+            {/* Footer */}
+            <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/80 flex items-center justify-between gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={handleResetDefaultCommissions}
+                className="text-xs font-bold text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 transition underline underline-offset-4"
+              >
+                استعادة القائمة الافتراضية
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCommissionsManager(false);
+                  setEditingCommissionIndex(null);
+                }}
+                className="px-5 py-2.5 bg-amber-600 hover:bg-amber-500 text-white rounded-xl text-xs font-black shadow-md shadow-amber-600/20 transition"
+              >
+                تم والعودة للنموذج
+              </button>
+            </div>
+
           </div>
         </div>,
         document.body
