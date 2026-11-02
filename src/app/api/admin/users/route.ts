@@ -378,6 +378,7 @@ export async function POST(req: NextRequest) {
         ...(official?.id ? { officialId: official.id } : {}),
         role: safeRole,
         accountType: hasExplicitExt ? 'external' : 'internal',
+        ...(body.externalType !== undefined ? { externalType: body.externalType } : {}),
         department: body.department || '',
         unit: body.unit || '',
         jobTitle: body.jobTitle || '',
@@ -388,7 +389,11 @@ export async function POST(req: NextRequest) {
         notifications: cleanNotifications,
         workplace: body.workplace || body.department || (Array.isArray(body.workplace) ? body.workplace[0] : '') || '',
         allowedScope: safeRole === 'admin' ? ['all'] : (Array.isArray(body.allowedScope) && body.allowedScope.length ? body.allowedScope : []),
-        ...(isInternalExplicit ? { assignedBranch: '', externalEntity: '', externalEntities: [] } : {
+        ...(isInternalExplicit || body.externalType === 'commission' || body.externalType === 'custom' ? {
+          assignedBranch: '',
+          externalEntity: body.externalEntity || body.workplace || body.department || '',
+          externalEntities: Array.isArray(body.externalEntities) && body.externalEntities.length > 0 ? body.externalEntities : [body.externalEntity || body.workplace || body.department || '']
+        } : {
           ...(body.assignedBranch !== undefined ? { assignedBranch: body.assignedBranch } : {}),
           ...(body.externalEntity !== undefined ? { externalEntity: hasExplicitExt ? (body.externalEntity || (Array.isArray(body.externalEntities) ? body.externalEntities.join('، ') : '')) : '' } : {}),
           ...(body.externalEntities !== undefined ? { externalEntities: hasExplicitExt ? (Array.isArray(body.externalEntities) ? body.externalEntities : []) : [] } : {}),

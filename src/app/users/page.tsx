@@ -140,6 +140,8 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
   // prioritizing the record with permissionsCustomized === true or the most recent updatedAt
   const dedupedMap = new Map<string, any>();
   const getDocTimestamp = (d: any): number => {
+    if (!d) return 0;
+    if (d._localUpdated && typeof d._localUpdated === 'number') return d._localUpdated;
     if (d?.updatedAt?.seconds) return d.updatedAt.seconds * 1000;
     if (d?.updatedAt) {
       const t = new Date(d.updatedAt).getTime();
@@ -213,13 +215,9 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
           preservePermissions: true,
         });
       } else {
-        // Both custom or both default: choose the one with more permissions or newer
-        const chosen = (sanitizedCount > existingCount)
-          ? sanitized
-          : (existingCount > sanitizedCount)
-            ? existing
-            : (getDocTimestamp(sanitized) >= getDocTimestamp(existing) ? sanitized : existing);
-        const bestPerms = (sanitizedCount >= existingCount) ? sanitized.permissions : existing.permissions;
+        // Both custom or both default: choose the newer record for all profile & department attributes
+        const chosen = (getDocTimestamp(sanitized) >= getDocTimestamp(existing)) ? sanitized : existing;
+        const bestPerms = (getDocTimestamp(sanitized) >= getDocTimestamp(existing)) ? (sanitized.permissions || existing.permissions) : (existing.permissions || sanitized.permissions);
         const bestNotifs = { ...(existing.notifications || {}), ...(sanitized.notifications || {}) };
         dedupedMap.set(canonicalKey, {
           ...chosen,
@@ -1065,18 +1063,39 @@ function UsersContent() {
           setSelectedDivision(exactDiv);
         } else {
           // جهة خارجية
-          if (sanitizedEditing.assignedBranch || EXTERNAL_PROVINCIAL_BRANCHES.some(b => rawWp.includes(b))) {
+          const extType = sanitizedEditing.externalType;
+          const entityTarget = String(sanitizedEditing.externalEntity || rawWp || '').trim();
+
+          if (extType === 'branch') {
             setSelectedExternalType('branch');
-            const cleanB = (sanitizedEditing.assignedBranch || rawWp).replace(/^فرع\s+/, '').trim();
+            const cleanB = (sanitizedEditing.assignedBranch || entityTarget).replace(/^فرع\s+/, '').trim();
             const matchedB = EXTERNAL_PROVINCIAL_BRANCHES.find(b => b.includes(cleanB) || cleanB.includes(b.replace(/^فرع\s+/, '')));
             setSelectedBranch(matchedB || `فرع ${cleanB}`);
-          } else if (headquartersCommissions.some(c => rawWp.includes(c) || (c.includes('استعلامات') && rawWp.includes('استعلامات')))) {
+          } else if (extType === 'commission') {
             setSelectedExternalType('commission');
-            const matchedC = headquartersCommissions.find(c => rawWp.includes(c) || (c.includes('استعلامات') && rawWp.includes('استعلامات')));
-            setSelectedCommission(matchedC || headquartersCommissions[0] || EXTERNAL_HEADQUARTERS_COMMISSIONS[0]);
-          } else {
+            const matchedC = headquartersCommissions.find(c => c === entityTarget || entityTarget.includes(c) || c.includes(entityTarget));
+            setSelectedCommission(matchedC || entityTarget || headquartersCommissions[0] || EXTERNAL_HEADQUARTERS_COMMISSIONS[0]);
+          } else if (extType === 'custom') {
             setSelectedExternalType('custom');
-            setCustomEntityText(rawWp || sanitizedEditing.externalEntity || '');
+            setCustomEntityText(entityTarget);
+          } else {
+            // الاستنتاج التلقائي الدقيق إذا لم يكن externalType مخزناً مسبقاً
+            const isCommissionMatch = headquartersCommissions.some(c => c === entityTarget || entityTarget.includes(c) || c.includes(entityTarget) || (c.includes('استعلامات') && entityTarget.includes('استعلامات')));
+            const isBranchMatch = Boolean(sanitizedEditing.assignedBranch) || EXTERNAL_PROVINCIAL_BRANCHES.some(b => entityTarget.includes(b));
+
+            if (isCommissionMatch && !sanitizedEditing.assignedBranch) {
+              setSelectedExternalType('commission');
+              const matchedC = headquartersCommissions.find(c => c === entityTarget || entityTarget.includes(c) || c.includes(entityTarget));
+              setSelectedCommission(matchedC || entityTarget || headquartersCommissions[0] || EXTERNAL_HEADQUARTERS_COMMISSIONS[0]);
+            } else if (isBranchMatch) {
+              setSelectedExternalType('branch');
+              const cleanB = (sanitizedEditing.assignedBranch || entityTarget).replace(/^فرع\s+/, '').trim();
+              const matchedB = EXTERNAL_PROVINCIAL_BRANCHES.find(b => b.includes(cleanB) || cleanB.includes(b.replace(/^فرع\s+/, '')));
+              setSelectedBranch(matchedB || `فرع ${cleanB}`);
+            } else {
+              setSelectedExternalType('custom');
+              setCustomEntityText(entityTarget);
+            }
           }
         }
 
@@ -1757,12 +1776,14 @@ function UsersContent() {
         delete cleanPermissions.central_follow_up;
       }
 
+      const nowIso = new Date().toISOString();
       const userPayload = {
         name,
         username,
         ...(officialStaff?.id ? { officialId: officialStaff.id } : {}),
         role,
         accountType: isInternalAccount ? 'internal' : 'external',
+        externalType: isInternalAccount ? undefined : selectedExternalType,
         department: realWorkplace,
         workplace: realWorkplace,
         unit: isInternalAccount ? unit : '',
@@ -1788,7 +1809,8 @@ function UsersContent() {
           permissions: cleanPermissions,
           notifications: cleanNotifications,
           permissionsCustomized: true,
-          updatedAt: serverTimestamp(),
+          updatedAt: nowIso,
+          _localUpdated: Date.now(),
           updatedBy: user?.uid || 'admin'
         };
         const cleanDirectPayload: Record<string, any> = {};
@@ -1802,7 +1824,7 @@ function UsersContent() {
           notifications: cleanNotifications,
           permissionsCustomized: true,
           preservePermissions: true,
-          updatedAt: new Date().toISOString(),
+          updatedAt: nowIso,
           updatedBy: user?.uid || 'admin',
         };
 
@@ -1837,22 +1859,22 @@ function UsersContent() {
           console.warn('System settings custom perms save notice:', sysErr);
         }
 
-        try {
-          await updateDoc(doc(db, 'users_login', editingUser.id), cleanDirectPayload);
-        } catch (clientUpdErr) {
-          try {
-            await setDoc(doc(db, 'users_login', editingUser.id), cleanDirectPayload, { merge: true });
-          } catch (setErr) {
-            console.warn('Client Firestore write warning:', setErr);
-          }
-        }
+        // تحديث كافة مستندات المستخدم المتطابقة في users_login فوراً لمنع التضارب
+        const candidateDocIds = Array.from(new Set([
+          editingUser.id,
+          editingUser.uid,
+          username,
+          officialStaff?.id,
+          editingUser.officialId
+        ].filter(Boolean)));
 
-        if (username && username !== editingUser.id) {
-          setDoc(doc(db, 'users_login', username), cleanDirectPayload, { merge: true }).catch(() => null);
-        }
-        if (officialStaff?.id && officialStaff.id !== editingUser.id && officialStaff.id !== username) {
-          setDoc(doc(db, 'users_login', officialStaff.id), cleanDirectPayload, { merge: true }).catch(() => null);
-        }
+        await Promise.all(candidateDocIds.map(async (docId) => {
+          try {
+            await setDoc(doc(db, 'users_login', docId), cleanDirectPayload, { merge: true });
+          } catch (e) {
+            console.warn('Direct write to users_login/' + docId + ' failed:', e);
+          }
+        }));
 
         // تحديث الواجهة والكاش المحلي فورياً دون أي تأخير
         const updatedUserObj = { 
@@ -1860,10 +1882,20 @@ function UsersContent() {
           ...userPayload, 
           permissions: cleanPermissions, 
           notifications: cleanNotifications, 
-          permissionsCustomized: true 
+          permissionsCustomized: true,
+          updatedAt: nowIso,
+          _localUpdated: Date.now(),
         };
         setUsers((prev) => {
-          const updatedList = prev.map((u) => (u.id === editingUser.id ? updatedUserObj : u));
+          const updatedList = prev.map((u) => {
+            const isMatch =
+              u.id === editingUser.id ||
+              (editingUser.uid && u.id === editingUser.uid) ||
+              (u.uid && u.uid === editingUser.id) ||
+              (u.username && u.username.toLowerCase() === username.toLowerCase()) ||
+              (officialStaff?.id && u.officialId === officialStaff.id);
+            return isMatch ? updatedUserObj : u;
+          });
           try {
             localStorage.setItem(USERS_ACCOUNTS_CACHE_KEY, JSON.stringify(updatedList));
           } catch (_) {}
@@ -1895,6 +1927,7 @@ function UsersContent() {
                 uid: editingUser.id,
                 actorUid: user?.uid || user?.id || 'admin',
                 ...userPayload,
+                externalType: isInternalAccount ? undefined : selectedExternalType,
                 permissions: cleanPermissions,
                 notifications: cleanNotifications,
                 permissionsCustomized: true,
