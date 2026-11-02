@@ -35,6 +35,7 @@ import { logActivity } from '@/lib/activityLog';
 import { compressDocumentScan, compressAvatarFile } from '@/lib/imageCompression';
 import { isSupervisoryRole, isProgrammerRole, isDivisionSupervisory, isTopDepartmentLeadership } from '@/lib/departments';
 import { sanitizeUserRoleAndPermissions } from '@/lib/syncEngine';
+import { getUnitManagerFromRoster, readStaffCache } from '@/lib/qualityRoster';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 const formatDateSafe = (date: any) => { if (!date) return '-'; const d = date.toDate ? date.toDate() : new Date(date); return isNaN(d.getTime()) ? '-' : d.toLocaleString('ar-IQ'); };
@@ -132,6 +133,17 @@ function AdminContent() {
     return searchParams.get('mode') === 'central' ? 'central' : 'division';
   });
   const [attendanceViewMode, setAttendanceViewMode] = useState<'morning_status' | 'records'>('morning_status');
+  const [cachedStaff, setCachedStaff] = useState<any[]>(() => readStaffCache());
+
+  useEffect(() => {
+    const handleStaffUpdate = () => setCachedStaff(readStaffCache());
+    window.addEventListener('opdc_staff_cache_updated', handleStaffUpdate);
+    return () => window.removeEventListener('opdc_staff_cache_updated', handleStaffUpdate);
+  }, []);
+
+  const fingerprintUnitHead = React.useMemo(() => {
+    return getUnitManagerFromRoster('u_fingerprint', 'وحدة البصمة', 'admin', cachedStaff);
+  }, [cachedStaff]);
 
   useEffect(() => {
     const mode = searchParams.get('mode');
@@ -661,9 +673,18 @@ function AdminContent() {
 
             {activeTab === 'fingerprint' && (
                 <div className="space-y-6">
-                    <div className="flex items-center gap-3 mb-6">
-                        <Fingerprint className="w-8 h-8 text-violet-600 dark:text-violet-400" />
-                        <h2 className="text-2xl font-black text-slate-800 dark:text-white">وحدة البصمة</h2>
+                    <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+                        <div className="flex items-center gap-3">
+                            <Fingerprint className="w-8 h-8 text-violet-600 dark:text-violet-400" />
+                            <div>
+                                <h2 className="text-2xl font-black text-slate-800 dark:text-white">وحدة البصمة</h2>
+                                <p className="text-xs font-bold text-slate-400 mt-0.5">شعبة الإدارة والحاسبة • منظومة الدوام والموقف الصباحي</p>
+                            </div>
+                        </div>
+                        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-violet-500/10 border border-violet-500/25 text-violet-800 dark:text-violet-300 text-xs font-bold">
+                            <User className="w-4 h-4 text-violet-500" />
+                            <span>مسؤول الوحدة (الملاك): {fingerprintUnitHead?.politeName || 'السيد مصطفى علاء عبد الكريم'}</span>
+                        </div>
                     </div>
                     <p className="text-sm text-slate-500 dark:text-slate-400 font-bold -mt-4 mb-6 bg-violet-500/10 border border-violet-500/20 rounded-xl px-4 py-3">
                         📋 بيانات البصمة تُدخل مركزياً من جهاز البصمة وتتوزع تلقائياً على ملف كل موظف في الشعبة

@@ -11,7 +11,8 @@ import { STAFF_DATA, StaffMember } from '@/lib/staffData';
 import { 
   cleanPersonName, 
   normalizeArabic, 
-  isNameMatch 
+  isNameMatch,
+  formatPolitePersonName 
 } from '@/lib/syncEngine';
 import { 
   isCoordinationDepartment, 
@@ -254,7 +255,7 @@ export function isStaffInDivision(staffDepartment: string, targetDivisionId: str
   if (!staffDepartment || !targetDivisionId) return false;
   const norm = normalizeArabicText(staffDepartment);
   const rawLower = staffDepartment.trim().toLowerCase();
-  const target = targetDivisionId.trim().toLowerCase().replace(/_/g, '-');
+  const target = targetDivisionId.trim().toLowerCase().replace(/^branch[_-]/, '').replace(/_/g, '-');
 
   switch (target) {
     case 'admin':
@@ -264,7 +265,8 @@ export function isStaffInDivision(staffDepartment: string, targetDivisionId: str
     case 'tankers':
       return rawLower === 'tankers' || norm.includes('حوض');
     case 'private-transport':
-      return rawLower === 'private_transport' || rawLower === 'private-transport' || (norm.includes('نقل') && norm.includes('اهل'));
+    case 'private-trans':
+      return rawLower === 'private_transport' || rawLower === 'private-transport' || rawLower === 'private_trans' || rawLower === 'private-trans' || (norm.includes('نقل') && norm.includes('اهل'));
     case 'central':
       return (
         rawLower === 'central' ||
@@ -277,13 +279,19 @@ export function isStaffInDivision(staffDepartment: string, targetDivisionId: str
     case 'southern':
       return rawLower === 'southern' || norm.includes('جنوب');
     case 'middle-euphrates':
-      return rawLower === 'middle_euphrates' || rawLower === 'middle-euphrates' || norm.includes('فرات');
+    case 'middle-euph':
+      return rawLower === 'middle_euphrates' || rawLower === 'middle-euphrates' || rawLower === 'middle_euph' || rawLower === 'middle-euph' || norm.includes('فرات');
     case 'western':
       return rawLower === 'western' || norm.includes('غرب') || norm.includes('كركوك') || norm.includes('ديالى');
     case 'performance':
-      return rawLower === 'performance' || norm.includes('جود') || norm.includes('تقييم');
+    case 'quality':
+    case 'indep-quality':
+    case 'indep_quality':
+      return rawLower === 'performance' || rawLower === 'quality' || norm.includes('جود') || norm.includes('تقييم');
     case 'director-office':
     case 'office-unit':
+    case 'indep-office':
+    case 'indep_office':
       return rawLower === 'director_office' || rawLower === 'director-office' || rawLower === 'office-unit' || rawLower === 'office_unit' || norm.includes('مكتب') || norm.includes('مدير القسم') || norm.includes('معاون');
     default:
       return false;
@@ -610,3 +618,422 @@ export function getActiveStaffByDivisionMap(
     activeList
   };
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// دوال الاستخراج والمزامنة اللحظية لمسؤولي الشعب والوحدات من جدول الملاك
+// المصدر الرئيسي المعتمد (Single Source of Truth) لتغذية الهيكلية والواجهة والبصمة
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface DivisionManagerResult {
+  name: string;
+  politeName: string;
+  subtitle: string;
+  role: string;
+  position: string;
+  isDefault: boolean;
+  rawMember?: any;
+}
+
+export interface UnitManagerResult {
+  name: string;
+  politeName: string;
+  unitHeadLabel: string;
+  isDefault: boolean;
+  rawMember?: any;
+}
+
+export const CANONICAL_DIVISION_DEFAULTS: Record<string, { head: string; title: string }> = {
+  admin: { head: 'منار يحيى كاظم', title: 'مسؤول الشعبة' },
+  'branch-admin': { head: 'منار يحيى كاظم', title: 'مسؤول الشعبة' },
+  logistics: { head: 'حيدر رحمن خليف', title: 'مسؤول الشعبة' },
+  'branch-logistics': { head: 'حيدر رحمن خليف', title: 'مسؤول الشعبة' },
+  tankers: { head: 'محمد أحمد كاظم', title: 'مسؤول الشعبة' },
+  'branch-tankers': { head: 'محمد أحمد كاظم', title: 'مسؤول الشعبة' },
+  'private-transport': { head: 'ياسر مهدي صادق', title: 'مسؤول الشعبة' },
+  'private-trans': { head: 'ياسر مهدي صادق', title: 'مسؤول الشعبة' },
+  'branch-private-trans': { head: 'ياسر مهدي صادق', title: 'مسؤول الشعبة' },
+  central: { head: 'حازم عامر جعفر', title: 'مسؤول الشعبة' },
+  'branch-central': { head: 'حازم عامر جعفر', title: 'مسؤول الشعبة' },
+  western: { head: 'علي جبار سلمان', title: 'مسؤول الشعبة' },
+  'branch-western': { head: 'علي جبار سلمان', title: 'مسؤول الشعبة' },
+  'middle-euphrates': { head: 'محمد محسن هاشم', title: 'مسؤول الشعبة' },
+  'middle-euph': { head: 'محمد محسن هاشم', title: 'مسؤول الشعبة' },
+  'branch-middle-euph': { head: 'محمد محسن هاشم', title: 'مسؤول الشعبة' },
+  southern: { head: 'محمد رضى فاضل', title: 'مسؤول الشعبة' },
+  'branch-southern': { head: 'محمد رضى فاضل', title: 'مسؤول الشعبة' },
+  performance: { head: 'مصطفى عماد كاظم', title: 'مسؤول الوحدة' },
+  'indep-quality': { head: 'مصطفى عماد كاظم', title: 'مسؤول الوحدة' },
+  indep_quality: { head: 'مصطفى عماد كاظم', title: 'مسؤول الوحدة' },
+  quality: { head: 'مصطفى عماد كاظم', title: 'مسؤول الوحدة' },
+  'office-unit': { head: 'محمود تركي دباش', title: 'مسؤول الوحدة' },
+  'indep-office': { head: 'محمود تركي دباش', title: 'مسؤول الوحدة' },
+  indep_office: { head: 'محمود تركي دباش', title: 'مسؤول الوحدة' },
+  'department-followup': { head: 'علي صباح حسن', title: 'مدير القسم' },
+};
+
+export const CANONICAL_UNIT_DEFAULTS: Record<string, string> = {
+  // الإدارة والحاسبة
+  u_fingerprint: 'مصطفى علاء عبد الكريم',
+  u_incoming_outgoing: 'سليمة خضر جسام',
+  u_incoming: 'سليمة خضر جسام',
+  u_outgoing: 'سليمة خضر جسام',
+  u_archive: 'خنساء غازي شنتة',
+  u_telegraph: 'ضياء عبد علي سيد',
+  u_papers: 'ضياء عبد علي سيد',
+
+  // اللوجستية
+  u_committees_invest: 'رعد مجيد كزار',
+  u_tech_tankers: 'طارق ناجي سعيد',
+  u_correspondence: 'حنان زهير جواد',
+
+  // الحوضيات
+  u_tankers_baghdad: 'محمد قاسم جبر',
+  u_tankers_middle: 'زينب حسن مجيد',
+  u_tankers_south: 'مخلد عدنان سبع',
+  u_tankers_west: 'احمد عبدالرزاق عجيل',
+  u_archive_mgmt: 'عبد العظيم رحيم صلف',
+
+  // النقل الأهلي
+  u_loading_sites: 'علاء محسن علي',
+  u_admin: 'انتصار جبر شريف',
+  u_ban_remove_ban: 'احمد رياض قاسم',
+  u_accreditation: 'اسعد عبد الكاظم سلطان',
+
+  // المركزية وبغداد
+  u_general_hq: 'رشا فاضل حريز',
+  u_tech_baghdad: 'وركاء علي عبد الحسن',
+  u_tech_hq: 'علي جاسم محمد',
+  u_elec_stations: 'وسام حمدي هارون',
+  u_depots_private_trans: 'علاء شبوط كاظم',
+  u_transport_cabling: 'علي جاسم محمد',
+
+  // الغربية وكركوك وديالى
+  u_depots_western: 'صادق كاظم حسن',
+  u_depots_west: 'صادق كاظم حسن',
+  u_tech_western: 'حيدر هادي طعمه',
+  u_tech_west: 'حيدر هادي طعمه',
+
+  // الفرات الأوسط
+  u_depots_middle: 'علي حميد جاسم',
+  u_tech_middle: 'حيدر حسن محمد',
+
+  // الجنوبية وواسط
+  u_depots_southern: 'بان وليد غني',
+  u_depots_south: 'بان وليد غني',
+  u_tech_southern: 'لؤي شايع شبرم',
+  u_tech_south: 'لؤي شايع شبرم',
+};
+
+/**
+ * استخراج المسؤول المعتمد للشعبة أو الوحدة حصرياً من جدول الملاك الرسمي المحدث بوحدة الجودة
+ */
+export function getDivisionManagerFromRoster(
+  divisionId: string,
+  firestoreUsers?: any[]
+): DivisionManagerResult {
+  let normDivId = (divisionId || '').toLowerCase().trim().replace(/^branch[_-]/, '').replace(/_/g, '-');
+  if (normDivId === 'private-trans') normDivId = 'private-transport';
+  if (normDivId === 'middle-euph') normDivId = 'middle-euphrates';
+  if (normDivId === 'indep-quality') normDivId = 'performance';
+  if (normDivId === 'indep-office') normDivId = 'office-unit';
+
+  const roster = getActiveQualityStaffList(firestoreUsers);
+
+  // 1. معالجة خاصة لمدير القسم المركزي العام
+  if (normDivId === 'department-followup') {
+    const director = roster.find(s => {
+      if (!isStaffActive(s)) return false;
+      const role = String(s.role || '').toLowerCase();
+      const pos = String(s.position || '');
+      return role === 'department_manager' || role === 'director' || pos.includes('مدير قسم') || pos.includes('مدير القسم');
+    });
+
+    const rawName = director?.name || 'علي صباح حسن';
+    const polite = formatPolitePersonName(rawName) || `السيد ${rawName}`;
+    return {
+      name: rawName,
+      politeName: polite,
+      subtitle: `${polite} (مدير القسم)`,
+      role: director?.role || 'department_manager',
+      position: director?.position || 'مدير قسم التنسيق والمتابعة المركزي',
+      isDefault: !director,
+      rawMember: director,
+    };
+  }
+
+  // 2. معالجة خاصة لوحدة المكتب الرأسية
+  if (normDivId === 'office-unit' || normDivId === 'director-office' || normDivId === 'indep_office') {
+    const officeStaff = roster.filter(s => 
+      isStaffActive(s) && (
+        isStaffInDivision(s.department || '', 'office-unit') ||
+        isStaffInDivision(s.workplace || '', 'office-unit') ||
+        isStaffInDivision(s.unit || '', 'office-unit')
+      )
+    );
+
+    // البحث عن مسؤول وحدة المكتب (مع استبعاد مدير القسم العام علي صباح حسن)
+    const oHead = officeStaff.find(s => {
+      if (s.role === 'department_manager' || isNameMatch(s.name, 'علي صباح حسن')) return false;
+      const pos = String(s.position || '');
+      const role = String(s.role || '').toLowerCase();
+      return role === 'unit_manager' || pos.includes('مسؤول') || isNameMatch(s.name, 'محمود تركي دباش');
+    }) || officeStaff.find(s => isNameMatch(s.name, 'محمود تركي دباش')) || officeStaff[0];
+
+    const rawName = oHead?.name || CANONICAL_DIVISION_DEFAULTS['office-unit'].head;
+    const polite = formatPolitePersonName(rawName) || `السيد ${rawName}`;
+    return {
+      name: rawName,
+      politeName: polite,
+      subtitle: `مسؤول الوحدة: ${polite}`,
+      role: oHead?.role || 'unit_manager',
+      position: oHead?.position || 'مسؤول وحدة المكتب الرأسية',
+      isDefault: !oHead,
+      rawMember: oHead,
+    };
+  }
+
+  // 3. معالجة خاصة لوحدة الجودة وتقييم الأداء المؤسسي
+  if (normDivId === 'performance' || normDivId === 'indep_quality' || normDivId === 'quality') {
+    const qualityStaff = roster.filter(s => 
+      isStaffActive(s) && (
+        isStaffInDivision(s.department || '', 'performance') ||
+        isStaffInDivision(s.workplace || '', 'performance') ||
+        isStaffInDivision(s.unit || '', 'performance')
+      )
+    );
+
+    // البحث عن المسؤول الصريح لوحدة الجودة في جدول الملاك
+    const qHead = qualityStaff.find(s => {
+      const role = String(s.role || '').toLowerCase();
+      const pos = String(s.position || '');
+      return role === 'unit_manager' || role === 'branch_manager' || pos.includes('مسؤول وحدة') || pos.includes('مسؤول الوحدة') || pos.includes('مسؤول');
+    }) || qualityStaff.find(s => isNameMatch(s.name, 'مصطفى عماد كاظم')) || qualityStaff.find(s => isNameMatch(s.name, 'بشرى طاهر عبدالله')) || qualityStaff[0];
+
+    const rawName = qHead?.name || CANONICAL_DIVISION_DEFAULTS.performance.head;
+    const polite = formatPolitePersonName(rawName) || `السيد ${rawName}`;
+    return {
+      name: rawName,
+      politeName: polite,
+      subtitle: `مسؤول الوحدة: ${polite}`,
+      role: qHead?.role || 'unit_manager',
+      position: qHead?.position || 'مسؤول وحدة الجودة وتقييم الأداء المؤسسي',
+      isDefault: !qHead,
+      rawMember: qHead,
+    };
+  }
+
+  // 4. مسؤولو الشعب الـ 8
+  const divStaff = roster.filter(s => 
+    isStaffActive(s) && (
+      isStaffInDivision(s.department || '', normDivId) ||
+      isStaffInDivision(s.workplace || '', normDivId) ||
+      (s.unit && isStaffInDivision(s.unit, normDivId))
+    )
+  );
+
+  // الأولوية 1: مسؤول الشعبة الفعلي الأصيل (مع استبعاد الوكلاء والمعاونين ومسؤولي الوحدات صراحة)
+  let manager = divStaff.find(s => {
+    const role = String(s.role || '').toLowerCase();
+    const pos = String(s.position || '');
+    if (role === 'deputy_branch_manager' || role === 'deputy_unit_manager') return false;
+    if (pos.includes('وكيل') || pos.includes('معاون')) return false;
+
+    return (
+      role === 'branch_manager' ||
+      role === 'division_head' ||
+      pos.includes('مسؤول شعبة') ||
+      pos.includes('مسؤول الشعبة') ||
+      (pos.startsWith('مسؤول') && !pos.includes('وحدة') && !pos.includes('قسم'))
+    );
+  });
+
+  // معالجة خاصة للوكلاء القياديين الذين يديرون شعبة في نفس الوقت:
+  if (!manager) {
+    if (normDivId === 'middle-euphrates') {
+      manager = divStaff.find(s => s.role === 'deputy_manager_1' || String(s.position || '').includes('مسؤول شعبة الفرات') || isNameMatch(s.name, 'محمد محسن هاشم'));
+    } else if (normDivId === 'central') {
+      manager = divStaff.find(s => s.role === 'deputy_manager_2' || String(s.position || '').includes('مسؤول شعبة المتابعة المركزية') || isNameMatch(s.name, 'حازم عامر جعفر'));
+    }
+  }
+
+  // الأولوية 2: إذا لم يوجد مسؤول أصيل، البحث عن وكيل مسؤول الشعبة
+  if (!manager) {
+    manager = divStaff.find(s => {
+      const role = String(s.role || '').toLowerCase();
+      const pos = String(s.position || '');
+      return role === 'deputy_branch_manager' || pos.includes('وكيل مسؤول الشعبة') || pos.includes('وكيل شعبة');
+    });
+  }
+
+  const defaultInfo = CANONICAL_DIVISION_DEFAULTS[normDivId] || { head: 'مسؤول الشعبة', title: 'مسؤول الشعبة' };
+  const rawName = manager?.name || defaultInfo.head;
+  const polite = formatPolitePersonName(rawName) || `السيد ${rawName}`;
+
+  return {
+    name: rawName,
+    politeName: polite,
+    subtitle: `${defaultInfo.title}: ${polite}`,
+    role: manager?.role || 'branch_manager',
+    position: manager?.position || defaultInfo.title,
+    isDefault: !manager,
+    rawMember: manager,
+  };
+}
+
+/**
+ * استخراج المسؤول المعتمد للوحدة داخل الشعبة من جدول الملاك الرسمي المحدث
+ */
+export function getUnitManagerFromRoster(
+  unitId: string,
+  unitName: string,
+  divisionId: string,
+  firestoreUsers?: any[]
+): UnitManagerResult {
+  const normUnitId = (unitId || '').toLowerCase().trim();
+  const normUnitName = normalizeArabicText(unitName || '');
+  let normDivId = (divisionId || '').toLowerCase().trim().replace(/^branch[_-]/, '').replace(/_/g, '-');
+  if (normDivId === 'private-trans') normDivId = 'private-transport';
+  if (normDivId === 'middle-euph') normDivId = 'middle-euphrates';
+
+  const roster = getActiveQualityStaffList(firestoreUsers);
+
+  // تصفية موظفي الشعبة المحددة إن وُجدت
+  const divStaff = roster.filter(s => 
+    isStaffActive(s) && (
+      !normDivId ||
+      isStaffInDivision(s.department || '', normDivId) ||
+      isStaffInDivision(s.workplace || '', normDivId) ||
+      (s.unit && isStaffInDivision(s.unit, normDivId))
+    )
+  );
+
+  // 1. فحص الاسم المعياري المعتمد أولاً والتحقق من وجوده في الكادر الفعلي
+  let fallbackName = CANONICAL_UNIT_DEFAULTS[normUnitId];
+  if (!fallbackName) {
+    for (const [k, v] of Object.entries(CANONICAL_UNIT_DEFAULTS)) {
+      if (normUnitId.includes(k) || k.includes(normUnitId)) {
+        fallbackName = v;
+        break;
+      }
+    }
+  }
+
+  // 2. إذا وُجد اسم معتمد للوحدة في CANONICAL_UNIT_DEFAULTS وهو موجود في كادر الشعبة أو كادر القسم
+  let matchedStaff: any = null;
+  if (fallbackName) {
+    matchedStaff = divStaff.find(s => isNameMatch(s.name, fallbackName)) ||
+                   roster.find(s => isStaffActive(s) && isNameMatch(s.name, fallbackName));
+  }
+
+  // 3. إذا لم يطابق المعياري، البحث الذكي في أعضاء الشعبة
+  if (!matchedStaff) {
+    matchedStaff = divStaff.find(s => {
+      const sUnit = normalizeArabicText(s.unit || '');
+      const sPos = normalizeArabicText(s.position || '');
+      const sRole = String(s.role || '').toLowerCase();
+
+      // تمييز دقيق للوحدات الفنية التي قد تشترك بجزء من الاسم
+      if (normUnitName.includes('بغداد') && !sPos.includes('بغداد') && !sUnit.includes('بغداد')) return false;
+      if (normUnitName.includes('تكبيل') && !sPos.includes('تكبيل') && !sUnit.includes('تكبيل') && !sPos.includes('نقل')) return false;
+
+      const unitMatch = 
+        (sUnit && normUnitName && (sUnit.includes(normUnitName) || normUnitName.includes(sUnit))) ||
+        (normUnitId && s.unit && s.unit.toLowerCase().includes(normUnitId));
+
+      const posMatch = normUnitName && sPos.includes(normUnitName);
+
+      if (unitMatch || posMatch) {
+        if (sRole === 'unit_manager' || sRole === 'deputy_branch_manager' || sPos.includes('مسؤول') || sPos.includes('تولي مهام')) {
+          return true;
+        }
+      }
+      return false;
+    });
+  }
+
+  // 4. فحص الكلمات الدلالية لاسم الوحدة إذا لم يوجد تطابق سابق
+  if (!fallbackName && normUnitName) {
+    if (normUnitName.includes('بصم')) fallbackName = CANONICAL_UNIT_DEFAULTS.u_fingerprint;
+    else if (normUnitName.includes('وارد') || normUnitName.includes('صادر')) fallbackName = CANONICAL_UNIT_DEFAULTS.u_incoming_outgoing;
+    else if (normUnitName.includes('ارشف') || normUnitName.includes('أرشف')) fallbackName = CANONICAL_UNIT_DEFAULTS.u_archive;
+    else if (normUnitName.includes('ابراق') || normUnitName.includes('اوراق')) fallbackName = CANONICAL_UNIT_DEFAULTS.u_telegraph;
+    else if (normUnitName.includes('لجان') || normUnitName.includes('تحقيق')) fallbackName = CANONICAL_UNIT_DEFAULTS.u_committees_invest;
+    else if (normUnitName.includes('تقني') && normUnitName.includes('حوض')) fallbackName = CANONICAL_UNIT_DEFAULTS.u_tech_tankers;
+    else if (normUnitName.includes('مراسل') || normUnitName.includes('اجابات')) fallbackName = CANONICAL_UNIT_DEFAULTS.u_correspondence;
+    else if (normUnitName.includes('منع') && normUnitName.includes('رفع')) fallbackName = CANONICAL_UNIT_DEFAULTS.u_ban_remove_ban;
+    else if (normUnitName.includes('تحميل') || normUnitName.includes('تفريغ')) fallbackName = CANONICAL_UNIT_DEFAULTS.u_loading_sites;
+    else if (normUnitName.includes('اعتماد') || normUnitName.includes('احصائ')) fallbackName = CANONICAL_UNIT_DEFAULTS.u_accreditation;
+  }
+
+  if (!matchedStaff && fallbackName) {
+    matchedStaff = roster.find(s => isStaffActive(s) && isNameMatch(s.name, fallbackName));
+  }
+
+  const finalRawName = matchedStaff?.name || fallbackName || 'مسؤول الوحدة';
+  const polite = formatPolitePersonName(finalRawName) || `السيد ${finalRawName}`;
+
+  return {
+    name: finalRawName,
+    politeName: polite,
+    unitHeadLabel: polite,
+    isDefault: !matchedStaff,
+    rawMember: matchedStaff,
+  };
+}
+
+/**
+ * تحديث وتغذية بيانات مخطط الهيكلية التنظيمية كاملاً من جدول الملاك الرسمي
+ * يضمن تحديث رؤساء الشعب، ورؤساء كافة الوحدات والتشكيلات الرأسية تلقائياً
+ */
+export function enrichOrgChartFromRoster<T = any>(
+  chartData: T,
+  firestoreUsers?: any[]
+): T {
+  if (!chartData || !Array.isArray((chartData as any).branches)) return chartData;
+  const roster = getActiveQualityStaffList(firestoreUsers);
+
+  const updatedBranches = (chartData as any).branches.map((b: any) => {
+    const divId = (b.id || '').replace(/^branch_/, '');
+    const branchHead = getDivisionManagerFromRoster(divId, roster);
+
+    const updatedUnits = (b.units || []).map((u: any) => {
+      const uHead = getUnitManagerFromRoster(u.id, u.name, divId, roster);
+      return {
+        ...u,
+        head: uHead.politeName
+      };
+    });
+
+    return {
+      ...b,
+      head: branchHead.politeName,
+      units: updatedUnits
+    };
+  });
+
+  const rawVertical = Array.isArray((chartData as any).verticalUnits) && (chartData as any).verticalUnits.length > 0
+    ? (chartData as any).verticalUnits
+    : ((chartData as any).verticalUnit ? [(chartData as any).verticalUnit] : []);
+
+  const updatedVertical = rawVertical.map((v: any) => {
+    const vId = (v.id || '').toLowerCase();
+    const vName = (v.name || '');
+    if (vId === 'indep_quality' || vId === 'indep-quality' || vName.includes('الجودة')) {
+      const qHead = getDivisionManagerFromRoster('performance', roster);
+      return { ...v, head: qHead.politeName };
+    }
+    if (vId === 'indep_office' || vId === 'indep-office' || vName.includes('المكتب')) {
+      const oHead = getDivisionManagerFromRoster('office-unit', roster);
+      return { ...v, head: oHead.politeName };
+    }
+    return v;
+  });
+
+  return {
+    ...chartData,
+    branches: updatedBranches,
+    verticalUnits: updatedVertical,
+    verticalUnit: updatedVertical[0]
+  } as T;
+}
+

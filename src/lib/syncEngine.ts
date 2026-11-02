@@ -7,7 +7,8 @@ import { STAFF_DATA, StaffMember } from '@/lib/staffData';
 import { logActivity } from '@/lib/activityLog';
 import { isProgrammerRole, isSameDepartment } from '@/lib/departments';
 import { writeCachedOrgChart } from '@/lib/orgChartUnits';
-import { buildQualityStaffRoster, isStaffActive } from '@/lib/qualityRoster';
+import { OFFICIAL_CHART_DATA } from '@/lib/orgChartData';
+import { buildQualityStaffRoster, isStaffActive, enrichOrgChartFromRoster, getDivisionManagerFromRoster, getUnitManagerFromRoster } from '@/lib/qualityRoster';
 
 /** هل الخطأ ناتج عن رفض قواعد أمان Firestore؟ */
 export function isPermissionDenied(err: any): boolean {
@@ -844,7 +845,8 @@ export async function syncStaffMemberChange(
     // Check if employee is designated as branch manager
     const pos = staffMember.position || official?.position || '';
     const isProg = isProgrammerRole(staffMember);
-    const isBranchManager = !isTransferred && !isProg && (
+    const isDeputy = staffMember.role === 'deputy_branch_manager' || pos.includes('وكيل') || pos.includes('معاون');
+    const isBranchManager = !isTransferred && !isProg && !isDeputy && (
       staffMember.role === 'branch_manager' || 
       pos.includes('مسؤول شعبة') || 
       pos.includes('مسؤول الشعبة') ||
@@ -1779,37 +1781,44 @@ export async function runFullSystemSync(actor?: any): Promise<{
       }
     }
 
-    // C. Reconcile Org Chart Branches with Homepage Cards & Division Managers
-    if (orgChartData && Array.isArray(orgChartData.branches)) {
-      for (const b of orgChartData.branches) {
-        const mapping = findDivisionMapping(b.id) || findDivisionMapping(b.name);
-        if (!mapping) continue;
+    // C. Reconcile Org Chart Branches with Homepage Cards & Division Managers from Roster
+    const baseOrg = (orgChartData && Array.isArray(orgChartData.branches) && orgChartData.branches.length > 0)
+      ? orgChartData
+      : OFFICIAL_CHART_DATA;
+    const enrichedOrg = enrichOrgChartFromRoster(baseOrg, firestoreUsers);
 
-        // Ensure card matches branch
-        portalOverrides[mapping.portalCardId] = {
-          ...(portalOverrides[mapping.portalCardId] || {}),
-          name: b.name.trim(),
-          subtitle: `مسؤول الشعبة: ${b.head || mapping.defaultHead}`
-        };
-        syncedBranches++;
-      }
+    for (const b of enrichedOrg.branches) {
+      const mapping = findDivisionMapping(b.id) || findDivisionMapping(b.name);
+      if (!mapping) continue;
 
-      // Vertical units
-      if (Array.isArray(orgChartData.verticalUnits)) {
-        for (const v of orgChartData.verticalUnits) {
-          const vMapping = findDivisionMapping(v.id) || findDivisionMapping(v.name);
-          if (vMapping) {
-            portalOverrides[vMapping.portalCardId] = {
-              ...(portalOverrides[vMapping.portalCardId] || {}),
-              name: v.name.trim(),
-              subtitle: v.id === 'indep_quality' ? `مسؤول الوحدة: ${v.head}` : v.head
-            };
-          }
+      const rosterManager = getDivisionManagerFromRoster(mapping.key, firestoreUsers);
+      // Ensure card matches branch and takes manager strictly from staffing roster
+      portalOverrides[mapping.portalCardId] = {
+        ...(portalOverrides[mapping.portalCardId] || {}),
+        name: b.name.trim(),
+        subtitle: rosterManager.subtitle
+      };
+      syncedBranches++;
+    }
+
+    // Vertical units
+    if (Array.isArray(enrichedOrg.verticalUnits)) {
+      for (const v of enrichedOrg.verticalUnits) {
+        const vMapping = findDivisionMapping(v.id) || findDivisionMapping(v.name);
+        if (vMapping) {
+          const vManager = getDivisionManagerFromRoster(vMapping.key, firestoreUsers);
+          portalOverrides[vMapping.portalCardId] = {
+            ...(portalOverrides[vMapping.portalCardId] || {}),
+            name: v.name.trim(),
+            subtitle: vManager.subtitle
+          };
         }
       }
-
-      await setDoc(mainPortalDocRef, portalOverrides, { merge: true });
     }
+
+    await setDoc(orgChartDocRef, { ...enrichedOrg, updatedAt: serverTimestamp() }, { merge: true }).catch(() => {});
+    writeCachedOrgChart(enrichedOrg as any);
+    await setDoc(mainPortalDocRef, portalOverrides, { merge: true }).catch(() => {});
 
     await logActivity(
       actor || { name: 'مدير النظام' },

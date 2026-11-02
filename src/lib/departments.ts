@@ -224,14 +224,14 @@ export const DIVISION_HEADS: DivisionHeadInfo[] = [
     {
         id: 'performance',
         department: 'وحدة الجودة وتقييم الأداء المؤسسي',
-        head: 'بدون مسؤول',
+        head: 'بشرى طاهر عبدالله',
         deputy: 'وكيل مسؤول الوحدة',
         headTitle: 'مسؤول وحدة الجودة وتقييم الأداء المؤسسي'
     },
     {
         id: 'director_office',
         department: 'مكتب مدير القسم',
-        head: 'مدير قسم التنسيق والمتابعة المركزي',
+        head: 'علي صباح حسن',
         deputy: 'معاون مدير القسم',
         headTitle: 'مدير قسم التنسيق والمتابعة المركزي'
     }
@@ -333,14 +333,20 @@ export function resolveDynamicDivisionHead(
                 const role = String(s.role || '').toLowerCase().trim();
 
                 if (headTitle === 'مسؤول الوحدة' || targetDeptId === 'performance') {
-                    // لمسؤول الوحدة: يجب أن يكون المسمى صريحاً كمسؤول وحدة
+                    // لمسؤول الوحدة: يجب أن يكون المسمى صريحاً كمسؤول وحدة أو مدير وحدة الجودة
                     return (
                         role === 'unit_manager' ||
                         pos.includes('مسؤول وحدة') ||
                         pos.includes('مسؤول الوحدة') ||
                         title.includes('مسؤول وحدة') ||
-                        title.includes('مسؤول الوحدة')
+                        title.includes('مسؤول الوحدة') ||
+                        (targetDeptId === 'performance' && (String(s.name || '').includes('بشرى') || pos.includes('مدير') || role === 'branch_manager'))
                     );
+                }
+
+                // لمسؤول الشعبة: استبعاد الوكلاء والمعاونين ومسؤولي الوحدات صراحة لمنع أخذ الوكيل بدلاً من مسؤول الشعبة
+                if (role === 'deputy_branch_manager' || role === 'deputy_unit_manager' || pos.includes('وكيل') || pos.includes('معاون')) {
+                    return false;
                 }
 
                 // لمسؤول الشعبة: مسؤول شعبة معتمد
@@ -349,8 +355,7 @@ export function resolveDynamicDivisionHead(
                     role === 'division_head' ||
                     pos.includes('مسؤول شعبة') ||
                     pos.includes('مسؤول الشعبة') ||
-                    title.includes('مسؤول شعبة') ||
-                    title.includes('مسؤول الشعبة')
+                    (pos.startsWith('مسؤول') && !pos.includes('وحدة') && !pos.includes('قسم'))
                 );
             });
 
@@ -361,9 +366,11 @@ export function resolveDynamicDivisionHead(
                 }
             }
 
-            // إذا كان التشكيل وحدة الجودة وتقييم الأداء أو وحدة بدون مسؤول معين حالياً في الملاك
+            // إذا كان التشكيل وحدة الجودة وتقييم الأداء
             if (targetDeptId === 'performance' || normTarget.includes('تقييم الأداء') || normTarget.includes('الجودة')) {
-                return { headName: 'بدون مسؤول', headTitle };
+                const bHead = activeMembers.find((s: any) => String(s.name || '').includes('بشرى'));
+                if (bHead) return { headName: bHead.name, headTitle };
+                return { headName: 'بشرى طاهر عبدالله', headTitle };
             }
 
             // فحص ما إذا كان الاسم الافتراضي المعتمد للشعبة ما زال ضمن الكادر الفعلي المستمر

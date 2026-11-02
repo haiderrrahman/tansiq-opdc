@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { FieldValue } from 'firebase-admin/firestore';
 import { getAdminAuth, getAdminDb } from '@/lib/firebaseAdmin';
 import { isProgrammerRole } from '@/lib/departments';
+import { OFFICIAL_CHART_DATA } from '@/lib/orgChartData';
+import { enrichOrgChartFromRoster, getDivisionManagerFromRoster } from '@/lib/qualityRoster';
 
 export const runtime = 'nodejs';
 
@@ -264,35 +266,31 @@ export async function POST(req: NextRequest) {
         { id: 'office-unit', branchId: 'indep_office', match: normDept.includes('مكتب') },
       ].find(e => e.match);
 
-      const isBranchHead = !isOut && (role === 'branch_manager' || pos.includes('مسؤول شعبة') || pos.includes('مسؤول الشعبة') || (divEntry && pos.includes('مسؤول') && !pos.includes('وحدة')));
+      const isDeputy = role === 'deputy_branch_manager' || role === 'deputy_unit_manager' || pos.includes('وكيل') || pos.includes('معاون');
+      const isBranchHead = !isOut && !isDeputy && (role === 'branch_manager' || pos.includes('مسؤول شعبة') || pos.includes('مسؤول الشعبة') || (divEntry && pos.includes('مسؤول') && !pos.includes('وحدة') && !pos.includes('قسم')));
 
-      if (divEntry && isBranchHead) {
-        // 1. تحديث بطاقة الشعبة في الواجهة الرئيسية فورياً
+      // مزامنة الهيكلية التنظيمية وبطاقات الواجهة فورياً من كادر الملاك
+      const allUsersSnap = await adminDb.collection('users_login').get().catch(() => null);
+      const allUsers = allUsersSnap ? allUsersSnap.docs.map(d => ({ id: d.id, ...d.data() })) : [];
+
+      const orgRef = adminDb.collection('system_settings').doc('org_chart');
+      const orgSnap = await orgRef.get().catch(() => null);
+      const baseOrg = orgSnap?.exists && Array.isArray(orgSnap.data()?.branches) ? orgSnap.data() : OFFICIAL_CHART_DATA;
+      const enrichedOrg = enrichOrgChartFromRoster(baseOrg, allUsers);
+
+      await orgRef.set({ ...enrichedOrg, updatedAt: FieldValue.serverTimestamp() }, { merge: true }).catch(() => {});
+      await adminDb.collection('performance_org_chart').doc('structure').set({ data: enrichedOrg }, { merge: true }).catch(() => {});
+
+      if (divEntry) {
+        const rosterManager = getDivisionManagerFromRoster(divEntry.id, allUsers);
         const portalRef = adminDb.collection('system_settings').doc('main_portal_divisions');
         await portalRef.set({
           [divEntry.id]: {
-            subtitle: `مسؤول الشعبة: ${politeName}`,
+            subtitle: rosterManager.subtitle,
             updatedAt: new Date().toISOString(),
             updatedBy: actor?.name || 'تزامن الملاك التلقائي'
           }
-        }, { merge: true });
-
-        // 2. تحديث الهيكلية التنظيمية في وحدة الجودة
-        const orgRef = adminDb.collection('system_settings').doc('org_chart');
-        const orgSnap = await orgRef.get();
-        if (orgSnap.exists) {
-          const orgData = orgSnap.data() || {};
-          if (Array.isArray(orgData.branches)) {
-            const updatedBranches = orgData.branches.map((b: any) => {
-              if (b.id === divEntry.branchId) {
-                return { ...b, head: politeName };
-              }
-              return b;
-            });
-            await orgRef.set({ branches: updatedBranches, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-            await adminDb.collection('performance_org_chart').doc('structure').set({ data: { branches: updatedBranches } }, { merge: true }).catch(() => {});
-          }
-        }
+        }, { merge: true }).catch(() => {});
       }
     } catch (syncErr) {
       console.warn('Server sync to portal/org_chart warning:', syncErr);

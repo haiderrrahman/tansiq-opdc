@@ -37,10 +37,10 @@ import { isProgrammerRole, isExternalInquiryUser, getUserExternalEntity, getExte
 import { db, auth } from '@/lib/firebase';
 import { doc, onSnapshot, setDoc, collection } from 'firebase/firestore';
 import { globalShowAlert } from '@/components/UIProvider';
-import { OrgChartData, getVerticalUnits, OFFICIAL_CHART_DATA } from '@/components/OrgChart';
+import { OrgChartData, getVerticalUnits, OFFICIAL_CHART_DATA } from '@/lib/orgChartData';
 import { syncHomepageCardChange } from '@/lib/syncEngine';
 import { STAFF_DATA } from '@/lib/staffData';
-import { readStaffCache, writeStaffCache, buildQualityStaffRoster, isStaffActive, getActiveStaffByDivisionMap } from '@/lib/qualityRoster';
+import { readStaffCache, writeStaffCache, buildQualityStaffRoster, isStaffActive, getActiveStaffByDivisionMap, getDivisionManagerFromRoster } from '@/lib/qualityRoster';
 import { useOrgChartLive } from '@/lib/orgChartUnits';
 
 interface DivisionItem {
@@ -546,9 +546,11 @@ export default function Home() {
       const override = divisionOverrides[div.id];
       const cadreInDiv = cadreMap.byDivision[div.id]?.length || 0;
 
-      // أولوية متزامنة وذكية: مخطط الهيكلية التنظيمية هو المرجع المعتمد للعنوان والمسؤول والوحدات
+      // أولوية متزامنة وذكية: مخطط الهيكلية التنظيمية هو المرجع المعتمد للعنوان والوحدات
       const effectiveName = orgItem?.name || (override?.name && override.name.trim() !== '' ? override.name : div.name);
-      const effectiveSubtitle = orgItem?.head || (override?.subtitle !== undefined && override.subtitle !== '' ? override.subtitle : div.subtitle);
+      // مسؤول الشعبة/الوحدة الرسمي المعتمد: يستخرج حصرياً ولحظياً من جدول الملاك الرسمي المحدث بوحدة الجودة
+      const rosterManager = getDivisionManagerFromRoster(div.id, cachedStaff);
+      const effectiveSubtitle = rosterManager?.subtitle || orgItem?.head || div.subtitle;
 
       // حساب وتوليد بادج الوحدات المتزامن مع عدد وحدات الشعبة في الهيكلية التنظيمية
       let dynamicBadge = div.badge;

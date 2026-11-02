@@ -1,27 +1,33 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminAuth, getAdminDb } from '@/lib/firebaseAdmin';
 import { isProgrammerRole } from '@/lib/departments';
+import { OFFICIAL_CHART_DATA, OrgChartData } from '@/lib/orgChartData';
+import { enrichOrgChartFromRoster } from '@/lib/qualityRoster';
 
 export const runtime = 'nodejs';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const adminDb = getAdminDb();
-    const snap = await adminDb.collection('system_settings').doc('org_chart').get();
-    if (snap.exists) {
-      return NextResponse.json({ success: true, data: snap.data() });
-    }
-    
-    // Check fallback legacy collection
-    const legacySnap = await adminDb.collection('performance_org_chart').doc('structure').get();
-    if (legacySnap.exists && legacySnap.data()?.data) {
-      return NextResponse.json({ success: true, data: legacySnap.data()?.data });
+    const docRef = adminDb.collection('system_settings').doc('org_chart');
+    const snap = await docRef.get();
+
+    // Fetch users from users_login to enrich with current staff roster
+    const usersSnap = await adminDb.collection('users_login').get().catch(() => null);
+    const firestoreUsers = usersSnap ? usersSnap.docs.map(d => ({ id: d.id, ...d.data() })) : [];
+
+    let baseData: any = snap.exists ? snap.data() : null;
+    if (!baseData || !Array.isArray(baseData.branches) || baseData.branches.length === 0) {
+      baseData = OFFICIAL_CHART_DATA;
     }
 
-    return NextResponse.json({ success: true, data: null });
+    // Always enrich from the authoritative staff table roster
+    const enriched = enrichOrgChartFromRoster<OrgChartData>(baseData, firestoreUsers);
+
+    return NextResponse.json({ success: true, data: enriched });
   } catch (error: any) {
     console.warn('GET /api/org-chart warning:', error?.message);
-    return NextResponse.json({ success: false, error: error?.message }, { status: 500 });
+    return NextResponse.json({ success: true, data: OFFICIAL_CHART_DATA });
   }
 }
 
@@ -62,12 +68,23 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    if (!body || !body.branches || !Array.isArray(body.branches)) {
-      return NextResponse.json({ success: false, error: 'بيانات الهيكلية غير صالحة' }, { status: 400 });
+
+    // Check if this is a reset to official roster request
+    const isReset = body.action === 'reset' || body.reset === true;
+
+    // Fetch users from users_login to ensure latest staff table synchronization
+    const usersSnap = await adminDb.collection('users_login').get().catch(() => null);
+    const firestoreUsers = usersSnap ? usersSnap.docs.map(d => ({ id: d.id, ...d.data() })) : [];
+
+    let targetData: any = isReset ? OFFICIAL_CHART_DATA : (body.chartData || body);
+    if (!targetData || !Array.isArray(targetData.branches)) {
+      targetData = OFFICIAL_CHART_DATA;
     }
 
-    // Clean undefined values
-    const cleanData = JSON.parse(JSON.stringify(body));
+    // Always enrich from the official staff table roster
+    const enrichedData = enrichOrgChartFromRoster<OrgChartData>(targetData, firestoreUsers);
+    const cleanData = JSON.parse(JSON.stringify(enrichedData));
+
     const nowIso = new Date().toISOString();
     const updaterName = profile.name || decoded.name || decoded.email || 'مستخدم النظام';
 
@@ -89,8 +106,8 @@ export async function POST(req: NextRequest) {
     // Log the update activity
     try {
       await adminDb.collection('activity_logs').add({
-        action: 'تعديل الهيكلية التنظيمية',
-        details: `قام ${updaterName} (${profile.jobTitle || 'موظف'}) بتحديث بيانات الهيكلية التنظيمية لقسم التنسيق والمتابعة المركزي`,
+        action: isReset ? 'إعادة ضبط الهيكلية من جدول الملاك' : 'تعديل وتزامن الهيكلية التنظيمية',
+        details: `قام ${updaterName} (${profile.jobTitle || 'موظف'}) ${isReset ? 'بإعادة ضبط ومزامنة الهيكلية التنظيمية بالكامل من جدول الملاك المعتمد' : 'بتحديث بيانات الهيكلية التنظيمية لقسم التنسيق والمتابعة المركزي'}`,
         user: updaterName,
         userId: decoded.uid,
         department: dept || 'وحدة الجودة وتقييم الأداء المؤسسي',
@@ -99,7 +116,11 @@ export async function POST(req: NextRequest) {
       });
     } catch {}
 
-    return NextResponse.json({ success: true, message: 'تم حفظ وتحديث الهيكلية التنظيمية بنجاح' });
+    return NextResponse.json({ 
+      success: true, 
+      data: cleanData,
+      message: isReset ? 'تمت إعادة ضبط الهيكلية ومزامنتها بنجاح مع جدول الملاك الرسمي' : 'تم حفظ وتحديث الهيكلية التنظيمية بنجاح' 
+    });
   } catch (error: any) {
     console.error('POST /api/org-chart error:', error);
     const isQuota = String(error?.message || '').includes('Quota') || String(error?.message || '').includes('RESOURCE_EXHAUSTED') || String(error?.code || '') === '8';

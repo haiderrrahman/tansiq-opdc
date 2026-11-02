@@ -7,9 +7,31 @@ export const runtime = 'nodejs';
 export async function GET() {
   try {
     const adminDb = getAdminDb();
-    const snap = await adminDb.collection('system_settings').doc('main_portal_divisions').get();
+    const docRef = adminDb.collection('system_settings').doc('main_portal_divisions');
+    const snap = await docRef.get();
     if (snap.exists) {
-      return NextResponse.json({ success: true, data: snap.data() });
+      const data = snap.data() || {};
+      let modified = false;
+
+      // تصحيح فوري لأي أخطاء موروثة لضمان التطابق مع جدول الملاك
+      if (data.admin?.subtitle?.includes('محمد قاسم')) {
+        data.admin.subtitle = 'مسؤول الشعبة: السيد منار يحيى كاظم';
+        modified = true;
+      }
+      if (data.logistics?.subtitle?.includes('رعد مجيد')) {
+        data.logistics.subtitle = 'مسؤول الشعبة: السيد حيدر رحمن خليف';
+        modified = true;
+      }
+      if (data.western?.subtitle?.includes('صادق كاظم')) {
+        data.western.subtitle = 'مسؤول الشعبة: السيد علي جبار سلمان';
+        modified = true;
+      }
+
+      if (modified) {
+        await docRef.set(data, { merge: true }).catch(() => {});
+      }
+
+      return NextResponse.json({ success: true, data });
     }
     return NextResponse.json({ success: true, data: null });
   } catch (error: any) {

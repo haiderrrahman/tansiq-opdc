@@ -3,7 +3,8 @@
 import { useState, useEffect } from 'react';
 import { db } from '@/lib/firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { OFFICIAL_CHART_DATA, OrgChartData, BranchColumn, UnitItem, VerticalUnitItem } from '@/components/OrgChart';
+import { OFFICIAL_CHART_DATA, OrgChartData, BranchColumn, UnitItem, VerticalUnitItem } from '@/lib/orgChartData';
+import { enrichOrgChartFromRoster, readStaffCache } from '@/lib/qualityRoster';
 
 let memoryOrgChartCache: OrgChartData = OFFICIAL_CHART_DATA;
 
@@ -24,11 +25,12 @@ export function getCachedOrgChart(): OrgChartData {
 }
 
 export function writeCachedOrgChart(data: OrgChartData) {
-  memoryOrgChartCache = data;
+  const enriched = enrichOrgChartFromRoster(data, readStaffCache());
+  memoryOrgChartCache = enriched;
   if (typeof window !== 'undefined') {
     try {
-      localStorage.setItem('opdc_org_chart_cache', JSON.stringify(data));
-      window.dispatchEvent(new CustomEvent('opdc_org_chart_updated', { detail: data }));
+      localStorage.setItem('opdc_org_chart_cache', JSON.stringify(enriched));
+      window.dispatchEvent(new CustomEvent('opdc_org_chart_updated', { detail: enriched }));
     } catch {}
   }
 }
@@ -37,23 +39,29 @@ export function writeCachedOrgChart(data: OrgChartData) {
  * Hook to live-subscribe to Org Chart changes across the whole system
  */
 export function useOrgChartLive() {
-  const [chartData, setChartData] = useState<OrgChartData>(() => memoryOrgChartCache);
+  const [chartData, setChartData] = useState<OrgChartData>(() => enrichOrgChartFromRoster(memoryOrgChartCache, readStaffCache()));
 
   useEffect(() => {
     const handleLocalUpdate = (e: any) => {
       if (e.detail) {
-        setChartData(e.detail);
+        setChartData(enrichOrgChartFromRoster(e.detail, readStaffCache()));
       }
     };
     window.addEventListener('opdc_org_chart_updated', handleLocalUpdate);
+
+    const handleStaffUpdate = () => {
+      setChartData(prev => enrichOrgChartFromRoster(prev, readStaffCache()));
+    };
+    window.addEventListener('opdc_staff_cache_updated', handleStaffUpdate);
 
     // Initial fetch from API
     fetch('/api/org-chart')
       .then(res => res.json())
       .then(resData => {
         if (resData.success && resData.data && Array.isArray(resData.data.branches)) {
-          writeCachedOrgChart(resData.data);
-          setChartData(resData.data);
+          const enriched = enrichOrgChartFromRoster(resData.data, readStaffCache());
+          writeCachedOrgChart(enriched);
+          setChartData(enriched);
         }
       })
       .catch(() => {});
@@ -65,8 +73,9 @@ export function useOrgChartLive() {
         if (snap.exists()) {
           const data = snap.data() as OrgChartData;
           if (data && Array.isArray(data.branches)) {
-            writeCachedOrgChart(data);
-            setChartData(data);
+            const enriched = enrichOrgChartFromRoster(data, readStaffCache());
+            writeCachedOrgChart(enriched);
+            setChartData(enriched);
           }
         }
       }, (err) => {
@@ -76,6 +85,7 @@ export function useOrgChartLive() {
 
     return () => {
       window.removeEventListener('opdc_org_chart_updated', handleLocalUpdate);
+      window.removeEventListener('opdc_staff_cache_updated', handleStaffUpdate);
       unsub();
     };
   }, []);
