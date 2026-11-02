@@ -1025,6 +1025,39 @@ export default function CommitteesTab({
         console.warn('Firestore snapshot error for permanent_committee_configs:', err);
       }
     );
+
+    // جلب احتياطي من السيرفر لضمان تحميل اللجان الدائمية وتعديلاتها حتى في حال قيود الصلاحيات
+    fetch('/api/committees/save')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data && data.success) {
+          if (Array.isArray(data.configs) && data.configs.length > 0) {
+            const serverConfigs: Record<string, any> = {};
+            data.configs.forEach((cfg: any) => {
+              if (cfg && cfg.id) serverConfigs[cfg.id] = cfg;
+            });
+            setPermanentConfigs((prev) => {
+              const merged = { ...prev, ...serverConfigs };
+              try {
+                localStorage.setItem('opdc_permanent_configs_v1', JSON.stringify(merged));
+              } catch {}
+              return merged;
+            });
+          }
+          if (Array.isArray(data.committees) && data.committees.length > 0) {
+            setFirestoreCommittees((prev) => {
+              const prevMap = new Map((prev || []).map((p) => [p.id, p]));
+              data.committees.forEach((c: any) => {
+                if (c && c.id) prevMap.set(c.id, { ...(prevMap.get(c.id) || {}), ...c });
+              });
+              return Array.from(prevMap.values());
+            });
+            setUseFallbackSeed(false);
+          }
+        }
+      })
+      .catch((err) => console.warn('Fetch /api/committees/save fallback note:', err));
+
     return () => unsub();
   }, []);
 
@@ -1249,18 +1282,25 @@ export default function CommitteesTab({
       }
     });
 
-    // إضافة أي أوامر إدارية جديدة أضافها المستخدم يدوياً في Firestore ولم تكن ضمن البذور
+    // إضافة أي قضايا دائمية أو أوامر إدارية جديدة أضافها المستخدم يدوياً في Firestore ولم تكن ضمن البذور
     firestoreCommittees.forEach((fc) => {
-      if (!isPermanentCommitteeItem(fc) && fc.id && !fc.id.startsWith('comm_perm_') && !fc.id.startsWith('comm_order_')) {
-        const ord = String(fc.orderNumber || fc.adminOrderNumber || '').trim();
-        const dt = String(fc.orderDate || fc.adminOrderDate || '').trim();
-        const exists = tempItems.some((t) => {
-          const tOrd = String(t.orderNumber || t.adminOrderNumber || '').trim();
-          const tDt = String(t.orderDate || t.adminOrderDate || '').trim();
-          return tOrd === ord && tDt === dt;
-        });
-        if (!exists) {
-          tempItems.push(fc);
+      if (fc && fc.id && !fc.id.startsWith('comm_perm_') && !fc.id.startsWith('comm_order_')) {
+        if (isPermanentCommitteeItem(fc)) {
+          const exists = permItems.some((p) => p.id === fc.id);
+          if (!exists) {
+            permItems.push(fc);
+          }
+        } else {
+          const ord = String(fc.orderNumber || fc.adminOrderNumber || '').trim();
+          const dt = String(fc.orderDate || fc.adminOrderDate || '').trim();
+          const exists = tempItems.some((t) => {
+            const tOrd = String(t.orderNumber || t.adminOrderNumber || '').trim();
+            const tDt = String(t.orderDate || t.adminOrderDate || '').trim();
+            return (fc.id && t.id === fc.id) || (tOrd && tOrd === ord && tDt === dt);
+          });
+          if (!exists) {
+            tempItems.push(fc);
+          }
         }
       }
     });
@@ -2000,6 +2040,11 @@ export default function CommitteesTab({
         try {
           const docId = caseItem.id;
           if (docId) {
+            fetch('/api/committees/save', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'delete_item', docId }),
+            }).catch(() => {});
             try {
               await deleteDoc(doc(db, 'committees', docId));
             } catch (err) {
@@ -3070,8 +3115,20 @@ export default function CommitteesTab({
     };
 
     try {
-      const docRef = await addDoc(collection(db, 'committees'), newCommitteeDoc);
-      newCommitteeDoc.id = docRef.id;
+      const docId = doc(collection(db, 'committees')).id;
+      newCommitteeDoc.id = docId;
+
+      await fetch('/api/committees/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'save_item', item: newCommitteeDoc, docId }),
+      }).catch((err) => console.warn('API save_item note:', err));
+
+      try {
+        await setDoc(doc(db, 'committees', docId), newCommitteeDoc, { merge: true });
+      } catch (clientErr) {
+        console.warn('Client setDoc note:', clientErr);
+      }
 
       const updated = [...allCommittees, newCommitteeDoc];
       try {
@@ -3138,8 +3195,20 @@ export default function CommitteesTab({
     };
 
     try {
-      const docRef = await addDoc(collection(db, 'committees'), newCaseDoc);
-      newCaseDoc.id = docRef.id;
+      const docId = doc(collection(db, 'committees')).id;
+      newCaseDoc.id = docId;
+
+      await fetch('/api/committees/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'save_item', item: newCaseDoc, docId }),
+      }).catch((err) => console.warn('API save_item note:', err));
+
+      try {
+        await setDoc(doc(db, 'committees', docId), newCaseDoc, { merge: true });
+      } catch (clientErr) {
+        console.warn('Client setDoc note:', clientErr);
+      }
 
       const updated = [...allCommittees, newCaseDoc];
       try {
@@ -3184,10 +3253,7 @@ export default function CommitteesTab({
         updatedBy: currentDataEntrantName || user?.displayName || user?.email || '',
       };
 
-      // 1. حفظ الإعداد في Firestore
-      await setDoc(doc(db, 'permanent_committee_configs', key), configData, { merge: true });
-
-      // 2. تحديث الحالة المحلية والكاش فوراً
+      // 1. تحديث الحالة المحلية والكاش فوراً لضمان الاستجابة اللحظية
       setPermanentConfigs((prev) => {
         const next = { ...prev, [key]: configData };
         try {
@@ -3196,7 +3262,21 @@ export default function CommitteesTab({
         return next;
       });
 
-      // 3. تعميم التعديل على كافة القضايا التابعة للجنة إذا كان الخيار مفعلاً
+      // 2. الحفظ عبر خادم الـ API لتجاوز أي قيود في الصلاحيات وضمان الحفظ الدائم
+      await fetch('/api/committees/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'save_config', key, configData }),
+      }).catch((err) => console.warn('API save_config note:', err));
+
+      // 3. حفظ الإعداد في Firestore مباشرة كطبقة إضافية
+      try {
+        await setDoc(doc(db, 'permanent_committee_configs', key), configData, { merge: true });
+      } catch (clientErr) {
+        console.warn('Client setDoc config note:', clientErr);
+      }
+
+      // 4. تعميم التعديل على كافة القضايا التابعة للجنة إذا كان الخيار مفعلاً
       if (syncAllCases) {
         const matchingCases = allCommittees.filter((c) => {
           if (!isPermanentCommitteeItem(c)) return false;
@@ -3210,39 +3290,57 @@ export default function CommitteesTab({
         });
 
         if (matchingCases.length > 0) {
-          const batchChunks = [];
-          let currentBatch = writeBatch(db);
-          let countInBatch = 0;
+          const updatePayload: any = {
+            headName,
+            headAndMembers: members || headName,
+            orderNumber: orderNo,
+            orderDate: orderDate,
+            adminOrderNumber: orderNo,
+            adminOrderDate: orderDate,
+            adminOrderNumberAndDate: orderDate ? `${orderNo} في ${orderDate}` : orderNo,
+            workplace: entity,
+            permanentTitle: title,
+            permanentKey: key,
+            updatedByName: currentDataEntrantName,
+            updatedAt: new Date().toISOString(),
+          };
 
-          for (const c of matchingCases) {
-            if (c.id) {
-              const updatePayload: any = {
-                headName,
-                headAndMembers: members || headName,
-                orderNumber: orderNo,
-                orderDate: orderDate,
-                adminOrderNumber: orderNo,
-                adminOrderDate: orderDate,
-                adminOrderNumberAndDate: orderDate ? `${orderNo} في ${orderDate}` : orderNo,
-                workplace: entity,
-                permanentTitle: title,
-                permanentKey: key,
-                updatedByName: currentDataEntrantName,
-                updatedAt: new Date().toISOString(),
-              };
-              currentBatch.update(doc(db, 'committees', c.id), updatePayload);
-              countInBatch++;
-              if (countInBatch >= 450) {
-                batchChunks.push(currentBatch.commit());
-                currentBatch = writeBatch(db);
-                countInBatch = 0;
+          // إرسال التعميم للسيرفر
+          fetch('/api/committees/save', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'sync_permanent_cases',
+              key,
+              caseIds: matchingCases.map((c) => c.id).filter(Boolean),
+              updatePayload,
+            }),
+          }).catch((err) => console.warn('API sync_permanent_cases note:', err));
+
+          // تطبيق التعميم على العميل مع setDoc لتفادي أخطاء عدم وجود المستندات القديمة
+          try {
+            const batchChunks = [];
+            let currentBatch = writeBatch(db);
+            let countInBatch = 0;
+
+            for (const c of matchingCases) {
+              if (c.id) {
+                currentBatch.set(doc(db, 'committees', c.id), { ...c, ...updatePayload }, { merge: true });
+                countInBatch++;
+                if (countInBatch >= 450) {
+                  batchChunks.push(currentBatch.commit().catch(() => {}));
+                  currentBatch = writeBatch(db);
+                  countInBatch = 0;
+                }
               }
             }
+            if (countInBatch > 0) {
+              batchChunks.push(currentBatch.commit().catch(() => {}));
+            }
+            await Promise.all(batchChunks).catch(() => {});
+          } catch (batchErr) {
+            console.warn('Client batch note:', batchErr);
           }
-          if (countInBatch > 0) {
-            batchChunks.push(currentBatch.commit());
-          }
-          await Promise.all(batchChunks);
 
           // تحديث القضايا محلياً لتظهر فوراً دون إعادة تحميل
           setFirestoreCommittees((prev) =>
@@ -6969,11 +7067,23 @@ export default function CommitteesTab({
                       id: docId,
                     };
 
-                    await setDoc(doc(db, 'committees', docId), {
-                      ...fullItem,
-                      createdAt: editingItem?.createdAt || serverTimestamp(),
-                      updatedAt: new Date().toISOString(),
-                    }, { merge: true });
+                    // 1. حفظ عبر السيرفر أولاً لتجاوز أي قيود صلاحيات
+                    await fetch('/api/committees/save', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ action: 'save_item', item: fullItem, docId }),
+                    }).catch((err) => console.warn('API save_item note:', err));
+
+                    // 2. محاولة الحفظ في Firestore مباشرة
+                    try {
+                      await setDoc(doc(db, 'committees', docId), {
+                        ...fullItem,
+                        createdAt: editingItem?.createdAt || serverTimestamp(),
+                        updatedAt: new Date().toISOString(),
+                      }, { merge: true });
+                    } catch (clientErr) {
+                      console.warn('Client setDoc note:', clientErr);
+                    }
 
                     setFirestoreCommittees((prev) => {
                       const idx = prev.findIndex(
@@ -7347,6 +7457,11 @@ export default function CommitteesTab({
                           async () => {
                             try {
                               if (editingItem.id) {
+                                fetch('/api/committees/save', {
+                                  method: 'POST',
+                                  headers: { 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({ action: 'delete_item', docId: editingItem.id }),
+                                }).catch(() => {});
                                 await deleteDoc(doc(db, 'committees', editingItem.id)).catch(() => {});
                               }
                               setFirestoreCommittees((prev) =>

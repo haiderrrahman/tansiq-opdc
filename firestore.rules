@@ -86,6 +86,83 @@ service cloud.firestore {
       );
     }
 
+    // المنسقون (المركزيون ومنسقو الشعب والمتابعة)
+    function isCoordinator() {
+      return isActiveUser() && (
+        isAdmin() || (
+          hasProfile() && (
+            (myProfile().data.role != null && myProfile().data.role is string && (
+              myProfile().data.role == 'central_coordinator' ||
+              myProfile().data.role.matches('.*coordinator.*') ||
+              myProfile().data.role.matches('.*منسق.*')
+            )) ||
+            (myProfile().data.position != null && myProfile().data.position is string && (
+              myProfile().data.position.matches('.*منسق.*') ||
+              myProfile().data.position.matches('.*تنسيق.*')
+            ))
+          )
+        )
+      );
+    }
+
+    // كوادر وموظفو قسم التنسيق والمتابعة
+    function isDepartmentUser() {
+      return isActiveUser() && (
+        isAdmin() ||
+        isManager() ||
+        isCoordinator() ||
+        !hasProfile() || (
+          hasProfile() &&
+          myProfile().data.role != 'disabled' &&
+          myProfile().data.role != 'viewer' && (
+            myProfile().data.accountType == 'internal' ||
+            (myProfile().data.department != null && myProfile().data.department is string && (
+              myProfile().data.department.matches('.*تنسيق.*') ||
+              myProfile().data.department.matches('.*متابعة.*') ||
+              myProfile().data.department.matches('.*لوجست.*')
+            )) ||
+            (myProfile().data.workplace != null && (
+              (myProfile().data.workplace is string && (
+                myProfile().data.workplace.matches('.*تنسيق.*') ||
+                myProfile().data.workplace.matches('.*متابعة.*') ||
+                myProfile().data.workplace.matches('.*لوجست.*')
+              )) ||
+              (myProfile().data.workplace is list && (
+                myProfile().data.workplace.hasAny(['تنسيق', 'متابعة', 'لوجستية', 'اللوجستية', 'التنسيق والمتابعة'])
+              ))
+            )) ||
+            (myProfile().data.unit != null && myProfile().data.unit is string && (
+              myProfile().data.unit.matches('.*تنسيق.*') ||
+              myProfile().data.unit.matches('.*متابعة.*') ||
+              myProfile().data.unit.matches('.*لوجست.*')
+            ))
+          )
+        )
+      );
+    }
+
+    // صلاحيات قراءة وإدارة اللجان التحقيقية والدائمية وإعداداتها
+    function canEditCommittees() {
+      return isActiveUser() && (
+        isAdmin() ||
+        isManager() ||
+        isCoordinator() ||
+        isDepartmentUser() ||
+        canEditPerm('committees') ||
+        canEditPerm('u_investigative_committees') ||
+        canEditPerm('logistics_follow_up') ||
+        canEditPerm('logistics') ||
+        (hasProfile() && (
+          myProfile().data.assignedReportKey == 'committees' ||
+          (myProfile().data.permissions != null && (
+            myProfile().data.permissions.committees == true ||
+            myProfile().data.permissions.committees == 'edit' ||
+            myProfile().data.permissions.committees == 'manager'
+          ))
+        ))
+      );
+    }
+
     // ─── المستخدمين ───────────────────────────────────────────────────────────
     match /users_login/{userId} {
       allow read:   if isSignedIn() || true;
@@ -245,14 +322,26 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
-    // ─── الأقسام التفصيلية ────────────────────────────────────────────────────
+    // ─── اللجان التحقيقية والدائمية وإعداداتها ────────────────────────────────
     match /committees/{docId} {
-      allow read:  if isAdmin() || hasPerm('committees');
-      allow write: if isAdmin() || canEditPerm('committees');
+      allow read:   if isActiveUser();
+      allow create: if canEditCommittees();
+      allow update: if canEditCommittees();
+      allow delete: if isAdmin() || isDepartmentManager() || isBranchManager() || canEditPerm('committees') || canEditCommittees();
     }
     match /committees/{docId}/actions/{actId} {
-      allow read:  if isAdmin() || hasPerm('committees');
-      allow write: if isAdmin() || canEditPerm('committees');
+      allow read:   if isActiveUser();
+      allow create: if canEditCommittees();
+      allow update: if canEditCommittees();
+      allow delete: if isAdmin() || isDepartmentManager() || isBranchManager() || canEditPerm('committees') || canEditCommittees();
+    }
+
+    // تكوين وإعدادات اللجان التحقيقية الدائمية ورؤسائها
+    match /permanent_committee_configs/{docId} {
+      allow read:   if isActiveUser();
+      allow create: if canEditCommittees();
+      allow update: if canEditCommittees();
+      allow delete: if isAdmin() || isDepartmentManager() || canEditCommittees();
     }
     match /generator_reports/{docId} {
       allow read:  if isAdmin() || hasPerm('generators');

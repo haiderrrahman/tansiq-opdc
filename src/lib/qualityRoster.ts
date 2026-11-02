@@ -391,13 +391,14 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
       consumeGroupOf(matched);
       const matchedKey = staffNameKey(matched.name || matched.displayName);
       if (matchedKey) seenKeys.add(matchedKey);
-      const effStatus = (matched.employmentStatus && matched.employmentStatus !== 'مستمر')
-        ? getStaffCadreStatus(matched)
-        : (official.employmentStatus || getStaffCadreStatus(matched));
+      // اعتماد حالة المنتسب المعدلة في قاعدة البيانات كأولوية قصوى
+      const effStatus = (matched.employmentStatus !== undefined && matched.employmentStatus !== null)
+        ? matched.employmentStatus
+        : (official.employmentStatus || 'مستمر');
 
-      const effActive = (official.isActive === false || official.employmentStatus === 'منقول')
-        ? (matched.employmentStatus === 'مستمر' && matched.isActive === true)
-        : (isStaffActive(matched) && isStaffActive(official));
+      const effActive = (matched.isActive !== undefined && matched.isActive !== null)
+        ? matched.isActive
+        : (official.isActive !== false);
 
       const staffItem = {
         ...official,
@@ -405,11 +406,12 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
         firestoreDocId: matched.id,
         isOfficial: true,
         isLinked: true,
-        jobTitle: matched.jobTitle || official.jobTitle,
-        position: matched.position || official.position,
-        education: matched.education || official.education,
+        name: matched.name || official.name,
+        jobTitle: (matched.jobTitle !== undefined && matched.jobTitle !== null && matched.jobTitle !== '') ? matched.jobTitle : official.jobTitle,
+        position: (matched.position !== undefined && matched.position !== null) ? matched.position : (official.position || ''),
+        education: (matched.education !== undefined && matched.education !== null && matched.education !== '') ? matched.education : official.education,
         department: matched.department || official.department,
-        unit: matched.unit || official.unit,
+        unit: (matched.unit !== undefined && matched.unit !== null) ? matched.unit : (official.unit || ''),
         grade: matched.grade || matched.jobGrade || official.grade || '',
         stage: matched.stage || matched.jobStage || official.stage || '',
         bonusDate: matched.bonusDate || matched.nextPromotionDate || '',
